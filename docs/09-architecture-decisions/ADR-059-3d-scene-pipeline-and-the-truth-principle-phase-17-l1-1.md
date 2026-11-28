@@ -2770,6 +2770,13 @@ the new moon. The model (`ground_light`) over a real December lunation at Berlin
 no rise beyond one 8-bit code of the twilight sky, no fall over 3.4 % in 20 s. The look costs
 0.60 ms instead of 0.25 (`living_look`, clear; the night anchor follows the moon).
 
+The board's `--dusk` sweep (golden-hour camera, 21 June, its waxing moon) against the base
+commit: every frame from 6° to 0.6° identical (ratio 1.000, frame and ground, both
+cameras; the day ramp's largest step 0.01906 both); twilight then falls into the darker
+night — the garden's light (default framing) at 0.90 of the base's at 0°, 0.43 at −3°,
+0.20 at −6° —, still monotone (frame, ground and default framing), the sunset step 0.00572
+(base 0.00548). `night_over_noon` (the moods strip): luminance 0.030 against 0.097.
+
 **Not decided here.** The disc is drawn at its true size (about 9 px across at the 46° hero
 field of view) — whether the owner wants it larger is a taste question for the review.
 Twinkling, the Milky Way and real constellations are out of scope: the star field is
