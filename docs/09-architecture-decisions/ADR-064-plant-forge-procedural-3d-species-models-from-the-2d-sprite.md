@@ -322,8 +322,12 @@ times.
    - **The view's camera and an agent's eyes** take it while the plant blooms, by a bloom
      band (`lod.blossom_reach_held`: taken at bloom 0.15, given up below 0.05, remembered
      per plant in `ForgeWorker._blossom_held`). The first rule, `bloom > 0`, fired at
-     0.7 % bloom, weeks before a flower shows, and a scrub to and fro over the bloom's
-     first days swapped the crown at every crossing (10 for 10; senior review round 2).
+     0.7 % bloom, two days before the flowers show (a cherry reads 0.007, 0.061, 0.156,
+     0.43 on 1-5 April), and a scrub between a bare day and those first percents swapped
+     the crown at every crossing (10 for 10; senior review round 2). The band moves the
+     switch to visible bloom and keeps it through a scrub inside the band (an in-band <->
+     open scrub swaps once); a scrub across the WHOLE band still swaps at each crossing,
+     as a reach that follows the bloom must.
      The date is the phenology the worker holds, so a scrub's new bloom reaches the LOD
      at the next snapshot (the next camera move or regrow pass).
    - **A flight** takes it for every such plant, bloom or not (`_flight_reach`): a date

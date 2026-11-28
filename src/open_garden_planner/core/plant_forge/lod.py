@@ -40,7 +40,7 @@ BLOSSOM_LOD0_MAX_DISTANCE_CM: Final[float] = 2_400.0
 #: The bloom share at which a blossom plant TAKES the blossom reach, and the one below
 #: which it GIVES it up (``blossom_reach_held``): a band, so a date scrubbed to and fro
 #: over the first days of a bloom does not swap the crown at every crossing (senior
-#: review round 2: ``bloom > 0`` fired at 0.7 %, weeks before a flower shows).
+#: review round 2: ``bloom > 0`` fired at 0.7 %, two days before the flowers show).
 BLOSSOM_BLOOM_ENTER: Final[float] = 0.15
 BLOSSOM_BLOOM_LEAVE: Final[float] = 0.05
 

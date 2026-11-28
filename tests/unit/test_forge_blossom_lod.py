@@ -5,8 +5,8 @@ At LOD1 a plant's flowers get only the triangles its wood and foliage leave
 ~50 cm discs. The spring garden's own stored orbit passes its trees at 12.4-22.9 m, so at
 the 18 m threshold the cloud popped twice a loop. A plant whose flowers stand on its wood
 (``Traits3D.flowers_on_wood``) now keeps LOD0 to ``BLOSSOM_LOD0_MAX_DISTANCE_CM`` while it
-blooms - by a bloom band (``blossom_reach_held``), so a scrub over a bloom's first days
-does not swap the crown at every crossing - for the view's camera and an agent's alike. A
+blooms - by a bloom band (``blossom_reach_held``), which moves the switch to visible bloom
+and holds it through a scrub inside the band - for the view's camera and an agent's alike. A
 recorded flight takes the blossom reach for every such plant, bloom or not: a date tour
 regrows under fixed eyes, and a reach that followed the bloom swapped the crown twice in
 a year lapse (senior review round 2).
@@ -176,29 +176,45 @@ def test_a_date_tour_never_swaps_a_blossom_tree_in_mid_flight() -> None:
     worker.shutdown()
 
 
-def test_a_scrub_over_the_first_days_of_a_bloom_does_not_swap_the_crown() -> None:
-    """Scrubbing to and fro between a bare day and an early bloom day (under the band's
-    entry), with the camera nudged each time: the bloom that fired at its first percent
-    swapped the mesh at every crossing (10 swaps for 10 crossings)."""
+def _bloom_days(stem: str) -> tuple[datetime.date, datetime.date, datetime.date]:
+    """The last bare day, the first day inside the band and the first day past its entry."""
     probe = ForgeWorker(RecordingSink(), cache=ForgeCache(max_entries=4))
-    rec = _tree_record(SpriteRef("species", "cherry_tree"), HEIGHT_CM, item_id="probe")
+    rec = _tree_record(SpriteRef("species", stem), HEIGHT_CM, item_id="probe")
     probe.submit_snapshot([rec], camera_pos=(0.0, 0.0, EYE_Z), plan_date=datetime.date(2026, 1, 1))
-    bare = early = None
+    bare = inside = past = None
     for day in range(0, 200):
         date = datetime.date(2026, 1, 1) + datetime.timedelta(days=day)
         bloom = probe.scrub_date(date)["probe"].bloom
-        if bloom == 0.0 and early is None:
+        if bloom == 0.0 and inside is None:
             bare = date
-        elif BLOSSOM_BLOOM_LEAVE <= bloom < BLOSSOM_BLOOM_ENTER and bare is not None:
-            early = date
+        elif BLOSSOM_BLOOM_LEAVE <= bloom < BLOSSOM_BLOOM_ENTER and bare is not None and inside is None:
+            inside = date
+        elif bloom >= BLOSSOM_BLOOM_ENTER and inside is not None:
+            past = date
             break
     probe.shutdown()
-    assert bare is not None and early is not None
-    worker, sink, record = _started("cherry_tree", bare, BETWEEN_CM)
+    assert bare is not None and inside is not None and past is not None, stem
+    return bare, inside, past
+
+
+def _scrub_swaps(stem: str, first: datetime.date, second: datetime.date) -> int:
+    worker, sink, record = _started(stem, first, BETWEEN_CM)
     for crossing in range(10):
-        date = early if crossing % 2 == 0 else bare
+        date = second if crossing % 2 == 0 else first
         worker.submit_snapshot([record], camera_pos=(BETWEEN_CM + crossing, 0.0, EYE_Z),
                                plan_date=date)
         worker.drain()
-    assert sink.swaps == 0, f"{sink.swaps} swaps for 10 crossings"
     worker.shutdown()
+    return sink.swaps
+
+
+def test_the_bloom_band_moves_the_switch_to_visible_bloom_and_keeps_it_inside_the_band() -> None:
+    """Scrubbed to and fro with the camera nudged each time (10 crossings). The first rule,
+    ``bloom > 0``, swapped at every crossing between a bare day and the bloom's first
+    percents. Now a bare <-> in-band scrub never takes the reach (the switch moved to
+    visible bloom), and an in-band <-> open scrub takes it once and keeps it (the band's
+    memory, ``_blossom_held``). A scrub across the WHOLE band still swaps at each
+    crossing, as a reach that follows the bloom must (senior review round 3)."""
+    bare, inside, past = _bloom_days("cherry_tree")
+    assert _scrub_swaps("cherry_tree", bare, inside) == 0, "the switch is at visible bloom"
+    assert _scrub_swaps("cherry_tree", inside, past) == 1, "taken once, held inside the band"
