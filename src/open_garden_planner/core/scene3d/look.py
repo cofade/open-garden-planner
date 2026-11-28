@@ -195,6 +195,17 @@ SKY_MODELS: Final = (PAINTED, ATMOSPHERE)
 #: painted sky shows, so the fog meets the same horizon in either model (the fog is
 #: calibrated on the painted horizon: ``FOG_OF_HORIZON``) and in every direction.
 ATMOSPHERE_HAZE_DEG: Final = 6.0
+#: #895: TOWARD a sun under 6° (fading out by 15°; not under a closed deck) the band is
+#: this narrow: across the full band the painted horizon cut the atmosphere's glow round
+#: the disc from below, and the sky toward the sun fell 24-26 luma from 3.5° down to 0.5°
+#: — a dark band under every sunset. At 0° the painted sky still shows, as everywhere.
+ATMOSPHERE_SUNWARD_HAZE_DEG: Final = 1.0
+#: #895: a closed deck's soft patches (``atmosphere.frag``): the brightness of the deck
+#: swings by 2 x this x its own cloud noise around a mean of 1 (a full cover saturated the
+#: noise into one featureless grey: luma std 0.6-1.5 at 18-28° up, the board's
+#: ``sky_structure``; at 0.2 the patches read 1.6-2.5, barely there under the tone curve's
+#: shoulder).
+ATMOSPHERE_DECK_STRUCTURE: Final = 0.45
 #: The volumetric clouds' scattered light relative to the clear sky's, both under the
 #: clear sky's gain at the actual sun (the example's 1 saturates a full cover to white):
 #: a full overcast lights the ground at noon as the painted Overcast does (calibrated,
@@ -1045,12 +1056,24 @@ def twilight_fill(look: LookSpec, night_light: float, sunset_light: float,
             fall = (elevation - TWILIGHT_DEG) / (NIGHT_BELOW_DEG - TWILIGHT_DEG)
             target = max(target, night_light * (dusk / night_light) ** min(1.0, max(0.0, fall)))
     short = (target - natural) / look.mood.exposure
-    top = _linear(look.sky.top)
-    per_unit = AMBIENT_GROUND_GAIN * _reflected(top)
+    colour = twilight_fill_colour(look)
+    per_unit = AMBIENT_GROUND_GAIN * _reflected(colour)
     if short <= 0.0 or per_unit <= 0.0:
         return floor
-    rgb = np.asarray(floor, dtype=np.float64) + top * (short / per_unit)
+    rgb = np.asarray(floor, dtype=np.float64) + colour * (short / per_unit)
     return (float(rgb[0]), float(rgb[1]), float(rgb[2]))
+
+
+def twilight_fill_colour(look: LookSpec) -> np.ndarray:
+    """The colour (linear rgb, not normalised) of the twilight fill's lift above the night
+    floor (#895): the mean of the sky's TOP and HORIZON colours. In the sky top's colour
+    alone (#802) the lift of a sunset was a blue light on green ground — the garden read
+    teal (plan hue 113-132° where the frames before the fill read 66-100°); the light of a
+    twilight sky comes from the whole dome, its warm horizon included. The lift's amount
+    is the model's (``ground_light``: divided by what the meadow reflects of THIS colour),
+    so the garden's light — and its monotone fall — is the same in either colour. The night
+    floor (``night_fill_linear``) keeps the sky top's colour (#953)."""
+    return 0.5 * (_linear(look.sky.top) + _linear(look.sky.horizon))
 
 
 #: Where the anchors' looks are asked for: any sun at or below ``TWILIGHT_DEG`` is night;

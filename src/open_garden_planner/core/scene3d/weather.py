@@ -328,6 +328,14 @@ BUILT_SNOW_FULL_AT: Final = 0.75
 AO_STRENGTH_UNDER_CLOUD: Final = 99.0 / 55.0
 AO_DISTANCE_UNDER_CLOUD: Final = 70.0 / 14.0
 AO_BIAS_UNDER_CLOUD_CM: Final = 21.0
+#: #895: under ANY cloud the bias is at least this share of the weather's reach. Taken
+#: linearly with the light share, partly cloudy (0.15) had a reach of 22.4 cm but a bias
+#: of 3.2 (0.14 of it) and kept a 3.6-4.9-level light rim round every silhouette; at
+#: 0.28 of the reach it ends as it does under the full cloud (overcast 21 / 70, snow
+#: 17.9 / 61.6: both above it, so neither changes). The clear look keeps #887's floor.
+AO_BIAS_SHARE_OF_REACH: Final = 0.28
+#: The clear look's reach (``Garden.qml``: ``aoDistance: 14 * aoDistanceGain``), cm.
+AO_CLEAR_DISTANCE_CM: Final = 14.0
 
 
 def _luminance(linear: np.ndarray) -> float:
@@ -367,13 +375,22 @@ def _midnight_fade(sun: SunState, southern: bool, width_deg: float) -> float:
     return _ramp(_to_meridian(sun, midnight), 0.0, width_deg)
 
 
+#: #895: the share of the key light an unlit particle takes: what ``foliage.frag`` gives a
+#: leaf of random orientation on average — Lambert in front (a mean of 1/4 over the sphere)
+#: plus its 0.35 translucency behind (0.35 x 1/4). At 0.5, with the sky's light taken as the
+#: mean of its top and horizon, a falling leaf was lit twice as brightly as its crown and
+#: warmer, and read 8-12° yellower under the tone curve's shoulder.
+PARTICLE_KEY_SHARE: Final = 0.25 + 0.35 * 0.25
+
+
 def _particle_light(look: LookSpec) -> tuple[float, float, float]:
-    """The light an unlit particle is drawn in: half the key light — the sun, or once
-    it is down the look's moon (a drop is lit from one side) — plus the sky's light and
-    the twilight fill that lights the garden around it (#802), all in linear light."""
+    """The light an unlit particle is drawn in: the key light — the sun, or once it is
+    down the look's moon — at ``PARTICLE_KEY_SHARE`` (a leaf's average over its turns,
+    #895), plus the sky's light as the probe gives it (its top colour) and the twilight
+    fill that lights the garden around it (#802), all in linear light."""
     mood, sky = look.mood, look.sky
-    key = srgb_to_linear(mood.sun_color).astype(np.float64) * mood.sun_brightness * 0.5
-    ambient = ((srgb_to_linear(sky.top) + srgb_to_linear(sky.horizon)).astype(np.float64) / 2.0
+    key = srgb_to_linear(mood.sun_color).astype(np.float64) * mood.sun_brightness * PARTICLE_KEY_SHARE
+    ambient = (srgb_to_linear(sky.top).astype(np.float64)
                * mood.probe_exposure * sky.sky_energy * 0.9)
     light = key + ambient + np.asarray(look.twilight_fill_linear, dtype=np.float64)
     return (float(light[0]), float(light[1]), float(light[2]))
@@ -500,7 +517,9 @@ def _weathered(look: LookSpec, spec: WeatherSpec, sun: SunState, *, dew: bool,
         # the sky's share of the light decides how much what hides it darkens (#687)
         ao_strength_gain=1.0 + (AO_STRENGTH_UNDER_CLOUD - 1.0) * light,
         ao_distance_gain=1.0 + (AO_DISTANCE_UNDER_CLOUD - 1.0) * light,
-        ao_bias_cm=max(AO_FLAT_BIAS_CM, AO_BIAS_UNDER_CLOUD_CM * light),
+        ao_bias_cm=max(AO_FLAT_BIAS_CM, AO_BIAS_UNDER_CLOUD_CM * light,
+                       (AO_BIAS_SHARE_OF_REACH * AO_CLEAR_DISTANCE_CM
+                        * (1.0 + (AO_DISTANCE_UNDER_CLOUD - 1.0) * light) if light > 0.0 else 0.0)),
         built_snow=min(1.0, spec.snow_cover / BUILT_SNOW_FULL_AT))
     # #806: cloud hides the stars, and the moon's disc as it hides the sun's
     night_sky = look.night_sky

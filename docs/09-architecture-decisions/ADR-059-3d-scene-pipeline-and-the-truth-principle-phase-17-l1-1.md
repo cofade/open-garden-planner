@@ -2855,7 +2855,9 @@ and the multi-stem birch grey-blue; leaves read as large flat shards.
 | Fog on the opening view's farthest plan corner | — | 0.0-0.7 % |
 | Kettle: normal jump at a profile ring; triangles | 11.25°; 906 | 0°; 2,490 |
 | Eye level at noon (the board's walk camera, family garden, High): the planned lawn's saturation (two patches), hue; the far meadow's | S 0.67 / 0.65, 92.7° / 104.3°; S 0.49 | S 0.47 / 0.49, 95.2° / 106.6°; S 0.38 (the crowns beside: 0.57) |
-| Board `--dusk` on the opening view (default camera), bench plan / family garden, High, 640 x 360: frame, garden, default framing monotone | yes / yes (on `frame_pose`) | yes / yes; the opening view's day steps fall 0.34-0.85 % (bench) and 0.42-0.79 % (family) |
+| The horizon's hue seam at eye level (board `--horizon`, CIE76 sky 0.4° over the horizon against the meadow 0.6-2° under it), away / across: noon, golden hour, sunset, night | 50.6 / 48.0, 39.2 / 33.6, 30.3 / 29.5, 14.8 / 15.4 | 39.3 / 37.3, 31.0 / 27.9, 25.4 / 27.0, 11.4 / 11.8 (reduced, not gone: the meadow's grazing sheen, reference 025) |
+| The night (board `--night`, survey camera): the open meadow against the sky, quarter / full high / new moon / June new moon (gate < 0.75) | 0.58 / 0.34 / 0.21 / 0.61 (#806) | 0.65 / 0.38 / 0.24 / 0.68 (with #895 too; attributed to the turf — the night's fill is #953's floor in the sky top's colour, which #895 did not touch — not isolated by a run). At eye level (`horizon`, #806's open item) the meadow now outshines the sky on 7 of 9 nights (5 of 9 before): the high full moon 15.65 / 15.44 and its north-45° twin 16.05 / 15.48 tipped over; the turf's grey raises the meadow's blue reflectance (linear b 0.034 -> about 0.06) under a blue night light — a follow-up for the review |
+| Board `--dusk` on the opening view (default camera), bench plan / family garden, High, 640 x 360: frame, garden, default framing monotone | yes / yes (on `frame_pose`) | yes / yes; the opening view's day steps (2.6° -> 0.6°) fall 0.47-0.85 % (bench) and 0.42-0.79 % (family) with #888 alone, 0.36-0.67 % / 0.31-0.60 % with #895's fill colour |
 | ... balcony | default yes, golden-hour garden no (+0.12-0.57 % on four day steps) | golden-hour as before; default no: +0.18-0.42 % a step from 6° to 0.6°, the deck in the wall's shade lit by the twilight fill (ADR-059 addendum #895) |
 
 Tests: `tests/unit/test_scene3d_camera.py` (`TestOpeningView`), `test_scene3d_look.py`
@@ -2863,3 +2865,75 @@ Tests: `tests/unit/test_scene3d_camera.py` (`TestOpeningView`), `test_scene3d_lo
 (`test_the_kettle_grill_shades_as_one_curve_close_up` and its control),
 `test_scene3d_materials_and_built_polish.py` (`TestPlantBark`), the workspace's framing
 and lawn-season tests (`test_view3d_workspace*.py`). PF-L3D-50.
+
+## ADR-059 addendum: the weather's sky, the twilight's colour and the falling leaves (#895)
+
+**Status**: Proposed (2026-11-28, 3D backlog package; awaiting the 3D review and the owner).
+The sky's two changes are ADR-048's addendum #895.
+
+**Context.** #882 left five look items, re-measured on this package's base (#806's darker
+night merged): around sunset the twilight fill lit the garden teal; falling leaves read
+yellower than their crowns; partly cloudy kept a light rim round every silhouette; the
+clear look's own occlusion rim; no dew mist. Two were already settled: the autumn crown is
+mapped by its palette's two anchors since #941 (`phenology.map_autumn_leaves`, FR-3D-PLANT-07),
+and the raised bed fades monotonically through dusk on both of the board's cameras.
+
+**Decision.**
+
+1. **The twilight fill in the dome's colour** (`look.twilight_fill_colour`): the lift above
+   the night floor is the mean of the sky's TOP and HORIZON colours (linear), not the top's
+   alone — a blue light on green ground was the teal. Its amount is unchanged: the model
+   divides by what the meadow reflects of THIS colour, so `ground_light` — and every
+   unit test of #802 and #806 — holds; the night floor keeps the top's colour (#953).
+2. **A falling leaf is lit like a leaf** (`weather.PARTICLE_KEY_SHARE`): the key at
+   `foliage.frag`'s mean over a leaf's turns (1/4 in front, 0.35 × 1/4 through it), the
+   sky as the probe gives it (its top colour), plus the fill; it was half the key and the
+   mean of top and horizon. The light of every unlit particle (rain and snow too).
+3. **Partly cloudy without a rim** (`weather.AO_BIAS_SHARE_OF_REACH` 0.28): under any cloud
+   the occlusion's bias is at least 0.28 of its reach (PF-L3D-51); overcast and snow keep
+   theirs.
+
+**Recorded, not built.**
+
+- *The balcony by day.* Its plan is a deck in the wall's shade. The twilight fill — held
+  by #806 to the spike's night from the golden anchor to 0.5°, so no frame with the sun up
+  changed — lights that deck more than the model's meadow, and the warmer fill lights a
+  warm deck more again (wood 1.84 against 1.34 of the meadow-equivalent light). Measured
+  (High, 640 × 360, `--dusk`): twilight (0.6° → −7°) monotone on both cameras; by day the
+  golden-hour garden rose +0.12-0.57 % a step on the base, +0.03-1.21 % now, and the
+  opening view (#888), which shows the deck instead of the meadow, +0.89-3.75 % (+0.18-0.42
+  % with the old blue fill). The bench plan and the family garden stay monotone on both
+  cameras. The alternative was measured, not chosen: holding the day to THIS night's
+  light (`twilight_fill(..., day_night_light=None)`) gives no fill while the sun is up —
+  monotone in every view by construction (balcony and family garden, both cameras), no
+  teal at all — but the garden at a 0.6° sun at about half today's light (balcony 0.0186
+  against 0.0355, family default framing 0.0242 against 0.0472): it reverses #806's "day
+  frames kept", the owner's call.
+- *The clear look's occlusion* (self-occlusion 18.35 levels, rim 6.57 at High, 1280 × 720)
+  stays: its bias is #887's 1.4 cm, which the owner holds; a rim-free clear bias (0.28 × 14
+  = 3.9 cm) would change every clear frame.
+- *A dew mist* stays out: Qt 6.12's height fog fogs the ground at the camera's feet as
+  fully as the far garden (+121.6 levels, #687), and a mist drawn by `ground.frag` alone
+  would leave every stem and wall standing out of it unfogged.
+
+**Evidence** (family garden unless named; High, Direct3D 11).
+
+| What | Before | After |
+|---|---|---|
+| The plan's ground on the opening view (#888's state: turf, opening view), median hue at an 8° sun, then at 2° / 1° / 0° / −2° | 111.7°; 134.9 / 138.9 / 147.2 / 151.1° (+23 … +39° — the teal; on the base camera 114-130°, against 66-100 before the fill, #802) | 111.7°; 96.1 / 88.4 / 90.7 / 97.5° (−15 … −24°: warmer than by day) |
+| The meadow lit by the lift alone (model), 5° … −4.5° | 141-143° | 98-107° (the meadow under white light: 109.7°) |
+| `--dusk` frame / garden / default framing monotone: bench plan, family garden | yes | yes |
+| ... the margin: the golden-hour garden's day steps (2.6° -> 0.6°), family garden; bench plan | −0.39 … −0.55 % (#888's state: −0.33 … −0.45 %); — | −0.16 … −0.24 %; −0.15 … −0.29 % (the board's noise rule: a rise beyond +0.2 %) |
+| ... raised bed | yes | yes |
+| Falling leaves against their crown's TURNED leaves (one tree at a time, October 13:00 UTC, the leaves' own hue ±35°): hue difference cherry / pear / apple / magnolia | +1.9 / +13.7 / +3.0 / +3.5° | −1.3 / +6.5 / −0.1 / +0.2° |
+| ... the leaves' median luma against the crown's 90th percentile | 1.39 / 1.46 / 1.57 / 1.58 x | 1.18 / 1.19 / 1.29 / 1.28 x |
+| ... the particle light (linear), r/b | (1.137, 0.913, 0.802), 1.42 | (0.670, 0.563, 0.614), 1.09 |
+| Partly cloudy occlusion: rim, far self-occlusion, the open lawn's darkening (levels) | 4.36, 7.29, 12.43 | 1.14, 1.93, 5.78 |
+| ... the box's lit-side contact (clear 0.034) | 0.039 | 0.014 |
+| Overcast, rain, snow, clear occlusion | — | unchanged |
+
+Tests: `tests/unit/test_scene3d_look.py` (`test_the_sunset_lift_lights_the_meadow_green_not_teal`,
+the #806 twilight tests), `test_scene3d_weather.py` (the occlusion's share of the reach),
+`test_scene3d_particles.py`; render tier `test_view3d_looks_render.py`
+(`test_the_small_examples_fade_monotonically_through_twilight`, the bench dusk gate).
+PF-L3D-51, PF-L3D-53.

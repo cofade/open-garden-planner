@@ -516,8 +516,8 @@ class TestTheTwilightFill:
         ``TWILIGHT_FILL_DAY_SHARE`` of its own fall above 1.035 of that night — every frame
         with the sun up is what it was before the plan's own moon. In twilight it falls
         evenly in stops from where the day ends (0.5°) to THIS night's light (the plan's
-        moon; none here), wherever the rig's own light lies under that. The fill is the sky
-        top's hue (what the probe gives the ground) and lights only through the ambient."""
+        moon; none here), wherever the rig's own light lies under that. The fill's lift is the
+        mean of the sky's top and horizon hues (#895) and lights only through the ambient."""
         night, sunset_light = L.anchor_lights()
         spike = L.spike_night_light()
         assert night < sunset_light < spike
@@ -528,15 +528,37 @@ class TestTheTwilightFill:
             target = night * (dusk / night) ** fall
             assert L.ground_light(look) == pytest.approx(
                 max(target, L.ground_light(look, with_fill=False)), rel=1e-5), elevation
-            fill, top = np.asarray(look.twilight_fill_linear), srgb_to_linear(look.sky.top)
+            # #895: the lift above the night floor is in the mean of the sky's top and
+            # horizon colours (in the top's alone the sunset garden read teal)
+            fill = np.asarray(look.twilight_fill_linear)
+            lift = fill - np.asarray(L.night_fill_linear(look))
+            colour = 0.5 * (srgb_to_linear(look.sky.top)[:3] + srgb_to_linear(look.sky.horizon)[:3])
             assert fill.min() > 0.0
-            assert float(fill @ top) / (np.linalg.norm(fill) * np.linalg.norm(top)) == pytest.approx(1.0)
+            assert float(lift @ colour) / (np.linalg.norm(lift) * np.linalg.norm(colour)) == pytest.approx(1.0)
         assert L.ground_light(look_for(sun(0.4999, 300.0))) == pytest.approx(dusk, rel=1e-4)
         day = look_for(sun(2.0, 300.0))
         natural = L.ground_light(day, with_fill=False)
         assert L.ground_light(day) == pytest.approx(
             dusk + L.TWILIGHT_FILL_DAY_SHARE * (natural - sunset_light), rel=1e-9)
         assert natural < L.ground_light(day) < 1.44 * spike
+
+    def test_the_sunset_lift_lights_the_meadow_green_not_teal(self) -> None:
+        """#895: around sunset the lift lit the garden teal (plan hue 113-132° against
+        66-100° in the frames before the fill): in the sky top's blue alone, on green
+        ground. Measured, the meadow lit by the lift alone: 141-143° on the base, the
+        meadow's own hue under white light 109.7°. In the mean of the sky's top and horizon
+        it reads 98-107° from the first lift down to -4.5° (the night's blue comes back in
+        the last degree of civil twilight, as the rig's own sky turns night-blue)."""
+        import colorsys
+
+        albedo = srgb_to_linear(L.MEADOW_ALBEDO)[:3]
+        for elevation in (5.0, 3.0, 1.0, 0.0, -1.5, -3.0, -4.5):
+            look = look_for(sun(elevation, 300.0))
+            lift = np.asarray(look.twilight_fill_linear) - np.asarray(L.night_fill_linear(look))
+            assert lift.min() > 0.0, elevation
+            lit = albedo * lift
+            hue = colorsys.rgb_to_hsv(*(lit / lit.max()))[0] * 360.0
+            assert 90.0 <= hue <= 110.0, (elevation, hue)
 
     def test_the_model_and_its_shape_are_the_measured_ones(self) -> None:
         """The numbers fitted and chosen on the family garden's sweeps (``look.py`` says how);

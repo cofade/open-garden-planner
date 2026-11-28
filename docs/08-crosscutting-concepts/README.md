@@ -9806,6 +9806,24 @@ at the plan's edge.
 (`primitives.lathe`, `kit.turned`) so its rings do not band; a rim stays hard. A plant's
 `wood` part names `materials.BARK_SURFACE`.
 
+**The sky toward a low sun and a closed deck (#895).** `atmosphere.frag`'s haze band narrows
+to `ATMOSPHERE_SUNWARD_HAZE_DEG` toward a sun under 6° (its 0° row stays the painted
+horizon the fog meets); a closed deck shades patches from its own noise volume around the
+volume's channel means (`DECK_NOISE_MEAN`, pinned) — a change to `cloud_noise.py` moves
+those means. Both live in the app's `MAIN()`; the example's part keeps its four marked
+changes. The board measures them with `--sky-bands` (`inversion` toward the sun,
+`structure` 18-28° up).
+
+**The twilight fill's colour (#895).** `look.twilight_fill_colour` (the mean of the sky's top
+and horizon) colours the lift; its amount is the model's, in meadow-reflected units, so it
+moves light onto warm surfaces (PF-L3D-53). After a change to the fill, its model or a
+default camera, run `--dusk` on the bench plan, the family garden and the balcony and read
+both cameras. Unlit particles take `weather._particle_light`: the key at
+`PARTICLE_KEY_SHARE` (the leaf shader's mean), the sky's top, the fill.
+
+**A weather's occlusion bias** is at least `AO_BIAS_SHARE_OF_REACH` of its reach under any
+cloud (PF-L3D-51); the clear look keeps #887's 1.4 cm.
+
 ## 8.30 Line appearance snapshots and paint containment (#524, #525, #526, #471)
 
 `core/item_look.py` owns `LineLook`, `capture_line_look`, `apply_line_look`,

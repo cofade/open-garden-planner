@@ -369,6 +369,27 @@ def test_a_particle_is_lit_like_the_frame(weather: str, at: SunState) -> None:
     assert min(light) >= 0.0 and luminance(light) <= luminance(noon) + 1e-9
 
 
+def test_a_falling_leaf_is_lit_as_a_leaf_turns() -> None:
+    """#895: an unlit leaf took half the key and the mean of the sky's top and horizon — lit
+    about twice as brightly as its crown and warmer, it read 8-12° yellower. It takes the
+    foliage shader's mean over a leaf's turns now (Lambert in front, 0.35 through it: a
+    quarter each over the sphere) and the sky as the probe gives it, its top."""
+    from open_garden_planner.core.scene3d.color import srgb_to_linear
+    import numpy as np
+
+    from open_garden_planner.core.scene3d.weather import PARTICLE_KEY_SHARE
+
+    assert PARTICLE_KEY_SHARE == pytest.approx(0.25 + 0.35 * 0.25)
+    look = living_look(sun(21.0), "high", "clear")
+    mood, sky = look.mood, look.sky
+    expected = (srgb_to_linear(mood.sun_color)[:3] * mood.sun_brightness * PARTICLE_KEY_SHARE
+                + srgb_to_linear(sky.top)[:3] * mood.probe_exposure * sky.sky_energy * 0.9
+                + np.asarray(look.twilight_fill_linear))
+    assert look.atmosphere.particle_light_linear == pytest.approx(tuple(expected), rel=1e-6)
+    red, _green, blue = look.atmosphere.particle_light_linear
+    assert red / blue < 1.2, "no warmer than the crown's mix of sun and blue sky"
+
+
 def test_the_ground_takes_one_set_of_values() -> None:
     """The meadow, the bare plan and the tiles take the SAME tint, roughness and
     specular — the plan meets the meadow without a step in every weather. Since #798
@@ -418,13 +439,21 @@ def test_under_cloud_the_occlusion_grows_with_the_light_share_and_clear_keeps_th
         atmosphere = living_look(at, "high", weather).atmosphere
         assert atmosphere.ao_strength_gain == pytest.approx(1.0 + (AO_STRENGTH_UNDER_CLOUD - 1.0) * share)
         assert atmosphere.ao_distance_gain == pytest.approx(1.0 + (AO_DISTANCE_UNDER_CLOUD - 1.0) * share)
-        assert atmosphere.ao_bias_cm == pytest.approx(max(AO_FLAT_BIAS_CM, AO_BIAS_UNDER_CLOUD_CM * share))
+        # #895: under any cloud at least 0.28 of the reach - no rim at a small light share
+        reach = 14.0 * atmosphere.ao_distance_gain
+        assert atmosphere.ao_bias_cm == pytest.approx(max(
+            AO_FLAT_BIAS_CM, AO_BIAS_UNDER_CLOUD_CM * share, (0.28 * reach if share > 0.0 else 0.0)))
+        if share > 0.0:
+            assert atmosphere.ao_bias_cm / reach >= 0.28 - 1e-9, weather
     overcast = living_look(at, "high", "overcast").atmosphere
     assert 55.0 * overcast.ao_strength_gain == pytest.approx(99.0)
     assert 14.0 * overcast.ao_distance_gain == pytest.approx(70.0)
     # partly cloudy keeps its sun, and nearly the clear look's occlusion (light share 0.15)
+    # — #895: but not its light rim: its bias was 3.2 cm on a 22.4 cm reach (0.14), now 6.3
     partly = living_look(at, "high", "partly_cloudy").atmosphere
-    assert 1.0 < partly.ao_strength_gain < 1.15 and partly.ao_bias_cm < 3.5
+    assert 1.0 < partly.ao_strength_gain < 1.15 and partly.ao_bias_cm == pytest.approx(0.28 * 22.4)
+    # overcast, rain and snow keep the bias #687 measured (their own share is above 0.28)
+    assert living_look(at, "high", "snow").atmosphere.ao_bias_cm == pytest.approx(21.0 * 0.85)
     # the preset still decides WHETHER there is occlusion (PF-L3D-15): the gains are a look
     assert living_look(at, "low", "overcast").preset.ambient_occlusion is False
 

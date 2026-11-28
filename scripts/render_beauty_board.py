@@ -649,6 +649,9 @@ SKY_BAND_INVERSION_RANGE = (0.5, 20.0)
 SKY_BAND_HAZE_DEG, SKY_BAND_DECK_DEG = 3.0, 10.0
 #: #716: the low band every board camera sees.
 SKY_BAND_LOW = (6.0, 15.0)
+#: #895: where a cloud deck's patches are measured (``board_probes.sky_structure``):
+#: above the haze band and the deck anchor's 10°, below the frame's top.
+SKY_BAND_STRUCTURE = (18.0, 28.0)
 #: #798, the meadow phase (``Board.meadow``). Its eye-level view is the walk shot's camera
 #: (a viewer's eye height inside the plan, looking across it to the meadow beyond).
 #: The meadow judged: at least this far outside the plan (a crown overhangs less), and at
@@ -1906,6 +1909,8 @@ class Board:
                                             else round(haze - deck, 3)),
                         "low_band_luminance": probes.profile_mean(profile, *SKY_BAND_LOW),
                         "ground_luma": probes.profile_mean(profile, -6.0, -3.0, key="luma"),
+                        # #895: how much the sky varies above the haze band (a deck's patches)
+                        "structure": probes.sky_structure(rgb, camera, *SKY_BAND_STRUCTURE),
                         "profile": profile}
                 # toward, across (twice: left and right are one sky) and away: four points
                 # of the azimuth
