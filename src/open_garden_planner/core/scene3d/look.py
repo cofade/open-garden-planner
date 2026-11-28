@@ -119,7 +119,8 @@ def turf_tone_linear(rgb_linear: object) -> np.ndarray:
     its own Rec.709 luminance — the hue and the light it reflects stay."""
     colour = np.asarray(rgb_linear, dtype=np.float64)[..., :3]
     luma = colour @ np.array((0.2126, 0.7152, 0.0722))
-    return np.clip(luma[..., None] + TURF_CHROMA * (colour - luma[..., None]), 0.0, None)
+    turf: np.ndarray = np.clip(luma[..., None] + TURF_CHROMA * (colour - luma[..., None]), 0.0, None)
+    return turf
 
 
 #: #798: the meadow's surface by preset (``PresetSpec.meadow_surface``): its flat colour,
@@ -1098,7 +1099,8 @@ def twilight_fill_colour(look: LookSpec) -> np.ndarray:
     is the model's (``ground_light``: divided by what the meadow reflects of THIS colour),
     so the garden's light — and its monotone fall — is the same in either colour. The night
     floor (``night_fill_linear``) keeps the sky top's colour (#953)."""
-    return 0.5 * (_linear(look.sky.top) + _linear(look.sky.horizon))
+    dome: np.ndarray = 0.5 * (_linear(look.sky.top) + _linear(look.sky.horizon))
+    return dome
 
 
 #: Where the anchors' looks are asked for: any sun at or below ``TWILIGHT_DEG`` is night;

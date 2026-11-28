@@ -418,7 +418,7 @@ class _UnseenPacer(QObject):
 
     _LONGEST_HOLD_MS: Final = 30_000
 
-    def __init__(self, view: QWindow, presented: Callable[[], int]) -> None:
+    def __init__(self, view: QQuickWindow, presented: Callable[[], int]) -> None:
         super().__init__(view)
         self._view = view
         self._presented = presented

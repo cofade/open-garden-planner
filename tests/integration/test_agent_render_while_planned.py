@@ -11,6 +11,7 @@ engine replaced at the seam. The real engine's unseen window is in
 
 from __future__ import annotations
 
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -123,14 +124,21 @@ def test_each_picture_restarts_the_warm_time(rig: Rig, monkeypatch: pytest.Monke
     from open_garden_planner.ui.view3d import workspace as workspace_module
 
     rig.bed(100.0, 100.0)
+    # set before the first request: a timer started at two minutes would hide a missing restart
+    monkeypatch.setattr(workspace_module, "AGENT_WARM_MS", 3000)
     with pytest.raises(CaptureRefused):
         rig.workspace.capture.agent_picture((640, 360))
     _ready_unseen(rig)
-    monkeypatch.setattr(workspace_module, "AGENT_WARM_MS", 400)   # from the next picture on
-    for _ in range(3):
-        rig.qtbot.wait(250)
+    # Each picture asks for its camera's plant detail, so the next one waits until the
+    # pipeline has settled (CI's coverage run: more than 250 ms). Four pictures about a
+    # second apart span more than one warm time: only a restart keeps the engine.
+    started = time.monotonic()
+    for _ in range(4):
+        rig.qtbot.wait(1000)
+        _ready_unseen(rig)
         rig.workspace.capture.agent_picture((640, 360))
-    assert not rig.host.closed, "pictures 250 ms apart keep a 400 ms warm engine"
+    assert time.monotonic() - started > 3.0, "the pictures must outlast one warm time"
+    assert not rig.host.closed, "pictures about a second apart keep a 3 s warm engine"
 
 
 def test_the_owner_opening_3d_gets_the_view_built_as_always(rig: Rig) -> None:

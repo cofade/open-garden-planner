@@ -851,7 +851,8 @@ def _seasonal_fill(kind: str, fill: Rgba | None, at_date: date | None,
     rgb = (fill[0] * tint[0], fill[1] * tint[1], fill[2] * tint[2])
     # The late-summer keyframe reaches 1.03: a near-white lawn may not exceed the
     # 0..255 contract of a colour (nor may the turf's tone, which keeps the luminance).
-    linear = srgb8_to_linear((*(min(255, max(0, int(round(v)))) for v in rgb), 255))[:3]
+    red, green, blue = (min(255, max(0, int(round(v)))) for v in rgb)
+    linear = srgb8_to_linear((red, green, blue, 255))[:3]
     toned = np.clip(turf_tone_linear(linear), 0.0, 1.0)
     encoded = np.where(toned <= 0.0031308, 12.92 * toned, 1.055 * toned ** (1.0 / 2.4) - 0.055)
     return (int(round(float(encoded[0]) * 255.0)), int(round(float(encoded[1]) * 255.0)),

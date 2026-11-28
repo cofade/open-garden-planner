@@ -21,6 +21,7 @@ if __package__ in (None, ""):
 
 from scripts.i18n_catalog import Key
 from scripts.i18n_sources import inventory
+from scripts.translations_3d_backlog import ES as T_BACKLOG_3D
 from scripts.translations_es.app_menus import TRANSLATIONS as T_APP
 from scripts.translations_es.canvas_tools import TRANSLATIONS as T_CT
 from scripts.translations_es.commands_services import TRANSLATIONS as T_CS
@@ -29,7 +30,6 @@ from scripts.translations_es.objects_gallery import TRANSLATIONS as T_OG
 from scripts.translations_es.panels import TRANSLATIONS as T_PANELS
 from scripts.translations_es.reference_points import TRANSLATIONS as T_REFERENCE
 from scripts.translations_es.view3d import TRANSLATIONS as T_VIEW3D
-from scripts.translations_3d_backlog import ES as T_BACKLOG_3D
 from scripts.translations_examples import ES as T_EXAMPLES
 from scripts.translations_exports import ES as T_EXPORTS
 from scripts.translations_f4 import ES as T_F4

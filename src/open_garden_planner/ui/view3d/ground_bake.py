@@ -175,7 +175,7 @@ import time
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from itertools import pairwise
-from typing import Any, Final
+from typing import Any, Final, cast
 
 import numpy as np
 from PyQt6 import sip
@@ -1750,8 +1750,12 @@ class GroundBaker:
         rows = max(1, min(left_rows, rows))
         job.rows = rows
         stride = job.image.bytesPerLine()
-        address = int(job.image.bits())
-        band = QImage(sip.voidptr(address + row * stride), width, rows, stride, _TILE_FORMAT)
+        bits = job.image.bits()
+        if bits is None:
+            raise MemoryError("a tile without pixel data")
+        address = int(cast(Any, bits))
+        band = QImage(cast(Any, sip.voidptr(address + row * stride)), width, rows, stride,
+                      _TILE_FORMAT)
         started = clock()
         painter = _new_painter(band)
         try:
@@ -1986,8 +1990,10 @@ def _copy_pixels(target: QImage, tx: int, ty: int, source: QImage, sx: int, sy: 
         raise MemoryError("an image without pixel data")
     source_bits.setsize(source.sizeInBytes())
     target_bits.setsize(target.sizeInBytes())
-    source_rows = np.frombuffer(source_bits, np.uint8).reshape(source.height(), source.bytesPerLine())
-    target_rows = np.frombuffer(target_bits, np.uint8).reshape(target.height(), target.bytesPerLine())
+    source_rows = np.frombuffer(cast(Any, source_bits), np.uint8).reshape(
+        source.height(), source.bytesPerLine())
+    target_rows = np.frombuffer(cast(Any, target_bits), np.uint8).reshape(
+        target.height(), target.bytesPerLine())
     target_rows[ty:ty + height, 4 * tx:4 * (tx + width)] = \
         source_rows[sy:sy + height, 4 * sx:4 * (sx + width)]
 

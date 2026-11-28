@@ -213,9 +213,13 @@ def test_one_pass_over_a_comb_holds_the_gui_thread_for_the_budget_and_one_slice(
     the admission and the recording of the record (measured 34 to 47 ms) — and every
     later pass is the budget plus one band (measured 13 to 16 ms)."""
     times, passes = pass_times(time_cases()["ONE comb polygon of 16,384 vertices"]())
+    shown = [round(t * 1000.0, 1) for t in times]
     assert passes > 10
-    assert max(times) < 0.25, max(times)
-    assert sorted(times[1:])[len(times[1:]) // 2] < 0.05
+    # The longest of ~160 passes on a shared CI runner: 0.271 s once on ubuntu-24.04 (30 ms
+    # here), so one scheduler stall decides it. The bound keeps the 1.86 s pass out by 3.7x;
+    # the median below is what says each pass is the budget plus one slice.
+    assert max(times) < 0.5, shown
+    assert sorted(times[1:])[len(times[1:]) // 2] < 0.05, shown
 
 
 def test_on_a_coarse_grid_an_ordinary_pen_is_a_hairline_and_still_the_canvas(qtbot: Any) -> None:

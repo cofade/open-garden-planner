@@ -17,11 +17,11 @@ if __package__ in (None, ""):
 
 from scripts.i18n_catalog import Key
 from scripts.i18n_sources import inventory
+from scripts.translations_3d_backlog import FR as T_BACKLOG_3D
 from scripts.translations_fr.app import TRANSLATIONS as T_APP
 from scripts.translations_fr.canvas import TRANSLATIONS as T_CANVAS
 from scripts.translations_fr.reference_points import TRANSLATIONS as T_REFERENCE
 from scripts.translations_fr.workspace import TRANSLATIONS as T_WORKSPACE
-from scripts.translations_3d_backlog import FR as T_BACKLOG_3D
 from scripts.translations_showcase import FR as T_SHOWCASE
 from scripts.translations_units_prefs import FR as T_UNITS_PREFS
 
