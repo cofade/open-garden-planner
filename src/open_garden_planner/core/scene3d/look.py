@@ -52,7 +52,7 @@ import numpy as np
 from ..shadow_geometry import MIN_SUN_ELEVATION_DEG
 from .color import srgb_to_linear
 from .frame import sun_direction_scene
-from .sink import SunState
+from .sink import MoonState, SunState
 
 __all__ = [
     "ATMOSPHERE", "ATMOSPHERE_CLOUD_GAIN", "ATMOSPHERE_DECK_LEVEL", "ATMOSPHERE_DECK_SUNSET",
@@ -62,7 +62,9 @@ __all__ = [
     "DAY", "FILL_OF_SKY", "FOG_OF_HORIZON", "GOLDEN",
     "GOLDEN_DEG", "AtmosphereSpec",
     "MEADOW_FLAT", "MEADOW_GRASS", "MEADOW_GRASS_VARIED", "OPEN_GROUND_GRASS",
-    "LOW_SUN", "MEADOW_ALBEDO", "MOON_AZIMUTH_DEG", "MOON_ELEVATION_DEG", "NEUTRAL_DAY", "NIGHT",
+    "LOW_SUN", "MEADOW_ALBEDO", "MOON_RISE_FADE_DEG", "FULL_MOON_BRIGHTNESS", "MOONLIT_SKY_GAIN", "NEUTRAL_DAY",
+    "NIGHT_SKY_LATE", "NIGHT_SKY_LIFT", "NIGHT",
+    "NO_NIGHT_SKY", "NightSkySpec",
     "NIGHT_BELOW_DEG", "NIGHT_SKY_ENERGY", "NOON", "NOON_DEG", "PRESETS", "PRESET_SPECS",
     "AMBIENT_GROUND_GAIN", "NIGHT_FILL_SKY_SHARE", "PROBE_GROUND_GAIN", "TWILIGHT_FILL_DAY_SHARE",
     "TWILIGHT_FILL_TARGET", "TWILIGHT_FILL_TOP_DEG",
@@ -73,10 +75,10 @@ __all__ = [
     "anchor_lights", "ao_distance_scale", "day_rig", "ground_light", "night_fill_linear",
     "night_ground_light",
     "fill_linear", "fog_color", "fog_depth_cm", "fog_linear", "linear_to_srgb_hex", "look_for", "mix_linear",
-    "mix_rig", "moon_travel_scene", "normalise_quality", "normalise_sky_model", "scale_linear",
+    "mix_rig", "moon_key_share", "moon_travel_scene", "night_anchor_sun", "night_sky_for", "spike_night_light", "spike_night_look", "normalise_quality", "normalise_sky_model", "scale_linear",
     "sky_is_stale",
     "sky_must_build_now", "sky_phase", "sky_separation_deg", "twilight_fill", "twilight_fill_share", "twilight_fraction",
-    "twilight_rig",
+    "twilight_mix", "twilight_rig",
 ]
 
 # ── the rig ──────────────────────────────────────────────────────────────────
@@ -130,10 +132,35 @@ WIND_STRENGTH: Final = 2.5
 #: before (0.0223 -> 0.0214 on its lit foot, High), open ground's self-occlusion
 #: 16.9 -> 11.4 levels; 2 cm halved the contact. ADR-059 addendum (#800, #805).
 AO_FLAT_BIAS_CM: Final = 1.4
-#: The moon of the night rig: fixed, high in the south (spike). It is a LOOK, not an
-#: ephemeris — the plan's sun is below the horizon, and the scene still needs a key.
-MOON_ELEVATION_DEG: Final = 38.0
-MOON_AZIMUTH_DEG: Final = 165.0
+#: #806: the night's key light is the MOON OF THE PLAN'S OWN DATE (``core/lunar``, carried
+#: as ``SunState.moon``) — where it stands, through the sun's one ``scene_azimuth`` rule,
+#: and as bright as its phase. (L0-L7 lit every night with a fixed moon 38° high in the
+#: south of the plan frame, turned by no north angle and mirrored for no hemisphere.)
+#: Its light fades in as it rises: nothing at the horizon, full from this elevation — so
+#: the key never changes direction while it is lit (moonrise and moonset are ramps).
+MOON_RISE_FADE_DEG: Final = 5.0
+#: #806: the key light of a FULL moon (illuminated fraction 1, risen), in the rig's units.
+#: The night rig's own 0.32 (``NIGHT.sun_brightness``, the spike's fixed moon) made the
+#: night "day for night": a high full moon lit the garden 2.5x brighter than the low sun
+#: at sunset, and the meadow read brighter than the sky (the 3D survey: meadow
+#: (25, 47, 28) under a (15, 26, 28) sky). 0.05: through the board's night camera every
+#: night of ``--night`` keeps its open meadow at 0.21-0.59 of the sky's luma (before:
+#: 1.5-2.5x), and the year's highest full moon over Berlin lights the garden less than the
+#: low sun at sunset, so twilight falls into its night (ADR-059 addendum, #806).
+FULL_MOON_BRIGHTNESS: Final = 0.05
+#: #806: a moonlit sky is brighter than a moonless one — the sky's drawn light and its
+#: light probe (``MoodSpec.probe_exposure``, a live value: no sky rebuild) gain this share
+#: per unit of ``moon_key_share``. It keeps the meadow under the sky with the moon up.
+MOONLIT_SKY_GAIN: Final = 1.0
+#: #806: the night sky's own light (moonless: starlight and airglow) over the spike's,
+#: as a share of ``NIGHT.probe_exposure`` — the floor that keeps a new-moon night
+#: readable, the sky above the meadow, and twilight's fall into it even.
+NIGHT_SKY_LIFT: Final = 1.0
+#: #806: the night sky's own light (``NIGHT_SKY_LIFT``, the moonlit gain) comes in by this
+#: power of the twilight mix — at the very end of twilight, where it is all the sky there
+#: is. Mixed in like the rig, it multiplied the still-bright twilight sky and the garden
+#: brightened by up to 1.2 % a 0.05° step under a high full moon.
+NIGHT_SKY_LATE: Final = 6.0
 #: The procedural sky is never asked for a sun further below the horizon than the end
 #: of civil twilight: through twilight its colours follow the elevation (one rebuild
 #: per degree); the night sky does not.
@@ -393,22 +420,53 @@ def twilight_rig(elevation_deg: float) -> Rig:
     say), its brightness the night rig's times the fraction: no key, and no shadow,
     just under 0.5°, the full moon at −6°.
 
+    #806: the fraction is mixed by ``twilight_mix`` (a smoothstep), not linearly: into
+    the plan's own night, darker than the spike's, the day's share fell at the same rate
+    to the very end and the garden dropped 13 % in the last 0.05° under an overcast.
+
     Colours in linear light, not in stops: in stops the sky faded faster than the
     moon came in, and the frame went DARKER than the night it ends in, then brighter
     again (mean luminance 0.116 at 0.6° -> 0.023 at −3/−4° -> 0.034 at −6°, bench_small,
     the golden-hour camera). Linearly the frame darkens all the way (0.116 -> 0.099 at
     0° -> 0.052 at −3° -> 0.034 at −6°); the sky band itself moves most in its last
     half degree, where the moon already carries the frame's light."""
-    t = twilight_fraction(elevation_deg)
+    t = twilight_mix(twilight_fraction(elevation_deg))
     mixed = mix_rig(LOW_SUN, NIGHT, t)
     return Rig(mixed.sun_color, NIGHT.sun_brightness * t, mixed.sky_top, mixed.sky_horizon,
                mixed.sun_disc, mixed.exposure, mixed.probe_exposure)
 
 
-def moon_travel_scene() -> tuple[float, float, float]:
-    """The unit vector the night rig's moonlight travels along, scene frame (E, N, up)."""
-    east, north, up = sun_direction_scene(MOON_ELEVATION_DEG, MOON_AZIMUTH_DEG)
-    return (-east, -north, -up)
+def twilight_mix(fraction: float) -> float:
+    """How much of the night rig a twilight ``fraction`` (``twilight_fraction``) mixes in
+    (#806): a smoothstep — it leaves sunset and arrives at the night without a corner.
+    Linearly, the day's share of the light fell at the same rate to the very end, and
+    into the plan's own night (darker than the low sun, not the spike's bright fixed
+    moon) the garden's light dropped 13 % in the last 0.05° above −6° under an overcast;
+    the moon and the night sky's own light come in by the same mix, so the frame's light
+    falls monotonically from the sunset into any night darker than it."""
+    t = min(1.0, max(0.0, float(fraction)))
+    return t * t * (3.0 - 2.0 * t)
+
+
+def moon_travel_scene(sun: SunState) -> tuple[float, float, float] | None:
+    """The unit vector the moonlight of ``sun``'s night travels along, scene frame
+    (E, N, up) — minus ``SunState.moon_direction_scene`` (the compass bearing through
+    the plan's north angle, as every sun surface) — or None while the moon is below the
+    horizon, or there is none: then the night has no key light, only the sky (#806)."""
+    moon, toward = sun.moon, sun.moon_direction_scene
+    if moon is None or toward is None or not moon.is_up:
+        return None
+    return (-toward[0], -toward[1], -toward[2])
+
+
+def moon_key_share(moon: MoonState | None) -> float:
+    """How much of the night rig's full-moon key a moon gives, 0..1: its illuminated
+    fraction (#806: the light follows the phase) times its rise fade (0 at the horizon,
+    1 from ``MOON_RISE_FADE_DEG`` up). 0 without a moon or below the horizon."""
+    if moon is None or not moon.is_up:
+        return 0.0
+    fade = min(1.0, moon.elevation_deg / MOON_RISE_FADE_DEG)
+    return float(moon.illuminated_fraction) * fade * fade * (3.0 - 2.0 * fade)
 
 
 # ── presets ──────────────────────────────────────────────────────────────────
@@ -665,6 +723,72 @@ CLEAR_STILL: Final = AtmosphereSpec()
 
 
 @dataclass(frozen=True, slots=True)
+class NightSkySpec:
+    """The moon's disc and the stars drawn over the sky at night (#806) — plain data the
+    engine package maps onto ``Garden.qml``'s night dome. Kept OUT of ``SkySpec``: a sky
+    spec that changes rebuilds the sky texture, and the moon moves all night.
+
+    Directions are unit vectors in the SCENE frame (E, N, up). ``moon_scene`` points at
+    the moon (the key light's travel reversed, ``moon_travel_scene``); ``sun_scene`` at
+    the sun, below the horizon at night — the disc's lit side faces it, so the phase and
+    the tilt of the terminator are geometry, never a picture. ``star_axes``: where the
+    celestial x (RA 0h on the equator), y (RA 6h) and z (the north pole) axes point in
+    the scene frame at this sidereal time and latitude — the stars turn with the night.
+    ``moon`` and ``stars``: how strongly each is drawn, 0..1 (night, cloud)."""
+
+    moon_scene: tuple[float, float, float] = (0.0, 0.0, 1.0)
+    sun_scene: tuple[float, float, float] = (0.0, 0.0, -1.0)
+    moon_radius_deg: float = 0.259
+    moon: float = 0.0
+    stars: float = 0.0
+    star_axes: tuple[tuple[float, float, float], tuple[float, float, float],
+                     tuple[float, float, float]] = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0),
+                                                    (0.0, 0.0, 1.0))
+
+
+#: A sky without moon and stars: every day look, and a night without a place.
+NO_NIGHT_SKY: Final = NightSkySpec()
+#: #806: a bright moon outshines the faint stars: at full moon high in the sky this share
+#: of the starlight is left.
+MOON_STAR_WASH: Final = 0.6
+
+
+def _star_axes(moon: MoonState, north_angle_deg: float) -> tuple[
+        tuple[float, float, float], tuple[float, float, float], tuple[float, float, float]]:
+    """The celestial axes (RA 0h, RA 6h on the equator; the north pole) in the scene frame
+    at ``moon``'s sidereal time and latitude, turned by the plan's north angle exactly as
+    ``core.solar.scene_azimuth`` turns a compass bearing."""
+    phi = math.radians(moon.latitude_deg)
+    turn = math.radians(north_angle_deg)
+    axes = []
+    for ra_deg, dec_deg in ((0.0, 0.0), (90.0, 0.0), (0.0, 90.0)):
+        hour = math.radians(moon.local_sidereal_deg - ra_deg)
+        dec = math.radians(dec_deg)
+        up = math.sin(phi) * math.sin(dec) + math.cos(phi) * math.cos(dec) * math.cos(hour)
+        north = math.cos(phi) * math.sin(dec) - math.sin(phi) * math.cos(dec) * math.cos(hour)
+        east = -math.cos(dec) * math.sin(hour)
+        axes.append((east * math.cos(turn) + north * math.sin(turn),
+                     north * math.cos(turn) - east * math.sin(turn), up))
+    return (axes[0], axes[1], axes[2])
+
+
+def night_sky_for(sun: SunState, twilight: float) -> NightSkySpec:
+    """The moon and the stars of ``sun``'s night (#806): ``NO_NIGHT_SKY`` without a moon
+    (no place: no ephemeris) or while the sun is up. The disc comes with the night
+    (``twilight``) and shows while any of it is above the horizon; the stars come with the
+    night's square (later than the moon) and a bright moon high up washes part of them
+    out (``MOON_STAR_WASH``)."""
+    moon, toward = sun.moon, sun.moon_direction_scene
+    if moon is None or toward is None or twilight <= 0.0:
+        return NO_NIGHT_SKY
+    disc = twilight if moon.elevation_deg > -moon.angular_radius_deg else 0.0
+    stars = twilight * twilight * (1.0 - MOON_STAR_WASH * moon_key_share(moon))
+    return NightSkySpec(moon_scene=toward, sun_scene=sun.direction_scene,
+                        moon_radius_deg=float(moon.angular_radius_deg), moon=float(disc),
+                        stars=float(stars), star_axes=_star_axes(moon, sun.north_angle_deg))
+
+
+@dataclass(frozen=True, slots=True)
 class LookSpec:
     """Everything about a frame that is art direction — plain, comparable data.
 
@@ -687,9 +811,10 @@ class LookSpec:
     #: … and the plain background: the fog's colour, so that the fogged meadow
     #: meets it without a line.
     plain_sky_linear: tuple[float, float, float]
-    #: The night rig's key light travels along this (scene frame) — at night and in
-    #: twilight, when the sun is down; None while the sun is up: then the key is the
-    #: sun, whose direction is not part of any look.
+    #: The night's key light — the plan's own moon (#806, ``moon_travel_scene``) — travels
+    #: along this (scene frame) while the sun is down and the moon is up. None while the
+    #: sun is up (the key is the sun, whose direction is in no look) and while the moon is
+    #: below the horizon (no key: the sky alone lights the night).
     moon_travel_scene: tuple[float, float, float] | None
     meadow_albedo: str = MEADOW_ALBEDO
     #: #798: the plan's open ground takes the meadow's grass (``OPEN_GROUND_GRASS``).
@@ -700,6 +825,8 @@ class LookSpec:
     #: ``look_for`` leaves it clear and still. A LOOK, never a truth: nothing in it
     #: moves the sun or a shadow.
     atmosphere: AtmosphereSpec = CLEAR_STILL
+    #: #806: the moon's disc and the stars over the sky (``night_sky_for``); none by day.
+    night_sky: NightSkySpec = NO_NIGHT_SKY
     #: #802: the twilight fill, linear rgb — a flat ambient light that lights the garden
     #: (never the sky) where a sky texture lights the view, so that open ground never
     #: falls below the night it ends in (``twilight_fill``). Black from
@@ -780,13 +907,14 @@ TWILIGHT_FILL_DAY_SHARE: Final = 0.4
 #: No fill from the golden anchor up, whatever the weather: the sunset shot is the rig's.
 TWILIGHT_FILL_TOP_DEG: Final = GOLDEN_DEG
 #: #953: minimum night ambient fill as a share of the clear night sky's linear top colour
-#: (``NIGHT.sky_top``). Without it, faces turned away from the fixed moon (azimuth 165°)
-#: get only the near-black night probe (~0.0002 linear) and render pure black (<= 3 per
-#: channel). At 0.75x ``NIGHT.sky_top``, moon-away walls read at cool night-blue sRGB
-#: well above <= 3 while open meadow stays dark night, sunset (5.89°) stays untouched
-#: with ``TWILIGHT_FILL_DAY_SHARE = 0.4``, and dusk/dawn stays strictly monotone on every
-#: preset and weather.
-NIGHT_FILL_SKY_SHARE: Final = 0.75
+#: (``NIGHT.sky_top``). Without it, faces turned away from the moon get only the
+#: near-black night probe (~0.0002 linear) and render pure black (<= 3 per channel); #953
+#: set 0.75x. #806: with the night lit by the plan's own moon (a new moon gives none) the
+#: floor IS the readability of a moonless night: 4.5x keeps the December new moon's open
+#: meadow at luma 4.4 under a 21.5 sky through the board's night camera, the lawn and the
+#: house clearly readable (the first round, 1.25x: 0.9 at eye level - black), and a 62°
+#: full moon's at 10.3 under 30.4.
+NIGHT_FILL_SKY_SHARE: Final = 4.5
 _NIGHT_FILL_CLOUD_DROP: Final = 0.40
 _REC709_LUMINANCE: Final = np.array((0.2126, 0.7152, 0.0722))
 
@@ -802,7 +930,9 @@ def night_fill_linear(look: LookSpec) -> tuple[float, float, float]:
     t = float(look.mood.twilight)
     if t <= 0.0:
         return (0.0, 0.0, 0.0)
-    scale = NIGHT_FILL_SKY_SHARE * t * (1.0 - _NIGHT_FILL_CLOUD_DROP * float(look.sky.cloud))
+    # #806: by the same smoothstep as the rig (``twilight_mix``): linearly it rose while
+    # the low sun had hardly begun to fade
+    scale = NIGHT_FILL_SKY_SHARE * twilight_mix(t) * (1.0 - _NIGHT_FILL_CLOUD_DROP * float(look.sky.cloud))
     # Use the night sky's radiance level in the current sky's direction so twilight
     # stays strictly collinear with look.sky.top while never exceeding the night floor.
     night_top = _linear(NIGHT.sky_top)
@@ -825,13 +955,17 @@ def ground_light(look: LookSpec, *, with_fill: bool = True) -> float:
     (``PROBE_GROUND_GAIN``), that decides the twilight fill and nothing else (#802).
 
     The key light at its height on flat ground (the sun at its elevation; once it is
-    down, the night rig's moon at ``MOON_ELEVATION_DEG``), the sky's light through the
-    probe and, with ``with_fill``, the look's own twilight fill (``AMBIENT_GROUND_GAIN``);
-    all times the exposure."""
+    down, the night's moon at ITS elevation — none while the moon is down, #806), the
+    sky's light through the probe and, with ``with_fill``, the look's own twilight fill
+    (``AMBIENT_GROUND_GAIN``); all times the exposure."""
     mood, sky = look.mood, look.sky
-    height = sky.sun_elevation_deg if look.moon_travel_scene is None else MOON_ELEVATION_DEG
-    key = (_reflected(_linear(mood.sun_color)) * mood.sun_brightness
-           * max(0.0, math.sin(math.radians(height))))
+    if look.moon_travel_scene is not None:
+        rise = -look.moon_travel_scene[2]             # sin(moon elevation)
+    elif mood.twilight > 0.0:
+        rise = 0.0                                    # the sun is down and no moon is up
+    else:
+        rise = math.sin(math.radians(sky.sun_elevation_deg))
+    key = _reflected(_linear(mood.sun_color)) * mood.sun_brightness * max(0.0, rise)
     probe = PROBE_GROUND_GAIN * mood.probe_exposure * sky.sky_energy * _reflected(_linear(sky.top))
     fill = AMBIENT_GROUND_GAIN * _reflected(look.twilight_fill_linear) if with_fill else 0.0
     return mood.exposure * (key + probe + fill)
@@ -850,8 +984,8 @@ def twilight_fill_share(elevation_deg: float) -> float:
     return corners[-1][1]
 
 
-def twilight_fill(look: LookSpec, night_light: float,
-                  sunset_light: float) -> tuple[float, float, float]:
+def twilight_fill(look: LookSpec, night_light: float, sunset_light: float,
+                  day_night_light: float | None = None) -> tuple[float, float, float]:
     """The twilight and night ambient fill of ``look`` (linear rgb), from its weather's
     anchors: ``night_light`` is ``ground_light`` of that weather's night look WITH its
     ``night_fill_linear`` floor (#953), and ``sunset_light`` is ``ground_light`` at
@@ -860,20 +994,36 @@ def twilight_fill(look: LookSpec, night_light: float,
     light falls short of the monotone twilight target — black from ``TWILIGHT_FILL_TOP_DEG``
     up.
 
-    Why (#802, #953): the night rig is "day for night" — a 0.32 moon 38° high on flat ground
-    at exposure 2.4 — while a 0.5° sun lights the ground from the sky alone (probe 0.42,
-    exposure 1.25). Without a fill, twilight sank below the night it ends in (#802), and
-    at night faces turned away from the moon dropped to pure black (#953)."""
+    Why (#802, #953): the night rig is lit by its moon at exposure 2.4 while a 0.5° sun
+    lights the ground from the sky alone (probe 0.42, exposure 1.25). Without a fill,
+    twilight sank below the night it ends in (#802), and at night faces turned away from
+    the moon dropped to pure black (#953). ``night_light`` is THIS night's (its own moon,
+    #806: ``anchor_lights(sun)``), so twilight falls into the night it really ends in.
+
+    ``day_night_light`` (#806): the night the DAY's fill is held to — from the golden
+    anchor down to sunset (0.5°) the fill keeps #802's measured rule against the spike's
+    night (``spike_night_light``), so every frame with the sun up is what it was; only
+    twilight changes, falling evenly in stops from where that day ends to this night.
+    None: ``night_light`` (the rule before #806)."""
     elevation = look.sky.sun_elevation_deg
     if elevation >= TWILIGHT_FILL_TOP_DEG:
         return (0.0, 0.0, 0.0)
     floor = night_fill_linear(look)
     natural = ground_light(replace(look, twilight_fill_linear=floor), with_fill=True)
-    sunset = TWILIGHT_FILL_TARGET[-1][1] * night_light
+    reference = night_light if day_night_light is None else day_night_light
+    sunset = TWILIGHT_FILL_TARGET[-1][1] * reference
     if elevation >= NIGHT_BELOW_DEG:
         target = sunset + TWILIGHT_FILL_DAY_SHARE * (natural - sunset_light)
     else:
         target = twilight_fill_share(elevation) * night_light
+        dusk = max(sunset, sunset_light)        # where the day's light ends at 0.5°
+        if dusk > night_light > 0.0:
+            # #806: a night DARKER than the day's end (the plan's own moon, not the
+            # spike's bright fixed one): twilight falls evenly in stops from the day's
+            # end to this night's - the rig alone dropped 13 % in the last 0.05° above
+            # -6° under an overcast
+            fall = (elevation - TWILIGHT_DEG) / (NIGHT_BELOW_DEG - TWILIGHT_DEG)
+            target = max(target, night_light * (dusk / night_light) ** min(1.0, max(0.0, fall)))
     short = (target - natural) / look.mood.exposure
     top = _linear(look.sky.top)
     per_unit = AMBIENT_GROUND_GAIN * _reflected(top)
@@ -889,6 +1039,12 @@ _NIGHT_SUN: Final = SunState(elevation_deg=-30.0, azimuth_deg=0.0)
 _SUNSET_SUN: Final = SunState(elevation_deg=NIGHT_BELOW_DEG, azimuth_deg=0.0)
 
 
+def night_anchor_sun(sun: SunState) -> SunState:
+    """The sun of ``sun``'s own night (#806): deep below the horizon, with ``sun``'s moon
+    and north angle — what the twilight fill falls towards."""
+    return replace(_NIGHT_SUN, north_angle_deg=sun.north_angle_deg, moon=sun.moon)
+
+
 def look_for(sun: SunState, preset: str = "high") -> LookSpec:
     """The look of a frame under ``sun`` at ``preset`` (one of ``PRESETS``).
 
@@ -898,33 +1054,66 @@ def look_for(sun: SunState, preset: str = "high") -> LookSpec:
     ``SunState`` the pipeline sends, never from a look. TWILIGHT down to
     ``TWILIGHT_DEG``: the low-sun rig fades into the night rig (``twilight_rig``),
     the sky draws no sun, the key is the moon fading in. NIGHT below: the night rig.
+    The moon is the plan's own (``sun.moon``, #806): where it stands, as bright as its
+    phase, none while it is down; its disc and the stars are ``night_sky``.
     Where the garden would fall below the night's light, the twilight fill lifts the
     ground (``twilight_fill``, #802); at night a cool minimum floor keeps faces turned
     away from the moon from dropping to pure black (#953).
     """
     look = _rig_look(sun, preset)
-    return replace(look, twilight_fill_linear=twilight_fill(look, *anchor_lights()))
+    return replace(look, twilight_fill_linear=twilight_fill(look, *anchor_lights(sun),
+                                                            spike_night_light()))
 
 
-_ANCHOR_LIGHTS: list[tuple[float, float]] = []
+_SUNSET_LIGHT: list[float] = []
 
 
-def anchor_lights() -> tuple[float, float]:
-    """``ground_light`` of the clear night look (with its ``night_fill_linear`` floor)
-    and of the clear look at sunset (``NIGHT_BELOW_DEG``, no fill): the clear twilight
-    fill's anchors (``twilight_fill``). Computed once."""
-    if not _ANCHOR_LIGHTS:
-        night_rig_look = _rig_look(_NIGHT_SUN, "high")
-        night_with_floor = replace(night_rig_look, twilight_fill_linear=night_fill_linear(night_rig_look))
-        _ANCHOR_LIGHTS.append((
-            ground_light(night_with_floor, with_fill=True),
-            ground_light(_rig_look(_SUNSET_SUN, "high"), with_fill=False)))
-    return _ANCHOR_LIGHTS[0]
+def anchor_lights(sun: SunState | None = None) -> tuple[float, float]:
+    """``ground_light`` of the clear night look of ``sun``'s night (its own moon, #806;
+    with its ``night_fill_linear`` floor) and of the clear look at sunset
+    (``NIGHT_BELOW_DEG``, no fill): the clear twilight fill's anchors
+    (``twilight_fill``). ``sun`` None: a night without a moon. The sunset is computed
+    once; the night is one rig look and follows the moon."""
+    if not _SUNSET_LIGHT:
+        _SUNSET_LIGHT.append(ground_light(_rig_look(_SUNSET_SUN, "high"), with_fill=False))
+    night_rig_look = _rig_look(_NIGHT_SUN if sun is None else night_anchor_sun(sun), "high")
+    night_with_floor = replace(night_rig_look,
+                               twilight_fill_linear=night_fill_linear(night_rig_look))
+    return ground_light(night_with_floor, with_fill=True), _SUNSET_LIGHT[0]
 
 
-def night_ground_light() -> float:
-    """``ground_light`` of the clear night look (``anchor_lights``)."""
-    return anchor_lights()[0]
+#: #806: the night of the L0 spike's rig — its fixed full moon, 38° high (the key 0.32),
+#: its sky's probe (0.35) and #953's floor (0.75x the sky top) — the night #802's day fill
+#: was measured against. Kept as the DAY's reference (``twilight_fill``), so that no frame
+#: with the sun up changes; no night is lit by it any more.
+SPIKE_NIGHT_MOON: Final = MoonState(38.0, 165.0, 1.0)
+SPIKE_NIGHT_FILL_SHARE: Final = 0.75
+_SPIKE_NIGHT_LIGHT: list[float] = []
+
+
+def spike_night_look(look: LookSpec) -> LookSpec:
+    """``look`` — a night look of ``SPIKE_NIGHT_MOON`` (weathered or not) — with the spike
+    rig's own key, probe and floor in place of the plan moon's (``spike_night_light``)."""
+    floor = np.asarray(night_fill_linear(look)) * (SPIKE_NIGHT_FILL_SHARE / NIGHT_FILL_SKY_SHARE)
+    base = _rig_look(night_anchor_sun(SunState(-30.0, 0.0, 0.0, SPIKE_NIGHT_MOON)), "high").mood
+    mood = replace(look.mood,
+                   sun_brightness=look.mood.sun_brightness * NIGHT.sun_brightness / base.sun_brightness,
+                   probe_exposure=look.mood.probe_exposure * NIGHT.probe_exposure / base.probe_exposure)
+    return replace(look, mood=mood, twilight_fill_linear=(float(floor[0]), float(floor[1]), float(floor[2])))
+
+
+def spike_night_light() -> float:
+    """``ground_light`` of the clear night of the spike's rig (``SPIKE_NIGHT_MOON``): the
+    day fill's reference night (#806). Computed once."""
+    if not _SPIKE_NIGHT_LIGHT:
+        night = _rig_look(night_anchor_sun(SunState(-30.0, 0.0, 0.0, SPIKE_NIGHT_MOON)), "high")
+        _SPIKE_NIGHT_LIGHT.append(ground_light(spike_night_look(night), with_fill=True))
+    return _SPIKE_NIGHT_LIGHT[0]
+
+
+def night_ground_light(sun: SunState | None = None) -> float:
+    """``ground_light`` of the clear night look of ``sun``'s night (``anchor_lights``)."""
+    return anchor_lights(sun)[0]
 
 
 def _rig_look(sun: SunState, preset: str = "high") -> LookSpec:
@@ -945,10 +1134,22 @@ def _rig_look(sun: SunState, preset: str = "high") -> LookSpec:
     sky_energy = 1.0 + (NIGHT_SKY_ENERGY - 1.0) * t
     sun_energy = sky_energy if sun_down else 1.0
     factor, pcf_factor = _NIGHT_SHADOW if sun_down else _DAY_SHADOW   # the moon's, from 0.5°
+    if sun_down:
+        # #806: the key is the plan's own moon, as bright as its phase; it comes in by the
+        # rig's own smoothstep mix (``twilight_mix``: linearly in the night's fraction its
+        # light rose faster than the low sun's fell, +0.9 % just below sunset), and the
+        # night sky's own light comes in last (``NIGHT_SKY_LATE``)
+        mix = twilight_mix(t)
+        moon = moon_key_share(sun.moon)
+        sky_mix = mix ** NIGHT_SKY_LATE
+        rig = replace(rig, sun_brightness=FULL_MOON_BRIGHTNESS * moon * mix,
+                      probe_exposure=rig.probe_exposure + NIGHT.probe_exposure
+                      * (NIGHT_SKY_LIFT + MOONLIT_SKY_GAIN * moon) * sky_mix)
+    key = rig.sun_brightness
     fog = fog_linear(rig.sky_horizon, rig.probe_exposure, sky_energy)
     return LookSpec(
         preset=cost,
-        mood=MoodSpec(night=night, sun_color=rig.sun_color, sun_brightness=rig.sun_brightness,
+        mood=MoodSpec(night=night, sun_color=rig.sun_color, sun_brightness=key,
                       exposure=rig.exposure, probe_exposure=rig.probe_exposure,
                       saturation=_DAY_SATURATION + (_NIGHT_SATURATION - _DAY_SATURATION) * t,
                       contrast=_CONTRAST, twilight=t),
@@ -965,7 +1166,8 @@ def _rig_look(sun: SunState, preset: str = "high") -> LookSpec:
         fog_linear=fog,
         fill_linear=fill_linear(rig.sky_top, rig.sky_horizon, rig.probe_exposure, sky_energy),
         plain_sky_linear=fog,
-        moon_travel_scene=moon_travel_scene() if sun_down else None,
+        moon_travel_scene=moon_travel_scene(sun) if sun_down else None,
+        night_sky=night_sky_for(sun, t) if sun_down else NO_NIGHT_SKY,
     )
 
 

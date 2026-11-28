@@ -93,6 +93,9 @@ def _surface(name: str, roughness: float, specular: float,
 
 #: The surface a metal container's walls and a steel frame are made of.
 STEEL_SURFACE: Final = "steel"
+#: #806: a window pane lit from inside at night — ``glass_pane``'s values, and the engine
+#: adds a warm glow while the garden lights are on (``glass.frag``).
+LIT_GLASS_SURFACE: Final = "glass_lit"
 
 #: The surface of a part that names none: the one look every built part had before
 #: #803 (roughness 0.78, specular 0.35) — a raised surface's sides, the plain block, a
@@ -143,6 +146,8 @@ SURFACES: Final = MappingProxyType(dict((
     _surface("shingle", 0.80, 0.15,        # #887: natural shingle scale & soft contrast (no patchwork)
              SurfaceDetail("SLATE", DETAIL_UV, 128.0, 1.2, 3000.0, 0.35)),
     _surface("glass_pane", 0.70, 0.40),    # #883: >= 0.70 suppresses Ultra SSR window flicker
+    # #806: the same glass, lit from inside at night (a building's "windows lit" switch)
+    _surface(LIT_GLASS_SURFACE, 0.70, 0.40),
     _surface("water", 0.30, 0.50),
     _surface("leaf", 0.82, 0.25),          # the foliage shaders' own values
     _surface("ember", 0.90, 0.10),

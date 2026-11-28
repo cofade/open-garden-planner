@@ -2659,3 +2659,125 @@ the lawn/rake cut-out is each painted stone, not the path's footprint, so grass 
 and the rake runs between the stones. The winter tint's darkness,
 the moss cushion's flatness and the board's hero camera outside a tall screen stay
 recorded P2/owner questions.
+
+## ADR-059 addendum: the night of the plan's own moon (#806)
+
+**Context.** The 3D night read as "day for night": the L0 spike's night rig lit every night
+with a FIXED moon (38° high at 165° of the plan frame, brightness 0.32), turned by no
+north angle and mirrored for no hemisphere, and the meadow read brighter than the sky
+(the 3D survey: meadow (25, 47, 28) under a (15, 26, 28) sky; the board's own night shot
+measured the near meadow at luma 45 against a 22 sky). The moon lit the garden 1.8x
+brighter than the low sun at sunset, which is why #802 had to lift twilight up to it.
+
+**Decision (owner, 2026-11-24, delegated).**
+
+1. **The moon at its true position.** `core/lunar.py` is a Qt-free, stdlib-only lunar
+   ephemeris after Meeus, *Astronomical Algorithms* ch. 47 (the ELP-2000/82 series as
+   Meeus truncates it: the 60 + 60 terms of tables 47.A/B and the additive terms) and
+   ch. 48 (phase angle and illuminated fraction), with topocentric parallax and no
+   refraction (the geometric elevation the sun's shadows use). `SunState` carries the moon
+   of its own instant and place (`SunState.moon`, a `MoonState`, built by
+   `SunState.at_place` — the sync controller's `_sun` and the Beauty Board call it); its
+   compass bearing reaches the plan frame through the SAME `core.solar.scene_azimuth` as
+   every sun surface (`SunState.moon_direction_scene`), so the north angle and the
+   southern hemisphere are handled by construction. A `SunState` without a moon (no
+   place) has no moonlight. Reference numbers are independent of the code: Meeus examples
+   47.a (λ = 133.162655°, β = −3.229126°, Δ = 368 409.7 km) and 48.a (k = 0.6786); the
+   moon's topocentric azimuth, elevation and phase from JPL Horizons at three of the
+   board's nights (Berlin's 62° full moon at 208.905° / 62.155°, Sydney's in the north at
+   21.386° / 25.361°, Berlin's quarter at 249.732° / 11.096°; matched within 0.01°);
+   three solar eclipses whose topocentric moon stands on `core/solar`'s sun (Dallas
+   2024 — confirmed against Horizons —, Cairns 2012 at 14° where the parallax is 0.9°,
+   Exmouth 2023), a total lunar eclipse (full) and the published new/full-moon minutes
+   (`tests/unit/test_lunar.py`).
+2. **The light follows the phase; the sky alone when the moon is down.** The night's key
+   is `FULL_MOON_BRIGHTNESS` × the illuminated fraction × a smoothstep rise fade over the
+   moon's first `MOON_RISE_FADE_DEG` (5°), so the key never changes direction while it
+   is lit; below the horizon `LookSpec.moon_travel_scene` is None and the host draws no
+   key light at all. The readability floor of a moonless night is the night sky's own
+   light: `NIGHT_SKY_LIFT` (the drawn sky and its probe) and the cool ambient floor
+   `NIGHT_FILL_SKY_SHARE` (#953, raised).
+3. **A disc with its true phase, and stars** (`LookSpec.night_sky`, a `NightSkySpec`, kept
+   out of `SkySpec` because a changed sky spec rebuilds the sky texture and the moon moves
+   all night). One camera-surrounding Model of `Garden.qml` (`nightDome`, `nightsky.vert`
+   / `nightsky.frag`, unlit, One/One blending, no depth written) draws the disc at its true
+   apparent radius, lit from the sun's direction (so the terminator's side and tilt are
+   geometry), a trace of earthshine, soft maria, and a procedural star field on a cube grid
+   of the celestial sphere turned by the sidereal time and the latitude
+   (`NightSkySpec.star_axes`, through the same north-angle rule). Stars wash out under a
+   bright moon (`MOON_STAR_WASH`), cloud hides them and an overcast the disc. Never in the
+   top-down view or without a sky (compatibility mode); it lights nothing. Its shader is
+   warmed at load beside the glass shader, so the self-test compiles it.
+4. **The meadow stays under the sky.** Measured on the board (below).
+5. **Windows lit at night** — an additive per-building key `windows_lit_at_night`
+   (`core/building_lights`, only `True` stored; old apps ignore it, no `FILE_VERSION`
+   change), one `ChangePropertyCommand` from the Properties panel's "Windows: Lit at
+   night" row, carried as the build-only `params["windows_lit"]`: the facade builds its
+   panes as their own part made of `glass_lit` (the same triangles, the sprites' dark glass)
+   and `glass.frag` adds a warm emission × the garden lights' dusk ramp (`lampGlow`). A plan
+   that never used the switch keeps its records, parts and digests.
+
+**Twilight into a darker night.** The night now lies under the sunset, which changed what
+twilight needs: (a) the rig mixes the low sun into the night by a smoothstep
+(`twilight_mix`) — linearly the day's share fell at the same rate to the end, and into the
+darker night the garden dropped 13 % in the last 0.05° under an overcast; the moon's key,
+the night floor and the overcast's exposure hold come in by the same mix; (b) the night
+sky's own light comes in by `NIGHT_SKY_LATE` (6th power of the mix) — mixed in like the rest
+it multiplied the still-bright twilight sky and the garden brightened by up to 1.2 % a step;
+(c) by day (from the golden anchor to 0.5°) the twilight fill keeps #802's measured rule
+against the night it was measured on — the spike rig's (`spike_night_light`,
+`SPIKE_NIGHT_MOON`; a reference only, no night is lit by it) — so every frame with the sun
+up is bit-for-bit what it was (the board's dusk sweep: identical from 6° to 0.6°, in
+every weather by the model); in twilight the target becomes the even fall in stops from
+where that day ends to THIS night's light (`anchor_lights(sun)`: the night anchor carries
+the moon).
+Modelled over a real lunation at Berlin and Sydney (`test_scene3d_night_sky.py`), the
+garden's light never rises by more than one 8-bit code of the twilight sky and never falls
+by more than 5 % between 20-s samples. A high full moon at dusk would not hold — and the
+sky has none: a full moon stands opposite the sun.
+
+**Measured** (RTX 4070, High, 1280 × 720, bench_small, the board's `--night` phase; before
+= the base commit through the same cameras): the open meadow (`probes.meadow_mask`) against the
+sky above the horizon through the board's night camera, mean luma:
+
+| Night (`NIGHT_CASES`) | Moon (elevation, lit) | Before: meadow / sky | After: meadow / sky |
+|---|---|---|---|
+| quarter, west, 21 Jun 21:30 UTC | 11°, 50 % | 45.8 / 18.4 (2.49) | 15.6 / 26.8 (0.58) |
+| full, high, 24 Dec 00:00 | 62°, 100 % | 24.0 / 16.0 (1.50) | 10.3 / 30.4 (0.34) |
+| full, low, 30 Jun 00:00 | 9°, 100 % | 45.8 / 18.4 (2.49) | 16.9 / 30.8 (0.55) |
+| new moon, 9 Dec 00:00 | below, 0 % | 25.4 / 15.7 (1.62) | 4.4 / 21.5 (0.21) |
+| crescent, 13 Oct 17:30 | below, 10 % | 37.5 / 18.6 (2.01) | 9.5 / 22.2 (0.43) |
+| waning quarter, 3 Oct 03:00 | 59°, 55 % | 39.8 / 19.2 (2.07) | 16.2 / 27.7 (0.59) |
+| full, high, north at 45° | 62°, 100 % | 24.0 / 16.0 (1.50) | 10.3 / 30.2 (0.34) |
+| Sydney, full, 24 Dec 13:00 | 25° in the north, 100 % | 45.8 / 20.1 (2.28) | 7.4 / 29.7 (0.25) |
+
+(December's meadow is darker in both: the season's grass tint, #943. A June new moon,
+15 Jun 2026: 14.0 under 23.0.)
+
+**Not yet at eye level.** At eye level over the open meadow (the board's `horizon` view:
+1.65 m, level, looking south; the sky band 7-21° up, where the painted night sky is at its
+darkest) the meadow is still brighter than the sky on five of nine nights: quarter 19.7 /
+13.0, full low 20.8 / 15.9, waning quarter 20.7 / 13.3, June new moon 17.7 / 10.2,
+crescent 12.4 / 10.2; under it on the high full moon 13.9 / 15.4, Sydney 11.2 / 15.5 and the
+December new moon 6.3 / 10.1. Before, the same view read the meadow 9-15x the sky (31-54
+under 3.6). The render tier gates the survey camera; the eye-level shortfall is the
+reviewer's and the owner's to weigh (a brighter night sky overhead is the lever — the
+night sky's own light comes in late in twilight for monotony's sake, `NIGHT_SKY_LATE`). The disc reads its
+phase: lit share 0.58 / 0.63 / 1.06-1.08 against 0.50 / 0.55 / 1.00, its lit side towards
+the sun every time; its peak 234-245 luma (not clipped). Stars: ~370-450 local peaks in the
+eye-level sky band; their summed light 23 090 under the high full moon against 37 915 on
+the new moon. The model (`ground_light`) over a real December lunation at Berlin and Sydney:
+no rise beyond one 8-bit code of the twilight sky, no fall over 3.8 % in 20 s. The look costs
+0.60 ms instead of 0.25 (`living_look`, clear; the night anchor follows the moon).
+
+The board's `--dusk` sweep (golden-hour camera, 21 June, its waxing moon) against the base
+commit: every frame from 6° to 0.6° identical (ratio 1.000, frame and ground, both
+cameras; the day ramp's largest step 0.01906 both); twilight then falls into the darker
+night — the garden's light (default framing) at 0.90 of the base's at 0°, 0.43 at −3°,
+0.20 at −6° —, still monotone (frame, ground and default framing), the sunset step 0.00572
+(base 0.00548). `night_over_noon` (the moods strip): luminance 0.030 against 0.097.
+
+**Not decided here.** The disc is drawn at its true size (about 9 px across at the 46° hero
+field of view) — whether the owner wants it larger is a taste question for the review.
+Twinkling, the Milky Way and real constellations are out of scope: the star field is
+procedural, its turn is true.

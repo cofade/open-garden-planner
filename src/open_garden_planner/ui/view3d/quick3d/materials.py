@@ -42,6 +42,7 @@ from open_garden_planner.core.scene3d.materials import (
     DEFAULT_SURFACE,
     DETAIL_PLANAR,
     DETAIL_UV,
+    LIT_GLASS_SURFACE,
     SURFACES,
     TWO_SIDED_KINDS,
     detail_of,
@@ -145,7 +146,9 @@ def surface_look(kind: str, surface: str) -> SurfaceLook | None:
     if kind == "vc":
         # #992: a window pane gets its own fragment material on vcPart, so Ultra SSR
         # can reflect the garden at 0.38 while its sky IBL keeps the 0.70 flicker floor
-        properties["surfaceGlass"] = 1.0 if entry.name == "glass_pane" else 0.0
+        properties["surfaceGlass"] = 1.0 if entry.name in ("glass_pane", LIT_GLASS_SURFACE) else 0.0
+        # #806: a building's lit windows glow while the garden lights are on (glass.frag)
+        properties["surfaceLit"] = 1.0 if entry.name == LIT_GLASS_SURFACE else 0.0
     detail = detail_of(entry.name, kind)
     if detail is None:
         return SurfaceLook(MappingProxyType(properties), None)

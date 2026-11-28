@@ -373,7 +373,8 @@ def test_shaders_named_by_the_scene_ship_beside_it_and_none_is_orphaned() -> Non
                                 "glass.frag",                        # Ultra window SSR (#992)
                                 "built_snow.frag", "built_snow.vert",   # snow on built tops (#687)
                                 "plant_sway.vert",   # a plant's wood and fruit in the wind (#800)
-                                "flower_door.vert"}  # opening flowers in the wind (#971)
+                                "flower_door.vert",  # opening flowers in the wind (#971)
+                                "nightsky.vert", "nightsky.frag"}   # the moon and the stars (#806)
     # L7 (#391): the atmosphere sky came from Qt with its provenance and licence texts
     assert {path.name for path in QML_DIR.iterdir()} == shipped | {
         "Garden.qml", "AtmosphereSky.qml", "PhotoBlur.qml", "PROVENANCE.md",

@@ -1429,6 +1429,11 @@
     "state": "CLOSED",
     "title": "3D foliage: backlit leaves show shadow acne; crowns read as paper confetti at close range"
   },
+  "806": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "3D night reads as day-for-night: no stars, no moon disc, dark windows, meadow brighter than the sky"
+  },
   "807": {
     "is_pr": false,
     "state": "CLOSED",

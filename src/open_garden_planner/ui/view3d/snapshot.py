@@ -57,6 +57,7 @@ import pyclipper
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import QGraphicsScene
 
+from open_garden_planner.core.building_lights import windows_lit
 from open_garden_planner.core.container_model import container_material
 from open_garden_planner.core.object_height import effective_height_cm
 from open_garden_planner.core.object_types import PathFenceStyle, is_container_type
@@ -122,6 +123,7 @@ from open_garden_planner.core.scene3d.record import (
     PARAM_ROOF_PITCH,
     PARAM_ROOF_STYLE,
     PARAM_SURFACE_PATTERN,
+    PARAM_WINDOWS_LIT,
     PEN_CAPS,
     PEN_JOINS,
     PEN_STYLES,
@@ -1098,6 +1100,8 @@ def _record_of(item: Any, object_type: Any, item_id: str, at_date: date | None,
         overhang = roof_overhang_cm(metadata)
         if overhang is not None:
             params[PARAM_ROOF_OVERHANG] = quantize_cm(overhang)
+        if windows_lit(metadata):  # #806: only when switched on - off adds nothing
+            params[PARAM_WINDOWS_LIT] = True
     if is_ridge_bearing_kind(kind) and not resolved:  # a drawn ridge belongs to the DRAWN outline
         ridge_id = metadata.get("ridge_item_id")
         if ridge_id:

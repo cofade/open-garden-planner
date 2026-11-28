@@ -38,7 +38,7 @@ import numpy as np
 import pytest
 from scripts import board_probes as probes
 
-from open_garden_planner.core.scene3d import SunState
+from open_garden_planner.core.scene3d import MoonState, SunState
 from open_garden_planner.core.scene3d.look import (
     PRESET_SPECS,
     PRESETS,
@@ -894,9 +894,9 @@ def test_the_look_controller_on_a_real_host_through_a_day(tmp_path: Path, softwa
     shown = None
     expected_builds = 0
     for step, (elevation, azimuth) in zip(data["steps"], driver.DAY, strict=True):
-        sun = SunState(elevation, azimuth)
+        sun = SunState(elevation, azimuth, 0.0, MoonState(*driver.DAY_MOON))
         look = look_for(sun, "high")
-        travel = (moon_travel_scene() if look.moon_travel_scene is not None
+        travel = (moon_travel_scene(sun) if look.moon_travel_scene is not None
                   else tuple(-c for c in sun.direction_scene))
         assert step["light_travel"] == pytest.approx(_engine(travel), abs=1e-5), step
         assert step["night"] is look.night

@@ -2,7 +2,8 @@
 // roughness floor against Ultra SSR flicker (#883) through IBL_PROBE(); Qt's
 // SCREEN-SPACE reflection pass reads ROUGHNESS, so MAIN() sets it to uSsrRough (0.38
 // while the view draws SSR, 0.70 otherwise). Metalness stays 0 so windows never turn
-// into chrome mirrors.
+// into chrome mirrors. #806: a building whose windows are lit at night adds a warm
+// emission (uGlowColor x uGlow: the part's surfaceLit x the garden lights' dusk ramp).
 VARYING vec4 vColor;
 
 vec3 engineLinear(vec3 c)
@@ -16,6 +17,7 @@ void MAIN()
     ROUGHNESS = uSsrRough;
     METALNESS = 0.0;
     SPECULAR_AMOUNT = uSpecular;
+    EMISSIVE_COLOR = uGlowColor * uGlow;
 }
 
 void IBL_PROBE()

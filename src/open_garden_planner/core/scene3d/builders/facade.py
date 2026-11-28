@@ -155,12 +155,19 @@ def _front_wall(walls: list[_Wall]) -> int:
 
 
 class _Boxes:
-    """Boxes on walls, collected and made into one mesh at the end."""
+    """Boxes on walls, collected and made into one mesh at the end. ``panes``: where a
+    window's glass goes instead (#806: a building whose windows are lit at night keeps
+    its panes apart, as their own part); None: with everything else."""
 
-    def __init__(self) -> None:
+    def __init__(self, panes: _Boxes | None = None) -> None:
         self.quads: list[F64] = []
         self.out: list[F64] = []
         self.colors: list[Color] = []
+        self.panes = panes
+
+    def pane(self, wall: _Wall, s0: float, s1: float, z0: float, z1: float) -> None:
+        """A window's glass: 1 cm proud of ``wall``, in the sprites' dark glass."""
+        (self.panes or self).add(wall, s0, s1, z0, z1, 0.0, 1.0, palette.GLASS_OCC.linear)
 
     def add(self, wall: _Wall, s0: float, s1: float, z0: float, z1: float, p0: float, p1: float,
             color: Color) -> None:
@@ -201,7 +208,7 @@ def _window(boxes: _Boxes, wall: _Wall, centre: float, sill: float, spec: Facade
         # #965: contemporary large single-pane glazing with slim dark frames, no crossbars
         frame = min(4.5, 0.05 * spec.window_w)
         dark = palette.IRON.linear
-        boxes.add(wall, s0 + frame, s1 - frame, z0 + frame, z1 - frame, 0.0, 1.0, palette.GLASS_OCC.linear)
+        boxes.pane(wall, s0 + frame, s1 - frame, z0 + frame, z1 - frame)
         boxes.add(wall, s0, s0 + frame, z0, z1, 0.0, 2.5, dark)
         boxes.add(wall, s1 - frame, s1, z0, z1, 0.0, 2.5, dark)
         boxes.add(wall, s0 + frame, s1 - frame, z1 - frame, z1, 0.0, 2.5, dark)
@@ -210,7 +217,7 @@ def _window(boxes: _Boxes, wall: _Wall, centre: float, sill: float, spec: Facade
         return
     frame, white = min(6.0, 0.1 * spec.window_w), palette.STEEL_LIGHT.linear
     transom = z0 + 0.62 * spec.window_h
-    boxes.add(wall, s0 + frame, s1 - frame, z0 + frame, z1 - frame, 0.0, 1.0, palette.GLASS_OCC.linear)
+    boxes.pane(wall, s0 + frame, s1 - frame, z0 + frame, z1 - frame)
     boxes.add(wall, s0, s0 + frame, z0, z1, 0.0, 3.0, white)
     boxes.add(wall, s1 - frame, s1, z0, z1, 0.0, 3.0, white)
     boxes.add(wall, s0 + frame, s1 - frame, z1 - frame, z1, 0.0, 3.0, white)
@@ -263,14 +270,24 @@ def facade(kind: str, footprint: ArrayLike, wall_top: Callable[[F64], F64],
     ``footprint`` under ``wall_top`` — the door on wall ``door_wall`` (module
     docstring), or on the front wall when that is None or no wall of this ring.
     A flat-roofed ``HOUSE`` (``roof == FLAT``) gets contemporary large-pane windows (#965)."""
+    return facade_parts(kind, footprint, wall_top, door_wall, roof=roof)[0]
+
+
+def facade_parts(kind: str, footprint: ArrayLike, wall_top: Callable[[F64], F64],
+                 door_wall: int | None, *, roof: str | None = None,
+                 separate_panes: bool = False) -> tuple[Mesh, Mesh]:
+    """``facade`` as ``(facade, panes)``. ``separate_panes`` (#806, a building whose
+    windows are lit at night): the windows' glass is the second mesh and not in the
+    first; otherwise the second is empty and the first is exactly ``facade``'s."""
     spec = MODERN_HOUSE_SPEC if (kind == "HOUSE" and roof == FLAT) else SPECS.get(kind)
     ring = ccw_ring(footprint)
     if spec is None or len(ring) < 3:
-        return Mesh.empty()
+        return Mesh.empty(), Mesh.empty()
     walls = _walls(ring)
     if not walls:
-        return Mesh.empty()
-    boxes = _Boxes()
+        return Mesh.empty(), Mesh.empty()
+    panes = _Boxes() if separate_panes else None
+    boxes = _Boxes(panes)
     door_at = door_wall if door_wall is not None and 0 <= door_wall < len(walls) else _front_wall(walls)
     blocked: dict[int, tuple[float, float]] = {}
     wall = walls[door_at]
@@ -307,7 +324,7 @@ def facade(kind: str, footprint: ArrayLike, wall_top: Callable[[F64], F64],
             if _fits(wall, wall_top, centre - spec.window_w / 2.0, centre + spec.window_w / 2.0,
                      sill + spec.window_h):
                 _window(boxes, wall, centre, sill, spec)
-    return boxes.mesh()
+    return boxes.mesh(), panes.mesh() if panes is not None else Mesh.empty()
 
 
 def window_columns(length: float, spec: FacadeSpec, door: tuple[float, float] | None

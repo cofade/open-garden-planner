@@ -19,7 +19,12 @@ import numpy as np
 import pytest
 
 from open_garden_planner.core import shadow_geometry
-from open_garden_planner.core.scene3d import SunState, srgb_to_linear, sun_direction_scene
+from open_garden_planner.core.scene3d import (
+    MoonState,
+    SunState,
+    srgb_to_linear,
+    sun_direction_scene,
+)
 from open_garden_planner.core.scene3d import look as L
 from open_garden_planner.core.scene3d.look import (
     AUTO_LEVELS,
@@ -108,9 +113,9 @@ class TestTheRigIsTheSpikes:
         at = look_for(sun(L.NIGHT_BELOW_DEG))
         assert sun(L.NIGHT_BELOW_DEG).is_up and at.moon_travel_scene is None
         assert at.mood.twilight == 0.0 and at.sky.sun_energy == 1.0
-        below_sun = sun(L.NIGHT_BELOW_DEG - 1e-9)
+        below_sun = SunState(L.NIGHT_BELOW_DEG - 1e-9, 180.0, 0.0, MoonState(40.0, 120.0, 1.0))
         below = look_for(below_sun)
-        assert not below_sun.is_up and below.moon_travel_scene is not None
+        assert not below_sun.is_up and below.moon_travel_scene is not None   # #806: its moon
         assert below.mood.sun_brightness < 1e-6, "no key, and no shadow, just below 0.5°"
         # a set sun is hidden by MATCHING the sky, never by energy 0 — Qt's procedural sky
         # drew that as a black disc with a dark halo (3D review of L5, round 4)
@@ -124,9 +129,11 @@ class TestTheRigIsTheSpikes:
         assert L.TWILIGHT_DEG == -6.0
         assert not look_for(sun(-5.99)).night and look_for(sun(-6.0)).night
         assert look_for(sun(-6.0)).mood == look_for(sun(-30.0)).mood
-        half = look_for(sun((L.NIGHT_BELOW_DEG + L.TWILIGHT_DEG) / 2.0))
-        assert half.mood.twilight == pytest.approx(0.5)
-        assert half.mood.sun_brightness == pytest.approx(NIGHT.sun_brightness / 2.0)
+        middle = (L.NIGHT_BELOW_DEG + L.TWILIGHT_DEG) / 2.0
+        half = look_for(SunState(middle, 180.0, 0.0, MoonState(60.0, 150.0, 1.0)))
+        assert half.mood.twilight == pytest.approx(0.5) and L.twilight_mix(0.5) == 0.5
+        # #806: the key is the plan's moon, coming in by the rig's own mix
+        assert half.mood.sun_brightness == pytest.approx(L.FULL_MOON_BRIGHTNESS / 2.0)
         assert half.mood.exposure == pytest.approx(math.sqrt(LOW_SUN.exposure * NIGHT.exposure))
         assert half.sky.sky_energy == pytest.approx(0.625) == half.sky.ground_energy
         assert half.mood.saturation == pytest.approx((1.06 + 0.6) / 2.0)
@@ -155,11 +162,18 @@ class TestTheRigIsTheSpikes:
         assert spike_sun["night"]
         look = look_for(sun(spike_sun["elevation"], spike_sun["azimuth"]))
         assert look.night
-        assert (look.mood.sun_color, look.mood.sun_brightness) == (spike_sun["color"],
-                                                                  spike_sun["brightness"])
-        assert look.moon_travel_scene == pytest.approx(spike_sun["travel_scene"], abs=1e-12)
+        assert look.mood.sun_color == spike_sun["color"]
         spike = SPIKE["rig"]["night_look_at_minus_10"]
-        assert (look.mood.exposure, look.mood.probe_exposure) == (spike["exposure"], spike["probe"])
+        assert look.mood.exposure == spike["exposure"]
+        # #806, deliberate: the spike's moon was fixed (38° high at 165°, brightness 0.32
+        # - its frozen travel below) and lit the night brighter than the sunset. Now the
+        # key is the plan's own moon (none here: no place) at ``FULL_MOON_BRIGHTNESS`` x
+        # its phase, and the night sky has its own light (``NIGHT_SKY_LIFT``).
+        assert spike_sun["brightness"] == NIGHT.sun_brightness == 0.32
+        assert look.mood.sun_brightness == 0.0 and look.moon_travel_scene is None
+        assert spike_sun["travel_scene"] == pytest.approx(
+            tuple(-c for c in sun_direction_scene(38.0, 165.0)), abs=1e-12)
+        assert look.mood.probe_exposure == pytest.approx(spike["probe"] * (1.0 + L.NIGHT_SKY_LIFT))
 
     def test_the_deliberate_differences_from_the_spike_are_the_night_fog_and_ground(self) -> None:
         """L1.4, look-dev round 1. The spike's fog was the horizon x probe exposure x 0.8
@@ -171,7 +185,10 @@ class TestTheRigIsTheSpikes:
         spike = SPIKE["rig"]["night_look_at_minus_10"]
         night = look_for(sun(-10.0))
         assert night.sky.sky_energy == 0.25
-        assert night.fog_color == SPIKE["rig"]["night_fog_at_the_sky_energy"]
+        # #806: the night sky has its own light now (``NIGHT_SKY_LIFT``) — the fog meets it
+        assert night.fog_color == fog_color(NIGHT.sky_horizon,
+                                            NIGHT.probe_exposure * (1.0 + L.NIGHT_SKY_LIFT), 0.25)
+        assert L.NIGHT_SKY_LIFT > 0.0 or night.fog_color == SPIKE["rig"]["night_fog_at_the_sky_energy"]
         assert night.fog_color != spike["fogColor"]
         assert luma(night.fog_color) < luma(spike["fogColor"]) / 1.5
         # Round 5: the night sky's ground hemisphere at the sky's own energy (the day
@@ -244,8 +261,9 @@ class TestAnchorsAndMixing:
         assert noon.fill_linear == pytest.approx((0.0927, 0.1304, 0.2024), abs=5e-4)
         night = look_for(sun(-12.0))
         top, horizon = srgb_to_linear(NIGHT.sky_top), srgb_to_linear(NIGHT.sky_horizon)
+        night_probe = NIGHT.probe_exposure * (1.0 + L.NIGHT_SKY_LIFT)   # #806: its own light
         assert night.fill_linear == pytest.approx(
-            tuple(float(v) for v in (top + horizon) / 2.0 * NIGHT.probe_exposure * 0.25 * 0.5),
+            tuple(float(v) for v in (top + horizon) / 2.0 * night_probe * 0.25 * 0.5),
             abs=1e-6)
         assert noon.fill_color == L.linear_to_srgb_hex(noon.fill_linear)
 
@@ -266,7 +284,12 @@ MAX_BRIGHTNESS_STEP = 0.02  # per 0.5°
 #: stops (1.25 -> 2.4 over 6.5°), of the moon key 0.0246, of the sky's energy 0.0577. The
 #: bounds sit just above.
 TWILIGHT_MAX_COLOUR_STEP = 54
-TWILIGHT_MAX_EXPOSURE_STEP = 0.075
+#: #806: the rig now mixes by a smoothstep (``look.twilight_mix``): its steepest half degree
+#: is 1.5x the linear one's (0.0724 -> 0.108 stops), and the night sky's own light comes in
+#: at the very end (``NIGHT_SKY_LATE``): the probe's largest step is 0.084 there (the drawn
+#: sky still darkens: ``test_dusk_never_brightens``).
+TWILIGHT_MAX_EXPOSURE_STEP = 0.11
+TWILIGHT_MAX_PROBE_STEP = 0.09
 
 
 def _day_elevations(step: float = 0.5) -> list[float]:
@@ -344,7 +367,7 @@ class TestTheRampIsContinuous:
                     after.mood.sun_brightness - before.mood.sun_brightness))
         assert worst["colour"] <= TWILIGHT_MAX_COLOUR_STEP, worst
         assert worst["exposure"] <= TWILIGHT_MAX_EXPOSURE_STEP, worst
-        assert worst["probe"] <= MAX_PROBE_STEP, worst
+        assert worst["probe"] <= TWILIGHT_MAX_PROBE_STEP, worst
         assert worst["brightness"] <= MAX_BRIGHTNESS_STEP * 2, worst
         assert worst["energy"] <= 0.06, worst
         # the one step that is not in the ramp: the sun's key light at 0.5°
@@ -355,15 +378,21 @@ class TestTheRampIsContinuous:
         assert max(abs(a - b) for a, b in zip(codes(day.sky.horizon), codes(dusk.sky.horizon),
                                              strict=True)) <= 1
 
-    def test_dusk_never_brightens(self) -> None:
-        """From 6° down to night the light only fades: no exposure x energy product
-        rises — the sky's light (probe x energy x exposure) never grows as the sun sinks."""
+    @pytest.mark.parametrize("moon", [None, MoonState(60.0, 180.0, 1.0)], ids=["moonless", "full"])
+    def test_dusk_never_brightens(self, moon: MoonState | None) -> None:
+        """From 6° down to night the sky only fades as it is DRAWN: its top and horizon
+        colours x probe x energy x exposure never grow as the sun sinks — with no moon
+        and under a high full moon (#806: the night sky's own light comes in at the end
+        of twilight, ``NIGHT_SKY_LATE``, the colours carry the rest of the fall)."""
+        rec709 = np.array((0.2126, 0.7152, 0.0722))
         values = []
         for k in range(0, 121):
-            look = look_for(sun(6.0 - 0.1 * k))
-            values.append(look.mood.exposure * look.mood.probe_exposure * look.sky.sky_energy)
-        assert all(after <= before + 1e-9 for before, after in zip(values, values[1:], strict=False)), \
-            values
+            look = look_for(SunState(6.0 - 0.1 * k, 180.0, 0.0, moon))
+            gain = look.mood.exposure * look.mood.probe_exposure * look.sky.sky_energy
+            values.append(tuple(float(srgb_to_linear(colour) @ rec709) * gain
+                                for colour in (look.sky.top, look.sky.horizon)))
+        for before, after in zip(values, values[1:], strict=False):
+            assert after[0] <= before[0] * 1.001 and after[1] <= before[1] * 1.001, (before, after)
 
     def test_no_mood_contradicts_its_time_of_day(self) -> None:
         """Lower sun: never a brighter key, never a cooler one, never a lower exposure —
@@ -390,11 +419,15 @@ class TestTheRampIsContinuous:
         assert (night.shadow.factor, night.shadow.pcf_factor) == (25.0, 8.0)
         assert (noon.shadow.factor, noon.shadow.pcf_factor) == (82.0, 2.0)
 
-    def test_the_moon_is_the_night_rigs_stated_direction(self) -> None:
-        east, north, up = sun_direction_scene(L.MOON_ELEVATION_DEG, L.MOON_AZIMUTH_DEG)
-        assert (L.MOON_ELEVATION_DEG, L.MOON_AZIMUTH_DEG) == (38.0, 165.0)
-        assert look_for(sun(-5.0, 300.0)).moon_travel_scene == pytest.approx((-east, -north, -up))
-        assert look_for(sun(10.0)).moon_travel_scene is None, "by day the key is the sun"
+    def test_the_moon_is_the_plans_own(self) -> None:
+        """#806: the key at night travels away from the plan's own moon (``test_lunar``,
+        ``test_scene3d_night_sky``); none by day, none without a moon up."""
+        moon = MoonState(38.0, 165.0, 1.0)
+        east, north, up = sun_direction_scene(38.0, 165.0)
+        assert look_for(SunState(-5.0, 300.0, 0.0, moon)).moon_travel_scene == pytest.approx(
+            (-east, -north, -up))
+        assert look_for(SunState(10.0, 180.0, 0.0, moon)).moon_travel_scene is None, "by day the sun"
+        assert look_for(sun(-5.0, 300.0)).moon_travel_scene is None, "no place, no moon"
 
     def test_the_sun_direction_is_not_part_of_a_day_look(self) -> None:
         """Truth before beauty: a day look made for another azimuth differs only in where
@@ -433,11 +466,14 @@ class TestTheTwilightFill:
         rises = [(round(e, 2), round(b / a - 1.0, 6)) for e, a, b in
                  zip(_dusk_elevations()[1:], light, light[1:], strict=False) if b > a * 1.002]
         assert not rises, (weather, rises[:5])
-        # no cliff anywhere: at most 4 % of the light in 0.05° (an overcast falls 3 % there
-        # just above -6°, its own rig; the fill adds none)
+        # no cliff anywhere: at most 4 % of the light in 0.05°. #806: the night it falls into
+        # is the plan's own moonless one now, 3.5-5.8x under where the day ends; the fill
+        # makes the fall even in stops (1.0-2.7 % a step measured, an overcast's most)
         steps = [abs(b - a) / a for a, b in zip(light, light[1:], strict=False)]
         assert max(steps) < 0.04, (weather, max(steps))
-        if weather in ("clear", "partly_cloudy"):     # the fill sets these: strictly falling
+        # the fill sets the clear twilight: strictly falling (#806: under a partial deck the
+        # rig's own 8-bit colours carry part of it, inside the noise rule above)
+        if weather == "clear":
             assert all(b <= a * (1.0 + 1e-9) for a, b in zip(light, light[1:], strict=False))
         assert min(light) >= night * (1.0 - 1e-9), "never under the night it ends in"
         dawn = [L.ground_light(living_look(sun(e, 60.0), "high", weather, dew=True))
@@ -475,23 +511,32 @@ class TestTheTwilightFill:
             assert min(weathered.twilight_fill_linear) > 0.0
 
     def test_the_fill_lifts_the_ground_to_its_target_in_the_skys_colour(self) -> None:
-        """In twilight the ground's light is exactly the target (``twilight_fill_share`` of
-        the night's: 1.035 at sunset, 1.02 at −3°, 1 at −6°); by day it keeps
-        ``TWILIGHT_FILL_DAY_SHARE`` of its own fall. The fill is the sky top's hue (what the
-        probe gives the ground) and lights only through the scene's ambient."""
+        """By day (from the golden anchor down to sunset) #802's rule, held to the spike
+        rig's night (``spike_night_light``, #806): the ground keeps
+        ``TWILIGHT_FILL_DAY_SHARE`` of its own fall above 1.035 of that night — every frame
+        with the sun up is what it was before the plan's own moon. In twilight it falls
+        evenly in stops from where the day ends (0.5°) to THIS night's light (the plan's
+        moon; none here), wherever the rig's own light lies under that. The fill is the sky
+        top's hue (what the probe gives the ground) and lights only through the ambient."""
         night, sunset_light = L.anchor_lights()
-        for elevation, share in ((0.4999, 1.035), (0.0, 1.035 - 0.015 * 0.5 / 3.5),
-                                 (-3.0, 1.02), (-4.5, 1.01)):
+        spike = L.spike_night_light()
+        assert night < sunset_light < spike
+        dusk = 1.035 * spike
+        for elevation in (0.0, -1.5, -3.0, -4.5):
             look = look_for(sun(elevation, 300.0))
-            assert L.ground_light(look) == pytest.approx(share * night, rel=1e-5), elevation
+            fall = (elevation - L.TWILIGHT_DEG) / (L.NIGHT_BELOW_DEG - L.TWILIGHT_DEG)
+            target = night * (dusk / night) ** fall
+            assert L.ground_light(look) == pytest.approx(
+                max(target, L.ground_light(look, with_fill=False)), rel=1e-5), elevation
             fill, top = np.asarray(look.twilight_fill_linear), srgb_to_linear(look.sky.top)
             assert fill.min() > 0.0
             assert float(fill @ top) / (np.linalg.norm(fill) * np.linalg.norm(top)) == pytest.approx(1.0)
+        assert L.ground_light(look_for(sun(0.4999, 300.0))) == pytest.approx(dusk, rel=1e-4)
         day = look_for(sun(2.0, 300.0))
         natural = L.ground_light(day, with_fill=False)
         assert L.ground_light(day) == pytest.approx(
-            1.035 * night + L.TWILIGHT_FILL_DAY_SHARE * (natural - sunset_light), rel=1e-9)
-        assert natural < L.ground_light(day) < 1.44 * night
+            dusk + L.TWILIGHT_FILL_DAY_SHARE * (natural - sunset_light), rel=1e-9)
+        assert natural < L.ground_light(day) < 1.44 * spike
 
     def test_the_model_and_its_shape_are_the_measured_ones(self) -> None:
         """The numbers fitted and chosen on the family garden's sweeps (``look.py`` says how);
@@ -500,9 +545,12 @@ class TestTheTwilightFill:
         assert L.TWILIGHT_FILL_TARGET == ((-6.0, 1.0), (-3.0, 1.02), (0.5, 1.035))
         assert L.TWILIGHT_FILL_TOP_DEG == L.GOLDEN_DEG
         night, sunset_light = L.anchor_lights()
-        # the clear rig at sunset lies ~0.548 of the night's light (with #953's cool night floor)
-        assert sunset_light / night == pytest.approx(0.548, abs=0.002)
-        # the clear fill begins under the sunset anchor, with room to spare
+        # the clear rig at sunset lies ~0.548 of the spike's night (with #953's floor): the
+        # day's reference, unchanged; #806: the clear moonless night lies at 0.54 of the
+        # sunset's light
+        assert sunset_light / L.spike_night_light() == pytest.approx(0.548, abs=0.002)
+        assert night / sunset_light == pytest.approx(0.541, abs=0.005)
+        # the clear fill begins under the sunset anchor, with room to spare (as before)
         first = max(e for e in _dusk_elevations(0.01) if any(look_for(sun(e)).twilight_fill_linear))
         assert 5.4 < first < 5.89 - 0.05, first
 
