@@ -217,8 +217,8 @@ class TestTwilightIntoTheNight:
         been, from a 6.5° sun to the end of civil twilight (after it, a climbing moon
         brightens the night, as it should) (the rig's twilight sky colours are 8-bit: one code
         of an overcast's grey top, #707277 -> #6f7276, moves the light by up to 0.8 %; a
-        moon rising in the dusk adds its light smoothly, as it should), never falls by more than 5 % (the night lies 3-8x under
-        the sunset; the rig's smoothstep concentrates the fall), and ends under the
+        moon rising in the dusk adds its light smoothly, as it should), never falls by more than 5 % between two samples (the
+        night lies 3.5-9x under where the day ends; 3.8 % measured), and ends under the
         sunset. A high full moon at dusk would break it — and the sky has none: a full
         moon stands opposite the sun, rising as it sets."""
         for offset in range(0, 30, 4):

@@ -2767,7 +2767,7 @@ phase: lit share 0.58 / 0.63 / 1.06-1.08 against 0.50 / 0.55 / 1.00, its lit sid
 the sun every time; its peak 234-245 luma (not clipped). Stars: ~370-450 local peaks in the
 eye-level sky band; their summed light 23 090 under the high full moon against 37 915 on
 the new moon. The model (`ground_light`) over a real December lunation at Berlin and Sydney:
-no rise beyond one 8-bit code of the twilight sky, no fall over 3.4 % in 20 s. The look costs
+no rise beyond one 8-bit code of the twilight sky, no fall over 3.8 % in 20 s. The look costs
 0.60 ms instead of 0.25 (`living_look`, clear; the night anchor follows the moon).
 
 The board's `--dusk` sweep (golden-hour camera, 21 June, its waxing moon) against the base

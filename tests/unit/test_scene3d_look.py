@@ -466,12 +466,11 @@ class TestTheTwilightFill:
         rises = [(round(e, 2), round(b / a - 1.0, 6)) for e, a, b in
                  zip(_dusk_elevations()[1:], light, light[1:], strict=False) if b > a * 1.002]
         assert not rises, (weather, rises[:5])
-        # no cliff anywhere: at most 6 % of the light in 0.05°. #806: the night it falls into
-        # is the plan's own moonless one now, 3-22x under the sunset (an overcast's most):
-        # evenly in stops that is up to 2.4 % a step, and the rig's smoothstep leaves the
-        # overcast's own fall at most 5.7 % just above -6° (the fill adds none there)
+        # no cliff anywhere: at most 4 % of the light in 0.05°. #806: the night it falls into
+        # is the plan's own moonless one now, 3.5-5.8x under where the day ends; the fill
+        # makes the fall even in stops (1.0-2.7 % a step measured, an overcast's most)
         steps = [abs(b - a) / a for a, b in zip(light, light[1:], strict=False)]
-        assert max(steps) < 0.06, (weather, max(steps))
+        assert max(steps) < 0.04, (weather, max(steps))
         # the fill sets the clear twilight: strictly falling (#806: under a partial deck the
         # rig's own 8-bit colours carry part of it, inside the noise rule above)
         if weather == "clear":

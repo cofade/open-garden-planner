@@ -420,6 +420,10 @@ def twilight_rig(elevation_deg: float) -> Rig:
     say), its brightness the night rig's times the fraction: no key, and no shadow,
     just under 0.5°, the full moon at −6°.
 
+    #806: the fraction is mixed by ``twilight_mix`` (a smoothstep), not linearly: into
+    the plan's own night, darker than the spike's, the day's share fell at the same rate
+    to the very end and the garden dropped 13 % in the last 0.05° under an overcast.
+
     Colours in linear light, not in stops: in stops the sky faded faster than the
     moon came in, and the frame went DARKER than the night it ends in, then brighter
     again (mean luminance 0.116 at 0.6° -> 0.023 at −3/−4° -> 0.034 at −6°, bench_small,
@@ -1131,10 +1135,10 @@ def _rig_look(sun: SunState, preset: str = "high") -> LookSpec:
     sun_energy = sky_energy if sun_down else 1.0
     factor, pcf_factor = _NIGHT_SHADOW if sun_down else _DAY_SHADOW   # the moon's, from 0.5°
     if sun_down:
-        # #806: the key is the plan's own moon, as bright as its phase; it comes in with
-        # the square of the night's fraction (as the sky dims - linearly, its light rose
-        # faster than the low sun's fell, +0.9 % just below sunset) and brightens the
-        # night sky too
+        # #806: the key is the plan's own moon, as bright as its phase; it comes in by the
+        # rig's own smoothstep mix (``twilight_mix``: linearly in the night's fraction its
+        # light rose faster than the low sun's fell, +0.9 % just below sunset), and the
+        # night sky's own light comes in last (``NIGHT_SKY_LATE``)
         mix = twilight_mix(t)
         moon = moon_key_share(sun.moon)
         sky_mix = mix ** NIGHT_SKY_LATE
