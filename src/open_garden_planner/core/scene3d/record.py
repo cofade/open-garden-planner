@@ -146,6 +146,10 @@ PARAM_ROOF_OVERHANG: Final = "roof_overhang_cm"
 #: DRIVEWAY first); its door goes there. WHICH wall only, so a building moved along
 #: its path keeps its param and its mesh. Absent when the plan has no path.
 PARAM_DOOR_WALL: Final = "door_wall"
+#: True — a building's (#806, ``core/building_lights``): its windows glow at night.
+#: Present ONLY when the item asks for it (absent: dark glass), so a plan that never
+#: used the switch keeps its records and digests.
+PARAM_WINDOWS_LIT: Final = "windows_lit"
 #: str — a TERRACE_PATIO's or DRIVEWAY's fill-pattern name (L4.2): its relief
 #: (boards for a deck, pavers, a kerb) depends on it, so here it is geometry. A LAWN
 #: carries it only when it is WILDFLOWER (#940: a flower meadow's taller blades and
@@ -489,6 +493,7 @@ EMPTY_PARAMS: Final = Params()
 BUILD_ONLY_PARAMS: Final[frozenset[str]] = frozenset({
     PARAM_ROOF_STYLE, PARAM_ROOF_PITCH, PARAM_ROOF_OVERHANG, PARAM_DOOR_WALL,
     PARAM_SURFACE_PATTERN, PARAM_LAWN_CUTOUTS, PARAM_LAWN_BLADES, PARAM_HEDGE_LEAVES,
+    PARAM_WINDOWS_LIT,
 })
 
 

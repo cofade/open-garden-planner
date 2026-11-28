@@ -19,7 +19,7 @@ import numpy as np
 import pytest
 
 from open_garden_planner.core import shadow_geometry
-from open_garden_planner.core.scene3d import SunState, srgb_to_linear, sun_direction_scene
+from open_garden_planner.core.scene3d import MoonState, SunState, srgb_to_linear, sun_direction_scene
 from open_garden_planner.core.scene3d import look as L
 from open_garden_planner.core.scene3d.look import (
     AUTO_LEVELS,
@@ -108,9 +108,9 @@ class TestTheRigIsTheSpikes:
         at = look_for(sun(L.NIGHT_BELOW_DEG))
         assert sun(L.NIGHT_BELOW_DEG).is_up and at.moon_travel_scene is None
         assert at.mood.twilight == 0.0 and at.sky.sun_energy == 1.0
-        below_sun = sun(L.NIGHT_BELOW_DEG - 1e-9)
+        below_sun = SunState(L.NIGHT_BELOW_DEG - 1e-9, 180.0, 0.0, MoonState(40.0, 120.0, 1.0))
         below = look_for(below_sun)
-        assert not below_sun.is_up and below.moon_travel_scene is not None
+        assert not below_sun.is_up and below.moon_travel_scene is not None   # #806: its moon
         assert below.mood.sun_brightness < 1e-6, "no key, and no shadow, just below 0.5°"
         # a set sun is hidden by MATCHING the sky, never by energy 0 — Qt's procedural sky
         # drew that as a black disc with a dark halo (3D review of L5, round 4)
@@ -124,9 +124,11 @@ class TestTheRigIsTheSpikes:
         assert L.TWILIGHT_DEG == -6.0
         assert not look_for(sun(-5.99)).night and look_for(sun(-6.0)).night
         assert look_for(sun(-6.0)).mood == look_for(sun(-30.0)).mood
-        half = look_for(sun((L.NIGHT_BELOW_DEG + L.TWILIGHT_DEG) / 2.0))
-        assert half.mood.twilight == pytest.approx(0.5)
-        assert half.mood.sun_brightness == pytest.approx(NIGHT.sun_brightness / 2.0)
+        middle = (L.NIGHT_BELOW_DEG + L.TWILIGHT_DEG) / 2.0
+        half = look_for(SunState(middle, 180.0, 0.0, MoonState(60.0, 150.0, 1.0)))
+        assert half.mood.twilight == pytest.approx(0.5) and L.twilight_mix(0.5) == 0.5
+        # #806: the key is the plan's moon, coming in by the rig's own mix
+        assert half.mood.sun_brightness == pytest.approx(L.FULL_MOON_BRIGHTNESS / 2.0)
         assert half.mood.exposure == pytest.approx(math.sqrt(LOW_SUN.exposure * NIGHT.exposure))
         assert half.sky.sky_energy == pytest.approx(0.625) == half.sky.ground_energy
         assert half.mood.saturation == pytest.approx((1.06 + 0.6) / 2.0)
@@ -155,11 +157,18 @@ class TestTheRigIsTheSpikes:
         assert spike_sun["night"]
         look = look_for(sun(spike_sun["elevation"], spike_sun["azimuth"]))
         assert look.night
-        assert (look.mood.sun_color, look.mood.sun_brightness) == (spike_sun["color"],
-                                                                  spike_sun["brightness"])
-        assert look.moon_travel_scene == pytest.approx(spike_sun["travel_scene"], abs=1e-12)
+        assert look.mood.sun_color == spike_sun["color"]
         spike = SPIKE["rig"]["night_look_at_minus_10"]
-        assert (look.mood.exposure, look.mood.probe_exposure) == (spike["exposure"], spike["probe"])
+        assert look.mood.exposure == spike["exposure"]
+        # #806, deliberate: the spike's moon was fixed (38° high at 165°, brightness 0.32
+        # - its frozen travel below) and lit the night brighter than the sunset. Now the
+        # key is the plan's own moon (none here: no place) at ``FULL_MOON_BRIGHTNESS`` x
+        # its phase, and the night sky has its own light (``NIGHT_SKY_LIFT``).
+        assert spike_sun["brightness"] == NIGHT.sun_brightness == 0.32
+        assert look.mood.sun_brightness == 0.0 and look.moon_travel_scene is None
+        assert spike_sun["travel_scene"] == pytest.approx(
+            tuple(-c for c in sun_direction_scene(38.0, 165.0)), abs=1e-12)
+        assert look.mood.probe_exposure == pytest.approx(spike["probe"] * (1.0 + L.NIGHT_SKY_LIFT))
 
     def test_the_deliberate_differences_from_the_spike_are_the_night_fog_and_ground(self) -> None:
         """L1.4, look-dev round 1. The spike's fog was the horizon x probe exposure x 0.8
@@ -244,8 +253,9 @@ class TestAnchorsAndMixing:
         assert noon.fill_linear == pytest.approx((0.0927, 0.1304, 0.2024), abs=5e-4)
         night = look_for(sun(-12.0))
         top, horizon = srgb_to_linear(NIGHT.sky_top), srgb_to_linear(NIGHT.sky_horizon)
+        night_probe = NIGHT.probe_exposure * (1.0 + L.NIGHT_SKY_LIFT)   # #806: its own light
         assert night.fill_linear == pytest.approx(
-            tuple(float(v) for v in (top + horizon) / 2.0 * NIGHT.probe_exposure * 0.25 * 0.5),
+            tuple(float(v) for v in (top + horizon) / 2.0 * night_probe * 0.25 * 0.5),
             abs=1e-6)
         assert noon.fill_color == L.linear_to_srgb_hex(noon.fill_linear)
 
@@ -355,15 +365,21 @@ class TestTheRampIsContinuous:
         assert max(abs(a - b) for a, b in zip(codes(day.sky.horizon), codes(dusk.sky.horizon),
                                              strict=True)) <= 1
 
-    def test_dusk_never_brightens(self) -> None:
-        """From 6° down to night the light only fades: no exposure x energy product
-        rises — the sky's light (probe x energy x exposure) never grows as the sun sinks."""
+    @pytest.mark.parametrize("moon", [None, MoonState(60.0, 180.0, 1.0)], ids=["moonless", "full"])
+    def test_dusk_never_brightens(self, moon: MoonState | None) -> None:
+        """From 6° down to night the sky only fades as it is DRAWN: its top and horizon
+        colours x probe x energy x exposure never grow as the sun sinks — with no moon
+        and under a high full moon (#806: the night sky's own light comes in at the end
+        of twilight, ``NIGHT_SKY_LATE``, the colours carry the rest of the fall)."""
+        rec709 = np.array((0.2126, 0.7152, 0.0722))
         values = []
         for k in range(0, 121):
-            look = look_for(sun(6.0 - 0.1 * k))
-            values.append(look.mood.exposure * look.mood.probe_exposure * look.sky.sky_energy)
-        assert all(after <= before + 1e-9 for before, after in zip(values, values[1:], strict=False)), \
-            values
+            look = look_for(SunState(6.0 - 0.1 * k, 180.0, 0.0, moon))
+            gain = look.mood.exposure * look.mood.probe_exposure * look.sky.sky_energy
+            values.append(tuple(float(srgb_to_linear(colour) @ rec709) * gain
+                                for colour in (look.sky.top, look.sky.horizon)))
+        for before, after in zip(values, values[1:], strict=False):
+            assert after[0] <= before[0] * 1.001 and after[1] <= before[1] * 1.001, (before, after)
 
     def test_no_mood_contradicts_its_time_of_day(self) -> None:
         """Lower sun: never a brighter key, never a cooler one, never a lower exposure —
@@ -390,11 +406,15 @@ class TestTheRampIsContinuous:
         assert (night.shadow.factor, night.shadow.pcf_factor) == (25.0, 8.0)
         assert (noon.shadow.factor, noon.shadow.pcf_factor) == (82.0, 2.0)
 
-    def test_the_moon_is_the_night_rigs_stated_direction(self) -> None:
-        east, north, up = sun_direction_scene(L.MOON_ELEVATION_DEG, L.MOON_AZIMUTH_DEG)
-        assert (L.MOON_ELEVATION_DEG, L.MOON_AZIMUTH_DEG) == (38.0, 165.0)
-        assert look_for(sun(-5.0, 300.0)).moon_travel_scene == pytest.approx((-east, -north, -up))
-        assert look_for(sun(10.0)).moon_travel_scene is None, "by day the key is the sun"
+    def test_the_moon_is_the_plans_own(self) -> None:
+        """#806: the key at night travels away from the plan's own moon (``test_lunar``,
+        ``test_scene3d_night_sky``); none by day, none without a moon up."""
+        moon = MoonState(38.0, 165.0, 1.0)
+        east, north, up = sun_direction_scene(38.0, 165.0)
+        assert look_for(SunState(-5.0, 300.0, 0.0, moon)).moon_travel_scene == pytest.approx(
+            (-east, -north, -up))
+        assert look_for(SunState(10.0, 180.0, 0.0, moon)).moon_travel_scene is None, "by day the sun"
+        assert look_for(sun(-5.0, 300.0)).moon_travel_scene is None, "no place, no moon"
 
     def test_the_sun_direction_is_not_part_of_a_day_look(self) -> None:
         """Truth before beauty: a day look made for another azimuth differs only in where

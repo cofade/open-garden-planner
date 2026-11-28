@@ -149,9 +149,19 @@ class TestLook:
 
     def test_no_property_of_the_mapping_could_aim_the_light(self) -> None:
         """Truth: where the sun stands is the pipeline's (``Quick3DSink.set_sun``). The
-        look's mapping has no direction in it, by day or by night."""
+        look's mapping has no direction in it, by day or by night — but the night dome's
+        (#806): where its disc is drawn and which side of it is lit. They feed the dome's
+        material alone; the night's key light is the host's (``_apply_light``)."""
+        dome = {"moonDirection", "moonSunDirection"}
+        scene = (Path(__file__).resolve().parents[2] / "src" / "open_garden_planner" / "ui"
+                 / "view3d" / "quick3d" / "qml" / "Garden.qml").read_text(encoding="utf-8")
+        for name in dome:   # declared, read by the dome's uniforms and nothing else
+            reads = [line.strip() for line in scene.splitlines()
+                     if f"root.{name}" in line]
+            assert reads and all(line.startswith(("property vector3d uMoonDir", "property vector3d uSunDir"))
+                                 for line in reads), (name, reads)
         for elevation in (40.0, -10.0):
-            names = set(scene_properties(look_for(SunState(elevation, 100.0), "high")))
+            names = set(scene_properties(look_for(SunState(elevation, 100.0), "high"))) - dome
             assert not any("rotation" in name.lower() or "sunup" in name.lower()
                            or "direction" in name.lower() or "travel" in name.lower()
                            for name in names), names

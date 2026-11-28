@@ -80,6 +80,7 @@ from open_garden_planner.core.scene3d import (
     GroundSpec,
     Material,
     MeshPart,
+    MoonState,
     Paint,
     Params,
     Record,
@@ -198,7 +199,10 @@ FORGE_PATCH: Final = Region(285.0, 105.0, 20.0, 20.0)
 #: ground west of the box — its glow (a bulb particle) and its point light.
 LIVING_EYE: Final = (_CENTER[0] - 60.0, _CENTER[1] - 420.0, 260.0)
 LIVING_TARGET: Final = (_CENTER[0], _CENTER[1], 20.0)
-LIVING_SUN: Final = SunState(elevation_deg=-14.0, azimuth_deg=320.0)
+#: #806: the night's key is the plan's own moon - here a full one, high in the south (the
+#: spike's fixed moon, which lit every night before), so the frame keeps its key light
+LIVING_SUN: Final = SunState(elevation_deg=-14.0, azimuth_deg=320.0,
+                             moon=MoonState(38.0, 165.0, 1.0))
 LIVING_LAMP: Final = (_CENTER[0] - 60.0, _CENTER[1] - 40.0, 90.0)
 #: At least this many pixels of the lamp's warm glow (red and green bright, blue well
 #: below green). Nothing else in a rainy night frame is that warm and that bright.

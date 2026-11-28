@@ -25,7 +25,7 @@ from open_garden_planner.core.scene3d import (
     Transform,
     verify_builder,
 )
-from open_garden_planner.core.scene3d.builders import buildings, production_registry
+from open_garden_planner.core.scene3d.builders import buildings, palette, production_registry
 from open_garden_planner.core.scene3d.builders.facade import (
     MAX_WINDOWS_PER_WALL,
     MAX_WINDOWS_TOTAL,
@@ -650,3 +650,56 @@ def test_overhang_search_stops_when_the_bracket_is_smaller_than_the_gain(monkeyp
     result = buildings._kept_up(house({}), "gable", 450.0, style)
     assert result is not None and result.roof.positions[0, 2] == 1.0
     assert tried == [0.75, 0.0], "the whole bracket gains less than the one-centimetre stop"
+
+
+# ── #806: windows lit at night ───────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("kind", sorted(rs.BUILDING_KINDS))
+@pytest.mark.parametrize("params", [{"ridge": RIDGE}, {"roof_style": "flat"}, {"roof_style": "hip"}])
+def test_lit_windows_are_the_facades_own_panes_as_a_part_of_their_own(kind: str, params: dict) -> None:
+    """``params["windows_lit"]``: the facade's panes move to their own part, made of
+    ``glass_lit`` — the same triangles, nothing invented, nothing added; without the
+    param the parts are exactly what they were (the default plan rebuilds nothing)."""
+    from open_garden_planner.core.scene3d.materials import LIT_GLASS_SURFACE, SURFACES
+    from open_garden_planner.core.scene3d.record import PARAM_WINDOWS_LIT
+
+    dark = REGISTRY.build(house(dict(params), kind=kind))
+    lit = REGISTRY.build(house({**params, PARAM_WINDOWS_LIT: True}, kind=kind))
+    assert "lit_windows" not in [part.name for part in dark]
+    by_name = {part.name: part for part in lit}
+    dark_front = next(part for part in dark if part.name == "facade")
+    if dark_front.mesh.triangle_count == 0:
+        return                              # a building too small for a facade
+    windows = by_name["lit_windows"]
+    assert windows.surface == LIT_GLASS_SURFACE and LIT_GLASS_SURFACE in SURFACES
+    assert windows.material_kind == "vc" and not windows.tinted
+    glass = np.asarray(palette.GLASS_OCC.linear, dtype=np.float32)
+    assert np.allclose(windows.mesh.colors, glass, atol=1e-6), "the sprites' dark glass"
+    assert (by_name["facade"].mesh.triangle_count + windows.mesh.triangle_count
+            == dark_front.mesh.triangle_count), "the panes moved, none were added"
+    others = [part for part in lit if part.name != "lit_windows"]
+    assert [part.name for part in others] == [part.name for part in dark]
+    for before, after in zip(dark, others, strict=True):
+        if before.name != "facade":
+            assert np.array_equal(before.mesh.positions, after.mesh.positions), before.name
+
+
+def test_off_or_any_other_value_is_dark_glass() -> None:
+    from open_garden_planner.core.building_lights import WINDOWS_LIT_KEY, windows_lit
+
+    assert windows_lit({WINDOWS_LIT_KEY: True})
+    for metadata in ({}, {WINDOWS_LIT_KEY: False}, {WINDOWS_LIT_KEY: "yes"}, {WINDOWS_LIT_KEY: 1}, None):
+        assert not windows_lit(metadata), metadata
+
+
+def test_a_lit_pane_is_glass_that_glows() -> None:
+    from open_garden_planner.ui.view3d.quick3d.materials import surface_look
+
+    lit = surface_look("vc", "glass_lit")
+    dark = surface_look("vc", "glass_pane")
+    assert lit is not None and dark is not None
+    assert lit.properties["surfaceGlass"] == dark.properties["surfaceGlass"] == 1.0
+    assert (lit.properties["surfaceLit"], dark.properties["surfaceLit"]) == (1.0, 0.0)
+    assert {k: v for k, v in lit.properties.items() if k != "surfaceLit"} == \
+        {k: v for k, v in dark.properties.items() if k != "surfaceLit"}

@@ -56,10 +56,12 @@ from ...roof_style import (
     roof_style,
 )
 from ..build import BuilderRegistry, cap_mesh, uv_origin_of
+from ..materials import LIT_GLASS_SURFACE
 from ..mesh import Mesh, MeshPart
 from ..record import (
     PARAM_DOOR_WALL,
     PARAM_RIDGE,
+    PARAM_WINDOWS_LIT,
     SHAPE_RECTANGLE,
     Material,
     Params,
@@ -69,7 +71,7 @@ from ..record import (
 )
 from . import palette
 from .common import BuiltBuilder, corner_count, footprint_of, has_one_plain_ring, plain_block
-from .facade import facade
+from .facade import facade_parts
 from .roofs import (
     GableRoof,
     Ridge,
@@ -292,12 +294,14 @@ def _building(record: Record, height_cm: float, base: RoofStyle,
     built = _roof(record, height_cm, base)
     if built is None or built.wall_top is None:
         return _block(record, height_cm)
-    front = facade(
+    lit = record.params.get(PARAM_WINDOWS_LIT) is True   # #806: its windows glow at night
+    front, panes = facade_parts(
         record.kind,
         footprint_of(record),
         built.wall_top,
         door_wall_of(record),
         roof=FLAT if _is_flat_roof(record) else None,
+        separate_panes=lit,
     )
     floor = _floor(record)
     roof: tuple[MeshPart, ...]
@@ -314,6 +318,7 @@ def _building(record: Record, height_cm: float, base: RoofStyle,
     return (MeshPart(built.walls, "vc", tinted=True, name="walls", surface=walls_surface),
             *roof,
             MeshPart(front, "vc", name="facade"),
+            *((MeshPart(panes, "vc", name="lit_windows", surface=LIT_GLASS_SURFACE),) if lit else ()),
             MeshPart(floor, "vc", tinted=False, name="floor"))
 
 

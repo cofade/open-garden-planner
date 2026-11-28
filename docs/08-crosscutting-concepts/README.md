@@ -4953,7 +4953,12 @@ applies the formula above unchanged. With north at 45° a sun due east
 any item: the offset belongs to the frame. The 2D overlay, the heatmap's
 samples, the plant sun-exposure diagnostics, the 3D light (`SunState.scene_azimuth_deg`,
 from its compass bearing and the plan north), and the 3D sun path/compass all use the
-same helper; the PDF arrow applies the same angle as a painter rotation. A second sign
+same helper; the PDF arrow applies the same angle as a painter rotation. The 3D night's
+moon (#806) is a compass bearing from `core/lunar.lunar_position` carried in
+`SunState.moon`; `SunState.moon_direction_scene` maps it through the SAME
+`scene_azimuth` with the sun's own north angle, and the night sky's celestial axes
+(`look.NightSkySpec.star_axes`) are turned by the same angle — so north and the southern
+hemisphere are handled by construction, never by a moon-specific sign. A second sign
 anywhere is the classic bug in a new coat. The angle is
 additive plan metadata (`FILE_VERSION` unchanged) and is part of
 `ExposureSnapshot`, so a heatmap for the old north cannot pass as current.

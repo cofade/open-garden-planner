@@ -63,8 +63,10 @@ from .look import (
     linear_to_srgb_hex,
     look_for,
     mix_linear,
+    night_anchor_sun,
     night_fill_linear,
     twilight_fill,
+    twilight_mix,
 )
 from .sink import SunState
 from .wind import WIND_FROM_DEG
@@ -391,31 +393,29 @@ def apply_weather(look: LookSpec, weather: str | WeatherSpec, sun: SunState, *,
     spec = weather if isinstance(weather, WeatherSpec) else WEATHER_SPECS[weather]
     weathered = _weathered(look, spec, sun, dew=dew, southern=southern)
     weathered = replace(weathered, twilight_fill_linear=twilight_fill(
-        weathered, *_anchor_lights(spec)))
+        weathered, *_anchor_lights(spec, sun)))
     particle_light = _particle_light(weathered)
     return replace(weathered, atmosphere=replace(weathered.atmosphere,
                                                  particle_light_linear=particle_light))
 
 
-#: Each weather's twilight-fill anchors (``_anchor_lights``), by spec.
-_ANCHOR_LIGHTS: dict[WeatherSpec, tuple[float, float]] = {}
+#: Each weather's sunset anchor (``_anchor_lights``), by spec.
+_SUNSET_LIGHTS: dict[WeatherSpec, float] = {}
 
 
-def _anchor_lights(spec: WeatherSpec) -> tuple[float, float]:
-    """``look.ground_light`` of ``spec``'s night (with its ``night_fill_linear`` floor,
-    #953) and of its look at sunset (``NIGHT_BELOW_DEG``, no dew, no fill): the anchors
-    of its twilight fill (``look.twilight_fill``). Computed once per weather."""
-    if spec not in _ANCHOR_LIGHTS:
-        night_sun = SunState(elevation_deg=-30.0, azimuth_deg=0.0)
-        night_look = _weathered(look_for(night_sun), spec, night_sun, dew=False, southern=False)
-        night_with_floor = replace(night_look, twilight_fill_linear=night_fill_linear(night_look))
+def _anchor_lights(spec: WeatherSpec, sun: SunState) -> tuple[float, float]:
+    """``look.ground_light`` of ``spec``'s night — ``sun``'s own night, with its moon
+    (#806) and its ``night_fill_linear`` floor (#953) — and of its look at sunset
+    (``NIGHT_BELOW_DEG``, no dew, no fill): the anchors of its twilight fill
+    (``look.twilight_fill``). The sunset is computed once per weather."""
+    if spec not in _SUNSET_LIGHTS:
         sunset_sun = SunState(elevation_deg=NIGHT_BELOW_DEG, azimuth_deg=0.0)
         sunset_look = _weathered(look_for(sunset_sun), spec, sunset_sun, dew=False, southern=False)
-        _ANCHOR_LIGHTS[spec] = (
-            ground_light(night_with_floor, with_fill=True),
-            ground_light(sunset_look, with_fill=False),
-        )
-    return _ANCHOR_LIGHTS[spec]
+        _SUNSET_LIGHTS[spec] = ground_light(sunset_look, with_fill=False)
+    night_sun = night_anchor_sun(sun)
+    night_look = _weathered(look_for(night_sun), spec, night_sun, dew=False, southern=False)
+    night_with_floor = replace(night_look, twilight_fill_linear=night_fill_linear(night_look))
+    return ground_light(night_with_floor, with_fill=True), _SUNSET_LIGHTS[spec]
 
 
 def _weathered(look: LookSpec, spec: WeatherSpec, sun: SunState, *, dew: bool,
@@ -437,7 +437,8 @@ def _weathered(look: LookSpec, spec: WeatherSpec, sun: SunState, *, dew: bool,
                       sun_disc=(horizon if not sun.is_up       # a set sun stays matched (look_for's test)
                                 else mix_linear(sky.sun_disc, horizon, light)),
                       cloud=cloud)
-        held = light * (1.0 - mood.twilight)           # how much of NOON's exposure holds
+        # how much of NOON's exposure holds - by the rig's own twilight mix (#806)
+        held = light * (1.0 - twilight_mix(mood.twilight))
         mood = replace(
             mood,
             sun_brightness=mood.sun_brightness * (1.0 + (_KEY_UNDER_CLOUD - 1.0) * light),
@@ -492,9 +493,15 @@ def _weathered(look: LookSpec, spec: WeatherSpec, sun: SunState, *, dew: bool,
         ao_distance_gain=1.0 + (AO_DISTANCE_UNDER_CLOUD - 1.0) * light,
         ao_bias_cm=max(AO_FLAT_BIAS_CM, AO_BIAS_UNDER_CLOUD_CM * light),
         built_snow=min(1.0, spec.snow_cover / BUILT_SNOW_FULL_AT))
+    # #806: cloud hides the stars, and the moon's disc as it hides the sun's
+    night_sky = look.night_sky
+    if cloud > 0.0:
+        night_sky = replace(night_sky, moon=night_sky.moon * (1.0 - light),
+                            stars=night_sky.stars * (1.0 - cloud))
     weathered = replace(look, mood=mood, sky=sky, shadow=shadow, fog_linear=fog,
                         fill_linear=fill, plain_sky_linear=fog, meadow_albedo=meadow,
-                        wind_strength=spec.wind_strength, atmosphere=atmosphere)
+                        wind_strength=spec.wind_strength, atmosphere=atmosphere,
+                        night_sky=night_sky)
     if cloud == 0.0 and dew_share == 0.0 and spec.precipitation == "none" and spec.name == "clear":
         # clear and dry: the sun's own look, field for field — but its atmosphere
         weathered = replace(look, atmosphere=atmosphere)

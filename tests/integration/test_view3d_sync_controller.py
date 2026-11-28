@@ -1095,7 +1095,10 @@ def test_a_time_change_moves_the_light_and_takes_no_snapshot(canvas: CanvasView,
     assert (rig.controller.snapshot_count, rig.controller.apply_count) == (snapshots, applies)
     assert rig.controller.light_count == 1
     expected = solar_position(BERLIN["latitude"], BERLIN["longitude"], rig.clock.utc)
-    assert rig.recorder.sun == SunState.from_solar_position(expected)
+    sun = rig.recorder.sun
+    assert sun == SunState.at_place(BERLIN["latitude"], BERLIN["longitude"], rig.clock.utc)
+    assert (sun.elevation_deg, sun.azimuth_deg) == (expected.elevation_deg, expected.azimuth_deg)
+    assert sun.moon is not None, "#806: the moon of the same instant rides along"
     assert rig.reports[-1].snapshot is False
 
 
@@ -1221,8 +1224,8 @@ def test_a_date_held_down_regrows_at_once_and_once_more_on_its_last_day(
     assert _regrowths(rig, str(apple.item_id)) == 2, "the first day and the last one"
     assert rig.controller.snapshot_count == snapshots + 2
     assert rig.controller._pass_date == date(2027, 3, 28)
-    assert rig.controller.sync.sun == SunState.from_solar_position(
-        solar_position(BERLIN["latitude"], BERLIN["longitude"], rig.clock.utc))
+    assert rig.controller.sync.sun == SunState.at_place(
+        BERLIN["latitude"], BERLIN["longitude"], rig.clock.utc)
     rig.assert_equals_a_from_scratch_apply()
 
 

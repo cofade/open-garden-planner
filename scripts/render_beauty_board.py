@@ -65,6 +65,10 @@ laid beside an L0 board): ``golden_hour``, ``sunset`` (the 6° golden anchor),
                moves (a time-lapse), each in the view's fit and a picture's
 ``--photo-shadows``  every frame with a picture's shadow fit (to the casters) instead of
                the view's texel-locked one (#734)
+``--night``    #806: nights of the plan's own moon (``NIGHT_CASES``: its phases, a new moon,
+               north at 45°, Sydney): the meadow against the sky at eye level, the stars,
+               the moon's disc (its lit share and which side is lit) and the windows of
+               the buildings lit and dark
 ``--sky-bands`` sky-only frames toward, across and away from a 300° sun, clear and under
                each closed weather, binned by world elevation (#716, #719): how far the
                clear sky darkens toward the horizon, its 6–15° band, and the haze band
@@ -149,7 +153,6 @@ from open_garden_planner.core.shadow_geometry import (  # noqa: E402
     compute_scene_shadows,
     polyline_footprint,
 )
-from open_garden_planner.core.solar import solar_position  # noqa: E402
 
 DEFAULT_PLAN = REPO / "tests" / "fixtures" / "plans" / "bench_small.ogp"
 QT_ERRORS_EXIT = 4
@@ -296,6 +299,21 @@ STAIRS_STREAK_OFFSETS_CM = (100.0, 250.0, 350.0, 420.0)
 #: runs the horizon probe, the mood strip and the dusk under each — an overcast sky draws
 #: its horizon otherwise (3D review of L5).
 HORIZON_WEATHERS = ("partly_cloudy", "overcast", "rain", "snow")
+#: #806 ``--night``: nights of the plan's own moon (its place unless one is named), each
+#: (name, (lat, lon) or None, UTC, north angle): a waxing quarter low in the west (the
+#: board's night shot), a full moon high and one low, a new moon (below the horizon), a
+#: young crescent at dusk, a waning quarter before dawn, the high full moon with north
+#: at 45° on the plan, and Sydney's full moon at local midnight (in the NORTH).
+NIGHT_CASES: tuple[tuple[str, tuple[float, float] | None, datetime, float], ...] = (
+    ("quarter_west", None, datetime(2026, 6, 21, 21, 30, tzinfo=UTC), 0.0),
+    ("full_high", None, datetime(2026, 12, 24, 0, 0, tzinfo=UTC), 0.0),
+    ("full_low", None, datetime(2026, 6, 30, 0, 0, tzinfo=UTC), 0.0),
+    ("new_moon", None, datetime(2026, 12, 9, 0, 0, tzinfo=UTC), 0.0),
+    ("crescent", None, datetime(2026, 10, 13, 17, 30, tzinfo=UTC), 0.0),
+    ("waning_quarter", None, datetime(2026, 10, 3, 3, 0, tzinfo=UTC), 0.0),
+    ("full_high_north45", None, datetime(2026, 12, 24, 0, 0, tzinfo=UTC), 45.0),
+    ("sydney_full", (-33.87, 151.21), datetime(2026, 12, 24, 13, 0, tzinfo=UTC), 0.0),
+)
 #: #687: the weathers whose ambient occlusion ``--living`` measures (clear for comparison):
 #: each on the overcast shot's camera (snow on the snow shot's), and the box caster's foot
 #: at this sun.
@@ -798,8 +816,8 @@ class Board:
         app's documented fallback (the same sun for every shot: said in ``metrics``)."""
         if self.location is None:
             return NO_LOCATION_SUN
-        return SunState.from_solar_position(solar_position(
-            float(self.location["latitude"]), float(self.location["longitude"]), when_utc))
+        return SunState.at_place(  # the sun and its moon (#806), as the 3D view asks
+            float(self.location["latitude"]), float(self.location["longitude"]), when_utc)
 
     def records_for(self, at: date) -> dict[str, Record]:
         """The plan as it stands on ``at`` — snapshotted once per date."""
@@ -1515,6 +1533,148 @@ class Board:
                 self.log("far_plan", **row)
                 self.write()
 
+    def night(self, shots: list[BoardShot], presets: list[str]) -> None:
+        """#806: nights of the plan's own moon (``NIGHT_CASES``), each through the living
+        look (the garden lights' ramp lights the windows), with three measurements:
+
+        - ``horizon``: an eye-level view from the plan's south edge looking south, level,
+          over the open meadow: the mean luma of the sky band (5-40 % of the rows) and of
+          the meadow band (62-95 %) - decision 3: the meadow stays under the sky;
+          ``stars``: the sky band's isolated local maxima 12 luma over its median;
+        - ``moon``: a view straight at the moon (when it is up): the disc's bright pixels
+          against the expected disc (its true radius, in pixels) - ``lit_share`` against
+          the illuminated fraction - and whether the lit side faces the projected sun
+          (``lit_towards_sun``: the bright pixels' centroid against the disc's centre);
+        - ``windows``: the board's night camera on the high full moon with every building
+          switched to "windows lit at night" and without: the warm pixels each way.
+        A plan without a location has no moon: the phase records that and stops."""
+        from open_garden_planner.core.building_lights import WINDOWS_LIT_KEY
+        from open_garden_planner.core.roof_style import BUILDING_KINDS
+        from open_garden_planner.core.scene3d.builders import production_registry
+        from open_garden_planner.core.scene3d.weather import living_look
+        from open_garden_planner.ui.view3d.quick3d.shots import PerspectiveShot
+        from open_garden_planner.ui.view3d.snapshot import snapshot_records
+
+        out: dict[str, Any] = {}
+        self.metrics["night"] = out
+        if self.location is None:
+            out["skipped"] = "the plan has no location: no moon"
+            return
+        registry = production_registry()
+        cx, cy = self.width / 2.0, self.depth / 2.0
+        plan_place = (float(self.location["latitude"]), float(self.location["longitude"]))
+        horizon_view = probes.Pinhole((cx, -300.0, 165.0), (cx, -20300.0, 165.0), 50.0, self.size)
+        height = self.size[1]
+
+        def bands(rgb: np.ndarray) -> dict[str, Any]:
+            values = probes.luma(rgb)
+            sky = values[int(0.05 * height):int(0.40 * height)]
+            meadow = values[int(0.62 * height):int(0.95 * height)]
+            median = float(np.median(sky))
+            inner = sky[1:-1, 1:-1]
+            neighbours = np.stack([sky[1 + dy:sky.shape[0] - 1 + dy, 1 + dx:sky.shape[1] - 1 + dx]
+                                   for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dy or dx])
+            peaks = (inner > median + 12.0) & (inner >= neighbours.max(axis=0))
+            return {"sky_luma": round(float(sky.mean()), 2), "meadow_luma": round(float(meadow.mean()), 2),
+                    "sky_rgb": [round(float(v), 1) for v in rgb[int(0.05 * height):int(0.40 * height)]
+                                .reshape(-1, 3).mean(axis=0)],
+                    "meadow_rgb": [round(float(v), 1) for v in rgb[int(0.62 * height):int(0.95 * height)]
+                                   .reshape(-1, 3).mean(axis=0)],
+                    "stars": int(peaks.sum())}
+
+        def moon_disc(rgb: np.ndarray, view: Any, sun: SunState) -> dict[str, Any]:
+            assert sun.moon is not None
+            values = probes.luma(rgb)
+            focal = (height / 2.0) / math.tan(math.radians(view.fov_deg) / 2.0)
+            radius_px = math.tan(math.radians(sun.moon.angular_radius_deg)) * focal
+            ys, xs = np.mgrid[0:height, 0:self.size[0]]
+            cx_px, cy_px = self.size[0] / 2.0, height / 2.0
+            distance = np.hypot(xs + 0.5 - cx_px, ys + 0.5 - cy_px)
+            ring = values[(distance > 6.0 * radius_px) & (distance < 10.0 * radius_px)]
+            reference = float(np.median(ring)) if ring.size else 0.0
+            bright = (distance < radius_px + 2.0) & (values > reference + 30.0)
+            expected = math.pi * radius_px * radius_px
+            row: dict[str, Any] = {"radius_px": round(radius_px, 2), "sky_luma": round(reference, 2),
+                                   "disc_pixels": int(bright.sum()),
+                                   "peak_luma": round(float(values[distance < radius_px + 2.0].max()), 1),
+                                   "lit_share": round(float(bright.sum()) / expected, 3)}
+            if bright.any():
+                _eye, _forward, right, up = view._basis()
+                toward = np.asarray(sun.direction_scene, dtype=np.float64)
+                screen = np.array([toward @ right, -(toward @ up)])
+                offset = np.array([xs[bright].mean() + 0.5 - cx_px, ys[bright].mean() + 0.5 - cy_px])
+                if np.linalg.norm(screen) > 1e-6 and np.linalg.norm(offset) > 0.3:
+                    row["lit_towards_sun"] = bool(offset @ screen > 0.0)
+            return row
+
+        for preset in presets:
+            rows: dict[str, Any] = {}
+            for name, place, when, north in NIGHT_CASES:
+                lat, lon = place or plan_place
+                sun = SunState.at_place(lat, lon, when, north)
+                assert sun.moon is not None
+                look = self.with_sky_model(living_look(sun, preset, "clear", southern=lat < 0.0))
+                records = self.records_for(plan_day(when))
+                row: dict[str, Any] = {
+                    "place": [round(lat, 3), round(lon, 3)], "utc": when.isoformat(), "north": north,
+                    "sun_elev": round(sun.elevation_deg, 2),
+                    "moon_elev": round(sun.moon.elevation_deg, 2), "moon_az": round(sun.moon.azimuth_deg, 2),
+                    "moon_k": round(sun.moon.illuminated_fraction, 4),
+                    "key_brightness": round(look.mood.sun_brightness, 4),
+                    "moon_travel": None if look.moon_travel_scene is None
+                    else [round(v, 4) for v in look.moon_travel_scene]}
+                rgb, _frame, info = self.frame(
+                    f"night_{name}_horizon_{preset}", records, sun=sun, look=look,
+                    ground=self.plan_ground(), registry=registry, baked=True,
+                    shot=PerspectiveShot(horizon_view.eye, horizon_view.target, horizon_view.fov_deg))
+                row["horizon"] = {"file": info["file"], **bands(rgb)}
+                if sun.moon.elevation_deg > 1.0:
+                    toward = sun.moon_direction_scene
+                    assert toward is not None
+                    eye = (cx, cy, 165.0)
+                    view = probes.Pinhole(eye, tuple(e + 2000.0 * t for e, t in zip(eye, toward, strict=True)),
+                                          20.0, self.size)
+                    rgb, _frame, info = self.frame(
+                        f"night_{name}_moon_{preset}", records, sun=sun, look=look,
+                        ground=self.plan_ground(), registry=registry, baked=True,
+                        shot=PerspectiveShot(view.eye, view.target, view.fov_deg))
+                    row["moon"] = {"file": info["file"], **moon_disc(rgb, view, sun)}
+                rows[name] = row
+                self.log("night", preset=preset, case=name, **{k: row["horizon"][k] for k in
+                                                                ("sky_luma", "meadow_luma", "stars")})
+                self.write()
+            # the windows: the board's night camera, the high full moon, lit and dark
+            camera = {shot.name: shot for shot in shots}["night"]
+            _name, _place, when, _north = NIGHT_CASES[1]
+            sun = SunState.at_place(*plan_place, when)
+            look = self.with_sky_model(living_look(sun, preset, "clear", southern=plan_place[0] < 0.0))
+            buildings = [item for item in self.scene.items()
+                         if getattr(getattr(item, "object_type", None), "name", "") in BUILDING_KINDS
+                         and isinstance(getattr(item, "metadata", None), dict)]
+            windows: dict[str, Any] = {"buildings": len(buildings)}
+            for lit in (False, True):
+                for item in buildings:
+                    if lit:
+                        item.metadata[WINDOWS_LIT_KEY] = True
+                    else:
+                        item.metadata.pop(WINDOWS_LIT_KEY, None)
+                records = snapshot_records(self.scene, plan_day(when),
+                                           latitude_deg=plan_place[0])
+                rgb, _frame, info = self.frame(
+                    f"night_windows_{'lit' if lit else 'dark'}_{preset}", records, sun=sun, look=look,
+                    ground=self.plan_ground(), registry=registry, baked=True,
+                    shot=PerspectiveShot(camera.eye, camera.target, camera.fov_deg))
+                red, green, blue = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+                warm = (red > 110.0) & (red > blue + 50.0) & (green > 0.45 * red)
+                windows["lit" if lit else "dark"] = {"file": info["file"], "warm_pixels": int(warm.sum())}
+            for item in buildings:
+                item.metadata.pop(WINDOWS_LIT_KEY, None)
+            rows["windows"] = windows
+            out[preset] = rows
+            self.log("night_windows", preset=preset, **{k: v["warm_pixels"] for k, v in windows.items()
+                                                       if isinstance(v, dict)})
+            self.write()
+
     def dusk(self, shots: list[BoardShot], presets: list[str], weather: str = "clear") -> None:
         """Day into night on ONE camera and ONE date (the golden-hour shot's): the plan's
         own suns of that evening, found by elevation (``DUSK_ELEVATIONS``). The light
@@ -2201,6 +2361,9 @@ def _parse(argv: list[str]) -> argparse.Namespace:
                              "2 grass and its variation)")
     parser.add_argument("--meadow-stills", action="store_true",
                         help="#798: with --meadow, only its two stills (no moves, no repeat)")
+    parser.add_argument("--night", action="store_true",
+                        help="#806: nights of the plan's own moon - meadow against sky, the "
+                             "moon's disc and phase, the stars, lit windows")
     parser.add_argument("--sky-bands", action="store_true",
                         help="sky-only frames toward, across and away from a low sun, clear and "
                              "under each cloud deck: the sky per elevation band (#716, #719)")
@@ -2314,6 +2477,8 @@ def run(args: argparse.Namespace, out: Path, log: Any, metrics: dict[str, Any]) 
         phase(board.far_plan, presets)
     if args.dusk:
         phase(board.dusk, defaults, presets)
+    if args.night:
+        phase(board.night, defaults, presets)
     if args.fence:
         phase(board.fence_moire, defaults, presets)
     if args.edge:

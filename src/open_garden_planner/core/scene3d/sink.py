@@ -37,6 +37,7 @@ import math
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import TYPE_CHECKING, NamedTuple, Protocol, runtime_checkable
 
 from ..shadow_geometry import MIN_SUN_ELEVATION_DEG
@@ -48,7 +49,48 @@ from .record import Material, Transform
 from .selection import EMPTY_SELECTION, Selection
 
 if TYPE_CHECKING:
+    from ..lunar import LunarPosition
     from ..solar import SolarPosition
+
+
+@dataclass(frozen=True, slots=True)
+class MoonState:
+    """Where the moon is, and how much of it is lit (#806) — ``core/lunar``'s answer,
+    carried beside the sun it belongs to (``SunState.moon``).
+
+    ``elevation_deg``: topocentric geometric elevation. ``azimuth_deg``: COMPASS
+    bearing, like the sun's — the plan frame's bearing is ``SunState``'s one rule
+    (``scene_azimuth`` with the sun's ``north_angle_deg``), never a second one.
+    ``illuminated_fraction``: 0 (new) .. 1 (full). ``angular_radius_deg``: the disc's
+    apparent radius. ``local_sidereal_deg`` and ``latitude_deg``: where the stars
+    stand — the night sky turns with the sidereal time about the pole at the place's
+    latitude."""
+
+    elevation_deg: float
+    azimuth_deg: float
+    illuminated_fraction: float
+    angular_radius_deg: float = 0.259
+    local_sidereal_deg: float = 0.0
+    latitude_deg: float = 52.0
+
+    def __post_init__(self) -> None:
+        values = (self.elevation_deg, self.azimuth_deg, self.illuminated_fraction,
+                  self.angular_radius_deg, self.local_sidereal_deg, self.latitude_deg)
+        if not all(math.isfinite(value) for value in values):
+            raise ValueError(f"MoonState needs finite values, got {self!r}")
+        if not 0.0 <= self.illuminated_fraction <= 1.0:
+            raise ValueError(f"illuminated_fraction must lie in [0, 1], got {self!r}")
+
+    @classmethod
+    def from_lunar_position(cls, position: LunarPosition, latitude_deg: float) -> MoonState:
+        """From ``core.lunar.lunar_position(...)`` — the only source of moon angles."""
+        return cls(position.elevation_deg, position.azimuth_deg, position.illuminated_fraction,
+                   position.angular_radius_deg, position.local_sidereal_deg, latitude_deg)
+
+    @property
+    def is_up(self) -> bool:
+        """True while the moon's centre is above the horizon."""
+        return self.elevation_deg > 0.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +109,9 @@ class SunState:
     elevation_deg: float
     azimuth_deg: float
     north_angle_deg: float = 0.0
+    #: #806: the moon of the same instant and place — None where there is no place
+    #: (no ephemeris, no moon: a night without a place has no moonlight).
+    moon: MoonState | None = None
 
     def __post_init__(self) -> None:
         if not (
@@ -78,10 +123,25 @@ class SunState:
 
     @classmethod
     def from_solar_position(
-        cls, position: SolarPosition, north_angle_deg: float = 0.0
+        cls, position: SolarPosition, north_angle_deg: float = 0.0,
+        moon: MoonState | None = None,
     ) -> SunState:
         """From ``core.solar.solar_position(...)`` — the only source of sun angles."""
-        return cls(position.elevation_deg, position.azimuth_deg, north_angle_deg)
+        return cls(position.elevation_deg, position.azimuth_deg, north_angle_deg, moon)
+
+    @classmethod
+    def at_place(cls, latitude_deg: float, longitude_deg: float, when_utc: datetime,
+                 north_angle_deg: float = 0.0) -> SunState:
+        """The sun AND the moon of a place at a UTC instant (#806): ``core/solar`` and
+        ``core/lunar``. The one constructor the 3D view and the Beauty Board use, so a
+        night is lit by the moon of its own date wherever a sun is computed."""
+        from ..lunar import lunar_position
+        from ..solar import solar_position
+
+        moon = MoonState.from_lunar_position(
+            lunar_position(latitude_deg, longitude_deg, when_utc), latitude_deg)
+        return cls.from_solar_position(
+            solar_position(latitude_deg, longitude_deg, when_utc), north_angle_deg, moon)
 
     @property
     def scene_azimuth_deg(self) -> float:
@@ -92,6 +152,15 @@ class SunState:
     def direction_scene(self) -> tuple[float, float, float]:
         """Unit vector pointing AT the sun, scene frame (E, N, up)."""
         return sun_direction_scene(self.elevation_deg, self.scene_azimuth_deg)
+
+    @property
+    def moon_direction_scene(self) -> tuple[float, float, float] | None:
+        """Unit vector pointing AT the moon, scene frame (E, N, up) — its compass bearing
+        through the sun's own ``scene_azimuth`` rule (#663, #806) — or None without one."""
+        if self.moon is None:
+            return None
+        return sun_direction_scene(self.moon.elevation_deg,
+                                   scene_azimuth(self.moon.azimuth_deg, self.north_angle_deg))
 
     @property
     def light_travel_scene(self) -> tuple[float, float, float]:
