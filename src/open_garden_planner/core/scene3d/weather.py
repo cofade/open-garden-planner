@@ -50,6 +50,7 @@ import numpy as np
 from .color import srgb_to_linear
 from .look import (
     AO_FLAT_BIAS_CM,
+    FOG_OF_HORIZON,
     GOLDEN_DEG,
     NIGHT_BELOW_DEG,
     NOON,
@@ -59,7 +60,9 @@ from .look import (
     AtmosphereSpec,
     LookSpec,
     fill_linear,
+    floored_fill_linear,
     fog_linear,
+    fog_of_horizon,
     ground_light,
     linear_to_srgb_hex,
     look_for,
@@ -358,10 +361,14 @@ def weather_fog(sky_horizon: str, probe_exposure: float, sky_energy: float, clou
     """``look.fog_linear`` for a sky under ``cloud`` (linear rgb): the clear sky's fog,
     corrected for how an overcast sky draws its horizon (``_FOG_UNDER_CLOUD_*``). The
     clear sky (``cloud`` 0) gets ``fog_linear`` exactly."""
-    fog = fog_linear(sky_horizon, probe_exposure, sky_energy)
+    fog = fog_linear(sky_horizon, probe_exposure, sky_energy, twilight)
     if cloud <= 0.0:
         return fog
     share = _FOG_UNDER_CLOUD_DAY + (_FOG_UNDER_CLOUD_NIGHT - _FOG_UNDER_CLOUD_DAY) * twilight
+    # the shares were fitted on ``FOG_OF_HORIZON``'s fog: a full deck keeps its fitted fog
+    # when the clear night's factor rises (``fog_of_horizon``)
+    lift = fog_of_horizon(twilight) / FOG_OF_HORIZON
+    share = (1.0 + share) / lift - 1.0
     gain = 1.0 + float(cloud) * share
     return (fog[0] * gain, fog[1] * gain, fog[2] * gain)
 
@@ -530,6 +537,9 @@ def _weathered(look: LookSpec, spec: WeatherSpec, sun: SunState, *, dew: bool,
                         fill_linear=fill, plain_sky_linear=fog, meadow_albedo=meadow,
                         wind_strength=spec.wind_strength, atmosphere=atmosphere,
                         night_sky=night_sky)
+    # the night's readability floor in the flat fill too (``floored_fill_linear``), from
+    # the weathered sky: a cloudy night's floor is dimmer
+    weathered = replace(weathered, fill_linear=floored_fill_linear(fill, weathered))
     if cloud == 0.0 and dew_share == 0.0 and spec.precipitation == "none" and spec.name == "clear":
         # clear and dry: the sun's own look, field for field — but its atmosphere
         weathered = replace(look, atmosphere=atmosphere)

@@ -30,6 +30,13 @@ LOD_TRIANGLE_BUDGETS: Final[dict[int, int]] = {
 #: Camera distance thresholds (cm) for automatic LOD selection.
 LOD0_MAX_DISTANCE_CM: Final[float] = 1_800.0
 LOD1_MAX_DISTANCE_CM: Final[float] = 4_500.0
+#: #971 (3D review of the 3D backlog package): a plant whose flowers stand on its wood
+#: (``Traits3D.flowers_on_wood``: the blossom trees, magnolia, forsythia) keeps its full
+#: detail this far WHILE IT BLOOMS. At LOD1 its flowers get only the triangles its wood
+#: and foliage leave (``accents.attach_accents``), so the blossom cloud became a green
+#: crown with ~50 cm discs; the spring garden's own stored orbit passes its trees at
+#: 12.4-22.9 m, and at 18 m they swapped twice a loop (cherry at LOD1 for 36 % of it).
+BLOSSOM_LOD0_MAX_DISTANCE_CM: Final[float] = 2_400.0
 
 
 def validate_lod(lod: int) -> int:
@@ -45,9 +52,12 @@ def triangle_budget_for_lod(lod: int) -> int:
     return LOD_TRIANGLE_BUDGETS[lod]
 
 
-def select_lod(distance_cm: float) -> int:
-    """Select ``LOD0``, ``LOD1`` or ``LOD2`` for a plant at ``distance_cm`` from the camera."""
-    if distance_cm <= LOD0_MAX_DISTANCE_CM:
+def select_lod(distance_cm: float, *, lod0_max_cm: float = LOD0_MAX_DISTANCE_CM) -> int:
+    """Select ``LOD0``, ``LOD1`` or ``LOD2`` for a plant at ``distance_cm`` from the camera.
+
+    ``lod0_max_cm`` is the plant's own LOD0 reach (``BLOSSOM_LOD0_MAX_DISTANCE_CM`` for
+    a blossom tree in bloom); the LOD1 reach is the same for every plant."""
+    if distance_cm <= max(float(lod0_max_cm), 0.0):
         return LOD0
     if distance_cm <= LOD1_MAX_DISTANCE_CM:
         return LOD1
@@ -61,7 +71,8 @@ def select_lod(distance_cm: float) -> int:
 LOD_HOLD_BAND: Final[float] = 0.10
 
 
-def select_lod_held(distance_cm: float, previous: int | None) -> int:
+def select_lod_held(distance_cm: float, previous: int | None, *,
+                    lod0_max_cm: float = LOD0_MAX_DISTANCE_CM) -> int:
     """``select_lod`` with a one-sided hold band (#808, ``LOD_HOLD_BAND``).
 
     ``previous`` is the detail the same camera chose last time (``None``: none yet). The
@@ -70,10 +81,10 @@ def select_lod_held(distance_cm: float, previous: int | None) -> int:
     finer ``previous`` is kept while it lies in that range. Idempotent: asked again with
     its own answer, it gives the same answer.
     """
-    exact = select_lod(distance_cm)
+    exact = select_lod(distance_cm, lod0_max_cm=lod0_max_cm)
     if previous is None:
         return exact
-    finest_held = select_lod(distance_cm / (1.0 + LOD_HOLD_BAND))
+    finest_held = select_lod(distance_cm / (1.0 + LOD_HOLD_BAND), lod0_max_cm=lod0_max_cm)
     return min(exact, max(int(previous), finest_held))
 
 
@@ -88,6 +99,7 @@ def lod_skeleton_budget(lod: int, base_attractors: int) -> tuple[int, int, int]:
 
 
 __all__ = [
+    "BLOSSOM_LOD0_MAX_DISTANCE_CM",
     "LOD0",
     "LOD0_MAX_DISTANCE_CM",
     "LOD0_TRIANGLE_BUDGET",

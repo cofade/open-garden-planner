@@ -59,7 +59,7 @@ __all__ = [
     "ATMOSPHERE_DISC_ENERGY", "ATMOSPHERE_HAZE_DEG", "ATMOSPHERE_THIN_CLOUD_LIFT",
     "AO_FLAT_BIAS_CM", "AUTO", "AUTO_LEVELS",
     "CLEAR_STILL",
-    "DAY", "FILL_OF_SKY", "FOG_OF_HORIZON", "GOLDEN",
+    "DAY", "FILL_OF_SKY", "FOG_OF_HORIZON", "GOLDEN", "NIGHT_FOG_OF_HORIZON",
     "GOLDEN_DEG", "AtmosphereSpec",
     "MEADOW_FLAT", "MEADOW_GRASS", "MEADOW_GRASS_VARIED", "OPEN_GROUND_GRASS",
     "LOW_SUN", "MEADOW_ALBEDO", "TURF_CHROMA", "turf_tone_linear", "MOON_RISE_FADE_DEG", "FULL_MOON_BRIGHTNESS", "MOONLIT_SKY_GAIN", "NEUTRAL_DAY",
@@ -74,7 +74,7 @@ __all__ = [
     "AutoPreset", "LookSpec", "MoodSpec", "PresetSpec", "Rig", "ShadowSpec", "SkySpec",
     "anchor_lights", "ao_distance_scale", "day_rig", "ground_light", "night_fill_linear",
     "night_ground_light",
-    "fill_linear", "fog_color", "fog_depth_cm", "fog_linear", "linear_to_srgb_hex", "look_for", "mix_linear",
+    "fill_linear", "floored_fill_linear", "fog_color", "fog_of_horizon", "fog_depth_cm", "fog_linear", "linear_to_srgb_hex", "look_for", "mix_linear",
     "mix_rig", "moon_key_share", "moon_travel_scene", "night_anchor_sun", "night_sky_for", "spike_night_light", "spike_night_look", "normalise_quality", "normalise_sky_model", "scale_linear",
     "sky_is_stale",
     "sky_must_build_now", "sky_phase", "sky_separation_deg", "twilight_fill", "twilight_fill_share", "twilight_fraction",
@@ -135,6 +135,11 @@ OPEN_GROUND_GRASS: Final = True
 #: over the sky row above the horizon, x probe x 0.8 measured -0.7 / -0.5 / +1.4
 #: (golden hour, morning, walk; high — spike).
 FOG_OF_HORIZON: Final = 0.8
+#: The same at full night, mixed in by the rig's own smoothstep (``twilight_mix``): #806's
+#: brighter night sky left one factor's fog at 0.86 of its horizon, a 4.41-luma step at
+#: the render tier's 640x360 against its 3.6 gate (3D review of the 3D backlog package,
+#: P1; master's 0.79 read 2.76). By day the fog is unchanged.
+NIGHT_FOG_OF_HORIZON: Final = 0.88
 #: The flat fill that stands in for the sky's light where no sky texture lights the
 #: view is HALF the sky's mean radiance: at full strength the compatibility mode
 #: read +22 luma brighter than the GPU's sky-lit frame at golden hour, sunset and in
@@ -335,8 +340,15 @@ def scale_linear(color: str, factor: float) -> str:
     return linear_to_srgb_hex(_linear(color) * factor)
 
 
+def fog_of_horizon(twilight: float = 0.0) -> float:
+    """``FOG_OF_HORIZON`` by day, ``NIGHT_FOG_OF_HORIZON`` at full night (``twilight``
+    1), between them by ``twilight_mix``."""
+    t = min(max(float(twilight), 0.0), 1.0)
+    return FOG_OF_HORIZON + (NIGHT_FOG_OF_HORIZON - FOG_OF_HORIZON) * twilight_mix(t)
+
+
 def fog_linear(sky_horizon: str, probe_exposure: float,
-               sky_energy: float = 1.0) -> tuple[float, float, float]:
+               sky_energy: float = 1.0, twilight: float = 0.0) -> tuple[float, float, float]:
     """The fog that meets a sky at its horizon, in LINEAR rgb: the sky is DRAWN as its
     horizon colour x its own energy x the probe exposure, and the fog must be what
     is drawn (x ``FOG_OF_HORIZON``).
@@ -350,13 +362,14 @@ def fog_linear(sky_horizon: str, probe_exposure: float,
     where 8 bits of sRGB are steps of a fifth — and where the engine's own
     linearisation of a colour property is far off the sRGB curve
     (``quick3d/look.py``: ``engine_srgb``)."""
-    value = _linear(sky_horizon) * (probe_exposure * sky_energy * FOG_OF_HORIZON)
+    value = _linear(sky_horizon) * (probe_exposure * sky_energy * fog_of_horizon(twilight))
     return (float(value[0]), float(value[1]), float(value[2]))
 
 
-def fog_color(sky_horizon: str, probe_exposure: float, sky_energy: float = 1.0) -> str:
+def fog_color(sky_horizon: str, probe_exposure: float, sky_energy: float = 1.0,
+              twilight: float = 0.0) -> str:
     """``fog_linear`` as ``#rrggbb`` — to read, to log, to compare; never to render."""
-    return linear_to_srgb_hex(fog_linear(sky_horizon, probe_exposure, sky_energy))
+    return linear_to_srgb_hex(fog_linear(sky_horizon, probe_exposure, sky_energy, twilight))
 
 
 #: The depth fog's distances (cm). L1 fixed them at 26 m and 160 m, which put a plan
@@ -950,6 +963,18 @@ _NIGHT_FILL_CLOUD_DROP: Final = 0.40
 _REC709_LUMINANCE: Final = np.array((0.2126, 0.7152, 0.0722))
 
 
+def floored_fill_linear(fill: tuple[float, float, float],
+                        look: LookSpec) -> tuple[float, float, float]:
+    """The flat fill ``fill`` (``fill_linear`` of the look's own sky) with the night's
+    readability floor added (``night_fill_linear``): the ambient where no sky texture
+    lights the view (compatibility mode, the top-down truth view: ``Garden.qml``'s
+    ``ambientColor``). Without it a software night read mean luma 3.5 against 52.5 on
+    master — the floor reached only ``twilight_fill_linear``, the sky-lit view's (3D
+    review of the 3D backlog package, P0). Unchanged while the sun is up."""
+    floor = night_fill_linear(look)
+    return (float(fill[0] + floor[0]), float(fill[1] + floor[1]), float(fill[2] + floor[2]))
+
+
 def night_fill_linear(look: LookSpec) -> tuple[float, float, float]:
     """The minimum cool night ambient fill (linear rgb) for ``look`` (#953).
 
@@ -1189,8 +1214,8 @@ def _rig_look(sun: SunState, preset: str = "high") -> LookSpec:
                       probe_exposure=rig.probe_exposure + NIGHT.probe_exposure
                       * (NIGHT_SKY_LIFT + MOONLIT_SKY_GAIN * moon) * sky_mix)
     key = rig.sun_brightness
-    fog = fog_linear(rig.sky_horizon, rig.probe_exposure, sky_energy)
-    return LookSpec(
+    fog = fog_linear(rig.sky_horizon, rig.probe_exposure, sky_energy, t)
+    look = LookSpec(
         preset=cost,
         mood=MoodSpec(night=night, sun_color=rig.sun_color, sun_brightness=key,
                       exposure=rig.exposure, probe_exposure=rig.probe_exposure,
@@ -1212,6 +1237,7 @@ def _rig_look(sun: SunState, preset: str = "high") -> LookSpec:
         moon_travel_scene=moon_travel_scene(sun) if sun_down else None,
         night_sky=night_sky_for(sun, t) if sun_down else NO_NIGHT_SKY,
     )
+    return replace(look, fill_linear=floored_fill_linear(look.fill_linear, look))
 
 
 #: What a host shows before anyone hands it a look: the noon rig at ``high`` — the

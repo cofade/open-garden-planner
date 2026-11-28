@@ -310,6 +310,19 @@ times.
 3. **Cost.** On the bench plan 0-8 of 61 plants lie in a held ring per board camera;
    if all were held, +51k triangles on 178k for the December camera, +0-17k for the
    others (each ring plant pays LOD0 against LOD1, or LOD1 against LOD2).
+4. **A blossom tree in bloom keeps LOD0 to 24 m** (the package's 3D review, #971). At
+   LOD1 a plant's flowers get only the triangles its wood and foliage leave
+   (`accents.attach_accents`), so the 0.55 cloud share never applies: a cherry became a
+   green crown with ~50 cm discs (flower pixels 4.98 -> 3.80 % on the spring orbit). The
+   spring garden's own stored orbit passes its trees at 12.4-22.9 m, and at 18 m the
+   cherry spent 36 % of the loop at LOD1, plum 55 %, magnolia 53 %, two swaps each. A
+   plant with `Traits3D.flowers_on_wood` whose phenology blooms (`bloom > 0`) takes
+   `BLOSSOM_LOD0_MAX_DISTANCE_CM` (2400) as its LOD0 reach (`ForgeWorker._lod0_reach`) -
+   the view's camera with its band, a flight and an agent's eyes alike; LOD1/LOD2 keep
+   their thresholds. Apple and pear flower among their leaves and keep 18 m. The date is
+   read from the phenology the worker already holds: a date scrub that starts a bloom
+   upgrades the tree at the next snapshot, not mid-scrub (no mesh rebuild on a scrub).
+   `tests/unit/test_forge_blossom_lod.py` (seen failing without it).
 
 **Consequences**: 20 round trips across a threshold swap the mesh once
 (`tests/unit/test_forge_lod_hysteresis.py`: 40 before). A plant just beyond a threshold

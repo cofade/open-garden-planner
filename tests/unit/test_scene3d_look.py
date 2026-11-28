@@ -186,8 +186,12 @@ class TestTheRigIsTheSpikes:
         night = look_for(sun(-10.0))
         assert night.sky.sky_energy == 0.25
         # #806: the night sky has its own light now (``NIGHT_SKY_LIFT``) — the fog meets it
+        # and the night's own factor (``NIGHT_FOG_OF_HORIZON``, 3D review of the 3D backlog
+        # package: one factor left a 4.41-luma step at the brighter night horizon)
+        assert night.mood.twilight == 1.0
         assert night.fog_color == fog_color(NIGHT.sky_horizon,
-                                            NIGHT.probe_exposure * (1.0 + L.NIGHT_SKY_LIFT), 0.25)
+                                            NIGHT.probe_exposure * (1.0 + L.NIGHT_SKY_LIFT), 0.25,
+                                            1.0)
         assert L.NIGHT_SKY_LIFT > 0.0 or night.fog_color == SPIKE["rig"]["night_fog_at_the_sky_energy"]
         assert night.fog_color != spike["fogColor"]
         assert luma(night.fog_color) < luma(spike["fogColor"]) / 1.5
@@ -236,14 +240,20 @@ class TestAnchorsAndMixing:
 
     def test_fog_is_the_horizon_as_the_sky_draws_it_times_point_eight_in_linear_light(self) -> None:
         """Horizon x the sky's own energy x probe exposure — what the skybox shows at its
-        horizon — x 0.8, in linear light."""
-        for elevation in (-20.0, 0.5, 3.0, 6.0, 15.0, 30.0, 61.0):
+        horizon — x 0.8 by day, in linear light; x 0.88 at full night, between them by the
+        rig's own smoothstep (``fog_of_horizon``, 3D review of the 3D backlog package)."""
+        assert L.fog_of_horizon(0.0) == L.FOG_OF_HORIZON == 0.8
+        assert L.fog_of_horizon(1.0) == pytest.approx(L.NIGHT_FOG_OF_HORIZON) == 0.88
+        assert L.fog_of_horizon(0.5) == pytest.approx(0.8 + 0.08 * L.twilight_mix(0.5))
+        for elevation in (-20.0, -9.0, -3.0, 0.5, 3.0, 6.0, 15.0, 30.0, 61.0):
             look = look_for(sun(elevation))
+            factor = L.fog_of_horizon(look.mood.twilight)
+            assert factor == 0.8 or elevation < 0.0, "the day's fog is unchanged"
             expected = srgb_to_linear(look.sky.horizon).astype(np.float64) * (
-                look.mood.probe_exposure * look.sky.sky_energy * 0.8)
+                look.mood.probe_exposure * look.sky.sky_energy * factor)
             assert look.fog_color == L.linear_to_srgb_hex(expected)
             assert look.fog_color == fog_color(look.sky.horizon, look.mood.probe_exposure,
-                                               look.sky.sky_energy)
+                                               look.sky.sky_energy, look.mood.twilight)
             assert look.plain_sky == look.fog_color, "without a sky texture the fog meets the sky"
         assert look_for(sun(-20.0)).sky.sky_energy == 0.25 and look_for(sun(20.0)).sky.sky_energy == 1.0
 
@@ -262,9 +272,14 @@ class TestAnchorsAndMixing:
         night = look_for(sun(-12.0))
         top, horizon = srgb_to_linear(NIGHT.sky_top), srgb_to_linear(NIGHT.sky_horizon)
         night_probe = NIGHT.probe_exposure * (1.0 + L.NIGHT_SKY_LIFT)   # #806: its own light
-        assert night.fill_linear == pytest.approx(
-            tuple(float(v) for v in (top + horizon) / 2.0 * night_probe * 0.25 * 0.5),
-            abs=1e-6)
+        sky_fill = (top + horizon) / 2.0 * night_probe * 0.25 * 0.5
+        # with the night's readability floor (``night_fill_linear``): without it a software
+        # night read mean luma 3.5 (3D review of the 3D backlog package, P0)
+        floor = np.asarray(L.night_fill_linear(night))
+        assert floor.min() > 0.0
+        assert night.fill_linear == pytest.approx(tuple(float(v) for v in sky_fill + floor),
+                                                  abs=1e-6)
+        assert L.night_fill_linear(noon) == (0.0, 0.0, 0.0), "by day the fill is the sky's alone"
         assert noon.fill_color == L.linear_to_srgb_hex(noon.fill_linear)
 
 

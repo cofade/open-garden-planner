@@ -88,6 +88,7 @@ from .herbaceous import (
     build_forged_rosette,
 )
 from .lod import (
+    BLOSSOM_LOD0_MAX_DISTANCE_CM,
     LOD0,
     LOD0_MAX_DISTANCE_CM,
     LOD0_TRIANGLE_BUDGET,
@@ -429,6 +430,7 @@ __all__ = [
     "ForgeCache",
     "GOLDEN_ANGLE",
     "LOD0",
+    "BLOSSOM_LOD0_MAX_DISTANCE_CM",
     "LOD0_MAX_DISTANCE_CM",
     "LOD0_TRIANGLE_BUDGET",
     "LOD1",

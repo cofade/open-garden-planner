@@ -132,7 +132,9 @@ def test_the_fog_under_a_cloud_is_calibrated_by_day_and_by_night() -> None:
 
     plain = fog_linear("#a0b4c8", 1.2, 1.0)
     assert weather_fog("#a0b4c8", 1.2, 1.0, 0.0, 0.0) == plain
-    assert weather_fog("#a0b4c8", 1.2, 1.0, 0.0, 1.0) == plain
+    # a clear night has its own factor (``NIGHT_FOG_OF_HORIZON``); a full deck keeps the
+    # fog its share was fitted on, whatever the clear night's factor
+    assert weather_fog("#a0b4c8", 1.2, 1.0, 0.0, 1.0) == fog_linear("#a0b4c8", 1.2, 1.0, 1.0)
     day = weather_fog("#a0b4c8", 1.2, 1.0, 1.0, 0.0)
     night = weather_fog("#a0b4c8", 1.2, 1.0, 1.0, 1.0)
     assert day[1] == pytest.approx(plain[1] * 0.955)
@@ -573,3 +575,26 @@ def test_snow_lies_white_on_built_tops_and_nowhere_else() -> None:
         for weather in ("clear", "partly_cloudy", "overcast", "rain"):
             assert living_look(at, "high", weather).atmosphere.built_snow == 0.0, weather
         assert living_look(at, "high", "clear", dew=False).atmosphere.built_snow == 0.0
+
+
+@pytest.mark.parametrize("weather", WEATHERS)
+def test_the_flat_fill_carries_the_nights_floor_in_every_weather(weather: str) -> None:
+    """Where no sky texture lights the view (compatibility mode, the top-down truth view)
+    ``fill_linear`` IS the ambient (``Garden.qml``). It never received the night's
+    readability floor, which reached only the sky-lit view's ``twilight_fill_linear``: a
+    software night read mean luma 3.5 against 52.5 on master (3D review of the 3D backlog
+    package, P0). Now each weather's flat fill carries its own sky's floor at night, and by
+    day the fill is the sky's alone."""
+    from open_garden_planner.core.scene3d.look import fill_linear, night_fill_linear
+
+    for elevation in (-18.0, -9.0, -3.0, 30.0):
+        look = living_look(SunState(elevation, 200.0), "high", weather)
+        floor = night_fill_linear(look)
+        sky = fill_linear(look.sky.top, look.sky.horizon, look.mood.probe_exposure,
+                          look.sky.sky_energy)
+        assert look.fill_linear == pytest.approx(
+            tuple(s + f for s, f in zip(sky, floor, strict=True)), abs=1e-9), (weather, elevation)
+        if elevation < 0.0:
+            assert min(floor) > 0.0 and look.fill_linear[2] >= floor[2], (weather, elevation)
+        else:
+            assert floor == (0.0, 0.0, 0.0)

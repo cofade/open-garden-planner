@@ -2777,6 +2777,28 @@ night — the garden's light (default framing) at 0.90 of the base's at 0°, 0.4
 0.20 at −6° —, still monotone (frame, ground and default framing), the sunset step 0.00572
 (base 0.00548). `night_over_noon` (the moods strip): luminance 0.030 against 0.097.
 
+**The package's 3D review (2026-11-28).** Two night defects the board's GPU frames could
+not show:
+
+- **The flat fill carries the night's floor.** Where no sky texture lights the view
+  (compatibility mode, the top-down truth view) `Garden.qml`'s ambient is `fillColor` =
+  `look.fill_linear`, and the readability floor (`night_fill_linear`) reached only the sky-lit
+  view's `twilight_fill_linear`; with the moon's key down from the spike's 0.32 to
+  `FULL_MOON_BRIGHTNESS` x phase, a WARP night read mean luma 3.5 against 52.5 on master.
+  `look.floored_fill_linear` now adds each look's own floor — in `_rig_look` and in every
+  weathered look (`weather.apply_weather`, from the weathered sky, so a cloudy night's floor is
+  dimmer) —: the same night 23.2, all nine `--software --night` cases 7.4-22.5, each under its
+  sky; sunset and noon unchanged to the hundredth. By day the floor is zero.
+- **The night's fog factor.** One `FOG_OF_HORIZON` (0.8) for day and night left the fog at
+  0.86 of #806's brighter night horizon: the render tier's G5 step at 640x360 read 4.41
+  against its 3.6 gate (master 2.76). `fog_of_horizon(twilight)` mixes `NIGHT_FOG_OF_HORIZON`
+  (0.88) in by `twilight_mix`; the day's fog is unchanged. The overcast shares
+  (`weather._FOG_UNDER_CLOUD_*`) were fitted on 0.8's fog, so `weather_fog` rescales them: a
+  full deck keeps its fitted fog whatever the clear night's factor.
+
+Pinned by `tests/unit/test_scene3d_weather.py::test_the_flat_fill_carries_the_nights_floor_in_every_weather`
+(seen failing without the fix: 5 weathers) and `tests/unit/test_scene3d_look.py`'s fog rule.
+
 **Not decided here.** The disc is drawn at its true size (about 9 px across at the 46° hero
 field of view) — whether the owner wants it larger is a taste question for the review.
 Twinkling, the Milky Way and real constellations are out of scope: the star field is

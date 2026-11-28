@@ -30,7 +30,9 @@ from ...core.phenology import (
 )
 from ...core.plant_art import PLANT_KINDS, traits_for
 from ...core.plant_forge import (
+    BLOSSOM_LOD0_MAX_DISTANCE_CM,
     DEFAULT_FORGE_CACHE,
+    LOD0_MAX_DISTANCE_CM,
     PARAM_CLIMBER_SUPPORT,
     ForgeCache,
     climber_support_signature,
@@ -203,19 +205,34 @@ class ForgeWorker:
         # #808: the view's camera decides with a hold band, remembered per plant; it is
         # asked every time, so the memory follows the camera during a flight or an agent's
         # picture too, and they leave nothing held behind them
-        camera_lod = select_lod_held(dist, self._camera_lod.get(record.item_id))
+        reach = self._lod0_reach(record)
+        camera_lod = select_lod_held(dist, self._camera_lod.get(record.item_id), lod0_max_cm=reach)
         self._camera_lod[record.item_id] = camera_lod
         if self._path_eyes is not None:
             # a flight's frames take the exact rule from its own eyes: what a frame shows
             # never depends on where the view's camera was before the recording (L6)
-            lod = select_lod(float(np.linalg.norm(self._path_eyes - (px, py, pz), axis=1).min()))
+            lod = select_lod(float(np.linalg.norm(self._path_eyes - (px, py, pz), axis=1).min()),
+                             lod0_max_cm=reach)
         else:
             lod = camera_lod
         if self._agent_eyes is not None:
             # #736: an agent's camera may only bring a plant nearer, never take it away
             lod = min(lod, select_lod(
-                float(np.linalg.norm(self._agent_eyes - (px, py, pz), axis=1).min())))
+                float(np.linalg.norm(self._agent_eyes - (px, py, pz), axis=1).min()),
+                lod0_max_cm=reach))
         return visible, dist, lod
+
+    def _lod0_reach(self, record: Record) -> float:
+        """How far ``record`` keeps its full detail: further for a plant whose flowers
+        stand on its wood while it blooms (``BLOSSOM_LOD0_MAX_DISTANCE_CM``, #971 3D
+        review), whose blossom cloud LOD1 cannot carry."""
+        state = self._phenology.get(record.item_id)
+        if state is None or state.bloom <= 0.0:
+            return LOD0_MAX_DISTANCE_CM
+        sprite = plant_sprite(record)
+        if sprite is None or not traits_for(sprite).flowers_on_wood:
+            return LOD0_MAX_DISTANCE_CM
+        return BLOSSOM_LOD0_MAX_DISTANCE_CM
 
     @staticmethod
     def _is_climber(record: Record) -> bool:
