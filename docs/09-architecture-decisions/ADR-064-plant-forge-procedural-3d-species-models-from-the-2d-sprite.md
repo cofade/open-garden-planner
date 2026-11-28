@@ -281,3 +281,38 @@ unchanged; the flowers of the blossom species moved. FR-3D-FORGE-05/06/08,
 `tests/unit/test_plant_forge_bloom.py`, `tests/unit/test_quick3d_qml.py`,
 `tests/unit/test_scene3d_wind.py`, `tests/integration/test_plant_forge_flower_budget.py`,
 `tests/integration/test_plant_forge_workspace.py`, `ogp-lush-cinematic` reference 023.
+
+## ADR-064 addendum 4: a hold band at the LOD thresholds (#808)
+
+**Status**: Proposed (branch `pkg3d/polish-808`); awaiting the 3D review and owner acceptance.
+
+**Context**: `select_lod` switches at hard 18 m / 45 m. The 3D promo survey (#808) found
+that a live camera moving near a threshold swapped a plant's mesh on every move across
+it (a recorded orbit had 0 pops in 171 frames: only live motion is affected). Measured
+on one apple tree: 20 round trips of +-2 % across either threshold swapped the mesh 40
+times.
+
+**Decision**:
+1. **One-sided band.** `lod.select_lod_held(distance, previous)` keeps the finer
+   `previous` while the distance stays within `threshold x (1 + LOD_HOLD_BAND)`
+   (0.10: 19.8 m, 49.5 m) and takes the finer level at the nominal threshold. So a plant
+   is never coarser than `select_lod` says - the oracle the agent and tour scenarios
+   check (`view3d_capture_driver.scenario_agent_detail`, `scenario_detail`) - and the
+   rule is idempotent (`prepare_for_sync` and `submit_record` both score a plant).
+2. **The band is the view camera's own memory.** `ForgeWorker` remembers the level
+   the view's camera alone chose per plant (`_camera_lod`), never the level applied.
+   With the applied level as the reference, a level an agent's eyes (#736) or a tour's
+   flight had made finer would stay held inside the band after they end, breaking
+   "the normal LOD pass tidies up". An agent's eyes still give
+   `min(view level, select_lod(agent distance))`; a flight still gives
+   `select_lod(flight distance)` alone - both exact and history-free. `force_lod`
+   bypasses the band.
+3. **Cost.** On the bench plan 0-8 of 61 plants lie in a held ring per board camera;
+   if all were held, +51k triangles on 178k for the December camera, +0-17k for the
+   others (each ring plant pays LOD0 against LOD1, or LOD1 against LOD2).
+
+**Consequences**: 20 round trips across a threshold swap the mesh once
+(`tests/unit/test_forge_lod_hysteresis.py`: 40 before). A plant just beyond a threshold
+may show the finer level when the camera came from inside, the coarser one when it came
+from outside - by design. FR-3D-FORGE-03, §8.29.11, PF-L3D-45.
+

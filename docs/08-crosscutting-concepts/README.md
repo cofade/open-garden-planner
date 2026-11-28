@@ -8902,7 +8902,15 @@ climber. It uses no external model assets. Object sprite colours likewise live
 in one stdlib-only material table; the SVG byte-conformance gate preserves them.
 
 `lod.py` caps total triangles at 25,000 / 6,000 / 800. Camera distances up to
-18 m use LOD0, up to 45 m use LOD1, beyond that LOD2. `ForgeCache` holds seeded
+18 m use LOD0, up to 45 m use LOD1, beyond that LOD2. The view's own camera holds
+a finer level 10 % beyond each threshold (`select_lod_held`, #808): it remembers its
+last choice per plant (`ForgeWorker._camera_lod`) and is never coarser than
+`select_lod`. The memory is the view camera's alone - an agent's eyes (#736) and a
+tour's flight take the exact rule and leave nothing held, so a recording or an agent's
+picture never depends on where the view's camera was before it. On the bench plan
+the held rings hold 0-8 of 61 plants per board camera: at most +51k triangles on
+178k (December camera, if the camera came from inside every ring), +0-17k on the
+other cameras. `ForgeCache` holds seeded
 meshes at most 256 entries and 64 MiB of array data, keyed by 2 % geometric size
 buckets (`cache.QUANT_STEP`); a hit is scaled to the requested height and spread
 (`Mesh.scaled`, inverse-transpose normals), so a tree that grows a little every

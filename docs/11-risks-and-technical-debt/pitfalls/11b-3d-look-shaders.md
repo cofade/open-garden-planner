@@ -25,3 +25,12 @@ One entry per lesson, each under its permanent `PF-<AREA>-<NN>` ID. Each entry g
 - **Source:** #1012 (on grass the gate read 9.86 cm already at its own commit, #882, which also added #798's grass); `debug-verbose` case study 296
 - **Status:** standing
 - **Legacy:** none (new entry)
+
+### PF-L3D-45
+
+- **Rule:** A level-of-detail hold band remembers what the VIEW's camera chose, never the level applied: an agent's eyes or a tour's flight that made a plant finer must not stay held after they end. Keep the band one-sided (finer at the nominal threshold, coarser only beyond it), so no plant is ever coarser than `select_lod`.
+- **Pinned by:** `tests/unit/test_forge_lod_hysteresis.py`
+- **Source:** #808; ADR-064 addendum 4
+- **Status:** standing
+- **Legacy:** none (new entry)
+

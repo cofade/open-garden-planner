@@ -894,7 +894,11 @@ Plant Forge: procedural species models, LODs and phenology (L3, #387, ADR-064).
   place, stretches the last forged mesh on a cold bucket miss while the background
   worker builds the new bucket, and forges a dated plant that first crosses its
   planting date into an already-forged scene directly; #995). Camera
-  movement updates LOD without an edit; stale document/geometry completions are
+  movement updates LOD without an edit, with a one-sided hold band (#808): the
+  view's camera takes the finer level at 18 m / 45 m and gives it up only beyond
+  19.8 m / 49.5 m (`lod.LOD_HOLD_BAND` 0.10), so a camera moving to and fro across
+  a threshold swaps the mesh once, not on every move; an agent's picture and a
+  tour's flight keep the exact thresholds. Stale document/geometry completions are
   refused. Recovery restores progressive upgrades.
 - **FR-3D-FORGE-04:** Climbers prefer their trellis parent, then a structure
   within 50 cm of the canopy edge, then a three-pole bamboo tripod.
