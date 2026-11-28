@@ -37,7 +37,10 @@ from open_garden_planner.core.scene3d.lights import (
 from open_garden_planner.core.scene3d.particles import (
     AMBIENT_KINDS,
     BULB_CODE,
+    BUTTERFLY_CEILING_CM,
     BUTTERFLY_CODE,
+    BUTTERFLY_HOVER_CM,
+    BUTTERFLY_ORBIT_SHARE,
     FIREFLY_CODE,
     LEAF_CODE,
     MAX_BULBS,
@@ -54,6 +57,7 @@ from open_garden_planner.core.scene3d.particles import (
     precipitation_buffers,
     precipitation_volume,
 )
+from open_garden_planner.core.scene3d.walk import EYE_HEIGHTS_CM
 from open_garden_planner.core.string_lights import (
     BULB_SPACING_CM,
     MAX_BULBS_PER_STRING,
@@ -222,6 +226,34 @@ def test_butterflies_visit_flowers_within_reach() -> None:
     seasons = {"rose": state(bloom=0.9), "lime": state(bloom=1.0), "fern": state(bloom=0.1)}
     flies = [e for e in ambient_emitters(records, seasons, date(2026, 6, 21), 52.0) if e.kind == "butterfly"]
     assert [e.item_id for e in flies] == ["rose"], "not a tall tree's crown, not a fern"
+
+
+def test_butterflies_fly_at_the_flowers_below_a_standing_eye() -> None:
+    """#808: the butterflies hovered 18-40 cm ABOVE their plant's crown - over a 3 m shrub
+    up to 3.4 m, silhouetted against the sky from the walk's eye. They now visit the
+    flowers: over a low plant's top, at a tall shrub's flank, and no higher above the soil
+    than ``BUTTERFLY_CEILING_CM`` - below the walk's adult eyes, so seen against the garden."""
+    records = [plant("lavender", "PERENNIAL", radius=35.0, height=50.0),
+               plant("rose", "SHRUB", radius=60.0, height=150.0, east=400.0),
+               plant("buddleia", "SHRUB", radius=150.0, height=300.0, east=800.0)]
+    seasons = {r.item_id: state(bloom=0.9) for r in records}
+    flies = {e.item_id: e for e in ambient_emitters(records, seasons, date(2026, 6, 21), 52.0)
+             if e.kind == "butterfly"}
+    assert set(flies) == {"lavender", "rose", "buddleia"}
+    low, high = BUTTERFLY_HOVER_CM
+    assert EYE_HEIGHTS_CM[1] >= BUTTERFLY_CEILING_CM, "below the walk's adult eyes (165, 150 cm)"
+    for item_id, fly in flies.items():
+        assert fly.top_cm + high <= fly.base_cm + BUTTERFLY_CEILING_CM + 1e-9, item_id
+    assert flies["lavender"].top_cm == 50.0, "a low plant's flowers are on its top"
+    assert flies["lavender"].radius_cm == 35.0
+    # a tall shrub's flowers are visited at its flank, outside its crown
+    assert flies["buddleia"].top_cm < 300.0
+    assert flies["buddleia"].radius_cm * BUTTERFLY_ORBIT_SHARE >= 150.0
+    # the shader hovers by the same numbers
+    vert = (QML / "ambient.vert").read_text(encoding="utf-8")
+    mid, swing = (low + high) / 2.0, (high - low) / 2.0
+    assert re.search(rf"top\.y \+ {mid:.1f} \+ {swing:.1f} \* sin", vert), "ambient.vert's hover"
+    assert re.search(rf"float orbit = radius \* {BUTTERFLY_ORBIT_SHARE:.2f}", vert), "its orbit"
 
 
 @pytest.mark.parametrize(("month", "latitude", "season"), [

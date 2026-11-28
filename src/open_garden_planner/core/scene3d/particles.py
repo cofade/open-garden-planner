@@ -216,6 +216,18 @@ _FLOWER_HEIGHT_MAX_CM: Final = 350.0
 _LEAF_SAMPLES: Final = 8
 _FALLING_HEIGHT: Final = (0.45, 1.0)
 _FALLING_DEPTH: Final = (0.6, 1.0)
+#: #808: a butterfly flies at the flowers it visits, at most this high above the soil its
+#: plant stands on - below the walk's adult eyes (``walk.EYE_HEIGHTS_CM`` 165 / 150), so
+#: from there it is seen against the garden, never silhouetted against the sky over a
+#: roof. Hovering 18-40 cm over every crown top (a 3 m shrub: up to 3.4 m) did that.
+BUTTERFLY_CEILING_CM: Final = 150.0
+#: How far a butterfly's body rises and falls about the flowers it visits (cm, below and
+#: above): ``ambient.vert`` hovers by the same two numbers (``top.y + mid + swing * sin``).
+BUTTERFLY_HOVER_CM: Final = (-6.0, 18.0)
+#: ``ambient.vert`` circles a butterfly at ``radius * BUTTERFLY_ORBIT_SHARE + 25`` cm from
+#: its plant's centre; a tall plant's flank visitor gets a radius that keeps it outside
+#: the crown (``ambient_emitters``).
+BUTTERFLY_ORBIT_SHARE: Final = 0.80
 #: The butterflies' wings (linear): a white, a brimstone yellow, a peacock orange, a blue.
 #: The white is a cabbage white's cream — at 0.86 a wing in the key light drew near-white.
 BUTTERFLY_PALETTE: Final = ((0.70, 0.70, 0.64), (0.90, 0.80, 0.18), (0.80, 0.30, 0.05),
@@ -319,15 +331,31 @@ def ambient_emitters(records: Iterable[Record], seasons: Mapping[str, PhenologyS
             t = record.transform
             palette = (_crown_leaf_palette(record, seasons[record.item_id]) if kind == "leaf"
                        else ())
+            top, reach = float(t.base_cm) + height, radius
+            if kind == "butterfly":
+                top, reach = _butterfly_visit(float(t.base_cm), height, radius)
             out.append(Emitter(kind, record.item_id, float(t.east_cm), float(t.north_cm),
-                               float(t.base_cm) + height, float(t.base_cm), radius, count,
-                               palette_linear=palette))
+                               top, float(t.base_cm), reach, count, palette_linear=palette))
 
     add("leaf", leaves, _share([r * r for _r, r, _h in leaves], MAX_LEAVES, at_least=3))
     add("butterfly", flowering,
         _share([1.0 + (r > 60.0) for _r, r, _h in flowering], MAX_BUTTERFLIES))
     add("firefly", lights, _share([r for _r, r, _h in lights], MAX_FIREFLIES, at_least=0))
     return tuple(out)
+
+
+def _butterfly_visit(base_cm: float, height_cm: float, radius_cm: float) -> tuple[float, float]:
+    """Where a butterfly visits a plant's flowers (#808): ``(height, orbit radius)``.
+
+    A plant whose top lies within ``BUTTERFLY_CEILING_CM`` (less the hover's rise) is
+    visited over its top, circling as before. A taller one is visited at its flank at
+    that height, circling just outside its crown: radius / ``BUTTERFLY_ORBIT_SHARE``,
+    so the shader's orbit is at least the crown's radius."""
+    visit = base_cm + BUTTERFLY_CEILING_CM - BUTTERFLY_HOVER_CM[1]
+    top = base_cm + height_cm
+    if top <= visit:
+        return top, radius_cm
+    return visit, radius_cm / BUTTERFLY_ORBIT_SHARE
 
 
 def ambient_particle_count(emitters: Iterable[Emitter]) -> int:

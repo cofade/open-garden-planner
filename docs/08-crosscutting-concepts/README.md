@@ -9435,7 +9435,11 @@ vertex shader, so a time-of-day step costs a uniform, not a buffer. A share betw
 a COUNT — the particles whose seed lies above it shrink away — never an opacity: blended
 in linear light, a butterfly at 9 % still lifted a dark lawn by 39 luma. Near the camera a
 leaf or butterfly shrinks to nothing by its anchor's depth (2.5 → 1.5 m); a quad is never cut
-per vertex (some corners beyond the far plane tear it into a sliver). Rain and snow wrap inside a
+per vertex (some corners beyond the far plane tear it into a sliver). A butterfly (#808) flies
+at the flowers it visits, at most `particles.BUTTERFLY_CEILING_CM` (150 cm) above its plant's
+soil - the data clamps its emitter, the shader hovers -6..+18 cm about it - and its wing pair
+is a forewing and a hindwing cut out of one swept quad (`ambient.frag`); at rest each holds a
+pose of its own, and every butterfly frequency is whole cycles per wrap of the wind's clock. Rain and snow wrap inside a
 box around the camera's target, world-anchored: the box slides, the drops do not. In the
 top-down truth view no particle is drawn.
 

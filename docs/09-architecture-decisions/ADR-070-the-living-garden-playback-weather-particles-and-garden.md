@@ -782,3 +782,43 @@ Weather menu exists). Pinned by `tests/unit/test_plan_weather.py` (the key, the 
 unknown values), `tests/integration/test_plan_weather.py` (the real window: the menu
 stores, save/reopen applies, Today is not stored), and
 `tests/integration/test_autosave_recovery.py` (recovery keeps it).
+
+## ADR-070 addendum: butterflies at the flowers, with a butterfly's wings (#808)
+
+**Status**: Proposed (branch `pkg3d/polish-808`); awaiting the 3D review and owner acceptance.
+
+**Context**: The 3D promo survey (#808) saw the butterflies as "V" chevrons, some against
+the sky over the house. Two causes, both measured on the board's June butterflies shot:
+every butterfly hovered 18-40 cm ABOVE its plant's crown top (a 3 m shrub: up to 3.4 m), so
+from a low camera they stood against the sky; and each wing was one rounded oval held at
+the same 0.9-rad V in every still, so a flock read as chevrons.
+
+**Decision**:
+1. **At the flowers, below a standing eye.** `particles.ambient_emitters` gives a
+   butterfly emitter the height it visits: a plant's top when that lies within
+   `BUTTERFLY_CEILING_CM` (150 cm above the plant's soil) less the hover's rise, else its
+   flank at that height, circling just outside the crown (radius / `BUTTERFLY_ORBIT_SHARE`).
+   `ambient.vert` hovers -6..+18 cm about it (`BUTTERFLY_HOVER_CM`, was +18..+40 over the
+   top); the orbit's wander breathes in both axes (0.85..1.15) instead of squashing one to
+   half. 150 cm is below the walk's adult eyes (`walk.EYE_HEIGHTS_CM` 165 / 150): from there
+   a butterfly is seen against the garden. Truth: the plan says which plants are in flower
+   and where; how high a butterfly flies is the look's, and this bound is the plausible one.
+2. **A butterfly's wings.** `ambient.frag` cuts a forewing and a hindwing out of each wing
+   quad, darkens the forewing's tip and draws the body along the hinge; `ambient.vert`
+   sweeps the quad forward at its tip. At rest (a still: the wind's clock at 0) each
+   butterfly holds a pose of its own - closed over its back (1.30 rad), half open (0.95)
+   or spread to bask (0.55), never flatter (0.40 drew a blade from the walk's eye in round
+   1). Running, beats alternate with glides on spread wings. Sizes stay 5-7.5 cm per wing
+   (legible at board distance; about twice a real butterfly).
+3. **Every butterfly frequency is whole cycles per wrap** of the wind's clock (`hourly()`
+   in `ambient.vert`, ogp-3d-renderer 28): the circling, the hover, the breathing, the beat
+   and the glide no longer jump once an hour.
+
+**Consequences**: Measured against frames without life, at rest: life blobs above the
+roofline in the low shot 4 (556 px) before, 0 after; the eye-level shot 1 (164 px) before,
+0 after (`butterfly_probe.py` / `butterfly_measure.py`, PR evidence). Same particle count,
+same 8 corners per butterfly. Pinned by `tests/unit/test_scene3d_particles.py`
+(`test_butterflies_fly_at_the_flowers_below_a_standing_eye`, which also pins the shader's
+hover and orbit numbers). FR-3D-LIVE-04, §8 (the particles), `ogp-lush-cinematic`
+references 010 and 026.
+

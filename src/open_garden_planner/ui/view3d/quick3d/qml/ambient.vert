@@ -27,6 +27,13 @@ vec2 cornerOf(int corner)
          : corner == 2 ? vec2(0.5, 0.5) : vec2(-0.5, 0.5);
 }
 
+// The nearest frequency with whole cycles per wrap of the wind's clock (Garden.qml wraps
+// windTime by 3600 s): a sin(w t) jumps at the wrap otherwise (ogp-3d-renderer 28).
+float hourly(float w)
+{
+    return floor(w * 3600.0 / 6.2832 + 0.5) * 6.2832 / 3600.0;
+}
+
 void MAIN()
 {
     int kind = int(COLOR.a * 4.0);
@@ -53,19 +60,31 @@ void MAIN()
     vec3 top = VERTEX;
     vec3 world;
     if (kind == 1) {
-        // a butterfly: two wings hinged on its body, circling over the flowers
-        float orbit = radius * 0.8 + 25.0;
-        float turn = mix(0.35, 0.7, speed) * (fract(phase * 5.0) > 0.5 ? 1.0 : -1.0);
+        // a butterfly (#808): two wings hinged on its body, visiting the flowers - over a
+        // low plant's top, at a tall plant's flank, never higher above its soil than
+        // particles.BUTTERFLY_CEILING_CM (the data's VERTEX; BUTTERFLY_HOVER_CM and
+        // BUTTERFLY_ORBIT_SHARE are the numbers below). Hovering 18-40 cm over every crown
+        // drew them against the sky over the roof. Every frequency makes whole cycles per
+        // wrap of the wind's clock (hourly).
+        float orbit = radius * 0.80 + 25.0;
+        float turn = hourly(mix(0.35, 0.7, speed)) * (fract(phase * 5.0) > 0.5 ? 1.0 : -1.0);
         float a = t * turn + phase * 6.2832;
-        float wander = sin(t * 0.37 + phase * 9.0);
-        vec3 body = top + vec3(cos(a) * orbit * (0.75 + 0.25 * wander),
-                               18.0 + 22.0 * sin(t * 0.9 + phase * 17.0),
-                               sin(a) * orbit);
+        float breathe = 1.0 + 0.15 * sin(t * hourly(0.37) + phase * 9.0);
+        float hover = top.y + 6.0 + 12.0 * sin(t * hourly(0.9) + phase * 17.0);
+        vec3 body = vec3(top.x + cos(a) * orbit * breathe, hover, top.z + sin(a) * orbit * breathe);
         vec3 heading = normalize(vec3(-sin(a) * turn, 0.0, cos(a) * turn));
         vec3 lateral = normalize(cross(vec3(0.0, 1.0, 0.0), heading));
-        // at rest the wings stand in a V (a flat pair read as a sliver); running, they beat
-        float beat = uTime > 0.0 ? sin(t * 15.0 + phase * 30.0) : 0.68;
-        float flap = 0.25 + 0.95 * beat;
+        // the wings' lift above the level (rad). At rest each butterfly holds a pose of its
+        // own: closed over its back (from the side: the whole wing), half open, or spread
+        // to bask (from above: the whole butterfly) - one V for all read as a flock of
+        // chevrons (#808). No pose is flatter than 0.55 rad: at 0.40 a basking wing seen
+        // from the walk's eye was a blade (round 1 of #808; a flat pair a sliver, L5).
+        // Running: beats between glides on spread wings.
+        float pose = fract(phase * 3.3);
+        float rest = pose < 0.45 ? 1.30 : pose < 0.80 ? 0.95 : 0.55;
+        float beat = sin(t * hourly(15.0) + phase * 30.0);
+        float glide = smoothstep(0.35, 0.75, sin(t * hourly(0.8) + phase * 11.0));
+        float flap = uTime > 0.0 ? mix(0.55 + 0.80 * beat, 0.30, glide) : rest;
         float side = corner < 4 ? -1.0 : 1.0;
         int c = corner - (corner < 4 ? 0 : 4);
         vec2 q = c == 0 ? vec2(-0.5, 0.0) : c == 1 ? vec2(0.5, 0.0)
@@ -76,7 +95,9 @@ void MAIN()
         // a cut per vertex tore the wings - 3D review of L5, round 2)
         size = max(size, 2.0 * depth * uPerDepth) * smoothstep(150.0, 250.0, depth) * grow;
         vec3 outward = lateral * side * cos(flap) + vec3(0.0, 1.0, 0.0) * sin(flap);
-        world = body + heading * (q.x * size * 0.8) + outward * (q.y * size);
+        // a wing pair about as long as it is wide, swept forward to the forewing's tip
+        // (ambient.frag cuts the fore- and hindwing out of it)
+        world = body + heading * ((q.x + 0.18 * q.y) * size * 0.95) + outward * (q.y * size);
         vUV = vec2(q.x + 0.5, q.y);
     } else {
         vec3 center;
