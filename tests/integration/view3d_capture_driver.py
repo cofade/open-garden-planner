@@ -13,6 +13,7 @@ Scenarios:
 ``host``      A plan on a shown host. A capture at the view's size against the view; 4K; a
               camera of its own, and the view afterwards; photo settings, each off again.
 ``picture``   The family garden at a low sun: a 4K picture against 1080p (the band, #733).
+``ao_heights`` #831: pictures below 1080p (and the live pane) against 1080p, two plans.
 ``grades``    Every grade against the view; the identity table against the view.
 ``tour``      The workspace's own recording: a drone orbit into an MP4, read back with Qt.
 ``detail``    A recording close to the plants: its frames have the flight's plant detail.
@@ -65,6 +66,13 @@ PHOTO_SUN = (5.9, 250.0)
 #: reported horizon band.
 PICTURE_BAND = (0.36, 0.44)
 PICTURE_SKY = 0.18
+#: #831: the second plan the pane's occlusion is judged on - open crop rows out to its
+#: far edge, so the far ground a small picture lost its occlusion on is in frame.
+ALLOTMENT = REPO / "src" / "open_garden_planner" / "resources" / "examples" / "allotment.ogp"
+#: The picture heights a pane is judged at against 1080p (16:9), and the band (rows of the
+#: small picture) its worst gap is read over.
+AO_HEIGHTS = (360, 540, 720, 900)
+AO_BAND_ROWS = 40
 #: The blur's measuring tile (#743): 60 px of the picture it is measured in. A tile whose sharp
 #: picture has less gradient than this (levels per pixel) is flat (sky, a lawn far off) and says
 #: nothing about blur.
@@ -398,6 +406,59 @@ def scenario_picture(out: Path) -> dict[str, Any]:
         host.close()
         pump(100)
 
+
+
+def row_profile_gap(small: Any, reference: Any, *, band_rows: int = AO_BAND_ROWS) -> dict[str, Any]:
+    """How a small picture's luma lies against a reference of the same camera, by ROW: the
+    reference's row means taken by area onto the small picture's rows, then the signed
+    mean of the difference and its worst ``band_rows``-row band (#831; bands of the SMALL
+    picture, as #743 measured them)."""
+    small_rows = luma_of(small).mean(axis=1)
+    reference_rows = luma_of(reference).mean(axis=1)
+    count, total = len(small_rows), len(reference_rows)
+    running = np.concatenate([[0.0], np.cumsum(reference_rows)])
+    edges = np.linspace(0.0, total, count + 1)
+    taken = np.diff(np.interp(edges, np.arange(total + 1), running)) / np.diff(edges)
+    delta = small_rows - taken
+    bands = [float(delta[row:row + band_rows].mean())
+             for row in range(0, count - band_rows + 1, band_rows)]
+    return {"mean": round(float(delta.mean()), 3),
+            "worst_band": round(max(bands, key=abs), 3), "bands": [round(b, 2) for b in bands]}
+
+
+def scenario_ao_heights(out: Path) -> dict[str, Any]:
+    """#831: the pane's ambient occlusion against a 1080p save of the same camera, by
+    picture height, on the family garden and the allotment (medium, the sun at 38°):
+    captures at ``AO_HEIGHTS`` (16:9) against a 1080p capture, and the live pane against
+    a capture at its own device size and against the save."""
+    result: dict[str, Any] = {"plans": {}}
+    for name, plan in (("family-garden", FAMILY_GARDEN), ("allotment", ALLOTMENT)):
+        host, _sync = shown_host(out, plan=plan)
+        try:
+            host.wait_ready(5.0)
+            ratio = host.device_pixel_ratio()
+            answers: dict[str, Any] = {"dpr": ratio, "heights": {}}
+            reference = rgb(host.capture((1920, 1080), label="1080", wind_time_s=0.0))
+            again = host.capture((1920, 1080), label="again", wind_time_s=0.0)
+            again.save(str(out / f"ao_{name}_1080.png"))
+            answers["repeat_1080"] = row_profile_gap(rgb(again), reference)
+            for height in AO_HEIGHTS:
+                image = host.capture((round(height * 16 / 9), height), label=f"h{height}",
+                                     wind_time_s=0.0)
+                image.save(str(out / f"ao_{name}_{height}.png"))
+                answers["heights"][str(height)] = row_profile_gap(rgb(image), reference)
+            # the live pane: what it draws is what a capture at its own size draws
+            pane = (round(VIEW[0] * ratio), round(VIEW[1] * ratio))
+            view = rgb(host.grab("pane"))
+            answers["pane"] = {
+                "size": list(pane), "vs_capture": difference(
+                    view, rgb(host.capture(pane, label="pane-size"))),
+                "vs_1080": row_profile_gap(view, reference)}
+            result["plans"][name] = answers
+        finally:
+            host.close()
+            pump(100)
+    return result
 
 
 def scenario_grades(out: Path) -> dict[str, Any]:
@@ -1224,6 +1285,7 @@ SCENARIOS: dict[str, Callable[[Path], dict[str, Any]]] = {
     "daysoak": scenario_daysoak, "ultra_blur": scenario_ultra_blur,
     "picture": scenario_picture, "blur_bench": scenario_blur_bench,
     "agent_unseen": scenario_agent_unseen, "agent_detail": scenario_agent_detail,
+    "ao_heights": scenario_ao_heights,
 }
 
 

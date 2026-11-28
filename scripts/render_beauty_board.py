@@ -58,7 +58,8 @@ laid beside an L0 board): ``golden_hour``, ``sunset`` (the 6° golden anchor),
 ``--stairs``   #734: a 23.8 m solid panel and a picket fence at the plan's south edge at
                the golden-hour (15.2°) and sunset (5.9°) suns, seen by the golden-hour
                camera and the app's default framing as a picture sees them (the shadow
-               map fitted to the casters): the long shadow's edge against the analytic
+               map fitted to the casters), on bare ground (#1012: the edge tracer
+               reads the grass texture as edge): the long shadow's edge against the analytic
                line per view-depth bin (its staircase, cm and px), the lit share of the
                panel's foot, the streaks in the fence's shadow; and the edge's crawl while
                the golden-hour camera orbits 0.5° a frame, and while it is held and the sun
@@ -2150,11 +2151,18 @@ class Board:
                     records = {"stairs": stairs_record(caster, STAIRS_INSET_CM,
                                                        self.width - STAIRS_INSET_CM)}
                     for label, camera in cameras.items():
+                        # on BARE ground, as the IoU gate: the edge tracer reads the
+                        # meadow's grass texture as edge (#1012: the framed panel's far
+                        # edge at 15.2° read 9.83 cm on grass, High, and 9.99 on Ultra -
+                        # half the texel, the same number, so not texels - and 0.63 cm on
+                        # bare ground, #734's own 0.64; the locked map on grass 10.93; the
+                        # fence's streaks 0.61 on grass, 0.22 bare). The orbit and the
+                        # time-lapse likewise (on grass their view swim read 0.34 px)
                         rgb, _frame, info = self.frame(
                             f"stairs_{caster.lower()}_{elevation:g}_{label}_{preset}", records,
                             sun=sun, look=look, ground=self.plan_ground(), registry=registry,
                             shot=PerspectiveShot(camera.eye, camera.target, camera.fov_deg),
-                            fitted=True)
+                            fitted=True, flat_ground=True)
                         row = {"caster": caster, "sun_elev": elevation, "sun_az": azimuth,
                                "camera": label, "file": info["file"],
                                **stairs_measure(rgb, camera, caster, elevation, azimuth, self.width)}
@@ -2200,7 +2208,8 @@ class Board:
                 rgb, _frame, _info = self.frame(
                     f"stairs_orbit_{label}_{preset}_{step:02d}", records, sun=sun, look=look,
                     ground=self.plan_ground(), registry=registry,
-                    shot=PerspectiveShot(camera.eye, camera.target, camera.fov_deg), fitted=fitted)
+                    shot=PerspectiveShot(camera.eye, camera.target, camera.fov_deg), fitted=fitted,
+                    flat_ground=True)   # bare ground, as the stills (#1012)
                 traces.append(stairs_trace(rgb, camera, "PLAIN", elevation, azimuth, self.width))
             out[label] = probes.edge_swim(traces, smooth_cm=STAIRS_SWIM_SMOOTH_CM)
             self.log("stairs_orbit", preset=preset, fit=label, **{
@@ -2231,7 +2240,8 @@ class Board:
                 rgb, _frame, _info = self.frame(
                     f"stairs_timelapse_{label}_{preset}_{step:02d}", records, sun=sun,
                     look=look_for(sun, preset), ground=self.plan_ground(), registry=registry,
-                    shot=PerspectiveShot(camera.eye, camera.target, camera.fov_deg), fitted=fitted)
+                    shot=PerspectiveShot(camera.eye, camera.target, camera.fov_deg), fitted=fitted,
+                    flat_ground=True)   # bare ground, as the stills (#1012)
                 traces.append(stairs_trace(rgb, camera, "PLAIN", elevation, azimuth, self.width))
             out[label] = probes.edge_swim(traces, smooth_cm=STAIRS_SWIM_SMOOTH_CM)
             self.log("stairs_timelapse", preset=preset, fit=label, **{
