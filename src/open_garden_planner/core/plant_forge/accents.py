@@ -290,12 +290,47 @@ FLOWER_BUDGET_RESERVE: Final[int] = 64
 #: 2): built all year and shown in bloom, they had grown a plan's plant triangles by up
 #: to 80 % (the food forest: currants, chives, asters and fruit trees filling budgets).
 FLOWER_BUDGET_SHARE: Final[float] = 0.4
+#: ... and at most this many times the plant's OWN wood and foliage triangles, per
+#: archetype (#972): a flat 0.4 of the LOD's budget let a chives clump of 492 triangles
+#: carry 9,800 of flowers and a cosmos 10,856, so a flowering plan built half again its
+#: triangles (food forest 354k -> 580k at LOD0), built and uploaded all year for a few
+#: weeks of bloom. A plant flowers in proportion to the plant it is.
+FLOWER_SHARE_OF_PLANT: Final[dict[str, float]] = {
+    "canopy": 1.0,
+    "mound": 0.6,
+    "feathery": 1.0,
+    "allium": 1.0,
+    "climber": 0.8,
+    "ground": 1.0,
+    "rosette": 1.0,
+}
+#: The share an archetype missing from ``FLOWER_SHARE_OF_PLANT`` takes.
+FLOWER_SHARE_DEFAULT: Final[float] = 1.0
+#: However small the plant, its flowers may take this many triangles at a LOD: a 400-
+#: triangle clump still opens a handful of flowers.
+FLOWER_TRIANGLES_FLOOR: Final[dict[int, int]] = {LOD0: 640, LOD1: 240}
 
 
-def _flower_budget(lod: int, max_tris: int | None) -> int:
-    """The triangles a plant's flowers may take at ``lod``: what its budget leaves them
-    (``max_tris``), at most ``FLOWER_BUDGET_SHARE`` of the LOD's budget."""
+def flower_triangle_cap(traits: Traits3D, lod: int, plant_tris: int | None) -> int:
+    """The most triangles ``traits``' flowers may take at ``lod`` (#972): a share of its
+    own wood and foliage (``plant_tris``) by archetype, at least the LOD's floor, never
+    more than ``FLOWER_BUDGET_SHARE`` of the LOD's budget. A plant that flowers before its
+    leaves (``Traits3D.bloom_leaf_density`` below 1: magnolia, forsythia, the blossom
+    trees) keeps the whole share of the budget - in bloom its flowers ARE the crown
+    (#974, the owner's flower cloud); so does a plant whose own triangles are unknown."""
     cap = int(FLOWER_BUDGET_SHARE * triangle_budget_for_lod(lod))
+    if plant_tris is None or traits.bloom_leaf_density < 1.0:
+        return cap
+    share = FLOWER_SHARE_OF_PLANT.get(traits.archetype, FLOWER_SHARE_DEFAULT)
+    floor = FLOWER_TRIANGLES_FLOOR.get(lod, 0)
+    return min(cap, max(floor, int(share * plant_tris)))
+
+
+def _flower_budget(lod: int, max_tris: int | None, traits: Traits3D,
+                   plant_tris: int | None) -> int:
+    """The triangles a plant's flowers may take at ``lod``: what its budget leaves them
+    (``max_tris``), at most ``flower_triangle_cap``."""
+    cap = flower_triangle_cap(traits, lod, plant_tris)
     return cap if max_tris is None else min(int(max_tris), cap)
 #: A cluster (a lilac's panicle, a rhododendron's truss, a pelargonium's umbel) is 0.6 of
 #: its recipe radius (a lilac's 4.8 cm, a hydrangea's 5.4) and its plant's clusters cover
@@ -469,10 +504,18 @@ def _petals_geo(
     return RawGeo(pos=pos, nrm=nrm, col=col, uv=uv, tri=np.concatenate([front, back]))
 
 
+#: A crown's flower at most this wide (radius, cm) draws wedge petals at LOD0 too (#972):
+#: two or three centimetres across, a quad petal's fan shape is a pixel or two from 3 m,
+#: and the wedge buys the plant a third more flowers in the same triangles (thyme, sage,
+#: borage, chamomile, the berry shrubs).
+SMALL_FLOWER_WEDGE_CM: Final[float] = 2.5
+
+
 def flower_lod_form(flower: FlowerTraits, lod: int) -> tuple[int, bool, bool, int]:
     """``(petals, quad petals, second whorl, disc sides)`` of one flower at ``lod``."""
     if lod == LOD0:
-        return min(flower.petals, PETALS_MAX_LOD0), not flower.wedge, flower.double, 5
+        small = flower.habit == "crown" and flower.radius_cm <= SMALL_FLOWER_WEDGE_CM
+        return min(flower.petals, PETALS_MAX_LOD0), not (flower.wedge or small), flower.double, 5
     return min(flower.petals, PETALS_MAX_LOD1), False, False, 4
 
 
@@ -660,12 +703,13 @@ def _crown_flowers_geo(
     anchor_points: np.ndarray | None,
     max_tris: int | None,
     wood: tuple[np.ndarray, np.ndarray] | None = None,
+    plant_tris: int | None = None,
 ) -> RawGeo:
     """A crown's flowers (#940): as many as cover ``flower.cover`` of the crown's surface
     (``foliage.crown_surface_cm2``), within the LOD's budget, on its outer shell - the
     leaves', or for a plant that flowers before its leaves the outer twigs of ``wood``
     (its positions and triangle indices)."""
-    budget = _flower_budget(lod, max_tris)
+    budget = _flower_budget(lod, max_tris, traits, plant_tris)
     bare_wood = traits.bloom_leaf_density < 1.0 and wood is not None and len(wood[1]) > 0
     # a tree's skeleton has twigs enough to carry its flowers; a shrub's few stems do not
     # (a forsythia's flowers along its seven stems read as yellow bottle-brushes), so a
@@ -735,12 +779,14 @@ def build_blossom_accents(
     anchor_points: np.ndarray | None = None,
     max_tris: int | None = None,
     wood: tuple[np.ndarray, np.ndarray] | None = None,
+    plant_tris: int | None = None,
 ) -> RawGeo:
     """Build 3D blossoms: a crown's flowers (``Traits3D.flower`` with the ``crown`` habit:
     a ``flowers`` recipe or a fruit tree's blossom), ``clusters`` and ``puffs``. A bulb's
     and a stemmed flower's own builders place theirs (``scape`` / ``head``, #940).
     ``max_tris``: the LOD's triangles left for them; ``wood``: the plant's wood (positions,
-    triangle indices) a plant that flowers on bare wood carries them on."""
+    triangle indices) a plant that flowers on bare wood carries them on; ``plant_tris``:
+    its wood and foliage triangles, which cap its flowers' (``flower_triangle_cap``, #972)."""
     if lod == LOD2:
         return empty_geo()
 
@@ -752,7 +798,7 @@ def build_blossom_accents(
     if flower is not None and flower.habit == "crown":
         geos.append(_crown_flowers_geo(traits, flower, height_cm, radius_cm, rng, lod=lod,
                                        anchor_points=anchor_points, max_tris=max_tris,
-                                       wood=wood))
+                                       wood=wood, plant_tris=plant_tris))
 
     # 2. `clusters` (lilac, hydrangea, rhododendron, viburnum, wisteria, chives, geranium):
     # counted by the crown's surface and sized as they really are, like a crown's flowers
@@ -764,7 +810,7 @@ def build_blossom_accents(
         c_occ = _hex_to_linear_rgb(str(clusters_dict.get("occ", "#4a2f80")))
         florets_per = 7 if lod == LOD0 else 4
         sides = 5 if lod == LOD0 else 4
-        budget = _flower_budget(lod, max_tris)
+        budget = _flower_budget(lod, max_tris, traits, plant_tris)
         affordable = max(0, budget - FLOWER_BUDGET_RESERVE) // (florets_per * 4 * sides)
         surface = crown_surface_cm2(height_cm, radius_cm, traits.crown.trunk_share)
         n_clusters, cl_r = blossom_count(
@@ -1064,8 +1110,10 @@ def build_accents(
     max_tris: int | None = None,
     family: str | None = None,
     wood: tuple[np.ndarray, np.ndarray] | None = None,
+    plant_tris: int | None = None,
 ) -> RawGeo:
-    """Build combined seasonal accent geometry (`PART_ACCENTS`) for `traits`."""
+    """Build combined seasonal accent geometry (`PART_ACCENTS`) for `traits`. ``plant_tris``:
+    the plant's own wood and foliage triangles, which cap its flowers' (#972)."""
     validate_lod(lod)
     if lod == LOD2:
         return empty_geo()
@@ -1159,6 +1207,7 @@ def build_accents(
                 anchor_points=anchor_points,
                 max_tris=None if max_tris is None else max_tris - used,
                 wood=wood,
+                plant_tris=plant_tris,
             )
         )
 
@@ -1425,6 +1474,8 @@ def attach_accents(
         if np.any(low_mask):
             basal_center = wpos[low_mask].mean(axis=0).astype(np.float64)
 
+    # #972: the plant's own wood and foliage, which its flowers are capped by
+    plant_tris = sum(p.mesh.triangle_count for p in parts if p.name in (PART_WOOD, PART_FOLIAGE))
     added_near: list[MeshPart] = []
     for family in (TUBER_PART, FRUIT_PART, FLOWER_PART):
         if family in present:
@@ -1434,6 +1485,7 @@ def attach_accents(
             anchor_points=anchors, basal_center=basal_center,
             max_tris=remaining, family=family,
             wood=(wood_part.mesh.positions, wood_part.mesh.indices) if wood_part is not None else None,
+            plant_tris=plant_tris,
         )
         if accent_geo.triangle_count == 0:
             continue
@@ -1451,6 +1503,7 @@ __all__ = [
     "CROWN_SHELL",
     "FLOWER_ENLARGE_MAX",
     "FLOWER_PART",
+    "FLOWER_SHARE_OF_PLANT",
     "FRUIT_PART",
     "TUBER_PART",
     "SEASONAL_PARTS",
@@ -1468,6 +1521,7 @@ __all__ = [
     "far_flower_tint",
     "flower_accent_colour",
     "flower_part",
+    "flower_triangle_cap",
     "wood_flower_anchors",
     "with_phase",
     "flower_triangles",

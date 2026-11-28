@@ -101,8 +101,9 @@ def test_blossom_count_is_the_crown_surface_over_one_flower() -> None:
     [
         ("magnolia", (200.0, 80.0), (300.0, 120.0)),
         ("cherry_tree", (160.0, 50.0), (240.0, 75.0)),
-        ("aster", (60.0, 20.0), (90.0, 30.0)),
-        ("rose", (60.0, 20.0), (90.0, 30.0)),
+        # #972: a mound's flowers are capped at 0.6 of its own triangles - sizes under it
+        ("aster", (30.0, 10.0), (45.0, 15.0)),
+        ("rose", (30.0, 10.0), (45.0, 15.0)),
     ],
 )
 def test_flower_count_scales_with_the_crown_surface(species: str, small, large) -> None:
@@ -181,7 +182,9 @@ def test_a_crowns_flower_clusters_follow_its_surface(species: str, height: float
         return _part(parts, FLOWER_PART).triangle_count / (7 * 4 * 5)
 
     assert clusters(height, radius) >= 12          # the plan's size: a crown in flower
-    small, large = (height * 0.3, radius * 0.3), (height * 0.45, radius * 0.45)   # under the cap
+    # under the cap (#972: a mound's flowers at most 0.6 of its own triangles, 17 clusters)
+    low, high = (0.18, 0.25) if species in ("lilac", "hydrangea") else (0.3, 0.45)
+    small, large = (height * low, radius * low), (height * high, radius * high)
     trunk = traits_for(sprite).crown.trunk_share
     want = clusters(*small) * crown_surface_cm2(*large, trunk) / crown_surface_cm2(*small, trunk)
     assert abs(clusters(*large) - want) <= max(1.0, 0.06 * want)   # the count rounds up
@@ -702,3 +705,65 @@ def test_one_place_states_what_a_plant_parts_uvs_carry() -> None:
                      "ui/view3d/quick3d/qml/grass.vert", "ui/view3d/quick3d/qml/grass_door.vert",
                      "ui/view3d/quick3d/qml/flower_door.vert"):
         assert "UV_CONTRACT" in (root / relative).read_text(encoding="utf-8"), relative
+
+
+# ── #972: a plant's flowers in proportion to the plant ──────────────────────────────
+
+@pytest.mark.parametrize(("species", "height", "radius", "before"), [
+    ("chives", 40.0, 15.0, 5_600), ("cosmos", 420.0, 180.0, 9_932),
+    ("chamomile", 30.0, 30.0, 5_160), ("aster", 139.0, 28.0, 9_745), ("lilac", 174.0, 75.0, 9_800),
+])
+def test_a_small_plant_no_longer_carries_ten_times_its_own_triangles_in_flowers(
+    species: str, height: float, radius: float, before: int,
+) -> None:
+    """#972: flowers were capped at 0.4 of the LOD's budget whatever the plant: a chives
+    clump of 492 triangles carried 5,600 of flowers, a cosmos 9,932 on 924 (``before``,
+    measured on the code before). Now at most the plant's own wood and foliage times its
+    archetype's share, never under the LOD's floor."""
+    from open_garden_planner.core.plant_forge.accents import (
+        FLOWER_SHARE_OF_PLANT,
+        FLOWER_TRIANGLES_FLOOR,
+    )
+
+    parts = forge_plant(SpriteRef("species", species), height, radius, seed=3, lod=LOD0, cache=None)
+    own = sum(p.mesh.triangle_count for p in parts if p.name in (PART_WOOD, PART_FOLIAGE))
+    flowers = _part(parts, FLOWER_PART).triangle_count
+    share = FLOWER_SHARE_OF_PLANT[traits_for(SpriteRef("species", species)).archetype]
+    assert 0 < flowers <= max(FLOWER_TRIANGLES_FLOOR[LOD0], share * own)
+    assert flowers <= 0.5 * before
+
+
+@pytest.mark.parametrize("sprite", FLOWERING + tuple(
+    SpriteRef("species", n) for n in ("lilac", "rhododendron", "hydrangea", "chives", "geranium")),
+    ids=lambda s: s.name)
+def test_every_plants_flowers_keep_to_its_cap(sprite: SpriteRef) -> None:
+    """#972: at LOD0 and LOD1, over three sizes, a plant's crown flowers and clusters stay
+    within ``flower_triangle_cap`` of its own wood and foliage; a bulb's and a stemmed
+    flower's builders place a bounded few of their own (24 scapes at most)."""
+    from open_garden_planner.core.plant_forge.accents import flower_triangle_cap
+
+    traits = traits_for(sprite)
+    for height, radius in ((420.0, 180.0), (120.0, 45.0), (35.0, 15.0)):
+        for lod in (LOD0, LOD1):
+            parts = forge_plant(sprite, height, radius, seed=11, lod=lod, cache=None)
+            own = sum(p.mesh.triangle_count for p in parts if p.name in (PART_WOOD, PART_FOLIAGE))
+            flowers = sum(p.mesh.triangle_count for p in parts if p.name == FLOWER_PART)
+            if traits.flower is not None and traits.flower.habit != "crown":
+                assert flowers <= 0.4 * triangle_budget_for_lod(lod), (height, lod)
+                continue
+            assert flowers <= flower_triangle_cap(traits, lod, own), (height, lod, own, flowers)
+
+
+def test_a_flower_cloud_keeps_its_share_of_the_budget() -> None:
+    """#972 x #974: a plant that flowers before its leaves (the owner's flower cloud:
+    cherry, plum, peach, magnolia, forsythia) is not capped by its own wood and foliage -
+    in bloom its leaves are a tenth out and its flowers ARE its crown."""
+    from open_garden_planner.core.plant_forge.accents import (
+        FLOWER_BUDGET_SHARE,
+        flower_triangle_cap,
+    )
+
+    for name in PRECOCIOUS:
+        traits = traits_for(SpriteRef("species", name))
+        assert flower_triangle_cap(traits, LOD0, 100) == int(
+            FLOWER_BUDGET_SHARE * triangle_budget_for_lod(LOD0)), name
