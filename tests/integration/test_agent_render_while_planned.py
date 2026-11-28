@@ -93,6 +93,11 @@ def test_once_built_the_picture_is_taken_and_the_owner_sees_no_change(rig: Rig) 
     shot = rig.host.pictures[-1]["shot"]
     assert isinstance(shot, PerspectiveShot)
     assert answer["eye"] == pytest.approx(shot.eye)
+    from open_garden_planner.core.scene3d.camera import opening_pose
+
+    assert rig.workspace._opening_side is None
+    opening = opening_pose(rig.workspace._controller.plan_bounds(), 640 / 360)
+    assert shot.eye == pytest.approx(opening.eye) and shot.target == pytest.approx(opening.target_scene)
     other = capture.agent_picture((512, 256), PerspectiveShot((1.0, 2.0, 300.0), (4.0, 5.0, 6.0), 50.0))
     assert other["eye"] == (1.0, 2.0, 300.0)
     assert _owner_state(rig) == before
@@ -181,6 +186,39 @@ def test_where_3d_cannot_run_the_agent_is_told_and_nothing_is_built(rig: Rig) ->
         rig.workspace.capture.agent_picture((640, 360))
     assert refused.value.code == "unavailable" and str(refused.value) == BLOCKERS["unavailable"]
     assert rig.hosts == []
+
+
+def test_on_a_platform_that_draws_no_window_the_agent_is_told_3d_is_unavailable(
+        rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The real engine on an offscreen/minimal platform: the agent hears "unavailable" (as
+    the tool's description promises), never "ask the user to switch to 3D" (senior review
+    of #736: ``serve_agent``'s answer was dropped and the blocker said ``not_open``)."""
+    from open_garden_planner.ui.view3d import workspace as workspace_module
+
+    monkeypatch.setattr(workspace_module, "_platform_draws_no_window", lambda: True)
+    rig.workspace.engine_factory = workspace_module.quick3d_engine
+    with pytest.raises(CaptureRefused) as refused:
+        rig.workspace.capture.agent_picture((640, 360))
+    assert refused.value.code == "unavailable" and str(refused.value) == BLOCKERS["unavailable"]
+    assert rig.hosts == []
+
+
+def test_a_refused_picture_gives_its_plants_detail_back(
+        rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A memory refusal says "Nothing was changed": the agent's eyes are let go at once,
+    not after the two warm minutes (senior review of #736)."""
+    calls: list[Any] = []
+    monkeypatch.setattr(rig.workspace, "_agent_eyes", calls.append)
+    rig.workspace.capture._agent_eyes = calls.append
+    from open_garden_planner.ui.view3d import workspace_capture
+
+    rig.open_3d()
+    monkeypatch.setattr(workspace_capture, "_headroom", lambda _host: 0)
+    shot = PerspectiveShot((1.0, 2.0, 300.0), (4.0, 5.0, 6.0), 50.0)
+    with pytest.raises(CaptureRefused) as refused:
+        rig.workspace.capture.agent_picture((640, 360), shot)
+    assert refused.value.code == "memory"
+    assert calls == [[(1.0, 2.0, 300.0)], None]
 
 
 def test_the_agents_camera_asks_for_its_plants_detail_and_lets_go_after(

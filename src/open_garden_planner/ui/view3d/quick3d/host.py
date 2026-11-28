@@ -253,9 +253,10 @@ __all__ = [
 
 
 #: #736: an unseen host's window (``show_unseen``): logical pixels, and where it stands —
-#: beside every screen of any desktop Windows lays out.
+#: beside every screen of any desktop Windows lays out. (-30000, -30000) is where it was
+#: measured LIVE (ADR-034 addendum); not -32000, where Windows parks a minimised window.
 UNSEEN_WINDOW_PX: Final = (64, 64)
-UNSEEN_POSITION: Final = (-32000, -32000)
+UNSEEN_POSITION: Final = (-30000, -30000)
 
 
 class EngineError(RuntimeError):

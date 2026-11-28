@@ -79,7 +79,7 @@ if TYPE_CHECKING:
     from .tour_recorder import TourRecorder, TourResult
     from .video_writer import FrameSink
 
-__all__ = ["BLOCKERS", "CAPTURE_BYTES_PER_PIXEL", "PHOTO_SIZES", "CaptureRefused", "WorkspaceCaptureCoordinator", "capture_need_bytes",
+__all__ = ["BLOCKERS", "PHOTO_SIZES", "CaptureRefused", "WorkspaceCaptureCoordinator", "capture_need_bytes",
            "fitting_photo_key", "grade_names", "photo_size"]
 
 _LOG: Final = logging.getLogger(__name__)
@@ -109,11 +109,20 @@ BLOCKERS: Final = {
                    "miss parts of the garden and was not used. Call this again in a few "
                    "seconds. Nothing was changed.",
 }
-#: What a picture of one device pixel takes, bytes, when its memory is checked before it
-#: is taken (#809): the capture view's render targets (measured, ADR-072: a 4K capture
-#: held +650 MB at 8.3 Mpx, about 63 B a pixel; 80 with a margin) and the readback (a
-#: staging texture, the picture and its converted copy, 16).
-CAPTURE_BYTES_PER_PIXEL: Final = 96
+#: The capture view's render targets as measured (ADR-072; renderer reference 021): a shown
+#: session's pictures held +450 MB at 1080p and +650 MB at 4K, and +130 MB once its targets
+#: were given back, so the targets took 320 MB at 2.07 Mpx and 520 MB at 8.29 Mpx. One rate
+#: per pixel cannot hold both (154 against 63 B a pixel), so the need is the line through
+#: the two points: a fixed part and a part per pixel. Read as MiB, the larger reading.
+TARGETS_MEASURED: Final = ((1920 * 1080, 320 * 2**20), (3840 * 2160, 520 * 2**20))
+#: The margin over the measured targets (one session on one card, the RTX 3090).
+TARGET_MARGIN: Final = 1.25
+#: The readback per pixel: a staging texture, the picture and its converted copy (4 B each),
+#: with a margin.
+READBACK_BYTES_PER_PIXEL: Final = 16
+TARGET_BYTES_PER_PIXEL: Final = ((TARGETS_MEASURED[1][1] - TARGETS_MEASURED[0][1])
+                                 / (TARGETS_MEASURED[1][0] - TARGETS_MEASURED[0][0]))
+TARGET_BASE_BYTES: Final = TARGETS_MEASURED[0][1] - TARGET_BYTES_PER_PIXEL * TARGETS_MEASURED[0][0]
 #: The fixed photo sizes, largest first: where a photo the memory cannot hold falls back.
 _FALLBACK_ORDER: Final = ("4k", "1440p", "1080p")
 _SLIDER_STEPS: Final = 100
@@ -162,20 +171,28 @@ def photo_size(key: str, view_size: tuple[float, float], ratio: float) -> tuple[
 
 
 def capture_need_bytes(size: tuple[int, int]) -> int:
-    """What a picture of ``size`` device pixels is expected to take, bytes (#809)."""
-    return int(size[0]) * int(size[1]) * CAPTURE_BYTES_PER_PIXEL
+    """What a picture of ``size`` device pixels is expected to take, bytes (#809): the
+    measured render targets' line with ``TARGET_MARGIN``, and the readback."""
+    pixels = int(size[0]) * int(size[1])
+    targets = TARGET_MARGIN * (TARGET_BASE_BYTES + TARGET_BYTES_PER_PIXEL * pixels)
+    return int(targets) + pixels * READBACK_BYTES_PER_PIXEL
 
 
 def fitting_photo_key(asked: str, view_size: tuple[float, float], ratio: float,
                       headroom: int | None) -> str | None:
     """The photo size key to render for ``asked`` with ``headroom`` bytes free (#809):
     ``asked`` itself when it fits or nothing is known, else the largest fixed size
-    below it that fits; None when none does. Qt cannot be stopped once its readback
+    below it that fits; None when none does, and None for a ``window`` picture that does
+    not fit (a fixed size would frame another picture than the preview). Qt cannot be stopped once its readback
     has no memory (measured: "Failed to create readback staging texture ...
     0x8007000e" and then an access violation), so the picture that cannot be held is
     not asked for."""
     if headroom is None or capture_need_bytes(photo_size(asked, view_size, ratio)) <= headroom:
         return asked
+    if PHOTO_SIZES[asked] is None:
+        # The view's own size: a fixed 16:9 size would frame another picture than the
+        # preview shows (ADR-072 decision 5), so it is refused instead.
+        return None
     asked_pixels = photo_size(asked, view_size, ratio)
     for key in _FALLBACK_ORDER:
         size = photo_size(key, view_size, ratio)
@@ -1019,19 +1036,26 @@ class WorkspaceCaptureCoordinator(QObject):
             raise CaptureRefused("recording")
         refusal = self._serve_agent()
         self._agent_served = refusal is None
-        if refusal == "hidden_view":
+        if refusal is not None:   # said as it is: "unavailable" is not "not open"
             raise CaptureRefused(refusal)
         if shot is None:   # the owner's view; before the owner framed this document in
             shot = self._agent_default_shot(size)   # 3D, the view 3D would open on
         # the picture's camera gets its own plant detail, upgrade only
         self._agent_eyes(None if shot is None else [tuple(shot.eye)])
-        blocker = self.capture_blocker(for_agent=True)
-        if blocker is not None:
-            raise CaptureRefused(blocker)
-        host = self._get_host()
-        headroom = _headroom(host)
-        if headroom is not None and capture_need_bytes(size) > headroom:
-            raise CaptureRefused("memory")   # #809: never ask Qt for what it cannot hold
+        try:
+            blocker = self.capture_blocker(for_agent=True)
+            if blocker is not None:
+                raise CaptureRefused(blocker)
+            host = self._get_host()
+            headroom = _headroom(host)
+            if headroom is not None and capture_need_bytes(size) > headroom:
+                raise CaptureRefused("memory")   # #809: never ask Qt for what it cannot hold
+        except CaptureRefused as refused:
+            # only "warming up" waits for the eyes' detail; any other refusal gives it
+            # back, so nothing changes for the owner's view ("Nothing was changed")
+            if refused.code != "warming_up":
+                self._agent_eyes(None)
+            raise
         if shot is not None:
             self._aim_lamps(shot.target)   # its own lamps, not the view's (#687)
         try:
@@ -1042,6 +1066,7 @@ class WorkspaceCaptureCoordinator(QObject):
             raise CaptureRefused("warming_up") from error
         except CaptureIncomplete as error:   # #809: a lost device is an error, not a picture
             _LOG.warning("render_3d_view: incomplete picture refused (%s)", log_text(error))
+            self._agent_eyes(None)
             raise CaptureRefused("device_lost") from error
         finally:
             if shot is not None:

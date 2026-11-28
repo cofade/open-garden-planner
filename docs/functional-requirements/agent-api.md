@@ -44,7 +44,7 @@ is fixed, no link is reconciled and no undo step is added. Both tools apply exac
   weather, quality, roofs, overlays). It is read-only and needs no token; it never moves the
   owner's camera or date. Since #736 it also works while the owner sees only the 2D plan: the first
   call starts the 3D view out of sight (the owner's mode, tab, camera and date never change), waits
-  up to 10 s for it and otherwise says "call again in a few seconds"; that view stays ready for two
+  up to 20 s for it and otherwise says "call again in a few seconds"; that view stays ready for two
   minutes after the last picture and is then closed; while it starts, the status bar says "An AI
   assistant is preparing a 3D picture…" (the window may not answer for a few seconds then). Plants near the picture's camera get the detail
   that camera needs, and none is made coarser for the owner's view. While recording, or when 3D is

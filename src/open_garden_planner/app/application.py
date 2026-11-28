@@ -200,6 +200,7 @@ class GardenPlannerApp(QMainWindow):
         self._apply_unit_setting()
         self._last_cursor_cm = (0.0, 0.0)
         self._agent_frost_alerts: list[Any] = []
+        self._agent_notice_text = ""   # #736: the agent's "preparing" status-bar line
         self._agent_host = AgentHost(self)
 
         # Ensure main window inherits application icon directly for Win32 taskbar
@@ -2669,7 +2670,7 @@ class GardenPlannerApp(QMainWindow):
             status_bar.showMessage(text)
             status_bar.repaint()
             return
-        shown = getattr(self, "_agent_notice_text", "")
+        shown = self._agent_notice_text
         if shown and status_bar.currentMessage() == shown:
             status_bar.clearMessage()
         self._agent_notice_text = ""

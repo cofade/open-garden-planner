@@ -4253,7 +4253,7 @@ sentence (`warming_up`, `recording`, `unavailable`, `memory`, `device_lost`, `hi
 owner's own hidden 3D view holds work; `not_open` only for a minimised 3D window) instead of timing out; a refusal changes nothing the owner sees. Scene frame:
 x east, y north, z up, cm. **While only the plan is shown (#736, ADR-034 addendum)** the first call
 starts the workspace's engine UNSEEN (`Workspace.serve_agent`, `Quick3DHost.show_unseen`); the
-provider asks again on its worker thread every 0.25 s for up to 10 s (`AGENT_BUILD_WAIT_S`), one
+provider asks again on its worker thread every 0.25 s for up to 20 s (`AGENT_BUILD_WAIT_S`), one
 short main-thread hop each, then answers "warming up"; the engine goes `AGENT_WARM_MS` (120 s)
 after the last request, and the owner opening 3D replaces it with the owner's own. The picture's
 camera gets its own plant detail, upgrade only (`ForgeWorker.agent_eyes`). While the unseen engine
@@ -9707,15 +9707,17 @@ an empty readback or an all-black picture (nothing drawn into it; a plain sky is
 (`quick3d/lifecycle.py`): Save Photo saves nothing and says the photo could miss parts of the
 garden, a tour frame fails its recording, an agent gets the `device_lost` sentence. The health
 poll counts `HostHealth.graphics_resets` and says once per reset that the device was reset, that
-a picture of that moment was not saved, and to switch to Plan and back if the view looks wrong
+and that a picture of that moment was not saved. It offers no remedy: switching to Plan only
+hides the pane and keeps its engine, so it would rebuild nothing (senior review)
 (Qt's render loop is meant to rebuild the scene graph on the next frame; not observed, no real
 loss could be forced); a device that does not come back reports `sceneGraphError`, and the pane
 says 3D is unavailable. Before a photo,
 a tour or an agent's picture the memory is looked at first: `Quick3DHost.memory_headroom()` is
 the smaller of the graphics card's budget left to the process (DXGI 1.4
 `QueryVideoMemoryInfo`; measured on the dev box: 23.3 GB on the RTX 3090 with no device open)
-and the system's commit headroom, and a picture is expected to take
-`CAPTURE_BYTES_PER_PIXEL` (96) bytes a device pixel. A 4K photo the memory cannot hold is saved
+and the system's commit headroom, and a picture is expected to take its measured render
+targets (a fixed part and a part per pixel, fitted to the 1080p and 4K measurements, with a
+quarter's margin) plus 16 bytes a pixel of readback (`capture_need_bytes`). A 4K photo the memory cannot hold is saved
 at the largest fixed size that fits and says so; one that nothing fits, a tour and an agent's
 picture are refused before Qt is asked — a readback Qt cannot get memory for ends in an access
 violation inside Qt ("Failed to create readback staging texture … 0x8007000e"), which no Python

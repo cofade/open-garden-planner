@@ -16,7 +16,8 @@ Asserted:
 3. the engine glows the part at night and only then: its surface look is lit glass,
    and the living look's garden-light ramp (``lampGlow``, which the pane's shader
    multiplies) is 0 by day and 1 at night;
-4. the switch survives a save and a load with no FILE_VERSION bump.
+4. the switch survives a save and a load, and is additive: a plan that never used it
+   saves without the key, so its file is what it was (no FILE_VERSION bump needed).
 
 Nothing is rendered here: the render tier shows the glow (``test_view3d_night_render``).
 """
@@ -33,7 +34,6 @@ from PyQt6.QtWidgets import QCheckBox, QLabel
 from open_garden_planner.core import ProjectManager
 from open_garden_planner.core.building_lights import WINDOWS_LIT_KEY
 from open_garden_planner.core.object_types import ObjectType
-from open_garden_planner.core.project import FILE_VERSION
 from open_garden_planner.core.scene3d import RecordingSink, SceneSync, SunState
 from open_garden_planner.core.scene3d.builders import production_registry
 from open_garden_planner.core.scene3d.materials import LIT_GLASS_SURFACE
@@ -165,7 +165,11 @@ def test_the_switch_survives_a_save_and_a_load(canvas: CanvasView, house: Polygo
     manager.load(canvas.scene(), path)
     (loaded,) = [i for i in canvas.scene().items() if getattr(i, "object_type", None) is ObjectType.HOUSE]
     assert loaded.metadata[WINDOWS_LIT_KEY] is True
-    assert FILE_VERSION == "1.4"  # additive metadata: no bump
     pipeline = Pipeline(canvas.scene())
     pipeline.tick()
     assert pipeline.parts(loaded)["lit_windows"].surface == LIT_GLASS_SURFACE
+    # additive: switched off, the plan's file does not carry the key at all
+    del loaded.metadata[WINDOWS_LIT_KEY]
+    plain = tmp_path / "plain.ogp"
+    manager.save(canvas.scene(), plain)
+    assert WINDOWS_LIT_KEY not in plain.read_text(encoding="utf-8")

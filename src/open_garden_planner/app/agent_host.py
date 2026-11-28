@@ -24,8 +24,11 @@ logger = logging.getLogger(__name__)
 
 #: #736 (ADR-034 addendum): how long ``render_3d_view`` waits for a view that is warming
 #: up - the engine its first call started unseen, or the detail of the plants near its
-#: camera - before it answers "call again in a few seconds", and how often it asks.
-AGENT_BUILD_WAIT_S = 10.0
+#: camera - before it answers "call again in a few seconds", and how often it asks. The
+#: first picture of an unseen engine came after 11.6-12.4 s on the RTX 3090 (ADR-034
+#: addendum) and this machine drifts by a third or more, so 20 s: the first call is
+#: answered with a picture, not with "call again" (senior review: 10 s refused it always).
+AGENT_BUILD_WAIT_S = 20.0
 AGENT_POLL_S = 0.25
 
 

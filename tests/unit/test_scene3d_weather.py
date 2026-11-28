@@ -374,12 +374,12 @@ def test_a_falling_leaf_is_lit_as_a_leaf_turns() -> None:
     about twice as brightly as its crown and warmer, it read 8-12° yellower. It takes the
     foliage shader's mean over a leaf's turns now (Lambert in front, 0.35 through it: a
     quarter each over the sphere) and the sky as the probe gives it, its top."""
-    from open_garden_planner.core.scene3d.color import srgb_to_linear
     import numpy as np
 
+    from open_garden_planner.core.scene3d.color import srgb_to_linear
     from open_garden_planner.core.scene3d.weather import PARTICLE_KEY_SHARE
 
-    assert PARTICLE_KEY_SHARE == pytest.approx(0.25 + 0.35 * 0.25)
+    assert pytest.approx(0.25 + 0.35 * 0.25) == PARTICLE_KEY_SHARE
     look = living_look(sun(21.0), "high", "clear")
     mood, sky = look.mood, look.sky
     expected = (srgb_to_linear(mood.sun_color)[:3] * mood.sun_brightness * PARTICLE_KEY_SHARE

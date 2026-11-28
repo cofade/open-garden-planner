@@ -1220,7 +1220,7 @@ def build_server(
         highlight. Plants near the picture's camera get the leaf detail that camera needs.
 
         It works while the user sees only the 2D plan: the first call then starts the 3D
-        view out of sight and waits up to about 10 seconds for it (and for the plants'
+        view out of sight and waits up to about 20 seconds for it (and for the plants'
         detail). If it is not ready by then, it says so: call again in a few seconds.
         Nothing has changed then. It also says so at once while the user records a camera
         tour, or when 3D is not available on this computer.

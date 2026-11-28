@@ -713,8 +713,9 @@ access violation inside Qt: no Python `except` can catch that.
    `render_3d_view` refuses with the new `device_lost` sentence ("Nothing was changed").
 2. **The view says when its device was reset.** `HostHealth.graphics_resets` counts the
    invalidations; the health poll writes one notice per reset ("The graphics device was
-   reset. A picture taken at that moment was not saved. If the 3D view looks wrong, switch
-   to Plan and back."). Qt's render loop is meant to build the scene graph again on the next
+   reset. A picture taken at that moment was not saved."). It names no remedy: switching
+   to Plan only hides the pane and keeps its engine, so it would rebuild nothing (the first
+   version's "switch to Plan and back" was withdrawn in senior review). Qt's render loop is meant to build the scene graph again on the next
    frame — NOT observed here (no real loss could be forced), so the notice promises nothing;
    a device that cannot come back reports `sceneGraphError`, and the existing "3D is
    unavailable on this graphics device" message says the view cannot recover.
@@ -722,9 +723,12 @@ access violation inside Qt: no Python `except` can catch that.
    agent's picture, `Quick3DHost.memory_headroom()` reads the graphics card's budget left to
    this process (DXGI 1.4 `QueryVideoMemoryInfo`, local segment; none on a software adapter)
    and the system's commit headroom (`GlobalMemoryStatusEx.ullAvailPageFile`) and takes the
-   smaller. A picture is expected to take `CAPTURE_BYTES_PER_PIXEL` = 96 bytes a device pixel
-   (the capture view's targets, measured at +650 MB for a 4K capture, about 63 B/px, with a
-   margin, plus 16 B/px of readback copies). A photo too large falls back to the largest
+   smaller. A picture is expected to take its render targets with a quarter's margin plus
+   16 B/px of readback copies (`capture_need_bytes`). The targets are the line through the
+   two measured points (320 MB at 1080p, 520 MB at 4K: a shown session's +450 / +650 MB less
+   the +130 MB it keeps without them), read as MiB: about 431 MiB for a 1080p picture and
+   776 MiB for 4K. One rate per pixel (the first version's 96 B/px, from the 4K point alone)
+   asked 1080p for 189 MiB, under half its measured targets (senior review). A photo too large falls back to the largest
    fixed size below it that fits (4K → 1440p → 1080p) and says so after saving; when none
    fits it is refused before Qt is asked ("not enough graphics memory … Nothing was saved").
    A tour of a size that does not fit, and an agent's picture, are refused (`memory`). An

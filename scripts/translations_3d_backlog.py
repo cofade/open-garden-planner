@@ -33,11 +33,9 @@ DE = {
         "the garden. Nothing was saved; try again.":
             "Das Grafikgerät ging während der Aufnahme verloren, daher könnten Teile des "
             "Gartens fehlen. Es wurde nichts gespeichert; versuchen Sie es erneut.",
-        "The graphics device was reset. A picture taken at that moment was not saved. If the "
-        "3D view looks wrong, switch to Plan and back.":
+        "The graphics device was reset. A picture taken at that moment was not saved.":
             "Das Grafikgerät wurde zurückgesetzt. Ein Bild aus diesem Moment wurde nicht "
-            "gespeichert. Wenn die 3D-Ansicht falsch aussieht, wechseln Sie zu Plan und "
-            "zurück.",
+            "gespeichert.",
         "There is not enough graphics memory for a photo right now. Close other programs "
         "that use the graphics card, or choose a smaller size. Nothing was saved.":
             "Für ein Foto ist gerade nicht genug Grafikspeicher frei. Schließen Sie andere "
@@ -74,10 +72,8 @@ ES = {
         "the garden. Nothing was saved; try again.":
             "Se perdió el dispositivo gráfico mientras se tomaba la foto, así que podrían "
             "faltar partes del jardín. No se guardó nada; inténtelo de nuevo.",
-        "The graphics device was reset. A picture taken at that moment was not saved. If the "
-        "3D view looks wrong, switch to Plan and back.":
-            "El dispositivo gráfico se reinició. No se guardó la imagen tomada en ese momento. "
-            "Si la vista 3D se ve mal, cambie a Plano y vuelva.",
+        "The graphics device was reset. A picture taken at that moment was not saved.":
+            "El dispositivo gráfico se reinició. No se guardó la imagen tomada en ese momento.",
         "There is not enough graphics memory for a photo right now. Close other programs "
         "that use the graphics card, or choose a smaller size. Nothing was saved.":
             "Ahora mismo no hay suficiente memoria gráfica para una foto. Cierre otros "
@@ -114,10 +110,9 @@ FR = {
         "the garden. Nothing was saved; try again.":
             "Le périphérique graphique a été perdu pendant la prise de la photo : des parties "
             "du jardin pourraient manquer. Rien n’a été enregistré ; réessayez.",
-        "The graphics device was reset. A picture taken at that moment was not saved. If the "
-        "3D view looks wrong, switch to Plan and back.":
+        "The graphics device was reset. A picture taken at that moment was not saved.":
             "Le périphérique graphique a été réinitialisé. Une image prise à ce moment n’a pas "
-            "été enregistrée. Si la vue 3D semble incorrecte, passez en Plan puis revenez.",
+            "été enregistrée.",
         "There is not enough graphics memory for a photo right now. Close other programs "
         "that use the graphics card, or choose a smaller size. Nothing was saved.":
             "La mémoire graphique disponible ne suffit pas pour une photo. Fermez d’autres "
@@ -154,10 +149,9 @@ RU = {
         "the garden. Nothing was saved; try again.":
             "Во время съёмки графическое устройство было потеряно, поэтому на снимке могут "
             "отсутствовать части сада. Ничего не сохранено; попробуйте ещё раз.",
-        "The graphics device was reset. A picture taken at that moment was not saved. If the "
-        "3D view looks wrong, switch to Plan and back.":
+        "The graphics device was reset. A picture taken at that moment was not saved.":
             "Графическое устройство было сброшено. Снимок, сделанный в этот момент, не "
-            "сохранён. Если 3D-вид выглядит неправильно, переключитесь на План и обратно.",
+            "сохранён.",
         "There is not enough graphics memory for a photo right now. Close other programs "
         "that use the graphics card, or choose a smaller size. Nothing was saved.":
             "Сейчас недостаточно видеопамяти для снимка. Закройте другие программы, "

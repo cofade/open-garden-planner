@@ -251,8 +251,9 @@ view moved to that camera, a mean of 2.27 to 17 levels, worst on a close camera 
 - **The first call starts the build; a call that finds the view still building answers as
   before**, "warming up … call again in a few seconds. Nothing was changed." The provider
   (`app/agent_host._agent_render_3d`) asks again on its MCP worker thread every 0.25 s for at most
-  `AGENT_BUILD_WAIT_S` (10 s) — short main-thread hops, no nested event loop, no input runs inside
-  them — and only then refuses.
+  `AGENT_BUILD_WAIT_S` (20 s) — short main-thread hops, no nested event loop, no input runs inside
+  them — and only then refuses. 20 s, not the first version's 10: the first picture measured
+  below came after 11.6–12.4 s, so a 10 s wait refused every first call (senior review).
 - **It stays warm `AGENT_WARM_MS` (120 s) after the agent's last request, then it is torn down**
   (`_end_agent_engine`: the host closes, the state is NOT_STARTED, no start marker is left), so it
   holds no graphics memory for the rest of the session. Every request restarts that time.

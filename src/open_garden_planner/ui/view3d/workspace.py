@@ -1679,7 +1679,7 @@ class Workspace(QWidget):
             _LOG.warning("3D view: the graphics device was reset (%d so far)", resets)
             self._say(_NOTICE_ENGINE, self.tr(
                 "The graphics device was reset. A picture taken at that moment was not "
-                "saved. If the 3D view looks wrong, switch to Plan and back."))
+                "saved."))
         warnings = int(getattr(health, "qml_warning_count", 0))
         if warnings > self._qml_warnings_seen:
             self._qml_warnings_seen = warnings
@@ -1699,6 +1699,10 @@ class Workspace(QWidget):
         _LOG.error("3D is unavailable on this graphics device: %s", log_text(error))
         self._stop_engine()
         self._set_state(View3DState.UNAVAILABLE)
+        if self._agent_engine:   # #736: an unseen engine's device failed; nothing is warm now
+            self._agent_engine = False
+            self._agent_warm_timer.stop()
+            self._set_agent_preparing(False)
         if pane is None:
             return
         offer = guard.mode is RenderMode.HARDWARE and not guard.software_requested()

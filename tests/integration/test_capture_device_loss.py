@@ -30,7 +30,9 @@ from open_garden_planner.ui.view3d.video_writer import NullWriter
 from open_garden_planner.ui.view3d.workspace import WorkspaceMode
 from open_garden_planner.ui.view3d.workspace_capture import (
     BLOCKERS,
-    CAPTURE_BYTES_PER_PIXEL,
+    READBACK_BYTES_PER_PIXEL,
+    TARGET_MARGIN,
+    TARGETS_MEASURED,
     CaptureRefused,
     capture_need_bytes,
     fitting_photo_key,
@@ -175,8 +177,26 @@ def test_an_agents_picture_and_a_tour_the_memory_cannot_hold_are_refused(rig: Me
 ])
 def test_the_fallback_is_the_largest_fixed_size_below_that_fits(
         asked: str, headroom: int | None, expected: str | None) -> None:
-    assert CAPTURE_BYTES_PER_PIXEL == 96
     assert fitting_photo_key(asked, (1280.0, 720.0), 1.25, headroom) == expected
+
+
+def test_a_view_sized_photo_that_does_not_fit_is_refused_not_reframed() -> None:
+    """A wide pane's picture is never swapped for a 16:9 size (ADR-072 decision 5)."""
+    wide = (3840.0, 1600.0)
+    assert fitting_photo_key("window", wide, 1.0, capture_need_bytes((3840, 1600)) - 1) is None
+    assert fitting_photo_key("window", wide, 1.0, capture_need_bytes((3840, 1600))) == "window"
+
+
+@pytest.mark.parametrize("measured", TARGETS_MEASURED)
+def test_the_need_is_the_measured_targets_with_their_margin_and_the_readback(
+        measured: tuple[int, int]) -> None:
+    """The pre-flight is derived from the stated measurement, never a free constant: at
+    both measured sizes it asks for the targets measured there with the margin, plus
+    the readback (senior review of #809: one rate per pixel had under-asked 1080p)."""
+    pixels, target_bytes = measured
+    size = (1920, 1080) if pixels == 1920 * 1080 else (3840, 2160)
+    expected = TARGET_MARGIN * target_bytes + pixels * READBACK_BYTES_PER_PIXEL
+    assert capture_need_bytes(size) == pytest.approx(expected, abs=2)
 
 
 # ── the view says when the device was reset ──────────────────────────────────

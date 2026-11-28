@@ -26,7 +26,7 @@ agents sharing the GPU.
   `IDXGIAdapter3::QueryVideoMemoryInfo` local Budget − CurrentUsage (vtable entry 14), the
   system's `ullAvailPageFile`). Measured with no device open in the process: Budget 23,344 MB,
   CurrentUsage 0 on the RTX 3090; the Microsoft Basic Render Driver has no local segment
-  (Budget 0 → unknown). `CAPTURE_BYTES_PER_PIXEL` = 96 (ADR-072: +650 MB held for a 4K capture).
+  (Budget 0 → unknown). `capture_need_bytes` = 1.25 × the targets' line through 320 MiB at 1080p and 520 MiB at 4K (reference 021's +450 / +650 MB less the +130 MB kept without them) + 16 B/px readback: 431 MiB at 1080p, 776 MiB at 4K. One rate from the 4K point alone (96 B/px) under-asked 1080p by half.
 - **A readback of a target nothing was drawn into is all black.** A plain sky (compatibility
   mode) is ONE colour but not black: `_nothing_drawn` tests black, not "one colour".
 
