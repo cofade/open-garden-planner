@@ -845,6 +845,15 @@ class Board:
         """The plan date the given records were snapshotted for."""
         return self._snapshot_day[id(records)]
 
+    def forge_options(self, records: dict[str, Record]) -> dict[str, Any]:
+        """What ``render_records`` needs to forge the plants of ``records`` the way the
+        product does (``offscreen.forge_scene_plants``): their plan date, the plan's
+        latitude and frost dates. ONE set for every board frame - the ``--analysis``
+        frames rendered without it and showed the placeholder plants (#808)."""
+        return {"plant_date": self._snapshot_day.get(id(records)),
+                "latitude_deg": float((self.location or {}).get("latitude", 52.0)),
+                "frost_dates": (self.location or {}).get("frost_dates")}
+
     # ── one frame ────────────────────────────────────────────────────────────
 
     def with_sky_model(self, look: LookSpec) -> LookSpec:
@@ -886,15 +895,13 @@ class Board:
             look = replace(look, open_ground_grass=False,
                            preset=replace(look.preset, meadow_surface=MEADOW_FLAT))
         try:
-            build_date = self._snapshot_day.get(id(records))
             frame = render_records(
                 records, shot=shot, sun=sun, ground=ground, size=size or self.size,
                 ground_baker=GroundBaker(budget_s=None) if baked else None,
                 registry=registry, look=look, qml_dir=self.args.qml_dir, log=self.log,
                 graphics_info=True, sky_light=sky and not self.software,
-                prefer_software=self.software, plant_date=build_date,
-                latitude_deg=float(self.location.get("latitude", 52.0)),
-                frost_dates=self.location.get("frost_dates"), ambient=ambient, lamps=lamps,
+                prefer_software=self.software, **self.forge_options(records),
+                ambient=ambient, lamps=lamps,
                 fitted_shadows=fitted or bool(self.args.photo_shadows),
                 show_meadow=show_meadow)
         except RenderError as error:
@@ -909,7 +916,7 @@ class Board:
         info = {"file": path.name, "px": [frame.image.width(), frame.image.height()],
                 "dpr": frame.device_pixel_ratio, "open_ms": round(frame.open_ms, 1),
                 "breakdown_ms": {key: round(value, 1) for key, value in frame.breakdown_ms.items()},
-                "items": frame.items, "parts": frame.parts,
+                "items": frame.items, "parts": frame.parts, "forged_plants": frame.forged_plants,
                 "build_failures": sorted(frame.build_failures), "sky_builds": frame.sky_builds,
                 "qt": dict(frame.qt.get("counts", {}))}
         self.metrics.setdefault("graphics", {"api": frame.graphics_api, "adapter": frame.adapter})
@@ -1239,7 +1246,7 @@ class Board:
                 ground_baker=GroundBaker(budget_s=None),
                 registry=registry, look=look, qml_dir=self.args.qml_dir, log=self.log,
                 graphics_info=True, sky_light=not self.software, prefer_software=self.software,
-                overlays=options.get("overlays"), roofs_hidden=bool(options.get("roofs_hidden")),
+                **self.forge_options(records), overlays=options.get("overlays"), roofs_hidden=bool(options.get("roofs_hidden")),
                 faded=options.get("faded", ()), selected=options.get("selected", ()))
         except RenderError as error:
             self._count(dict(error.qt))
@@ -1251,6 +1258,8 @@ class Board:
             raise RuntimeError(f"could not write {path.name}")
         rgb = frame.rgba()[..., :3].astype(np.float64)
         return rgb, frame, {"file": path.name, "open_ms": round(frame.open_ms, 1),
+                            "items": frame.items, "parts": frame.parts,
+                            "forged_plants": frame.forged_plants,
                             "qt": dict(frame.qt.get("counts", {}))}
 
     def mood_strip(self, shots: list[BoardShot], presets: list[str], weather: str = "clear") -> None:

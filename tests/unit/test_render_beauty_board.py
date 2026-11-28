@@ -115,7 +115,7 @@ def test_shadow_iou_forces_flat_ground_even_with_grass_requested(monkeypatch, tm
             image=SimpleNamespace(save=lambda _path: True, width=lambda: 1, height=lambda: 1),
             rgba=lambda: np.zeros((1, 1, 4)), qt={}, graphics_api="", adapter="",
             device_pixel_ratio=1.0, open_ms=0.0, breakdown_ms={}, items=1, parts=1,
-            build_failures={}, sky_builds=0)
+            build_failures={}, sky_builds=0, forged_plants=0)
 
     monkeypatch.setattr(offscreen, "render_records", render)
     instance.shadow_iou(["high"])
