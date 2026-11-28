@@ -789,7 +789,11 @@ Item {
             // the principled look; #687: under snow any other top lies under the ground's snow
             // (built_snow.frag) - only while it snows, so a snowless frame is the principled
             // look; a building's floor lies under its roof (Cutaway shows it) and stays bare
-            materials: fade < 1.0 || seasonOpacity < 1.0 ? [vcScreen]
+            // #971: flowers or fruit opening, fading or ripening (seasonOpacity below 1) take
+            // the screen door that collapses each by its phase - and while the wind's clock
+            // runs, its swaying twin, so they move with their twigs (flower_door.vert)
+            materials: fade < 1.0 ? [vcScreen]
+                       : seasonOpacity < 1.0 ? (seasonOpacity > 0.0 && swayFrame.x > 0.0 && root.windBlowing ? [vcFlowerSway] : [vcScreen])
                        : surfaceGlass > 0.5 ? [vcGlass] : detailMap ? [vcDetail]
                        : swayFrame.x > 0.0 && root.windBlowing ? [vcSway]
                        : root.builtSnow > 0.0 && partName !== "floor" ? [vcSnow] : [vcLook]
@@ -816,6 +820,23 @@ Item {
                 shadingMode: CustomMaterial.Shaded
                 cullMode: root.roofsHidden ? Material.NoCulling : Material.BackFaceCulling
                 vertexShader: "screen.vert"
+                fragmentShader: "screen.frag"
+            }
+            CustomMaterial {
+                id: vcFlowerSway
+                // #971: vcScreen moved by the plant's sway (flower_door.vert)
+                property vector3d uTint: Qt.vector3d(tintLinear.x * seasonTint.x, tintLinear.y * seasonTint.y, tintLinear.z * seasonTint.z)
+                property real uOpacity: fade
+                property real uSeason: seasonOpacity
+                property real uAlbedo: surfaceAlbedo
+                property real uRough: surfaceRough
+                property real uSpecular: surfaceSpecular
+                property real uTime: root.windTime
+                property vector3d uSwayFrame: swayFrame
+                property vector3d uWindSway: root.windSway
+                shadingMode: CustomMaterial.Shaded
+                cullMode: root.roofsHidden ? Material.NoCulling : Material.BackFaceCulling
+                vertexShader: "flower_door.vert"
                 fragmentShader: "screen.frag"
             }
             CustomMaterial {
@@ -1853,6 +1874,27 @@ Item {
                     cullMode: Material.NoCulling
                     vertexShader: "built_snow.vert"
                 fragmentShader: "built_snow.frag"
+                }
+            }
+            Model {   // #971: opening flowers in the wind, so the first windy bloom compiles nothing
+                source: "#Rectangle"
+                pickable: false
+                castsShadows: false
+                receivesShadows: false
+                materials: CustomMaterial {
+                    property vector3d uTint: Qt.vector3d(1, 1, 1)
+                    property real uOpacity: 0.0
+                    property real uSeason: 1.0
+                    property real uAlbedo: 1.0
+                    property real uRough: 0.78
+                    property real uSpecular: 0.35
+                    property real uTime: 0.0
+                    property vector3d uSwayFrame: Qt.vector3d(0, 0, 0)
+                    property vector3d uWindSway: Qt.vector3d(0, 0, 0)
+                    shadingMode: CustomMaterial.Shaded
+                    cullMode: Material.NoCulling
+                    vertexShader: "flower_door.vert"
+                    fragmentShader: "screen.frag"
                 }
             }
             Model {   // #800: a plant's swaying wood, so the first windy frame compiles nothing

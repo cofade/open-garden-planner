@@ -609,3 +609,96 @@ def test_every_flowering_species_holds_the_truth_gates_at_every_lod(sprite: Spri
                 mine = _part(parts, FLOWER_PART).positions
                 theirs = _part(other, FLOWER_PART).positions
                 assert mine.shape != theirs.shape or not np.allclose(mine, theirs, atol=0.5)
+
+
+# ── #971: the loose ends of #940 ────────────────────────────────────────────────────
+
+def test_with_phase_refuses_a_vertex_count_that_does_not_divide() -> None:
+    """#971 (2): ``with_phase`` returned the geometry UNPHASED when its vertex count did
+    not split into one block per phase - every flower then opened on the first day."""
+    from open_garden_planner.core.plant_forge.accents import with_phase
+    from open_garden_planner.core.plant_forge.foliage import RawGeo, empty_geo
+
+    seven = RawGeo(pos=np.zeros((7, 3), np.float32), nrm=np.tile([0.0, 0.0, 1.0], (7, 1)).astype(np.float32),
+                   col=np.ones((7, 4), np.float32), uv=np.zeros((7, 2), np.float32),
+                   tri=np.array([[0, 1, 2]], np.uint32))
+    with pytest.raises(ValueError, match="7 vertices"):
+        with_phase(seven, np.array([0.1, 0.5]))
+    assert with_phase(empty_geo(), np.array([0.1])).vertex_count == 0
+    assert with_phase(seven, np.zeros(0)).vertex_count == 7
+
+
+@pytest.mark.parametrize("sprite", FLOWERING + tuple(
+    SpriteRef("species", n) for n in ("lilac", "lavender", "dill", "chives", "rhododendron")),
+    ids=lambda s: s.name)
+def test_every_flower_and_far_patch_is_phased_at_every_lod(sprite: SpriteRef) -> None:
+    """#971 (2): with ``with_phase`` raising, a builder that hands it a mismatched count
+    fails loudly - so every flowering recipe, LOD and size builds, and its flowers part
+    carries more than one phase (none open all at once)."""
+    for height, radius in ((420.0, 180.0), (90.0, 30.0), (30.0, 12.0)):
+        for lod in (LOD0, LOD1, LOD2):
+            parts = forge_plant(sprite, height, radius, seed=5, lod=lod, cache=None)
+            flowers = [p.mesh for p in parts if p.name == FLOWER_PART]
+            if flowers and flowers[0].triangle_count >= 6:
+                assert len(np.unique(flowers[0].uvs[:, 1])) > 1, (height, lod)
+
+
+TENDER_BLOOMERS: tuple[SpriteRef, ...] = tuple(
+    SpriteRef(group, name)
+    for group, table in (("species", SPECIES_TRAITS), ("categories", CATEGORY_TRAITS))
+    for name, traits in sorted(table.items())
+    if traits.bloom_months and not traits.frost_hardy_bloom
+)
+#: A northern plan's frost-free season, and a southern one that runs over New Year.
+FROST_PLACES = (
+    (50.0, {"last_spring_frost": "05-15", "first_fall_frost": "10-01"}),
+    (-35.0, {"last_spring_frost": "10-20", "first_fall_frost": "04-10"}),
+)
+
+
+@pytest.mark.parametrize("sprite", TENDER_BLOOMERS, ids=lambda s: s.name)
+def test_a_tender_plant_opens_after_the_last_frost_and_fades_before_the_first(
+    sprite: SpriteRef,
+) -> None:
+    """#971 (5): the frost gate stepped a tender plant's bloom 0 -> 1 on the last-frost
+    day (orange, lemon, the fruit-tree and ground-cover categories) and 1 -> 0 on the first
+    (marigold, dahlia, cosmos). The bloom now opens over the ``BLOOM_RAMP_DAYS`` after
+    the last frost and fades over those before the first - inside the frost-free season
+    only (the truth gate: no tender flower outside it), in both hemispheres."""
+    from open_garden_planner.core.frost_dates import parse_frost
+
+    step = 1.5 / BLOOM_RAMP_DAYS + 1e-6     # a smoothstep's steepest slope
+    for latitude, frost in FROST_PLACES:
+        previous = None
+        for day in _days():
+            bloom = evaluate_phenology(sprite, day, latitude_deg=latitude, frost_dates=frost).bloom
+            last = parse_frost(frost["last_spring_frost"], day.year)
+            first = parse_frost(frost["first_fall_frost"], day.year)
+            assert last is not None and first is not None
+            inside = (last <= day <= first) if last <= first else (day >= last or day <= first)
+            if not inside:
+                assert bloom == 0.0, (latitude, day)
+            if previous is not None:
+                assert abs(bloom - previous) <= step, (latitude, day, previous, bloom)
+            previous = bloom
+
+
+def test_one_place_states_what_a_plant_parts_uvs_carry() -> None:
+    """#971 (3): UV.y is the sway phase of a leaf and the bloom (or ripening) phase of a
+    flower (or fruit) - a contract the shaders and builders held by comments in three
+    files. ``core.scene3d.mesh.UV_CONTRACT`` states it; every file that writes or reads a
+    plant part's UV.y names it."""
+    from pathlib import Path
+
+    from open_garden_planner.core.scene3d import mesh
+
+    contract = mesh.UV_CONTRACT
+    assert {"foliage", "grass", "flowers", "fruits"} <= set(contract)
+    assert "phase" in contract["foliage"][1] and "bloom" in contract["flowers"][1]
+    root = Path(mesh.__file__).resolve().parents[2]
+    for relative in ("core/plant_forge/accents.py", "core/scene3d/builders/plants.py",
+                     "core/scene3d/wind.py", "ui/view3d/quick3d/qml/screen.vert",
+                     "ui/view3d/quick3d/qml/foliage.vert", "ui/view3d/quick3d/qml/foliage_door.vert",
+                     "ui/view3d/quick3d/qml/grass.vert", "ui/view3d/quick3d/qml/grass_door.vert",
+                     "ui/view3d/quick3d/qml/flower_door.vert"):
+        assert "UV_CONTRACT" in (root / relative).read_text(encoding="utf-8"), relative

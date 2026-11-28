@@ -326,12 +326,19 @@ FLOWER_PHASE_MAX: Final[float] = 0.999
 
 def with_phase(geo: RawGeo, phase: np.ndarray) -> RawGeo:
     """``geo`` - ``len(phase)`` equal blocks of vertices, one a flower or fruit - with each
-    block's UV.y set to its own phase (#940, review 2; fruit #973). While a plant's bloom
-    (or a fruit's ripeness progress) is below 1 the engine collapses every item whose
-    phase is not below it, in every pass, its shadow too: flowers open and fruit ripens
-    one by one instead of a whole crown popping or dithering."""
-    if geo.vertex_count == 0 or len(phase) == 0 or geo.vertex_count % len(phase):
+    block's UV.y set to its own phase (#940, review 2; fruit #973; the channel's meaning:
+    ``core.scene3d.mesh.UV_CONTRACT``). While a plant's bloom (or a fruit's ripeness
+    progress) is below 1 the engine collapses every item whose phase is not below it, in
+    every pass, its shadow too: flowers open and fruit ripens one by one instead of a
+    whole crown popping or dithering.
+
+    Raises ``ValueError`` when the vertices do not split into one block per phase (#971):
+    the geometry used to come back unphased, and every flower opened on the first day."""
+    if geo.vertex_count == 0 or len(phase) == 0:
         return geo
+    if geo.vertex_count % len(phase):
+        raise ValueError(f"with_phase: {geo.vertex_count} vertices do not split into "
+                         f"{len(phase)} equal blocks, one per phase")
     geo.uv = geo.uv.copy()
     geo.uv[:, 1] = np.repeat(np.asarray(phase, dtype=np.float32), geo.vertex_count // len(phase))
     return geo
@@ -1033,7 +1040,7 @@ def _clamp_accent_geo(geo: RawGeo, height_cm: float, radius_cm: float) -> RawGeo
     p[:, 2] = np.clip(p[:, 2], 0.01, float(height_cm) * 0.995)
     out.pos = p.astype(np.float32)
     out.uv = out.uv.astype(np.float32).copy()
-    out.uv[:, 0] = 0.0          # UV.y keeps each flower's phase (``with_phase``)
+    out.uv[:, 0] = 0.0          # UV.y keeps each flower's phase (``mesh.UV_CONTRACT``)
     out.nrm = _fix_vc_flat_normals(out.pos, out.nrm, out.tri)
     return out
 

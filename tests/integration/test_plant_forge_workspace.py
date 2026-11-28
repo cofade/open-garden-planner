@@ -481,6 +481,40 @@ def test_a_far_crop_and_a_dormant_bulb_render(tmp_path):
     assert result["tulip_july_pixels"] <= 0.05 * result["tulip_april_pixels"], result
 
 
+def test_a_half_open_bloom_draws_about_half_the_flowers_and_their_shadow(tmp_path):
+    """#971 (1) on the engine: a cherry's flowers open one by one by their phase (UV.y,
+    ``qml/screen.vert``) - pinned before only by the shader's text. At bloom 0 no flower
+    and no flower shadow; at 0.5 part of full bloom's flower and shadow pixels (measured
+    on the dev box: 0.60 of the flower pixels, 0.74 of the shadow's - half the flowers,
+    and the other half no longer hiding them; a shadow overlaps itself more); at 1 the
+    most. The leaves hold the date's density in all three frames. A door that ignores the
+    phase draws the same at 0.5 as at 1 (ratio 1.0: the negative control)."""
+    from tests.integration.quick3d_render_support import (
+        REPO,
+        driver_messages,
+        render_env,
+        render_tier_skip_reason,
+    )
+
+    reason = render_tier_skip_reason()
+    if reason:
+        pytest.skip(reason)
+    driver = Path(__file__).with_name("plant_forge_bloom_driver.py")
+    proc = subprocess.run([sys.executable, str(driver), str(tmp_path)],
+                          cwd=REPO, env=render_env(tmp_path), capture_output=True,
+                          text=True, timeout=180)
+    assert proc.returncode == 0, proc.stdout[-1500:] + proc.stderr[-3000:]
+    result = json.loads((tmp_path / "result.json").read_text(encoding="utf-8"))
+    result["qt"] = driver_messages(proc.stderr)
+    assert result["qt"]["counts"]["error"] == result["qt"]["counts"]["warning"] == 0, result["qt"]
+    flowers = [result[f"bloom_{b}_flower_pixels"] for b in ("0.0", "0.5", "1.0")]
+    shadows = [result[f"bloom_{b}_shadow_pixels"] for b in ("0.0", "0.5", "1.0")]
+    assert flowers[0] == 0 and shadows[0] <= 20, result
+    assert flowers[2] > 2000 and shadows[2] > 300, result
+    assert 0.3 * flowers[2] <= flowers[1] <= 0.8 * flowers[2], result
+    assert 0.3 * shadows[2] <= shadows[1] <= 0.9 * shadows[2], result
+
+
 #: The 16 ms budget of the 300-plant scrub callback (§8.29.11), on every adapter.
 #: CI's software rasterisers measured 16.1-21.8 ms across runners and PR #596 gated
 #: them at 25 ms instead; #598 made the callback itself cheaper (the season values

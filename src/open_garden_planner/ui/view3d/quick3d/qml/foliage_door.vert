@@ -65,7 +65,8 @@ void MAIN()
     // (a truth probe, a measurement) sets the clock to 0 or the wind strength to 0.
     float rest = smoothstep(0.0, 2.0, uTime);
     VERTEX += plantSway(VERTEX, NORMAL, UV0.y, 1.0) * rest;
-    // Every vertex of a leaf shares UV.y: collapse whole leaves, including shadows.
+    // Every vertex of a leaf shares UV.y (core/scene3d/mesh.py UV_CONTRACT): collapse
+    // whole leaves, including shadows.
     if (UV0.y >= uLeafDensity)
         VERTEX = vec3(0.0);
     vColor = COLOR;
