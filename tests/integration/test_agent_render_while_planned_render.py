@@ -29,6 +29,15 @@ def test_an_agent_gets_pictures_while_the_owner_sees_only_the_plan(tmp_path: Pat
     result = drive(tmp_path, "agent_unseen")
     assert not result["host_before"]
     assert "warming_up" in result["refusals"], "the first call starts the build"
+    # the owner is told in the status bar while it starts, and the notice goes with the picture
+    assert result["notices"][0].startswith("An AI assistant is preparing")
+    assert result["notices"][-1] == ""
+    # (a newer message - the Agent API's own line - may stand there; never the notice)
+    assert not result["status_after_picture"].startswith("An AI assistant is preparing")
+    # #736 follow-up: the unseen window holds Qt's update requests while a frame is in flight
+    # (``_UnseenPacer``): the longest GUI stall is the window's first exposure, not the
+    # first full-scene frame (measured 2.0-2.5 s, from 6.9-9.4 s without it)
+    assert result["longest_gui_stall_ms"] < 4000.0, result["longest_gui_stall_ms"]
     assert result["picture"]["w"] == 640 and result["picture"]["std"] > 2.0
     assert result["unseen"] and result["mode_kept"] and result["pane_hidden"]
     assert result["camera_kept"] and result["clock_kept"] and result["undo_kept"]

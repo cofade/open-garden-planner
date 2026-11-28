@@ -447,6 +447,10 @@ class Workspace(QWidget):
     #: L5.3: Today's Weather needs the forecast (the app fetches it through the
     #: Planting Calendar's weather widget and answers with ``set_weather_forecast``).
     forecast_wanted = pyqtSignal()
+    #: #736: what the owner is told while an agent's unseen engine starts and builds -
+    #: the 2D window may be held meanwhile - and "" once it is ready (the window shows
+    #: it in its status bar, painted before the work starts).
+    agent_notice = pyqtSignal(str)
 
     def __init__(self, canvas_view: QWidget, *, engine_factory: EngineFactory | None = None,
                  guard: Init3DGuard | None = None, parent: QWidget | None = None) -> None:
@@ -496,6 +500,11 @@ class Workspace(QWidget):
         #: the open document's camera was framed for a view the owner saw (#736): an
         #: engine started again for the same document keeps the owner's pose
         self._framed_document = False
+        #: #736: the agent's engine is starting or building (the owner was told so)
+        self._agent_preparing = False
+        #: #736: the owner's 3D state carried across an engine swapped out for an agent:
+        #: photo mode, walking, the drape, the sun path, Cutaway (``_carry_owner_state``)
+        self._carried: dict[str, Any] | None = None
         #: What the status line has to say, by kind (``_NOTICE_ORDER``); the first kind
         #: that has a text is shown. A notice stays until what it says is over.
         self._notices: dict[str, str] = {}
@@ -1049,6 +1058,7 @@ class Workspace(QWidget):
                 action.setEnabled(False)
         else:
             self._reset_action.setEnabled(True)
+            self._restore_owner_state()   # #736: what an agent's engine swap carried
         self._set_state(View3DState.STARTING)
         self._update_compat_notice()
         self._watch_window()
@@ -1314,6 +1324,10 @@ class Workspace(QWidget):
             self._framed_document = True
         self._apply_camera()
         self._capture.document_shown()  # the new camera gives photo mode's blur its point
+        if not self._agent_engine:   # the owner's own engine: what was carried is done
+            carried, self._carried = self._carried, None
+            if carried is not None and carried["walking"]:
+                self.set_walking(True)   # #736: the owner was walking before the engine swap
 
     def set_opening_side(self, side: tuple[float, float] | None) -> None:
         """The (yaw, pitch) the open document is first seen from in 3D, or None for the
@@ -1343,6 +1357,7 @@ class Workspace(QWidget):
         self._living.document_changed()  # L5: the forecast was the old document's place
         self._opening_side = None  # the old document's; an example says its own after it opened
         self._framed_document = False  # #736: the new document is framed when first shown
+        self._carried = None  # … and what an engine swap carried was the old document's view
         controller = self._controller
         if controller is None:
             return
@@ -1414,6 +1429,8 @@ class Workspace(QWidget):
         )
 
     def _on_applied(self, report: TickReport) -> None:
+        if self._agent_preparing:   # #736: the pass may make the agent's engine ready
+            QTimer.singleShot(0, self._check_agent_ready)
         # A pass went through: the build is over, and so is a failed update. What the
         # ENGINE reported is not: that notice stays until the engine is gone (it used
         # to be erased by the next pass — one edit, and the only sign of it was lost).
@@ -1508,6 +1525,8 @@ class Workspace(QWidget):
                 self._release_engine_caches()
         if worker.pending_count > 0 and self._engine_serving():
             self._forge_timer.start(10)
+        elif self._agent_preparing:
+            self._check_agent_ready()
 
     def _count_retired(self) -> None:
         """Add the items that lost their Models since the last count: the sink's own
@@ -1649,6 +1668,7 @@ class Workspace(QWidget):
             self.guard.confirm_first_frame()
             self._set_state(View3DState.RUNNING)
             self._health_timer.setInterval(HEALTH_SLOW_MS)
+            self._check_agent_ready()
         resets = int(getattr(health, "graphics_resets", 0))
         if resets > self._graphics_resets_seen:
             # #809: the graphics device was lost (Qt tore its scene graph down; its render
@@ -1773,8 +1793,10 @@ class Workspace(QWidget):
         except Exception as error:  # noqa: BLE001 - closing must never stop a shutdown
             _log_failure("3D workspace: the engine host did not close cleanly", error)
 
-    def _stop_engine(self) -> None:
-        self._capture.set_enabled(False)  # L6: a recording ends with its engine
+    def _stop_engine(self, *, keep_closed_dialog: bool = False) -> None:
+        self._set_agent_preparing(False)   # #736: whatever ends the engine ends the notice
+        # L6: a recording ends with its engine (#736: a closed tour dialog may stay)
+        self._capture.set_enabled(False, keep_closed_dialog=keep_closed_dialog)
         self._unwire_selection()  # L1.8: walk mode ends, the canvas is let go
         self._unwire_analysis()   # L2: its timers and its sources
         self._camera_timer.stop()
@@ -1893,6 +1915,7 @@ class Workspace(QWidget):
             serve_agent=self.serve_agent,
             agent_eyes=self._agent_eyes,
             agent_default_shot=self._agent_default_shot,
+            agent_pictured=lambda: self._set_agent_preparing(False),
             ground_point=self._ground_point,
             fly_path=self._fly_path,
             is_walking=lambda: self.walking,
@@ -1992,29 +2015,65 @@ class Workspace(QWidget):
             if self._pane is None:
                 self._build_pane()
             _LOG.info("3D workspace: starting an unseen engine for an agent's picture")
+            self._set_agent_preparing(True)   # told BEFORE the work that may hold the window
             self._start_engine(unseen=True)
             if self._host is None:   # it could not start: the pane says why
                 self._agent_engine = False
                 self._agent_warm_timer.stop()
+                self._set_agent_preparing(False)
                 return "unavailable"
         return None
 
+    def _set_agent_preparing(self, on: bool) -> None:
+        """Tell the owner (or stop telling) that an agent's 3D picture is being prepared."""
+        if on == self._agent_preparing:
+            return
+        self._agent_preparing = on
+        self.agent_notice.emit(self.tr("An AI assistant is preparing a 3D picture…") if on else "")
+
+    def _check_agent_ready(self) -> None:
+        """The agent's engine is built (its picture can be taken): the notice goes."""
+        if self._agent_preparing and self._capture.capture_blocker(for_agent=True) is None:
+            self._set_agent_preparing(False)
+
     def _owner_has_3d_state(self) -> bool:
-        """The owner's hidden 3D view holds something a rebuild of its engine would lose
-        (#736): photo mode, a tour dialog or recording, walking, an analysis drape, the
-        sun path, a sweep, Cutaway or a growth jump."""
-        capture = self._capture
-        if (capture.photo_mode or capture.recording or capture.dialog is not None
-                or capture._dialog_closing is not None or self.walking):
-            return True
+        """The owner is USING the hidden 3D view now (#736): a tour dialog open on screen
+        or a recording, a sun sweep running, or a growth jump with its way back. What is
+        only SET in it - photo mode, walking, a drape, the sun path, Cutaway, a closed
+        tour dialog and its unsaved tour - is carried to the owner's next 3D view
+        (``_carry_owner_state``) and does not stop an agent's picture."""
+        return (self._capture.tour_dialog_in_use() or self._sweep_action.isChecked()
+                or self._back_action.isEnabled())
+
+    def _carry_owner_state(self) -> dict[str, Any]:
+        """What the owner set in the 3D view that an engine swap would reset (#736)."""
         analysis = self._analysis
-        if analysis is not None and analysis.drape_mode is not DrapeMode.NONE:
-            return True
-        actions = (self._sun_path_action, self._sweep_action, self._cutaway_action)
-        return any(action.isChecked() for action in actions) or self._back_action.isEnabled()
+        return {"photo": self._capture.photo_mode, "walking": self.walking,
+                "drape": analysis.drape_mode if analysis is not None else DrapeMode.NONE,
+                "sun_path": self._sun_path_action.isChecked(),
+                "cutaway": self._cutaway_action.isChecked()}
+
+    def _restore_owner_state(self) -> None:
+        """The owner's own engine is up again: what was carried is set again (walking once
+        the document is in the engine: ``_on_document_shown``)."""
+        carried = self._carried
+        if carried is None:
+            return
+        try:
+            if carried["drape"] is not DrapeMode.NONE:
+                self.set_drape_mode(carried["drape"])
+            if carried["sun_path"]:
+                self.set_sun_path_visible(True)
+            if carried["cutaway"]:
+                self.set_cutaway(True)
+            if carried["photo"]:
+                self._capture.set_photo_mode(True)
+        except Exception as error:  # noqa: BLE001 - a setting that cannot come back is not a crash
+            _log_failure("3D workspace: the owner's 3D settings could not be restored", error)
 
     def _end_owner_engine_for_agent(self) -> None:
-        self._stop_engine()
+        self._carried = self._carry_owner_state()
+        self._stop_engine(keep_closed_dialog=True)
         self._set_state(View3DState.NOT_STARTED)
 
     def _end_agent_engine(self) -> None:
@@ -2027,8 +2086,9 @@ class Workspace(QWidget):
             return
         _LOG.info("3D workspace: the agent's unseen engine is torn down")
         self._agent_engine = False
+        self._set_agent_preparing(False)
         if self._host is not None or self._state is not View3DState.NOT_STARTED:
-            self._stop_engine()
+            self._stop_engine(keep_closed_dialog=True)
             if self._state is not View3DState.UNAVAILABLE:
                 self._set_state(View3DState.NOT_STARTED)
             self.guard.abandon()   # an engine nobody saw leaves no start marker behind

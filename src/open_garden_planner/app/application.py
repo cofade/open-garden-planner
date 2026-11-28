@@ -2353,6 +2353,8 @@ class GardenPlannerApp(QMainWindow):
         self._workspace.connect_analysis(self._sun_controller, self._sun_heatmap,
                                          self._live_sun_map)
         self._workspace.mode_changed.connect(self._on_workspace_mode_changed)
+        # #736: an agent's unseen 3D engine may hold the window while it starts: say so
+        self._workspace.agent_notice.connect(self._show_agent_notice)
         # the director's cut (L6): a tour plays the clock itself, and saves like everything else
         self._workspace.capture.clock_wanted.connect(self._sun_toolbar.stop_animation)
         self._workspace.default_save_path = self._default_save_path
@@ -2653,6 +2655,24 @@ class GardenPlannerApp(QMainWindow):
             duration_ms: How long to show it; 0 leaves it until replaced.
         """
         self.statusBar().showMessage(message, duration_ms)
+
+    def _show_agent_notice(self, text: str) -> None:
+        """#736: "An AI assistant is preparing a 3D picture…" while an agent's unseen 3D
+        engine starts and builds — the work may hold the window, so the message is
+        PAINTED at once (``repaint``: no event loop runs) — and cleared after, unless a
+        newer message replaced it meanwhile."""
+        status_bar = self.statusBar()
+        if status_bar is None:
+            return
+        if text:
+            self._agent_notice_text = text
+            status_bar.showMessage(text)
+            status_bar.repaint()
+            return
+        shown = getattr(self, "_agent_notice_text", "")
+        if shown and status_bar.currentMessage() == shown:
+            status_bar.clearMessage()
+        self._agent_notice_text = ""
 
     def _setup_sidebar(self) -> None:
         """Set up the right sidebar with collapsible panels."""

@@ -402,6 +402,67 @@ class _WindowWatch(QObject):
         return False
 
 
+class _UnseenPacer(QObject):
+    """#736: an unseen window asks Qt for its next frame only once the frame before it
+    was presented. Qt's threaded render loop makes the GUI thread wait at a frame's sync
+    for the render thread to finish the frame before - and the first frames of a new
+    engine take seconds there (measured: 7.9-9.5 s of render-thread preprocess for the
+    first full scene of the family garden). The update requests that would start such a
+    sync — Qt Quick's own, measured to come 0.2 s into that frame with every producer of
+    the workspace stopped — are held back while a frame is in flight (``afterAnimating``,
+    emitted on the GUI thread as a frame is polished, against ``frameSwapped``) and asked
+    for again when it is out. Only the unseen window: a shown view keeps Qt's own pace.
+    A held request is let through after ``_LONGEST_HOLD_MS`` whatever happened, so a
+    frame Qt never presents cannot strand the window."""
+
+    _LONGEST_HOLD_MS: Final = 30_000
+
+    def __init__(self, view: QWindow, presented: Callable[[], int]) -> None:
+        super().__init__(view)
+        self._view = view
+        self._presented = presented
+        self.started = 0
+        self.held = 0           # update requests held back so far (a diagnostic)
+        self._owed = False
+        self._passing = False   # the fallback lets the next request through
+        self._fallback = QTimer(self)
+        self._fallback.setSingleShot(True)
+        self._fallback.timeout.connect(self._let_through)
+        view.afterAnimating.connect(self._frame_started)   # GUI thread: no queueing needed
+
+    def _frame_started(self) -> None:
+        self.started += 1
+
+    def in_flight(self) -> bool:
+        return self._presented() < self.started
+
+    def eventFilter(self, _watched: QObject | None, event: QEvent | None) -> bool:  # noqa: N802 - Qt's name
+        if event is None or event.type() != QEvent.Type.UpdateRequest:
+            return False
+        if self._passing or not self.in_flight():
+            self._passing = False
+            return False
+        self.held += 1
+        if not self._owed:
+            self._owed = True
+            self._fallback.start(self._LONGEST_HOLD_MS)
+        return True   # held: asked for again when the frame in flight is out
+
+    def frame_presented(self) -> None:
+        if self._owed and not self.in_flight():
+            self._ask_again()
+
+    def _let_through(self) -> None:
+        self._passing = True
+        self._ask_again()
+
+    def _ask_again(self) -> None:
+        self._owed = False
+        self._fallback.stop()
+        if not sip.isdeleted(self._view):
+            self._view.requestUpdate()
+
+
 class _DeviceWatch(QObject):
     """Where Qt's word about the graphics device arrives (#809), QUEUED to the GUI
     thread like every other signal of the view: ``sceneGraphInvalidated`` (the
@@ -531,8 +592,11 @@ class Quick3DHost:
         #: filtering a probe costs seconds. The product leaves it True.
         self.sky_probe = sky_probe
         self._container: QWidget | None = None
-        #: #736: shown in a window nobody sees (``show_unseen``)
+        #: #736: shown in a window nobody sees (``show_unseen``) - and whether that window
+        #: holds a frame request back while a frame is still in flight (``_UnseenPacer``)
         self.unseen = False
+        self.pace_unseen = True
+        self._pacer: _UnseenPacer | None = None
         self._spent = False   # the one offscreen frame was taken (Qt cannot tell us)
         self._closed = False  # close() ran to its end (Qt deletes the view only later)
         self._qml_warnings: list[str] = []
@@ -1264,6 +1328,9 @@ class Quick3DHost:
         view.setPosition(*UNSEEN_POSITION)
         view.setOpacity(0.0)
         self.unseen = True
+        if self.pace_unseen:
+            self._pacer = _UnseenPacer(view, lambda: self.frames_presented)
+            view.installEventFilter(self._pacer)
         self.show()
 
     def show(self) -> None:
@@ -2011,6 +2078,8 @@ class Quick3DHost:
         self._on_gui_thread()
         self.frames_presented += 1
         self.ground.frame_presented()  # the scene shows the new tiles: the replaced ones go
+        if self._pacer is not None:
+            self._pacer.frame_presented()
 
     def _on_qml_warnings(self, warnings: Any) -> None:
         self._on_gui_thread()

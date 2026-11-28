@@ -215,7 +215,8 @@ class WorkspaceCaptureCoordinator(QObject):
                  aim_lamps: Callable[[Any], None] | None = None,
                  serve_agent: Callable[[], str | None] | None = None,
                  agent_eyes: Callable[[Any], None] | None = None,
-                 agent_default_shot: Callable[[tuple[int, int]], Any] | None = None) -> None:
+                 agent_default_shot: Callable[[tuple[int, int]], Any] | None = None,
+                 agent_pictured: Callable[[], None] | None = None) -> None:
         super().__init__(parent)
         self._get_host = get_host
         self._get_controller = get_controller
@@ -242,6 +243,8 @@ class WorkspaceCaptureCoordinator(QObject):
         self._agent_default_shot: Callable[[tuple[int, int]], Any] = (
             agent_default_shot or (lambda _size: None))
         self._agent_served = False   # the last request's pipeline runs (shown or unseen)
+        #: an agent's picture was taken: the owner's "preparing" notice goes
+        self._agent_pictured: Callable[[], None] = agent_pictured or (lambda: None)
         self._parent = parent
         self._settings: PhotoSettings = NO_PHOTO
         self._photo_on = False
@@ -367,8 +370,11 @@ class WorkspaceCaptureCoordinator(QObject):
         self._row = row
         return row
 
-    def set_enabled(self, enabled: bool) -> None:
-        """The engine is there (or gone): the actions follow."""
+    def set_enabled(self, enabled: bool, *, keep_closed_dialog: bool = False) -> None:
+        """The engine is there (or gone): the actions follow. ``keep_closed_dialog``
+        (#736): the engine is only being swapped for an agent's unseen one - a tour
+        dialog the owner CLOSED (its unsaved tour lives in it) is kept for the next
+        engine instead of being forgotten."""
         # if the settings wait for the new plan's framing, they must not outlive the engine
         self._focus_pending = False
         self._engine_enabled = bool(enabled)
@@ -378,6 +384,8 @@ class WorkspaceCaptureCoordinator(QObject):
             self.cancel_recording()
             self.set_photo_mode(False)
             dialog = self._dialog
+            if keep_closed_dialog and dialog is not None and not dialog.isVisible():
+                dialog = None   # closed: nothing of it is the old engine's
             if dialog is not None:
                 # A dialog the user closed stays for the session (an unsaved tour lives in it);
                 # one the engine stops is the old engine's and is forgotten when it has
@@ -698,6 +706,14 @@ class WorkspaceCaptureCoordinator(QObject):
     @property
     def dialog(self) -> TourDialog | None:
         return self._dialog
+
+    def tour_dialog_in_use(self) -> bool:
+        """A tour dialog is OPEN on screen (or still closing its file), or a tour is
+        recording (#736): the owner is using it now. A dialog the owner closed is not."""
+        for dialog in (self._dialog, self._dialog_closing):
+            if dialog is not None and dialog.isVisible():
+                return True
+        return self._dialog_closing is not None or self.recording
 
     # ── tours kept in the plan (#737) ────────────────────────────────────────
 
@@ -1031,6 +1047,7 @@ class WorkspaceCaptureCoordinator(QObject):
             if shot is not None:
                 self._aim_lamps(None)
         self._agent_eyes(None)   # the picture is taken: the normal LOD pass tidies up
+        self._agent_pictured()
         buffer = QBuffer()
         buffer.open(QIODevice.OpenModeFlag.WriteOnly)
         image.save(buffer, "PNG")

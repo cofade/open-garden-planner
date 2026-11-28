@@ -1325,7 +1325,8 @@ tier `tests/integration/test_scene3d_ground_render.py` and the frozen
   owner's camera or date. Since #736 it also works while the owner sees only the 2D plan: the first
   call starts the 3D view out of sight (the owner's mode, tab, camera and date never change), waits
   up to 10 s for it and otherwise says "call again in a few seconds"; that view stays ready for two
-  minutes after the last picture and is then closed. Plants near the picture's camera get the detail
+  minutes after the last picture and is then closed; while it starts, the status bar says "An AI
+  assistant is preparing a 3D picture…" (the window may not answer for a few seconds then). Plants near the picture's camera get the detail
   that camera needs, and none is made coarser for the owner's view. While recording, or when 3D is
   unavailable, it says so at once in a clean sentence, and nothing has changed. A picture the
   graphics memory cannot hold is refused before it is asked of the graphics card, and one drawn

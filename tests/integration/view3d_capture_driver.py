@@ -1089,6 +1089,8 @@ def scenario_agent_unseen(out: Path) -> dict[str, Any]:
         undo_before = window.canvas_view.command_manager.can_undo
         tab_before = window._tab_widget.currentIndex() if hasattr(window, "_tab_widget") else None
         windows_before = sorted(w.objectName() for w in QApplication.topLevelWidgets() if w.isVisible())
+        notices: list[str] = []
+        workspace.agent_notice.connect(notices.append)
         stalls: list[float] = []
         ticker = QTimer()
         last = [time.perf_counter()]
@@ -1105,6 +1107,8 @@ def scenario_agent_unseen(out: Path) -> dict[str, Any]:
         result["longest_gui_stall_ms"] = round(max(stalls, default=0.0) * 1000.0, 1)
         result["stalls_over_100ms"] = sum(1 for stall in stalls if stall > 0.1)
         result["took_s"], result["refusals"] = took, sorted(set(refusals))
+        result["notices"] = notices   # #736: told before the work, cleared after the picture
+        result["status_after_picture"] = window.statusBar().currentMessage()
         assert answer is not None, f"no picture: {refusals[-3:]}"
         picture = rgb(QImage.fromData(answer["png_bytes"]))
         (out / "agent_unseen.png").write_bytes(answer["png_bytes"])

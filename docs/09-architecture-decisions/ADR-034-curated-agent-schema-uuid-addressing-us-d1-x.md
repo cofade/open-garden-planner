@@ -262,10 +262,15 @@ view moved to that camera, a mean of 2.27 to 17 levels, worst on a close camera 
   and its engine is the owner's. A recording refuses before anything is started.
 - **The owner's own engine, hidden behind the plan** (the owner opened 3D, then went back to the
   plan) renders nothing while hidden (see Consequences). It gives way to an unseen one — the
-  owner's next 3D view is built again, from the camera the owner left — unless it holds work a
-  rebuild would lose (photo mode, a tour dialog or recording, walking, a drape, the sun path, a
-  sweep, Cutaway or a growth jump, `Workspace._owner_has_3d_state`): then the agent is told
-  `hidden_view` ("ask the user to switch to 3D or Split … Nothing was changed").
+  owner's next 3D view is built again, from the camera the owner left — unless the owner is
+  USING it now: a tour dialog open on screen or a recording, a running sun sweep, or a growth
+  jump with its way back (`Workspace._owner_has_3d_state`); then the agent is told `hidden_view`
+  ("ask the user to switch to 3D or Split … Nothing was changed"). What is only SET in the hidden
+  view — photo mode, walking, a drape, the sun path, Cutaway — is carried to the owner's next 3D
+  view (`_carry_owner_state` / `_restore_owner_state`), and a tour dialog the owner CLOSED (its
+  unsaved tour lives in it) is kept for the next engine (`set_enabled(keep_closed_dialog=True)`):
+  neither refuses an agent (senior-review P1 of the integration: a dialog once opened refused
+  agents for the rest of the session).
 - Where the platform shows no window (`offscreen`, `minimal`) no unseen engine is started.
 
 **Decision 2 — an agent's own camera gets its own plant detail, upgrade only.** Before a picture
@@ -297,12 +302,28 @@ example; `view3d_capture_driver.py` scenarios `agent_unseen` / `agent_detail`):*
   (1,814 MB at 100), while the window presented only 5 frames — so limit 6 of §8.29.5 (frames that
   are never presented keep their uploads) does not show as growth here; the plateau, not
   presentation, is the evidence. An agent asking every minute keeps that plateau, no more.
-- **Cost:** the first call to the picture: 14.7 s on that plan, in 0.25 s retries. While the
-  unseen engine starts and builds, the GUI thread is away for up to **8.8 s** at a time (8 stalls
-  above 100 ms) — the same work as the owner's own first 3D open (10.3 s to settled there), but
-  without a "Building…" notice in a pane the owner sees. Recorded as the price of decision 1; a
-  follow-up may spread the unseen first pass. Warm afterwards: pictures in milliseconds; torn down
-  1.4 s after a shortened warm time in the test; the owner's next 3D view is built as always.
+- **Cost, and where it goes (senior-review P1 of the integration).** Measured with Qt's own
+  render-loop timing (`qt.scenegraph.time.renderloop`) and every Python call of the workspace,
+  host, sync, forge, baker and look timed: our Python is about 0.14 s for the engine start and
+  0.55–0.69 s for the first pass (`SceneSync.apply` 0.37–0.42 s, the sky 0.15 s); the rest is
+  Qt's render thread preprocessing the first frames — 2.0–2.4 s for the window's first frame and
+  7.9–9.5 s for the first full scene — while the GUI thread waits for it at a SYNC
+  (`blockedForSync`). With every producer of the workspace frozen, Qt Quick still sent the window
+  an `UpdateRequest` 0.2 s into the long frame, and that sync held the GUI thread for the rest of
+  the render. **So the unseen window holds update requests back while a frame is in flight**
+  (`host._UnseenPacer`: frames started on the GUI thread, `afterAnimating`, against frames
+  presented, `frameSwapped`; the request is asked for again when the frame is out, and let
+  through after 30 s whatever happens). Measured A/B, interleaved, three runs each in one lock
+  hold, family garden: longest GUI stall **6.9–7.2 s without, 2.40–2.53 s with**; stalls above
+  100 ms summed 11.3–11.9 s without, 4.1–4.2 s with; first picture after 12.0–12.4 s without,
+  11.6–11.9 s with (14–18 update requests held). Earlier single runs without it read 7.5–11.1 s
+  (the machine drifts). What remains is the window's first exposure: Qt's sync waits for the
+  whole first frame there, and an Expose cannot be held back. **The owner is told**: the status bar
+  says "An AI assistant is preparing a 3D picture…" (`Workspace.agent_notice`; painted with
+  `repaint()` before the work starts, cleared when the engine is ready, the picture is taken or
+  the engine ends, and never over a newer message). Warm afterwards: pictures in milliseconds;
+  torn down 1.4 s after a shortened warm time in the test; the owner's next 3D view is built as
+  always.
 - **Upgrade-only detail:** a close camera far from the owner's view, against the view moved
   there: before #736 a mean of **17.46** levels (p99 149) — the issue's 17 — after: **0.0**, bit
   for bit; 44 plants gained detail, 0 lost any, and once the picture is taken the owner's camera

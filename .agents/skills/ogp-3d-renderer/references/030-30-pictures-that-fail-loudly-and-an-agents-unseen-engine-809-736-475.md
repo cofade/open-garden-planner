@@ -59,8 +59,17 @@ that holds the whole record on the plan, the tile is the canvas's pixels (0 px o
 - **The darkest real pictures are not black:** a December 02:00 night 640 × 360: mean 29.0, 0.1 %
   black pixels; with photo mode at -2 EV and vignette 1: mean 5.7, 1.9 % black —
   `_nothing_drawn` False for both.
-- **Its first start blocks the GUI thread like the owner's first 3D open:** up to 8.8 s at a time
-  on the family garden (8 stalls above 100 ms; 14.7 s to the first picture), with no notice.
+- **Where its first start's freeze goes** (`QT_LOGGING_RULES=qt.scenegraph.time.renderloop=true`,
+  `QT_FORCE_STDERR_LOGGING=1`, every workspace/host/sync/forge/look call timed): our Python 0.14 s
+  (engine start) + 0.55–0.69 s (first pass); Qt's render thread 2.0–2.4 s (first frame) and
+  7.9–9.5 s (first full scene: `time in renderer: preprocess=…`), which the GUI thread waits for
+  at a sync (`Frame prepared … blockedForSync=8526 ms`). With every producer of ours frozen, an
+  `UpdateRequest` still reached the window 0.2 s into the long frame (an event filter on the
+  view sees it): Qt Quick's own. Holding `UpdateRequest` while a frame the GUI started
+  (`afterAnimating`, GUI thread) is not presented (`frameSwapped`), and `requestUpdate()` once it
+  is (`host._UnseenPacer`): longest stall 6.9–7.2 s → 2.40–2.53 s, stalls summed 11.3–11.9 s →
+  4.1–4.2 s (A/B interleaved, three each); the first exposure's 2.0–2.5 s remains (an Expose
+  cannot be held).
 - **Upgrade-only plant detail** (`ForgeWorker.agent_eyes`): a close agent camera far from the view,
   against the view moved there: 17.46 levels mean (p99 149) before, 0.0 after; 44 plants finer,
   none coarser.

@@ -4246,7 +4246,18 @@ starts the workspace's engine UNSEEN (`Workspace.serve_agent`, `Quick3DHost.show
 provider asks again on its worker thread every 0.25 s for up to 10 s (`AGENT_BUILD_WAIT_S`), one
 short main-thread hop each, then answers "warming up"; the engine goes `AGENT_WARM_MS` (120 s)
 after the last request, and the owner opening 3D replaces it with the owner's own. The picture's
-camera gets its own plant detail, upgrade only (`ForgeWorker.agent_eyes`).
+camera gets its own plant detail, upgrade only (`ForgeWorker.agent_eyes`). While the unseen engine
+starts and builds, the window's status bar says "An AI assistant is preparing a 3D picture…"
+(`Workspace.agent_notice`, painted with `repaint()` before the work, cleared when the engine is
+ready, the picture is taken or the engine ends): Qt's threaded render loop holds the GUI thread
+at a frame's sync for the render thread's whole previous frame, and the first frames of a new
+engine take seconds there. The unseen window therefore holds Qt's `UpdateRequest` back while a
+frame is in flight (`host._UnseenPacer`, asked again on `frameSwapped`, let through after 30 s):
+the longest stall fell from 6.9–7.2 s to 2.4–2.5 s, the window's first exposure (ADR-034
+addendum, measured A/B). An owner engine hidden
+behind the plan refuses an agent (`hidden_view`) only while it is IN USE (an open tour dialog, a
+recording, a sweep, a growth jump); photo mode, walking, a drape, the sun path, Cutaway and a
+closed tour dialog are carried to the owner's next 3D view.
 
 **Vision tool (US-D1.3).** `render_canvas_image(x?, y?, width?, height?, layers?,
 image_width_px?)` returns a PNG of the live canvas plus a `RenderMeta` block,

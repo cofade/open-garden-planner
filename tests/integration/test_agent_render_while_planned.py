@@ -48,13 +48,20 @@ def _owner_state(rig: Rig) -> tuple[Any, ...]:
             [action.isEnabled() for action in workspace.drape_actions.values()])
 
 
+def _present_a_frame(rig: Rig) -> None:
+    """The stand-in host presents one more frame (Qt's frameSwapped)."""
+    rig.host.health_now.frames_presented += 1
+
+
 def _ready_unseen(rig: Rig) -> None:
-    """The unseen engine presents its first frame and its pipeline settles."""
+    """The unseen engine presents its frames as Qt would and its pipeline settles."""
     rig.settle(150)
-    rig.host.health_now.frames_presented = 1
-    rig.workspace._poll_health()
-    rig.qtbot.waitUntil(lambda: rig.workspace.capture.capture_blocker(for_agent=True) is None,
-                        timeout=5000)
+
+    def ready() -> bool:
+        _present_a_frame(rig)
+        return rig.workspace.capture.capture_blocker(for_agent=True) is None
+
+    rig.qtbot.waitUntil(ready, timeout=5000)
 
 
 def test_the_first_call_in_plan_starts_an_unseen_engine_and_changes_nothing(rig: Rig) -> None:
@@ -207,17 +214,89 @@ def test_a_minimised_3d_window_is_answered_as_before_and_its_engine_kept(rig: Ri
 
 def test_an_owner_whose_hidden_3d_view_holds_work_is_not_rebuilt_for_an_agent(rig: Rig) -> None:
     """The owner's engine hidden behind the plan cannot render (a hidden window draws
-    nothing); with photo mode on in it, replacing it would lose that, so the agent is told
-    to ask for 3D instead - and nothing changes."""
+    nothing); with a tour dialog OPEN on screen the owner is using it, so the agent is
+    told to ask for 3D instead - and nothing changes."""
     rig.bed(100.0, 100.0)
     rig.open_3d()
     capture = rig.workspace.capture
-    capture.set_photo_mode(True)
+    capture.open_tour_dialog()
     rig.workspace.set_mode(WorkspaceMode.PLAN)
     host = rig.host
     before = _owner_state(rig)
     with pytest.raises(CaptureRefused) as refused:
         capture.agent_picture((640, 360))
     assert refused.value.code == "hidden_view" and "Nothing was changed" in str(refused.value)
-    assert rig.hosts == [host] and not host.closed and capture.photo_mode
+    assert rig.hosts == [host] and not host.closed and capture.dialog.isVisible()
     assert _owner_state(rig) == before
+    capture.dialog.close()
+
+
+def test_a_closed_tour_dialog_is_not_work_in_use_and_survives_the_swap(rig: Rig) -> None:
+    """The coordinator's P1: a tour dialog the owner opened and CLOSED must not refuse
+    agents for the rest of the session. The agent's picture goes ahead, and the closed
+    dialog (its unsaved tour lives in it) is the same object when the owner comes back."""
+    rig.bed(100.0, 100.0)
+    rig.open_3d()
+    capture = rig.workspace.capture
+    capture.open_tour_dialog()
+    dialog = capture.dialog
+    assert dialog is not None and dialog.isVisible()
+    dialog.close()
+    rig.qtbot.waitUntil(lambda: not dialog.isVisible(), timeout=3000)
+    rig.workspace.set_mode(WorkspaceMode.PLAN)
+    with pytest.raises(CaptureRefused) as refused:
+        capture.agent_picture((640, 360))
+    assert refused.value.code == "warming_up", "not hidden_view: the dialog is closed"
+    _ready_unseen(rig)
+    assert capture.agent_picture((640, 360))["image_width_px"] == 640
+    assert capture.dialog is dialog, "the closed dialog and its unsaved tour are kept"
+    rig.workspace.set_mode(WorkspaceMode.VIEW3D)
+    rig.open_3d()
+    assert capture.dialog is dialog and capture.tour_action.isEnabled()
+
+
+def test_settings_only_set_in_the_hidden_view_are_carried_to_the_owners_next_view(rig: Rig) -> None:
+    """Photo mode and Cutaway set in the hidden view do not refuse the agent; the owner's
+    next 3D view has them again."""
+    rig.bed(100.0, 100.0)
+    rig.open_3d()
+    workspace, capture = rig.workspace, rig.workspace.capture
+    capture.set_photo_mode(True)
+    workspace.set_cutaway(True)
+    workspace.set_mode(WorkspaceMode.PLAN)
+    with pytest.raises(CaptureRefused) as refused:
+        capture.agent_picture((640, 360))
+    assert refused.value.code == "warming_up"
+    _ready_unseen(rig)
+    capture.agent_picture((640, 360))
+    workspace.set_mode(WorkspaceMode.VIEW3D)
+    rig.open_3d()
+    assert capture.photo_mode and workspace.cutaway_action.isChecked()
+
+
+def test_the_owner_is_told_while_the_unseen_engine_starts_and_the_notice_goes(rig: Rig) -> None:
+    notices: list[str] = []
+    rig.workspace.agent_notice.connect(notices.append)
+    rig.bed(100.0, 100.0)
+    with pytest.raises(CaptureRefused):
+        rig.workspace.capture.agent_picture((640, 360))
+    assert notices and "preparing a 3D picture" in notices[0], "said before the work"
+    _ready_unseen(rig)
+    rig.qtbot.waitUntil(lambda: notices[-1] == "", timeout=3000)
+    assert len(notices) == 2
+
+
+def test_the_window_shows_the_notice_in_its_status_bar_and_clears_only_its_own(qtbot: Any) -> None:
+    from open_garden_planner.app.application import GardenPlannerApp
+
+    window = GardenPlannerApp()
+    qtbot.addWidget(window)
+    status = window.statusBar()
+    window._workspace.agent_notice.emit("An AI assistant is preparing a 3D picture…")
+    assert status.currentMessage() == "An AI assistant is preparing a 3D picture…"
+    window._workspace.agent_notice.emit("")
+    assert status.currentMessage() == ""
+    window._workspace.agent_notice.emit("An AI assistant is preparing a 3D picture…")
+    status.showMessage("Auto-saved")   # a newer message is not the notice's to clear
+    window._workspace.agent_notice.emit("")
+    assert status.currentMessage() == "Auto-saved"
