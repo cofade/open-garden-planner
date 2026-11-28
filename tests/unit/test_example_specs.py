@@ -98,8 +98,9 @@ def test_an_example_ships_its_stored_tours_and_every_one_of_them_loads(slug, lan
     assert orbit.motion == "orbit" and orbit.orbit.ease
     assert orbit.orbit.turns == SPECS[slug].orbit_turns
     assert orbit.date_range is None and orbit.time_range is None, "the orbit plays at the showcase moment"
+    # the plan's centre, or the garden's where a house fills one end of the plot (#974)
     assert orbit.orbit.pose.target == pytest.approx(
-        (plan["canvas"]["width"] / 2, plan["canvas"]["height"] / 2))
+        SPECS[slug].orbit_target or (plan["canvas"]["width"] / 2, plan["canvas"]["height"] / 2))
     if language:
         for mine, theirs in zip(plan["camera_tours"], english["camera_tours"], strict=True):
             assert mine["name"] != theirs["name"], "a tour's name is translated"

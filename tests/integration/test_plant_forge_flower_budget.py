@@ -7,14 +7,16 @@ garden) - built and uploaded all year, drawn a few weeks. A plant's flowers are 
 capped by its own wood and foliage (``accents.flower_triangle_cap``). Measured at LOD0,
 every plant forged, on the dev box (2026-11-28):
 
-===============  ===========  ======  ===============  =========
-plan             before #940  #940    #972 (flowers)   ceiling
-===============  ===========  ======  ===============  =========
-spring garden    347k         310k    275k (123k)      290k
-cottage garden   281k         393k    333k (76k)       345k
-food forest      354k         580k    438k (132k)      452k
-wildlife garden  466k         607k    532k (105k)      550k
-===============  ===========  ======  ===============  =========
+===============  ===========  ======  =========================  =========
+plan             before #940  #940    #972 + #974 (flowers)      ceiling
+===============  ===========  ======  =========================  =========
+spring garden    347k         310k    287k (135k, the cloud)     296k
+cottage garden   281k         393k    357k (101k)                368k
+food forest      354k         580k    463k (157k)                477k
+wildlife garden  466k         607k    544k (116k)                560k
+===============  ===========  ======  =========================  =========
+
+At LOD1: 121k -> 112k, 144k -> 133k, 218k -> 176k, 235k -> 203k.
 
 The structure is exact here (a plan's flowers never exceed its wood and foliage by the
 stated share); the totals are ceilings. The engine case (``perf`` marker) draws the
@@ -40,10 +42,10 @@ from tests.example_specs import SPECS
 #: A plan's plant triangles at LOD0, every plant forged (a ceiling: the measured total and
 #: about 3 %), and the most its flowers may be of its wood and foliage.
 PLAN_CEILINGS = {
-    "spring-garden": (290_000, 0.85),
-    "cottage-garden": (345_000, 0.35),
-    "food-forest": (452_000, 0.50),
-    "wildlife-garden": (550_000, 0.30),
+    "spring-garden": (296_000, 0.95),     # the flower cloud: more flower than wood and leaf
+    "cottage-garden": (368_000, 0.45),
+    "food-forest": (477_000, 0.58),
+    "wildlife-garden": (560_000, 0.32),
 }
 
 

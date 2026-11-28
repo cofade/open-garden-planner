@@ -8906,6 +8906,34 @@ flowered; its leaves unfold over the last quarter of the bloom window
 harvest window ripens only inside its curated fruit months. Pinned by
 `tests/unit/test_plant_forge_bloom.py`.
 
+**Flowers after #940 (#971, #972, #974).** *What a plant part's uvs carry* is stated once,
+`core.scene3d.mesh.UV_CONTRACT` - a leaf's UV.y is its sway phase and the order the season
+thins it; a flower's (fruit's) its bloom (ripening) phase; every builder and shader that
+writes or reads it names the contract, and `accents.with_phase` raises when a geometry's
+vertices do not split into one block per phase (it returned it unphased: every flower
+opened on day one). *A tender plant at the frost dates*: its bloom is the lower of its
+window's ramp and `phenology._frost_season_ramp` - open over the ten days after the last
+frost, fade over the ten before the first, 0 outside the season, across New Year for a
+southern plan (a product of the two ramps faded twice as steeply where a window ends at
+the frost). *Opening flowers in the wind*: while a part's season opacity is between 0
+and 1 and the wind's clock runs it draws through `qml/flower_door.vert` - the one
+`plantSway` block, then the phase collapse - instead of `screen.vert`, which the roofs',
+water's and built parts' doors share and which has no sway uniforms; a still frame keeps
+`screen.vert`, and the warmer compiles the swaying door at load. *Flowers in proportion
+to the plant*: `accents.flower_triangle_cap` caps a plant's crown flowers and clusters at
+its archetype's share of its own wood and foliage (`FLOWER_SHARE_OF_PLANT`), floored at
+640 / 240 triangles (LOD0 / LOD1) and never above 0.4 of the budget (0.55 for a blossom
+tree that flowers on its wood, the owner's flower cloud, half of a spur tree's flowers on
+the crown's shell with a bark twig each, `CLOUD_SHELL_SHARE`); a crown flower up to 2.5 cm
+radius draws wedges at LOD0 too. A crown's wedge flower's petals take the flower's facing
+bent out by `WEDGE_DOME_BEND` and overlap (`WEDGE_RING_SHARE` 1.2): one domed disc (an
+exact single normal would be replaced by each petal's winding normal in
+`_fix_vc_flat_normals`); clusters stand in the crown's top half
+(`CLUSTER_CROWN_FROM`) as a panicle, a raceme or a truss (`accents.cluster_form`); a
+magnolia's tepals are spoons curled in (`FlowerTraits.tepal`). Measured plant triangles at
+LOD0, every plant forged: `tests/integration/test_plant_forge_flower_budget.py`'s table;
+values and pictures: `ogp-lush-cinematic` reference 023.
+
 **Dormancy, ripening and distance (#948, #963, #973).** A spring bulb - crocus and
 daffodil from February, tulip from March, to early summer - carries its own leaf
 window (`Traits3D.leaf_months`, faded over `phenology.BULB_LEAF_RAMP_DAYS` = 14) and

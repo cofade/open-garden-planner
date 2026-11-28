@@ -126,10 +126,11 @@ def test_a_blossom_tree_carries_hundreds_of_flowers() -> None:
 
 def _nearest_wood_cm(parts, bark: np.ndarray) -> np.ndarray:
     """Per petal vertex, the distance (cm) to the nearest point sampled on the wood - the
-    wood part and the twigs (``bark``-coloured) a shrub's flowers part carries."""
+    wood part and the twigs (``bark``: their colour) a shrub's flowers part carries."""
     wood = _part(parts, PART_WOOD)
     flowers_mesh = _part(parts, FLOWER_PART)
-    is_twig = np.abs(flowers_mesh.colors[:, :3] - bark[None, :]).max(axis=1) < 1e-4
+    colours = np.atleast_2d(bark)
+    is_twig = (np.abs(flowers_mesh.colors[:, None, :3] - colours[None, :, :]).max(axis=2) < 1e-4).any(axis=1)
     twig_tri = flowers_mesh.indices[is_twig[flowers_mesh.indices].all(axis=1)]
     tri = np.concatenate([wood.positions.astype(np.float64)[wood.indices],
                           flowers_mesh.positions.astype(np.float64)[twig_tri]])
@@ -157,10 +158,15 @@ def test_a_precocious_bloomers_flowers_sit_on_its_wood(species: str, height: flo
     twigs, not on leaves that are gone: a cherry's flowers floated a median 26.9 cm from
     any wood, 42.6 % over 30 cm (review 2). A tree's flowers sit on its outer twigs; a
     shrub's (a forsythia's seven stems) each on a twig of its own from its nearest wood."""
+    from open_garden_planner.core.plant_forge.accents import young_shoot_linear_rgba
+
     sprite = SpriteRef("species", species)
     parts = forge_plant(sprite, height, radius, seed=7, lod=LOD0, cache=None)
-    bark = np.asarray(bark_linear_rgba(traits_for(sprite).branching)[:3], dtype=np.float32)
-    distance = _nearest_wood_cm(parts, bark)
+    traits = traits_for(sprite)
+    # a shrub's twigs are young olive shoots, a blossom tree's cloud twigs its bark (#974)
+    twigs = np.asarray([young_shoot_linear_rgba(traits)[:3], bark_linear_rgba(traits.branching)[:3]],
+                       dtype=np.float32)
+    distance = _nearest_wood_cm(parts, twigs)
     assert float(np.median(distance)) < 5.0
     assert float(np.percentile(distance, 90)) < 15.0
     assert float(np.mean(distance > 30.0)) == 0.0
@@ -174,27 +180,31 @@ def test_a_crowns_flower_clusters_follow_its_surface(species: str, height: float
     """A lilac's panicles, a rhododendron's trusses: as many as cover 0.15 of the crown's
     surface, 0.6 of their recipe radius - not a fixed 10 at a plant-scaled size, which
     left every truss hidden in a green crown (review 2)."""
+    from open_garden_planner.core.plant_forge.accents import cluster_form, cluster_triangles
+
     sprite = SpriteRef("species", species)
+    each = cluster_triangles(cluster_form(traits_for(sprite)), LOD0)
 
     def clusters(h: float, r: float) -> float:
         parts = forge_plant(sprite, h, r, seed=7, lod=LOD0, cache=None)
         assert sum(p.mesh.triangle_count for p in parts) <= triangle_budget_for_lod(LOD0)
-        return _part(parts, FLOWER_PART).triangle_count / (7 * 4 * 5)
+        return _part(parts, FLOWER_PART).triangle_count / each
 
     assert clusters(height, radius) >= 12          # the plan's size: a crown in flower
     # under the cap (#972: a mound's flowers at most 0.6 of its own triangles, 17 clusters)
-    low, high = (0.18, 0.25) if species in ("lilac", "hydrangea") else (0.3, 0.45)
+    low, high = (0.3, 0.45) if species == "geranium" else (0.18, 0.25)
     small, large = (height * low, radius * low), (height * high, radius * high)
     trunk = traits_for(sprite).crown.trunk_share
     want = clusters(*small) * crown_surface_cm2(*large, trunk) / crown_surface_cm2(*small, trunk)
     assert abs(clusters(*large) - want) <= max(1.0, 0.06 * want)   # the count rounds up
 
 
-@pytest.mark.parametrize(("species", "corners"), [("magnolia", 4), ("cherry_tree", 3)])
+@pytest.mark.parametrize(("species", "corners"), [("cosmos", 4), ("cherry_tree", 3)])
 def test_petals_are_lit_alike_on_both_faces_and_both_halves(species: str, corners: int) -> None:
     """An open petal's back takes its front's normal (a thin petal lit like one sheet: no
     dark violet undersides) and the normal bends only along the petal (no pinwheel): a
-    quad petal (magnolia) and a wedge (a cherry's spur blossom)."""
+    quad petal (cosmos; the magnolia's tepals are a goblet since #974) and a wedge (a
+    cherry's spur blossom)."""
     flower = replace(traits_for(SpriteRef("species", species)).flower, disc_radius=0.0)
     geo = flowers_geo(flower, "pink", np.zeros((3, 3)), np.tile([0.0, 0.0, 1.0], (3, 1)),
                       np.full(3, 4.0), np.random.default_rng(2), lod=LOD0)
@@ -387,7 +397,7 @@ def test_flowers_open_and_fade_over_days_not_overnight(sprite: SpriteRef) -> Non
         assert previous is not None
 
 
-@pytest.mark.parametrize("species", ["apple_tree", "pear_tree", "lilac", "oak"])
+@pytest.mark.parametrize("species", ["lilac", "oak"])
 def test_a_plant_that_flowers_among_its_leaves_keeps_them(species: str) -> None:
     sprite = SpriteRef("species", species)
     oak = SpriteRef("species", "oak")
@@ -760,10 +770,154 @@ def test_a_flower_cloud_keeps_its_share_of_the_budget() -> None:
     in bloom its leaves are a tenth out and its flowers ARE its crown."""
     from open_garden_planner.core.plant_forge.accents import (
         FLOWER_BUDGET_SHARE,
+        FLOWER_CLOUD_BUDGET_SHARE,
         flower_triangle_cap,
     )
 
     for name in PRECOCIOUS:
         traits = traits_for(SpriteRef("species", name))
+        assert traits.flowers_on_wood, name
+        # a blossom tree is a cloud (#974); the forsythia, a shrub, keeps the 0.4
+        share = FLOWER_CLOUD_BUDGET_SHARE if traits.archetype == "canopy" else FLOWER_BUDGET_SHARE
         assert flower_triangle_cap(traits, LOD0, 100) == int(
-            FLOWER_BUDGET_SHARE * triangle_budget_for_lod(LOD0)), name
+            share * triangle_budget_for_lod(LOD0)), name
+    for name in ("apple_tree", "pear_tree", "lilac"):    # flowering among their leaves
+        traits = traits_for(SpriteRef("species", name))
+        assert not traits.flowers_on_wood
+        assert flower_triangle_cap(traits, LOD0, 100) < FLOWER_BUDGET_SHARE * triangle_budget_for_lod(LOD0)
+
+
+# ── #974: flowers from close by, and the owner's flower cloud ───────────────────────
+
+def test_a_forsythias_twigs_are_thin_young_olive_shoots() -> None:
+    """#974: the twigs that tie a forsythia's flowers to its stems read as dark spoke
+    bursts from 3 m - bark-coloured and 0.2 cm. They are young shoots: olive (hue
+    between yellow-green and green, lighter than the bark) and at most 0.12 cm."""
+    sprite = SpriteRef("species", "forsythia")
+    traits = traits_for(sprite)
+    parts = forge_plant(sprite, 174.0, 76.5, seed=7, lod=LOD0, cache=None)
+    flowers = _part(parts, FLOWER_PART)
+    bark = np.asarray(bark_linear_rgba(traits.branching)[:3], dtype=np.float32)
+    assert not (np.abs(flowers.colors[:, :3] - bark[None, :]).max(axis=1) < 1e-4).any()
+    from open_garden_planner.core.plant_forge.accents import TWIG_RADIUS_CM, young_shoot_linear_rgba
+
+    def linear_to_srgb(v: float) -> float:
+        return 12.92 * v if v <= 0.0031308 else 1.055 * v ** (1.0 / 2.4) - 0.055
+
+    shoot = young_shoot_linear_rgba(traits)
+    is_twig = np.abs(flowers.colors[:, :3] - np.asarray(shoot[:3], np.float32)[None, :]).max(axis=1) < 1e-4
+    assert is_twig.sum() >= 100
+    srgb = [linear_to_srgb(v) for v in shoot[:3]]
+    hue, _, value = colorsys.rgb_to_hsv(*srgb)
+    assert 55.0 <= hue * 360.0 <= 100.0, hue * 360.0
+    assert value > max(linear_to_srgb(v) for v in bark)
+    assert TWIG_RADIUS_CM <= 0.12
+
+
+@pytest.mark.parametrize("species", ["cherry_tree", "plum_tree", "currant"])
+def test_a_wedge_flower_shades_as_one_disc(species: str) -> None:
+    """#974: a fruit tree's spur blossom draws one triangle a petal, and each petal took
+    its own face's normal: from 3 m a spur read as a faceted pinwheel or shredded paper.
+    A wedge flower shades as ONE gently domed disc - every petal vertex's normal within
+    a few degrees of the flower's own - measured on the forged part (after
+    ``_clamp_accent_geo`` re-checks the flat faces)."""
+    sprite = SpriteRef("species", species)
+    parts = forge_plant(sprite, 300.0, 120.0, seed=7, lod=LOD0, cache=None)
+    mesh = _part(parts, FLOWER_PART)
+    # a cloud flower's bark twig shares its phase: leave the twigs out
+    bark = np.asarray(bark_linear_rgba(traits_for(sprite).branching)[:3], dtype=np.float32)
+    petal = np.abs(mesh.colors[:, :3] - bark[None, :]).max(axis=1) >= 1e-4
+    phase = mesh.uvs[petal, 1]
+    normals = mesh.normals[petal].astype(np.float64)
+    worst = []
+    for value in np.unique(phase)[:60]:
+        n = normals[phase == value]
+        mean = n.mean(axis=0)
+        mean /= np.linalg.norm(mean)
+        worst.append(float(np.degrees(np.arccos(np.clip(n @ mean, -1.0, 1.0))).max()))
+    assert len(worst) >= 30
+    assert float(np.median(worst)) <= 7.0, np.median(worst)     # 13-15 degrees before
+
+
+@pytest.mark.parametrize(("species", "height", "radius"), [
+    ("lilac", 243.0, 88.2), ("rhododendron", 123.9, 62.0), ("geranium", 38.0, 20.0),
+])
+def test_flower_clusters_stand_in_the_crowns_top_half_and_a_lilacs_are_cones(
+    species: str, height: float, radius: float,
+) -> None:
+    """#974: a lilac's, rhododendron's or pelargonium's clusters read as berry bunches:
+    spread over the whole crown's shell, florets of one size round a squat dome. A
+    cluster stands in the crown's top half; a lilac's panicle is an upright cone about
+    twice as tall as it is wide (one phase = one cluster)."""
+    parts = forge_plant(SpriteRef("species", species), height, radius, seed=7, lod=LOD0, cache=None)
+    mesh = _part(parts, FLOWER_PART)
+    foliage = _part(parts, PART_FOLIAGE).positions
+    middle = float(foliage[:, 2].min() + 0.5 * np.ptp(foliage[:, 2]))
+    phase, pos = mesh.uvs[:, 1], mesh.positions.astype(np.float64)
+    ratios, centres = [], []
+    for value in np.unique(phase):
+        head = pos[phase == value]
+        centre = head.mean(axis=0)
+        centres.append(float(centre[2]))
+        width = 2.0 * float(np.hypot(*(head[:, :2] - centre[:2]).T).max())
+        ratios.append(float(np.ptp(head[:, 2])) / width)
+    # before: 35-40 % of the clusters' centres below the crown's middle
+    assert float(np.mean(np.asarray(centres) < middle)) == 0.0, (centres, middle)
+    if species == "lilac":
+        assert 1.5 <= float(np.median(ratios)) <= 2.6, np.median(ratios)
+
+
+def test_a_magnolias_tepals_are_spoons_curled_into_a_goblet_not_paper_fans() -> None:
+    """#974: a magnolia's flowers read as paper fans from 3 m: fan petals, narrow at the
+    foot and widest at a straight tip, lit like a sheet. Its tepals are spoons - widest
+    past their middle, to a single rounded point - curled in toward the flower's axis,
+    lit as a thin sheet like an open petal."""
+    flower = replace(traits_for(SpriteRef("species", "magnolia")).flower, disc_radius=0.0)
+    assert flower.tepal
+    geo = flowers_geo(flower, "pink", np.zeros((1, 3)), np.array([[0.0, 0.0, 1.0]]),
+                      np.full(1, 8.0), np.random.default_rng(2), lod=LOD0)
+    half = len(geo.pos) // 2
+    tepals = geo.pos[:half].reshape(-1, 4, 3).astype(np.float64)      # base, left, tip, right
+    for base, left, tip, right in tepals:
+        axis = tip - base
+        length = float(np.linalg.norm(axis))
+        widest = 0.5 * (left + right)
+        at = float((widest - base) @ axis) / length ** 2
+        assert 0.4 <= at <= 0.7, at                                    # widest past the middle
+        assert float(np.linalg.norm(left - right)) >= 0.45 * length    # a spoon, not a strap
+        assert np.hypot(*widest[:2]) < np.hypot(*(base + at * axis)[:2])   # its edges curl in
+    # a thin sheet lit like its inside (with its outside's own normal the shade side went
+    # dark mauve, hue 245 - round 1 of the look)
+    np.testing.assert_allclose(geo.nrm[:half], geo.nrm[half:])
+
+
+def test_the_owners_flower_cloud_shares() -> None:
+    """#974, the owner's decision of 2026-11-19: a blossom tree in bloom reads as a flower
+    cloud, a little exaggerated on purpose. Its leaves out in bloom (share of leaf area):
+    cherry 0.10 (was 0.18), plum 0.08 (0.12), peach 0.07 (0.10), magnolia 0.06 (0.08),
+    forsythia 0.05 (0.06); its spurs cover 0.45 of its crown's surface (was 0.30)."""
+    shares = {name: traits_for(SpriteRef("species", name)).bloom_leaf_density for name in PRECOCIOUS}
+    assert shares == {"magnolia": 0.06, "forsythia": 0.05, "peach_tree": 0.07,
+                      "plum_tree": 0.08, "cherry_tree": 0.10}
+    for name in ("cherry_tree", "plum_tree", "peach_tree"):
+        assert traits_for(SpriteRef("species", name)).flower.cover == 0.45   # type: ignore[union-attr]
+    assert traits_for(SpriteRef("species", "apple_tree")).flower.cover == 0.30   # type: ignore[union-attr]
+
+
+@pytest.mark.parametrize("species", ["apple_tree", "pear_tree"])
+def test_apple_and_pear_flower_among_half_their_leaves_on_their_leaves(species: str) -> None:
+    """#974: apple and pear flower among leaves still unfolding - at half their leaf area
+    while they flower (the owner's suggestion, judged on an A/B), held and unfolded by the
+    precocious rule, and with no step of more than 0.1 a day; their flowers stay on the
+    crown's leaves (``flowers_on_wood`` is false) and their cap is their own triangles'."""
+    sprite = SpriteRef("species", species)
+    traits = traits_for(sprite)
+    assert traits.bloom_leaf_density == 0.5 and not traits.flowers_on_wood
+    assert evaluate_phenology(sprite, datetime.date(2026, 4, 20), latitude_deg=50.0).leaf_density == 0.5
+    assert evaluate_phenology(sprite, datetime.date(2026, 7, 15), latitude_deg=50.0).leaf_density == 1.0
+    previous = None
+    for day in _days():
+        density = evaluate_phenology(sprite, day, latitude_deg=50.0).leaf_density
+        if previous is not None:
+            assert abs(density - previous) <= 0.1, day
+        previous = density

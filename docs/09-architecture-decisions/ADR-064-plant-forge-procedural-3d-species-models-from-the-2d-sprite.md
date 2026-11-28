@@ -212,3 +212,72 @@ only. Pinned by `tests/unit/test_plant_forge_l32.py`
 `tests/unit/test_plant_forge_l34.py::TestL34ClimberSupportResolution::test_a_climber_on_a_pergola_is_trained_along_a_rafter`,
 `tests/unit/test_plant_art.py` (the crown-shape set), and
 `tests/unit/test_scene3d_plants.py` (the measured tip weight).
+
+## ADR-064 addendum 3: the flower cloud, flowers in proportion to the plant, and #940's loose ends (#971, #972, #974)
+
+**Status**: Proposed (branch `pkg3d/flowers`); awaiting the 3D review and owner acceptance.
+
+**Context**: #940 made flowers show. Its reviews left three things open: a flat flower
+budget that let small plants carry ten times their own triangles in flowers (#972), five
+loose ends and no rendered half-open bloom (#971), and the close-up defects plus one
+owner question - is a cherry in bloom a green crown with pink along its branches (the
+measured botanical reading, leaf share 0.18) or a pink cloud (#974)?
+
+**Decision**:
+1. **The owner's flower cloud (2026-11-19, `ogp-lush-cinematic` §8).** A tree in bloom
+   should be beautiful first; a slightly overdrawn botanical truth is accepted for it
+   ("botanisch etwas überzeichnet"). Every plant that flowers before its leaves
+   (`Traits3D.flowers_on_wood`: cherry, plum, peach, magnolia, forsythia) carries fewer
+   leaves in bloom (`_PRECOCIOUS_BLOOM_LEAF_DENSITY`: 0.10 / 0.08 / 0.07 / 0.06 / 0.05,
+   from 0.18 / 0.12 / 0.10 / 0.08 / 0.06); the three blossom fruit trees' spurs cover
+   0.45 of the crown's surface (was 0.30) and a blossom tree's flowers may take 0.55 of
+   the LOD's budget (`accents.FLOWER_CLOUD_BUDGET_SHARE`; others 0.4), half of a spur
+   tree's flowers standing on the crown's shell, each tied to its nearest wood by a bark
+   twig at LOD0 no longer than 25 cm (`CLOUD_SHELL_SHARE`, `CLOUD_REACH_CM`: on the
+   branches alone the crown stayed a skeleton with pink along it; untrimmed, the twigs
+   ran to 1 m and fanned out like the forsythia's spokes). Shrubs and perennials keep their cover. Apple and pear, which
+   flower among unfolding leaves, carry half their leaves in bloom
+   (`_UNFOLDING_BLOOM_LEAF_DENSITY`, judged on an A/B at 3 m as the owner suggested), their
+   flowers staying on the leaves. The cloud is a look decision: no height, spread, date,
+   position or sun moved, and the frost gate holds.
+2. **A plant flowers in proportion to the plant it is (#972).** `accents.flower_triangle_cap`:
+   a plant's crown flowers and clusters take at most its archetype's share of its OWN wood
+   and foliage triangles (`FLOWER_SHARE_OF_PLANT`: 1.0, a climber 0.8; a mound at 0.6
+   halved the cottage garden's rose on its day), at least 640 (LOD0) / 240 (LOD1), never more than
+   0.4 of the LOD's budget - the cloud keeps item 1's share. A crown flower of radius
+   ≤ 2.5 cm draws one triangle a petal at LOD0 too (`SMALL_FLOWER_WEDGE_CM`). Bulbs and
+   the sunflower place a bounded few of their own. Plans at LOD0, every plant forged:
+   see §8.29.11 and `tests/integration/test_plant_forge_flower_budget.py`.
+3. **#940's loose ends (#971).** `accents.with_phase` raises on a vertex count that does
+   not split per phase; `core.scene3d.mesh.UV_CONTRACT` is the one statement of what a
+   plant part's uvs carry (sway phase for leaves, bloom/ripening phase for flowers and
+   fruit) and every reader names it; a tender plant's bloom opens over the ten days after
+   the last frost and fades over the ten before the first (the lower of the window's and
+   the frost season's ramps, inside the season only); flowers and fruit between 0 and 1
+   of their season sway while the wind's clock runs (`qml/flower_door.vert`: the one
+   `plantSway` block, then the phase collapse); a render-tier case draws a cherry at bloom
+   0 / 0.5 / 1 (`tests/integration/plant_forge_bloom_driver.py`). A bulb's LOD2 scapes in
+   its flowers part was already #963's.
+4. **Flowers from close by (#974).** A crown's wedge flower shades as one gently domed
+   disc (`WEDGE_DOME_BEND`) whose wedges overlap (`WEDGE_RING_SHARE`); a forsythia's twigs are young olive shoots of 0.12 cm
+   (`young_shoot_linear_rgba`, from the olive palette); clusters stand in the crown's top
+   half, a lilac's as an upright panicle twice as tall as wide on a tapered body and the
+   others as domed trusses (`accents.cluster_form`); a magnolia's tepals are in-curled
+   spoons (`FlowerTraits.tepal`), lit as thin sheets (with the goblet's outside normal
+   their shade side went dark mauve); the
+   terraced-house example's stored orbit circles the garden's centre, not the plot's
+   (`ORBIT_TARGET`, generated).
+
+**Alternatives rejected**: a cover rise alone for the cloud (the cherry's flowers sat at
+the budget cap with enlargement saturated - cover was a dead lever there); a flat lower
+budget share for every plant (cuts a blossom tree and a chives clump alike); one normal
+per wedge flower exactly (`_fix_vc_flat_normals` would replace it with each petal's
+winding normal - the very facets it was meant to remove); a sway added to `screen.vert`
+(the roofs', water's and built parts' doors share it and have no sway uniforms).
+
+**Consequences**: no `.ogp` format change, no new dependency. The terraced-house example's
+stored orbit target moves (generated file). The golden trees' wood, foliage and fruit are
+unchanged; the flowers of the blossom species moved. FR-3D-FORGE-05/06/08,
+`tests/unit/test_plant_forge_bloom.py`, `tests/unit/test_quick3d_qml.py`,
+`tests/unit/test_scene3d_wind.py`, `tests/integration/test_plant_forge_flower_budget.py`,
+`tests/integration/test_plant_forge_workspace.py`, `ogp-lush-cinematic` reference 023.

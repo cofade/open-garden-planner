@@ -48,7 +48,8 @@ class Framing:
     """How the plan fits a 16:9 picture: what a plan module is given to build its tours."""
 
     def __init__(self, scene, manager, meta: dict, *, pitch_deg: float = DEFAULT_ORBIT_PITCH_DEG,
-                 sun_offset_deg: float = SUN_BEHIND_DEG, closer: float = 1.0) -> None:
+                 sun_offset_deg: float = SUN_BEHIND_DEG, closer: float = 1.0,
+                 target: tuple[float, float] | None = None) -> None:
         #: The plan's own orbit: how steeply it looks down (a walled garden needs more
         #: than the dialog's default to be seen over its wall) and where it starts.
         self.pitch_deg, self.sun_offset_deg = float(pitch_deg), float(sun_offset_deg)
@@ -56,6 +57,9 @@ class Framing:
         #: box that is fitted reaches up to the plan's highest tree at all four corners,
         #: so one tall birch makes a small garden small in its own orbit.
         self.closer = float(closer)
+        #: ... and what it circles: the plan's centre, or the garden's where a building
+        #: fills one end of the plot (#974: the terraced house filled its own orbit).
+        self.target = target
         self.day, self.utc_time = showcase_moment(meta)
         self.bounds = plan_bounds(scene, self.day)
         self.aspect = DEFAULT_SIZE[0] / DEFAULT_SIZE[1]
@@ -79,7 +83,7 @@ class Framing:
         distance = max(frame_pose(self.bounds, self.aspect, yaw_deg=float(yaw),
                                   pitch_deg=self.pitch_deg).distance_cm
                        for yaw in range(0, 360, 5))
-        east, north = self.bounds.center
+        east, north = self.target if self.target is not None else self.bounds.center
         distance *= self.closer
         return CameraPose((round(east, 1), round(north, 1)), float(round(distance)),
                           round((self.sun_bearing + self.sun_offset_deg) % 360.0, 1),

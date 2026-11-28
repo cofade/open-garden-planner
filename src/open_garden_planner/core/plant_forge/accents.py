@@ -273,6 +273,22 @@ PETAL_SPREAD_BEND: Final[float] = 0.35
 #: own normal (a crown's goblets - a magnolia's, seen from below - stay thin sheets).
 GOBLET_CUP: Final[float] = 0.8
 GOBLET_SKY_SHARE: Final[float] = 0.25
+#: A wedge flower (one triangle a petal) shades as ONE disc (#974): every petal takes the
+#: flower's facing for its normal, not its own face's, bent out along the petal by this
+#: much per unit of radius - a gentle dome. Each wedge petal's own normal drew a spur as
+#: a faceted pinwheel, "shredded paper" from 3 m.
+WEDGE_DOME_BEND: Final[float] = 0.15
+#: ... and its wedges overlap at their tips (a closed ring at 0.88 left a dark slit between
+#: every two wedges, the pinwheel itself, #974 round 1): a wedge flower is one disc.
+WEDGE_RING_SHARE: Final[float] = 1.2
+#: A tepal (a magnolia's: ``FlowerTraits.tepal``) is a spoon, not a fan (#974): widest at
+#: this share of its length, as wide there as this share of the ring it stands on (the
+#: tepals of a goblet overlap), to a rounded point; its edges curl in toward the flower's
+#: axis by ``TEPAL_CURL`` of its half-width. A fan-shaped petal - narrow at its foot,
+#: widest at a straight tip - read as a paper fan from 3 m.
+TEPAL_WIDEST_AT: Final[float] = 0.55
+TEPAL_RING_SHARE: Final[float] = 1.25
+TEPAL_CURL: Final[float] = 0.35
 #: How far a petal's tip turns from the petal's colour to its light tip colour - the 2D
 #: sprite's mix for a double flower's inner ring (``generate_plant_sprites.flower_head``);
 #: a flower may set its own (``FlowerTraits.tip_light``).
@@ -294,16 +310,22 @@ FLOWER_BUDGET_SHARE: Final[float] = 0.4
 #: archetype (#972): a flat 0.4 of the LOD's budget let a chives clump of 492 triangles
 #: carry 9,800 of flowers and a cosmos 10,856, so a flowering plan built half again its
 #: triangles (food forest 354k -> 580k at LOD0), built and uploaded all year for a few
-#: weeks of bloom. A plant flowers in proportion to the plant it is.
+#: weeks of bloom. A plant flowers in proportion to the plant it is. (A mound at 0.6
+#: halved the cottage garden's rose in bloom on its own day - about 25 roses seen from
+#: the path to 10, look round 1 of #974; at 1.0 a 4,200-triangle shrub keeps 4,200.)
 FLOWER_SHARE_OF_PLANT: Final[dict[str, float]] = {
     "canopy": 1.0,
-    "mound": 0.6,
+    "mound": 1.0,
     "feathery": 1.0,
     "allium": 1.0,
     "climber": 0.8,
     "ground": 1.0,
     "rosette": 1.0,
 }
+#: A blossom TREE that flowers before its leaves (cherry, plum, peach, magnolia) is the
+#: owner's flower cloud (#974): its flowers may take this share of the LOD's budget, its
+#: crown being little but twigs in bloom.
+FLOWER_CLOUD_BUDGET_SHARE: Final[float] = 0.55
 #: The share an archetype missing from ``FLOWER_SHARE_OF_PLANT`` takes.
 FLOWER_SHARE_DEFAULT: Final[float] = 1.0
 #: However small the plant, its flowers may take this many triangles at a LOD: a 400-
@@ -315,11 +337,14 @@ def flower_triangle_cap(traits: Traits3D, lod: int, plant_tris: int | None) -> i
     """The most triangles ``traits``' flowers may take at ``lod`` (#972): a share of its
     own wood and foliage (``plant_tris``) by archetype, at least the LOD's floor, never
     more than ``FLOWER_BUDGET_SHARE`` of the LOD's budget. A plant that flowers before its
-    leaves (``Traits3D.bloom_leaf_density`` below 1: magnolia, forsythia, the blossom
-    trees) keeps the whole share of the budget - in bloom its flowers ARE the crown
-    (#974, the owner's flower cloud); so does a plant whose own triangles are unknown."""
-    cap = int(FLOWER_BUDGET_SHARE * triangle_budget_for_lod(lod))
-    if plant_tris is None or traits.bloom_leaf_density < 1.0:
+    leaves (``Traits3D.flowers_on_wood``: magnolia, forsythia, the blossom trees) keeps
+    the whole share of the budget - in bloom its flowers ARE the crown - and a blossom
+    tree among them ``FLOWER_CLOUD_BUDGET_SHARE`` (#974, the owner's flower cloud). Without
+    ``plant_tris`` only the share of the budget caps them."""
+    cloud = traits.flowers_on_wood and traits.archetype == "canopy"
+    cap = int((FLOWER_CLOUD_BUDGET_SHARE if cloud else FLOWER_BUDGET_SHARE)
+              * triangle_budget_for_lod(lod))
+    if plant_tris is None or traits.flowers_on_wood:
         return cap
     share = FLOWER_SHARE_OF_PLANT.get(traits.archetype, FLOWER_SHARE_DEFAULT)
     floor = FLOWER_TRIANGLES_FLOOR.get(lod, 0)
@@ -340,7 +365,22 @@ CLUSTER_COVER: Final[float] = 0.15
 #: A shrub that flowers on bare wood ties each flower to its nearest wood with a twig at
 #: LOD0 (#940, review 2): three sides (6 triangles), paid from its flowers' budget.
 TWIG_TRIANGLES: Final[int] = 6
-TWIG_RADIUS_CM: Final[float] = 0.2
+#: ... 0.12 cm at its root (was 0.2: from 3 m the twigs read as dark spoke bursts, #974),
+#: in the colour of a young shoot (``young_shoot_linear_rgba``), not the old bark's.
+TWIG_RADIUS_CM: Final[float] = 0.12
+#: A young shoot's colour: this share of the way from the plant's bark to the olive
+#: palette's mid leaf colour (``PALETTES["olive"]["b1"]``) - a forsythia's this year's
+#: wood is olive, not the grey-brown of its old stems (#974).
+YOUNG_SHOOT_OLIVE: Final[float] = 0.85
+
+
+def young_shoot_linear_rgba(traits: Traits3D) -> tuple[float, float, float, float]:
+    """The linear colour of a young shoot of ``traits``' plant (#974): its bark turned
+    ``YOUNG_SHOOT_OLIVE`` of the way to the olive palette's mid green."""
+    bark = np.asarray(bark_linear_rgba(traits.branching)[:3], dtype=np.float64)
+    olive = np.asarray(srgb_to_linear(PALETTES["olive"]["b1"])[:3], dtype=np.float64)
+    r, g, b = bark + YOUNG_SHOOT_OLIVE * (olive - bark)
+    return float(r), float(g), float(b), 1.0
 
 
 def _frame_for(axis: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -419,6 +459,8 @@ def _petals_geo(
     tip_light: float = 0.45,
     goblet: bool = False,
     phase: np.ndarray | None = None,
+    tepal: bool = False,
+    ring_share: float = PETAL_RING_SHARE,
 ) -> RawGeo:
     """One whorl of petals round each flower, DOUBLE-SIDED: every petal twice, once
     wound to face its flower's ``facing`` (the inside of the cup: ``petal`` at the base
@@ -434,7 +476,9 @@ def _petals_geo(
     thin petal seen from below takes the sun through it, lit like its upper side,
     instead of the black (then dark violet) of a face turned from the light; bent along
     the petal only, so its two halves shade alike (a bend across it drew pinwheels).
-    ``tip_light``: how far the tip turns toward the light colour."""
+    ``tip_light``: how far the tip turns toward the light colour; ``ring_share``: how much
+    of the ring the petals' tips span (a crown's wedges overlap). ``tepal`` (with ``quad``):
+    a spoon-shaped, in-curled tepal instead of a fan (``TEPAL_WIDEST_AT``, #974)."""
     n = len(centers)
     p = max(int(n_petals), 3)
     if n == 0:
@@ -449,12 +493,24 @@ def _petals_geo(
     r = radii[:, None, None]
     c = centers[:, None, :]
     rise = PETAL_RISE_PER_CUP * float(cup) * r
-    tip_w = PETAL_RING_SHARE * 2.0 * math.pi * r / p                      # closes the ring
+    tip_w = ring_share * 2.0 * math.pi * r / p                            # closes the ring
     base = c + radial * (0.10 * r)
     tip = c + radial * r + up * rise
     # the 2D flower: a petal of `petal` with a light tip over about a third of it
     tip_col = petal + float(tip_light) * (light - petal)
-    if quad:
+    if quad and tepal:
+        # base, the widest point either side (curled in toward the axis), the rounded tip
+        widest = base + TEPAL_WIDEST_AT * (tip - base)
+        ring_r = np.linalg.norm(widest - c - ((widest - c) * up).sum(axis=-1, keepdims=True) * up,
+                                axis=-1, keepdims=True)
+        half = 0.5 * TEPAL_RING_SHARE * 2.0 * math.pi * ring_r / p
+        inward = radial * (TEPAL_CURL * half)
+        mid_col = petal + 0.5 * float(tip_light) * (light - petal)
+        corners = [base, widest - side * half - inward, tip, widest + side * half - inward]
+        front_tri = np.array([[0, 1, 2], [0, 2, 3]], dtype=np.uint32)   # wound to face +facing
+        front_col = [petal * 0.92, mid_col, tip_col, mid_col]
+        back_col = [petal * 0.82, petal * 0.9, petal * 0.95, petal * 0.9]
+    elif quad:
         corners = [base - side * (0.12 * tip_w), tip - side * (0.5 * tip_w),
                    tip + side * (0.5 * tip_w), base + side * (0.12 * tip_w)]
         front_tri = np.array([[0, 1, 2], [0, 2, 3]], dtype=np.uint32)   # wound to face +facing
@@ -471,6 +527,8 @@ def _petals_geo(
     # each front face is wound toward +facing
     face_n = normalize_vec(np.cross(v[:, :, front_tri[0, 1]] - v[:, :, 0],
                                     v[:, :, front_tri[0, 2]] - v[:, :, 0]))
+    if quad and tepal:   # the plane of its midrib, so both curled halves shade alike
+        face_n = normalize_vec(np.cross(tip - base, side))
     wrong = (face_n * up).sum(axis=-1) < 0.0                              # (n, p)
     face_n = np.where(wrong[..., None], -face_n, face_n)
     tri_one = np.where(wrong.reshape(-1, 1, 1), front_tri[:, ::-1][None], front_tri[None])
@@ -486,8 +544,13 @@ def _petals_geo(
     sky = np.array([0.0, 0.0, PETAL_SKY_BEND * (GOBLET_SKY_SHARE if goblet else 1.0)])
     along = radial[:, :, None, :]
     reach = ((v - c[:, :, None, :]) * along).sum(axis=-1, keepdims=True) / r[:, :, None, :]
-    spread = PETAL_SPREAD_BEND * reach * along
-    n_front = normalize_vec(face_n[:, :, None, :] + sky + spread).reshape(-1, 3)
+    if quad or goblet:
+        spread = PETAL_SPREAD_BEND * reach * along
+        base_n = face_n[:, :, None, :]
+    else:   # a wedge flower: one domed disc (#974)
+        spread = WEDGE_DOME_BEND * reach * along
+        base_n = np.broadcast_to(up[:, :, None, :], v.shape)
+    n_front = normalize_vec(base_n + sky + spread).reshape(-1, 3)
     n_back = (normalize_vec(-face_n[:, :, None, :] + sky + spread).reshape(-1, 3) if goblet
               else n_front)
 
@@ -569,9 +632,15 @@ def flowers_geo(
     facing = normalize_vec(np.asarray(facing, dtype=np.float64))
     centers = np.asarray(centers, dtype=np.float64)
     radii = np.asarray(radii, dtype=np.float64)
+    # a magnolia's tepal goblet stays a thin sheet lit like its inside: with its outside's
+    # own normal it went dark mauve on its shade side (hue 245, #974 round 1)
     goblet = flower.habit == "scape" and flower.cup >= GOBLET_CUP
+    # a crown's wedge flower overlaps its wedges into one disc (#974); a bulb's flower sits
+    # inside its plant's fit, where wider petals would shrink the clump
+    ring = WEDGE_RING_SHARE if (not quad and flower.habit == "crown") else PETAL_RING_SHARE
     geos = [_petals_geo(centers, facing, radii, petals, flower.cup, c_outer, c_light, rng,
-                        quad=quad, tip_light=flower.tip_light, goblet=goblet, phase=phase)]
+                        quad=quad, tip_light=flower.tip_light, goblet=goblet, phase=phase,
+                        tepal=flower.tepal, ring_share=ring)]
     if double:
         # the inner whorl: smaller and deeper, in the 2D sprite's inner colour
         inner = c_outer + PETAL_TIP_LIGHT * (c_light - c_outer)
@@ -660,6 +729,11 @@ def crown_flower_anchors(
 #: the season has screen-doored away (#940, review 2: a cherry's flowers floated a median
 #: 27 cm from any wood): on the wood's outer 30 % in the crown's box - its twigs.
 WOOD_SHELL: Final[float] = 0.70
+#: ... and a blossom TREE's (the owner's flower cloud, #974) puts this share of them on
+#: its crown's shell instead, each tied to its nearest wood by a bark twig at LOD0.
+CLOUD_SHELL_SHARE: Final[float] = 0.5
+#: ... no further from its nearest wood than this (its twig's length).
+CLOUD_REACH_CM: Final[float] = 25.0
 
 
 def wood_flower_anchors(
@@ -710,23 +784,45 @@ def _crown_flowers_geo(
     leaves', or for a plant that flowers before its leaves the outer twigs of ``wood``
     (its positions and triangle indices)."""
     budget = _flower_budget(lod, max_tris, traits, plant_tris)
-    bare_wood = traits.bloom_leaf_density < 1.0 and wood is not None and len(wood[1]) > 0
+    bare_wood = traits.flowers_on_wood and wood is not None and len(wood[1]) > 0
     # a tree's skeleton has twigs enough to carry its flowers; a shrub's few stems do not
     # (a forsythia's flowers along its seven stems read as yellow bottle-brushes), so a
     # shrub that flowers on bare wood keeps its flowers on its crown's shell, each on a
     # twig of its own from the nearest wood, at LOD0
     on_wood = bare_wood and traits.archetype == "canopy"
     twigs = bare_wood and not on_wood and lod == LOD0
-    per_flower = flower_triangles(flower, lod) + (TWIG_TRIANGLES if twigs else 0)
+    # the owner's flower cloud (#974): a blossom tree's flowers along its branches alone
+    # left its crown a skeleton with pink along it; CLOUD_SHELL_SHARE of them stand on the
+    # crown's shell (where its spurs' leaves will be), each on a bark twig at LOD0 - a spur
+    # blossom's (``wedge``); a magnolia's big goblets stand on its branch tips as they are
+    has_shell = anchor_points is not None and len(anchor_points) >= 4
+    shell_share = CLOUD_SHELL_SHARE if on_wood and has_shell and flower.wedge else 0.0
+    twig_share = 1.0 if twigs else (shell_share if lod == LOD0 else 0.0)
+    per_flower = flower_triangles(flower, lod) + int(math.ceil(TWIG_TRIANGLES * twig_share))
     affordable = max(0, budget - FLOWER_BUDGET_RESERVE) // per_flower
     surface = crown_surface_cm2(height_cm, radius_cm, traits.crown.trunk_share)
     count, radius = blossom_count(surface, flower.cover, flower.radius_cm, affordable,
                                   enlarge_max=FLOWER_ENLARGE_MAX.get(lod, 1.0))
     if count == 0:
         return empty_geo()
+    tied = np.zeros(count, dtype=bool)
     if on_wood:
         assert wood is not None
-        anchors, outward = wood_flower_anchors(wood[0], wood[1], count, rng, crown=anchor_points)
+        n_shell = int(round(shell_share * count))
+        anchors, outward = wood_flower_anchors(wood[0], wood[1], count - n_shell, rng,
+                                               crown=anchor_points)
+        if n_shell:
+            assert anchor_points is not None
+            shell_at, shell_out = crown_flower_anchors(anchor_points, n_shell, rng)
+            # no further than CLOUD_REACH_CM from its nearest wood: a 1 m twig fanned out
+            # from a branch like a forsythia's spokes (#974 round 3: p50 25, p90 53 cm)
+            roots = _nearest_wood_points(wood, shell_at, rng)
+            reach = np.linalg.norm(shell_at - roots, axis=1, keepdims=True)
+            shell_at = roots + (shell_at - roots) * np.minimum(
+                1.0, CLOUD_REACH_CM / np.maximum(reach, 1e-6))
+            anchors = np.concatenate([anchors, shell_at])
+            outward = np.concatenate([outward, shell_out])
+            tied[count - n_shell:] = lod == LOD0
     elif anchor_points is not None and len(anchor_points) >= 4:
         anchors, outward = crown_flower_anchors(anchor_points, count, rng)
     else:
@@ -741,18 +837,32 @@ def _crown_flowers_geo(
     phase = rng.random(count) * FLOWER_PHASE_MAX
     geo = flowers_geo(flower, str(traits.blossom_spec or "white"), centers, facing, radii,
                       rng, lod=lod, phase=phase)
-    if not twigs:
+    if twigs:
+        tied[:] = True
+    if not tied.any():
         return geo
     assert wood is not None
-    return concat_geo([with_phase(_twigs_to_wood(wood, anchors, traits, rng), phase), geo])
+    # a shrub's twigs are this year's olive shoots; a tree's carry its bark
+    colour = young_shoot_linear_rgba(traits) if twigs else bark_linear_rgba(traits.branching)
+    return concat_geo([with_phase(_twigs_to_wood(wood, anchors[tied], colour, rng), phase[tied]), geo])
 
 
 def _twigs_to_wood(
-    wood: tuple[np.ndarray, np.ndarray], tips: np.ndarray, traits: Traits3D,
-    rng: np.random.Generator,
+    wood: tuple[np.ndarray, np.ndarray], tips: np.ndarray,
+    colour: tuple[float, float, float, float], rng: np.random.Generator,
 ) -> RawGeo:
-    """A thin twig (``TWIG_TRIANGLES``) to each of ``tips`` from the nearest of points spread
-    over the wood's triangles (not its ring vertices, where the twigs met in starbursts)."""
+    """A thin twig (``TWIG_TRIANGLES``) to each of ``tips`` from its nearest wood point."""
+    return frustum_tubes(_nearest_wood_points(wood, tips, rng), tips,
+                         np.full(len(tips), TWIG_RADIUS_CM),
+                         np.full(len(tips), TWIG_RADIUS_CM * 0.4), sides=3,
+                         color_rgba=colour)
+
+
+def _nearest_wood_points(
+    wood: tuple[np.ndarray, np.ndarray], tips: np.ndarray, rng: np.random.Generator,
+) -> np.ndarray:
+    """For each of ``tips`` the nearest of points spread over the wood's triangles (not
+    its ring vertices, where twigs met in starbursts)."""
     tri = np.asarray(wood[0], dtype=np.float64)[np.asarray(wood[1], dtype=np.int64).reshape(-1, 3)]
     uv = rng.random((len(tri), 6, 2))
     uv = np.where(uv.sum(axis=-1, keepdims=True) > 1.0, 1.0 - uv, uv)
@@ -764,9 +874,104 @@ def _twigs_to_wood(
         chunk = tips[i:i + 2048]
         d2 = (chunk * chunk).sum(axis=1)[:, None] + w2[None, :] - 2.0 * chunk @ wood_points.T
         nearest[i:i + 2048] = np.argmin(d2, axis=1)
-    return frustum_tubes(wood_points[nearest], tips, np.full(len(tips), TWIG_RADIUS_CM),
-                         np.full(len(tips), TWIG_RADIUS_CM * 0.4), sides=3,
-                         color_rgba=bark_linear_rgba(traits.branching))
+    return wood_points[nearest]
+
+
+#: Where a cluster may stand: from this share of the crown's height range up (#974).
+CLUSTER_CROWN_FROM: Final[float] = 0.5
+#: Florets per cluster (LOD0, LOD1) and their spheroids' sides; the cluster's body (a
+#: tapered spheroid for a panicle, a low dome for a truss) is one more spheroid.
+_CLUSTER_FLORETS: Final[dict[int, int]] = {LOD0: 8, LOD1: 4}
+_CLUSTER_FLORET_SIDES: Final[int] = 4
+_CLUSTER_BODY_SIDES: Final[dict[int, int]] = {LOD0: 6, LOD1: 4}
+#: A panicle is this many times as tall as it is wide (a lilac's: #974, "an upright cone
+#: twice as tall as wide").
+PANICLE_HEIGHT_PER_WIDTH: Final[float] = 2.0
+
+
+def cluster_form(traits: Traits3D) -> str:
+    """How a plant's ``clusters`` stand (#974): ``"panicle"`` - an upright cone twice as
+    tall as wide (lilac); ``"raceme"`` - a hanging cone (wisteria); ``"truss"`` - a low
+    dome of florets on a body (rhododendron, hydrangea, viburnum, pelargonium, chives)."""
+    name = traits.sprite.name
+    return "raceme" if name == "wisteria" else "panicle" if name == "lilac" else "truss"
+
+
+def cluster_triangles(form: str, lod: int) -> int:
+    """Triangles one cluster of ``form`` costs at ``lod``."""
+    florets = _CLUSTER_FLORETS.get(lod, 4) * 4 * _CLUSTER_FLORET_SIDES
+    return florets + (0 if form == "raceme" else 4 * _CLUSTER_BODY_SIDES.get(lod, 4))
+
+
+def _clusters_geo(
+    form: str, anchors: np.ndarray, outward: np.ndarray, cl_r: float, height_cm: float,
+    lod: int, colours: tuple[np.ndarray, np.ndarray, np.ndarray], rng: np.random.Generator,
+) -> RawGeo:
+    """The clusters of ``form`` at ``anchors`` (#974): a body and its florets, one phase a
+    cluster; ``cl_r`` is a cluster's half-width. Florets of one size spread round a dome
+    read as a bunch of berries (#940's look, the review of #974); a panicle is a cone of
+    florets graded small to its tip on a darker tapered body, a truss a dome of
+    overlapping florets on a low body - each reads as ONE flower head."""
+    light, dark, occ = colours
+    n = len(anchors)
+    florets = _CLUSTER_FLORETS.get(lod, 4)
+    frac = np.arange(florets, dtype=np.float64) / max(florets - 1, 1)
+    phase = rng.random(n) * FLOWER_PHASE_MAX
+    up = np.array([0.0, 0.0, 1.0])
+    if form == "raceme":     # a hanging conical raceme (wisteria), as #940 drew it
+        base = anchors + outward * (0.3 * cl_r)
+        dz = -cl_r * 1.6 * frac
+        spread = cl_r * 0.45 * (1.0 - 0.65 * frac)
+        ang = (np.arange(florets) * 2.39996)[None, :] + rng.uniform(-0.3, 0.3, size=(n, florets))
+        centres = base[:, None, :] + np.stack(
+            [np.cos(ang) * spread, np.sin(ang) * spread, np.broadcast_to(dz, ang.shape)], axis=-1)
+        f_r = np.broadcast_to(cl_r * (0.36 - 0.10 * frac), ang.shape).reshape(-1)
+        return with_phase(_spheroids_geo(centres.reshape(-1, 3), f_r, f_r * 1.25, light, dark, occ,
+                                         sides=_CLUSTER_FLORET_SIDES), np.repeat(phase, florets))
+    # the head's axis: up, leaning a little out of the crown
+    axis = normalize_vec(up[None, :] + 0.35 * outward)
+    tangent, bitangent = _frame_for(axis)
+    ang = (np.arange(florets) * 2.39996)[None, :] + rng.uniform(0.0, 2.0 * math.pi, size=(n, 1))
+    if form == "panicle":
+        tall = PANICLE_HEIGHT_PER_WIDTH * 2.0 * cl_r
+        # its foot in the leaves, its tip under the plant's top (the clamp would flatten it)
+        foot = anchors - axis * (0.15 * tall)
+        foot[:, 2] = np.minimum(foot[:, 2], 0.985 * height_cm - tall * axis[:, 2])
+        # a fluffy cone: a body nearly as wide as the panicle, florets on its skin (a thin
+        # dark spike with beads read as a mace, #974 round 1)
+        along = (0.10 + 0.78 * frac) * tall
+        ring = cl_r * 0.62 * (1.0 - 0.80 * frac)
+        f_r = cl_r * (0.42 - 0.20 * frac)
+        body_c, body_xy, body_z = foot + axis * (0.45 * tall), 0.80 * cl_r, 0.5 * tall
+    else:   # a truss: a dome of florets
+        foot = anchors + outward * (0.15 * cl_r)
+        lift = np.sqrt(np.clip(1.0 - frac, 0.0, 1.0))                # rim to crown of the dome
+        along = cl_r * (0.15 + 0.55 * (1.0 - lift))
+        ring = cl_r * 0.62 * lift
+        f_r = np.full(florets, cl_r * 0.40)
+        body_c, body_xy, body_z = foot + axis * (0.20 * cl_r), 0.70 * cl_r, 0.45 * cl_r
+    offsets = (np.cos(ang)[..., None] * tangent[:, None, :]
+               + np.sin(ang)[..., None] * bitangent[:, None, :])
+    centres = (foot[:, None, :] + axis[:, None, :] * along[None, :, None]
+               + offsets * np.broadcast_to(ring, (florets,))[None, :, None])
+    radii = np.broadcast_to(f_r, (n, florets)).reshape(-1)
+    petals = with_phase(_oriented_spheroids_geo(
+        centres.reshape(-1, 3), np.repeat(axis, florets, axis=0), radii, radii * 0.9,
+        light, 0.5 * (light + dark), dark, sides=_CLUSTER_FLORET_SIDES), np.repeat(phase, florets))
+    # the body is the head's mass of florets seen through: the 2D cluster's mid colour
+    # on top, its shade below
+    body = _oriented_spheroids_geo(body_c, axis, np.full(n, body_xy), np.full(n, body_z),
+                                   0.5 * (light + dark), dark, 0.6 * dark + 0.4 * occ,
+                                   sides=_CLUSTER_BODY_SIDES.get(lod, 4))
+    if form == "panicle":   # taper the body to the panicle's tip: a cone, not an egg
+        per = body.vertex_count // n
+        rel = body.pos.astype(np.float64).reshape(n, per, 3) - body_c[:, None, :]
+        height = (rel * axis[:, None, :]).sum(axis=-1, keepdims=True)
+        radial = rel - height * axis[:, None, :]
+        taper = 1.0 - 0.75 * np.clip((height / body_z + 1.0) * 0.5, 0.0, 1.0)
+        body.pos = (body_c[:, None, :] + height * axis[:, None, :]
+                    + radial * taper).reshape(-1, 3).astype(np.float32)
+    return concat_geo([with_phase(body, phase), petals])
 
 
 def build_blossom_accents(
@@ -808,42 +1013,29 @@ def build_blossom_accents(
         c_dark = _hex_to_linear_rgb(str(clusters_dict.get("dark", "#8a68c0")))
         c_light = _hex_to_linear_rgb(str(clusters_dict.get("light", "#d0c0f0")))
         c_occ = _hex_to_linear_rgb(str(clusters_dict.get("occ", "#4a2f80")))
-        florets_per = 7 if lod == LOD0 else 4
-        sides = 5 if lod == LOD0 else 4
+        form = cluster_form(traits)
         budget = _flower_budget(lod, max_tris, traits, plant_tris)
-        affordable = max(0, budget - FLOWER_BUDGET_RESERVE) // (florets_per * 4 * sides)
+        affordable = max(0, budget - FLOWER_BUDGET_RESERVE) // cluster_triangles(form, lod)
         surface = crown_surface_cm2(height_cm, radius_cm, traits.crown.trunk_share)
         n_clusters, cl_r = blossom_count(
             surface, CLUSTER_COVER,
             CLUSTER_CM_PER_RECIPE_RADIUS * float(clusters_dict.get("radius", 7.0)),
             affordable, enlarge_max=FLOWER_ENLARGE_MAX.get(lod, 1.0))
         if n_clusters:
-            min_z = height_cm * 0.65 if traits.archetype == "allium" else None
             if anchor_points is not None and len(anchor_points) >= 4:
+                # #974: a truss or a panicle stands at a shoot's tip, in the crown's TOP
+                # half (an allium's flower heads at its top third); spread over the whole
+                # shell they read as berries hung in the leaves
+                z = np.asarray(anchor_points, dtype=np.float64)[:, 2]
+                min_z = (height_cm * 0.65 if traits.archetype == "allium"
+                         else float(z.min() + CLUSTER_CROWN_FROM * (z.max() - z.min())))
                 anchors, outward = crown_flower_anchors(anchor_points, n_clusters, rng, min_z=min_z)
             else:
                 anchors = _select_crown_anchors(None, n_clusters, height_cm, radius_cm, rng,
-                                                z_range=(0.45, 0.92), radial_range=(0.45, 0.88))
+                                                z_range=(0.55, 0.92), radial_range=(0.45, 0.88))
                 outward = normalize_vec(anchors - np.array([0.0, 0.0, height_cm * 0.45])[None, :])
-            anchors = anchors + outward * (0.3 * cl_r)         # on the leaves, not in them
-            pendulous = traits.sprite.name == "wisteria"
-            frac = np.arange(florets_per, dtype=np.float64) / max(florets_per - 1, 1)
-            if pendulous:   # a hanging conical raceme
-                dz = -cl_r * 1.6 * frac
-                spread = cl_r * 0.45 * (1.0 - 0.65 * frac)
-            else:           # an upright panicle or a domed truss
-                dz = cl_r * 0.85 * frac
-                spread = cl_r * 0.55 * (1.0 - 0.45 * frac)
-            ang = (np.arange(florets_per) * 2.39996)[None, :] + rng.uniform(
-                -0.3, 0.3, size=(n_clusters, florets_per))
-            f_centers = anchors[:, None, :] + np.stack(
-                [np.cos(ang) * spread, np.sin(ang) * spread, np.broadcast_to(dz, ang.shape)], axis=-1)
-            f_r = np.broadcast_to(cl_r * (0.36 - 0.10 * frac), ang.shape).reshape(-1)
-            phase = np.repeat(rng.random(n_clusters) * FLOWER_PHASE_MAX, florets_per)
-            geos.append(with_phase(_spheroids_geo(
-                f_centers.reshape(-1, 3), f_r, f_r * (1.25 if pendulous else 0.95),
-                c_light, c_dark, c_occ, sides=sides,
-            ), phase))
+            geos.append(_clusters_geo(form, anchors, outward, cl_r, height_cm, lod,
+                                      (c_light, c_dark, c_occ), rng))
 
     # 3. `puffs` (lavender flower spikes)
     puffs_dict = recipe.get("puffs")
@@ -1516,6 +1708,8 @@ __all__ = [
     "build_pod_accents",
     "build_tuber_accents",
     "build_umbel_accents",
+    "cluster_form",
+    "cluster_triangles",
     "crown_flower_anchors",
     "far_patches_geo",
     "far_flower_tint",
@@ -1524,6 +1718,7 @@ __all__ = [
     "flower_triangle_cap",
     "wood_flower_anchors",
     "with_phase",
+    "young_shoot_linear_rgba",
     "flower_triangles",
     "flowers_geo",
 ]
