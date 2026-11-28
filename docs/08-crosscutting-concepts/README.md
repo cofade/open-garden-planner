@@ -9618,6 +9618,44 @@ Ultra has reflections while blur is drawn. Until that evidence exists, keep
 the workaround and record the re-test under #744. The dependency-bump entry
 points link here; the upstream recipe remains in ADR-048's evidence directory.
 
+### 8.29.16 The night — the plan's own moon, the stars, lit windows (#806, ADR-059 addendum)
+
+**Where the moon comes from.** `core/lunar.lunar_position(lat, lon, utc)` (Meeus ch. 47/48,
+stdlib only) is read in ONE place: `SunState.at_place`, which the 3D sync controller's
+`_sun` and the Beauty Board use. The moon rides in `SunState.moon` (`MoonState`); a
+`SunState` without one (no place) is a moonless night. Never call the ephemeris from a
+look, a host or a QML file.
+
+**One frame rule.** The moon's compass bearing reaches the plan frame through
+`SunState.moon_direction_scene` — `scene_azimuth` with the sun's own north angle (§8.20);
+the star field's celestial axes are turned by the same angle. A moon-specific sign or
+mirror is the bug.
+
+**What the look says at night** (`core/scene3d/look.py`): the key is
+`FULL_MOON_BRIGHTNESS` × the moon's illuminated fraction × its rise fade (0 at the
+horizon, 1 from 5°), coming in with the rig's smoothstep `twilight_mix`; below the horizon
+`moon_travel_scene` is None and the host draws no key. The night sky's own light
+(`NIGHT_SKY_LIFT`, `MOONLIT_SKY_GAIN`) is a live `probe_exposure` term — never a `SkySpec`
+change, which would rebuild the sky texture all night — and the cool floor
+`NIGHT_FILL_SKY_SHARE` keeps a new-moon night readable. The disc and the stars are
+`LookSpec.night_sky` (`NightSkySpec`), mapped onto `Garden.qml`'s `nightDome` by
+`quick3d/look.py` (`moonDirection`, `moonSunDirection`, `moonRadius`, `moonGlow`,
+`starGlow`, `starAxisX/Y/Z`, engine frame). The dome reads its view direction as
+`world − CAMERA_POSITION`, so a capture view beside the shown one sees the same sky.
+
+**How to judge it.** `scripts/render_beauty_board.py --night` renders `NIGHT_CASES` (the
+board's quarter, a high and a low full moon, a new moon, a crescent, a waning quarter, north
+at 45°, Sydney) and records, per case, the eye-level meadow against the sky, the stars,
+the disc's lit share and lit side, and the windows lit and dark; the render tier
+`tests/integration/test_view3d_night_render.py` gates them. A board's night is a moon's
+night: compare like with like (same date, same place).
+
+**Lit windows.** `core/building_lights.windows_lit(metadata)` is the one reader; the
+snapshot writes `params["windows_lit"]` only when it is on (a build-only param: a toggle
+rebuilds the building, re-paints no tile). The facade then builds its panes as their own
+`glass_lit` part; `glass.frag` adds `uGlowColor × surfaceLit × lampGlow`. The glow follows
+the living look's garden-light ramp, so `look_for` alone (no `living_look`) shows dark panes.
+
 ## 8.30 Line appearance snapshots and paint containment (#524, #525, #526, #471)
 
 `core/item_look.py` owns `LineLook`, `capture_line_look`, `apply_line_look`,

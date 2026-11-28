@@ -8,9 +8,10 @@ and the switch end to end (``test_windows_lit_at_night.py``). Here the ENGINE an
 issue's decisions, through the production Beauty Board's ``--night`` phase
 (``render_beauty_board.py``, ``NIGHT_CASES``) on the bench plan:
 
-- decision 3: at eye level over the open meadow the meadow stays under the sky's
-  luminance on every night — a high full moon included — and a new-moon night is
-  still readable (``MIN_MOONLESS_MEADOW``);
+- decision 3: through the board's night camera — where the 3D survey read the meadow at
+  (25, 47, 28) under a (15, 26, 28) sky — the open meadow stays under the sky's luma on
+  every night, a high full moon included, and a new-moon night is still readable
+  (``MIN_MOONLESS_MEADOW``);
 - decision 2: the disc shows where the moon is, lit by its phase on the side that faces
   the sun (``lit_share`` against the illuminated fraction; ``lit_towards_sun``); stars
   show on a clear night, fewer under a bright moon;
@@ -78,15 +79,16 @@ def _cases(night: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 def test_the_meadow_stays_under_the_sky_every_night(night: dict[str, Any]) -> None:
     for name, row in _cases(night).items():
-        horizon = row["horizon"]
-        assert horizon["meadow_luma"] < MAX_MEADOW_OVER_SKY * horizon["sky_luma"], (name, horizon)
+        survey = row["survey"]
+        assert survey["meadow_pixels"] > 20_000, (name, survey)     # the probe saw the meadow
+        assert survey["meadow_luma"] < MAX_MEADOW_OVER_SKY * survey["sky_luma"], (name, survey)
 
 
 def test_a_new_moon_night_is_dark_but_readable(night: dict[str, Any]) -> None:
     new, full = night["new_moon"], night["full_high"]
     assert new["moon_elev"] < 0.0 and new["key_brightness"] == 0.0 and new["moon_travel"] is None
-    assert new["horizon"]["meadow_luma"] >= MIN_MOONLESS_MEADOW, new["horizon"]
-    assert full["horizon"]["meadow_luma"] > new["horizon"]["meadow_luma"] + 2.0
+    assert new["survey"]["meadow_luma"] >= MIN_MOONLESS_MEADOW, new["survey"]
+    assert full["survey"]["meadow_luma"] > new["survey"]["meadow_luma"] + 2.0
 
 
 def test_the_disc_shows_its_phase_on_the_side_of_the_sun(night: dict[str, Any]) -> None:
@@ -104,7 +106,7 @@ def test_the_disc_shows_its_phase_on_the_side_of_the_sun(night: dict[str, Any]) 
 def test_stars_on_a_clear_night_and_fewer_under_a_bright_moon(night: dict[str, Any]) -> None:
     new, full = night["new_moon"]["horizon"], night["full_high"]["horizon"]
     assert new["stars"] >= MIN_STARS, new
-    assert full["stars"] < new["stars"], (full, new)
+    assert full["star_light"] < new["star_light"], (full, new)
 
 
 def test_the_moon_turns_with_the_plans_north(night: dict[str, Any]) -> None:

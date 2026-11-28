@@ -144,7 +144,7 @@ MOON_RISE_FADE_DEG: Final = 5.0
 #: night "day for night": a high full moon lit the garden 2.5x brighter than the low sun
 #: at sunset, and the meadow read brighter than the sky (the 3D survey: meadow
 #: (25, 47, 28) under a (15, 26, 28) sky). Calibrated on the board (ADR-059 addendum, #806).
-FULL_MOON_BRIGHTNESS: Final = 0.03
+FULL_MOON_BRIGHTNESS: Final = 0.05
 #: #806: a moonlit sky is brighter than a moonless one — the sky's drawn light and its
 #: light probe (``MoodSpec.probe_exposure``, a live value: no sky rebuild) gain this share
 #: per unit of ``moon_key_share``. It keeps the meadow under the sky with the moon up.
@@ -906,7 +906,7 @@ TWILIGHT_FILL_TOP_DEG: Final = GOLDEN_DEG
 #: well above <= 3 while open meadow stays dark night, sunset (5.89°) stays untouched
 #: with ``TWILIGHT_FILL_DAY_SHARE = 0.4``, and dusk/dawn stays strictly monotone on every
 #: preset and weather.
-NIGHT_FILL_SKY_SHARE: Final = 1.25
+NIGHT_FILL_SKY_SHARE: Final = 4.5
 _NIGHT_FILL_CLOUD_DROP: Final = 0.40
 _REC709_LUMINANCE: Final = np.array((0.2126, 0.7152, 0.0722))
 

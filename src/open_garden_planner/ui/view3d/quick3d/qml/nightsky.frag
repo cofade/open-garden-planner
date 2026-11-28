@@ -126,7 +126,7 @@ void MAIN()
             // low in the sky the moon is dimmer and warmer, as the sun is
             float height = smoothstep(-0.01, 0.25, m.y);
             vec3 air = mix(vec3(1.0, 0.72, 0.45) * 0.55, vec3(1.0), height);
-            vec3 surface = vec3(0.98, 0.96, 0.91) * albedo * (lit + 0.015) * 0.42;
+            vec3 surface = vec3(0.98, 0.96, 0.91) * albedo * (lit + 0.015) * 0.30;
             color += surface * air * cover * uMoon * step(0.0, d.y);
         }
         // a faint aureole by the lit share of the disc (1 - m.s) / 2

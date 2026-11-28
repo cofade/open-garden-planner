@@ -1537,11 +1537,15 @@ class Board:
         """#806: nights of the plan's own moon (``NIGHT_CASES``), each through the living
         look (the garden lights' ramp lights the windows), with three measurements:
 
+        - ``survey``: the board's night camera (where the 3D survey read the meadow at
+          (25, 47, 28) under a (15, 26, 28) sky): the mean luma of the sky above its
+          horizon and of the open meadow (``probes.meadow_mask``: 3 m outside the plan,
+          no line of sight over it) - decision 3: the meadow stays under the sky;
         - ``horizon``: an eye-level view from the plan's south edge looking south, level,
-          over the open meadow: the mean luma of the sky band (5-40 % of the rows) and of
-          the meadow band (62-95 %) - decision 3: the meadow stays under the sky;
-          ``stars``: the sky band's isolated local maxima 12 luma over its median;
-        - ``moon``: a view straight at the moon (when it is up): the disc's bright pixels
+          over the open meadow: the sky band (5-40 % of the rows), the meadow band (62-95 %)
+          and ``stars``: the sky band's local maxima 12 luma over their 9 x 9 surround;
+        - ``moon``: a view straight at the moon (when it is up), from 40 m above the plan's
+          middle (no tree in the way): the disc's bright pixels
           against the expected disc (its true radius, in pixels) - ``lit_share`` against
           the illuminated fraction - and whether the lit side faces the projected sun
           (``lit_towards_sun``: the bright pixels' centroid against the disc's centre);
@@ -1564,23 +1568,33 @@ class Board:
         cx, cy = self.width / 2.0, self.depth / 2.0
         plan_place = (float(self.location["latitude"]), float(self.location["longitude"]))
         horizon_view = probes.Pinhole((cx, -300.0, 165.0), (cx, -20300.0, 165.0), 50.0, self.size)
+        survey_shot = {shot.name: shot for shot in shots}["night"]
+        survey_view = probes.Pinhole(survey_shot.eye, survey_shot.target, survey_shot.fov_deg, self.size)
+        survey_meadow = probes.meadow_mask(survey_view, (0.0, 0.0, self.width, self.depth))
         height = self.size[1]
 
         def bands(rgb: np.ndarray) -> dict[str, Any]:
             values = probes.luma(rgb)
             sky = values[int(0.05 * height):int(0.40 * height)]
             meadow = values[int(0.62 * height):int(0.95 * height)]
-            median = float(np.median(sky))
+            # a star: a pixel 12 luma over the mean of the 9 x 9 around it (the sky's own
+            # gradient and its dither are not stars) and the brightest of its 8 neighbours
+            pad = np.pad(sky, 4, mode="edge")
+            cumulative = np.pad(pad.cumsum(axis=0).cumsum(axis=1), ((1, 0), (1, 0)))
+            box = (cumulative[9:, 9:] - cumulative[:-9, 9:] - cumulative[9:, :-9]
+                   + cumulative[:-9, :-9]) / 81.0
             inner = sky[1:-1, 1:-1]
             neighbours = np.stack([sky[1 + dy:sky.shape[0] - 1 + dy, 1 + dx:sky.shape[1] - 1 + dx]
                                    for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dy or dx])
-            peaks = (inner > median + 12.0) & (inner >= neighbours.max(axis=0))
+            peaks = (inner > box[1:-1, 1:-1] + 12.0) & (inner >= neighbours.max(axis=0))
             return {"sky_luma": round(float(sky.mean()), 2), "meadow_luma": round(float(meadow.mean()), 2),
                     "sky_rgb": [round(float(v), 1) for v in rgb[int(0.05 * height):int(0.40 * height)]
                                 .reshape(-1, 3).mean(axis=0)],
                     "meadow_rgb": [round(float(v), 1) for v in rgb[int(0.62 * height):int(0.95 * height)]
                                    .reshape(-1, 3).mean(axis=0)],
-                    "stars": int(peaks.sum())}
+                    "stars": int(peaks.sum()),
+                    # how bright they are together: the peaks' luma over their surround
+                    "star_light": round(float((inner - box[1:-1, 1:-1])[peaks].sum()), 1)}
 
         def moon_disc(rgb: np.ndarray, view: Any, sun: SunState) -> dict[str, Any]:
             assert sun.moon is not None
@@ -1592,11 +1606,14 @@ class Board:
             distance = np.hypot(xs + 0.5 - cx_px, ys + 0.5 - cy_px)
             ring = values[(distance > 6.0 * radius_px) & (distance < 10.0 * radius_px)]
             reference = float(np.median(ring)) if ring.size else 0.0
-            bright = (distance < radius_px + 2.0) & (values > reference + 30.0)
+            near = distance < radius_px + 2.0
+            peak = float(values[near].max())
+            # lit: at least half way from the sky to the disc's peak (the glow around a
+            # bright disc and the earthshine on its dark side stay under it)
+            bright = near & (values > reference + 30.0) & (values > 0.5 * (reference + peak))
             expected = math.pi * radius_px * radius_px
             row: dict[str, Any] = {"radius_px": round(radius_px, 2), "sky_luma": round(reference, 2),
-                                   "disc_pixels": int(bright.sum()),
-                                   "peak_luma": round(float(values[distance < radius_px + 2.0].max()), 1),
+                                   "disc_pixels": int(bright.sum()), "peak_luma": round(peak, 1),
                                    "lit_share": round(float(bright.sum()) / expected, 3)}
             if bright.any():
                 _eye, _forward, right, up = view._basis()
@@ -1628,10 +1645,21 @@ class Board:
                     ground=self.plan_ground(), registry=registry, baked=True,
                     shot=PerspectiveShot(horizon_view.eye, horizon_view.target, horizon_view.fov_deg))
                 row["horizon"] = {"file": info["file"], **bands(rgb)}
+                rgb, _frame, info = self.frame(
+                    f"night_{name}_survey_{preset}", records, sun=sun, look=look,
+                    ground=self.plan_ground(), registry=registry, baked=True,
+                    shot=PerspectiveShot(survey_view.eye, survey_view.target, survey_view.fov_deg))
+                values = probes.luma(rgb)
+                horizon_row = int(math.floor(survey_view.horizon_row())) - 2
+                row["survey"] = {
+                    "file": info["file"],
+                    "sky_luma": round(float(values[:max(horizon_row, 1)].mean()), 2),
+                    "meadow_luma": round(float(values[survey_meadow].mean()), 2),
+                    "meadow_pixels": int(survey_meadow.sum())}
                 if sun.moon.elevation_deg > 1.0:
                     toward = sun.moon_direction_scene
                     assert toward is not None
-                    eye = (cx, cy, 165.0)
+                    eye = (cx, cy, 4000.0)   # 40 m up: no crown of the plan between
                     view = probes.Pinhole(eye, tuple(e + 2000.0 * t for e, t in zip(eye, toward, strict=True)),
                                           20.0, self.size)
                     rgb, _frame, info = self.frame(
@@ -1640,8 +1668,9 @@ class Board:
                         shot=PerspectiveShot(view.eye, view.target, view.fov_deg))
                     row["moon"] = {"file": info["file"], **moon_disc(rgb, view, sun)}
                 rows[name] = row
-                self.log("night", preset=preset, case=name, **{k: row["horizon"][k] for k in
-                                                                ("sky_luma", "meadow_luma", "stars")})
+                self.log("night", preset=preset, case=name,
+                         survey_sky=row["survey"]["sky_luma"], survey_meadow=row["survey"]["meadow_luma"],
+                         **{k: row["horizon"][k] for k in ("sky_luma", "meadow_luma", "stars")})
                 self.write()
             # the windows: the board's night camera, the high full moon, lit and dark
             camera = {shot.name: shot for shot in shots}["night"]

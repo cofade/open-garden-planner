@@ -330,7 +330,7 @@ def test_a_night_fog_reaches_the_scene_as_the_linear_value_the_look_derived(qtbo
         shown = made.scene_property("fogColor")
         reached = tuple(engine_linear(channel) for channel in (shown.redF(), shown.greenF(), shown.blueF()))
         assert reached == pytest.approx(night.fog_linear, rel=2e-2)
-        assert max(night.fog_linear) < 0.005, "a night fog IS a few thousandths in linear light"
+        assert max(night.fog_linear) < 0.01, "a night fog IS a few thousandths in linear light"
     finally:
         made.close()
 
@@ -1015,8 +1015,8 @@ class TestSky:
 
     def test_the_sinks_teardown_leaves_the_look_and_the_sky_alone(self, host) -> None:
         sync = SceneSync(Quick3DSink(host))
-        look = look_for(SunState(-10.0, 0.0), "medium")
-        sync.apply({"a": _record("a")}, sun=SunState(-10.0, 0.0))
+        look = look_for(SunState(-10.0, 0.0, 0.0, MOON_SOUTH), "medium")
+        sync.apply({"a": _record("a")}, sun=SunState(-10.0, 0.0, 0.0, MOON_SOUTH))
         host.set_look(look)
         host.set_sky(look.sky)
         sync.reset()

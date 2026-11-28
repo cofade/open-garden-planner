@@ -100,9 +100,13 @@ def app3d(qtbot, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, look_settings
 
 
 def _sun_at(clock: Any, wall: datetime) -> SunState:
-    """The sun over Berlin for a wall reading of the app's clock — from ``core/solar``."""
+    """The sun over Berlin for a wall reading of the app's clock — from ``core/solar`` —
+    with the moon of the same instant (``core/lunar``, #806), as the 3D view asks."""
     utc = SimInstant.from_datetime(wall, clock.tz).utc
-    return SunState.from_solar_position(solar_position(BERLIN["latitude"], BERLIN["longitude"], utc))
+    sun = SunState.at_place(BERLIN["latitude"], BERLIN["longitude"], utc)
+    solar = solar_position(BERLIN["latitude"], BERLIN["longitude"], utc)
+    assert (sun.elevation_deg, sun.azimuth_deg) == (solar.elevation_deg, solar.azimuth_deg)
+    return sun
 
 
 def _moment(clock: Any, day: date, wanted: Any) -> datetime:
@@ -216,7 +220,7 @@ def test_a_day_in_the_garden_drives_the_look_and_nothing_else(app3d, qtbot, mous
     for name in ("sunrise", "noon", "sunset"):
         assert seen[name].moon_travel_scene is None
     assert sink.sun is not None and not sink.sun.is_up
-    assert seen["night"].moon_travel_scene == moon_travel_scene()
+    assert seen["night"].moon_travel_scene == moon_travel_scene(sink.sun)   # #806: the plan's own
     assert sink.sun.light_travel_scene == pytest.approx(
         tuple(-c for c in sink.sun.direction_scene))
     # moods: the low sun is warm and exposed up, noon is neutral, night is moonlight

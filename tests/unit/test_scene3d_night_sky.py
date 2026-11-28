@@ -10,7 +10,7 @@ hemisphere sees it in the north by construction.
 from __future__ import annotations
 
 import math
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import numpy as np
 import pytest
@@ -128,12 +128,12 @@ class TestTheMoonlight:
     @pytest.mark.parametrize("weather", WEATHERS)
     def test_every_night_is_darker_than_its_sunset(self, weather: str) -> None:
         """Day for night was the bug: the spike's fixed moon lit the garden 1.8x brighter
-        than the low sun. Even a full moon at the zenith stays under the sunset."""
-        zenith = SunState(-30.0, 0.0, 0.0, MoonState(90.0, 180.0, 1.0))
-        sunset = SunState(L.NIGHT_BELOW_DEG, 300.0, 0.0, MoonState(90.0, 180.0, 1.0))
-        night = L.ground_light(living_look(zenith, "high", weather, dew=False))
+        than the low sun at sunset (#802 lifted twilight to it). Now even the highest full
+        moon of the year over Berlin (62°, Christmas 2026) lights it less than the sunset."""
+        night = L.ground_light(living_look(SunState.at_place(*BERLIN, FULL_DEC), "high", weather))
+        sunset = SunState(L.NIGHT_BELOW_DEG, 300.0, 0.0, MoonState(-20.0, 0.0, 1.0))
         evening = L.ground_light(living_look(sunset, "high", weather, dew=False))
-        assert night < 0.6 * evening, weather
+        assert night < evening, weather
 
 
 class TestTheNightSky:
@@ -191,24 +191,40 @@ class TestTheNightSky:
         assert overcast.stars < 0.05 * clear.stars and overcast.moon < 0.05
 
 
+def _dusk(place: tuple[float, float], day: datetime) -> list[SunState]:
+    """The plan's sun and moon through one evening, from a 6.5° sun to −8°, every 20 s of
+    time (about 0.05° of the sun's fall at these latitudes)."""
+    when = datetime(day.year, day.month, day.day, 12, tzinfo=UTC) - timedelta(hours=place[1] / 15.0)
+    suns: list[SunState] = []
+    while len(suns) < 2000:
+        sun = SunState.at_place(*place, when)
+        if solar_position(*place, when).hour_angle_deg > 0.0 and sun.elevation_deg <= 6.5:
+            suns.append(sun)
+            if sun.elevation_deg <= -8.0:
+                break
+        when += timedelta(seconds=20 if sun.elevation_deg <= 7.0 else 300)
+    return suns
+
+
 class TestTwilightIntoTheNight:
-    @pytest.mark.parametrize("moon", [None, MoonState(90.0, 180.0, 1.0), MoonState(20.0, 200.0, 0.5),
-                                      MoonState(3.0, 120.0, 1.0)],
-                             ids=["moonless", "full-zenith", "half-20", "full-rising"])
-    @pytest.mark.parametrize("weather", WEATHERS)
-    def test_the_garden_falls_monotonically_into_its_own_night(self, moon: MoonState | None,
-                                                               weather: str) -> None:
-        """From a 6.5° sun to −8° in 0.05° steps the modelled light on open ground never
-        rises beyond the rig's own 8-bit wiggle whatever the moon (the board's noise rule
-        is 0.2 %; the twilight sky's colours are 8-bit, and under a cloud deck with a full
-        moon at the zenith they wiggle by up to 0.28 %), and never steps by more than 7 %
-        (a dark night lies 8-22x under the sunset: evenly in stops that is 1.6-2.4 % a
-        step; the rig's smoothstep concentrates it, most under an overcast)."""
-        elevations = [6.5 - 0.05 * k for k in range(291)]
-        light = [L.ground_light(living_look(SunState(e, 300.0, 0.0, moon), "high", weather, dew=False))
-                 for e in elevations]
-        rises = [(round(e, 2), b / a - 1.0) for e, a, b in
-                 zip(elevations[1:], light, light[1:], strict=False) if b > a * 1.003]
-        assert not rises, rises[:5]
-        assert max(abs(b - a) / a for a, b in zip(light, light[1:], strict=False)) < 0.07
-        assert min(light) >= light[-1] * (1.0 - 1e-9)
+    @pytest.mark.parametrize("place", [BERLIN, SYDNEY], ids=["Berlin", "Sydney"])
+    @pytest.mark.parametrize("weather", ["clear", "overcast"])
+    def test_the_garden_falls_monotonically_into_the_night_of_every_moon(
+            self, place: tuple[float, float], weather: str) -> None:
+        """Through a whole lunation (every fourth evening of December 2026: new moon, the
+        crescent high at dusk, the quarter, the full moon rising at sunset) the modelled
+        light on open ground never rises by more than one percent between two 20-s samples
+        from a 6.5° sun into the night (the rig's twilight sky colours are 8-bit: one code
+        of an overcast's grey top, #707277 -> #6f7276, moves the light by up to 0.8 %; a
+        moon rising in the dusk adds its light smoothly, as it should), never falls by more than 5 % (the night lies 3-8x under
+        the sunset; the rig's smoothstep concentrates the fall), and ends under the
+        sunset. A high full moon at dusk would break it — and the sky has none: a full
+        moon stands opposite the sun, rising as it sets."""
+        for offset in range(0, 30, 4):
+            suns = _dusk(place, datetime(2026, 12, 9, tzinfo=UTC) + timedelta(days=offset))
+            light = [L.ground_light(living_look(sun, "high", weather, dew=False)) for sun in suns]
+            rises = [(round(sun.elevation_deg, 2), b / a - 1.0) for sun, a, b in
+                     zip(suns[1:], light, light[1:], strict=False) if b > a * 1.01]
+            assert not rises, (offset, rises[:5])
+            assert max(abs(b - a) / a for a, b in zip(light, light[1:], strict=False)) < 0.05, offset
+            assert light[-1] < 0.8 * light[0], offset

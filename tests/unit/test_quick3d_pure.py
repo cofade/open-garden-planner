@@ -128,17 +128,18 @@ class TestLook:
         assert engine_linear(srgb[0]) == pytest.approx(linear, abs=1e-12)
 
     def test_a_dark_colour_is_where_the_srgb_curve_would_have_been_wrong(self) -> None:
-        """The night fog's green channel, linear 0.0014: the sRGB curve encodes it as
-        code 5, which the ENGINE reads as 0.0005 — a third. Bright colours agree."""
+        """The night fog's green channel, linear 0.0028 (#806: the night sky's own light,
+        ``NIGHT_SKY_LIFT``, doubled it from 0.0014): the sRGB curve encodes it as code 9,
+        which the ENGINE reads as 0.0013 — under half. Bright colours agree."""
         from open_garden_planner.core.scene3d.color import srgb_channel_to_linear
 
         night = look_for(SunState(-10.0, 0.0), "high")
         green = night.fog_linear[1]
-        assert green == pytest.approx(0.00142, abs=2e-5)
+        assert green == pytest.approx(0.00284, abs=2e-5)
         naive = int(night.fog_color[3:5], 16) / 255.0          # the sRGB curve's code
-        assert engine_linear(naive) < green / 2.5
+        assert engine_linear(naive) < green / 2.0
         assert engine_linear(engine_srgb(night.fog_linear)[1]) == pytest.approx(green, rel=1e-9)
-        assert engine_hex(night.fog_linear) == "#060912" and night.fog_color == "#03050e"
+        assert engine_hex(night.fog_linear) == "#0a0e1a" and night.fog_color == "#050917"
         for bright in (0.2, 0.5, 0.9):                         # within one 8-bit code up here
             exact = srgb_channel_to_linear(bright)
             assert abs(engine_srgb((exact,) * 3)[0] - bright) * 255.0 < 1.0

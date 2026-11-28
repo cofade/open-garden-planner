@@ -2659,3 +2659,80 @@ the lawn/rake cut-out is each painted stone, not the path's footprint, so grass 
 and the rake runs between the stones. The winter tint's darkness,
 the moss cushion's flatness and the board's hero camera outside a tall screen stay
 recorded P2/owner questions.
+
+## ADR-059 addendum: the night of the plan's own moon (#806)
+
+**Context.** The 3D night read as "day for night": the L0 spike's night rig lit every night
+with a FIXED moon (38° high at 165° of the plan frame, brightness 0.32), turned by no
+north angle and mirrored for no hemisphere, and the meadow read brighter than the sky
+(the 3D survey: meadow (25, 47, 28) under a (15, 26, 28) sky; the board's own night shot
+measured the near meadow at luma 45 against a 22 sky). The moon lit the garden 1.8x
+brighter than the low sun at sunset, which is why #802 had to lift twilight up to it.
+
+**Decision (owner, 2026-11-24, delegated).**
+
+1. **The moon at its true position.** `core/lunar.py` is a Qt-free, stdlib-only lunar
+   ephemeris after Meeus, *Astronomical Algorithms* ch. 47 (the ELP-2000/82 series as
+   Meeus truncates it: the 60 + 60 terms of tables 47.A/B and the additive terms) and
+   ch. 48 (phase angle and illuminated fraction), with topocentric parallax and no
+   refraction (the geometric elevation the sun's shadows use). `SunState` carries the moon
+   of its own instant and place (`SunState.moon`, a `MoonState`, built by
+   `SunState.at_place` — the sync controller's `_sun` and the Beauty Board call it); its
+   compass bearing reaches the plan frame through the SAME `core.solar.scene_azimuth` as
+   every sun surface (`SunState.moon_direction_scene`), so the north angle and the
+   southern hemisphere are handled by construction. A `SunState` without a moon (no
+   place) has no moonlight. Reference numbers are independent of the code: Meeus examples
+   47.a (λ = 133.162655°, β = −3.229126°, Δ = 368 409.7 km) and 48.a (k = 0.6786),
+   three solar eclipses whose topocentric moon stands on `core/solar`'s sun (Dallas
+   2024, Cairns 2012 at 14° — the parallax is 0.9° there —, Exmouth 2023), a total lunar
+   eclipse (full) and USNO new/full-moon minutes (`tests/unit/test_lunar.py`).
+2. **The light follows the phase; the sky alone when the moon is down.** The night's key
+   is `FULL_MOON_BRIGHTNESS` × the illuminated fraction × a smoothstep rise fade over the
+   moon's first `MOON_RISE_FADE_DEG` (5°), so the key never changes direction while it
+   is lit; below the horizon `LookSpec.moon_travel_scene` is None and the host draws no
+   key light at all. The readability floor of a moonless night is the night sky's own
+   light: `NIGHT_SKY_LIFT` (the drawn sky and its probe) and the cool ambient floor
+   `NIGHT_FILL_SKY_SHARE` (#953, raised).
+3. **A disc with its true phase, and stars** (`LookSpec.night_sky`, a `NightSkySpec`, kept
+   out of `SkySpec` because a changed sky spec rebuilds the sky texture and the moon moves
+   all night). One camera-surrounding Model of `Garden.qml` (`nightDome`, `nightsky.vert`
+   / `nightsky.frag`, unlit, One/One blending, no depth written) draws the disc at its true
+   apparent radius, lit from the sun's direction (so the terminator's side and tilt are
+   geometry), a trace of earthshine, soft maria, and a procedural star field on a cube grid
+   of the celestial sphere turned by the sidereal time and the latitude
+   (`NightSkySpec.star_axes`, through the same north-angle rule). Stars wash out under a
+   bright moon (`MOON_STAR_WASH`), cloud hides them and an overcast the disc. Never in the
+   top-down view or without a sky (compatibility mode); it lights nothing. Its shader is
+   warmed at load beside the glass shader, so the self-test compiles it.
+4. **The meadow stays under the sky.** Measured on the board (below).
+5. **Windows lit at night** — an additive per-building key `windows_lit_at_night`
+   (`core/building_lights`, only `True` stored; old apps ignore it, no `FILE_VERSION`
+   change), one `ChangePropertyCommand` from the Properties panel's "Windows: Lit at
+   night" row, carried as the build-only `params["windows_lit"]`: the facade builds its
+   panes as their own part made of `glass_lit` (the same triangles, the sprites' dark glass)
+   and `glass.frag` adds a warm emission × the garden lights' dusk ramp (`lampGlow`). A plan
+   that never used the switch keeps its records, parts and digests.
+
+**Twilight into a darker night.** The night now lies under the sunset, which changed what
+twilight needs: (a) the rig mixes the low sun into the night by a smoothstep
+(`twilight_mix`) — linearly the day's share fell at the same rate to the end, and into the
+darker night the garden dropped 13 % in the last 0.05° under an overcast; the moon's key,
+the night floor and the overcast's exposure hold come in by the same mix; (b) the night
+sky's own light comes in by `NIGHT_SKY_LATE` (6th power of the mix) — mixed in like the rest
+it multiplied the still-bright twilight sky and the garden brightened by up to 1.2 % a step;
+(c) the twilight fill's target becomes the even fall in stops from the sunset's light to
+THIS night's (`anchor_lights(sun)`: the night anchor carries the moon), so the fill now
+acts from just under the sunset instead of from 5.65°, and by day (0.5° up) no fill acts:
+the sunset anchor and the day keep the rig's own light, as #802's owner decision asked.
+Modelled over a real lunation at Berlin and Sydney (`test_scene3d_night_sky.py`), the
+garden's light never rises by more than one 8-bit code of the twilight sky and never falls
+by more than 5 % between 20-s samples. A high full moon at dusk would not hold — and the
+sky has none: a full moon stands opposite the sun.
+
+**Measured** (RTX 4070, High, 1280 × 720, bench_small, the board's `--night` phase; before
+= the base commit through the same cameras): MEASURED_TABLE
+
+**Not decided here.** The disc is drawn at its true size (about 9 px across at the 46° hero
+field of view) — whether the owner wants it larger is a taste question for the review.
+Twinkling, the Milky Way and real constellations are out of scope: the star field is
+procedural, its turn is true.
