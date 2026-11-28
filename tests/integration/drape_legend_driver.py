@@ -83,6 +83,12 @@ def main(out: Path, qml_dir: Path | None = None) -> int:
     result["bare"] = centre(frame("bare", None))
     result["opaque"] = centre(frame("opaque", {"drape": sun_hours_drape(minutes, grid, 600.0, opaque)}))
     result["drape"] = centre(frame("drape", {"drape": sun_hours_drape(minutes, grid, 600.0, lut)}))
+    # the fit was made at noon's exposure (0.85): the same opaque drape under the night look
+    # (exposure 2.4) - is the curve's gain the exposure's, or the curve's own?
+    sun = SunState(elevation_deg=-12.0, azimuth_deg=320.0)
+    look = look_for(sun, "high")
+    result["night_exposure"] = float(look.mood.exposure)
+    result["opaque_night"] = centre(frame("opaque_night", {"drape": sun_hours_drape(minutes, grid, 600.0, opaque)}))
     (out / "result.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
     return 0
 

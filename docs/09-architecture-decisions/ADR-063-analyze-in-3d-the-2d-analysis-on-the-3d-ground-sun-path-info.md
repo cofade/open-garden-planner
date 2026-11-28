@@ -254,7 +254,8 @@ and black at alpha 0.5 keeps 0.65 of a sunlit deck's red but 0.47 of its blue (l
 ratios of the picture). Qt blends a translucent material in scene-linear light BEFORE its
 filmic tone curve: the curve lifts an unlit colour (`overlay.frag` cancelled the exposure
 only), and its compression keeps the strong red of a bright warm surface under a blue
-drape. The depth fog was ruled out (fog on and off read alike at the probe patches).
+drape. The depth fog was ruled out: with it on and off the probe patches read alike (the
+frames differ only farther away).
 
 **Decision**:
 1. **The drape writes the radiance whose picture is its legend colour** (`overlay.frag`

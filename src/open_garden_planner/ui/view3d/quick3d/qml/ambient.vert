@@ -79,12 +79,12 @@ void MAIN()
         // to bask (from above: the whole butterfly) - one V for all read as a flock of
         // chevrons (#808). No pose is flatter than 0.55 rad: at 0.40 a basking wing seen
         // from the walk's eye was a blade (round 1 of #808; a flat pair a sliver, L5).
-        // Running: beats between glides on spread wings.
+        // Running: beats between glides on spread wings, held at the same 0.55 rad floor.
         float pose = fract(phase * 3.3);
         float rest = pose < 0.45 ? 1.30 : pose < 0.80 ? 0.95 : 0.55;
         float beat = sin(t * hourly(15.0) + phase * 30.0);
         float glide = smoothstep(0.35, 0.75, sin(t * hourly(0.8) + phase * 11.0));
-        float flap = uTime > 0.0 ? mix(0.55 + 0.80 * beat, 0.30, glide) : rest;
+        float flap = uTime > 0.0 ? mix(0.55 + 0.80 * beat, 0.55, glide) : rest;
         float side = corner < 4 ? -1.0 : 1.0;
         int c = corner - (corner < 4 ? 0 : 4);
         vec2 q = c == 0 ? vec2(-0.5, 0.0) : c == 1 ? vec2(0.5, 0.0)
