@@ -254,10 +254,9 @@ Full how-to (step-by-step, `.ts` format, recompile command): see `docs/08-crossc
   "Current work" section, then `git status` and `git log --oneline -20`.
 - Current release: **v1.43.3** (2026-11-27). No roadmap phase is active.
   See the roadmap's Current work table and the open issues.
-- Open follow-ups: #1013 (regrowth memory, which #804 needs), #855 (weighted
-  open-frame path cost for hundreds of garden lights at a grazing sun), #1029 (SVG
-  clipped-stroke editability, halo metrics and badge typeface). #1012's two shadow
-  defects remain (low-sun wobble, December speckle).
+- Open follow-ups: #804 (a year lapse; a recorded tour costs ~11-17 MB a date),
+  #855 (open-frame path cost at a grazing sun), #1029 (SVG polish). Owner calls
+  wait on #806 (eye-level night), #809, #831 (pane AO) and #1012 (`aoBias` swim).
 - Live decisions that constrain the next change:
   - 3D Model reuse (#531, ADR-069 addendum): a regrown part loads new buffers into the
     geometry object its live Model already has (`BufferGeometry.reload`); never a new
@@ -350,8 +349,8 @@ Full how-to (step-by-step, `.ts` format, recompile command): see `docs/08-crossc
     One `scene_azimuth` rule serves every sun surface. A live frost alert is
     classified against the wall day on every surface; an agent task read stays
     bounded by the window it reports.
-  - 3D look (#687-#807, #883-#965): read the ADR-059 and ADR-072 addenda and the
-    `ogp-lush-cinematic` references 013-022 before touching `ground.frag`, a built
+  - 3D look (#687-#1013): read the ADR-059 and ADR-072 addenda and the
+    `ogp-lush-cinematic` references 013-026 before touching `ground.frag`, a built
     part's surface (`core/scene3d/materials.SURFACES`), the twilight fill, wind or
     the tour video. One shader draws all ground; a still or resting view fits its own shadow map.
   - Plant season truth (#948-#973, #995-#996): read the ADR-064 addendum, PF-L3D-37/38,
