@@ -29,6 +29,7 @@ from scripts.translations_es.objects_gallery import TRANSLATIONS as T_OG
 from scripts.translations_es.panels import TRANSLATIONS as T_PANELS
 from scripts.translations_es.reference_points import TRANSLATIONS as T_REFERENCE
 from scripts.translations_es.view3d import TRANSLATIONS as T_VIEW3D
+from scripts.translations_3d_backlog import ES as T_BACKLOG_3D
 from scripts.translations_examples import ES as T_EXAMPLES
 from scripts.translations_exports import ES as T_EXPORTS
 from scripts.translations_f4 import ES as T_F4
@@ -59,7 +60,7 @@ def get_spanish_translations() -> dict[str, dict[str, str]]:
     assembled: dict[str, dict[str, str]] = {}
     for module_trans in (T_CS, T_OG, T_CT, T_PANELS, T_DIALOGS, T_APP, T_VIEW3D, T_REFERENCE,
                          T_F4, T_L2, T_L4, T_L5, T_L6, T_L7, T_EXPORTS, T_EXAMPLES,
-                         T_SUN_MAP, T_UNITS_PREFS, T_SHOWCASE):
+                         T_SUN_MAP, T_UNITS_PREFS, T_SHOWCASE, T_BACKLOG_3D):
         for ctx, mapping in module_trans.items():
             assembled.setdefault(ctx, {}).update(mapping)
     return assembled

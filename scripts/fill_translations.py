@@ -19,6 +19,7 @@ from scripts.i18n_catalog import Key
 from scripts.i18n_sources import inventory
 from scripts.permaculture_translations import TRANSLATIONS as _F1_F2_TRANSLATIONS
 from scripts.translation_gate_translations import TRANSLATIONS as _GATE_TRANSLATIONS
+from scripts.translations_3d_backlog import DE as _BACKLOG_3D_TRANSLATIONS
 from scripts.translations_examples import DE as _EXAMPLES_TRANSLATIONS
 from scripts.translations_exports import DE as _EXPORTS_TRANSLATIONS
 from scripts.translations_f4 import DE as _F4_TRANSLATIONS
@@ -3637,6 +3638,10 @@ for _ctx, _strings in _UNITS_PREFS_TRANSLATIONS.items():
 
 # ── The 3D showcase follow-ups: board fence, moss, part-turn tooltip (#960, #966) ──
 for _ctx, _strings in _SHOWCASE_TRANSLATIONS.items():
+    TRANSLATIONS.setdefault(_ctx, {}).update(_strings)
+
+# ── The 3D backlog package: lit windows, capture notices, the unseen agent engine (#806, #809, #736) ──
+for _ctx, _strings in _BACKLOG_3D_TRANSLATIONS.items():
     TRANSLATIONS.setdefault(_ctx, {}).update(_strings)
 
 

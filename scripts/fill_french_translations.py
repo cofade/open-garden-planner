@@ -21,6 +21,7 @@ from scripts.translations_fr.app import TRANSLATIONS as T_APP
 from scripts.translations_fr.canvas import TRANSLATIONS as T_CANVAS
 from scripts.translations_fr.reference_points import TRANSLATIONS as T_REFERENCE
 from scripts.translations_fr.workspace import TRANSLATIONS as T_WORKSPACE
+from scripts.translations_3d_backlog import FR as T_BACKLOG_3D
 from scripts.translations_showcase import FR as T_SHOWCASE
 from scripts.translations_units_prefs import FR as T_UNITS_PREFS
 
@@ -41,7 +42,7 @@ TS_FILE = (
 def get_french_translations() -> dict[str, dict[str, str]]:
     """Assemble the modular French translations into one dictionary."""
     assembled: dict[str, dict[str, str]] = {}
-    for module_trans in (T_WORKSPACE, T_APP, T_CANVAS, T_REFERENCE, T_UNITS_PREFS, T_SHOWCASE):
+    for module_trans in (T_WORKSPACE, T_APP, T_CANVAS, T_REFERENCE, T_UNITS_PREFS, T_SHOWCASE, T_BACKLOG_3D):
         for context, mapping in module_trans.items():
             assembled.setdefault(context, {}).update(mapping)
     return assembled
