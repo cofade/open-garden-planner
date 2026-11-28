@@ -39,3 +39,28 @@ plain, wide and textured strokes — not for a translucent styled path's rim (de
 A hairline and a dashed pen are clipped and stepped at the DEVICE's edge: painted on a device
 that holds the whole record on the plan, the tile is the canvas's pixels (0 px off, from 664 and
 720).
+
+**An agent's unseen engine (#736)** — measured with `probe`-style children and the render tier
+(`view3d_capture_driver.py` `agent_unseen`, `agent_detail`):
+
+- **A hidden window renders no picture.** Embedded in a hidden pane, or a top-level window hidden
+  after it was shown: `HIDDEN`, `isExposed()` False, `isSceneGraphInitialized()` True — and
+  `captureItem.grabToImage(...)` returns None; `grabWindow()` returns the window's own frame
+  (360 × 260, 320 × 240), not the capture view. Do not route a picture through it.
+- **An unseen tool window renders like a shown one.** Flags `Tool | FramelessWindowHint |
+  WindowTransparentForInput | WindowDoesNotAcceptFocus | WindowStaysOnBottomHint`,
+  `_q_showWithoutActivating`, opacity 0, at (-30000, -30000): `wait_ready` True, `LIVE`, exposed,
+  1280 × 720 captures 42–98 ms. A `release_cached_resources()` and a hide/show count no
+  `sceneGraphInvalidated`. A sky-only shot there reads mean 189.8, std 10.4 (not black).
+- **A warm unseen engine's memory plateaus:** 100 agent pictures (640 × 360) in the real app:
+  committed 1,566 → 1,822 MB over the first 40, then flat (1,814 MB at 100); only 5 frames were
+  presented in that time (13 → 18). DXGI `CurrentUsage` for the process read 10–120 MB meanwhile —
+  it does not track Qt's device here, so the headroom's GPU half is about the budget alone.
+- **The darkest real pictures are not black:** a December 02:00 night 640 × 360: mean 29.0, 0.1 %
+  black pixels; with photo mode at -2 EV and vignette 1: mean 5.7, 1.9 % black —
+  `_nothing_drawn` False for both.
+- **Its first start blocks the GUI thread like the owner's first 3D open:** up to 8.8 s at a time
+  on the family garden (8 stalls above 100 ms; 14.7 s to the first picture), with no notice.
+- **Upgrade-only plant detail** (`ForgeWorker.agent_eyes`): a close agent camera far from the view,
+  against the view moved there: 17.46 levels mean (p99 149) before, 0.0 after; 44 plants finer,
+  none coarser.

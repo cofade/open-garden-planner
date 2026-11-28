@@ -1,0 +1,223 @@
+"""#736: ``render_3d_view`` while the owner sees only the 2D plan (ADR-034 addendum).
+
+The owner's decision of 2026-11-24: a hidden engine may start for an agent while only
+the plan is shown. The owner's workspace mode, camera and date never change; the first
+call starts the build and, until it is ready, answers "warming up" with nothing changed;
+the engine stays warm about two minutes after the agent's last picture and is then torn
+down. The default tier: the workspace on its stand-in host (the director's cut rig), the
+engine replaced at the seam. The real engine's unseen window is in
+``test_agent_render_while_planned_render.py``.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from open_garden_planner.core.camera_path import HeldCamera, TourSpec
+from open_garden_planner.ui.canvas.canvas_view import CanvasView
+from open_garden_planner.ui.view3d.quick3d.shots import PerspectiveShot
+from open_garden_planner.ui.view3d.video_writer import NullWriter
+from open_garden_planner.ui.view3d.workspace import View3DState, WorkspaceMode
+from open_garden_planner.ui.view3d.workspace_capture import BLOCKERS, CaptureRefused
+from tests.integration.test_directors_cut import Rig
+
+
+@pytest.fixture()
+def rig(canvas: CanvasView, qtbot: Any, tmp_path: Path) -> Rig:
+    return Rig(canvas, qtbot, tmp_path)
+
+
+def _owner_state(rig: Rig) -> tuple[Any, ...]:
+    """Everything the owner sees that an agent must not change."""
+    workspace = rig.workspace
+    pane = workspace.pane
+    capture = workspace.capture
+    return (workspace.mode, workspace.camera.pose, rig.clock.wall, rig.commands.can_undo,
+            pane is not None and pane.isVisible(), rig.view.isVisible(), capture.photo_mode,
+            capture.dialog, capture.recording, workspace.walking,
+            [action.isChecked() for action in workspace.drape_actions.values()],
+            workspace.sun_path_action.isChecked(), workspace.cutaway_action.isChecked(),
+            # the owner's 3D menu: nothing of it comes alive for an engine nobody sees
+            capture.photo_action.isEnabled(), capture.tour_action.isEnabled(),
+            workspace.reset_view_action.isEnabled(), workspace.walk_action.isEnabled(),
+            workspace.sun_path_action.isEnabled(), workspace.cutaway_action.isEnabled(),
+            [action.isEnabled() for action in workspace.drape_actions.values()])
+
+
+def _ready_unseen(rig: Rig) -> None:
+    """The unseen engine presents its first frame and its pipeline settles."""
+    rig.settle(150)
+    rig.host.health_now.frames_presented = 1
+    rig.workspace._poll_health()
+    rig.qtbot.waitUntil(lambda: rig.workspace.capture.capture_blocker(for_agent=True) is None,
+                        timeout=5000)
+
+
+def test_the_first_call_in_plan_starts_an_unseen_engine_and_changes_nothing(rig: Rig) -> None:
+    rig.bed(100.0, 100.0)
+    rig.clock.set_datetime(datetime(2026, 6, 21, 15, 0))
+    before = _owner_state(rig)
+    with pytest.raises(CaptureRefused) as refused:
+        rig.workspace.capture.agent_picture((640, 360))
+    assert refused.value.code == "warming_up" and "Nothing was changed" in str(refused.value)
+    assert len(rig.hosts) == 1 and rig.hosts[0].unseen, "an engine, in a window nobody sees"
+    assert rig.hosts[0].widget is None, "never put into the owner's pane"
+    assert rig.workspace.agent_engine and rig.workspace.mode is WorkspaceMode.PLAN
+    assert _owner_state(rig) == before
+
+
+def test_once_built_the_picture_is_taken_and_the_owner_sees_no_change(rig: Rig) -> None:
+    rig.bed(100.0, 100.0)
+    rig.clock.set_datetime(datetime(2026, 6, 21, 15, 0))
+    capture = rig.workspace.capture
+    with pytest.raises(CaptureRefused):
+        capture.agent_picture((640, 360))
+    _ready_unseen(rig)
+    before = _owner_state(rig)
+    answer = capture.agent_picture((640, 360))
+    assert answer["png_bytes"].startswith(b"\x89PNG") and answer["image_width_px"] == 640
+    assert answer["plan_date"] == "2026-06-21" and answer["time_of_day"] == "15:00"
+    # the owner never looked at this plan in 3D: the picture is the view 3D WOULD open on,
+    # and the session camera is not framed for it
+    shot = rig.host.pictures[-1]["shot"]
+    assert isinstance(shot, PerspectiveShot)
+    assert answer["eye"] == pytest.approx(shot.eye)
+    other = capture.agent_picture((512, 256), PerspectiveShot((1.0, 2.0, 300.0), (4.0, 5.0, 6.0), 50.0))
+    assert other["eye"] == (1.0, 2.0, 300.0)
+    assert _owner_state(rig) == before
+
+
+def test_the_unseen_engine_goes_after_its_warm_time(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    from open_garden_planner.ui.view3d import workspace as workspace_module
+
+    rig.bed(100.0, 100.0)
+    with pytest.raises(CaptureRefused):
+        rig.workspace.capture.agent_picture((640, 360))
+    _ready_unseen(rig)
+    monkeypatch.setattr(workspace_module, "AGENT_WARM_MS", 200)
+    rig.workspace.capture.agent_picture((640, 360))   # the last picture: two minutes from here
+    host = rig.host
+    rig.qtbot.waitUntil(lambda: host.closed, timeout=3000)
+    assert rig.workspace.host is None and not rig.workspace.agent_engine
+    assert rig.workspace.view3d_state is View3DState.NOT_STARTED
+    assert rig.workspace.mode is WorkspaceMode.PLAN
+
+
+def test_each_picture_restarts_the_warm_time(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    from open_garden_planner.ui.view3d import workspace as workspace_module
+
+    rig.bed(100.0, 100.0)
+    with pytest.raises(CaptureRefused):
+        rig.workspace.capture.agent_picture((640, 360))
+    _ready_unseen(rig)
+    monkeypatch.setattr(workspace_module, "AGENT_WARM_MS", 400)   # from the next picture on
+    for _ in range(3):
+        rig.qtbot.wait(250)
+        rig.workspace.capture.agent_picture((640, 360))
+    assert not rig.host.closed, "pictures 250 ms apart keep a 400 ms warm engine"
+
+
+def test_the_owner_opening_3d_gets_the_view_built_as_always(rig: Rig) -> None:
+    rig.bed(100.0, 100.0)
+    with pytest.raises(CaptureRefused):
+        rig.workspace.capture.agent_picture((640, 360))
+    _ready_unseen(rig)
+    unseen = rig.host
+    rig.workspace.set_mode(WorkspaceMode.VIEW3D)
+    assert unseen.closed, "the agent's engine gives way"
+    assert len(rig.hosts) == 2 and rig.host.widget is not None and not rig.host.unseen
+    rig.open_3d()
+    assert rig.workspace.capture.capture_blocker() is None
+    assert not rig.workspace.agent_engine
+
+
+def test_an_owner_who_framed_the_plan_keeps_the_camera_through_an_agents_picture(rig: Rig) -> None:
+    """The owner looked at 3D and turned the camera, then went back to the plan. An agent's
+    picture then — and the owner's next 3D view — never move that camera."""
+    rig.bed(100.0, 100.0)
+    rig.open_3d()
+    camera = rig.workspace.camera
+    camera.orbit(40.0, 5.0)
+    camera.snap()
+    turned = camera.pose
+    rig.workspace.set_mode(WorkspaceMode.PLAN)
+    with pytest.raises(CaptureRefused):
+        rig.workspace.capture.agent_picture((640, 360))
+    _ready_unseen(rig)
+    answer = rig.workspace.capture.agent_picture((640, 360))
+    assert answer["eye"] == pytest.approx(turned.eye), "the owner's own view"
+    assert rig.workspace.camera.pose == turned
+    rig.workspace.set_mode(WorkspaceMode.VIEW3D)
+    rig.open_3d()
+    assert rig.workspace.camera.pose == turned, "not framed again for the same document"
+
+
+def test_a_recording_refuses_before_anything_is_started(rig: Rig, qtbot: Any) -> None:
+    rig.open_3d()
+    capture = rig.workspace.capture
+    recorder = capture.start_tour(TourSpec(HeldCamera(capture.camera_key()), 1.0, 24), (64, 36),
+                                  NullWriter())
+    hosts = len(rig.hosts)
+    with pytest.raises(CaptureRefused) as refused:
+        capture.agent_picture((640, 360))
+    assert refused.value.code == "recording" and len(rig.hosts) == hosts
+    recorder.cancel()
+
+
+def test_where_3d_cannot_run_the_agent_is_told_and_nothing_is_built(rig: Rig) -> None:
+    rig.workspace._set_state(View3DState.UNAVAILABLE)
+    with pytest.raises(CaptureRefused) as refused:
+        rig.workspace.capture.agent_picture((640, 360))
+    assert refused.value.code == "unavailable" and str(refused.value) == BLOCKERS["unavailable"]
+    assert rig.hosts == []
+
+
+def test_the_agents_camera_asks_for_its_plants_detail_and_lets_go_after(
+        rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Upgrade-only detail for the agent's camera (``ForgeWorker.agent_eyes``): asked for
+    before the picture, given back once it is taken."""
+    calls: list[Any] = []
+    monkeypatch.setattr(rig.workspace, "_agent_eyes", calls.append)
+    rig.workspace.capture._agent_eyes = calls.append
+    rig.open_3d()
+    shot = PerspectiveShot((1.0, 2.0, 300.0), (4.0, 5.0, 6.0), 50.0)
+    rig.workspace.capture.agent_picture((640, 360), shot)
+    assert calls == [[(1.0, 2.0, 300.0)], None]
+
+
+def test_a_minimised_3d_window_is_answered_as_before_and_its_engine_kept(rig: Rig) -> None:
+    """Only the PLAN mode starts an unseen engine: a 3D view in a minimised window is the
+    owner's, and stays as it is (it says "not open", as before #736)."""
+    rig.bed(100.0, 100.0)
+    rig.open_3d()
+    host = rig.host
+    rig.window.showMinimized()
+    rig.qtbot.waitUntil(lambda: rig.window.isMinimized(), timeout=3000)
+    with pytest.raises(CaptureRefused) as refused:
+        rig.workspace.capture.agent_picture((640, 360))
+    assert refused.value.code == "not_open"
+    assert rig.hosts == [host] and not host.closed and not host.unseen
+    assert rig.workspace.mode is WorkspaceMode.VIEW3D
+    rig.window.showNormal()
+
+
+def test_an_owner_whose_hidden_3d_view_holds_work_is_not_rebuilt_for_an_agent(rig: Rig) -> None:
+    """The owner's engine hidden behind the plan cannot render (a hidden window draws
+    nothing); with photo mode on in it, replacing it would lose that, so the agent is told
+    to ask for 3D instead - and nothing changes."""
+    rig.bed(100.0, 100.0)
+    rig.open_3d()
+    capture = rig.workspace.capture
+    capture.set_photo_mode(True)
+    rig.workspace.set_mode(WorkspaceMode.PLAN)
+    host = rig.host
+    before = _owner_state(rig)
+    with pytest.raises(CaptureRefused) as refused:
+        capture.agent_picture((640, 360))
+    assert refused.value.code == "hidden_view" and "Nothing was changed" in str(refused.value)
+    assert rig.hosts == [host] and not host.closed and capture.photo_mode
+    assert _owner_state(rig) == before

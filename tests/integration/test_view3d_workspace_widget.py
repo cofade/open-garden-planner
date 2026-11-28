@@ -178,6 +178,12 @@ class FakeHost:
         self.widget = QWidget(parent)
         return self.widget
 
+    #: #736: shown in a window nobody sees (an agent's engine) instead of the pane
+    unseen = False
+
+    def show_unseen(self) -> None:
+        self.unseen = True
+
     def install_event_filter(self, watcher: Any) -> None:
         self.filters.append(watcher)
 

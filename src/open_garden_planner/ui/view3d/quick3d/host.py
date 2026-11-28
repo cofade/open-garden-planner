@@ -252,6 +252,12 @@ __all__ = [
 ]
 
 
+#: #736: an unseen host's window (``show_unseen``): logical pixels, and where it stands —
+#: beside every screen of any desktop Windows lays out.
+UNSEEN_WINDOW_PX: Final = (64, 64)
+UNSEEN_POSITION: Final = (-32000, -32000)
+
+
 class EngineError(RuntimeError):
     """The engine could not do what it was asked (QML did not load, a part was
     refused or could not be destroyed, a property is missing, a scene function
@@ -525,6 +531,8 @@ class Quick3DHost:
         #: filtering a probe costs seconds. The product leaves it True.
         self.sky_probe = sky_probe
         self._container: QWidget | None = None
+        #: #736: shown in a window nobody sees (``show_unseen``)
+        self.unseen = False
         self._spent = False   # the one offscreen frame was taken (Qt cannot tell us)
         self._closed = False  # close() ran to its end (Qt deletes the view only later)
         self._qml_warnings: list[str] = []
@@ -1233,6 +1241,29 @@ class Quick3DHost:
         self._open("show_behind")
         self._view.setProperty("_q_showWithoutActivating", True)
         self._view.setFlag(Qt.WindowType.WindowStaysOnBottomHint, True)
+        self.show()
+
+    def show_unseen(self) -> None:
+        """Render for pictures in a window NOBODY SEES (#736, ADR-034 addendum): an agent's
+        engine while the owner sees only the 2D plan. A real top-level window — so Qt's
+        render loop, the state contract and ``capture`` work as they do for a shown view —
+        that is tiny, fully transparent, takes no input and no focus, has no taskbar
+        entry, stays under every other window and stands beside every screen. A capture
+        does not depend on the window's size (the capture view's own targets). Not for a
+        host that is embedded (``container``)."""
+        self._open("show_unseen")
+        if self._container is not None:
+            raise HostStateError("show_unseen(): this host is embedded in a widget")
+        view = self._view
+        view.setFlags(Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint
+                      | Qt.WindowType.WindowTransparentForInput
+                      | Qt.WindowType.WindowDoesNotAcceptFocus
+                      | Qt.WindowType.WindowStaysOnBottomHint)
+        view.setProperty("_q_showWithoutActivating", True)
+        view.resize(*UNSEEN_WINDOW_PX)
+        view.setPosition(*UNSEEN_POSITION)
+        view.setOpacity(0.0)
+        self.unseen = True
         self.show()
 
     def show(self) -> None:

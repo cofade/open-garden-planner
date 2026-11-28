@@ -632,7 +632,8 @@ def committed_mb() -> float:
     return counters.private / 1e6
 
 
-def main_window_on_plan(clock_zone: Any = None, plan: Path = PLAN) -> tuple[Any, Any]:
+def main_window_on_plan(clock_zone: Any = None, plan: Path = PLAN, *,
+                        in_3d: bool = True) -> tuple[Any, Any]:
     """The app's real window on ``plan``, in 3D (the settings store is this process's).
 
     ``clock_zone`` builds the one SimClock through its public ``tz`` constructor instead of
@@ -668,7 +669,8 @@ def main_window_on_plan(clock_zone: Any = None, plan: Path = PLAN) -> tuple[Any,
         assert window._sim_clock.tz is clock_zone, "the document replaced the test zone"
     window._sim_clock.set_datetime(datetime(2026, 6, 21, 15, 0))
     workspace = window._workspace
-    workspace.set_mode(WorkspaceMode.VIEW3D)
+    if in_3d:   # (#736: ``in_3d=False`` - the owner sees only the plan and never opened 3D)
+        workspace.set_mode(WorkspaceMode.VIEW3D)
     return window, workspace
 
 
@@ -1013,10 +1015,12 @@ def scenario_agent(out: Path) -> dict[str, Any]:
         camera_before, clock_before = workspace.camera.pose, window._sim_clock.wall
         undo_before = window.canvas_view.command_manager.can_undo
         dirty_before = window._project_manager.is_dirty
-        own = window._agent_render_3d(None, (640, 360))
+        # (#736: the plants' detail an earlier call asked for may still be on its way: a
+        # main-thread caller asks again, as the provider's worker thread does)
+        own = _ask_until_answered(window, None, (640, 360), 30.0)[0]
         (out / "agent_own.png").write_bytes(own["png_bytes"])
-        other = window._agent_render_3d(
-            ((1000.0, -900.0, 700.0), (1000.0, 800.0, 100.0), 40.0), (1024, 576))
+        other = _ask_until_answered(
+            window, ((1000.0, -900.0, 700.0), (1000.0, 800.0, 100.0), 40.0), (1024, 576), 30.0)[0]
         (out / "agent_other.png").write_bytes(other["png_bytes"])
         result["own"] = {k: v for k, v in own.items() if k != "png_bytes"}
         result["other"] = {k: v for k, v in other.items() if k != "png_bytes"}
@@ -1046,6 +1050,168 @@ def scenario_agent(out: Path) -> dict[str, Any]:
         pump(100)
 
 
+def _ask_until_answered(window: Any, camera: Any, size: tuple[int, int],
+                        limit_s: float) -> tuple[Any, list[str], float | None]:
+    """``render_3d_view``'s provider asked on the main thread, once per event-loop pass of
+    200 ms, until it answers with a picture (#736): the refusals it gave first, and how
+    long it took."""
+    from open_garden_planner.ui.view3d.workspace_capture import CaptureRefused
+
+    refusals: list[str] = []
+    answer: list[Any] = []
+
+    def ask() -> bool:
+        try:
+            answer.append(window._agent_render_3d(camera, size))
+        except CaptureRefused as refused:
+            refusals.append(refused.code)
+            pump(200)
+            return False
+        return True
+
+    took = wait_until(ask, limit_s)
+    return (answer[0] if answer else None), refusals, took
+
+
+def scenario_agent_unseen(out: Path) -> dict[str, Any]:
+    """#736: the owner sees only the plan; an agent asks for pictures. An engine starts
+    UNSEEN, answers, changes nothing the owner sees, and goes after its warm time."""
+    from PyQt6.QtWidgets import QApplication
+
+    import open_garden_planner.ui.view3d.workspace as workspace_module
+    from open_garden_planner.ui.view3d.workspace import WorkspaceMode
+
+    window, workspace = main_window_on_plan(in_3d=False)   # the owner never looks at 3D
+    try:
+        pump(300)
+        result: dict[str, Any] = {"host_before": workspace.host is not None}
+        camera_before, clock_before = workspace.camera.pose, window._sim_clock.wall
+        undo_before = window.canvas_view.command_manager.can_undo
+        tab_before = window._tab_widget.currentIndex() if hasattr(window, "_tab_widget") else None
+        windows_before = sorted(w.objectName() for w in QApplication.topLevelWidgets() if w.isVisible())
+        stalls: list[float] = []
+        ticker = QTimer()
+        last = [time.perf_counter()]
+
+        def tick() -> None:   # a 10 ms timer: how long the GUI thread was away between ticks
+            now = time.perf_counter()
+            stalls.append(now - last[0])
+            last[0] = now
+
+        ticker.timeout.connect(tick)
+        ticker.start(10)
+        answer, refusals, took = _ask_until_answered(window, None, (640, 360), 90.0)
+        ticker.stop()
+        result["longest_gui_stall_ms"] = round(max(stalls, default=0.0) * 1000.0, 1)
+        result["stalls_over_100ms"] = sum(1 for stall in stalls if stall > 0.1)
+        result["took_s"], result["refusals"] = took, sorted(set(refusals))
+        assert answer is not None, f"no picture: {refusals[-3:]}"
+        picture = rgb(QImage.fromData(answer["png_bytes"]))
+        (out / "agent_unseen.png").write_bytes(answer["png_bytes"])
+        result["picture"] = {"w": answer["image_width_px"], "h": answer["image_height_px"],
+                             "std": round(float(picture.std()), 2)}
+        host = workspace.host
+        result["unseen"] = bool(getattr(host, "unseen", False))
+        result["mode_kept"] = workspace.mode is WorkspaceMode.PLAN
+        result["pane_hidden"] = workspace.pane is None or not workspace.pane.isVisible()
+        result["camera_kept"] = workspace.camera.pose == camera_before
+        result["clock_kept"] = window._sim_clock.wall == clock_before
+        result["undo_kept"] = window.canvas_view.command_manager.can_undo == undo_before
+        result["tab_kept"] = (window._tab_widget.currentIndex() if hasattr(window, "_tab_widget")
+                              else None) == tab_before
+        result["windows_kept"] = sorted(w.objectName() for w in QApplication.topLevelWidgets()
+                                        if w.isVisible()) == windows_before
+        other, _refusals, _took = _ask_until_answered(
+            window, ((1000.0, -900.0, 700.0), (1000.0, 800.0, 100.0), 40.0), (1024, 576), 60.0)
+        result["other"] = None if other is None else [other["image_width_px"], other["eye"]]
+        result["camera_kept_after_other"] = workspace.camera.pose == camera_before
+        # the warm time: two minutes in the product; a second here
+        workspace_module.AGENT_WARM_MS = 1000
+        last, _refusals, _took = _ask_until_answered(window, None, (320, 180), 30.0)
+        result["last"] = None if last is None else last["image_width_px"]
+        result["torn_down_s"] = wait_until(lambda: workspace.host is None, 10.0)
+        result["state_after"] = workspace.view3d_state.value
+        result["mode_after"] = workspace.mode.value
+        # the owner opens 3D afterwards: built as always, framed for the pane
+        workspace.set_mode(WorkspaceMode.VIEW3D)
+        result["owner_settled_s"] = settled(workspace)
+        result["owner_unseen"] = bool(getattr(workspace.host, "unseen", False))
+        return result
+    finally:
+        workspace.shutdown()
+        window.close()
+        pump(100)
+
+
+def scenario_agent_detail(out: Path) -> dict[str, Any]:
+    """#736 part 2: a close picture from the agent's own camera has the plants' detail
+    that camera asks for, upgrade only. Measured the way the issue did: against the view
+    moved to that camera (``coarse`` is the picture as an agent got it before #736)."""
+    import math
+
+    from open_garden_planner.core.plant_forge.lod import select_lod
+    from open_garden_planner.ui.view3d.quick3d.shots import PerspectiveShot
+
+    window, workspace = main_window_on_plan()
+    try:
+        result: dict[str, Any] = {"settled_s": settled(workspace)}
+        workspace.look.set_reduced_motion(True)   # no wind: pictures moments apart compare
+        result["rested_s"] = settled(workspace)
+        host, worker = workspace.host, workspace._forge_worker
+        records = workspace._controller.sync.records
+        eye, target, fov = (2100.0, -300.0, 300.0), (1900.0, 300.0, 60.0), 40.0
+        shot = PerspectiveShot(eye, target, fov)
+
+        def lods() -> dict[str, int]:
+            return {name: state[1] for name, state in worker._applied_state.items()}
+
+        before = lods()
+        coarse = rgb(host.capture((1280, 720), shot, label="coarse"))
+        seen: dict[str, Any] = {}
+        take = host.capture
+
+        def spy(*arguments: Any, **keywords: Any) -> Any:
+            seen["lods"] = lods()
+            return take(*arguments, **keywords)
+
+        host.capture = spy
+        answer, refusals, took = _ask_until_answered(window, (eye, target, fov), (1280, 720), 120.0)
+        host.capture = take
+        assert answer is not None, f"no picture: {refusals[-3:]}"
+        result["took_s"], result["refusals"] = took, len(refusals)
+        agent = rgb(QImage.fromData(answer["png_bytes"]))
+        (out / "agent_detail.png").write_bytes(answer["png_bytes"])
+
+        def wanted(name: str) -> int:
+            place = records[name].transform
+            centre = (place.east_cm, place.north_cm,
+                      place.base_cm + float(records[name].height_cm or 0.0) * 0.5)
+            return select_lod(math.dist(centre, eye))
+
+        at_picture = seen.get("lods", {})
+        result["finer_for_the_agent"] = sum(1 for name, lod in at_picture.items()
+                                            if lod < before.get(name, lod))
+        result["coarser_for_the_agent"] = sum(1 for name, lod in at_picture.items()
+                                              if lod > before.get(name, lod))
+        result["agent_has_its_cameras_detail"] = all(
+            at_picture.get(name, 9) <= wanted(name) for name in at_picture)
+        # the view moved to the agent's camera: its own detail there
+        worker.update_camera(eye, tuple(t - e for t, e in zip(target, eye, strict=True)))
+        workspace._forge_timer.start(10)
+        result["view_there_s"] = settled(workspace)
+        there = rgb(host.capture((1280, 720), shot, label="view_there"))
+        result["coarse_vs_view_there"] = difference(coarse, there)
+        result["agent_vs_view_there"] = difference(agent, there)
+        workspace._apply_camera()   # the owner's camera decides again
+        settled(workspace)
+        result["after_it_the_camera_decides"] = lods() == before
+        return result
+    finally:
+        workspace.shutdown()
+        window.close()
+        pump(100)
+
+
 SCENARIOS: dict[str, Callable[[Path], dict[str, Any]]] = {
     "host": scenario_host, "grades": scenario_grades, "tour": scenario_tour,
     "detail": scenario_detail,
@@ -1053,6 +1219,7 @@ SCENARIOS: dict[str, Callable[[Path], dict[str, Any]]] = {
     "soak": scenario_soak,
     "daysoak": scenario_daysoak, "ultra_blur": scenario_ultra_blur,
     "picture": scenario_picture, "blur_bench": scenario_blur_bench,
+    "agent_unseen": scenario_agent_unseen, "agent_detail": scenario_agent_detail,
 }
 
 

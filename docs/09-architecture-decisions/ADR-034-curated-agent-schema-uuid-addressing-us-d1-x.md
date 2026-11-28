@@ -223,3 +223,93 @@ its size is clamped like the canvas render's, to 128..2048.
 ## ADR-034 addendum: Package F1/F2 curated traits and shared diagnostics
 
 `garden://species` includes recorded food-forest layers/functions. `get_object` exposes curated lowercase trait values for plants (unknown/empty defaults) and null for other objects, alongside the saved metadata. These are read-only additions; authentication and write tools are unchanged. Diagnostic records retain existing fields/messages and add structured `details`; guild warnings carry guild/centre IDs, function and required/present counts. The API adapter delegates to `services/diagnostics.py`, also consumed by the sidebar. Guild warnings come from the last coordinator snapshot, subject to the documented debounce delay.
+
+## ADR-034 addendum: `render_3d_view` while only the plan is shown, and the agent camera's own plant detail (#736)
+
+**Status:** Decided by the owner on 2026-11-24 (delegated); implemented on `pkg3d/agent-robust`,
+awaiting the owner's manual test.
+
+**Context:** Until #736 `render_3d_view` refused while only the 2D plan was shown ("The 3D view
+is not open…"), because no call might build an engine or switch a view; an agent working beside
+the owner in 2D could not see the garden in 3D. And a picture from an agent's own camera had the
+plant detail of the VIEW's camera (no plant was rebuilt for one picture): measured against the
+view moved to that camera, a mean of 2.27 to 17 levels, worst on a close camera far from the view.
+
+**Decision 1 — a hidden engine may start for an agent while only the plan is shown.**
+- `Workspace.serve_agent()` (called by `WorkspaceCaptureCoordinator.agent_picture`) starts the
+  workspace's engine UNSEEN when the mode is Plan: `_start_engine(unseen=True)` does not put the
+  host into the pane but shows it with `Quick3DHost.show_unseen()` — a real top-level window that
+  is 64 × 64 px, fully transparent, input-transparent, takes no focus, has no taskbar entry, stays
+  under every window and stands beside every screen — so Qt's render loop, the state contract and
+  `capture` work as for a shown view. The pipeline runs for it (`_engine_serving`); the camera's
+  animation, the look's wind and the pane's notices follow the pane alone.
+- **The owner's mode, tab, camera and date never change.** The mode is not switched, the pane is
+  not shown, the session camera is not framed by an unseen engine (a document is framed once, for
+  a view the owner sees: `_framed_document`). A picture without a camera of its own before the
+  owner framed this document is taken from the view 3D WOULD open on, at the picture's aspect
+  (`_agent_default_shot`); after that, from the owner's camera.
+- **The first call starts the build; a call that finds the view still building answers as
+  before**, "warming up … call again in a few seconds. Nothing was changed." The provider
+  (`app/agent_host._agent_render_3d`) asks again on its MCP worker thread every 0.25 s for at most
+  `AGENT_BUILD_WAIT_S` (10 s) — short main-thread hops, no nested event loop, no input runs inside
+  them — and only then refuses.
+- **It stays warm `AGENT_WARM_MS` (120 s) after the agent's last request, then it is torn down**
+  (`_end_agent_engine`: the host closes, the state is NOT_STARTED, no start marker is left), so it
+  holds no graphics memory for the rest of the session. Every request restarts that time.
+- **The owner opening 3D or Split ends the agent's engine** and builds the owner's view as always
+  (in the pane; the camera keeps a pose already framed for this document).
+- Only the PLAN mode starts one: 3D or Split in a minimised window answers "not open" as before,
+  and its engine is the owner's. A recording refuses before anything is started.
+- **The owner's own engine, hidden behind the plan** (the owner opened 3D, then went back to the
+  plan) renders nothing while hidden (see Consequences). It gives way to an unseen one — the
+  owner's next 3D view is built again, from the camera the owner left — unless it holds work a
+  rebuild would lose (photo mode, a tour dialog or recording, walking, a drape, the sun path, a
+  sweep, Cutaway or a growth jump, `Workspace._owner_has_3d_state`): then the agent is told
+  `hidden_view` ("ask the user to switch to 3D or Split … Nothing was changed").
+- Where the platform shows no window (`offscreen`, `minimal`) no unseen engine is started.
+
+**Decision 2 — an agent's own camera gets its own plant detail, upgrade only.** Before a picture
+the agent's camera is handed to the forge (`ForgeWorker.agent_eyes`, the tour mechanism's sibling
+of `fly_path`): each plant takes the finer of the detail the view's camera (or a tour's flight)
+asks for and the detail the agent's eye asks for — a plant may gain detail, NONE is ever made
+coarser, so a view the owner is looking at can only get better. Until those plants are built the
+call is "warming up" (the same bounded wait); the eyes persist across "call again", and are let go
+once the picture is taken (or when the warm time ends), and the normal LOD pass tidies up. The
+tool description's caveat ("a close shot from elsewhere is coarser") is removed.
+
+**Alternatives rejected:**
+- **A one-shot offscreen render per picture** (`offscreen.render_records`, what `--selftest`
+  renders): a new graphics device per call (0.4–1.3 s, the device-churn pattern of ADR-048
+  criterion 10), and without the workspace's look, forge, ground bake and living garden it would
+  not be the picture the owner's view shows.
+- **Rendering the owner's hidden, embedded engine:** see Consequences for what was measured.
+- **Switching the owner's view to 3D for the picture:** forbidden by the decision.
+
+**Consequences (measured 2026-11-28 on the dev box, RTX 3090, Direct3D 11, the family-garden
+example; `view3d_capture_driver.py` scenarios `agent_unseen` / `agent_detail`):**
+- **A hidden window renders nothing; an unseen one renders like a shown one.** A host whose
+  window is hidden — embedded in a hidden pane, or a top-level window hidden after it was shown —
+  is `HIDDEN`, not exposed, its scene graph alive, and `grabToImage` returns None (`grabWindow`
+  hands back the window's own small frame). The unseen window at (-30000, -30000) is `LIVE`,
+  exposed, and takes 1280 × 720 captures in 42–98 ms; a cache release and a hide/show count no
+  graphics reset. **A warm engine's memory plateaus:** over 100 agent pictures (640 × 360) in the
+  real app the process's committed memory went 1,566 → 1,822 MB in the first 40 and stayed there
+  (1,814 MB at 100), while the window presented only 5 frames — so limit 6 of §8.29.5 (frames that
+  are never presented keep their uploads) does not show as growth here; the plateau, not
+  presentation, is the evidence. An agent asking every minute keeps that plateau, no more.
+- **Cost:** the first call to the picture: 14.7 s on that plan, in 0.25 s retries. While the
+  unseen engine starts and builds, the GUI thread is away for up to **8.8 s** at a time (8 stalls
+  above 100 ms) — the same work as the owner's own first 3D open (10.3 s to settled there), but
+  without a "Building…" notice in a pane the owner sees. Recorded as the price of decision 1; a
+  follow-up may spread the unseen first pass. Warm afterwards: pictures in milliseconds; torn down
+  1.4 s after a shortened warm time in the test; the owner's next 3D view is built as always.
+- **Upgrade-only detail:** a close camera far from the owner's view, against the view moved
+  there: before #736 a mean of **17.46** levels (p99 149) — the issue's 17 — after: **0.0**, bit
+  for bit; 44 plants gained detail, 0 lost any, and once the picture is taken the owner's camera
+  decides again (every plant back to its own level). The picture waited 1.05 s (3 refusals).
+
+**Pinned by:** `tests/integration/test_agent_render_while_planned.py` (the default tier: the
+first call, nothing changed, the picture once built, the warm time and its restart, the owner
+opening 3D, the owner's framed camera, a recording, an unavailable 3D, a minimised window, the
+agent eyes), `tests/unit/test_forge_agent_eyes.py` (upgrade only), and the render tier
+`tests/integration/test_agent_render_while_planned_render.py` (`agent_unseen`, `agent_detail`).

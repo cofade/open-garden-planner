@@ -392,7 +392,8 @@ def test_the_agents_picture_refuses_cleanly_and_changes_nothing(tmp_path: Path) 
     result = drive(tmp_path, "agent")
     assert result["while_warming"]["refused"] == "warming_up"
     assert result["while_warming"]["ms"] < 100.0, "at once, not after a timeout"
-    assert result["in_plan_mode"]["refused"] == "not_open"
+    # #736: in Plan the first call starts an UNSEEN engine and says "warming up" at once
+    assert result["in_plan_mode"]["refused"] == "warming_up"
     own, other = result["own"], result["other"]
     assert own["image_width_px"] == 640 and other["image_width_px"] == 1024
     assert other["eye"] == [1000.0, -900.0, 700.0] and other["fov_deg"] == 40.0

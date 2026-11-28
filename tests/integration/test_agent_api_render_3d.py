@@ -167,7 +167,9 @@ def test_the_tools_description_tells_an_agent_what_to_do(canvas: Any, qtbot: Any
     result = call(canvas, qtbot, Stand(), {})
     description = result["tools"]["render_3d_view"].description
     assert "Read-only" in description and "never moves" in description
-    assert "open 3D or Split" in description
+    # #736: it works while only the plan is shown, and says when to call again
+    assert "2D plan" in description and "call again in a few seconds" in description
+    assert "coarser" not in description, "an agent's camera has its own plant detail now"
 
 
 def test_the_application_builds_its_provider_with_the_tool(qtbot: Any) -> None:

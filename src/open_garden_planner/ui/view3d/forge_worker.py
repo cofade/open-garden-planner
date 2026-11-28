@@ -82,6 +82,9 @@ class ForgeWorker:
         self._camera_forward: tuple[float, float, float] | None = None
         self._force_lod: int | None = None
         self._path_eyes: NDArray[np.float64] | None = None
+        #: #736: the cameras of an agent's pictures - each plant may take the finer
+        #: detail one of them asks for, never a coarser one (``agent_eyes``)
+        self._agent_eyes: NDArray[np.float64] | None = None
         self._generation: int = 0
         self._latest_records: dict[str, Record] = {}
         self._applied_state: dict[str, tuple[object, int, object]] = {}
@@ -193,6 +196,10 @@ class ForgeWorker:
             dist_for_lod = float(np.linalg.norm(self._path_eyes - (px, py, pz), axis=1).min())
         else:
             dist_for_lod = dist
+        if self._agent_eyes is not None:
+            # #736: an agent's camera may only bring a plant nearer, never take it away
+            dist_for_lod = min(dist_for_lod,
+                               float(np.linalg.norm(self._agent_eyes - (px, py, pz), axis=1).min()))
         lod = self._force_lod if self._force_lod is not None else select_lod(dist_for_lod)
         return visible, dist, lod
 
@@ -476,6 +483,30 @@ class ForgeWorker:
             self._epoch += 1   # an in-flight flight job no longer belongs to this scene
         for record in list(self._latest_records.values()):
             self.submit_record(record, lod=self._force_lod)
+
+    def agent_eyes(self, eyes: Sequence[tuple[float, float, float]] | None) -> None:
+        """An agent's picture is to be taken from ``eyes`` (#736, ADR-034 addendum): each
+        plant takes the finest detail the view's camera (or a tour's flight) OR one of
+        these eyes asks for — UPGRADE ONLY: no plant is ever made coarser by an agent,
+        so a view the owner is looking at can only gain detail. ``None``: the agent is
+        done; the camera decides again, and the plants the agent made finer are tidied
+        up by the normal LOD pass. As with ``fly_path``, ending drops the in-flight
+        build that was the agent's (``_epoch``)."""
+        new = None if not eyes else np.asarray(eyes, dtype=np.float64).reshape(-1, 3)
+        old = self._agent_eyes
+        if (new is None and old is None) or (
+                new is not None and old is not None and np.array_equal(new, old)):
+            return
+        self._agent_eyes = new
+        if new is None:
+            self._epoch += 1   # an in-flight agent build no longer belongs to this scene
+        for record in list(self._latest_records.values()):
+            self.submit_record(record, lod=self._force_lod)
+
+    @property
+    def agent_eyes_set(self) -> bool:
+        """An agent's eyes are in force (``agent_eyes``)."""
+        return self._agent_eyes is not None
 
     def pending_order(self) -> list[str]:
         """Return pending ``item_id``s sorted with visible plants first, closest first."""

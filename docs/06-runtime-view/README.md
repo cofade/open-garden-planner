@@ -1234,6 +1234,16 @@ sequenceDiagram
     Note over Host,Qt: the frame was never presented, so the view never moved
 ```
 
+**Since #809** the coordinator first compares the picture's expected memory with
+`Quick3DHost.memory_headroom()` (a photo falls back to a smaller fixed size, anything else is
+refused before Qt is asked), and the host delivers its own `_DeviceWatch` events before and after
+the frame: a lost device in between, an empty or an all-black readback is `CaptureIncomplete`,
+never an image. **Since #736** an agent's request in Plan mode first calls
+`Workspace.serve_agent()`, which starts the engine in a window nobody sees (`show_unseen`); while
+it builds the coordinator says `warming_up`, and the MCP provider asks again from its worker
+thread every 0.25 s for up to 10 s. The picture's camera is handed to the forge first
+(`ForgeWorker.agent_eyes`, upgrade only); the engine goes 120 s after the last request.
+
 A tour repeats the capture once per pass of the event loop, after moving the sim clock and
 waiting for the pipeline, the forge and the sky to follow; the capture view keeps its render
 targets between frames (`begin_captures`). A tour that moves the clock (a day or a year)

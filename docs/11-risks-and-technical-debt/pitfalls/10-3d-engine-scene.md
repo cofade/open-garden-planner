@@ -529,3 +529,13 @@ Measured for #475 (Qt 6.12, raster engine, a comb polygon inside one 512 px tile
 - **Legacy:** none (new entry)
 
 Seen under memory exhaustion from parallel renderers: a 4K still with only the meadow, a snow orbit with no plants, GPU reset `0x887a0005`, out of memory `0x8007000e`, and "Failed to create readback staging texture … 0x8007000e" followed by an access violation. Qt 6.12's Direct3D 11 backend has no switch to lose a device on demand and a driver reset (TDR) would hit every process on a shared card, so the render tier emits Qt's own `sceneGraphInvalidated` inside a real frame; the handling, not the loss, is what is pinned.
+
+### PF-E3D-38
+
+- **Rule:** A Qt Quick window that is hidden gives no picture: never try to render an agent's (or any) picture through a host whose pane is hidden. Render it in a window nobody sees instead (`Quick3DHost.show_unseen`: a tiny transparent tool window beside every screen) — that one is live, exposed and presents its frames.
+- **Pinned by:** `tests/integration/test_agent_render_while_planned_render.py::test_an_agent_gets_pictures_while_the_owner_sees_only_the_plan`; `tests/integration/test_agent_render_while_planned.py`
+- **Source:** #736; ADR-034 addendum (#736)
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+Measured (Direct3D 11, RTX 3090): a host embedded in a hidden pane, or a top-level host hidden after it was shown, is `HIDDEN` and not exposed with its scene graph alive; `QQuickItem.grabToImage` then returns None and `grabWindow` returns the window's own small frame. A frameless, input-transparent, no-focus tool window at (-30000, -30000) with opacity 0 is `LIVE` and exposed and captures 1280 × 720 in 42–98 ms; warm, its committed memory plateaus (1,566 → 1,822 MB over 40 agent pictures, flat to 100). Starting it costs the GUI thread what the owner's own first 3D open does (up to 8.8 s at a time on the family-garden example), without a notice the owner sees.

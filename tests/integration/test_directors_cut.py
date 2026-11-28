@@ -321,12 +321,15 @@ def test_a_view_that_gives_no_frame_is_a_sentence_and_no_crash(rig: Rig, monkeyp
 
 def test_every_refusal_is_a_key_with_a_sentence_and_changes_nothing(rig: Rig) -> None:
     capture = rig.workspace.capture
-    # 3D never opened: nothing was built for this, and nothing is built by it
+    # 3D never opened: a tour cannot start, and nothing was built for it
     assert capture.capture_blocker() == "not_open"
+    assert rig.hosts == []
+    # #736 (ADR-034 addendum): an agent's picture starts an UNSEEN engine and is refused
+    # "warming up" until it is built - the owner's view is not switched
     with pytest.raises(CaptureRefused) as refused:
         capture.agent_picture((640, 360))
-    assert refused.value.code == "not_open" and str(refused.value) == BLOCKERS["not_open"]
-    assert rig.hosts == [], "a refused picture builds no engine"
+    assert refused.value.code == "warming_up" and str(refused.value) == BLOCKERS["warming_up"]
+    assert len(rig.hosts) == 1 and rig.hosts[0].unseen
     assert rig.workspace.mode is WorkspaceMode.PLAN, "and switches no view"
 
 

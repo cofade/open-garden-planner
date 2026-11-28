@@ -4239,8 +4239,14 @@ bed/plant `ObjectType` name sets, drift-guarded by `tests/unit/test_agent_api_ma
 image_width_px?, image_height_px?)` returns a PNG of the 3D view plus a `Render3DMeta` block (camera,
 plan date, time, sun, weather, preset, roofs, overlays). Read-only and token-free. It renders
 through `Quick3DHost.capture`, so the owner's camera and date never move, and refuses with a clean
-sentence (`not_open`, `warming_up`, `recording`, `unavailable`) instead of timing out; a refusal
-changes nothing and builds nothing. Scene frame: x east, y north, z up, cm.
+sentence (`warming_up`, `recording`, `unavailable`, `memory`, `device_lost`, `hidden_view` when the
+owner's own hidden 3D view holds work; `not_open` only for a minimised 3D window) instead of timing out; a refusal changes nothing the owner sees. Scene frame:
+x east, y north, z up, cm. **While only the plan is shown (#736, ADR-034 addendum)** the first call
+starts the workspace's engine UNSEEN (`Workspace.serve_agent`, `Quick3DHost.show_unseen`); the
+provider asks again on its worker thread every 0.25 s for up to 10 s (`AGENT_BUILD_WAIT_S`), one
+short main-thread hop each, then answers "warming up"; the engine goes `AGENT_WARM_MS` (120 s)
+after the last request, and the owner opening 3D replaces it with the owner's own. The picture's
+camera gets its own plant detail, upgrade only (`ForgeWorker.agent_eyes`).
 
 **Vision tool (US-D1.3).** `render_canvas_image(x?, y?, width?, height?, layers?,
 image_width_px?)` returns a PNG of the live canvas plus a `RenderMeta` block,
@@ -9649,9 +9655,8 @@ real device loss is not forced in a test (no per-process hook on Direct3D 11; a 
 would hit every process on the shared card): the render tier emits Qt's own
 `sceneGraphInvalidated` inside a real frame (`test_capture_device_loss_render.py`).
 
-Known limits: the view must be open for an agent (ADR-072); a tour's keys live in the session;
-a capture has the view's quality preset; an agent's picture from another camera has the plant
-detail of the view's camera; a year's time-lapse spent #531's 2 MB per regrowth before the Model reuse of 2026-11-24 (about
+Known limits: a tour needs the view open (an agent's picture does not since #736); a tour's keys
+live in the session; a capture has the view's quality preset; a year's time-lapse spent #531's 2 MB per regrowth before the Model reuse of 2026-11-24 (about
 13 kB of committed memory per regrown tree since, measured on date playback; the tour is not
 re-measured, #1013); the H.264
 profile is Constrained Baseline (no Qt API for another); a year tour started within an hour of midnight uses the nearest reading within the

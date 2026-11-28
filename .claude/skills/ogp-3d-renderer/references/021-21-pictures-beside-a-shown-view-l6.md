@@ -37,8 +37,8 @@ PF-E3D-19, PF-E3D-20. Measured on the dev box (RTX 4070, Direct3D 11; WARP on th
   a 4K photo is sharper than its preview), and above about 5 at 1080p the taps read as ghosts.
 - **A capture from another camera has the view camera's plant LOD:** nothing but `_apply_camera` tells
   the forge about a camera, and `capture` must not. A tour gives it the whole flight first
-  (`ForgeWorker.fly_path`: 0 levels from the view moved there, 17 on a close camera without it); an agent's single
-  picture cannot wait, and its tool description says so.
+  (`ForgeWorker.fly_path`: 0 levels from the view moved there, 17 on a close camera without it). Since
+  #736 an agent's picture does the same, upgrade only (`ForgeWorker.agent_eyes`, reference 30).
 - **Qt Multimedia in the wheels:** `QVideoFrameInput` is bound and works. `supportedVideoCodecs` for
   MPEG4 on Windows: MPEG1, MPEG2, MPEG4, H264, MotionJPEG (H264 is `h264_mf`, the system's encoder,
   Constrained Baseline). `errorOccurred` cannot be connected from PyQt6: its enum is unknown to the

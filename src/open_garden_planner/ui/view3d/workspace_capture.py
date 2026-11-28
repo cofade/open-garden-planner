@@ -101,6 +101,10 @@ BLOCKERS: Final = {
                    "could not start). Nothing was changed.",
     "memory": "There is not enough graphics memory for a picture of that size right now. Ask "
               "for a smaller one, or call this again later. Nothing was changed.",
+    "hidden_view": "The user's own 3D view is hidden behind the plan with work in it (photo "
+                   "mode, a camera tour, walking or an analysis), so no picture is taken "
+                   "without it. Ask the user to switch to 3D or Split, then call this again. "
+                   "Nothing was changed.",
     "device_lost": "The graphics device was lost while the picture was rendered, so it may "
                    "miss parts of the garden and was not used. Call this again in a few "
                    "seconds. Nothing was changed.",
@@ -208,7 +212,10 @@ class WorkspaceCaptureCoordinator(QObject):
                  view_state: Callable[[], str], ground_point: Callable[[float, float], Any],
                  default_path: Callable[[str], str], fly_path: Callable[[Any], None],
                  is_walking: Callable[[], bool], parent: QWidget,
-                 aim_lamps: Callable[[Any], None] | None = None) -> None:
+                 aim_lamps: Callable[[Any], None] | None = None,
+                 serve_agent: Callable[[], str | None] | None = None,
+                 agent_eyes: Callable[[Any], None] | None = None,
+                 agent_default_shot: Callable[[tuple[int, int]], Any] | None = None) -> None:
         super().__init__(parent)
         self._get_host = get_host
         self._get_controller = get_controller
@@ -226,6 +233,15 @@ class WorkspaceCaptureCoordinator(QObject):
         #: The garden lights that light follow a picture's own camera target (#687;
         #: ``WorkspaceLivingCoordinator.aim_lamps``); None gives the view's back.
         self._aim_lamps: Callable[[Any], None] = aim_lamps or (lambda _target: None)
+        #: #736 (ADR-034 addendum): the workspace's way to run its pipeline for an agent
+        #: while only the plan is shown (``Workspace.serve_agent``; None: it runs), the
+        #: agent camera's own plant detail (``ForgeWorker.agent_eyes``, upgrade only) and
+        #: the camera of a picture without one before the owner framed this document
+        self._serve_agent: Callable[[], str | None] = serve_agent or (lambda: "not_open")
+        self._agent_eyes: Callable[[Any], None] = agent_eyes or (lambda _eyes: None)
+        self._agent_default_shot: Callable[[tuple[int, int]], Any] = (
+            agent_default_shot or (lambda _size: None))
+        self._agent_served = False   # the last request's pipeline runs (shown or unseen)
         self._parent = parent
         self._settings: PhotoSettings = NO_PHOTO
         self._photo_on = False
@@ -948,14 +964,19 @@ class WorkspaceCaptureCoordinator(QObject):
 
     # ── pictures for an agent ────────────────────────────────────────────────
 
-    def capture_blocker(self) -> str | None:
+    def capture_blocker(self, *, for_agent: bool = False) -> str | None:
         """Why no picture can be taken now — a key of ``BLOCKERS`` — or None. Never waits:
-        it is what stands between an agent and a timeout."""
+        it is what stands between an agent and a timeout. ``for_agent`` (#736): the
+        pipeline may run unseen for an agent (``serve_agent``), so a view that is not
+        shown is only "warming up" while that engine builds, never "not open"."""
         state = self._view_state()
         if state in ("unavailable", "failed"):
             return "unavailable"
         host = self._get_host()
-        if host is None or state == "not_started" or not self._is_pane_showing():
+        if for_agent and self._agent_served:
+            if host is None or state == "not_started":
+                return "warming_up"
+        elif host is None or state == "not_started" or not self._is_pane_showing():
             return "not_open"
         if self._recorder is not None:
             return "recording"
@@ -968,10 +989,27 @@ class WorkspaceCaptureCoordinator(QObject):
     def agent_picture(self, size: tuple[int, int], shot: Any = None) -> dict[str, Any]:
         """A picture for an agent, as PNG bytes and what it shows (``render_3d_view``). The
         view's look without photo mode's development: an agent asks what the plan looks like.
-        ``CaptureRefused`` instead of a timeout. Reads, and changes nothing."""
+        ``CaptureRefused`` instead of a timeout. Reads, and changes nothing the owner sees.
+
+        #736 (ADR-034 addendum): while only the plan is shown the picture is rendered by an
+        engine that runs UNSEEN (``Workspace.serve_agent``): the first call starts it and is
+        refused "warming up" until it is built; it stays warm for two minutes after the
+        last picture. The plants near the agent's camera may gain detail for it, none is
+        made coarser (``ForgeWorker.agent_eyes``): until they have, it is "warming up" too.
+        The owner's mode, tab, camera and date never change."""
         from .quick3d.lifecycle import CaptureIncomplete, HostStateError
 
-        blocker = self.capture_blocker()
+        if self._recorder is not None:   # before anything is started for the agent
+            raise CaptureRefused("recording")
+        refusal = self._serve_agent()
+        self._agent_served = refusal is None
+        if refusal == "hidden_view":
+            raise CaptureRefused(refusal)
+        if shot is None:   # the owner's view; before the owner framed this document in
+            shot = self._agent_default_shot(size)   # 3D, the view 3D would open on
+        # the picture's camera gets its own plant detail, upgrade only
+        self._agent_eyes(None if shot is None else [tuple(shot.eye)])
+        blocker = self.capture_blocker(for_agent=True)
         if blocker is not None:
             raise CaptureRefused(blocker)
         host = self._get_host()
@@ -992,6 +1030,7 @@ class WorkspaceCaptureCoordinator(QObject):
         finally:
             if shot is not None:
                 self._aim_lamps(None)
+        self._agent_eyes(None)   # the picture is taken: the normal LOD pass tidies up
         buffer = QBuffer()
         buffer.open(QIODevice.OpenModeFlag.WriteOnly)
         image.save(buffer, "PNG")
