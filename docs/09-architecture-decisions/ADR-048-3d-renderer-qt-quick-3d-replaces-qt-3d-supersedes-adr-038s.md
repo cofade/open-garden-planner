@@ -1540,3 +1540,61 @@ the Low decision above. Memory: one 256² RGBA16F texture per host — 512 KiB, 
 its mips on the GPU — and its 512 KiB of upload data, for the host's life. Vsync could not be
 switched off for a windowed Direct3D 11 view (`QSurfaceFormat.setSwapInterval(0)`: every
 side presented at 16.0 ms), so presented frames could not measure it.
+
+## Addendum #895 — the haze band toward a low sun and a closed deck's patches (2026-11-28)
+
+**Status**: Proposed (3D backlog package; awaiting the 3D review and the owner). Follows
+L7.1 (#716, #719), whose painted haze band (0–6°) stays the place where the fog meets the
+sky in every direction.
+
+**Context.** Two faults of the atmosphere sky the #882 survey left open, re-measured on
+the base with the board's `--sky-bands` phase (Medium, 640 × 360, a 300° sun):
+
+- *Toward a low sun the band was a dark smog line.* Through the haze band the painted sky
+  mixes in from below (`smoothstep(0, hazeDeg, elevation)`), and the painted horizon is
+  darker than the atmosphere's glow round a low disc: toward a 6° / 2° / 0.5° sun the sky
+  peaked at 3.5–4° and fell 23.9 / 25.8 / 24.8 luma down to 0.5° (the painted sky: 0.0;
+  across and away: 0.0 on both models, gated since L7.1).
+- *A full deck was featureless.* At a cover of 1 the example's coverage noise saturates
+  (`remap01(coverage, 0, 0.1)`), so Overcast and Rain drew one flat grey: the board's new
+  `sky_structure` probe (each pixel 18–28° up less its 0.5° band's median) read a luma std
+  of 0.6–1.5 (Snow's 0.85 cover, with its gaps, 2.3–3.7).
+
+**Decision.** Both in the app's `MAIN()` of `atmosphere.frag` (the example's part keeps its
+four marked changes, `PROVENANCE.md`):
+
+1. **Toward a low sun the band narrows** to `look.ATMOSPHERE_SUNWARD_HAZE_DEG` (1°): by the
+   horizontal bearing's cosine to the sun's (`smoothstep(0.5, 0.985, ·)`: from about 60°
+   off the sun, full within 10°), faded out between a 6° and a 15° sun and under a closed
+   deck (`smoothstep(0.3, 0.6, cover)`). At 0° the painted sky still shows, as everywhere.
+2. **A closed deck shades soft patches** from its own noise volume, read where the ray
+   meets the deck's base: 0.65 of a large cell (`.r` at 0.35× the detail scale) and 0.35
+   of the Worley detail (`.g` at 1.3×), each less its own mean over the volume
+   (`DECK_NOISE_MEAN`, pinned against `cloud_noise_rgba`), × 2 × `look.ATMOSPHERE_DECK_
+   STRUCTURE` × how closed the deck is (`smoothstep(0.5, 1, cover)`) × a rise from 8° to
+   25° up (below it the deck's foreshortened cells would only alias, and the deck anchor's
+   10° row keeps its level).
+
+**Evidence** (the board's `--sky-bands`, Medium, 640 × 360).
+
+| What | Before | After |
+|---|---|---|
+| Clear, toward a 6° / 2° / 0.5° sun: fall from the peak to 0.5° (luma) | 23.9 / 25.8 / 24.8 | 7.5 / 11.8 / 10.1 |
+| ... where the peak stands | 3.5–4° | 1–1.5° |
+| ... from 0.5° to 0° (the painted horizon the fog meets) | 4–7 | 41–50 (a bright band hugging the horizon over a thin haze line) |
+| Clear, across / away (gated, ≤ 1.0) | 0.0 | 0.0 |
+| Low band (6–15°) over the azimuth, ratio to the base | 1 | 1.000 at 15°, 6°, 2°, 0.5° |
+| 6° disc finder (`--orient --sky atmosphere`) | — | found, −0.06° |
+| Overcast and Rain deck, luma std 18–28° up (`sky_structure`) | 0.6–1.5 | 3.2–5.4 (at 0.2: 1.6–2.5, barely seen) |
+| ... Snow (0.85 cover, 0.78 closed) | 2.3–3.7 | 3.2–5.6 |
+| ... the deck's mean there, against the base | — | −0.2 … +2.2 luma (away from the sun +1.6 … +2.2: the noise's mean over the volume is not its mean over the patch of deck one view sees) |
+| Deck 10° up under the haze band, `band_minus_deck` (≤ 10) | −0.9 … 5.6 | unchanged (−0.9 … 5.6) |
+| The meadow under the sky-band frames (must not move with the sky) | — | ±0.0 by day; +0.1–0.7 at a 2°/0.5° clear sun (the twilight fill's colour, ADR-059 addendum #895) |
+
+Tests: `tests/unit/test_scene3d_atmosphere_sky.py`
+(`test_the_haze_band_narrows_toward_a_low_sun_and_a_deck_has_patches`),
+`test_scene3d_cloud_noise.py` (`test_the_deck_patches_shade_around_the_volumes_own_means`),
+`test_board_probes.py` (`test_the_sky_structure_sees_patches_and_not_a_smooth_gradient`, its
+control); render tier `test_view3d_looks_render.py`
+(`test_toward_a_low_sun_the_haze_band_does_not_darken`, `test_a_closed_deck_shows_soft_patches`).
+PF-L3D-52.

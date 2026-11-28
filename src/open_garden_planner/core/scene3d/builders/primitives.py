@@ -543,7 +543,8 @@ def plank(start: ArrayLike, end: ArrayLike, width: float, z0: float, z1: float,
 # ── surfaces of revolution and tubes (smooth) ────────────────────────────────
 
 
-def lathe(profile: ArrayLike, colors: ArrayLike = _WHITE, segments: int = 24) -> Mesh:
+def lathe(profile: ArrayLike, colors: ArrayLike = _WHITE, segments: int = 24, *,
+          smooth_deg: float = 0.0) -> Mesh:
     """A surface of revolution about +z.
 
     ``profile`` (p, 2): points ``(radius, z)`` listed so that the surface's
@@ -551,7 +552,11 @@ def lathe(profile: ArrayLike, colors: ArrayLike = _WHITE, segments: int = 24) ->
     inner wall. Ring vertex j sits at angle ``j·360°/segments``: with 24 segments
     exactly the vertices of the 2D footprint (``shadow_geometry.circle_footprint``),
     so a rim of radius r IS the plan's 24-gon. Smooth round the axis, a hard
-    edge at every profile point. ``colors``: one, or one per profile edge.
+    edge at every profile point — unless ``smooth_deg`` > 0 (#888): then a profile
+    point where the two edges meeting there turn by less than ``smooth_deg`` takes
+    the mean of their normals on both, so a curved profile (a kettle's dome) shades
+    as one curve instead of a stack of flat bands; a sharper turn (a rim) stays hard.
+    The geometry is the same either way. ``colors``: one, or one per profile edge.
     2·segments triangles per profile edge.
     """
     section = np.asarray(profile, dtype=np.float64).reshape(-1, 2)
@@ -573,10 +578,32 @@ def lathe(profile: ArrayLike, colors: ArrayLike = _WHITE, segments: int = 24) ->
         return np.stack([radius[:, None] * cos_a[None, :], radius[:, None] * sin_a[None, :],
                          np.broadcast_to(z[:, None], (edge_count, segments))], axis=-1)
 
+    def spun(n_r: F64, n_z: F64) -> F64:
+        return np.stack([n_r[:, None] * cos_a[None, :], n_r[:, None] * sin_a[None, :],
+                         np.broadcast_to(n_z[:, None], (edge_count, segments))], axis=-1)
+
     positions = np.stack([ring(first[:, 0], first[:, 1]), ring(second[:, 0], second[:, 1])], axis=1)
-    normal = np.stack([out_r[:, None] * cos_a[None, :], out_r[:, None] * sin_a[None, :],
-                       np.broadcast_to(out_z[:, None], (edge_count, segments))], axis=-1)
-    normals = np.stack([normal, normal], axis=1)
+    start_r, start_z, end_r, end_z = out_r.copy(), out_z.copy(), out_r.copy(), out_z.copy()
+    if smooth_deg > 0.0 and edge_count > 1:
+        # where edge i ends and edge i + 1 begins at one profile point, and the profile
+        # turns there by less than smooth_deg: both take the mean normal at that point
+        turn = np.degrees(np.arccos(np.clip(out_r[:-1] * out_r[1:] + out_z[:-1] * out_z[1:], -1.0, 1.0)))
+        joined = np.all(np.isclose(second[:-1], first[1:]), axis=1) & (turn < smooth_deg)
+        mean_r, mean_z = out_r[:-1] + out_r[1:], out_z[:-1] + out_z[1:]
+        size = np.maximum(np.hypot(mean_r, mean_z), 1e-12)
+        mean_r, mean_z = mean_r / size, mean_z / size
+        end_r[:-1] = np.where(joined, mean_r, end_r[:-1])
+        end_z[:-1] = np.where(joined, mean_z, end_z[:-1])
+        start_r[1:] = np.where(joined, mean_r, start_r[1:])
+        start_z[1:] = np.where(joined, mean_z, start_z[1:])
+    if smooth_deg > 0.0:
+        # a profile point ON the axis is one point of the surface: its normal is the
+        # axis itself, or the ring of vertices there shows a little star of normals
+        for on_axis, n_r, n_z in ((first[:, 0] <= 1e-9, start_r, start_z),
+                                  (second[:, 0] <= 1e-9, end_r, end_z)):
+            n_r[on_axis] = 0.0
+            n_z[on_axis] = np.where(n_z[on_axis] >= 0.0, 1.0, -1.0)
+    normals = np.stack([spun(start_r, start_z), spun(end_r, end_z)], axis=1)
     j = np.arange(segments)
     following = (j + 1) % segments
     quad = np.stack([j, following, following + segments, j, following + segments, j + segments],

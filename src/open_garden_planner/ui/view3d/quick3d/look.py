@@ -41,11 +41,14 @@ from open_garden_planner.core.scene3d.frame import scene_to_engine_vectors, sun_
 from open_garden_planner.core.scene3d.look import (
     ATMOSPHERE_CLOUD_GAIN,
     ATMOSPHERE_DECK_LEVEL,
+    ATMOSPHERE_DECK_STRUCTURE,
     ATMOSPHERE_DECK_SUNSET,
     ATMOSPHERE_DISC_ENERGY,
     ATMOSPHERE_HAZE_DEG,
+    ATMOSPHERE_SUNWARD_HAZE_DEG,
     ATMOSPHERE_THIN_CLOUD_LIFT,
     NEUTRAL_DAY,
+    TURF_CHROMA,
     AtmosphereSpec,
     LookSpec,
     SkySpec,
@@ -150,6 +153,7 @@ def scene_properties(look: LookSpec) -> dict[str, object]:
         # where a sky lights it: the twilight fill (#802), an ambient on the garden only
         "twilightFill": engine_srgb(look.twilight_fill_linear),
         "meadowColor": look.meadow_albedo,
+        "turfChroma": float(TURF_CHROMA),   # #888: the meadow and open ground as turf
         # shadows
         "shadowMapQuality": shadow.map_quality,
         "shadowCascades": int(shadow.cascades),
@@ -422,6 +426,8 @@ def atmosphere_properties(sky: SkySpec) -> dict[str, object]:
         "paintedGroundCurve": painted.ground_curve,
         "atmosphereWeight": 1.0 - min(max(float(sky.twilight), 0.0), 1.0),
         "hazeDeg": float(ATMOSPHERE_HAZE_DEG),
+        "sunwardHazeDeg": float(ATMOSPHERE_SUNWARD_HAZE_DEG),
+        "deckStructure": float(ATMOSPHERE_DECK_STRUCTURE),
         "atmosphereGain": gain,
         "cloudLightGain": cloud_light_gain(sky, painted, gain) if cloud > 0.0 else 0.0,
         "cloudHueShare": cloud_hue_share(cloud),

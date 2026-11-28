@@ -272,6 +272,11 @@ vec2 sampleSphericalMap(vec3 v)
 // clouds are lit by the example's sunColor x sunEnergy, faded through civil twilight
 // (x atmosphereWeight in MAIN()).
 
+// #895: the means of the cloud noise channels the deck's patches read (.r at the cell
+// scale, .g at the fine one), so the patches shade around 1: the means of
+// core/scene3d/cloud_noise.py's volume (pinned by tests/unit/test_scene3d_cloud_noise.py)
+const vec2 DECK_NOISE_MEAN = vec2(0.4203, 0.2766);
+
 const float PAINTED_SKY_CURVE = 0.09;    // ProceduralSkyTextureData's default skyCurve
 const float PAINTED_SUN_MIN_DEG = 1.0;   // ... sunAngleMin
 const float PAINTED_SUN_MAX_DEG = 100.0; // ... sunAngleMax
@@ -313,7 +318,20 @@ void MAIN()
     vec3 painted = paintedSky(direction, sunDirWorld);
 
     float elevation = asin(clamp(direction.y, -1.0, 1.0));
-    float share = atmosphereWeight * smoothstep(0.0, radians(max(hazeDeg, 0.01)), elevation);
+    // #895: TOWARD a low sun the haze band narrows to sunwardHazeDeg. Across the full
+    // band the painted horizon cut the atmosphere's glow round the disc from below: the
+    // sky toward a sun under 6 deg peaked 3.5-4 deg up and fell 24-26 luma to 0.5 deg, a
+    // dark smog line under the sunset. At the horizon itself the painted sky still shows
+    // (the fog meets it there in every direction); away from the sun, under a closed deck
+    // and from a 15 deg sun up the band is as it was
+    float haze = radians(max(hazeDeg, 0.01));
+    vec2 flatDir = direction.xz / max(length(direction.xz), 1e-5);
+    vec2 flatSun = sunDirWorld.xz / max(length(sunDirWorld.xz), 1e-5);
+    float sunward = smoothstep(0.5, 0.985, dot(flatDir, flatSun))
+                  * (1.0 - smoothstep(radians(6.0), radians(15.0), asin(clamp(sunDirWorld.y, -1.0, 1.0))))
+                  * (1.0 - smoothstep(0.3, 0.6, cloudCoverage * float(cloudsEnabled)));
+    haze = mix(haze, radians(max(sunwardHazeDeg, 0.01)), sunward);
+    float share = atmosphereWeight * smoothstep(0.0, haze, elevation);
     if (share <= 0.0) {
         FRAGCOLOR = vec4(skyExposed(painted), 1.0);
         return;
@@ -373,6 +391,26 @@ void MAIN()
         float hueLuma = max(dot(paintedHorizon, LUMA), 1e-5);
         vec3 tinted = paintedHorizon * (dot(cloudScatter, LUMA) / hueLuma);
         cloudScatter = mix(cloudScatter, tinted, cloudHueShare);
+        // #895: a closed deck is not one flat grey. With the cover at 1 the coverage noise
+        // saturates and the example's deck is featureless (luma std 0.3 at 18-28 deg up);
+        // its own noise, read where the ray meets the deck's base, shades soft thicker
+        // and thinner patches (a large cell and the Worley detail) around a mean of 1, so
+        // the deck keeps its anchor. It fades in above the haze band (8-25 deg), where the
+        // deck's foreshortened cells would only alias, and with how closed the deck is
+        float deckT = raySphereIntersection(ro, direction, EARTH_RADIUS + cloudBottomKm);
+        if (deckStructure > 0.0 && deckT > 0.0) {
+            vec3 base = ro + direction * deckT;
+            vec3 local = vec3(base.x, 0.0, base.z);
+            vec3 uvw = (local + vec3(cloudWindOffset.x + 73.5, 0.0, cloudWindOffset.y + 41.2))
+                       / max(cloudScale, 1e-3);
+            uvw.y += cloudTimeOffset;
+            float cell = textureLod(noiseVolume, uvw * 0.35 + vec3(3.1, 0.7, 5.9), 0.0).r;
+            float fine = textureLod(noiseVolume, uvw * 1.3 + vec3(0.4, 2.2, 1.6), 0.0).g;
+            float patches = 0.65 * (cell - DECK_NOISE_MEAN.x) + 0.35 * (fine - DECK_NOISE_MEAN.y);
+            float closedDeck = smoothstep(0.5, 1.0, cloudCoverage);
+            float rise = smoothstep(radians(8.0), radians(25.0), elevation);
+            cloudScatter *= max(1.0 + deckStructure * closedDeck * rise * patches * 2.0, 0.0);
+        }
     }
 
     // the atmosphere in the painted sky's units; the disc is already in them. The clouds

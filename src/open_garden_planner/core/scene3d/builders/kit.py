@@ -273,12 +273,12 @@ def beam_under(top: ArrayLike, bottom: ArrayLike, width: float, thickness: float
 
 
 def turned(profile: ArrayLike, color: ArrayLike, cx: float = 0.0, cy: float = 0.0,
-           segments: int = ROUND_SEGMENTS) -> Mesh:
+           segments: int = ROUND_SEGMENTS, *, smooth_deg: float = 0.0) -> Mesh:
     """A surface of revolution about the vertical axis through (cx, cy):
     ``primitives.lathe`` (its profile convention: the outside on the RIGHT of travel —
     up the outer wall, over the rim, down the inner wall; start on the axis for a
-    closed bottom)."""
-    mesh = lathe(profile, color, segments)
+    closed bottom). ``smooth_deg``: ``lathe``'s smooth profile normals (#888)."""
+    mesh = lathe(profile, color, segments, smooth_deg=smooth_deg)
     return mesh.translated(cx, cy, 0.0) if (cx or cy) and mesh.vertex_count else mesh
 
 

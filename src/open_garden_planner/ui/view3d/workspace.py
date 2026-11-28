@@ -2106,14 +2106,14 @@ class Workspace(QWidget):
         controller = self._controller
         if self._framed_document or controller is None:
             return None
-        from open_garden_planner.core.scene3d.camera import frame_pose
+        from open_garden_planner.core.scene3d.camera import opening_pose
 
         from .quick3d.shots import PerspectiveShot
 
         aspect = max(1e-3, float(size[0]) / max(1.0, float(size[1])))
         side = self._opening_side
-        pose = (frame_pose(controller.plan_bounds(), aspect) if side is None else
-                frame_pose(controller.plan_bounds(), aspect, yaw_deg=side[0], pitch_deg=side[1]))
+        pose = (opening_pose(controller.plan_bounds(), aspect) if side is None else
+                opening_pose(controller.plan_bounds(), aspect, yaw_deg=side[0], pitch_deg=side[1]))
         return PerspectiveShot(pose.eye, pose.target_scene, FOV_DEG)
 
     def _forge_pending(self) -> int:

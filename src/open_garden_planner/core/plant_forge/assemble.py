@@ -19,6 +19,7 @@ from typing import Final
 
 import numpy as np
 
+from ..scene3d.materials import BARK_SURFACE
 from ..scene3d.mesh import Mesh, MeshPart
 from .foliage import RawGeo, normalize_vec
 
@@ -210,6 +211,8 @@ def fit_forged_parts(
                 casts_shadow=True,
                 tinted=False,
                 name=name,
+                # #888: wood is bark (matte); the default surface mirrored the sky
+                surface=BARK_SURFACE if name == PART_WOOD else "",
             )
         )
 

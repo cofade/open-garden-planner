@@ -128,6 +128,17 @@ vec3 meadowGrass(vec2 p, float footprint, out vec2 slope)
     return grass;
 }
 
+// THE TURF (#888): the meadow and the plan's open ground keep uTurfChroma of their chroma
+// around their own luminance (core/scene3d/look.py turf_tone_linear; a planned lawn's
+// fill takes the same tone in the snapshot): the grass picture's lime mean, lit by a noon
+// sun across the view, read neon and met the grey-blue haze in a hue seam. The tone is
+// passed in (Qt splices a material's uniforms after the helpers, PF-L3D-40).
+vec3 turfTone(vec3 c, float chroma)
+{
+    float luma = groundLuma(c);
+    return max(vec3(luma) + chroma * (c - vec3(luma)), vec3(0.0));
+}
+
 // THE WEATHER (Phase 17 L5, ADR-070): the meadow's own values, for every piece of
 // ground at once - uGroundTint (the rain's darkening; a colour property, so through the
 // same polynomial), uRough / uSpecular (1.0 / 0.15 dry), and snow mixed over it by
@@ -166,6 +177,7 @@ void MAIN()
         albedo += open * seasonalMeadow * (grass - 1.0);
         slope += open * grassSlope;
     }
+    albedo = mix(albedo, turfTone(albedo, uTurfChroma), uncovered);
     albedo *= groundLinear(uGroundTint);
     BASE_COLOR = vec4(mix(albedo, vec3(0.80, 0.84, 0.89), uSnowCover), 1.0);
     ROUGHNESS = uRough;

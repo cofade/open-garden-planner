@@ -91,6 +91,7 @@ from open_garden_planner.core.scene3d import (
     item_seed,
     srgb_to_linear,
 )
+from open_garden_planner.core.scene3d.materials import BARK_SURFACE
 
 Floats: TypeAlias = NDArray[np.float64]
 Ints: TypeAlias = NDArray[np.int64]
@@ -1766,7 +1767,7 @@ def build_silhouette(recipe: Mapping[str, Any], seed: int, height_cm: float,
                       name=PART_FOLIAGE)]
     if shape.wood is not None:
         parts.insert(0, MeshPart(shape.wood.scaled(scale, stretch), "vc", casts_shadow=True,
-                                 name=PART_WOOD))
+                                 name=PART_WOOD, surface=BARK_SURFACE))
     return tuple(parts)
 
 

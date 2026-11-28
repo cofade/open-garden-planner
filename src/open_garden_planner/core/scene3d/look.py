@@ -62,7 +62,7 @@ __all__ = [
     "DAY", "FILL_OF_SKY", "FOG_OF_HORIZON", "GOLDEN",
     "GOLDEN_DEG", "AtmosphereSpec",
     "MEADOW_FLAT", "MEADOW_GRASS", "MEADOW_GRASS_VARIED", "OPEN_GROUND_GRASS",
-    "LOW_SUN", "MEADOW_ALBEDO", "MOON_RISE_FADE_DEG", "FULL_MOON_BRIGHTNESS", "MOONLIT_SKY_GAIN", "NEUTRAL_DAY",
+    "LOW_SUN", "MEADOW_ALBEDO", "TURF_CHROMA", "turf_tone_linear", "MOON_RISE_FADE_DEG", "FULL_MOON_BRIGHTNESS", "MOONLIT_SKY_GAIN", "NEUTRAL_DAY",
     "NIGHT_SKY_LATE", "NIGHT_SKY_LIFT", "NIGHT",
     "NO_NIGHT_SKY", "NightSkySpec",
     "NIGHT_BELOW_DEG", "NIGHT_SKY_ENERGY", "NOON", "NOON_DEG", "PRESETS", "PRESET_SPECS",
@@ -102,6 +102,26 @@ NOON_DEG: Final = 30.0
 #: weather (#798): the rain's darkening and the snow are the ground's ONE tint and cover
 #: (``AtmosphereSpec``), applied by ``ground.frag`` to the meadow and the tiles alike.
 MEADOW_ALBEDO: Final = "#487f34"
+#: #888: the TURF's colour in 3D — the meadow, the plan's open ground and a planned lawn
+#: (``ui/view3d/snapshot._seasonal_fill``, ``ground.frag`` by its open share) — keeps this
+#: share of its chroma around its own luminance, in linear light (``turf_tone_linear``).
+#: The canvas's lawn fill (100, 180, 60) and the grass picture's mean (``MEADOW_ALBEDO``)
+#: are a map's swatches: lit by a noon sun across a field of view they read neon lime
+#: (lawn S 0.64-0.70, meadow 0.65 at noon against the plan's own crowns 0.51-0.58) and the
+#: lime meadow met the grey-blue haze in a hue seam (CIE76 48-51 at the noon horizon).
+#: Hue and luminance stay the 2D table's (hue +3°, within the 10° gate); the owner asked
+#: for both to be toned (#888).
+TURF_CHROMA: Final = 0.82
+
+
+def turf_tone_linear(rgb_linear: object) -> np.ndarray:
+    """``rgb_linear`` (linear rgb) as turf (#888): ``TURF_CHROMA`` of its chroma around
+    its own Rec.709 luminance — the hue and the light it reflects stay."""
+    colour = np.asarray(rgb_linear, dtype=np.float64)[..., :3]
+    luma = colour @ np.array((0.2126, 0.7152, 0.0722))
+    return np.clip(luma[..., None] + TURF_CHROMA * (colour - luma[..., None]), 0.0, None)
+
+
 #: #798: the meadow's surface by preset (``PresetSpec.meadow_surface``): its flat colour,
 #: the grass texture, or the grass with its slow variation.
 MEADOW_FLAT, MEADOW_GRASS, MEADOW_GRASS_VARIED = 0, 1, 2
@@ -175,6 +195,17 @@ SKY_MODELS: Final = (PAINTED, ATMOSPHERE)
 #: painted sky shows, so the fog meets the same horizon in either model (the fog is
 #: calibrated on the painted horizon: ``FOG_OF_HORIZON``) and in every direction.
 ATMOSPHERE_HAZE_DEG: Final = 6.0
+#: #895: TOWARD a sun under 6° (fading out by 15°; not under a closed deck) the band is
+#: this narrow: across the full band the painted horizon cut the atmosphere's glow round
+#: the disc from below, and the sky toward the sun fell 24-26 luma from 3.5° down to 0.5°
+#: — a dark band under every sunset. At 0° the painted sky still shows, as everywhere.
+ATMOSPHERE_SUNWARD_HAZE_DEG: Final = 1.0
+#: #895: a closed deck's soft patches (``atmosphere.frag``): the brightness of the deck
+#: swings by 2 x this x its own cloud noise around a mean of 1 (a full cover saturated the
+#: noise into one featureless grey: luma std 0.6-1.5 at 18-28° up, the board's
+#: ``sky_structure``; at 0.2 the patches read 1.6-2.5, barely there under the tone curve's
+#: shoulder).
+ATMOSPHERE_DECK_STRUCTURE: Final = 0.45
 #: The volumetric clouds' scattered light relative to the clear sky's, both under the
 #: clear sky's gain at the actual sun (the example's 1 saturates a full cover to white):
 #: a full overcast lights the ground at noon as the painted Overcast does (calibrated,
@@ -1025,12 +1056,24 @@ def twilight_fill(look: LookSpec, night_light: float, sunset_light: float,
             fall = (elevation - TWILIGHT_DEG) / (NIGHT_BELOW_DEG - TWILIGHT_DEG)
             target = max(target, night_light * (dusk / night_light) ** min(1.0, max(0.0, fall)))
     short = (target - natural) / look.mood.exposure
-    top = _linear(look.sky.top)
-    per_unit = AMBIENT_GROUND_GAIN * _reflected(top)
+    colour = twilight_fill_colour(look)
+    per_unit = AMBIENT_GROUND_GAIN * _reflected(colour)
     if short <= 0.0 or per_unit <= 0.0:
         return floor
-    rgb = np.asarray(floor, dtype=np.float64) + top * (short / per_unit)
+    rgb = np.asarray(floor, dtype=np.float64) + colour * (short / per_unit)
     return (float(rgb[0]), float(rgb[1]), float(rgb[2]))
+
+
+def twilight_fill_colour(look: LookSpec) -> np.ndarray:
+    """The colour (linear rgb, not normalised) of the twilight fill's lift above the night
+    floor (#895): the mean of the sky's TOP and HORIZON colours. In the sky top's colour
+    alone (#802) the lift of a sunset was a blue light on green ground — the garden read
+    teal (plan hue 113-132° where the frames before the fill read 66-100°); the light of a
+    twilight sky comes from the whole dome, its warm horizon included. The lift's amount
+    is the model's (``ground_light``: divided by what the meadow reflects of THIS colour),
+    so the garden's light — and its monotone fall — is the same in either colour. The night
+    floor (``night_fill_linear``) keeps the sky top's colour (#953)."""
+    return 0.5 * (_linear(look.sky.top) + _linear(look.sky.horizon))
 
 
 #: Where the anchors' looks are asked for: any sun at or below ``TWILIGHT_DEG`` is night;

@@ -84,6 +84,10 @@ SkyMaterial {
     property real atmosphereWeight: 1.0
     // the band above the horizon through which the atmosphere fades in, degrees
     property real hazeDeg: 6.0
+    // ... narrowed to this toward a low sun (#895: core/scene3d/look.py
+    // ATMOSPHERE_SUNWARD_HAZE_DEG), and how strongly a closed deck shows its patches
+    property real sunwardHazeDeg: 6.0
+    property real deckStructure: 0.0
     // physical radiance -> the painted sky's units (the example drew x 0.1)
     property real atmosphereGain: 0.1
     // the clouds' scattered light -> the painted sky's units (atmosphere.frag), and how

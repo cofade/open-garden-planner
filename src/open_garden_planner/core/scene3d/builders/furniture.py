@@ -386,6 +386,13 @@ def _parasol(record: Record, height_cm: float) -> tuple[MeshPart, ...]:
     return (_part([*frame, ribs], box, "pole"), _part([canopy], box, "canopy"))
 
 
+#: The kettle's surface of revolution (#888): rings per quarter of its profile, segments
+#: round, and the profile turn below which its normals are smoothed (``lathe``).
+KETTLE_PROFILE_STEPS: Final = 12
+KETTLE_SEGMENTS: Final = 48
+KETTLE_SMOOTH_DEG: Final = 30.0
+
+
 def _bbq_grill(record: Record, height_cm: float) -> tuple[MeshPart, ...]:
     """A black kettle grill on three steel legs, its oak side shelf on the sprite's
     right; the lid's dome is the top."""
@@ -402,7 +409,10 @@ def _bbq_grill(record: Record, height_cm: float) -> tuple[MeshPart, ...]:
         kettle = h / 1.9
         centre = h - 0.95 * kettle
         bottom = centre - 0.8 * kettle
-    steps = 8
+    # #888: close up the kettle read as a stack of flat bands - eight hard-edged rings a
+    # quarter, 24 round. Twelve rings a quarter with smooth profile normals (the rim
+    # stays a hard edge), 48 round (a multiple of 24: the footprint's vertices stay)
+    steps = KETTLE_PROFILE_STEPS
     bowl = [(kettle * math.sin(t), centre - 0.8 * kettle * math.cos(t))
             for t in np.linspace(0.0, math.pi / 2.0, steps + 1)]
     lid = [(kettle * 1.01 * math.cos(t), centre + 0.95 * kettle * math.sin(t))
@@ -410,7 +420,8 @@ def _bbq_grill(record: Record, height_cm: float) -> tuple[MeshPart, ...]:
     profile = [(0.0, bowl[0][1]), *bowl[1:], (kettle * 1.01, centre), *lid[1:]]
     colors = ([palette.ENAMEL_BLACK.linear] * steps + [palette.STEEL.linear]
               + [palette.ENAMEL_BLACK_LIGHT.linear] + [palette.ENAMEL_BLACK.linear] * (steps - 1))
-    body = turned(profile, np.asarray(colors), cx, 0.0)
+    body = turned(profile, np.asarray(colors), cx, 0.0, KETTLE_SEGMENTS,
+                  smooth_deg=KETTLE_SMOOTH_DEG)
     feet = 0.82 * kettle * unit_circle(3, 0.0)
     legs = rod([(cx + x, y, 0.0) for x, y in feet],
                [(cx + 0.5 * x, 0.5 * y, bottom + 2.0) for x, y in feet], min(1.6, 0.05 * r),
