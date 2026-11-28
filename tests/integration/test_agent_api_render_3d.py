@@ -172,15 +172,21 @@ def test_the_tools_description_tells_an_agent_what_to_do(canvas: Any, qtbot: Any
     assert "coarser" not in description, "an agent's camera has its own plant detail now"
 
 
-def test_the_application_builds_its_provider_with_the_tool(qtbot: Any) -> None:
-    """The one production provider graph has it: a tool wired only in tests is no tool."""
+def test_the_application_builds_its_provider_with_the_tool(
+        qtbot: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The one production provider graph has it: a tool wired only in tests is no tool.
+    Here Qt's platform draws no window (as the test platform's does), so the real engine
+    cannot run and the agent hears "unavailable" at once (#736 senior review: it was told
+    "not open", ask the user to switch to 3D, which could not help)."""
     from open_garden_planner.app.application import GardenPlannerApp
+    from open_garden_planner.ui.view3d import workspace as workspace_module
 
+    monkeypatch.setattr(workspace_module, "_platform_draws_no_window", lambda: True)
     window = GardenPlannerApp()
     qtbot.addWidget(window)
     providers = window._agent_host._build_agent_providers()
     assert providers.render_3d is not None
     with pytest.raises(CaptureRefused) as refused:
         providers.render_3d(None, (640, 360))   # no 3D view was ever opened in this window
-    assert refused.value.code == "not_open"
+    assert refused.value.code == "unavailable"
     assert window._workspace.host is None, "and it built none"
