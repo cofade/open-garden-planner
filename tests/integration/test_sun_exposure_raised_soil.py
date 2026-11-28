@@ -429,6 +429,33 @@ def test_the_map_cell_of_a_plant_under_a_tree_is_its_estimate(plot: Plot) -> Non
     assert cell < 6.0 * 60.0, "the tree must still shade the plant beneath it"
 
 
+def test_the_ground_under_a_lone_tree_lies_in_its_shade(plot: Plot) -> None:
+    """A tree's crown stands on a trunk above the ground, so the map's cells under
+    it are the ground in its shade, not the tree's own sun (owner's manual test of
+    PR #1050: bright discs under every tree in the 3D sun-hours drape). The #830
+    sparing stays for a plant whose crown sits on the ground (a perennial here):
+    its own cell still equals its estimate."""
+    tree = CircleItem(500.0, 500.0, 200.0, ObjectType.TREE,
+                      layer_id=plot.scene.active_layer.id,
+                      metadata={METADATA_KEY: 600.0})
+    plot.commands.execute(CreateItemCommand(plot.scene, tree, "tree"))
+    low = plot.tomato("in the open", 1500.0, 500.0)
+    plot.compute()
+    result = plot.window._sun_heatmap.result()
+    assert result is not None
+    open_sky = result.minutes_at(1500.0, 900.0)
+    assert open_sky is not None
+    for spot in ((500.0, 500.0), (560.0, 500.0), (500.0, 440.0)):
+        under = result.minutes_at(*spot)
+        assert under is not None
+        assert under < 0.5 * open_sky, (spot, under, open_sky)
+    centre = low.sceneBoundingRect().center()
+    assert result.minutes_at(centre.x(), centre.y()) == pytest.approx(
+        plot.hours(low) * 60.0, abs=0.5)
+    # the tree's own estimate still leaves its own crown out
+    assert plot.hours(tree) == pytest.approx(open_sky / 60.0, abs=ONE_SAMPLE_H)
+
+
 def test_a_planter_pot_spares_and_a_greenhouse_casts_its_frame(plot: Plot) -> None:
     """A PLANTER_POT is a soil solid, so its plant reads open-ground sun (#621). A
     GREENHOUSE is a framed glasshouse (#830): glass counts as direct sun, so the

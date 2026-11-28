@@ -1119,6 +1119,7 @@ def collect_identified_casters(
                     else _open_frame(item, kind, height, at_date)
                 ),
                 is_plant=is_plant_type(object_type),
+                is_tree=kind == "TREE",
             ))
     _last_identified = (id(scene), at_date, casters)
     return casters

@@ -151,6 +151,11 @@ class IdentifiedCaster:
     #: plant instead of showing a dark dot, and the cell at the plant's centre
     #: agrees with the plant's estimate.
     is_plant: bool = False
+    #: A tree (PR #1050, owner's manual test): its crown stands on a trunk above
+    #: the ground, so the map's cells under it are the ground in its shade, not
+    #: the crown's own sun. Sparing them drew a bright disc under every tree. A
+    #: tree still spares its soil parent there, and its own estimate is unchanged.
+    is_tree: bool = False
 
 
 @dataclass(frozen=True)
@@ -600,7 +605,9 @@ def _plant_shade_spares(
     own estimate already follows (``SunReceiver``'s own solid and soil parent).
     Returns ``(flat_cell_indices, spared)`` where ``spared[row, caster]`` is true
     for the plant that owns that cell and every ``holds_plants`` caster whose
-    outline contains the plant's centre; ``None`` with no plant in the plan.
+    outline contains the plant's centre; ``None`` with no plant in the plan. A tree
+    (``IdentifiedCaster.is_tree``) is not spared in its own cells: they are the
+    ground in its shade.
 
     The membership is static for a run (casters do not move between samples), so
     it is answered once, on cell centres, with the caster walk's own footprints.
@@ -611,7 +618,8 @@ def _plant_shade_spares(
     cell_spares: dict[int, set[int]] = {}
     for index in plants:
         plant = identified[index]
-        spared: set[int] = {index}
+        # a tree shades the ground under its own crown (``IdentifiedCaster.is_tree``)
+        spared: set[int] = set() if plant.is_tree else {index}
         centre = np.asarray([_footprint_centroid(plant.footprints)], dtype=float)
         for other_index, other in enumerate(identified):
             if (
@@ -622,6 +630,8 @@ def _plant_shade_spares(
                 and points_in_polygons(other.footprints, centre)[0]
             ):
                 spared.add(other_index)
+        if not spared:
+            continue   # a tree on open ground: its cells keep the plain map's value
         xs = [x for ring in plant.footprints for x, _y in ring]
         ys = [y for ring in plant.footprints for _x, y in ring]
         if not xs:
@@ -700,8 +710,13 @@ def _aggregate_day(
                          for receiver in valid], dtype=float).reshape(-1, 2)
     # The map cell each receiver stands in; the first receiver in a cell owns it
     # (overlapping plants in one 10 cm cell cannot each show their own value).
+    # A tree's cell is the ground under its crown (``IdentifiedCaster.is_tree``):
+    # the map keeps the ground's value there, and the tree's estimate is its crown's.
+    trees = {caster.item_id for caster in identified if caster.is_tree}
     receiver_cell_first: dict[int, int] = {}
     for receiver_index, receiver in enumerate(valid):
+        if receiver.item_id in trees:
+            continue
         row, col = grid.cell_at(receiver.x_cm, receiver.y_cm)
         receiver_cell_first.setdefault(row * grid.cols + col, receiver_index)
     # caster id -> the receivers it never shades: itself, the plants standing
@@ -898,8 +913,8 @@ def _aggregate_day(
                         rx_trans[group_indices[mask]] *= np.float32(t_c)
 
             exposure += float(step_minutes) * rx_trans
-            # #830's contract: the map's cell at a plant's centre is the plant's
-            # own estimate, so it takes the receiver's factor for this sample —
+            # #830's contract: the map's cell at a plant's centre (not a tree's) is
+            # the plant's own estimate, so it takes the receiver's factor for this sample —
             # sliced at the plant's soil elevation, with its own solid and soil
             # parent spared (a raised bed's wall, a pergola above it and an
             # overstorey tree are all in that answer). The cell's other

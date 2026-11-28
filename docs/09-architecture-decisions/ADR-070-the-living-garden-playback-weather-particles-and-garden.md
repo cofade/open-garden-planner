@@ -731,6 +731,16 @@ the transmittance against the trimmed prism, and the turned frame) and
    the plant now equals the plant's estimate; there is no dark dot under each plant.
    A plan with a framed glasshouse is the exception stated above: its frame still shades.
 
+   **Amendment (PR #1050, owner's manual test, 2026-11-29): a tree shades the ground under
+   its own crown.** The owner saw a bright full-sun disc under every tree in the 3D "Sun
+   hours on the ground" drape. A tree's crown stands on a trunk, so the cells under it are
+   ground in the tree's shade, not the crown's sun. A `TREE` caster (`is_tree`) now spares
+   only its soil parent in those cells, and its centre cell keeps the ground's value instead
+   of the tree's estimate; the tree's own estimate is unchanged. Shrubs and perennials keep
+   rule 3: their crown sits on the ground and hides it. Pinned by
+   `test_the_ground_under_a_lone_tree_lies_in_its_shade` (observed failing first, at 990 of
+   990 minutes under the crown).
+
 **Existing plans.** All three change hours-of-sun maps: the parasol and glasshouse rows
 of the balcony/family-garden examples read sunnier, and the dark dot under every plant is
 gone. The release note must say so. The map means in ADR-065's examples are re-measured
