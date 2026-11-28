@@ -2682,10 +2682,14 @@ brighter than the low sun at sunset, which is why #802 had to lift twilight up t
    every sun surface (`SunState.moon_direction_scene`), so the north angle and the
    southern hemisphere are handled by construction. A `SunState` without a moon (no
    place) has no moonlight. Reference numbers are independent of the code: Meeus examples
-   47.a (λ = 133.162655°, β = −3.229126°, Δ = 368 409.7 km) and 48.a (k = 0.6786),
+   47.a (λ = 133.162655°, β = −3.229126°, Δ = 368 409.7 km) and 48.a (k = 0.6786); the
+   moon's topocentric azimuth, elevation and phase from JPL Horizons at three of the
+   board's nights (Berlin's 62° full moon at 208.905° / 62.155°, Sydney's in the north at
+   21.386° / 25.361°, Berlin's quarter at 249.732° / 11.096°; matched within 0.01°);
    three solar eclipses whose topocentric moon stands on `core/solar`'s sun (Dallas
-   2024, Cairns 2012 at 14° — the parallax is 0.9° there —, Exmouth 2023), a total lunar
-   eclipse (full) and USNO new/full-moon minutes (`tests/unit/test_lunar.py`).
+   2024 — confirmed against Horizons —, Cairns 2012 at 14° where the parallax is 0.9°,
+   Exmouth 2023), a total lunar eclipse (full) and the published new/full-moon minutes
+   (`tests/unit/test_lunar.py`).
 2. **The light follows the phase; the sky alone when the moon is down.** The night's key
    is `FULL_MOON_BRIGHTNESS` × the illuminated fraction × a smoothstep rise fade over the
    moon's first `MOON_RISE_FADE_DEG` (5°), so the key never changes direction while it
@@ -2720,10 +2724,13 @@ darker night the garden dropped 13 % in the last 0.05° under an overcast; the m
 the night floor and the overcast's exposure hold come in by the same mix; (b) the night
 sky's own light comes in by `NIGHT_SKY_LATE` (6th power of the mix) — mixed in like the rest
 it multiplied the still-bright twilight sky and the garden brightened by up to 1.2 % a step;
-(c) the twilight fill's target becomes the even fall in stops from the sunset's light to
-THIS night's (`anchor_lights(sun)`: the night anchor carries the moon), so the fill now
-acts from just under the sunset instead of from 5.65°, and by day (0.5° up) no fill acts:
-the sunset anchor and the day keep the rig's own light, as #802's owner decision asked.
+(c) by day (from the golden anchor to 0.5°) the twilight fill keeps #802's measured rule
+against the night it was measured on — the spike rig's (`spike_night_light`,
+`SPIKE_NIGHT_MOON`; a reference only, no night is lit by it) — so every frame with the sun
+up is bit-for-bit what it was (the board's dusk sweep: identical from 6° to 0.6°, in
+every weather by the model); in twilight the target becomes the even fall in stops from
+where that day ends to THIS night's light (`anchor_lights(sun)`: the night anchor carries
+the moon).
 Modelled over a real lunation at Berlin and Sydney (`test_scene3d_night_sky.py`), the
 garden's light never rises by more than one 8-bit code of the twilight sky and never falls
 by more than 5 % between 20-s samples. A high full moon at dusk would not hold — and the

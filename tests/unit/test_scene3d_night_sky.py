@@ -213,8 +213,9 @@ class TestTwilightIntoTheNight:
             self, place: tuple[float, float], weather: str) -> None:
         """Through a whole lunation (every fourth evening of December 2026: new moon, the
         crescent high at dusk, the quarter, the full moon rising at sunset) the modelled
-        light on open ground never rises by more than one percent between two 20-s samples
-        from a 6.5° sun into the night (the rig's twilight sky colours are 8-bit: one code
+        light on open ground never rises more than one percent above the darkest it has
+        been, from a 6.5° sun to the end of civil twilight (after it, a climbing moon
+        brightens the night, as it should) (the rig's twilight sky colours are 8-bit: one code
         of an overcast's grey top, #707277 -> #6f7276, moves the light by up to 0.8 %; a
         moon rising in the dusk adds its light smoothly, as it should), never falls by more than 5 % (the night lies 3-8x under
         the sunset; the rig's smoothstep concentrates the fall), and ends under the
@@ -223,8 +224,12 @@ class TestTwilightIntoTheNight:
         for offset in range(0, 30, 4):
             suns = _dusk(place, datetime(2026, 12, 9, tzinfo=UTC) + timedelta(days=offset))
             light = [L.ground_light(living_look(sun, "high", weather, dew=False)) for sun in suns]
-            rises = [(round(sun.elevation_deg, 2), b / a - 1.0) for sun, a, b in
-                     zip(suns[1:], light, light[1:], strict=False) if b > a * 1.01]
+            # against the darkest light so far, not the step before: the 8-bit wiggle may
+            # not add up into a brightening
+            darkest = np.minimum.accumulate(light)
+            rises = [(round(sun.elevation_deg, 2), now / low - 1.0) for sun, now, low in
+                     zip(suns[1:], light[1:], darkest[:-1], strict=False)
+                     if now > low * 1.01 and sun.elevation_deg >= L.TWILIGHT_DEG]
             assert not rises, (offset, rises[:5])
             assert max(abs(b - a) / a for a, b in zip(light, light[1:], strict=False)) < 0.05, offset
             assert light[-1] < 0.8 * light[0], offset

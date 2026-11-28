@@ -43,16 +43,19 @@ SIZE = "1280x720"
 #: spike's fixed moon): the meadow 1.5-2.5x the sky (24-46 under 16-20). Branch: 0.21-0.59
 #: (4.4-16.9 under 21.5-30.8).
 MAX_MEADOW_OVER_SKY = 0.75
-#: The readability floor: a new-moon night's open meadow is never black (branch: 4.4 on
-#: the December new moon, under a 21.5 sky; the lawn and the house read clearly).
+#: The readability floor: a new-moon night's open meadow is never black — #953's own
+#: definition of black is 3 codes or less. Branch: 4.4 on the December new moon (the
+#: season's darkest grass tint; the lawn and the house read clearly), 14.0 in June.
 MIN_MOONLESS_MEADOW = 3.5
 #: The disc's lit pixels against the illuminated fraction (pixel edges and the
 #: terminator's soft band on a ~19 px disc at 20° of field; branch: 0.05-0.09 off).
 LIT_SHARE_TOLERANCE = 0.2
 #: Stars on a moonless clear night, at least (branch: 371 in the eye-level sky band).
 MIN_STARS = 100
-#: The lit windows' warm pixels over the dark ones on the board's night camera.
-MIN_WARM_WINDOW_PIXELS = 150
+#: The lit windows' warm pixels over the dark ones on the board's night camera, whose
+#: December view shows three of the house's panes (bare trees): branch 160 against 0 —
+#: the bound asks for half of it, so one pane hidden still passes and none lit fails.
+MIN_WARM_WINDOW_PIXELS = 80
 
 
 @pytest.fixture(scope="module")
@@ -87,8 +90,10 @@ def test_the_meadow_stays_under_the_sky_every_night(night: dict[str, Any]) -> No
 
 def test_a_new_moon_night_is_dark_but_readable(night: dict[str, Any]) -> None:
     new, full = night["new_moon"], night["full_high"]
-    assert new["moon_elev"] < 0.0 and new["key_brightness"] == 0.0 and new["moon_travel"] is None
-    assert new["survey"]["meadow_luma"] >= MIN_MOONLESS_MEADOW, new["survey"]
+    for moonless in (new, night["new_moon_june"]):
+        assert moonless["moon_elev"] < 0.0 and moonless["key_brightness"] == 0.0
+        assert moonless["moon_travel"] is None
+        assert moonless["survey"]["meadow_luma"] >= MIN_MOONLESS_MEADOW, moonless["survey"]
     assert full["survey"]["meadow_luma"] > new["survey"]["meadow_luma"] + 2.0
 
 

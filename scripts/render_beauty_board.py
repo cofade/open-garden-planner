@@ -301,7 +301,8 @@ STAIRS_STREAK_OFFSETS_CM = (100.0, 250.0, 350.0, 420.0)
 HORIZON_WEATHERS = ("partly_cloudy", "overcast", "rain", "snow")
 #: #806 ``--night``: nights of the plan's own moon (its place unless one is named), each
 #: (name, (lat, lon) or None, UTC, north angle): a waxing quarter low in the west (the
-#: board's night shot), a full moon high and one low, a new moon (below the horizon), a
+#: board's night shot), a full moon high and one low, a new moon (below the horizon) in
+#: December and in June (the season's grass tint differs), a
 #: young crescent at dusk, a waning quarter before dawn, the high full moon with north
 #: at 45° on the plan, and Sydney's full moon at local midnight (in the NORTH).
 NIGHT_CASES: tuple[tuple[str, tuple[float, float] | None, datetime, float], ...] = (
@@ -309,6 +310,7 @@ NIGHT_CASES: tuple[tuple[str, tuple[float, float] | None, datetime, float], ...]
     ("full_high", None, datetime(2026, 12, 24, 0, 0, tzinfo=UTC), 0.0),
     ("full_low", None, datetime(2026, 6, 30, 0, 0, tzinfo=UTC), 0.0),
     ("new_moon", None, datetime(2026, 12, 9, 0, 0, tzinfo=UTC), 0.0),
+    ("new_moon_june", None, datetime(2026, 6, 15, 0, 0, tzinfo=UTC), 0.0),
     ("crescent", None, datetime(2026, 10, 13, 17, 30, tzinfo=UTC), 0.0),
     ("waning_quarter", None, datetime(2026, 10, 3, 3, 0, tzinfo=UTC), 0.0),
     ("full_high_north45", None, datetime(2026, 12, 24, 0, 0, tzinfo=UTC), 45.0),

@@ -53,6 +53,7 @@ from .look import (
     GOLDEN_DEG,
     NIGHT_BELOW_DEG,
     NOON,
+    SPIKE_NIGHT_MOON,
     TWILIGHT_DEG,
     WIND_STRENGTH,
     AtmosphereSpec,
@@ -65,6 +66,7 @@ from .look import (
     mix_linear,
     night_anchor_sun,
     night_fill_linear,
+    spike_night_look,
     twilight_fill,
     twilight_mix,
 )
@@ -399,23 +401,30 @@ def apply_weather(look: LookSpec, weather: str | WeatherSpec, sun: SunState, *,
                                                  particle_light_linear=particle_light))
 
 
-#: Each weather's sunset anchor (``_anchor_lights``), by spec.
-_SUNSET_LIGHTS: dict[WeatherSpec, float] = {}
+#: Each weather's sunset anchor and the spike's night under it (``_anchor_lights``), by spec.
+_FIXED_ANCHORS: dict[WeatherSpec, tuple[float, float]] = {}
 
 
-def _anchor_lights(spec: WeatherSpec, sun: SunState) -> tuple[float, float]:
+def _anchor_lights(spec: WeatherSpec, sun: SunState) -> tuple[float, float, float]:
     """``look.ground_light`` of ``spec``'s night — ``sun``'s own night, with its moon
-    (#806) and its ``night_fill_linear`` floor (#953) — and of its look at sunset
-    (``NIGHT_BELOW_DEG``, no dew, no fill): the anchors of its twilight fill
-    (``look.twilight_fill``). The sunset is computed once per weather."""
-    if spec not in _SUNSET_LIGHTS:
+    (#806) and its ``night_fill_linear`` floor (#953) —, of its look at sunset
+    (``NIGHT_BELOW_DEG``, no dew, no fill) and of its night under the spike's rig
+    (``look.spike_night_look``: the day fill's reference, so the weather's day frames stay
+    what they were): the anchors of its twilight fill (``look.twilight_fill``). The last
+    two are computed once per weather."""
+    if spec not in _FIXED_ANCHORS:
         sunset_sun = SunState(elevation_deg=NIGHT_BELOW_DEG, azimuth_deg=0.0)
         sunset_look = _weathered(look_for(sunset_sun), spec, sunset_sun, dew=False, southern=False)
-        _SUNSET_LIGHTS[spec] = ground_light(sunset_look, with_fill=False)
+        spike_sun = SunState(-30.0, 0.0, 0.0, SPIKE_NIGHT_MOON)
+        spike = _weathered(look_for(spike_sun), spec, spike_sun, dew=False, southern=False)
+        spike = replace(spike, twilight_fill_linear=night_fill_linear(spike))
+        _FIXED_ANCHORS[spec] = (ground_light(sunset_look, with_fill=False),
+                                ground_light(spike_night_look(spike), with_fill=True))
     night_sun = night_anchor_sun(sun)
     night_look = _weathered(look_for(night_sun), spec, night_sun, dew=False, southern=False)
     night_with_floor = replace(night_look, twilight_fill_linear=night_fill_linear(night_look))
-    return ground_light(night_with_floor, with_fill=True), _SUNSET_LIGHTS[spec]
+    sunset_light, spike_light = _FIXED_ANCHORS[spec]
+    return ground_light(night_with_floor, with_fill=True), sunset_light, spike_light
 
 
 def _weathered(look: LookSpec, spec: WeatherSpec, sun: SunState, *, dew: bool,

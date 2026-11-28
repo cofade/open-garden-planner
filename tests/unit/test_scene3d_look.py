@@ -512,28 +512,32 @@ class TestTheTwilightFill:
             assert min(weathered.twilight_fill_linear) > 0.0
 
     def test_the_fill_lifts_the_ground_to_its_target_in_the_skys_colour(self) -> None:
-        """#806: the night now lies UNDER the sunset (the plan's own moon; none here), so
-        in twilight the ground's light is the even fall in stops from the sunset's light to
-        the night's (``twilight_fill``: night x (sunset / night) ^ the elevation's share of
-        the 6.5° of twilight) wherever the rig's own light lies under it — the fill makes
-        up the rest. By day (from sunset up) the night's target lies under the rig's own
-        light: no fill, the sunset keeps the rig's light. The fill is the sky top's hue (what
-        the probe gives the ground) and lights only through the scene's ambient."""
+        """By day (from the golden anchor down to sunset) #802's rule, held to the spike
+        rig's night (``spike_night_light``, #806): the ground keeps
+        ``TWILIGHT_FILL_DAY_SHARE`` of its own fall above 1.035 of that night — every frame
+        with the sun up is what it was before the plan's own moon. In twilight it falls
+        evenly in stops from where the day ends (0.5°) to THIS night's light (the plan's
+        moon; none here), wherever the rig's own light lies under that. The fill is the sky
+        top's hue (what the probe gives the ground) and lights only through the ambient."""
         night, sunset_light = L.anchor_lights()
-        assert night < sunset_light
+        spike = L.spike_night_light()
+        assert night < sunset_light < spike
+        dusk = 1.035 * spike
         for elevation in (0.0, -1.5, -3.0, -4.5):
             look = look_for(sun(elevation, 300.0))
             fall = (elevation - L.TWILIGHT_DEG) / (L.NIGHT_BELOW_DEG - L.TWILIGHT_DEG)
-            target = night * (sunset_light / night) ** fall
+            target = night * (dusk / night) ** fall
             assert L.ground_light(look) == pytest.approx(
                 max(target, L.ground_light(look, with_fill=False)), rel=1e-5), elevation
             fill, top = np.asarray(look.twilight_fill_linear), srgb_to_linear(look.sky.top)
             assert fill.min() > 0.0
             assert float(fill @ top) / (np.linalg.norm(fill) * np.linalg.norm(top)) == pytest.approx(1.0)
-        assert L.ground_light(look_for(sun(-3.0, 300.0))) == pytest.approx(
-            night * (sunset_light / night) ** (3.0 / 6.5), rel=1e-5), "the rig lies under it here"
-        for elevation in (0.5, 2.0, 5.0):
-            assert look_for(sun(elevation, 300.0)).twilight_fill_linear == (0.0, 0.0, 0.0), elevation
+        assert L.ground_light(look_for(sun(0.4999, 300.0))) == pytest.approx(dusk, rel=1e-4)
+        day = look_for(sun(2.0, 300.0))
+        natural = L.ground_light(day, with_fill=False)
+        assert L.ground_light(day) == pytest.approx(
+            dusk + L.TWILIGHT_FILL_DAY_SHARE * (natural - sunset_light), rel=1e-9)
+        assert natural < L.ground_light(day) < 1.44 * spike
 
     def test_the_model_and_its_shape_are_the_measured_ones(self) -> None:
         """The numbers fitted and chosen on the family garden's sweeps (``look.py`` says how);
@@ -542,12 +546,14 @@ class TestTheTwilightFill:
         assert L.TWILIGHT_FILL_TARGET == ((-6.0, 1.0), (-3.0, 1.02), (0.5, 1.035))
         assert L.TWILIGHT_FILL_TOP_DEG == L.GOLDEN_DEG
         night, sunset_light = L.anchor_lights()
-        # #806: the clear moonless night lies at 0.54 of the sunset's light (before: the
-        # spike's fixed moon lit it 1.8x brighter than the sunset, and the fill made up
-        # twilight from 5.65° on); the fill now begins just under the sunset
+        # the clear rig at sunset lies ~0.548 of the spike's night (with #953's floor): the
+        # day's reference, unchanged; #806: the clear moonless night lies at 0.54 of the
+        # sunset's light
+        assert sunset_light / L.spike_night_light() == pytest.approx(0.548, abs=0.002)
         assert night / sunset_light == pytest.approx(0.541, abs=0.005)
+        # the clear fill begins under the sunset anchor, with room to spare (as before)
         first = max(e for e in _dusk_elevations(0.01) if any(look_for(sun(e)).twilight_fill_linear))
-        assert L.TWILIGHT_DEG < first < L.NIGHT_BELOW_DEG, first
+        assert 5.4 < first < 5.89 - 0.05, first
 
 
 # ── presets ──────────────────────────────────────────────────────────────────

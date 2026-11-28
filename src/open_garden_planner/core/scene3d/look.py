@@ -75,7 +75,7 @@ __all__ = [
     "anchor_lights", "ao_distance_scale", "day_rig", "ground_light", "night_fill_linear",
     "night_ground_light",
     "fill_linear", "fog_color", "fog_depth_cm", "fog_linear", "linear_to_srgb_hex", "look_for", "mix_linear",
-    "mix_rig", "moon_key_share", "moon_travel_scene", "night_anchor_sun", "night_sky_for", "normalise_quality", "normalise_sky_model", "scale_linear",
+    "mix_rig", "moon_key_share", "moon_travel_scene", "night_anchor_sun", "night_sky_for", "spike_night_light", "spike_night_look", "normalise_quality", "normalise_sky_model", "scale_linear",
     "sky_is_stale",
     "sky_must_build_now", "sky_phase", "sky_separation_deg", "twilight_fill", "twilight_fill_share", "twilight_fraction",
     "twilight_mix", "twilight_rig",
@@ -980,8 +980,8 @@ def twilight_fill_share(elevation_deg: float) -> float:
     return corners[-1][1]
 
 
-def twilight_fill(look: LookSpec, night_light: float,
-                  sunset_light: float) -> tuple[float, float, float]:
+def twilight_fill(look: LookSpec, night_light: float, sunset_light: float,
+                  day_night_light: float | None = None) -> tuple[float, float, float]:
     """The twilight and night ambient fill of ``look`` (linear rgb), from its weather's
     anchors: ``night_light`` is ``ground_light`` of that weather's night look WITH its
     ``night_fill_linear`` floor (#953), and ``sunset_light`` is ``ground_light`` at
@@ -994,24 +994,32 @@ def twilight_fill(look: LookSpec, night_light: float,
     lights the ground from the sky alone (probe 0.42, exposure 1.25). Without a fill,
     twilight sank below the night it ends in (#802), and at night faces turned away from
     the moon dropped to pure black (#953). ``night_light`` is THIS night's (its own moon,
-    #806: ``anchor_lights(sun)``), so twilight falls into the night it really ends in."""
+    #806: ``anchor_lights(sun)``), so twilight falls into the night it really ends in.
+
+    ``day_night_light`` (#806): the night the DAY's fill is held to — from the golden
+    anchor down to sunset (0.5°) the fill keeps #802's measured rule against the spike's
+    night (``spike_night_light``), so every frame with the sun up is what it was; only
+    twilight changes, falling evenly in stops from where that day ends to this night.
+    None: ``night_light`` (the rule before #806)."""
     elevation = look.sky.sun_elevation_deg
     if elevation >= TWILIGHT_FILL_TOP_DEG:
         return (0.0, 0.0, 0.0)
     floor = night_fill_linear(look)
     natural = ground_light(replace(look, twilight_fill_linear=floor), with_fill=True)
-    sunset = TWILIGHT_FILL_TARGET[-1][1] * night_light
+    reference = night_light if day_night_light is None else day_night_light
+    sunset = TWILIGHT_FILL_TARGET[-1][1] * reference
     if elevation >= NIGHT_BELOW_DEG:
         target = sunset + TWILIGHT_FILL_DAY_SHARE * (natural - sunset_light)
     else:
         target = twilight_fill_share(elevation) * night_light
-        if sunset_light > night_light > 0.0:
-            # #806: a night DARKER than the sunset (the plan's own moon, not the spike's
-            # bright fixed one): twilight falls no faster than evenly in stops from the
-            # sunset's light to this night's - the rig alone dropped 13 % in the last
-            # 0.05° above -6° under an overcast
+        dusk = max(sunset, sunset_light)        # where the day's light ends at 0.5°
+        if dusk > night_light > 0.0:
+            # #806: a night DARKER than the day's end (the plan's own moon, not the
+            # spike's bright fixed one): twilight falls evenly in stops from the day's
+            # end to this night's - the rig alone dropped 13 % in the last 0.05° above
+            # -6° under an overcast
             fall = (elevation - TWILIGHT_DEG) / (NIGHT_BELOW_DEG - TWILIGHT_DEG)
-            target = max(target, night_light * (sunset_light / night_light) ** min(1.0, max(0.0, fall)))
+            target = max(target, night_light * (dusk / night_light) ** min(1.0, max(0.0, fall)))
     short = (target - natural) / look.mood.exposure
     top = _linear(look.sky.top)
     per_unit = AMBIENT_GROUND_GAIN * _reflected(top)
@@ -1049,7 +1057,8 @@ def look_for(sun: SunState, preset: str = "high") -> LookSpec:
     away from the moon from dropping to pure black (#953).
     """
     look = _rig_look(sun, preset)
-    return replace(look, twilight_fill_linear=twilight_fill(look, *anchor_lights(sun)))
+    return replace(look, twilight_fill_linear=twilight_fill(look, *anchor_lights(sun),
+                                                            spike_night_light()))
 
 
 _SUNSET_LIGHT: list[float] = []
@@ -1067,6 +1076,35 @@ def anchor_lights(sun: SunState | None = None) -> tuple[float, float]:
     night_with_floor = replace(night_rig_look,
                                twilight_fill_linear=night_fill_linear(night_rig_look))
     return ground_light(night_with_floor, with_fill=True), _SUNSET_LIGHT[0]
+
+
+#: #806: the night of the L0 spike's rig — its fixed full moon, 38° high (the key 0.32),
+#: its sky's probe (0.35) and #953's floor (0.75x the sky top) — the night #802's day fill
+#: was measured against. Kept as the DAY's reference (``twilight_fill``), so that no frame
+#: with the sun up changes; no night is lit by it any more.
+SPIKE_NIGHT_MOON: Final = MoonState(38.0, 165.0, 1.0)
+SPIKE_NIGHT_FILL_SHARE: Final = 0.75
+_SPIKE_NIGHT_LIGHT: list[float] = []
+
+
+def spike_night_look(look: LookSpec) -> LookSpec:
+    """``look`` — a night look of ``SPIKE_NIGHT_MOON`` (weathered or not) — with the spike
+    rig's own key, probe and floor in place of the plan moon's (``spike_night_light``)."""
+    floor = np.asarray(night_fill_linear(look)) * (SPIKE_NIGHT_FILL_SHARE / NIGHT_FILL_SKY_SHARE)
+    base = _rig_look(night_anchor_sun(SunState(-30.0, 0.0, 0.0, SPIKE_NIGHT_MOON)), "high").mood
+    mood = replace(look.mood,
+                   sun_brightness=look.mood.sun_brightness * NIGHT.sun_brightness / base.sun_brightness,
+                   probe_exposure=look.mood.probe_exposure * NIGHT.probe_exposure / base.probe_exposure)
+    return replace(look, mood=mood, twilight_fill_linear=(float(floor[0]), float(floor[1]), float(floor[2])))
+
+
+def spike_night_light() -> float:
+    """``ground_light`` of the clear night of the spike's rig (``SPIKE_NIGHT_MOON``): the
+    day fill's reference night (#806). Computed once."""
+    if not _SPIKE_NIGHT_LIGHT:
+        night = _rig_look(night_anchor_sun(SunState(-30.0, 0.0, 0.0, SPIKE_NIGHT_MOON)), "high")
+        _SPIKE_NIGHT_LIGHT.append(ground_light(spike_night_look(night), with_fill=True))
+    return _SPIKE_NIGHT_LIGHT[0]
 
 
 def night_ground_light(sun: SunState | None = None) -> float:

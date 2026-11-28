@@ -72,7 +72,7 @@ if __name__ == "__main__":  # run as a script: make this checkout's code importa
 
     keep_windows_behind()  # run by hand: no start-up hook did this
 
-from open_garden_planner.core.scene3d import GroundSpec, SceneSync, SunState  # noqa: E402
+from open_garden_planner.core.scene3d import GroundSpec, MoonState, SceneSync, SunState  # noqa: E402
 from open_garden_planner.core.scene3d.look import NEUTRAL_DAY, look_for  # noqa: E402
 
 VIEW = (640, 360)
@@ -89,6 +89,9 @@ SEQUENCE_AZIMUTHS = (160.0, 200.0, 215.0)
 DAY = ((35.0, 120.0), (35.2, 120.3), (35.4, 120.6), (48.0, 150.0), (48.3, 150.2), (60.0, 180.0),
        (30.0, 250.0), (6.0, 290.0), (0.6, 300.0), (0.4, 300.2), (-12.0, 330.0), (-20.0, 10.0),
        (0.7, 55.0), (20.0, 80.0))
+#: #806: the night's key is the plan's own moon; the scripted day carries one (a full moon
+#: high in the south, where the spike's fixed moon stood) so its night has a key to read.
+DAY_MOON = (38.0, 165.0, 1.0)
 #: The soak's gate: the second-half slope of committed memory per sun change. Registered
 #: at 2.0 before the first run, when a sky was 32 MB (the first run read -0.4 presenting,
 #: 0.0 with frames withheld, and 32.2 for the leak control); since round 3 a sky is 8 MB
@@ -355,7 +358,7 @@ def scenario_controller(ctx: Context) -> dict[str, Any]:
         host.set_camera((1200.0, -1500.0, 700.0), (1200.0, 800.0, 100.0), 46.0)
         steps: list[dict[str, Any]] = []
         for elevation, azimuth in DAY:
-            sun = SunState(elevation, azimuth)
+            sun = SunState(elevation, azimuth, 0.0, MoonState(*DAY_MOON))
             sync.set_sun(sun)
             look.set_sun(sync.sun)
             pump(SKY_SETTLE_MS + 200)

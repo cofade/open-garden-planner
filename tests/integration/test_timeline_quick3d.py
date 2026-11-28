@@ -19,7 +19,6 @@ from open_garden_planner.core.commands import SetLayerPropertyCommand
 from open_garden_planner.core.object_height import effective_height_cm
 from open_garden_planner.core.object_types import ObjectType
 from open_garden_planner.core.scene3d import SunState
-from open_garden_planner.core.solar import solar_position
 from open_garden_planner.ui.canvas.footprints import plant_canopy_radius_cm
 from open_garden_planner.ui.canvas.items.circle_item import CircleItem
 from open_garden_planner.ui.canvas.sun_shadow_controller import collect_identified_casters
@@ -128,8 +127,8 @@ def test_minute_rollover_updates_presence_sun_and_3d_once(timeline3d, qtbot):
     assert window._sun_toolbar.current_wall_datetime() == window._sim_clock.wall
     _assert_present_geometry(window, engines, plants, {"Apple", "Hazel", "Lettuce"})
     assert controller.snapshot_count == snapshots + 1
-    assert engines.sink.sun == SunState.from_solar_position(
-        solar_position(BERLIN["latitude"], BERLIN["longitude"], window._sim_clock.utc))
+    assert engines.sink.sun == SunState.at_place(   # the sun and its moon (#806)
+        BERLIN["latitude"], BERLIN["longitude"], window._sim_clock.utc)
     assert window.canvas_scene.plan_revision == revision
     assert window.canvas_view.command_manager._undo_stack == history
     assert engines.host.frames_taken == []
@@ -159,8 +158,8 @@ def test_date_burst_keeps_quick3d_regrowth_throttled_and_shows_its_last_day(time
     assert controller.snapshot_count == before + 2
     assert controller._pass_date == date(2028, 12, 1)
     _assert_present_geometry(window, engines, plants, {"Apple", "Lettuce"})
-    assert engines.sink.sun == SunState.from_solar_position(
-        solar_position(BERLIN["latitude"], BERLIN["longitude"], window._sim_clock.utc))
+    assert engines.sink.sun == SunState.at_place(   # the sun and its moon (#806)
+        BERLIN["latitude"], BERLIN["longitude"], window._sim_clock.utc)
     assert engines.host.frames_taken == []
 
 

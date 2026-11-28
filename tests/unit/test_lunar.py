@@ -8,14 +8,22 @@ Every expected value here comes from a published source, never from the module:
   longitude Δψ = +0.004610°;
 - the same book, Example 48.a, the same instant: phase angle i = 69.0756°,
   illuminated fraction k = 0.6786;
-- three total solar eclipses (NASA eclipse pages, F. Espenak; the moments of
-  totality at each town as published): at mid-totality the moon's TOPOCENTRIC centre
-  stands within a hundredth of a degree of the sun's, so the moon's azimuth and
-  elevation are pinned by ``core/solar``'s own pinned sun (``test_solar.py``) — two
-  in the southern hemisphere, one with the moon 14° up where its parallax is 0.9°;
+- the moon's topocentric azimuth, elevation and illuminated fraction from JPL
+  Horizons (the observer ephemeris of target 301, airless, geodetic site, queried
+  2026-11-28 through ``ssd.jpl.nasa.gov/api/horizons.api``) at three of the board's
+  nights: Berlin's high full moon, Sydney's full moon in the NORTH and Berlin's quarter
+  low in the west;
+- three total solar eclipses at a moment inside totality at each town (as published
+  for each eclipse; Dallas's confirmed against JPL Horizons: at 18:42 UTC its sun stands
+  at 187.6377° / 64.6322° and its moon at 187.6321° / 64.6242°): the moon's TOPOCENTRIC
+  centre stands within a hundredth of a degree of ``core/solar``'s own pinned sun
+  (``test_solar.py``) — two in the southern hemisphere, one with the moon 14° up where
+  its parallax is 0.9°;
 - a total lunar eclipse (2025 March 14, greatest eclipse 06:58:43 UTC, NASA): the
   moon is full;
-- moments of new and full moon (US Naval Observatory phase tables, to the minute):
+- moments of new and full moon to the minute (the US Naval Observatory's phase table as
+  commonly republished; recalled, not fetched — JPL Horizons confirms 2025-03-14 06:55
+  UT as the full moon's minute, its elongation then 179.68°, illuminated 99.9992 %):
   the moon's and the sun's apparent longitudes differ by 0° and 180°.
 
 Tolerances are derived, not fitted: Example 47.a is the series itself (its printed
@@ -67,6 +75,30 @@ class TestMeeusExamples:
         assert waxing, "four days before full moon (1992 April 17)"
 
 
+#: JPL Horizons (target 301, observer at the site, airless; quantities 4 and 10):
+#: (place, UTC, azimuth, elevation, illuminated fraction)
+HORIZONS = [
+    ((52.52, 13.405), datetime(2026, 12, 24, 0, 0, tzinfo=UTC), 208.905178, 62.155021, 0.9989932),
+    ((-33.87, 151.21), datetime(2026, 12, 24, 13, 0, tzinfo=UTC), 21.386275, 25.360546, 0.9947636),
+    ((52.52, 13.405), datetime(2026, 6, 21, 21, 30, tzinfo=UTC), 249.731940, 11.095911, 0.4978456),
+]
+
+
+@pytest.mark.parametrize(("place", "when", "azimuth", "elevation", "lit"), HORIZONS,
+                         ids=["Berlin-full-high", "Sydney-full-north", "Berlin-quarter-low"])
+def test_the_moon_where_jpl_horizons_puts_it(place: tuple[float, float], when: datetime,
+                                             azimuth: float, elevation: float, lit: float) -> None:
+    """The moon's own pinned azimuth and elevation (the owner's decision asks for them).
+    0.03°: the series' 10" and 4", the spherical Earth's parallax (under 0.01°) and ΔT's
+    polynomial (6 s: 0.001°). The illuminated fraction 0.005: Horizons states the
+    TOPOCENTRIC phase, this module the geocentric one (Meeus 48), up to 0.95° of phase
+    angle apart — 0.004 of k at a quarter."""
+    moon = lunar.lunar_position(*place, when)
+    assert moon.azimuth_deg == pytest.approx(azimuth, abs=0.03)
+    assert moon.elevation_deg == pytest.approx(elevation, abs=0.03)
+    assert moon.illuminated_fraction == pytest.approx(lit, abs=0.005)
+
+
 #: (town, latitude, +east longitude, a moment of totality in UTC)
 SOLAR_ECLIPSES = [
     # 2024 April 8, Dallas TX: totality 13:40:43-13:44:35 CDT
@@ -106,7 +138,7 @@ def test_at_a_total_lunar_eclipse_the_moon_is_full() -> None:
     assert moon.illuminated_fraction > 0.999
 
 
-#: USNO phase moments (UTC), 0° = new moon, 180° = full moon
+#: Phase moments (UTC, the USNO minutes), 0° = new moon, 180° = full moon
 PHASES = [
     (datetime(2024, 4, 8, 18, 21, tzinfo=UTC), 0.0),
     (datetime(2025, 3, 14, 6, 55, tzinfo=UTC), 180.0),
