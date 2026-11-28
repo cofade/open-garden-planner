@@ -11,7 +11,6 @@ engine replaced at the seam. The real engine's unseen window is in
 
 from __future__ import annotations
 
-import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -131,13 +130,12 @@ def test_each_picture_restarts_the_warm_time(rig: Rig, monkeypatch: pytest.Monke
     _ready_unseen(rig)
     # Each picture asks for its camera's plant detail, so the next one waits until the
     # pipeline has settled (CI's coverage run: more than 250 ms). Four pictures about a
-    # second apart span more than one warm time: only a restart keeps the engine.
-    started = time.monotonic()
+    # second apart span more than one warm time (4 x 1 s of waiting alone): only a
+    # restart keeps the engine.
     for _ in range(4):
         rig.qtbot.wait(1000)
         _ready_unseen(rig)
         rig.workspace.capture.agent_picture((640, 360))
-    assert time.monotonic() - started > 3.0, "the pictures must outlast one warm time"
     assert not rig.host.closed, "pictures about a second apart keep a 3 s warm engine"
 
 
