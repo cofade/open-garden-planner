@@ -509,3 +509,19 @@ schedules `deleteLater()`. The driver now processes deferred deletions while
 Qt and the watchdog are live and requires the native window to be gone. The
 parent still requires a clean exit. The historical crash has no native stack
 trace that identifies the failing Qt call.
+
+### PF-E3D-36
+
+- **Rule:** Judge a per-step memory cost on a workload whose content repeats: bounce the date inside a window of the same plants and compare a reading taken at the same point of every cycle, with an arm that hands the engine no buffer. A date running on fills bounded caches, grows the plants and reaches the plan's own planting dates, and divided by the steps that reads as a leak.
+- **Pinned by:** `tests/integration/test_view3d_default_render.py::test_regrowing_the_same_plants_on_every_step_keeps_no_memory`
+- **Source:** #1013; ADR-069 addendum 4.
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+The held-date gate's 0.25-0.27 MB a step (#531) was read as about 13 kB kept per regrown
+tree. Split by arms (`workspace_default_measure.date_playback`): the forge cache filled from
+15 to its 64 MB cap in the first 20 s, `tracemalloc` held 80 of 107 MB of growth in Python
+(the forged meshes), the outline memories gained an entry per regrowth pass, and on the
+bench plan 61 plants with a planting date of 2026-04-15 appeared on that day (a 150-250 MB
+step at the same date from two start dates). With the content repeating, 1,621 regrowth
+passes changed nothing: 1.10 MB a cycle against 1.20 with no upload at all.

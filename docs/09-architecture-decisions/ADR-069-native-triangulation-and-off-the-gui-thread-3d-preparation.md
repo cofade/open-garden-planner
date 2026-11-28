@@ -207,3 +207,48 @@ therefore needs about thirty-two copies of that session to trigger one quiet rel
 while a reset's `clear()` retires every held item at once, and a mass delete crosses the
 flood threshold the same way. The thresholds stand; they now mean "a flood", not
 "a session".
+
+**Addendum 4 (2026-11-28, #1013 — the 13 kB a regrowth was the caches and the plan, not the
+engine).** Addendum 1's 0.25-0.27 MB a step (about 13 kB per regrown tree) was measured on a
+date that ran on from 1 January 2025. The gate's arms (`workspace_default_measure.date_playback`:
+`reload=skip` hands the engine no buffer, `trace` runs `tracemalloc`, `window` makes the date
+bounce between two days so every cycle shows the same plants, `run_gate(plan=None)` leaves the bench
+plan out, plus the Models destroyed inside the hold and the bytes in live geometry objects)
+split it (RTX 4070, 20 dated apple trees, a regrowth on every step; the bounce arms and the
+recorder runs held the GPU lock from start to end, the earlier ones were not checked and are
+used only for what another renderer cannot change - cache sizes, traced Python, the date of a
+step):
+
+| Arm | What it shows |
+|---|---|
+| the first 20 s of the 1 January hold | the forge cache from 15.0 to 64.0 MB (its `max_bytes`), 117 MB growth in 112 steps |
+| `tracemalloc`, 400 steps | 80 of 107 MB traced in Python, 65 MB of it the forged meshes the cache holds (`core/scene3d/mesh.py:76/81`); the second half -3 kB a step |
+| a date running on past 2026-04-15 (two start dates) | a 150-250 MB step at that date: `bench_small.ogp` has 61 plants planted on 2026-04-15, added to the scene that day |
+| bounce 2025-06-10 to 08-10, `real` / `skip` | 1.10 / 1.20 MB a cycle of 122 steps (13 / 14 cycles, 130,480 / 143,440 reloads in place), no Model destroyed, the same bytes in live geometry every cycle |
+| bounce 2026-03-15 to 05-15 (across the planting date) | 724-1,877 Models destroyed in the hold (`remove`), 1-3 cache releases: the 61 plants come and go at every crossing |
+| a date running on for 360 s with no plan beyond the trees (`run_gate(plan=None)`), `real` / `skip` | 7,071 / 7,418 steps from 2025 to 2044, 3,375 regrowth passes and 274,888 / 273,820 reloads (1,645 of a new vertex count), no Model destroyed: 4.2 / 3.1 kB a step from 60 s on, 0.5 / 0.4 from 180 s on (Theil-Sen over one reading a second), the forge cache at its 256 entries |
+
+A regrowth of the same plants keeps nothing the instrument can see; what the 60 s gate divided
+by its steps was content that grows (the trees, the forge cache's new 2 % buckets up to its cap,
+the outline memories' new entry per regrowth pass up to 4,096 each) and the plan's own dated plants.
+What this says for #804, and what it does not. Held at 30 date steps a second with 20 trees,
+the forward run's residual is 7.6 MB a minute while the caches fill and 0.9 MB a minute after,
+the engine's share (`real` minus `skip`) about 1 kB a step - but that run held only 1.4 MB of
+live geometry (the trees far from the camera of an empty plan; the summer bounce held 26 MB)
+and 0.6 % of its reloads changed size. A RECORDED year lapse costs more per date: the capture
+driver's year tour on `bench_small.ogp` (`view3d_capture_driver.py` `timelapse`, 4 s at
+24 fps, 96 frames) grew committed memory by 960 MB with today's 33 dates and by 1,687 MB with
+one date per frame (96 dates; 114 against 216 ground tile uploads, recording time 18.7 against
+37.3 s), and the 1 s tour by 400-404 against 660-666 MB (9 against 24 dates): about 11 to
+17 MB per extra date, not isolated (the candidates: the lawns re-baked at every date of a tour,
+which never holds their colour, #532; the held camera's shadow refit; the 61 young plants
+forged in new buckets). Playback itself regrew all 81 dated plants of the bench plan for about
+380 steps after 2026-04-15 and stayed near 1,815 MB for 60 s (a run not checked for the lock):
+the per-date cost belongs to the recorder's path, not to the regrowth. So `DATE_STEPS_PER_S` and `DATE_REGROW_MIN_MS` stay; #804 remains
+open on that recorder cost, not on the regrowth. **Decision:** no product change for #1013.
+`test_view3d_default_render.py::test_regrowing_the_same_plants_on_every_step_keeps_no_memory`
+pins the bounce (no Model destroyed, the same plants every cycle, at most
+`STEADY_MB_PER_CYCLE` = 5 MB a cycle on a hardware adapter); a window across a planting date
+is the case it rejects (Models destroyed). A planting date crossed again and again (a date
+bouncing over it) still pays #531's cost per destroyed Model - a separate matter, not a
+regrowth.
