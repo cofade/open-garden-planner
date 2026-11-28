@@ -2751,7 +2751,18 @@ sky above the horizon through the board's night camera, mean luma:
 | full, high, north at 45° | 62°, 100 % | 24.0 / 16.0 (1.50) | 10.3 / 30.2 (0.34) |
 | Sydney, full, 24 Dec 13:00 | 25° in the north, 100 % | 45.8 / 20.1 (2.28) | 7.4 / 29.7 (0.25) |
 
-(December's meadow is darker in both: the season's grass tint, #943.) The disc reads its
+(December's meadow is darker in both: the season's grass tint, #943. A June new moon,
+15 Jun 2026: 14.0 under 23.0.)
+
+**Not yet at eye level.** At eye level over the open meadow (the board's `horizon` view:
+1.65 m, level, looking south; the sky band 7-21° up, where the painted night sky is at its
+darkest) the meadow is still brighter than the sky on five of nine nights: quarter 19.7 /
+13.0, full low 20.8 / 15.9, waning quarter 20.7 / 13.3, June new moon 17.7 / 10.2,
+crescent 12.4 / 10.2; under it on the high full moon 13.9 / 15.4, Sydney 11.2 / 15.5 and the
+December new moon 6.3 / 10.1. Before, the same view read the meadow 9-15x the sky (31-54
+under 3.6). The render tier gates the survey camera; the eye-level shortfall is the
+reviewer's and the owner's to weigh (a brighter night sky overhead is the lever — the
+night sky's own light comes in late in twilight for monotony's sake, `NIGHT_SKY_LATE`). The disc reads its
 phase: lit share 0.58 / 0.63 / 1.06-1.08 against 0.50 / 0.55 / 1.00, its lit side towards
 the sun every time; its peak 234-245 luma (not clipped). Stars: ~370-450 local peaks in the
 eye-level sky band; their summed light 23 090 under the high full moon against 37 915 on

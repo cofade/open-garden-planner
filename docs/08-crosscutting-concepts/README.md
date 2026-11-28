@@ -9643,6 +9643,13 @@ change, which would rebuild the sky texture all night — and the cool floor
 `starGlow`, `starAxisX/Y/Z`, engine frame). The dome reads its view direction as
 `world − CAMERA_POSITION`, so a capture view beside the shown one sees the same sky.
 
+**Twilight into a darker night.** The rig mixes into the night by `twilight_mix` (a
+smoothstep), the night sky's own light comes in last (`NIGHT_SKY_LATE`), and the twilight
+fill has three anchors: this night's light (it carries the moon), the sunset's, and the
+spike rig's night (`spike_night_light`), which only the DAY's fill (golden anchor to 0.5°)
+is held to — so no frame with the sun up changes when the night does. A weather's anchors
+are the same three, weathered (`weather._anchor_lights`).
+
 **How to judge it.** `scripts/render_beauty_board.py --night` renders `NIGHT_CASES` (the
 board's quarter, a high and a low full moon, a new moon, a crescent, a waning quarter, north
 at 45°, Sydney) and records, per case, the eye-level meadow against the sky, the stars,
