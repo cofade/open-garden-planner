@@ -388,6 +388,48 @@ def test_a_4k_picture_keeps_the_low_suns_horizon_band_within_1080ps_look(
     assert result["ao_scale_after_4k"] == 1.0, "and the view's own look is back"
 
 
+#: #831 (ADR-072 decision 5, its addendum): a picture below 1080p against a 1080p save of
+#: the same camera, in luma by row - the signed mean and the worst 40-row band of the small
+#: picture. The owner's acceptance (2026-11-24): 1.5 and 4.
+AO_PANE_MEAN, AO_PANE_BAND = 1.5, 4.0
+#: The heights that miss it today (family garden / allotment, mean and worst band, measured
+#: 2026-11-28): 360 px +3.93 / +11.6 and +3.16 / +9.9; 540 px +2.05 / +8.1 and +1.56 / +6.7;
+#: 720 px +0.99 / +5.3 and +0.72 / +4.3; 900 px +0.36 / +2.5 and +0.25 / +2.2 (met). Option 2
+#: (a softness per height) was measured and not shipped: it brings the clear day's mean
+#: inside 1.5 but drives an overcast or snowy pane AWAY from its save (ADR-072 addendum).
+AO_OPEN_HEIGHTS = frozenset({"360", "540", "720"})
+
+
+@pytest.fixture(scope="module")
+def ao_heights(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
+    return drive(tmp_path_factory.mktemp("ao"), "ao_heights")
+
+
+def test_the_panes_occlusion_is_measured_against_its_1080p_save(ao_heights: dict[str, Any]) -> None:
+    """#831's instrument: two plans, four heights, a repeat that reads 0, and the live pane
+    drawing what a capture at its own size draws (so a capture stands for the pane)."""
+    assert set(ao_heights["plans"]) == {"family-garden", "allotment"}
+    for name, plan in ao_heights["plans"].items():
+        assert abs(plan["repeat_1080"]["worst_band"]) <= 0.1, (name, "the instrument repeats")
+        assert set(plan["heights"]) == {"360", "540", "720", "900"}, name
+        pane = plan["pane"]
+        assert pane["vs_capture"]["max"] <= SAME, (name, "the pane is a capture at its size", pane)
+
+
+@pytest.mark.parametrize("height", [
+    pytest.param(height, marks=pytest.mark.xfail(
+        height in AO_OPEN_HEIGHTS, strict=True,
+        reason="#831 open: Qt's SSAO samples pixels; option 2 measured insufficient (ADR-072 addendum)"))
+    for height in ("360", "540", "720", "900")])
+def test_a_small_pane_has_its_1080p_saves_occlusion(ao_heights: dict[str, Any], height: str) -> None:
+    """#831's acceptance as the owner stated it, per height. Strict: a height that starts to
+    pass says the look (or Qt) moved and the open set must shrink."""
+    for name, plan in ao_heights["plans"].items():
+        row = plan["heights"][height]
+        assert abs(row["mean"]) <= AO_PANE_MEAN, (name, height, row)
+        assert abs(row["worst_band"]) <= AO_PANE_BAND, (name, height, row)
+
+
 def test_the_agents_picture_refuses_cleanly_and_changes_nothing(tmp_path: Path) -> None:
     result = drive(tmp_path, "agent")
     assert result["while_warming"]["refused"] == "warming_up"

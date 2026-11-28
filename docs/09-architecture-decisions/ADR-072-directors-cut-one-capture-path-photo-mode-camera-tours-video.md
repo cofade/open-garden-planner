@@ -687,3 +687,59 @@ UI string except the tooltip, translated in all five locales. Pinned by
 `tests/unit/test_camera_tours.py` (round trip, clamp, default duration),
 `tests/integration/test_directors_cut.py::test_a_part_turn_starts_the_orbit_at_the_view_and_stops_half_way_round`,
 and `tests/unit/test_example_specs.py` (the three stored half turns).
+
+## ADR-072 addendum: the pane's occlusion by picture height (#831)
+
+**Status**: Measured, not shipped (#831 stays open). Option 2 cannot meet the owner's acceptance and
+moves a cloudy pane away from its save; the decision goes back to the owner.
+
+**Context**: decision 5 promises that the view previews what is saved. Measured in #743: a 360 px
+pane read +4.75 luma (mean) and up to +12.3 in a 40-row band brighter than a 1080p save of the same
+camera, and the cause is Qt's ambient occlusion. The owner chose option 2 on 2026-11-24: retune the
+occlusion per picture height, at no frame cost; acceptance a mean gap of at most 1.5 and a worst
+40-row band of at most 4, on the family garden (Medium) and one more plan. Read in Qt 6.12's
+`ssao.frag` (taken from the runtime's own shader resources): the samples lie `0.4 x aoDistance`
+PIXELS out (`j / aoSampleRate` of it per ring) and fall off over `0.4 x aoDistance` CENTIMETRES, so
+the ratio of a sample's world distance to its fall-off does not depend on `aoDistance` at all, only
+on how much world one pixel covers - three times as much at 360 px as at 1080p. The pass stops where
+`0.4 x aoDistance x focal_px / depth < 1`, and the softness is a tone curve over the result (hard
+cut `(1 - softness / 50) x 0.73`), not a size.
+
+**Measured** (RTX 3090 / Direct3D 11, DPR 1.0; medium, sun 38 deg / 250 deg, the capture driver's
+framing; signed mean / worst 40-row band of a capture against a 1080p capture; the driver's
+`ao_heights` scenario is the instrument and reads 0.0 on a repeat):
+
+- Today, family garden / allotment: 360 px +3.93 / +11.6 and +3.16 / +9.9; 540 px +2.05 / +8.1 and
+  +1.56 / +6.7; 720 px +0.99 / +5.3 and +0.72 / +4.3; 900 px +0.36 / +2.5 and +0.25 / +2.2. AO off:
+  360 px +0.31 / +0.80. The live pane is a capture at its size to the level.
+- The levers at 360 px (family garden): softness 45 / 35 / 25 read +3.93 / +11.6, +2.49 / +9.8,
+  +0.17 / -13.1 (the open meadow's mid rows stay bright while the near rows go dark); the reach x2 /
+  x3 moved the band by 0.1 / 0.5 and x0.5 made it +18.7; the bias x0 to x8 only brightened the
+  frame; sample rate 3 / 4 moved it by 0.3 / 1.0. Inside the garden a lower softness moves the pane
+  toward the save as well, never past it.
+- The best softness per height (smallest worst band with the mean inside 1.5 on both plans: 360 px
+  30, 540 px 38, 720 px 41.3, 900 px 43.15), through the real QML path: family garden +1.48 / +9.3,
+  +0.73 / +5.9, +0.24 / +4.2, -0.04 / -2.0; allotment +0.61 / -9.9, +0.26 / -5.7, 0.00 / -4.1,
+  -0.12 / -2.2. The mean met everywhere, the band nowhere below 900 px. Frame cost unchanged (one
+  uniform; a 640 x 360 grab interleaved, minimum 0.88 ms at 45 and 0.85 ms at 15). The speckle,
+  foliage, built-material and meadow render files passed with it.
+- **Under cloud the relation turns over.** The living board's open snow (family garden, High):
+  1080p darkened by its occlusion 4.72 levels (0.99 % below the Low preset), 1280 x 720 today 2.44 %,
+  and with the softness rule 3.43 % - over #687's 3 % gate. The weather's own reach, bias and
+  strength make a small picture occlude open snow MORE than its save, so a softness calibrated on a
+  clear day pulls an overcast or snowy pane further from the save.
+
+**Decision**: nothing ships. The look stays as it was; `scenario_ao_heights` and
+`tests/integration/test_directors_cut_render.py` (`test_the_panes_occlusion_is_measured_against_its_1080p_save`,
+and `test_a_small_pane_has_its_1080p_saves_occlusion` with the owner's 1.5 / 4 and 360 / 540 / 720
+strict xfail) keep the measurement, so a change of the look or of Qt shows at once.
+
+**What is left for the owner**: (1) option 1 for photo mode only, rendering the pane at a
+1080p-equivalent height while the photo panel is open (the preview then is a save; the frame cost
+falls where a still is being composed, not in the everyday view); (2) a softness per height AND per
+weather (the sweeps above times five weathers), which fixes means but not the clear day's band;
+(3) taking the flat ground's self-occlusion out at every size (the ring #687 measured), which
+changes the accepted 1080p look; (4) accepting today's gap below 900 px.
+
+**Consequences**: no change to the look, no `.ogp` change, no new dependency, no user-visible
+string. The device-pixel path (DPR 1.25 / 1.5 / 2) was not exercised: the dev box runs at 1.0.
