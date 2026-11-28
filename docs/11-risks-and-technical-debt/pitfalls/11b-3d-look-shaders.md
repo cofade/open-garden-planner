@@ -34,3 +34,11 @@ One entry per lesson, each under its permanent `PF-<AREA>-<NN>` ID. Each entry g
 - **Status:** standing
 - **Legacy:** none (new entry)
 
+### PF-L3D-46
+
+- **Rule:** An unlit overlay colour in Qt Quick 3D is not its legend colour: Qt blends a translucent material in scene-linear light before the filmic tone curve, so dividing by the exposure is not enough. Measure an OPAQUE overlay first, then black at alpha 0.5, before blaming a material underneath; for a legend-true drape write the radiance whose picture is the legend colour, and never reach for `SCREEN_TEXTURE` (it builds the IBL cube, PF-E3D-17).
+- **Pinned by:** `tests/integration/test_drape_legend_render.py`
+- **Source:** #808; ADR-063 addendum (the hours-of-sun drape on decking)
+- **Status:** standing
+- **Legacy:** none (new entry)
+

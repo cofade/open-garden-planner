@@ -8844,7 +8844,10 @@ SimClock ──instant_changed / date_changed───────────�
   `sourceAlphaBlend: Zero`, `destinationAlphaBlend: One` — or the view's texture lets
   the window's white through (PF-L3D-06). Every overlay but the shade divides its colour
   by the exposure (`overlay.frag`), and the arcs are built in pre-compensated colours
-  (`ARC_ENGINE_RGBA`; the legend shows `ARC_RGBA`).
+  (`ARC_ENGINE_RGBA`; the legend shows `ARC_RGBA`). Outside the truth view the hours-of-sun
+  drape goes further (#808, ADR-063 addendum): it writes the radiance whose picture is its
+  legend colour (a fit of the measured filmic curve) and covers 1.25 x its legend alpha, as
+  Qt blends it before the tone curve - plain, a sunlit deck under it read lavender.
 - *A faded or cut part is a screen door* (`screen.frag`; `foliage_door.frag`,
   `water_door.frag` — copies of the look shaders with the discard): an ordered dither
   discards all but its share of the pixels, so it stays opaque, keeps casting its shadow
