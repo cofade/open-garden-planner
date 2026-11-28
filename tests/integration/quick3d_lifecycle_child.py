@@ -394,6 +394,7 @@ def close_anything(app: Any, _qml: Path | None = None) -> dict[str, Any]:
     host.close()
     out = {"ready": ready, "state": host.state.value, "is_closed": host.is_closed,
            "is_visible": host.is_visible(), "health_ok": host.health().ok,
+           "headroom": repr(type(host.memory_headroom()).__name__),
            "calls": _every_call(host, part)}
     _pump(app, 300)
     out["calls_after_events"] = _every_call(host, part)

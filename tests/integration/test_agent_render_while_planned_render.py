@@ -56,4 +56,4 @@ def test_an_agents_close_camera_has_its_own_plant_detail(tmp_path: Path) -> None
     assert result["agent_has_its_cameras_detail"]
     assert result["coarse_vs_view_there"]["mean"] > result["agent_vs_view_there"]["mean"]
     assert result["agent_vs_view_there"]["mean"] <= SAME_DETAIL_MEAN, result
-    assert result["after_it_the_camera_decides"]
+    assert result["after_it_the_camera_decides"], result

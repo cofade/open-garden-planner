@@ -841,7 +841,9 @@ def scenario_detail(out: Path) -> dict[str, Any]:
                 place = records[name].transform
                 centre = (place.east_cm, place.north_cm,
                           place.base_cm + float(records[name].height_cm or 0.0) * 0.5)
-                answer[name] = select_lod(min(math.dist(centre, eye) for eye in eyes))
+                # a flight's own reach (#971): a blossom plant keeps LOD0 to 24 m, bloom or not
+                answer[name] = select_lod(min(math.dist(centre, eye) for eye in eyes),
+                                          lod0_max_cm=worker._flight_reach(records[name]))
             return answer
 
         before = lods()
@@ -1214,7 +1216,7 @@ def scenario_agent_detail(out: Path) -> dict[str, Any]:
     moved to that camera (``coarse`` is the picture as an agent got it before #736)."""
     import math
 
-    from open_garden_planner.core.plant_forge.lod import select_lod
+    from open_garden_planner.core.plant_forge.lod import LOD_HOLD_BAND, select_lod
     from open_garden_planner.ui.view3d.quick3d.shots import PerspectiveShot
 
     window, workspace = main_window_on_plan()
@@ -1251,7 +1253,9 @@ def scenario_agent_detail(out: Path) -> dict[str, Any]:
             place = records[name].transform
             centre = (place.east_cm, place.north_cm,
                       place.base_cm + float(records[name].height_cm or 0.0) * 0.5)
-            return select_lod(math.dist(centre, eye))
+            # the plant's own reach for an agent's camera (#971: a blossom plant in bloom)
+            return select_lod(math.dist(centre, eye),
+                              lod0_max_cm=worker._lod0_reach(records[name]))
 
         at_picture = seen.get("lods", {})
         result["finer_for_the_agent"] = sum(1 for name, lod in at_picture.items()
@@ -1269,7 +1273,26 @@ def scenario_agent_detail(out: Path) -> dict[str, Any]:
         result["agent_vs_view_there"] = difference(agent, there)
         workspace._apply_camera()   # the owner's camera decides again
         settled(workspace)
-        result["after_it_the_camera_decides"] = lods() == before
+        # The view itself stood at the agent's camera a moment ago, so the view's hold
+        # band (#808) may keep a plant one step finer while it lies within 10 % beyond a
+        # threshold - the view's own memory, not the agent's. Anything else is the
+        # agent's detail left behind.
+        owner_eye = workspace._camera_now()[0]
+
+        def owner_band(name: str) -> tuple[int, int]:
+            place = records[name].transform
+            centre = (place.east_cm, place.north_cm,
+                      place.base_cm + float(records[name].height_cm or 0.0) * 0.5)
+            distance, reach = math.dist(centre, owner_eye), worker._lod0_reach(records[name])
+            return (select_lod(distance / (1.0 + LOD_HOLD_BAND), lod0_max_cm=reach),
+                    select_lod(distance, lod0_max_cm=reach))
+
+        after = lods()
+        result["held_by_the_views_band"] = sum(1 for name, lod in after.items()
+                                               if lod != before.get(name, lod))
+        result["after_it_the_camera_decides"] = not worker.agent_eyes_set and all(
+            owner_band(name)[0] <= lod <= owner_band(name)[1]
+            and lod == worker._camera_lod.get(name, lod) for name, lod in after.items())
         return result
     finally:
         workspace.shutdown()
