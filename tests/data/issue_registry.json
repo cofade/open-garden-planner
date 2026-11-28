@@ -89,6 +89,11 @@
     "state": "CLOSED",
     "title": "Allow ungrouping a turned group by baking the turn into its members"
   },
+  "1036": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Restructure functional requirements into prefix-keyed topic files (after #1035)"
+  },
   "114": {
     "is_pr": true,
     "state": "MERGED",
@@ -133,11 +138,6 @@
     "is_pr": true,
     "state": "MERGED",
     "title": "fix(#173): refresh soil warnings on reparent + elevate plant z above bed"
-  },
-  "188": {
-    "is_pr": false,
-    "state": "CLOSED",
-    "title": "Package C — Garden Smart Features: harvest log, task reminders, vertical/container gardening, smart symbols"
   },
   "191": {
     "is_pr": true,
@@ -1208,6 +1208,11 @@
     "is_pr": false,
     "state": "CLOSED",
     "title": "Beauty Board: a sky-facing dusk probe (the board's dusk camera hid a black sun for three reviews)"
+  },
+  "698": {
+    "is_pr": false,
+    "state": "CLOSED",
+    "title": "2D shadow: give open objects (string lights, pergola, swing, hammock, trellis, garden light) a transmittance via #440's hook"
   },
   "701": {
     "is_pr": false,
