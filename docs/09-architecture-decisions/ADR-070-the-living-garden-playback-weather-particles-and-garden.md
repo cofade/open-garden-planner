@@ -800,8 +800,9 @@ the same 0.9-rad V in every still, so a flock read as chevrons.
    flank at that height, circling just outside the crown (radius / `BUTTERFLY_ORBIT_SHARE`).
    `ambient.vert` hovers -6..+18 cm about it (`BUTTERFLY_HOVER_CM`, was +18..+40 over the
    top); the orbit's wander breathes in both axes (0.85..1.15) instead of squashing one to
-   half. 150 cm is below the walk's adult eyes (`walk.EYE_HEIGHTS_CM` 165 / 150): from there
-   a butterfly is seen against the garden. Truth: the plan says which plants are in flower
+   half. For a plant on the ground 150 cm is below the walk's adult eyes
+   (`walk.EYE_HEIGHTS_CM` 165 / 150), so from there a butterfly is seen against the garden;
+   on a raised bed the bound is above the bed's soil and can lie higher. Truth: the plan says which plants are in flower
    and where; how high a butterfly flies is the look's, and this bound is the plausible one.
 2. **A butterfly's wings.** `ambient.frag` cuts a forewing and a hindwing out of each wing
    quad, darkens the forewing's tip and draws the body along the hinge; `ambient.vert`
@@ -814,9 +815,11 @@ the same 0.9-rad V in every still, so a flock read as chevrons.
    in `ambient.vert`, ogp-3d-renderer 28): the circling, the hover, the breathing, the beat
    and the glide no longer jump once an hour.
 
-**Consequences**: Measured against frames without life, at rest: life blobs above the
-roofline in the low shot 4 (556 px) before, 0 after; the eye-level shot 1 (164 px) before,
-0 after (`butterfly_probe.py` / `butterfly_measure.py`, PR evidence). Same particle count,
+**Consequences**: Measured against frames without life (a blob is a butterfly against
+the sky when most of its no-life pixels are blue sky above the horizon row): the low shot
+at rest 5 blobs (584 px) before, 0 after; at a running clock (7.3 s) 3 (147 px) before, 0
+after; the eye-level shot at rest 1 (164 px) before, 0 after (`butterfly_probe.py` /
+`butterfly_measure.py`, PR evidence). Same particle count,
 same 8 corners per butterfly. Pinned by `tests/unit/test_scene3d_particles.py`
 (`test_butterflies_fly_at_the_flowers_below_a_standing_eye`, which also pins the shader's
 hover and orbit numbers). FR-3D-LIVE-04, §8 (the particles), `ogp-lush-cinematic`

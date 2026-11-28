@@ -18,8 +18,11 @@ void MAIN()
     } else if (kind == 1) {   // a wing pair (#808): a forewing and a hindwing on the body
         // vUV: x from the wing's rear (0) to its front (1), y from the body out (0..1);
         // one rounded oval per wing read as a chevron
-        float fore = pow((vUV.x - 0.60) / 0.34, 2.0) + pow((vUV.y - 0.50) / 0.50, 2.0);
-        float hind = pow((vUV.x - 0.30) / 0.28, 2.0) + pow((vUV.y - 0.30) / 0.30, 2.0);
+        // squares as dot products: pow() of a negative base is undefined in GLSL
+        vec2 f = (vUV - vec2(0.60, 0.50)) / vec2(0.34, 0.50);
+        vec2 h = (vUV - vec2(0.30, 0.30)) / vec2(0.28, 0.30);
+        float fore = dot(f, f);
+        float hind = dot(h, h);
         if (min(fore, hind) > 1.0)
             discard;
         float root = mix(0.55, 1.0, smoothstep(0.0, 0.5, vUV.y));

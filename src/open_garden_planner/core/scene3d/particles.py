@@ -217,9 +217,9 @@ _LEAF_SAMPLES: Final = 8
 _FALLING_HEIGHT: Final = (0.45, 1.0)
 _FALLING_DEPTH: Final = (0.6, 1.0)
 #: #808: a butterfly flies at the flowers it visits, at most this high above the soil its
-#: plant stands on - below the walk's adult eyes (``walk.EYE_HEIGHTS_CM`` 165 / 150), so
-#: from there it is seen against the garden, never silhouetted against the sky over a
-#: roof. Hovering 18-40 cm over every crown top (a 3 m shrub: up to 3.4 m) did that.
+#: plant stands on - for a plant on the ground below the walk's adult eyes
+#: (``walk.EYE_HEIGHTS_CM`` 165 / 150), so from there it is seen against the garden, not
+#: silhouetted against the sky over a roof. Hovering 18-40 cm over every crown top (a 3 m shrub: up to 3.4 m) did that.
 BUTTERFLY_CEILING_CM: Final = 150.0
 #: How far a butterfly's body rises and falls about the flowers it visits (cm, below and
 #: above): ``ambient.vert`` hovers by the same two numbers (``top.y + mid + swing * sin``).

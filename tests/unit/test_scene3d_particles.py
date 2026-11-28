@@ -232,7 +232,8 @@ def test_butterflies_fly_at_the_flowers_below_a_standing_eye() -> None:
     """#808: the butterflies hovered 18-40 cm ABOVE their plant's crown - over a 3 m shrub
     up to 3.4 m, silhouetted against the sky from the walk's eye. They now visit the
     flowers: over a low plant's top, at a tall shrub's flank, and no higher above the soil
-    than ``BUTTERFLY_CEILING_CM`` - below the walk's adult eyes, so seen against the garden."""
+    than ``BUTTERFLY_CEILING_CM`` above their plant's soil - for a plant on the ground below
+    the walk's adult eyes, so seen against the garden."""
     records = [plant("lavender", "PERENNIAL", radius=35.0, height=50.0),
                plant("rose", "SHRUB", radius=60.0, height=150.0, east=400.0),
                plant("buddleia", "SHRUB", radius=150.0, height=300.0, east=800.0)]
@@ -241,7 +242,7 @@ def test_butterflies_fly_at_the_flowers_below_a_standing_eye() -> None:
              if e.kind == "butterfly"}
     assert set(flies) == {"lavender", "rose", "buddleia"}
     low, high = BUTTERFLY_HOVER_CM
-    assert EYE_HEIGHTS_CM[1] >= BUTTERFLY_CEILING_CM, "below the walk's adult eyes (165, 150 cm)"
+    assert EYE_HEIGHTS_CM[1] >= BUTTERFLY_CEILING_CM, "on the ground: below the walk's adult eyes (165, 150 cm)"
     for item_id, fly in flies.items():
         assert fly.top_cm + high <= fly.base_cm + BUTTERFLY_CEILING_CM + 1e-9, item_id
     assert flies["lavender"].top_cm == 50.0, "a low plant's flowers are on its top"
