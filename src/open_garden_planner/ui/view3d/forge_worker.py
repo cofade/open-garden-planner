@@ -43,6 +43,7 @@ from ...core.plant_forge import (
     select_lod_held,
     validate_lod,
 )
+from ...core.plant_forge.lod import blossom_reach_held
 from ...core.scene3d import EngineSink, MeshPart, Params, ParamValue, Record
 from ...core.scene3d.builders.plants import plant_sprite
 
@@ -92,6 +93,9 @@ class ForgeWorker:
         #: hold band (``select_lod_held``). Never an agent's or a flight's choice: those take
         #: the exact rule and leave nothing held behind them.
         self._camera_lod: dict[str, int] = {}
+        #: whether a blossom plant holds its blossom reach (``blossom_reach_held``): its
+        #: bloom band's memory, per plant, for the view's camera and an agent's
+        self._blossom_held: dict[str, bool] = {}
         self._generation: int = 0
         self._latest_records: dict[str, Record] = {}
         self._applied_state: dict[str, tuple[object, int, object]] = {}
@@ -149,6 +153,7 @@ class ForgeWorker:
         self._applied_state.clear()
         self._applied_parts.clear()
         self._camera_lod.clear()
+        self._blossom_held.clear()
         self._sync_forged.clear()
         self._pending.clear()
         for _job, _epoch, future in self._extra_flights:
@@ -212,7 +217,7 @@ class ForgeWorker:
             # a flight's frames take the exact rule from its own eyes: what a frame shows
             # never depends on where the view's camera was before the recording (L6)
             lod = select_lod(float(np.linalg.norm(self._path_eyes - (px, py, pz), axis=1).min()),
-                             lod0_max_cm=reach)
+                             lod0_max_cm=self._flight_reach(record))
         else:
             lod = camera_lod
         if self._agent_eyes is not None:
@@ -222,17 +227,31 @@ class ForgeWorker:
                 lod0_max_cm=reach))
         return visible, dist, lod
 
-    def _lod0_reach(self, record: Record) -> float:
-        """How far ``record`` keeps its full detail: further for a plant whose flowers
-        stand on its wood while it blooms (``BLOSSOM_LOD0_MAX_DISTANCE_CM``, #971 3D
-        review), whose blossom cloud LOD1 cannot carry."""
-        state = self._phenology.get(record.item_id)
-        if state is None or state.bloom <= 0.0:
-            return LOD0_MAX_DISTANCE_CM
+    @staticmethod
+    def _blossoms_on_wood(record: Record) -> bool:
         sprite = plant_sprite(record)
-        if sprite is None or not traits_for(sprite).flowers_on_wood:
+        return sprite is not None and traits_for(sprite).flowers_on_wood
+
+    def _lod0_reach(self, record: Record) -> float:
+        """How far ``record`` keeps its full detail for the view's camera and an agent's:
+        further for a plant whose flowers stand on its wood while it blooms
+        (``BLOSSOM_LOD0_MAX_DISTANCE_CM``, #971 3D review), whose blossom cloud LOD1 cannot
+        carry - by a bloom band (``blossom_reach_held``), remembered per plant."""
+        if not self._blossoms_on_wood(record):
             return LOD0_MAX_DISTANCE_CM
-        return BLOSSOM_LOD0_MAX_DISTANCE_CM
+        state = self._phenology.get(record.item_id)
+        held = blossom_reach_held(0.0 if state is None else float(state.bloom),
+                                  self._blossom_held.get(record.item_id))
+        self._blossom_held[record.item_id] = held
+        return BLOSSOM_LOD0_MAX_DISTANCE_CM if held else LOD0_MAX_DISTANCE_CM
+
+    def _flight_reach(self, record: Record) -> float:
+        """A flight's reach: the blossom reach for every blossom plant, bloom or not. A
+        date tour regrows its plants under fixed eyes, and a reach that followed the
+        bloom swapped a crown twice in a year lapse - against ``fly_path``'s "no plant
+        changes its leaves in mid-flight". The cost: a bare blossom tree 18-24 m from
+        the path keeps LOD0 for the flight."""
+        return BLOSSOM_LOD0_MAX_DISTANCE_CM if self._blossoms_on_wood(record) else LOD0_MAX_DISTANCE_CM
 
     @staticmethod
     def _is_climber(record: Record) -> bool:
@@ -471,6 +490,8 @@ class ForgeWorker:
                 self._pending.pop(stale_id, None)
         for stale_id in [key for key in self._camera_lod if key not in plant_records]:
             del self._camera_lod[stale_id]
+        for stale_id in [key for key in self._blossom_held if key not in plant_records]:
+            del self._blossom_held[stale_id]
 
         for record in plant_records.values():
             self.submit_record(record, lod=self._force_lod)

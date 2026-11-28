@@ -5,7 +5,11 @@ At LOD1 a plant's flowers get only the triangles its wood and foliage leave
 ~50 cm discs. The spring garden's own stored orbit passes its trees at 12.4-22.9 m, so at
 the 18 m threshold the cloud popped twice a loop. A plant whose flowers stand on its wood
 (``Traits3D.flowers_on_wood``) now keeps LOD0 to ``BLOSSOM_LOD0_MAX_DISTANCE_CM`` while it
-blooms, by the view's camera, a recorded flight and an agent's camera alike.
+blooms - by a bloom band (``blossom_reach_held``), so a scrub over a bloom's first days
+does not swap the crown at every crossing - for the view's camera and an agent's alike. A
+recorded flight takes the blossom reach for every such plant, bloom or not: a date tour
+regrows under fixed eyes, and a reach that followed the bloom swapped the crown twice in
+a year lapse (senior review round 2).
 """
 
 from __future__ import annotations
@@ -22,7 +26,14 @@ from open_garden_planner.core.plant_forge import (
     LOD1,
     ForgeCache,
 )
-from open_garden_planner.core.plant_forge.lod import LOD_HOLD_BAND, select_lod, select_lod_held
+from open_garden_planner.core.plant_forge.lod import (
+    BLOSSOM_BLOOM_ENTER,
+    BLOSSOM_BLOOM_LEAVE,
+    LOD_HOLD_BAND,
+    blossom_reach_held,
+    select_lod,
+    select_lod_held,
+)
 from open_garden_planner.core.scene3d import RecordingSink
 from open_garden_planner.ui.view3d.forge_worker import ForgeWorker
 from tests.unit.test_plant_forge_l31 import _tree_record
@@ -103,8 +114,91 @@ def test_a_tree_that_flowers_among_its_leaves_keeps_the_ordinary_reach() -> None
 
 
 def test_a_flight_and_an_agent_take_the_same_reach() -> None:
-    in_bloom, _bare = _bloom_and_bare("cherry_tree")
+    in_bloom, bare = _bloom_and_bare("cherry_tree")
     far = 4_000.0
     assert _lod_at("cherry_tree", in_bloom, far) == LOD1
     assert _lod_at("cherry_tree", in_bloom, far, flight=[(BETWEEN_CM, 0.0, EYE_Z)]) == LOD0
     assert _lod_at("cherry_tree", in_bloom, far, agent=[(BETWEEN_CM, 0.0, EYE_Z)]) == LOD0
+    # a flight's reach does not follow the bloom: bare, it keeps the blossom reach too
+    assert _lod_at("cherry_tree", bare, far, flight=[(BETWEEN_CM, 0.0, EYE_Z)]) == LOD0
+    assert _lod_at("apple_tree", in_bloom, far, flight=[(BETWEEN_CM, 0.0, EYE_Z)]) == LOD1
+
+
+def test_the_bloom_band_takes_the_reach_late_and_gives_it_up_late() -> None:
+    assert 0.0 < BLOSSOM_BLOOM_LEAVE < BLOSSOM_BLOOM_ENTER < 0.5
+    for previous in (None, False, True):
+        assert blossom_reach_held(BLOSSOM_BLOOM_ENTER, previous) is True
+        assert blossom_reach_held(BLOSSOM_BLOOM_LEAVE * 0.99, previous) is False
+        between = (BLOSSOM_BLOOM_LEAVE + BLOSSOM_BLOOM_ENTER) / 2.0
+        assert blossom_reach_held(between, previous) is bool(previous)
+        for bloom in (0.0, 0.01, 0.05, 0.1, 0.15, 0.9):
+            once = blossom_reach_held(bloom, previous)
+            assert blossom_reach_held(bloom, once) == once
+
+
+class _CountingSink(RecordingSink):
+    def __init__(self) -> None:
+        super().__init__()
+        self.swaps = 0
+
+    def replace_geometry(self, item_id, parts):
+        self.swaps += 1
+        return super().replace_geometry(item_id, parts)
+
+
+def _started(stem: str, date: datetime.date, east_cm: float) -> tuple[ForgeWorker, _CountingSink, object]:
+    sink = _CountingSink()
+    worker = ForgeWorker(sink, cache=ForgeCache(max_entries=32))
+    record = _tree_record(SpriteRef("species", stem), HEIGHT_CM, item_id="tree")
+    sink.begin()
+    sink.add(record.item_id, (), record.transform, record.material)
+    sink.commit()
+    worker.submit_snapshot([record], camera_pos=(east_cm, 0.0, EYE_Z), plan_date=date)
+    worker.drain()
+    sink.swaps = 0
+    return worker, sink, record
+
+
+def test_a_date_tour_never_swaps_a_blossom_tree_in_mid_flight() -> None:
+    """The senior review's probe: a flight eye 21.5 m from a cherry, the date stepped
+    through a year as a recorded year lapse regrows its plants (``submit_snapshot`` under
+    fixed eyes). The reach that followed the bloom popped the crown 1 -> 0 at 0.7 % bloom
+    and 0 -> 1 when it ended."""
+    start = datetime.date(2026, 1, 1)
+    worker, sink, record = _started("cherry_tree", start, 4_000.0)
+    worker.fly_path([(BETWEEN_CM, 0.0, EYE_Z)])
+    worker.drain()
+    sink.swaps = 0
+    for day in range(0, 365, 2):
+        worker.submit_snapshot([record], plan_date=start + datetime.timedelta(days=day))
+        worker.drain()
+    assert sink.swaps == 0, f"{sink.swaps} swaps in mid-flight"
+    worker.shutdown()
+
+
+def test_a_scrub_over_the_first_days_of_a_bloom_does_not_swap_the_crown() -> None:
+    """Scrubbing to and fro between a bare day and an early bloom day (under the band's
+    entry), with the camera nudged each time: the bloom that fired at its first percent
+    swapped the mesh at every crossing (10 swaps for 10 crossings)."""
+    probe = ForgeWorker(RecordingSink(), cache=ForgeCache(max_entries=4))
+    rec = _tree_record(SpriteRef("species", "cherry_tree"), HEIGHT_CM, item_id="probe")
+    probe.submit_snapshot([rec], camera_pos=(0.0, 0.0, EYE_Z), plan_date=datetime.date(2026, 1, 1))
+    bare = early = None
+    for day in range(0, 200):
+        date = datetime.date(2026, 1, 1) + datetime.timedelta(days=day)
+        bloom = probe.scrub_date(date)["probe"].bloom
+        if bloom == 0.0 and early is None:
+            bare = date
+        elif BLOSSOM_BLOOM_LEAVE <= bloom < BLOSSOM_BLOOM_ENTER and bare is not None:
+            early = date
+            break
+    probe.shutdown()
+    assert bare is not None and early is not None
+    worker, sink, record = _started("cherry_tree", bare, BETWEEN_CM)
+    for crossing in range(10):
+        date = early if crossing % 2 == 0 else bare
+        worker.submit_snapshot([record], camera_pos=(BETWEEN_CM + crossing, 0.0, EYE_Z),
+                               plan_date=date)
+        worker.drain()
+    assert sink.swaps == 0, f"{sink.swaps} swaps for 10 crossings"
+    worker.shutdown()

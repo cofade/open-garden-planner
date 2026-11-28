@@ -37,6 +37,12 @@ LOD1_MAX_DISTANCE_CM: Final[float] = 4_500.0
 #: crown with ~50 cm discs; the spring garden's own stored orbit passes its trees at
 #: 12.4-22.9 m, and at 18 m they swapped twice a loop (cherry at LOD1 for 36 % of it).
 BLOSSOM_LOD0_MAX_DISTANCE_CM: Final[float] = 2_400.0
+#: The bloom share at which a blossom plant TAKES the blossom reach, and the one below
+#: which it GIVES it up (``blossom_reach_held``): a band, so a date scrubbed to and fro
+#: over the first days of a bloom does not swap the crown at every crossing (senior
+#: review round 2: ``bloom > 0`` fired at 0.7 %, weeks before a flower shows).
+BLOSSOM_BLOOM_ENTER: Final[float] = 0.15
+BLOSSOM_BLOOM_LEAVE: Final[float] = 0.05
 
 
 def validate_lod(lod: int) -> int:
@@ -88,6 +94,19 @@ def select_lod_held(distance_cm: float, previous: int | None, *,
     return min(exact, max(int(previous), finest_held))
 
 
+def blossom_reach_held(bloom: float, previous: bool | None) -> bool:
+    """Whether a blossom plant at ``bloom`` keeps ``BLOSSOM_LOD0_MAX_DISTANCE_CM``.
+
+    It takes the reach at ``BLOSSOM_BLOOM_ENTER`` and gives it up below
+    ``BLOSSOM_BLOOM_LEAVE``; between them it keeps ``previous`` (``None``: not yet).
+    Idempotent: asked again with its own answer, it gives the same answer."""
+    if bloom >= BLOSSOM_BLOOM_ENTER:
+        return True
+    if bloom < BLOSSOM_BLOOM_LEAVE:
+        return False
+    return bool(previous)
+
+
 def lod_skeleton_budget(lod: int, base_attractors: int) -> tuple[int, int, int]:
     """Return ``(max_nodes, attractors, limb_sides)`` for ``lod``."""
     validate_lod(lod)
@@ -99,6 +118,8 @@ def lod_skeleton_budget(lod: int, base_attractors: int) -> tuple[int, int, int]:
 
 
 __all__ = [
+    "BLOSSOM_BLOOM_ENTER",
+    "BLOSSOM_BLOOM_LEAVE",
     "BLOSSOM_LOD0_MAX_DISTANCE_CM",
     "LOD0",
     "LOD0_MAX_DISTANCE_CM",
@@ -111,6 +132,7 @@ __all__ = [
     "LOD_HOLD_BAND",
     "LOD_LEVELS",
     "LOD_TRIANGLE_BUDGETS",
+    "blossom_reach_held",
     "lod_skeleton_budget",
     "select_lod",
     "select_lod_held",

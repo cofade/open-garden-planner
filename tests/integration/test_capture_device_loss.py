@@ -199,6 +199,18 @@ def test_the_need_is_the_measured_targets_with_their_margin_and_the_readback(
     assert capture_need_bytes(size) == pytest.approx(expected, abs=2)
 
 
+def test_the_need_outside_the_measured_sizes_is_stated() -> None:
+    """Outside the two measured points the line is extrapolated: pinned by number, so a
+    change to the model shows here (senior review round 2: the fit's own points alone are
+    true by construction). An agent's default 640x360 asks ~329 MiB, 1440p ~521 MiB."""
+    mib = 2**20
+    assert capture_need_bytes((640, 360)) / mib == pytest.approx(329.4, abs=0.5)
+    assert capture_need_bytes((2560, 1440)) / mib == pytest.approx(521.0, abs=0.5)
+    sizes = [(128, 128), (640, 360), (1280, 720), (1920, 1080), (2560, 1440), (3840, 2160)]
+    needs = [capture_need_bytes(size) for size in sizes]
+    assert needs == sorted(needs), "a larger picture never asks for less"
+
+
 # ── the view says when the device was reset ──────────────────────────────────
 
 

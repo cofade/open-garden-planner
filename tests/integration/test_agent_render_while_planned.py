@@ -221,6 +221,25 @@ def test_a_refused_picture_gives_its_plants_detail_back(
     assert calls == [[(1.0, 2.0, 300.0)], None]
 
 
+def test_a_picture_that_fails_otherwise_gives_its_plants_detail_back(
+        rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An unexpected failure of the capture itself lets the agent's eyes go too, not two
+    warm minutes later (senior review round 2: only a lost device did)."""
+    calls: list[Any] = []
+    monkeypatch.setattr(rig.workspace, "_agent_eyes", calls.append)
+    rig.workspace.capture._agent_eyes = calls.append
+    rig.open_3d()
+
+    def broken(*_args: Any, **_kwargs: Any) -> Any:
+        raise RuntimeError("the capture broke")
+
+    monkeypatch.setattr(rig.host, "capture", broken)
+    shot = PerspectiveShot((1.0, 2.0, 300.0), (4.0, 5.0, 6.0), 50.0)
+    with pytest.raises(RuntimeError):
+        rig.workspace.capture.agent_picture((640, 360), shot)
+    assert calls == [[(1.0, 2.0, 300.0)], None]
+
+
 def test_the_agents_camera_asks_for_its_plants_detail_and_lets_go_after(
         rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
     """Upgrade-only detail for the agent's camera (``ForgeWorker.agent_eyes``): asked for
@@ -322,6 +341,26 @@ def test_the_owner_is_told_while_the_unseen_engine_starts_and_the_notice_goes(ri
     _ready_unseen(rig)
     rig.qtbot.waitUntil(lambda: notices[-1] == "", timeout=3000)
     assert len(notices) == 2
+
+
+def test_an_unseen_engine_whose_device_fails_leaves_nothing_warm_and_clears_its_notice(
+        rig: Rig) -> None:
+    """The unseen engine's graphics device fails before it is ready (senior review round
+    1's fix, pinned in round 2): it is no longer the agent's engine, its warm time stops,
+    the owner's notice goes, and the next call hears "unavailable"."""
+    notices: list[str] = []
+    rig.workspace.agent_notice.connect(notices.append)
+    rig.bed(100.0, 100.0)
+    with pytest.raises(CaptureRefused):
+        rig.workspace.capture.agent_picture((640, 360))
+    assert rig.workspace.agent_engine and notices and notices[-1]
+    rig.workspace._graphics_failed("device removed")
+    assert not rig.workspace.agent_engine
+    assert not rig.workspace._agent_warm_timer.isActive()
+    assert notices[-1] == "", "the notice went"
+    with pytest.raises(CaptureRefused) as refused:
+        rig.workspace.capture.agent_picture((640, 360))
+    assert refused.value.code == "unavailable"
 
 
 def test_the_window_shows_the_notice_in_its_status_bar_and_clears_only_its_own(qtbot: Any) -> None:

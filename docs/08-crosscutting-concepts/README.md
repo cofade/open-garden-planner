@@ -7016,11 +7016,11 @@ view — it lights the garden, never the skybox. It lifts a model of the light o
 (`look.ground_light`) to a target in units of the same weather's night: in twilight a line
 from 1.035 at sunset through 1.02 at −3° to 1 at −6°; by day the ground keeps 40 % of its own
 fall down to that sunset level (`TWILIGHT_FILL_DAY_SHARE = 0.4`). At night, `look.night_fill_linear`
-(`NIGHT_FILL_SKY_SHARE = 0.75`, radiance-capped at `NIGHT.sky_top` and attenuated by cloud)
+(`NIGHT_FILL_SKY_SHARE = 4.5` since #806, radiance-capped at `NIGHT.sky_top` and attenuated by cloud)
 supplies a cool, dim ambient floor so faces turned away from the fixed moon retain faint blue
 detail instead of crushing to pure black (#953). Black from 6° up (the sunset shot keeps the
-rig's own light); the compatibility mode and the top-down truth view keep their flat fill
-without it. ADR-059 addenda "a recorded frame's own sky and the twilight fill" and "#883–#965".
+rig's own light). The compatibility mode and the top-down truth view, which no sky texture
+lights, carry the same floor in their flat fill (`look.floored_fill_linear`, §8.29.16). ADR-059 addenda "a recorded frame's own sky and the twilight fill" and "#883–#965".
 
 **Presets are cost, never mood.** `low` / `medium` / `high` / `ultra` (`PRESET_SPECS`) differ in
 the shadow map, cascades, filtering and bias, anti-aliasing, ambient occlusion, glow and (ultra)
@@ -8910,7 +8910,15 @@ a finer level 10 % beyond each threshold (`select_lod_held`, #808): it remembers
 last choice per plant (`ForgeWorker._camera_lod`) and is never coarser than
 `select_lod`. The memory is the view camera's alone - an agent's eyes (#736) and a
 tour's flight take the exact rule and leave nothing held, so a recording or an agent's
-picture never depends on where the view's camera was before it. On the bench plan
+picture never depends on where the view's camera was before it. A plant whose flowers
+stand on its wood (`Traits3D.flowers_on_wood`: the blossom trees, magnolia, forsythia)
+keeps LOD0 to 24 m (`BLOSSOM_LOD0_MAX_DISTANCE_CM`) while it blooms, by a bloom band
+(`blossom_reach_held`: taken at bloom 0.15, given up below 0.05, remembered per plant in
+`ForgeWorker._blossom_held`) - LOD1 cannot carry its blossom cloud. A flight takes the
+24 m reach for every such plant, bloom or not, so a date tour under fixed eyes never
+swaps a crown mid-flight. Cost: +10-18k triangles per plant in the 18-24 m ring (cherry
+24.0k against 5.9k, magnolia 16.1k against 5.9k, forsythia 14.1k against 3.9k); the
+spring garden's seven blossom plants, all in the ring at once, +87k. On the bench plan
 the held rings hold 0-8 of 61 plants per board camera: at most +51k triangles on
 178k (December camera, if the camera came from inside every ring), +0-17k on the
 other cameras. `ForgeCache` holds seeded
@@ -9800,6 +9808,17 @@ snapshot writes `params["windows_lit"]` only when it is on (a build-only param: 
 rebuilds the building, re-paints no tile). The facade then builds its panes as their own
 `glass_lit` part; `glass.frag` adds `uGlowColor × surfaceLit × lampGlow`. The glow follows
 the living look's garden-light ramp, so `look_for` alone (no `living_look`) shows dark panes.
+
+**Without a sky texture, and at the horizon.** Where no sky texture lights the view
+(compatibility mode, the top-down truth view) `Garden.qml`'s ambient is `fillColor` =
+`LookSpec.fill_linear`. `look.floored_fill_linear` adds each look's own night floor
+(`night_fill_linear`) to it — in `_rig_look` and in every weathered look, from the weathered
+sky — so a WARP night reads mean luma 23 instead of 3.5; by day the floor is zero. The fog
+meets the night horizon by its own factor: `fog_of_horizon(twilight)` mixes
+`NIGHT_FOG_OF_HORIZON` (0.88) over `FOG_OF_HORIZON` (0.8) by `twilight_mix`, because #806's
+brighter night sky left one factor's fog 4.41 luma under it at the render tier's size. The
+overcast shares in `weather_fog` are rescaled so a full deck keeps the fog they were fitted
+on. ADR-059 addendum (#806), "The package's 3D review".
 
 ### 8.29.17 Polish of the look: the opening view, turf, weather and twilight (#888, #895)
 

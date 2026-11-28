@@ -114,6 +114,9 @@ BLOCKERS: Final = {
 #: were given back, so the targets took 320 MB at 2.07 Mpx and 520 MB at 8.29 Mpx. One rate
 #: per pixel cannot hold both (154 against 63 B a pixel), so the need is the line through
 #: the two points: a fixed part and a part per pixel. Read as MiB, the larger reading.
+#: Below 1080p the fixed part (~253 MiB) is EXTRAPOLATED - nothing was measured under 2 Mpx:
+#: a 640x360 agent picture asks for ~329 MiB of headroom, a cautious ask on a machine whose
+#: commit headroom is small (the PR's known smell: it reads system, not GPU, memory).
 TARGETS_MEASURED: Final = ((1920 * 1080, 320 * 2**20), (3840 * 2160, 520 * 2**20))
 #: The margin over the measured targets (one session on one card, the RTX 3090).
 TARGET_MARGIN: Final = 1.25
@@ -1068,6 +1071,9 @@ class WorkspaceCaptureCoordinator(QObject):
             _LOG.warning("render_3d_view: incomplete picture refused (%s)", log_text(error))
             self._agent_eyes(None)
             raise CaptureRefused("device_lost") from error
+        except Exception:   # any other failure gives the detail back too (senior review 2)
+            self._agent_eyes(None)
+            raise
         finally:
             if shot is not None:
                 self._aim_lamps(None)

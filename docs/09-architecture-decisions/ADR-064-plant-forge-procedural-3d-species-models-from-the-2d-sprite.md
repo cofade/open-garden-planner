@@ -316,13 +316,25 @@ times.
    green crown with ~50 cm discs (flower pixels 4.98 -> 3.80 % on the spring orbit). The
    spring garden's own stored orbit passes its trees at 12.4-22.9 m, and at 18 m the
    cherry spent 36 % of the loop at LOD1, plum 55 %, magnolia 53 %, two swaps each. A
-   plant with `Traits3D.flowers_on_wood` whose phenology blooms (`bloom > 0`) takes
-   `BLOSSOM_LOD0_MAX_DISTANCE_CM` (2400) as its LOD0 reach (`ForgeWorker._lod0_reach`) -
-   the view's camera with its band, a flight and an agent's eyes alike; LOD1/LOD2 keep
-   their thresholds. Apple and pear flower among their leaves and keep 18 m. The date is
-   read from the phenology the worker already holds: a date scrub that starts a bloom
-   upgrades the tree at the next snapshot, not mid-scrub (no mesh rebuild on a scrub).
-   `tests/unit/test_forge_blossom_lod.py` (seen failing without it).
+   plant with `Traits3D.flowers_on_wood` takes `BLOSSOM_LOD0_MAX_DISTANCE_CM` (2400) as
+   its LOD0 reach; LOD1/LOD2 keep their thresholds. Apple and pear flower among their
+   leaves and keep 18 m.
+   - **The view's camera and an agent's eyes** take it while the plant blooms, by a bloom
+     band (`lod.blossom_reach_held`: taken at bloom 0.15, given up below 0.05, remembered
+     per plant in `ForgeWorker._blossom_held`). The first rule, `bloom > 0`, fired at
+     0.7 % bloom, weeks before a flower shows, and a scrub to and fro over the bloom's
+     first days swapped the crown at every crossing (10 for 10; senior review round 2).
+     The date is the phenology the worker holds, so a scrub's new bloom reaches the LOD
+     at the next snapshot (the next camera move or regrow pass).
+   - **A flight** takes it for every such plant, bloom or not (`_flight_reach`): a date
+     tour regrows its plants under fixed eyes, and a reach that followed the bloom popped
+     a cherry 21.5 m from the eye twice in a year lapse - against `fly_path`'s "no plant
+     changes its leaves in mid-flight". The price: a bare blossom tree 18-24 m from a
+     path keeps LOD0 for that flight.
+   - **Cost**: +10-18k triangles per plant in the 18-24 m ring (cherry 24.0k against
+     5.9k, magnolia 16.1k against 5.9k, forsythia 14.1k against 3.9k); the spring
+     garden's seven blossom plants, if all stood in the ring at once, +87k.
+   `tests/unit/test_forge_blossom_lod.py` (each case seen failing without it).
 
 **Consequences**: 20 round trips across a threshold swap the mesh once
 (`tests/unit/test_forge_lod_hysteresis.py`: 40 before). A plant just beyond a threshold

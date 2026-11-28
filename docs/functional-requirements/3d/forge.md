@@ -34,7 +34,10 @@ Procedural species models, LODs and phenology (#387, ADR-064).
   view's camera takes the finer level at 18 m / 45 m and gives it up only beyond
   19.8 m / 49.5 m (`lod.LOD_HOLD_BAND` 0.10), so a camera moving to and fro across
   a threshold swaps the mesh once, not on every move; an agent's picture and a
-  tour's flight keep the exact thresholds. Stale document/geometry completions are
+  tour's flight keep the exact thresholds. A plant whose flowers stand on its wood
+  keeps LOD0 to 24 m while it blooms (a bloom band: from bloom 0.15 to below 0.05), and
+  for a whole flight bloom or not, so its blossom cloud never drops to LOD1's crown
+  (ADR-064 addendum 4). Stale document/geometry completions are
   refused. Recovery restores progressive upgrades.
 - **FR-3D-FORGE-04**: Climbers prefer their trellis parent, then a structure
   within 50 cm of the canopy edge, then a three-pole bamboo tripod.

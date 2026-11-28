@@ -1563,7 +1563,8 @@ Item {
         // a frame without one is dim, not black. With a sky, the sky is the fill - and in
         // twilight this light carries the look's twilight fill (#802): an ambient lights
         // the garden and never the skybox, so the ground keeps up with the night while the
-        // sky darkens as it did. Black by day and at night.
+        // sky darkens as it did. Without a sky it carries the flat fill, which at night
+        // holds the night's readability floor (look.floored_fill_linear).
         DirectionalLight {
             brightness: 0
             ambientColor: view.skyShown ? root.twilightFill : root.fillColor
