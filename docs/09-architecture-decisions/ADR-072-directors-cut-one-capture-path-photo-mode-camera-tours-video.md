@@ -134,6 +134,9 @@ view on any steady path.
 - A year's time-lapse spent #531's 2 MB per regrowth; a 12 s video about 200 MB. *(Since the
   ADR-069 addendum of 2026-11-24 a regrowth reloads its Models in place: date playback measured
   about 13 kB of committed memory per regrown tree, #1013. A tour is not re-measured.)*
+  *(ADR-069 addendum 4, 2026-11-28: the 13 kB was caches filling and the plan's own dated
+  plants, not the regrowth. A tour WAS re-measured: the 4 s year tour on the bench plan grew
+  960 MB with its 33 dates and 1,687 MB with one date per frame, so #804 stays open.)*
 - An MP4 carries no colour tag: the writer relies on the HD convention (decision 9), which the
   owner's manual test confirms in real players. Qt offers no way to set the tag. *(Superseded by
   the addendum "review-grade video" (#807): the app writes the tags into the finished file.)*

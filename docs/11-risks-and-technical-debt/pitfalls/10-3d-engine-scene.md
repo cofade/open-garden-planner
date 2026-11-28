@@ -539,3 +539,19 @@ Seen under memory exhaustion from parallel renderers: a 4K still with only the m
 - **Legacy:** none (new entry)
 
 Measured (Direct3D 11, RTX 3090): a host embedded in a hidden pane, or a top-level host hidden after it was shown, is `HIDDEN` and not exposed with its scene graph alive; `QQuickItem.grabToImage` then returns None and `grabWindow` returns the window's own small frame. A frameless, input-transparent, no-focus tool window at (-30000, -30000) with opacity 0 is `LIVE` and exposed and captures 1280 × 720 in 42–98 ms; warm, its committed memory plateaus (1,566 → 1,822 MB over 40 agent pictures, flat to 100). Starting it held the GUI thread up to 6.9–9.4 s at a time on the family-garden example: Qt's threaded render loop makes the GUI thread wait at a frame's sync for the render thread's whole previous frame, and Qt Quick itself asked for a frame 0.2 s into the 7.9–9.5 s first full-scene frame. Holding the unseen window's `UpdateRequest` while a frame is in flight (`_UnseenPacer`) brought the longest stall to 2.4–2.5 s (the first exposure, which cannot be held); the status bar says why the window may wait.
+
+### PF-E3D-39
+
+- **Rule:** Judge a per-step memory cost on a workload whose content repeats: bounce the date inside a window of the same plants and compare a reading taken at the same point of every cycle, with an arm that hands the engine no buffer. A date running on fills bounded caches, grows the plants and reaches the plan's own planting dates, and divided by the steps that reads as a leak.
+- **Pinned by:** `tests/integration/test_view3d_default_render.py::test_regrowing_the_same_plants_on_every_step_keeps_no_memory`
+- **Source:** #1013; ADR-069 addendum 4.
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+The held-date gate's 0.25-0.27 MB a step (#531) was read as about 13 kB kept per regrown
+tree. Split by arms (`workspace_default_measure.date_playback`): the forge cache filled from
+15 to its 64 MB cap in the first 20 s, `tracemalloc` held 80 of 107 MB of growth in Python
+(the forged meshes), the outline memories gained an entry per regrowth pass, and on the
+bench plan 61 plants with a planting date of 2026-04-15 appeared on that day (a 150-250 MB
+step at the same date from two start dates). With the content repeating, 1,621 regrowth
+passes changed nothing: 1.10 MB a cycle against 1.20 with no upload at all.

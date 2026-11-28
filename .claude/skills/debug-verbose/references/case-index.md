@@ -293,3 +293,4 @@
 | Case study: a grouped bed lost the sun, and cutting the plants out left rings (#1031) | [Read](293-case-study-ground-surface-paints-the-overlays-1031.md) |
 | Case study: a long bed name blocked the Windows sidebar (#873, 2026-11-26) | [Read](294-case-study-long-text-pushed-the-sidebar-past-windows-873.md) |
 | Case study: the member pose after Ungroup (#1032, 2026-11-26) | [Read](295-case-study-ungroup-bakes-a-rigid-pose-1032.md) |
+| Case study: the 13 kB a regrowth was the caches and the plan, not the engine (#1013) | [Read](296-case-study-the-13-kb-a-regrowth-was-the-plan-not-the-engine-1013.md) |

@@ -2836,6 +2836,16 @@ thread once the main window exists.
   bound (21.7). These runs predate the soak's settle including the shadow fit (#531,
   `workspace_settled`, about 250 ms more per reload), so a later comparison must not mix the
   two timings.
+- **A cost per step needs content that repeats** (#1013, PF-E3D-39). A held date that runs on
+  is new content every day: the forge cache fills to its 64 MB cap with new 2 % buckets, the
+  outline memories gain an entry per regrowth pass, the trees grow, and the plan's own planting
+  dates arrive (`bench_small.ogp` plants 61 on 2026-04-15). Divided by the steps of a 60 s run
+  that read 0.25 MB a step. `date_playback(window="2025-06-10:2025-08-10")` bounces the date
+  between two days and reads committed memory each time it is back at the first one
+  (`cycles`, `mb_per_cycle`), and `reload="skip"` is the same run with no buffer handed to the
+  engine: 1.10 against 1.20 MB a cycle. Count what the arm did (`regrowth_passes`,
+  `destroyed_in_hold`, the bytes in live geometry per cycle) before reading what it measured:
+  two early arms named "light only" and "no sky" still regrew and still built skies.
 - **Compare two modes along the same path, in alternating short blocks.** The 2D pan cost in
   Split against Plan: six rounds of 60 steps each, every block from the same scroll position
   along the same pixels, the canvas at the same size in both, every step checked to have

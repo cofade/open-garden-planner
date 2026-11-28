@@ -131,15 +131,152 @@ def _add_dated_plants(window: Any, count: int) -> list[str]:
     return ids
 
 
+#: #1013's ``reload`` arms: how ``BufferGeometry.reload`` reaches the engine.
+RELOAD_ARMS = ("real", "skip")
+
+
+def _arm_reload(arm: str, tally: dict[str, int]) -> None:
+    """#1013: wrap ``BufferGeometry.reload`` for the run. ``real`` loads the new buffers
+    (the product) and counts how many reloads changed the vertex count; ``skip`` loads
+    nothing into Qt (the Python pipeline and the QML season calls run as before, the
+    engine sees no new buffer; its vertex counts are compared with the first build's).
+    ``tally["bytes"]`` follows the bytes handed to live geometry objects (a destroyed one
+    is not subtracted: a regrowth destroys none, a removed item does)."""
+    from open_garden_planner.ui.view3d.quick3d import geometry
+
+    if arm not in RELOAD_ARMS:
+        raise ValueError(f"reload arm {arm!r} is not one of {RELOAD_ARMS}")
+    cls = geometry.BufferGeometry
+    original_init, original_reload = cls.__init__, cls.reload
+
+    def held(buffers: Any) -> int:
+        return len(buffers.vertex_data) + len(buffers.index_data)
+
+    def init(self: Any, buffers: Any, parent: Any = None) -> None:
+        original_init(self, buffers, parent)
+        self._measure_bytes = held(buffers)
+        tally["bytes"] += self._measure_bytes
+
+    def reload(self: Any, buffers: Any) -> None:
+        tally["reloads"] += 1
+        if buffers.vertex_count != self.vertex_count:
+            tally["resized"] += 1
+        if arm == "skip":
+            tally["skipped"] += 1
+            return
+        tally["bytes"] += held(buffers) - getattr(self, "_measure_bytes", 0)
+        self._measure_bytes = held(buffers)
+        original_reload(self, buffers)
+
+    cls.__init__ = init  # type: ignore[method-assign]
+    cls.reload = reload  # type: ignore[method-assign]
+
+
+def _tally_destroyed(destroyed: dict[str, int]) -> None:
+    """#1013: which part sets a ``replace_geometry`` that DESTROYED Models went between -
+    ``"old names -> new names"`` per regrowth that left an old Model unused."""
+    from open_garden_planner.ui.view3d.quick3d.adapter import Quick3DSink
+
+    original = Quick3DSink.replace_geometry
+
+    def replace_geometry(self: Any, item_id: str, parts: Any) -> None:
+        before = self.models_destroyed
+        old = sorted(f"{part.name}/{part.material_kind}" for part, _handle
+                     in self._items[item_id].handles)
+        original(self, item_id, parts)
+        if self.models_destroyed > before:
+            new = sorted(f"{part.name}/{part.material_kind}" for part, _handle
+                         in self._items[item_id].handles)
+            key = f"{','.join(old)} -> {','.join(new)}"
+            destroyed[key] = destroyed.get(key, 0) + self.models_destroyed - before
+
+    Quick3DSink.replace_geometry = replace_geometry  # type: ignore[method-assign]
+    original_remove = Quick3DSink.remove
+
+    def remove(self: Any, item_id: str) -> None:
+        names = sorted(f"{part.name}/{part.material_kind}" for part, _handle
+                       in self._items[item_id].handles)
+        if names:
+            key = f"removed: {','.join(names)}"
+            destroyed[key] = destroyed.get(key, 0) + len(names)
+        original_remove(self, item_id)
+
+    Quick3DSink.remove = remove  # type: ignore[method-assign]
+
+
+def _python_heap() -> dict[str, Any]:
+    """What Python itself holds: pymalloc blocks, gc-tracked objects, and the traced
+    bytes when ``tracemalloc`` runs (#1013)."""
+    import tracemalloc
+
+    gc.collect()
+    found: dict[str, Any] = {"blocks": sys.getallocatedblocks(), "objects": len(gc.get_objects())}
+    if tracemalloc.is_tracing():
+        found["traced_mb"] = round(tracemalloc.get_traced_memory()[0] / 2**20, 2)
+        found["tracemalloc_own_mb"] = round(tracemalloc.get_tracemalloc_memory() / 2**20, 2)
+    return found
+
+
+def _caches(workspace: Any) -> dict[str, Any]:
+    """The sizes of the pipeline's bounded caches (#1013: do they fill during a hold?)."""
+    import functools
+
+    from open_garden_planner.core.scene3d import sync as scene_sync
+    from open_garden_planner.core.scene3d.builders import plants
+    from open_garden_planner.ui.view3d import snapshot
+
+    found: dict[str, Any] = {}
+    for module in (plants, snapshot, scene_sync):
+        for name, value in vars(module).items():
+            if isinstance(value, functools._lru_cache_wrapper):
+                found[f"{module.__name__.rsplit('.', 1)[-1]}.{name}"] = value.cache_info().currsize
+    worker = getattr(workspace, "_forge_worker", None)
+    cache = getattr(worker, "_cache", None)
+    if cache is not None:
+        found["forge_entries"] = len(cache)
+        found["forge_mb"] = round(cache.current_bytes / 2**20, 2)
+    return found
+
+
+def _kb_per_step(points: list[tuple[int, float]]) -> float | None:
+    """Theil-Sen slope of committed memory against date steps, in kB per step."""
+    slopes = [(points[j][1] - points[i][1]) / (points[j][0] - points[i][0])
+              for i in range(len(points)) for j in range(i + 1, len(points))
+              if points[j][0] > points[i][0]]
+    return round(statistics.median(slopes) * 1024.0, 2) if slopes else None
+
+
 def scenario_date_playback(window: Any, args: dict[str, Any]) -> Iterator[Any]:
     """#531 — ``seconds`` of a held date key, a step every ``step_ms``; ``interval_ms``
     replaces the controller's ``DATE_REGROW_MIN_MS`` for the run (0 = the behaviour
     before L1.9: a regrowth on every step). ``start`` (ISO date) is the first day;
-    ``plants=0`` plays the plan as it is (#531: run with a bundled example as the plan)."""
+    ``plants=0`` plays the plan as it is (#531: run with a bundled example as the plan).
+
+    #1013's arms (ADR-069 addendum 4): ``reload`` (``RELOAD_ARMS``) chooses what a
+    regrowth hands the engine; ``trace`` (frames) runs ``tracemalloc`` over the hold and
+    reports its top differences; ``quality`` holds the look at one preset (the default
+    ``auto`` may step a preset up during the hold, which allocates render targets once);
+    ``prewarm_s`` steps the date that long BEFORE the measured hold, so the bounded caches
+    a growing plant fills (the forge cache, the outline memories) have filled further when
+    it starts; ``window`` (``"YYYY-MM-DD:YYYY-MM-DD"``) makes the date bounce between two
+    days instead of running on, so every cycle shows the same plants again (the trees grow
+    with the date: a date running on is new content every day), and a reading is taken
+    each time the date is back at the window's first day (``cycles``; ``mb_per_cycle`` is
+    their Theil-Sen slope; the reading waits for the view to be idle, so a cycle is a short
+    pause in the hold). Run the gate with ``plan=None`` to
+    leave out the bench plan, whose 61 plants are planted on 2026-04-15."""
+    import tracemalloc
+
     from open_garden_planner.ui.view3d import sync_controller
 
     if "interval_ms" in args:
         sync_controller.DATE_REGROW_MIN_MS = int(args["interval_ms"])  # type: ignore[misc]
+    reload_arm = str(args.get("reload", "real"))
+    tally = {"reloads": 0, "resized": 0, "skipped": 0, "bytes": 0}
+    _arm_reload(reload_arm, tally)
+    destroyed: dict[str, int] = {}
+    _tally_destroyed(destroyed)
+    trace_frames = int(args.get("trace", 0))
     hook._enter(window, str(args.get("mode", "split")))
     yield hook._running(window)
     yield hook._settled(window)
@@ -148,9 +285,40 @@ def scenario_date_playback(window: Any, args: dict[str, Any]) -> Iterator[Any]:
     controller = workspace.controller
     clock = window._sim_clock
     first = date.fromisoformat(str(args.get("start", "2025-01-01")))
+    look = workspace._look
+    presets: list[tuple[float, str]] = []   # (seconds into the measured hold, preset)
+    if "quality" in args:
+        look.set_quality(str(args["quality"]))
+    bounce = None
+    if "window" in args:
+        low, _, high = str(args["window"]).partition(":")
+        bounce = (date.fromisoformat(low), date.fromisoformat(high))
+        first = bounce[0]
     clock.set_date(first)
     yield hook._settled(window)
     yield 3000                                  # warm: the first regrowths, the sky, a release
+    step_ms = int(args.get("step_ms", 33))
+    walk = {"day": first, "ahead": True}
+
+    def next_day() -> date:
+        """The next date of the hold: on and on, or bouncing inside ``window``."""
+        day, ahead = walk["day"], walk["ahead"]
+        if bounce is not None and (day >= bounce[1] if ahead else day <= bounce[0]):
+            ahead = not ahead
+        day = day + timedelta(days=1 if ahead else -1)
+        walk.update(day=day, ahead=ahead)
+        return day
+
+    prewarm_s = float(args.get("prewarm_s", 0))
+    warmed = time.perf_counter()
+    while time.perf_counter() - warmed < prewarm_s:
+        clock.set_date(next_day())
+        measure._pump(step_ms)
+    if prewarm_s:
+        yield hook._settled(window)
+        yield 2000
+    preset_start = look.preset
+    hold_from = walk["day"]   # the date before the measured hold's first step
     regrown: list[int] = []
 
     def count(report: Any) -> None:
@@ -158,22 +326,49 @@ def scenario_date_playback(window: Any, args: dict[str, Any]) -> Iterator[Any]:
 
     controller.applied.connect(count)
     seconds = float(args.get("seconds", 60))
-    step_ms = int(args.get("step_ms", 33))
     from open_garden_planner.ui.view3d.quick3d.ground_tiles import TileTexture
 
     tiles_before = getattr(TileTexture, "uploads", 0)
+    if trace_frames:
+        tracemalloc.start(trace_frames)
+    caches_start = _caches(workspace)
+    heap_start = _python_heap()
+    trace_start = tracemalloc.take_snapshot() if trace_frames else None
+    tally.update(reloads=0, resized=0, skipped=0)
+    destroyed.clear()
+    skies_before = workspace.host.sky_builds
+    sink = controller.sync.sink
+    destroyed_before = getattr(sink, "models_destroyed", 0)
+    retired_before = getattr(sink, "items_retired", 0)
     start = _memory()
     curve: list[float] = []
     gpu_curve: list[float | None] = []
-    day = first + timedelta(days=1)
+    per_step: list[tuple[int, float]] = []   # #1013: (steps, committed MB) about every second
+    cycles: list[dict[str, Any]] = []        # a reading each time the date is back at the start
     started = time.perf_counter()
+
+    def preset_moved(preset: str) -> None:
+        presets.append((round(time.perf_counter() - started, 1), preset))
+
+    look.preset_changed.connect(preset_moved)
     next_sample = started + 5.0
+    next_point = started + 1.0
     steps = 0
     while time.perf_counter() - started < seconds:
+        day = next_day()
         clock.set_date(day)
-        day += timedelta(days=1)
         steps += 1
         measure._pump(step_ms)
+        if bounce is not None and day == bounce[0]:
+            measure._pump_until(lambda: controller.idle, 5.0)
+            reading = _memory()
+            cycles.append({"steps": steps, "private_mb": reading["private_mb"],
+                           "gpu_mb": reading["gpu_dedicated_mb"],
+                           "buffer_mb": round(tally["bytes"] / 2**20, 2),
+                           "forge_mb": _caches(workspace).get("forge_mb")})
+        if time.perf_counter() >= next_point:
+            next_point += 1.0
+            per_step.append((steps, measure.private_mb()))
         if time.perf_counter() >= next_sample:
             next_sample += 5.0
             curve.append(round(measure.private_mb(), 2))
@@ -181,13 +376,44 @@ def scenario_date_playback(window: Any, args: dict[str, Any]) -> Iterator[Any]:
             gpu_curve.append(reading.get("process_dedicated_mb") if reading.get("available")
                              else None)
     held_s = time.perf_counter() - started
+    look.preset_changed.disconnect(preset_moved)
     yield hook._settled(window)
     yield 2000
     controller.applied.disconnect(count)
     end = _memory()
+    heap_end = _python_heap()
+    top: list[dict[str, Any]] = []
+    if trace_start is not None:
+        diff = tracemalloc.take_snapshot().compare_to(trace_start, "lineno")
+        top = [{"where": str(stat.traceback[0]), "kb": round(stat.size_diff / 1024, 1),
+                "count": stat.count_diff} for stat in diff[:15]]
+        tracemalloc.stop()
+    growth = end["private_mb"] - start["private_mb"]
     half = curve[len(curve) // 2:]
     gpu_values = [value for value in gpu_curve if value is not None]
     step("date_playback", interval_ms=sync_controller.DATE_REGROW_MIN_MS, plants=len(ids),
+         # #1013: the arm, and the growth split into Python and the rest
+         reload=reload_arm, sky_builds=workspace.host.sky_builds - skies_before,
+         quality=look.quality, preset_start=preset_start, preset_changes=presets,
+         prewarm_s=prewarm_s, hold_from=str(hold_from),
+         window=args.get("window"), cycles=cycles,
+         # the bounce's verdict: committed MB per cycle (Theil-Sen over the cycle readings)
+         mb_per_cycle=round(measure.theil_sen([c["private_mb"] for c in cycles]), 2)
+         if len(cycles) > 2 else None,
+         buffer_mb=round(tally["bytes"] / 2**20, 2),
+         destroyed_by=sorted(destroyed.items(), key=lambda kv: -kv[1])[:8],
+         destroyed_in_hold=getattr(sink, "models_destroyed", 0) - destroyed_before,
+         retired_in_hold=getattr(sink, "items_retired", 0) - retired_before,
+         trace=trace_frames, reloads=tally["reloads"], reloads_resized=tally["resized"],
+         reloads_skipped=tally["skipped"],
+         mb_per_step=round(growth / steps, 4) if steps else None,
+         # the per-step Theil-Sen slope of the hold's second half (kB per step): a
+         # filling cache flattens here, a leak does not
+         kb_per_step_second_half=_kb_per_step(per_step[len(per_step) // 2:]),
+         kb_per_step=_kb_per_step(per_step),
+         points=[(taken, round(mb, 1)) for taken, mb in per_step],
+         python_start=heap_start, python_end=heap_end, trace_top=top,
+         caches_start=caches_start, caches_end=_caches(workspace),
          steps=steps, held_s=round(held_s, 2),
          regrowth_passes=sum(1 for value in regrown if value),
          models_regrown=sum(regrown), deferrals=controller.date_deferrals,
