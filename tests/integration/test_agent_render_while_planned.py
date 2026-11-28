@@ -360,7 +360,33 @@ def test_an_owner_walking_in_the_hidden_view_walks_on_from_the_same_spot(rig: Ri
         (walked[0], walked[1], 123.0, -12.0))
 
 
-def test_the_hidden_view_refusal_names_what_refuses(rig: Rig) -> None:
+def test_a_walk_not_yet_taken_up_survives_a_second_swap(rig: Rig) -> None:
+    """The owner opens 3D after an agent's picture and goes back to the plan before the
+    document reached the new engine; a second agent picture swaps that engine too. The
+    carried walk is still the owner's (senior review round 5)."""
+    from open_garden_planner.core.scene3d.walk import WalkState
+
+    rig.bed(100.0, 100.0)
+    rig.open_3d()
+    workspace, capture = rig.workspace, rig.workspace.capture
+    assert workspace.set_walking(True)
+    start = workspace.walk.state
+    walked = (start.east + 300.0, start.north - 200.0)
+    workspace.walk._state = WalkState(walked[0], walked[1], 123.0, -12.0, 0.0, walked)
+    for _swap in range(2):
+        workspace.set_mode(WorkspaceMode.PLAN)
+        with pytest.raises(CaptureRefused):
+            capture.agent_picture((640, 360))
+        _ready_unseen(rig)
+        capture.agent_picture((640, 360))
+        workspace.set_mode(WorkspaceMode.VIEW3D)   # not settled: the document is not shown yet
+    rig.open_3d()
+    assert workspace.walking
+    after = workspace.walk.state
+    assert (after.east, after.north, after.yaw_deg) == pytest.approx((walked[0], walked[1], 123.0))
+
+
+def test_the_hidden_view_refusal_names_what_refuses() -> None:
     """The agent's ``hidden_view`` text names the work that refuses it, and nothing that
     is only carried (``Workspace._owner_has_3d_state``)."""
     text = BLOCKERS["hidden_view"]

@@ -180,9 +180,10 @@ class WalkMode(QObject):
             return
         self._release_all()
         spot = (float(state.east), float(state.north))
-        self._state = WalkState(spot[0], spot[1], state.yaw_deg, state.pitch_deg, 0.0, spot)
-        self.set_world(world)
-        if self._state is not None:
+        placed = WalkState(spot[0], spot[1], state.yaw_deg, state.pitch_deg, 0.0, spot)
+        self._state = placed
+        self.set_world(world)          # says ``changed`` (or ``left``) itself when it moves it
+        if self._state is placed:
             self.changed.emit()
 
     def leave(self) -> None:

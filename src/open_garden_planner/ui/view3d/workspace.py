@@ -2081,7 +2081,13 @@ class Workspace(QWidget):
             _log_failure("3D workspace: the owner's 3D settings could not be restored", error)
 
     def _end_owner_engine_for_agent(self) -> None:
-        self._carried = self._carry_owner_state()
+        carried = self._carry_owner_state()
+        unconsumed = self._carried
+        if unconsumed is not None and unconsumed["walking"] and not carried["walking"]:
+            # the last swap's walk was not taken up yet (the owner left 3D again before the
+            # document reached the engine): it is still the owner's walk (senior round 5)
+            carried["walking"], carried["walk_state"] = True, unconsumed["walk_state"]
+        self._carried = carried
         self._stop_engine(keep_closed_dialog=True)
         self._set_state(View3DState.NOT_STARTED)
 

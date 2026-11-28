@@ -456,3 +456,32 @@ def test_a_world_that_changes_under_the_walker(bench: Bench) -> None:
     assert bench.walk.active is False and bench.lefts == 1
     bench.walk.set_world(world_of())      # not walking: nothing happens
     assert bench.walk.active is False
+
+
+def test_placing_puts_the_walker_where_it_stood_and_says_so_once(bench: Bench) -> None:
+    """An engine swap for an agent (#736): the owner's walker is put back with its spot,
+    bearing and pitch; a solid put there meanwhile moves it to free ground, and either
+    way ``changed`` comes once."""
+    from open_garden_planner.core.scene3d.walk import WalkState
+
+    bench.enter(at=(1000.0, 1000.0), yaw=40.0)
+    before = bench.changes
+    bench.walk.place(WalkState(400.0, 300.0, 123.0, -12.0))
+    state = bench.walk.state
+    assert (state.east, state.north, state.yaw_deg, state.pitch_deg) == (400.0, 300.0, 123.0, -12.0)
+    assert bench.changes == before + 1
+    onto = world_of(box("onto", 400.0, 300.0, 300.0, 300.0))
+    bench.walk.set_world(onto)
+    before = bench.changes
+    bench.walk.place(WalkState(400.0, 300.0, 123.0, -12.0))
+    state = bench.walk.state
+    assert bench.walk.active and is_free(onto, *bench.at) and bench.at != (400.0, 300.0)
+    assert (state.yaw_deg, state.pitch_deg) == (123.0, -12.0)
+    assert bench.changes == before + 1, "moved off the solid: said once"
+
+
+def test_placing_while_not_walking_does_nothing(bench: Bench) -> None:
+    from open_garden_planner.core.scene3d.walk import WalkState
+
+    bench.walk.place(WalkState(400.0, 300.0, 0.0))
+    assert bench.walk.active is False and bench.changes == 0
