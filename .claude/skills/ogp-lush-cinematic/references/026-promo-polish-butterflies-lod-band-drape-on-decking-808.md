@@ -11,7 +11,7 @@ Truth first: nothing here moves a plant, a shadow, the sun or a date.
 | Orbit | `radius × 0.80 + 25` cm; a flank visitor's radius is the crown's / 0.80; the wander breathes both axes 0.85..1.15 | by geometry, not measured: squashing one axis to half would put a flank visitor inside the crown |
 | Wings | a forewing (centre 0.60/0.50, radii 0.34/0.50 of the quad) and a hindwing (0.30/0.30, 0.28/0.30), the quad swept forward 0.18 at its tip; forewing tip darkened to 0.45; body a dark line along the hinge | one oval per wing at one angle read as a chevron |
 | Rest pose (a still) | per butterfly: closed 1.30 rad (45 %), half open 0.95 (35 %), basking 0.55 (20 %) | one 0.9-rad V for all read as a flock of chevrons; 0.40 rad drew a blade from the walk's eye (round 1) |
-| Running | beats `0.55 + 0.80 sin` between glides on spread wings (0.30 rad) | |
+| Running | beats `0.55 + 0.80 sin` between glides held at 0.55 rad | 0.30 rad glides were flatter than the blade floor |
 | Clock | every butterfly frequency through `hourly()` — whole cycles per 3600 s wrap | ogp-3d-renderer 28: `sin(w t)` jumps at the wrap otherwise |
 
 **How to judge them:** render the board's June `butterflies` shot and an eye-level view
