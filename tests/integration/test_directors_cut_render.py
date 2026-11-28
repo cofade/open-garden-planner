@@ -419,7 +419,7 @@ def test_the_panes_occlusion_is_measured_against_its_1080p_save(ao_heights: dict
 
 @pytest.mark.parametrize("height", [
     pytest.param(height, marks=pytest.mark.xfail(
-        height in AO_OPEN_HEIGHTS, strict=True,
+        height in AO_OPEN_HEIGHTS, strict=True, raises=AssertionError,
         reason="#831 open: Qt's SSAO samples pixels; option 2 measured insufficient (ADR-072 addendum)"))
     for height in ("360", "540", "720", "900")])
 def test_a_small_pane_has_its_1080p_saves_occlusion(ao_heights: dict[str, Any], height: str) -> None:
