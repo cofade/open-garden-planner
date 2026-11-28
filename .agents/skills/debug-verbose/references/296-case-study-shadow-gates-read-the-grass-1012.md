@@ -43,10 +43,13 @@ swim 0.213 px (bound 0.15), the held-camera time-lapse 1.38 px locked and 1.55 p
 0.118 / 0.411 / 0.330 and the still hero edge 0.48 cm (today 1.14). Bisected with that still
 over `1dae48bf`, #994, `8e56d770`, `ab4e66a1`: every one reads 1.14, so the step lies between `8dfcbf9e` and `1dae48bf`.
 One toggle on today's code settles it: `aoBias` 1.0 cm (the value before #887's 1.4) gives
-0.48 / 0.40 / 0.62 / 2.06 cm - `8dfcbf9e`'s numbers to the hundredth - and AO off 0.36 cm. The
+0.48 / 0.40 / 0.62 / 2.06 cm on the stills - `8dfcbf9e`'s numbers to the hundredth - and the
+orbit / time-lapse 0.118 / 0.411 / 0.330 px again; AO off 0.36 cm. The December speckle at
+1.0 reads 58, so the bias is not behind that count. The
 near shadow edge is disturbed by Qt's SSAO at the raised bias, not by the shadow map. A row
-measure of the shadow's interior found no band (0.11 against 0.12 levels), so the effect
-sits at the edge near the panel's silhouette. Reverting the bias would undo #887's fix for
+measure of the shadow's interior found no band (0.11 against 0.12 levels), and crops of the
+near edge at 1.4, 1.0 and AO off show no difference a viewer would name at two times; where the
+tracer's disturbance sits (perhaps near the panel's silhouette) is a guess, not measured. Reverting the bias would undo #887's fix for
 grazing fascia bands, which no render test measures: a decision for the owner and the 3D
 review, not a gate edit.
 

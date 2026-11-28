@@ -512,7 +512,7 @@ trace that identifies the failing Qt call.
 
 ### PF-E3D-36
 
-- **Rule:** Do not tune Qt 6.12's SSAO for a picture size through `aoDistance`: its samples lie `0.4 x aoDistance` pixels out and fall off over `0.4 x aoDistance` centimetres, so the ratio that decides how much open ground occludes depends only on how much world a pixel covers. A softness per height fixes a clear day's mean but not its band below about 800 px, and under the weather's own AO a small picture occludes open snow MORE than its save: judge any per-size AO rule under cloud as well as clear.
+- **Rule:** Do not tune Qt 6.12's SSAO for a picture size through `aoDistance`: its samples lie `0.4 x aoDistance` pixels out and fall off over `0.4 x aoDistance` centimetres, so the ratio that decides how much open ground occludes depends only on how much world a pixel covers. A softness per height fixes a far camera's mean but not its band below about 800 px, and on a near camera a small picture already occludes open ground as much as its save or more: judge any per-size AO rule on a near and a far camera, clear and under cloud.
 - **Pinned by:** `tests/integration/test_directors_cut_render.py::test_a_small_pane_has_its_1080p_saves_occlusion`; `tests/integration/test_directors_cut_render.py::test_the_panes_occlusion_is_measured_against_its_1080p_save`
 - **Source:** #831; ADR-072 addendum "the pane's occlusion by picture height"
 - **Status:** standing

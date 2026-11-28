@@ -323,7 +323,8 @@ def test_a_long_low_sun_shadow_has_no_stairs_no_lit_teeth_and_no_streaks(tmp_pat
     grass the gate never held. The edge on grass is as straight as on bare ground (crops in
     the #1012 handoff). Still open on bare ground: the golden-hour camera's 0-10 m band in
     MOTION (orbit view 0.213 px, time-lapse 1.38 / 1.55 px) - #887's ``aoBias`` 1.4 cm;
-    1.0 cm gives #882's 0.118 / 0.411 / 0.330 back (``debug-verbose`` case study 296)."""
+    1.0 cm on today's code measured #882's 0.118 / 0.411 / 0.330 again (``debug-verbose``
+    case study 296)."""
     out = tmp_path / "stairs"
     metrics = _ok_board(run_board(out, "--size", STAIRS_SIZE, "--presets", ",".join(STAIRS_PRESETS),
                                   "--shots=", "--stairs"), out)
@@ -711,7 +712,8 @@ def test_the_horizon_hue_seam_is_reported(board) -> None:
 #: crown in front of the greenhouse, its twigs against the white glass, 3 -> 12; the
 #: columnar tree 11 -> 17) -> 60 at #998 and today (the picket fence's gaps between lit
 #: pickets, 0 -> 10). No shadow, bias, filter or cascade setting changed on that path
-#: (``git diff`` of Garden.qml and look.py); every one of the 60 is thin geometry against a
+#: (``git diff`` of Garden.qml and look.py; #887's aoBias 1.4 -> 1.0 reads 58, so not the
+#: bias either); every one of the 60 is thin geometry against a
 #: lit surface, none a sharpening overshoot. A third above: 80. The control (sharpening
 #: 0.08) must still clear it by MIN_CONTROL_EXTRA.
 MAX_SPECKLES = {"noon": 260, "december_noon": 80}

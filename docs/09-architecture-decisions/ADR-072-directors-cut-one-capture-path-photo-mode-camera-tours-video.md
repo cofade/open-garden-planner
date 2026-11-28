@@ -690,8 +690,8 @@ and `tests/unit/test_example_specs.py` (the three stored half turns).
 
 ## ADR-072 addendum: the pane's occlusion by picture height (#831)
 
-**Status**: Measured, not shipped (#831 stays open). Option 2 cannot meet the owner's acceptance and
-moves a cloudy pane away from its save; the decision goes back to the owner.
+**Status**: Measured, not shipped (#831 stays open). Option 2 cannot meet the owner's acceptance, and
+on a near camera it moves the pane away from its save; the decision goes back to the owner.
 
 **Context**: decision 5 promises that the view previews what is saved. Measured in #743: a 360 px
 pane read +4.75 luma (mean) and up to +12.3 in a 40-row band brighter than a 1080p save of the same
@@ -723,11 +723,13 @@ framing; signed mean / worst 40-row band of a capture against a 1080p capture; t
   -0.12 / -2.2. The mean met everywhere, the band nowhere below 900 px. Frame cost unchanged (one
   uniform; a 640 x 360 grab interleaved, minimum 0.88 ms at 45 and 0.85 ms at 15). The speckle,
   foliage, built-material and meadow render files passed with it.
-- **Under cloud the relation turns over.** The living board's open snow (family garden, High):
-  1080p darkened by its occlusion 4.72 levels (0.99 % below the Low preset), 1280 x 720 today 2.44 %,
-  and with the softness rule 3.43 % - over #687's 3 % gate. The weather's own reach, bias and
-  strength make a small picture occlude open snow MORE than its save, so a softness calibrated on a
-  clear day pulls an overcast or snowy pane further from the save.
+- **On a near camera the relation turns over.** The living board's open-ground probe (family
+  garden, High, the board's near camera), open-ground luma at 1280 x 720 today / with softness 41.3
+  / at 1080p: clear 159.60 / 157.46 / 159.75, overcast 114.31 / 113.45 / 115.60, snow 176.64 /
+  174.85 / 182.64 (Low: 181.06 at 720, 180.85 at 1080). The 720 px frame is already as dark as or
+  darker than its save there, so a lower softness pulls it further away; under snow it crosses #687's
+  gate (2.44 % below Low today, 3.43 % with the rule; the 1080p save sits 0.99 % ABOVE Low). Which
+  way a small picture errs depends on how far its open ground lies, not on the height alone.
 
 **Decision**: nothing ships. The look stays as it was; `scenario_ao_heights` and
 `tests/integration/test_directors_cut_render.py` (`test_the_panes_occlusion_is_measured_against_its_1080p_save`,
@@ -736,10 +738,12 @@ strict xfail) keep the measurement, so a change of the look or of Qt shows at on
 
 **What is left for the owner**: (1) option 1 for photo mode only, rendering the pane at a
 1080p-equivalent height while the photo panel is open (the preview then is a save; the frame cost
-falls where a still is being composed, not in the everyday view); (2) a softness per height AND per
-weather (the sweeps above times five weathers), which fixes means but not the clear day's band;
+falls where a still is being composed, not in the everyday view); (2) - withdrawn: a softness per height
+and weather does not hold, the error's sign follows the camera's distance (above);
 (3) taking the flat ground's self-occlusion out at every size (the ring #687 measured), which
-changes the accepted 1080p look; (4) accepting today's gap below 900 px.
+changes the accepted 1080p look; (4) accepting today's gap below 900 px. A softness keyed on the
+height and the camera's distance as well is conceivable but unmeasured, and would still not reach the
+far camera's band.
 
 **Consequences**: no change to the look, no `.ogp` change, no new dependency, no user-visible
 string. The device-pixel path (DPR 1.25 / 1.5 / 2) was not exercised: the dev box runs at 1.0.

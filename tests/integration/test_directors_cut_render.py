@@ -395,8 +395,9 @@ AO_PANE_MEAN, AO_PANE_BAND = 1.5, 4.0
 #: The heights that miss it today (family garden / allotment, mean and worst band, measured
 #: 2026-11-28): 360 px +3.93 / +11.6 and +3.16 / +9.9; 540 px +2.05 / +8.1 and +1.56 / +6.7;
 #: 720 px +0.99 / +5.3 and +0.72 / +4.3; 900 px +0.36 / +2.5 and +0.25 / +2.2 (met). Option 2
-#: (a softness per height) was measured and not shipped: it brings the clear day's mean
-#: inside 1.5 but drives an overcast or snowy pane AWAY from its save (ADR-072 addendum).
+#: (a softness per height) was measured and not shipped: it brings this far camera's mean
+#: inside 1.5 but on the board's near camera it drives the 720 px frame AWAY from its save
+#: (open snow 3.43 % below Low against #687's 3 %; ADR-072 addendum).
 AO_OPEN_HEIGHTS = frozenset({"360", "540", "720"})
 
 
