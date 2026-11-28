@@ -136,7 +136,9 @@ call                        new    starting  live    hidden  spent  closed
 ``end_captures``,
 ``close``                   yes    yes       yes     yes     yes    no-op
 ``state``, ``is_closed``,
-``is_visible``, ``health``  yes    yes       yes     yes     yes    yes
+``is_visible``, ``health``,
+``is_software_adapter``,
+``memory_headroom``         yes    yes       yes     yes     yes    yes
 every other call            yes    yes       yes     yes     yes    refuse
 ==========================  =====  ========  ======  ======  =====  ======
 
@@ -171,6 +173,10 @@ a scene function is missing or threw, a Model was refused or not destroyed, no
 image came back, this backend renders no 3D at all — or the ONE offscreen frame
 of a ``NEW`` host came back in another size than the window (there is no
 "later" for it: the host is spent by then).
+``CaptureIncomplete`` (``capture`` only, #809): a picture came back but cannot be
+trusted to show the whole scene - the device was lost or reset while it was
+rendered, Qt reported a graphics error, or the readback was empty or all black.
+Nothing may be saved from it.
 
 Why these facts and no fewer — each was paid for with a dead process or a wrong
 frame (``docs/11-risks-and-technical-debt`` PF-E3D-06; ADR-048, addendum L1.2):

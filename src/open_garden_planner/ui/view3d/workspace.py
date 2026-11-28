@@ -1326,8 +1326,10 @@ class Workspace(QWidget):
         self._capture.document_shown()  # the new camera gives photo mode's blur its point
         if not self._agent_engine:   # the owner's own engine: what was carried is done
             carried, self._carried = self._carried, None
-            if carried is not None and carried["walking"]:
-                self.set_walking(True)   # #736: the owner was walking before the engine swap
+            # #736: the owner was walking before the engine swap - from where they stood
+            if (carried is not None and carried["walking"] and self.set_walking(True)
+                    and carried["walk_state"] is not None):
+                self._walk.place(carried["walk_state"])
 
     def set_opening_side(self, side: tuple[float, float] | None) -> None:
         """The (yaw, pitch) the open document is first seen from in 3D, or None for the
@@ -2052,7 +2054,10 @@ class Workspace(QWidget):
     def _carry_owner_state(self) -> dict[str, Any]:
         """What the owner set in the 3D view that an engine swap would reset (#736)."""
         analysis = self._analysis
+        walk = self._walk
         return {"photo": self._capture.photo_mode, "walking": self.walking,
+                # where the owner stood and looked: a new walk starts at the orbit target
+                "walk_state": walk.state if walk is not None and walk.active else None,
                 "drape": analysis.drape_mode if analysis is not None else DrapeMode.NONE,
                 "sun_path": self._sun_path_action.isChecked(),
                 "cutaway": self._cutaway_action.isChecked()}

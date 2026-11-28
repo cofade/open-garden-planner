@@ -267,7 +267,8 @@ view moved to that camera, a mean of 2.27 to 17 levels, worst on a close camera 
   USING it now: a tour dialog open on screen or a recording, a running sun sweep, or a growth
   jump with its way back (`Workspace._owner_has_3d_state`); then the agent is told `hidden_view`
   ("ask the user to switch to 3D or Split … Nothing was changed"). What is only SET in the hidden
-  view — photo mode, walking, a drape, the sun path, Cutaway — is carried to the owner's next 3D
+  view — photo mode, walking (with the walker's spot, bearing and pitch: `WalkMode.place`, senior
+  review round 4), a drape, the sun path, Cutaway — is carried to the owner's next 3D
   view (`_carry_owner_state` / `_restore_owner_state`), and a tour dialog the owner CLOSED (its
   unsaved tour lives in it) is kept for the next engine (`set_enabled(keep_closed_dialog=True)`):
   neither refuses an agent (senior-review P1 of the integration: a dialog once opened refused

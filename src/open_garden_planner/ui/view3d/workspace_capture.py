@@ -101,9 +101,9 @@ BLOCKERS: Final = {
                    "could not start). Nothing was changed.",
     "memory": "There is not enough graphics memory for a picture of that size right now. Ask "
               "for a smaller one, or call this again later. Nothing was changed.",
-    "hidden_view": "The user's own 3D view is hidden behind the plan with work in it (photo "
-                   "mode, a camera tour, walking or an analysis), so no picture is taken "
-                   "without it. Ask the user to switch to 3D or Split, then call this again. "
+    "hidden_view": "The user's own 3D view is hidden behind the plan with work in progress "
+                   "(a camera tour dialog or recording, a sun sweep, or a growth jump with "
+                   "its way back), so no picture is taken without it. Ask the user to switch to 3D or Split, then call this again. "
                    "Nothing was changed.",
     "device_lost": "The graphics device was lost while the picture was rendered, so it may "
                    "miss parts of the garden and was not used. Call this again in a few "

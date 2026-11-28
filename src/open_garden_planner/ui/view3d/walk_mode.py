@@ -170,6 +170,21 @@ class WalkMode(QObject):
         self.changed.emit()
         return True
 
+    def place(self, state: WalkState) -> None:
+        """Put the active walker where ``state`` stood, with its bearing and pitch: the
+        owner's walk carried through an engine swap (#736). The world's own rule decides
+        the spot - moved to the nearest free one if the plan put something there, and
+        walk mode ends when there is no free ground at all (``set_world``)."""
+        world = self._world
+        if self._state is None or world is None:
+            return
+        self._release_all()
+        spot = (float(state.east), float(state.north))
+        self._state = WalkState(spot[0], spot[1], state.yaw_deg, state.pitch_deg, 0.0, spot)
+        self.set_world(world)
+        if self._state is not None:
+            self.changed.emit()
+
     def leave(self) -> None:
         """Stop walking. The walker and its world are dropped; the eye height is kept
         for the next walk."""

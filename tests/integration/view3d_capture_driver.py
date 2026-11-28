@@ -815,10 +815,42 @@ def scenario_tour(out: Path) -> dict[str, Any]:
         pump(100)
 
 
+def _blossom_tree(record: Any) -> bool:
+    """A plant whose flowers stand on its wood (#971), from the record's own species -
+    not from the worker the oracles judge."""
+    from open_garden_planner.core.plant_art import traits_for
+    from open_garden_planner.core.scene3d.builders.plants import plant_sprite
+
+    sprite = plant_sprite(record)
+    return sprite is not None and traits_for(sprite).flowers_on_wood
+
+
+def _reach_bounds(record: Any, bloom: float | None) -> tuple[float, float]:
+    """(narrowest, widest) LOD0 reach the view's or an agent's camera may give ``record``
+    at ``bloom`` (#971), from the stated rule: a blossom tree keeps 24 m from a bloom
+    share of 0.15, gives it up below 0.05, and between them keeps what it had."""
+    from open_garden_planner.core.plant_forge.lod import (
+        BLOSSOM_BLOOM_ENTER,
+        BLOSSOM_BLOOM_LEAVE,
+        BLOSSOM_LOD0_MAX_DISTANCE_CM,
+        LOD0_MAX_DISTANCE_CM,
+    )
+
+    if not _blossom_tree(record) or bloom is None or bloom < BLOSSOM_BLOOM_LEAVE:
+        return LOD0_MAX_DISTANCE_CM, LOD0_MAX_DISTANCE_CM
+    if bloom >= BLOSSOM_BLOOM_ENTER:
+        return BLOSSOM_LOD0_MAX_DISTANCE_CM, BLOSSOM_LOD0_MAX_DISTANCE_CM
+    return LOD0_MAX_DISTANCE_CM, BLOSSOM_LOD0_MAX_DISTANCE_CM
+
+
 def scenario_detail(out: Path) -> dict[str, Any]:
     """A recording's frames show the plants the view would show from there, not the view's."""
     from open_garden_planner.core.camera_path import CameraKey, HeldCamera, TourSpec, path_eyes
-    from open_garden_planner.core.plant_forge.lod import select_lod
+    from open_garden_planner.core.plant_forge.lod import (
+        BLOSSOM_LOD0_MAX_DISTANCE_CM,
+        LOD0_MAX_DISTANCE_CM,
+        select_lod,
+    )
     from open_garden_planner.ui.view3d.quick3d.shots import PerspectiveShot
     from open_garden_planner.ui.view3d.video_writer import PngSequenceWriter
 
@@ -842,8 +874,10 @@ def scenario_detail(out: Path) -> dict[str, Any]:
                 centre = (place.east_cm, place.north_cm,
                           place.base_cm + float(records[name].height_cm or 0.0) * 0.5)
                 # a flight's own reach (#971): a blossom plant keeps LOD0 to 24 m, bloom or not
+                reach = (BLOSSOM_LOD0_MAX_DISTANCE_CM if _blossom_tree(records[name])
+                         else LOD0_MAX_DISTANCE_CM)
                 answer[name] = select_lod(min(math.dist(centre, eye) for eye in eyes),
-                                          lod0_max_cm=worker._flight_reach(records[name]))
+                                          lod0_max_cm=reach)
             return answer
 
         before = lods()
@@ -1232,6 +1266,10 @@ def scenario_agent_detail(out: Path) -> dict[str, Any]:
         def lods() -> dict[str, int]:
             return {name: state[1] for name, state in worker._applied_state.items()}
 
+        def bloom(name: str) -> float | None:   # the plant's season: an input, not the rule
+            state = worker._phenology.get(name)
+            return None if state is None else float(state.bloom)
+
         before = lods()
         coarse = rgb(host.capture((1280, 720), shot, label="coarse"))
         seen: dict[str, Any] = {}
@@ -1253,9 +1291,10 @@ def scenario_agent_detail(out: Path) -> dict[str, Any]:
             place = records[name].transform
             centre = (place.east_cm, place.north_cm,
                       place.base_cm + float(records[name].height_cm or 0.0) * 0.5)
-            # the plant's own reach for an agent's camera (#971: a blossom plant in bloom)
+            # the plant's own reach for an agent's camera (#971: a blossom plant in bloom);
+            # where the bloom band leaves it open, the coarser answer is the floor
             return select_lod(math.dist(centre, eye),
-                              lod0_max_cm=worker._lod0_reach(records[name]))
+                              lod0_max_cm=_reach_bounds(records[name], bloom(name))[0])
 
         at_picture = seen.get("lods", {})
         result["finer_for_the_agent"] = sum(1 for name, lod in at_picture.items()
@@ -1264,6 +1303,11 @@ def scenario_agent_detail(out: Path) -> dict[str, Any]:
                                               if lod > before.get(name, lod))
         result["agent_has_its_cameras_detail"] = all(
             at_picture.get(name, 9) <= wanted(name) for name in at_picture)
+        # the picture is taken: the agent's eyes are gone and every plant has the view's
+        # own detail again, exactly - the view's camera has not moved (senior round 4)
+        result["given_back_s"] = settled(workspace)
+        result["after_the_picture_the_view_decides"] = (
+            not worker.agent_eyes_set and lods() == before)
         # the view moved to the agent's camera: its own detail there
         worker.update_camera(eye, tuple(t - e for t, e in zip(target, eye, strict=True)))
         workspace._forge_timer.start(10)
@@ -1283,9 +1327,10 @@ def scenario_agent_detail(out: Path) -> dict[str, Any]:
             place = records[name].transform
             centre = (place.east_cm, place.north_cm,
                       place.base_cm + float(records[name].height_cm or 0.0) * 0.5)
-            distance, reach = math.dist(centre, owner_eye), worker._lod0_reach(records[name])
-            return (select_lod(distance / (1.0 + LOD_HOLD_BAND), lod0_max_cm=reach),
-                    select_lod(distance, lod0_max_cm=reach))
+            distance = math.dist(centre, owner_eye)
+            narrow, wide = _reach_bounds(records[name], bloom(name))
+            return (select_lod(distance / (1.0 + LOD_HOLD_BAND), lod0_max_cm=wide),
+                    select_lod(distance, lod0_max_cm=narrow))
 
         after = lods()
         result["held_by_the_views_band"] = sum(1 for name, lod in after.items()

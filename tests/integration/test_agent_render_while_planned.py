@@ -331,6 +331,45 @@ def test_settings_only_set_in_the_hidden_view_are_carried_to_the_owners_next_vie
     assert capture.photo_mode and workspace.cutaway_action.isChecked()
 
 
+def test_an_owner_walking_in_the_hidden_view_walks_on_from_the_same_spot(rig: Rig) -> None:
+    """Walking is only SET in the hidden view: it does not refuse the agent, and after the
+    engine swap the owner stands where they stood and looks where they looked - not at
+    the orbit target, where a new walk would start (senior review round 4)."""
+    from open_garden_planner.core.scene3d.walk import WalkState
+
+    rig.bed(100.0, 100.0)
+    rig.open_3d()
+    workspace, capture = rig.workspace, rig.workspace.capture
+    assert workspace.set_walking(True)
+    walk = workspace.walk
+    start = walk.state
+    # the owner walked 3 m east and 2 m south of where the walk began, and turned
+    walked = (start.east + 300.0, start.north - 200.0)
+    walk._state = WalkState(walked[0], walked[1], 123.0, -12.0, 0.0, walked)
+    workspace.set_mode(WorkspaceMode.PLAN)
+    with pytest.raises(CaptureRefused) as refused:
+        capture.agent_picture((640, 360))
+    assert refused.value.code == "warming_up", "walking is not work in use"
+    _ready_unseen(rig)
+    capture.agent_picture((640, 360))
+    workspace.set_mode(WorkspaceMode.VIEW3D)
+    rig.open_3d()
+    assert workspace.walking
+    after = workspace.walk.state
+    assert (after.east, after.north, after.yaw_deg, after.pitch_deg) == pytest.approx(
+        (walked[0], walked[1], 123.0, -12.0))
+
+
+def test_the_hidden_view_refusal_names_what_refuses(rig: Rig) -> None:
+    """The agent's ``hidden_view`` text names the work that refuses it, and nothing that
+    is only carried (``Workspace._owner_has_3d_state``)."""
+    text = BLOCKERS["hidden_view"]
+    for refusing in ("camera tour", "sun sweep", "growth jump"):
+        assert refusing in text
+    for carried in ("photo mode", "walking", "analysis"):
+        assert carried not in text
+
+
 def test_the_owner_is_told_while_the_unseen_engine_starts_and_the_notice_goes(rig: Rig) -> None:
     notices: list[str] = []
     rig.workspace.agent_notice.connect(notices.append)

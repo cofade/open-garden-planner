@@ -54,6 +54,7 @@ def test_an_agents_close_camera_has_its_own_plant_detail(tmp_path: Path) -> None
     result = drive(tmp_path, "agent_detail")
     assert result["finer_for_the_agent"] > 0 and result["coarser_for_the_agent"] == 0
     assert result["agent_has_its_cameras_detail"]
+    assert result["after_the_picture_the_view_decides"], result
     assert result["coarse_vs_view_there"]["mean"] > result["agent_vs_view_there"]["mean"]
     assert result["agent_vs_view_there"]["mean"] <= SAME_DETAIL_MEAN, result
     assert result["after_it_the_camera_decides"], result
