@@ -62,7 +62,7 @@ __all__ = [
     "DAY", "FILL_OF_SKY", "FOG_OF_HORIZON", "GOLDEN",
     "GOLDEN_DEG", "AtmosphereSpec",
     "MEADOW_FLAT", "MEADOW_GRASS", "MEADOW_GRASS_VARIED", "OPEN_GROUND_GRASS",
-    "LOW_SUN", "MEADOW_ALBEDO", "MOON_RISE_FADE_DEG", "FULL_MOON_BRIGHTNESS", "MOONLIT_SKY_GAIN", "NEUTRAL_DAY",
+    "LOW_SUN", "MEADOW_ALBEDO", "TURF_CHROMA", "turf_tone_linear", "MOON_RISE_FADE_DEG", "FULL_MOON_BRIGHTNESS", "MOONLIT_SKY_GAIN", "NEUTRAL_DAY",
     "NIGHT_SKY_LATE", "NIGHT_SKY_LIFT", "NIGHT",
     "NO_NIGHT_SKY", "NightSkySpec",
     "NIGHT_BELOW_DEG", "NIGHT_SKY_ENERGY", "NOON", "NOON_DEG", "PRESETS", "PRESET_SPECS",
@@ -102,6 +102,26 @@ NOON_DEG: Final = 30.0
 #: weather (#798): the rain's darkening and the snow are the ground's ONE tint and cover
 #: (``AtmosphereSpec``), applied by ``ground.frag`` to the meadow and the tiles alike.
 MEADOW_ALBEDO: Final = "#487f34"
+#: #888: the TURF's colour in 3D — the meadow, the plan's open ground and a planned lawn
+#: (``ui/view3d/snapshot._seasonal_fill``, ``ground.frag`` by its open share) — keeps this
+#: share of its chroma around its own luminance, in linear light (``turf_tone_linear``).
+#: The canvas's lawn fill (100, 180, 60) and the grass picture's mean (``MEADOW_ALBEDO``)
+#: are a map's swatches: lit by a noon sun across a field of view they read neon lime
+#: (lawn S 0.64-0.70, meadow 0.65 at noon against the plan's own crowns 0.51-0.58) and the
+#: lime meadow met the grey-blue haze in a hue seam (CIE76 48-51 at the noon horizon).
+#: Hue and luminance stay the 2D table's (hue +3°, within the 10° gate); the owner asked
+#: for both to be toned (#888).
+TURF_CHROMA: Final = 0.82
+
+
+def turf_tone_linear(rgb_linear: object) -> np.ndarray:
+    """``rgb_linear`` (linear rgb) as turf (#888): ``TURF_CHROMA`` of its chroma around
+    its own Rec.709 luminance — the hue and the light it reflects stay."""
+    colour = np.asarray(rgb_linear, dtype=np.float64)[..., :3]
+    luma = colour @ np.array((0.2126, 0.7152, 0.0722))
+    return np.clip(luma[..., None] + TURF_CHROMA * (colour - luma[..., None]), 0.0, None)
+
+
 #: #798: the meadow's surface by preset (``PresetSpec.meadow_surface``): its flat colour,
 #: the grass texture, or the grass with its slow variation.
 MEADOW_FLAT, MEADOW_GRASS, MEADOW_GRASS_VARIED = 0, 1, 2

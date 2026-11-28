@@ -100,7 +100,9 @@ from open_garden_planner.core.scene3d import (
     ring_area,
 )
 from open_garden_planner.core.scene3d.builders.surfaces import MEADOW_PATTERN, MOSS_PATTERN
+from open_garden_planner.core.scene3d.color import srgb8_to_linear
 from open_garden_planner.core.scene3d.context import with_context
+from open_garden_planner.core.scene3d.look import turf_tone_linear
 from open_garden_planner.core.scene3d.polygon import (
     MAX_ITEM_VERTICES,
     RegionTooLargeError,
@@ -831,22 +833,29 @@ def _material(key: str, fill: Rgba | None, stroke: Rgba | None, pattern: str | N
 
 def _seasonal_fill(kind: str, fill: Rgba | None, at_date: date | None,
                    latitude_deg: float, pattern: str | None = None) -> Rgba | None:
-    """A lawn's fill through the year (#943); moss (#960) and every other fill stay untouched.
+    """A lawn's fill through the year (#943) and as turf (#888); moss (#960) and every
+    other fill stay untouched.
 
     The ground bake paints LAWN tiles with the item's fill colour and the 3D lawn's blades
-    take the same tint, so one factor changes both — while moss stays evergreen and a path
-    or terrace beside it keeps its own colour. Uses ``seasonal_ground_tint`` directly so
-    baked lawns and the open-ground meadow share the exact same 4-day seasonal grid.
+    (and a raised lawn's top) take the same tint, so one colour changes them all — while
+    moss stays evergreen and a path or terrace beside it keeps its own colour. Uses
+    ``seasonal_ground_tint`` directly so baked lawns and the open-ground meadow share the
+    exact same 4-day seasonal grid, and ``look.turf_tone_linear`` as ``ground.frag`` tones
+    the meadow: the canvas's lime swatch keeps its hue and luminance, ``TURF_CHROMA`` of its
+    chroma (#888: a planned lawn read neon lime at eye level). Both are the 3D view's year,
+    so an undated snapshot (the ground bake's parity with the canvas) keeps the fill.
     """
     if kind != "LAWN" or pattern == MOSS_PATTERN or fill is None or at_date is None:
         return fill
     tint = seasonal_ground_tint(at_date, latitude_deg)
+    rgb = (fill[0] * tint[0], fill[1] * tint[1], fill[2] * tint[2])
     # The late-summer keyframe reaches 1.03: a near-white lawn may not exceed the
-    # 0..255 contract of a colour.
-    return (min(255, max(0, int(round(fill[0] * tint[0])))),
-            min(255, max(0, int(round(fill[1] * tint[1])))),
-            min(255, max(0, int(round(fill[2] * tint[2])))),
-            fill[3])
+    # 0..255 contract of a colour (nor may the turf's tone, which keeps the luminance).
+    linear = srgb8_to_linear((*(min(255, max(0, int(round(v)))) for v in rgb), 255))[:3]
+    toned = np.clip(turf_tone_linear(linear), 0.0, 1.0)
+    encoded = np.where(toned <= 0.0031308, 12.92 * toned, 1.055 * toned ** (1.0 / 2.4) - 0.055)
+    return (int(round(float(encoded[0]) * 255.0)), int(round(float(encoded[1]) * 255.0)),
+            int(round(float(encoded[2]) * 255.0)), fill[3])
 
 
 #: Kinds that are never painted on the ground, height or no height: a plant is a

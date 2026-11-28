@@ -295,3 +295,26 @@ class TestNaturalPond:
         assert water.material_kind == "water"
         assert water.mesh.triangle_count >= 3
         assert bank.mesh.triangle_count > 0
+
+
+class TestPlantBark:
+    """#888: a plant's wood is matte bark, not the built parts' default surface."""
+
+    def test_a_forged_and_a_v0_plant_carry_their_wood_as_bark(self) -> None:
+        """The family garden's multi-stem birch rendered grey-blue: its pale bark had the
+        default surface (roughness 0.78, specular 0.35) and mirrored the blue sky on its
+        shaded side. Every plant's ``wood`` part is ``bark`` now — §4's bark range."""
+        from open_garden_planner.core.plant_forge import forge_record
+        from open_garden_planner.core.scene3d.materials import BARK_SURFACE
+
+        bark = SURFACES[BARK_SURFACE]
+        assert 0.85 <= bark.roughness <= 0.95 and bark.specular <= 0.15
+        assert bark.specular < SURFACES[DEFAULT_SURFACE].specular
+        birch = circle_record("TREE", 154.0, 949.0, item_id="birch-1",
+                              params={"species_key": "betula pendula", "species_name": "Birch",
+                                      "sprite_species": "birch"})
+        for parts in (forge_record(birch, cache=None), REGISTRY.build(birch)):
+            woods = [part for part in parts if part.name == "wood"]
+            assert woods, [part.name for part in parts]
+            assert all(part.surface == BARK_SURFACE for part in woods)
+            assert all(part.surface != BARK_SURFACE for part in parts if part.name != "wood")

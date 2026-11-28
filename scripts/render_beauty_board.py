@@ -419,8 +419,10 @@ def meadow_move(frames: list[np.ndarray], views: list[probes.Pinhole],
 def meadow_cameras(width: float, depth: float, top: float, size: tuple[int, int]
                    ) -> dict[str, Any]:
     """#798: the meadow phase's cameras for a plan of ``width`` x ``depth`` cm whose tallest
-    part stands ``top`` cm high, for frames of ``size``: ``default`` (the app's default
-    framing, ``camera.frame_pose``), ``eye`` (the walk shot's camera), ``orbit`` (the
+    part stands ``top`` cm high, for frames of ``size``: ``default`` (the whole plan
+    framed, ``camera.frame_pose`` — the app's opening view until #888, which now opens
+    closer (``camera.opening_pose``); kept here because this phase judges the meadow,
+    and the wide view is where the meadow is most of the picture), ``eye`` (the walk shot's camera), ``orbit`` (the
     default framing turning ``MEADOW_ORBIT_STEP_DEG`` a frame), ``flight`` (low, flying
     east along the plan's south side) and ``above`` (straight down onto the meadow at the
     scene origin). Plain arithmetic: ``tests/unit/test_render_beauty_board.py`` checks
@@ -533,7 +535,8 @@ def stairs_timelapse_suns(frames: int = STAIRS_ORBIT_FRAMES) -> list[tuple[float
 
 def stairs_cameras(width: float, depth: float, size: tuple[int, int]) -> dict[str, probes.Pinhole]:
     """``--stairs``' two production cameras for a plan of ``width`` x ``depth`` cm: the
-    board's golden-hour camera (``hero``) and the app's default framing (``framed``)."""
+    board's golden-hour camera (``hero``) and the whole plan framed (``framed``:
+    ``camera.frame_pose``, the app's opening view before #888)."""
     from open_garden_planner.core.scene3d.camera import Bounds, frame_pose
 
     hero = next(shot for shot in default_shots(width, depth) if shot.name == "golden_hour")
@@ -1723,7 +1726,7 @@ class Board:
         default framing of the plan (``default_rows``, ``default_monotone``), where the
         issue was measured (once per board: ``--living`` would add 16 frames per weather)."""
         from open_garden_planner.core.scene3d.builders import production_registry
-        from open_garden_planner.core.scene3d.camera import FOV_DEG, Bounds, frame_pose
+        from open_garden_planner.core.scene3d.camera import FOV_DEG, Bounds, opening_pose
         from open_garden_planner.ui.view3d.quick3d.shots import PerspectiveShot
 
         camera = {shot.name: shot for shot in shots}["golden_hour"]
@@ -1749,7 +1752,7 @@ class Board:
         golden_view = probes.Pinhole(camera.eye, camera.target, camera.fov_deg, self.size)
         top = max((record.transform.base_cm + float(record.height_cm) for record in records.values()
                    if record.height_cm is not None), default=0.0)
-        pose = frame_pose(Bounds.of_plan(self.width, self.depth, top), self.size[0] / self.size[1])
+        pose = opening_pose(Bounds.of_plan(self.width, self.depth, top), self.size[0] / self.size[1])
         default_view = probes.Pinhole(pose.eye, pose.target_scene, FOV_DEG, self.size)
 
         def evening(name: str, preset: str, view: Any) -> list[dict[str, Any]]:
@@ -2044,8 +2047,8 @@ class Board:
 
         Per preset, at the noon shot's sun and date, the plan's ground baked:
 
-        - ``default``: the app's default framing of the plan (``camera.frame_pose``, the
-          view's own pose) and ``eye``: the walk shot's camera, a viewer's eye height in the
+        - ``default``: the whole plan framed (``camera.frame_pose``: the app's opening
+          view until #888; ``meadow_cameras``) and ``eye``: the walk shot's camera, a viewer's eye height in the
           plan (where the survey saw the bare plan ground as a football pitch). Each:
           ``flat_share`` of the whole frame (the survey's number), of the ground below the
           horizon and of the MEADOW (``probes.meadow_mask``: ground at least

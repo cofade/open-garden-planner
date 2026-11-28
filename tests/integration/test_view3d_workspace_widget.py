@@ -32,7 +32,7 @@ from open_garden_planner.core.commands import (
 from open_garden_planner.core.object_height import METADATA_KEY
 from open_garden_planner.core.object_types import ObjectType
 from open_garden_planner.core.scene3d import RecordingSink
-from open_garden_planner.core.scene3d.camera import FOV_DEG, Bounds, frame_pose
+from open_garden_planner.core.scene3d.camera import FOV_DEG, Bounds, opening_pose
 from open_garden_planner.core.sim_clock import SimClock
 from open_garden_planner.ui.canvas.canvas_view import CanvasView
 from open_garden_planner.ui.canvas.geometry_apply import (
@@ -348,8 +348,8 @@ def test_entering_3d_builds_the_engine_once_and_frames_the_plan(bench: Bench) ->
     assert bench.sink.item_ids() == (str(bed.item_id),)
     assert workspace.status_text() == ""
     assert workspace.controller is not None and workspace.controller.active
-    # the first open frames the plan — exactly the Qt-free fit, in the engine's hands
-    pose = frame_pose(Bounds.of_plan(5000.0, 3000.0, 40.0), 800.0 / 500.0)
+    # the first open frames the plan — exactly the Qt-free opening view (#888), in the engine's hands
+    pose = opening_pose(Bounds.of_plan(5000.0, 3000.0, 40.0), 800.0 / 500.0)
     assert workspace.camera.pose == pose and workspace.camera.moving is False
     assert bench.host.cameras[-1] == (pose.eye, pose.target_scene, FOV_DEG)
     assert workspace.reset_view_action.isEnabled() is True
@@ -1043,7 +1043,7 @@ def test_no_edit_moves_the_camera_and_a_document_change_frames_once(bench: Bench
     bench.scene.clear()                           # the scene's own signal is the mechanism
     bench.scene.resize_canvas(2000.0, 1000.0)
     bench.settle()
-    framed = frame_pose(Bounds.of_plan(2000.0, 1000.0, 0.0), 800.0 / 500.0)
+    framed = opening_pose(Bounds.of_plan(2000.0, 1000.0, 0.0), 800.0 / 500.0)
     assert camera.pose == framed and len(host.cameras) == sent + 1
     bench.bed(100.0, 100.0)
     bench.settle()
@@ -1853,7 +1853,7 @@ def test_hemisphere_location_change_updates_lawns_and_meadow_together(
     summer_lawn = bench.workspace.controller.sync.records[lawn_id].material.fill_rgba
     summer_meadow = bench.hosts[-1].meadow_seasons[-1]
     assert summer_meadow == (1.0, 1.0, 1.0)
-    assert summer_lawn[:3] == (100, 160, 80)
+    assert summer_lawn[:3] == _turf((100, 160, 80, 255))[:3]   # #888: as turf
     bench.workspace.shutdown()
 
 
@@ -1902,8 +1902,27 @@ def test_a_held_date_moves_lawn_and_meadow_together_and_the_real_timer_ends_the_
     assert bench.hosts[-1].meadow_seasons[-1] == seasonal_ground_tint(second, 52.0)
     ratio = controller.sync.records[lawn_id].material.fill_rgba
     wanted = seasonal_ground_tint(second, 52.0)
-    assert ratio[1] == min(255, max(0, round(160 * wanted[1])))
+    seasonal = tuple(min(255, max(0, round(c * w))) for c, w in zip((100, 160, 80), wanted, strict=True))
+    assert ratio[:3] == _turf((*seasonal, 255))[:3]   # #888: the season, then the turf
     bench.workspace.shutdown()
+
+
+def _turf(rgba: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
+    """``rgba`` toned as the 3D view's turf (#888), by this test's own arithmetic: the
+    sRGB curve, ``TURF_CHROMA`` of the chroma around the Rec.709 luminance, and back."""
+    from open_garden_planner.core.scene3d.look import TURF_CHROMA
+
+    def to_linear(v: float) -> float:
+        v /= 255.0
+        return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+
+    def to_code(v: float) -> int:
+        v = min(1.0, max(0.0, v))
+        return int(round(255.0 * (12.92 * v if v <= 0.0031308 else 1.055 * v ** (1 / 2.4) - 0.055)))
+
+    lin = [to_linear(float(c)) for c in rgba[:3]]
+    luma = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+    return (*(to_code(luma + TURF_CHROMA * (c - luma)) for c in lin), rgba[3])  # type: ignore[return-value]
 
 
 def test_lawn_seasonal_fill_is_quantised_so_year_playback_avoids_daily_rebakes(
@@ -1938,8 +1957,10 @@ def test_lawn_seasonal_fill_is_quantised_so_year_playback_avoids_daily_rebakes(
     south_steps = [abs(luma(b) - luma(a)) for a, b in zip(south, south[1:], strict=False)]
     assert max(south_steps) <= 4.0, f"the southern steepest step is {max(south_steps):.2f} luma"
 
-    assert _seasonal_fill("LAWN", base, date(2026, 6, 21), 52.0) == base
+    # #888: the 3D lawn is toned as turf (look.turf_tone_linear) on top of the season
+    assert _seasonal_fill("LAWN", base, date(2026, 6, 21), 52.0) == _turf(base)
     assert _seasonal_fill("LAWN", base, date(2026, 1, 15), 52.0)[1] < 120
+    assert _seasonal_fill("LAWN", base, None, 52.0) == base, "undated: the canvas's own fill"
 
     # End-to-end: on a non-grid autumn transition date (2026-09-17), lawn and meadow
     # receive the exact same multiplier so no seam opens between them.
@@ -1959,6 +1980,6 @@ def test_lawn_seasonal_fill_is_quantised_so_year_playback_avoids_daily_rebakes(
 
     lawn_rgba = bench.workspace.controller.sync.records[lawn_id].material.fill_rgba
     meadow = bench.hosts[-1].meadow_seasons[-1]
-    expected = tuple(min(255, max(0, int(round(c * m)))) for c, m in zip(base[:3], meadow, strict=True))
-    assert lawn_rgba[:3] == expected
+    seasonal = tuple(min(255, max(0, int(round(c * m)))) for c, m in zip(base[:3], meadow, strict=True))
+    assert lawn_rgba[:3] == _turf((*seasonal, 255))[:3]
     bench.workspace.shutdown()

@@ -1624,6 +1624,11 @@
     "state": "CLOSED",
     "title": "3D: shed slate roof reads as a patchwork, and the ridge cap no longer stands out"
   },
+  "888": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "3D default view: the meadow fills most of the frame and the planned lawn reads neon lime"
+  },
   "889": {
     "is_pr": false,
     "state": "CLOSED",
@@ -1648,6 +1653,11 @@
     "is_pr": false,
     "state": "CLOSED",
     "title": "3D: fit the live view's shadow map while the camera rests"
+  },
+  "895": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "3D weather and twilight polish: featureless overcast deck, teal twilight, falling leaves yellower than their crowns"
   },
   "896": {
     "is_pr": false,

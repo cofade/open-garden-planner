@@ -6761,7 +6761,7 @@ Since L1.9 the plan area of every main window — no switch; the default and wha
 
 | Module | Engine? | What it is |
 |---|---|---|
-| `core/scene3d/camera.py` | Qt-free | `OrbitCamera`: a goal pose that input moves and a pose that follows it as a critically damped spring, integrated exactly; `frame_pose` (the pose that shows a plan); the clamps |
+| `core/scene3d/camera.py` | Qt-free | `OrbitCamera`: a goal pose that input moves and a pose that follows it as a critically damped spring, integrated exactly; `frame_pose` (the pose that shows ALL of a plan: a stored orbit) and `opening_pose` (the view a plan opens with, #888: as close as keeps 97 % of its ground in view); the clamps |
 | `core/plain_text.py` | Qt-free | plan text as text: `normalise_text`, `clip_text` / `clip_line`, `log_text`, `plain_tooltip` (§8.11) |
 | `ui/sim_clock_subscription.py` | no | `connect_qobject(channel, slot)`: a QObject on the sim clock, never called after Qt destroyed it (ADR-053 addendum) |
 | `ui/view3d/init_guard.py` | stdlib only | `Init3DGuard`: the start marker and the compatibility flag as a state machine |
@@ -9783,6 +9783,28 @@ snapshot writes `params["windows_lit"]` only when it is on (a build-only param: 
 rebuilds the building, re-paints no tile). The facade then builds its panes as their own
 `glass_lit` part; `glass.frag` adds `uGlowColor × surfaceLit × lampGlow`. The glow follows
 the living look's garden-light ramp, so `look_for` alone (no `living_look`) shows dark panes.
+
+### 8.29.17 Polish of the look: the opening view, turf, weather and twilight (#888, #895)
+
+**The opening view.** The first open, "Reset 3D View" and an agent's picture of a plan the
+owner has not framed take `camera.opening_pose`: the plan's middle, as close as keeps
+`OPENING_PLAN_SHOWN` of its ground in view (the side corners cut; an eye over the plan
+stays above its tallest thing). `frame_pose` is the rule of a view that must show
+everything — a stored orbit; never use it for a view a person works in (PF-L3D-50). A
+new board probe that judges "the default framing" takes `opening_pose`; one that judges
+the meadow keeps the wide view.
+
+**Turf.** The meadow, the plan's open ground and a planned lawn are toned by ONE function,
+`look.turf_tone_linear` (`TURF_CHROMA` of the chroma around the luminance, linear): in
+`ground.frag` by the ground's open share (`uTurfChroma`, 1 in the top-down view), in the
+snapshot for a LAWN's fill after the season's tint (`_seasonal_fill`; an undated snapshot,
+the bake's canvas parity, keeps the fill). `MEADOW_ALBEDO` / `MEADOW_RGB` stay the grass
+picture's mean: a new reader of the meadow's colour tones it the same way or opens a seam
+at the plan's edge.
+
+**Built round things and bark.** A lathe whose profile is a curve passes `smooth_deg`
+(`primitives.lathe`, `kit.turned`) so its rings do not band; a rim stays hard. A plant's
+`wood` part names `materials.BARK_SURFACE`.
 
 ## 8.30 Line appearance snapshots and paint containment (#524, #525, #526, #471)
 

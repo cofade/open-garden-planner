@@ -991,6 +991,23 @@ class TestFogDepth:
             near, _far = L.fog_depth_cm(distance)
             assert near >= distance + math.hypot(width, depth) / 2.0, (distance, near)
 
+    @pytest.mark.parametrize(("width", "depth", "aspect"), [
+        (2_400.0, 1_600.0, 1.78), (2_400.0, 1_600.0, 1.09), (500.0, 300.0, 1.78),
+        (5_000.0, 3_000.0, 2.2), (4_000.0, 4_000.0, 0.8), (600.0, 1_800.0, 1.78)])
+    def test_the_opening_view_sees_its_plan_without_fog(
+            self, width: float, depth: float, aspect: float) -> None:
+        """#888: the view a plan opens with stands closer (``camera.opening_pose``), and
+        the fog follows the camera's distance: at most 1 % of the fog lies on the plan's
+        farthest ground corner (measured: 0.0-0.7 %; the bound above, through the
+        plan's half diagonal, is the frame_pose view's)."""
+        from open_garden_planner.core.scene3d.camera import Bounds, opening_pose
+
+        pose = opening_pose(Bounds.of_plan(width, depth), aspect)
+        near, far = L.fog_depth_cm(pose.distance_cm)
+        farthest = max(math.dist(pose.eye, (east, north, 0.0))
+                       for east in (0.0, width) for north in (0.0, depth))
+        assert max(0.0, farthest - near) / (far - near) <= 0.01, (farthest, near, far)
+
     def test_the_meadow_ends_in_full_fog_inside_the_far_plane(self) -> None:
         """The meadow's edge must lie in full fog, and the midpoints of its edges inside
         the camera's far plane from every distance the camera can take: a far plane that

@@ -517,3 +517,13 @@ Symptom (#995, #996): during year playback in `spring-garden.ogp` at Normal spee
 - **Source:** #941; ADR-059 addendum
 - **Status:** pointer → [ADR-059 addendum](../../09-architecture-decisions/ADR-059-3d-scene-pipeline-and-the-truth-principle-phase-17-l1-1.md#adr-059-addendum-the-3d-showcase-follow-ups-941-943-954-955-960-992)
 - **Legacy:** none (new entry)
+
+### PF-L3D-50
+
+- **Rule:** Frame a plan by the share of its GROUND the view keeps, never by fitting every corner of its bounding box (the rectangle up to the tallest thing) with a margin: a diamond seen from a corner leaves half its box empty, and a tall thing at every corner pushes a small plan into the distance. Keep the fit-everything rule only for a view that must show everything (a stored orbit).
+- **Pinned by:** `tests/unit/test_scene3d_camera.py::TestOpeningView::test_the_plan_fills_the_picture`; `tests/unit/test_scene3d_look.py::TestFogDepth::test_the_opening_view_sees_its_plan_without_fog`
+- **Source:** #888; ADR-059 addendum (#888)
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+Symptom (#888): the default 3D view showed 60-70 % meadow; the plan's ground was 7.3-34.5 % of a 16:9 picture on the bundled examples (the 5 x 3 m balcony with its 2.6 m wall 9.0 %). Root cause: `frame_pose` fits all eight corners of the box from the ground to the tallest thing with an 8 % margin. Fix: `camera.opening_pose` comes as close as keeps 97 % of the plan's ground in view (the side corners cut, an eye over the plan above its tallest thing): 39.3-65.1 %. Its fog still starts beyond the plan (0.0-0.7 % of the fog on the farthest corner); the board's dusk gate measures it as its default camera, the meadow phase keeps the wide view.

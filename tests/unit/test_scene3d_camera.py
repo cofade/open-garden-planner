@@ -27,6 +27,8 @@ from open_garden_planner.core.scene3d.camera import (
     CameraPose,
     OrbitCamera,
     frame_pose,
+    opening_pose,
+    plan_shown,
 )
 
 PLAN = Bounds(0.0, 0.0, 5000.0, 3000.0, 600.0)
@@ -139,6 +141,86 @@ class TestFraming:
             Bounds(0.0, 0.0, 10.0, 10.0, -1.0)
 
 
+def _plan_share_of_picture(pose: CameraPose, bounds: Bounds, aspect: float,
+                           columns: int = 96, rows: int = 54) -> float:
+    """The share of the PICTURE that is the plan's ground: each pixel's ray, by this
+    test's own arithmetic, meets the ground inside the plan rectangle."""
+    yaw, pitch = math.radians(pose.yaw_deg), math.radians(pose.pitch_deg)
+    forward = (math.sin(yaw) * math.cos(pitch), math.cos(yaw) * math.cos(pitch), -math.sin(pitch))
+    right = (math.cos(yaw), -math.sin(yaw), 0.0)
+    up = (math.sin(yaw) * math.sin(pitch), math.cos(yaw) * math.sin(pitch), math.cos(pitch))
+    tan_v = math.tan(math.radians(FOV_DEG) / 2.0)
+    eye, inside = pose.eye, 0
+    for j in range(rows):
+        v = (1.0 - 2.0 * (j + 0.5) / rows) * tan_v
+        for i in range(columns):
+            u = (2.0 * (i + 0.5) / columns - 1.0) * tan_v * aspect
+            ray = tuple(f + u * r + v * w for f, r, w in zip(forward, right, up, strict=True))
+            if ray[2] >= -1e-9:
+                continue
+            t = -eye[2] / ray[2]
+            east, north = eye[0] + t * ray[0], eye[1] + t * ray[1]
+            inside += (bounds.min_east <= east <= bounds.max_east
+                       and bounds.min_north <= north <= bounds.max_north)
+    return inside / float(columns * rows)
+
+
+#: The bundled family garden's plan (24 x 16 m, a 9.5 m birch) and the balcony's
+#: (5 x 3 m, a 2.6 m wall): the two framings #888 measured.
+FAMILY = Bounds(0.0, 0.0, 2400.0, 1600.0, 949.0)
+BALCONY = Bounds(0.0, 0.0, 500.0, 300.0, 260.0)
+
+
+class TestOpeningView:
+    """#888: the view a plan opens with fills the picture with the plan."""
+
+    @pytest.mark.parametrize(("bounds", "before", "after"), [
+        (FAMILY, 0.157, 0.40), (BALCONY, 0.091, 0.38), (Bounds(0.0, 0.0, 1500.0, 2000.0, 0.0), 0.21, 0.40)])
+    def test_the_plan_fills_the_picture(self, bounds: Bounds, before: float, after: float) -> None:
+        """Measured on 16:9 at the default side: ``frame_pose`` (every corner of the box
+        to the tallest thing) left the plan 15.7 % (family garden) and 9.1 % (balcony) of
+        the picture — 60-90 % meadow. The opening view: 42 % and 39 %."""
+        aspect = 16.0 / 9.0
+        assert _plan_share_of_picture(frame_pose(bounds, aspect), bounds, aspect) == pytest.approx(
+            before, abs=0.01)
+        pose = opening_pose(bounds, aspect)
+        assert _plan_share_of_picture(pose, bounds, aspect) >= after
+        assert pose.target == frame_pose(bounds, aspect).target
+        assert (pose.yaw_deg, pose.pitch_deg) == (DEFAULT_YAW_DEG, DEFAULT_PITCH_DEG)
+
+    @pytest.mark.parametrize("aspect", [0.3, 0.75, 1.0, 16.0 / 9.0, 3.5])
+    @pytest.mark.parametrize("bounds", [PLAN, FAMILY, BALCONY, Bounds(-200.0, 400.0, 100.0, 9000.0, 2500.0)])
+    def test_it_keeps_the_stated_share_of_the_plan_and_comes_no_further(
+            self, bounds: Bounds, aspect: float) -> None:
+        """Only the corners at the picture's sides are cut: the share of the plan's
+        ground in view is ``OPENING_PLAN_SHOWN`` (to the bisection's step), and it is
+        never further away than the view that shows every ground corner."""
+        pose = opening_pose(bounds, aspect)
+        shown = plan_shown(pose, bounds, aspect)
+        assert shown >= camera_module.OPENING_PLAN_SHOWN
+        closer = CameraPose(pose.target, pose.distance_cm * 0.97, pose.yaw_deg, pose.pitch_deg)
+        assert plan_shown(closer, bounds, aspect) < camera_module.OPENING_PLAN_SHOWN
+        ground = Bounds(bounds.min_east, bounds.min_north, bounds.max_east, bounds.max_north)
+        assert pose.distance_cm <= frame_pose(ground, aspect).distance_cm + 1e-6
+        # the plan's middle is in view: its centre projects to the middle of the picture
+        x, y, depth = _project(pose, (*pose.target, 0.0), aspect)
+        assert depth > 0.0 and abs(x) < 1e-9 and abs(y) < 1e-9
+
+    def test_an_eye_over_the_plan_stays_above_its_tallest_thing(self) -> None:
+        """A small, tall plan seen steeply would put the eye over it: the eye stays
+        ``OPENING_EYE_CLEARANCE_CM`` above the tallest thing."""
+        bounds = Bounds(0.0, 0.0, 400.0, 400.0, 900.0)
+        pose = opening_pose(bounds, 1.0, pitch_deg=80.0)
+        assert pose.eye[2] >= 900.0 + camera_module.OPENING_EYE_CLEARANCE_CM - 1e-6
+
+    def test_a_tour_still_frames_the_whole_plan(self) -> None:
+        """``frame_pose`` keeps its rule (a stored orbit, the bundled examples' tours):
+        every corner of the box inside the view."""
+        pose = frame_pose(FAMILY, 16.0 / 9.0)
+        assert all(abs(x) <= 1.0 and abs(y) <= 1.0
+                   for x, y, _d in (_project(pose, c, 16.0 / 9.0) for c in _corners(FAMILY)))
+
+
 def _settle(camera: OrbitCamera, dt: float = 1.0 / 60.0, limit: int = 2000) -> int:
     steps = 0
     while camera.step(dt):
@@ -228,10 +310,10 @@ class TestInput:
     def test_frame_sets_the_goal_and_snap_makes_it_the_pose(self) -> None:
         camera = OrbitCamera()
         camera.frame(PLAN, 1.6)
-        assert camera.goal == frame_pose(PLAN, 1.6)
+        assert camera.goal == opening_pose(PLAN, 1.6)
         assert camera.moving is True
         camera.frame(PLAN, 1.6, snap=True)
-        assert camera.pose == camera.goal == frame_pose(PLAN, 1.6)
+        assert camera.pose == camera.goal == opening_pose(PLAN, 1.6)
         assert camera.moving is False
 
     def _at_rest(self, camera: OrbitCamera) -> None:
@@ -246,7 +328,7 @@ class TestInput:
         framed (measured). The goal is the equivalent angle nearest to the camera."""
         camera = OrbitCamera()
         camera.frame(PLAN, 1.6, snap=True)
-        home = frame_pose(PLAN, 1.6)
+        home = opening_pose(PLAN, 1.6)
         for _ in range(24):
             camera.orbit(90.0, 0.0)              # six turns to the right
         camera.orbit(20.0, 5.0)                  # … and a little further
@@ -274,7 +356,7 @@ class TestInput:
     def test_home_is_never_more_than_half_a_turn_away(self, turned: float, expected: float) -> None:
         camera = OrbitCamera()
         camera.frame(PLAN, 1.6, snap=True)
-        home = frame_pose(PLAN, 1.6)
+        home = opening_pose(PLAN, 1.6)
         camera.orbit(turned, 0.0)
         camera.snap()
         camera.frame(PLAN, 1.6)
@@ -288,7 +370,7 @@ class TestInput:
         camera.orbit(2000.0, 0.0)
         camera.snap()
         camera.frame(PLAN, 1.6, snap=True)
-        assert camera.pose == frame_pose(PLAN, 1.6)
+        assert camera.pose == opening_pose(PLAN, 1.6)
 
     def test_input_that_changes_nothing_does_not_wake_the_camera(self) -> None:
         camera = OrbitCamera(CameraPose((0.0, 0.0), MIN_DISTANCE_CM, 0.0, MAX_PITCH_DEG))

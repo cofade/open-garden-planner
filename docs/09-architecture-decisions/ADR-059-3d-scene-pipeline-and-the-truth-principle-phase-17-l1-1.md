@@ -2781,3 +2781,85 @@ night — the garden's light (default framing) at 0.90 of the base's at 0°, 0.4
 field of view) — whether the owner wants it larger is a taste question for the review.
 Twinkling, the Milky Way and real constellations are out of scope: the star field is
 procedural, its turn is true.
+
+## ADR-059 addendum: the opening view, the turf, the kettle and the bark (#888)
+
+**Status**: Proposed (2026-11-28, 3D backlog package; awaiting the 3D review and the owner).
+
+**Context.** The #882 survey's default view showed 60-70 % meadow: `camera.frame_pose`
+fits every corner of the plan's box — the rectangle up to the tallest thing, at every
+corner — with an 8 % margin, so a 5 x 3 m balcony with a 2.6 m wall framed at 9 % of a
+16:9 picture and the family garden at 16 % (measured on the ground's own geometry, every
+bundled example on its opening side: 7.3-34.5 %). At eye level the planned lawn read
+neon lime and the noon horizon showed a hue seam; close up the kettle grill was banded
+and the multi-stem birch grey-blue; leaves read as large flat shards.
+
+**Decision.**
+
+1. **The opening view fills the picture with the plan** (`camera.opening_pose`): the
+   target is the plan's middle and the distance the smallest at which
+   `OPENING_PLAN_SHOWN` (97 %) of the plan's GROUND lies in view — at most `frame_pose`'s
+   distance for the ground rectangle. The corners at the picture's sides are cut, never
+   the middle; the tallest thing no longer sets the distance, except that an eye standing
+   over the plan stays `OPENING_EYE_CLEARANCE_CM` above it. The first open, "Reset 3D
+   View" and an agent's picture of a plan the owner has not framed (`_agent_default_shot`,
+   #736: the view the owner would get) all use it. `frame_pose` keeps its rule for a view
+   that must show everything: a bundled example's stored orbit (`scripts/example_plans/
+   tours.py`), so no generated example changes. The board's dusk phase takes the opening
+   view as its `default` camera; the meadow phase keeps `frame_pose` (it judges the
+   meadow, which the wide view shows most of). The fog still begins beyond the plan: at
+   most 0.7 % of it lies on the farthest ground corner of an opening view.
+2. **Turf** (`look.TURF_CHROMA` 0.82, `look.turf_tone_linear`): the meadow, the plan's open
+   ground (`ground.frag`, by the open share) and a planned lawn (`snapshot._seasonal_fill`,
+   after the season's tint; its ground picture, blades and raised top read that one
+   colour) keep 82 % of their chroma around their own luminance, in linear light. Hue and
+   luminance stay the 2D table's (the lawn's 100° -> 103°, the meadow's 104° -> 106°;
+   within the 10° gate); `MEADOW_ALBEDO` and `MEADOW_RGB` stay the grass picture's mean.
+   An undated snapshot (the ground bake's canvas parity) keeps the fill; the top-down
+   truth view keeps the flat meadow, as it keeps the season. The anchor of the value: at
+   noon the lawn and meadow were more saturated (S 0.64-0.70, 0.65) than the plan's own
+   crowns (0.51-0.58); the tone puts their albedo at S 0.49 and 0.45. The owner asked for
+   both to be toned; the grade (`_DAY_SATURATION`) was not touched — the lit lawn already
+   equals its fill (112, 181, 59 against 100, 180, 60), so a grade would move every roof
+   and flower to fix two greens.
+3. **The kettle shades as one curve** (`primitives.lathe(smooth_deg=)`, `kit.turned`): a
+   profile point where the profile turns by less than `smooth_deg` takes the mean of its
+   two edges' normals, a point on the axis the axis; the rim stays a hard edge. The grill
+   uses twelve rings a quarter, 48 round and 30°: normal jump at a ring 11.25° -> 0°,
+   906 -> 2,490 triangles (budget 4,000). Every other lathe keeps its hard edges.
+4. **A plant's wood is bark** (`materials.BARK_SURFACE`, 0.92 / 0.10, §4's bark range) on
+   the forge's and v0's `wood` part; it had the default 0.78 / 0.35.
+
+**Not built (recorded with the numbers).**
+
+- *The birch's grey-blue.* Measured on a close camera at noon (family garden, High): the
+  trunk is neutral grey (hue 65-67°, S 0.02, luma 135) and 45 % of its pixels lean blue
+  (b > r + 4) — its own crown's shade at noon, lit by the blue sky. The matte bark moves
+  that 45.2 % -> 44.6 % (b - r -2.5 -> -2.8): the material is not the cause. A birch reads
+  white with dark lenticels; the bark is one cream-white (`FLOWERS["white"]` x
+  `WHITE_BARK_SHADE` 0.7) with no marks, and marks need a 2D source first (follow-up).
+- *Leaves as large flat shards.* The forge's LOD0 leaves are counted by the crown's
+  surface (coverage 1.6): the 9.5 m birch has 1,857 leaves (3,714 triangles), median
+  longest edge 41.9 cm; the cherry 1,866 at 35.6 cm. Halving the length at the same
+  coverage is four times the leaves: the birch 16,018 triangles (inside 25,000), but the
+  cherry, with #971's flower cloud (13,676) and its wood and fruit, 30,834 — over the tree
+  budget. Lobed leaf meshes near the camera stay the bigger step; kept as built.
+
+**Evidence** (RTX 3090 / 4070 class, Direct3D 11; geometric shares on the plan's ground).
+
+| What | Before | After |
+|---|---|---|
+| Plan share of a 16:9 opening view, 13 examples on their opening sides | 7.3-34.5 % | 39.3-65.1 % |
+| ... 1:1 / 9:16 pane | 6.9-13.2 % / 2.6-4.8 % | 14.0-33.1 % / 4.5-10.9 % |
+| Family garden / balcony, 16:9 | 15.7 % / 9.0 % | 41.9 % / 39.3 % |
+| Fog on the opening view's farthest plan corner | — | 0.0-0.7 % |
+| Kettle: normal jump at a profile ring; triangles | 11.25°; 906 | 0°; 2,490 |
+| Eye level at noon (the board's walk camera, family garden, High): the planned lawn's saturation (two patches), hue; the far meadow's | S 0.67 / 0.65, 92.7° / 104.3°; S 0.49 | S 0.47 / 0.49, 95.2° / 106.6°; S 0.38 (the crowns beside: 0.57) |
+| Board `--dusk` on the opening view (default camera), bench plan / family garden, High, 640 x 360: frame, garden, default framing monotone | yes / yes (on `frame_pose`) | yes / yes; the opening view's day steps fall 0.34-0.85 % (bench) and 0.42-0.79 % (family) |
+| ... balcony | default yes, golden-hour garden no (+0.12-0.57 % on four day steps) | golden-hour as before; default no: +0.18-0.42 % a step from 6° to 0.6°, the deck in the wall's shade lit by the twilight fill (ADR-059 addendum #895) |
+
+Tests: `tests/unit/test_scene3d_camera.py` (`TestOpeningView`), `test_scene3d_look.py`
+(`test_the_opening_view_sees_its_plan_without_fog`), `test_scene3d_l4_objects.py`
+(`test_the_kettle_grill_shades_as_one_curve_close_up` and its control),
+`test_scene3d_materials_and_built_polish.py` (`TestPlantBark`), the workspace's framing
+and lawn-season tests (`test_view3d_workspace*.py`). PF-L3D-50.

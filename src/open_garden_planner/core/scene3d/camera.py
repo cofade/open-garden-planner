@@ -193,6 +193,79 @@ def frame_pose(bounds: Bounds, aspect: float, *, fov_deg: float = FOV_DEG,
     return CameraPose(center, _clamp(needed, MIN_DISTANCE_CM, MAX_DISTANCE_CM), yaw_deg, pitch_deg)
 
 
+#: #888: the share of the plan's ground the OPENING view keeps in the picture. Showing
+#: every corner (``frame_pose``) left the plan 7-22 % of a 16:9 picture on the bundled
+#: examples — a diamond in a field of meadow, its box sized by the tallest thing at
+#: every corner. The opening view comes as close as keeps this share of the plan's
+#: area in view: the corners at the picture's sides are cut, never the middle.
+OPENING_PLAN_SHOWN: Final = 0.97
+#: ... and stands this far above the tallest thing when it stands over the plan.
+OPENING_EYE_CLEARANCE_CM: Final = 50.0
+#: The plan's ground is sampled on this many points a side to measure the share.
+_OPENING_SAMPLES: Final = 32
+
+
+def plan_shown(pose: CameraPose, bounds: Bounds, aspect: float, *,
+               fov_deg: float = FOV_DEG, samples: int = _OPENING_SAMPLES) -> float:
+    """The share (0-1) of the plan's ground rectangle that lies inside the view of
+    ``pose`` — measured on a ``samples`` x ``samples`` grid of cell centres."""
+    tan_vertical = math.tan(math.radians(fov_deg) / 2.0)
+    tan_horizontal = tan_vertical * aspect
+    forward = _forward(pose.yaw_deg, pose.pitch_deg)
+    right, up = _right(pose.yaw_deg), _up(pose.yaw_deg, pose.pitch_deg)
+    east0, north0 = pose.target
+    width = bounds.max_east - bounds.min_east
+    depth = bounds.max_north - bounds.min_north
+    inside = 0
+    for i in range(samples):
+        east = bounds.min_east + width * (i + 0.5) / samples - east0
+        for j in range(samples):
+            point = (east, bounds.min_north + depth * (j + 0.5) / samples - north0, 0.0)
+            ahead = _dot(point, forward) + pose.distance_cm
+            if (ahead > 0.0 and abs(_dot(point, right)) <= tan_horizontal * ahead
+                    and abs(_dot(point, up)) <= tan_vertical * ahead):
+                inside += 1
+    return inside / float(samples * samples)
+
+
+def opening_pose(bounds: Bounds, aspect: float, *, fov_deg: float = FOV_DEG,
+                 yaw_deg: float = DEFAULT_YAW_DEG,
+                 pitch_deg: float = DEFAULT_PITCH_DEG) -> CameraPose:
+    """The pose a plan is first seen from in 3D, and "Reset 3D View" returns to (#888):
+    the plan FILLS the view. The target is the middle of the plan; the distance is the
+    smallest at which ``OPENING_PLAN_SHOWN`` of the plan's ground lies in view (at most
+    ``frame_pose``'s distance for the ground rectangle, where every corner shows).
+    The tallest thing (``bounds.height_cm``) no longer sets the distance — it pushed a
+    5 x 3 m balcony with a 2.6 m wall to 9 % of the picture — except that an eye above
+    the plan stays ``OPENING_EYE_CLEARANCE_CM`` over it. ``frame_pose`` stays the rule
+    of a view that must show everything (a tour's orbit)."""
+    ground = Bounds(bounds.min_east, bounds.min_north, bounds.max_east, bounds.max_north)
+    whole = frame_pose(ground, aspect, fov_deg=fov_deg, yaw_deg=yaw_deg, pitch_deg=pitch_deg)
+
+    def at(distance: float) -> CameraPose:
+        return CameraPose(whole.target, distance, whole.yaw_deg, whole.pitch_deg)
+
+    near, far = MIN_DISTANCE_CM, whole.distance_cm
+    if plan_shown(at(near), ground, aspect, fov_deg=fov_deg) < OPENING_PLAN_SHOWN:
+        for _ in range(24):  # to a part in 1.7e7 of the range: well under a millimetre
+            middle = 0.5 * (near + far)
+            if plan_shown(at(middle), ground, aspect, fov_deg=fov_deg) >= OPENING_PLAN_SHOWN:
+                far = middle
+            else:
+                near = middle
+        distance = far
+    else:
+        distance = near
+    sin_pitch = math.sin(math.radians(whole.pitch_deg))
+    if bounds.height_cm > 0.0 and sin_pitch > 0.0:
+        eye = at(distance).eye
+        over_plan = (bounds.min_east <= eye[0] <= bounds.max_east
+                     and bounds.min_north <= eye[1] <= bounds.max_north)
+        if over_plan:
+            distance = max(distance, (bounds.height_cm + OPENING_EYE_CLEARANCE_CM) / sin_pitch)
+    return at(_clamp(distance, MIN_DISTANCE_CM, MAX_DISTANCE_CM))
+
+
 def _nearest_turn(yaw_deg: float, near_deg: float) -> float:
     """The angle that looks the same way as ``yaw_deg`` — a whole number of turns
     away from it — and is nearest to ``near_deg``. No turn at all returns ``yaw_deg``
@@ -297,8 +370,9 @@ class OrbitCamera:
 
     def frame(self, bounds: Bounds, aspect: float, *, fov_deg: float = FOV_DEG,
               snap: bool = False, side: tuple[float, float] | None = None) -> None:
-        """Head for the pose that shows the whole plan from the default side, and
-        take ``bounds`` as the pan limits. ``snap``: be there at once (first open).
+        """Head for the pose that frames the plan from the default side
+        (``opening_pose``, #888: the plan fills the view), and take ``bounds`` as the
+        pan limits. ``snap``: be there at once (first open).
         ``side``: a (yaw, pitch) to see the plan from instead of the default side - a
         bundled example opens on the side its stored orbit starts from (#940). The
         distance is still this view's own: the plan fits whatever shape the pane has.
@@ -310,9 +384,9 @@ class OrbitCamera:
         angle nearest to where the camera is; a snap lands on the default itself."""
         self._bounds = bounds
         if side is None:
-            goal = frame_pose(bounds, aspect, fov_deg=fov_deg)
+            goal = opening_pose(bounds, aspect, fov_deg=fov_deg)
         else:
-            goal = frame_pose(bounds, aspect, fov_deg=fov_deg, yaw_deg=side[0], pitch_deg=side[1])
+            goal = opening_pose(bounds, aspect, fov_deg=fov_deg, yaw_deg=side[0], pitch_deg=side[1])
         if not snap:
             goal = CameraPose(goal.target, goal.distance_cm,
                               _nearest_turn(goal.yaw_deg, self._pose.yaw_deg), goal.pitch_deg)

@@ -44,7 +44,7 @@ from open_garden_planner.core.object_height import METADATA_KEY
 from open_garden_planner.core.object_types import ObjectType
 from open_garden_planner.core.scene3d import RecordingSink
 from open_garden_planner.core.scene3d.builders import plants
-from open_garden_planner.core.scene3d.camera import Bounds, frame_pose
+from open_garden_planner.core.scene3d.camera import Bounds, opening_pose
 from open_garden_planner.core.scene3d.polygon import MAX_ITEM_VERTICES
 from open_garden_planner.core.tools import ToolType
 from open_garden_planner.ui.canvas.geometry_apply import (
@@ -520,7 +520,7 @@ def test_the_workflow_plan_split_edit_pause_clock_new_open_close(
     engines.host.health_now.frames_presented = 1
     qtbot.waitUntil(lambda: workspace.view3d_state is View3DState.RUNNING, timeout=3000)
     framed = workspace.camera.pose
-    assert framed == frame_pose(controller.plan_bounds(), 800.0 / 500.0)
+    assert framed == opening_pose(controller.plan_bounds(), 800.0 / 500.0)
 
     # ── an edit session: each edit is its minimal engine call ────────────────
     commands.execute(MoveItemsCommand([bed], QPointF(137.25, -42.5)))
@@ -591,7 +591,7 @@ def test_the_workflow_plan_split_edit_pause_clock_new_open_close(
     assert sink.item_ids() == ()
     # the new plan's rectangle, as ground tiles (L1.5): an empty plan's are all bare
     assert (sink.ground.width_cm, sink.ground.depth_cm) == (2000.0, 1000.0) and sink.ground.tiles
-    assert workspace.camera.pose == frame_pose(Bounds.of_plan(2000.0, 1000.0), 800.0 / 500.0)
+    assert workspace.camera.pose == opening_pose(Bounds.of_plan(2000.0, 1000.0), 800.0 / 500.0)
     assert len(engines.host.cameras) == sent + 1
 
     # ── an opened document ───────────────────────────────────────────────────
@@ -602,7 +602,7 @@ def test_the_workflow_plan_split_edit_pause_clock_new_open_close(
     qtbot.waitUntil(lambda: controller.idle, timeout=20000)
     assert cleared == [1, 1]
     assert len(engines.host.cameras) == sent + 2, "framed once more, for the opened plan"
-    assert workspace.camera.pose == frame_pose(controller.plan_bounds(), 800.0 / 500.0)
+    assert workspace.camera.pose == opening_pose(controller.plan_bounds(), 800.0 / 500.0)
     assert math.isclose(controller.plan_bounds().max_east, scene.width_cm)
     assert sink.state() == controller.sync.expected_state()
     assert controller.problem_count == 0 and workspace.problems_text() == ""

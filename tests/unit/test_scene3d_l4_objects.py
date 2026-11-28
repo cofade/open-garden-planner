@@ -336,3 +336,45 @@ def test_round_objects_stay_on_their_circle() -> None:
             reach = float(np.hypot(points[:, 0], points[:, 1]).max())
             assert reach <= radius + 10.0 + 1e-3, (kind, radius, reach)
     assert math.isfinite(reach)
+
+
+def _crease_of_coincident_normals(mesh: object, crease_deg: float = 30.0) -> float:
+    """The largest angle (deg) between the normals of vertices that sit on one point,
+    ignoring the deliberate hard edges beyond ``crease_deg``: a flat-banded curve shows
+    each band's own normal on both sides of its edge."""
+    positions = np.round(mesh.positions.astype(np.float64), 3)  # type: ignore[attr-defined]
+    normals = mesh.normals.astype(np.float64)  # type: ignore[attr-defined]
+    _keys, group = np.unique(positions, axis=0, return_inverse=True)
+    worst = 0.0
+    order = np.argsort(group.ravel(), kind="stable")
+    bounds = np.flatnonzero(np.diff(group.ravel()[order])) + 1
+    for members in np.split(order, bounds):
+        if len(members) < 2:
+            continue
+        cosines = np.clip(normals[members] @ normals[members].T, -1.0, 1.0)
+        angles = np.degrees(np.arccos(cosines))
+        soft = angles[angles < crease_deg]
+        if soft.size:
+            worst = max(worst, float(soft.max()))
+    return worst
+
+
+def test_the_kettle_grill_shades_as_one_curve_close_up() -> None:
+    """#888: close up the grill's kettle showed facet bands — every ring of its bowl and lid
+    profile a hard edge (eight a quarter: 11.25° from band to band). Its profile normals
+    are smooth now (``lathe(smooth_deg=...)``); the rim between bowl and lid stays hard.
+    Measured on the base: 11.25°; now 0°. The triangle budget still holds."""
+    parts = REGISTRY.build(record_of("BBQ_GRILL", 40.0, 95.0))
+    body = parts[0].mesh
+    assert _crease_of_coincident_normals(body) < 1.0
+    assert sum(part.mesh.triangle_count for part in parts) <= OBJECT_TRIANGLE_BUDGET
+
+
+def test_a_lathe_without_smoothing_keeps_its_hard_profile_edges() -> None:
+    """The positive control of the measure above: the default lathe (pots, barrels,
+    cylinders) keeps a hard edge at every profile point."""
+    from open_garden_planner.core.scene3d.builders.primitives import lathe
+
+    quarter = [(10.0 * math.sin(t), -10.0 * math.cos(t)) for t in np.linspace(0.0, math.pi / 2, 9)]
+    assert _crease_of_coincident_normals(lathe(quarter)) > 10.0
+    assert _crease_of_coincident_normals(lathe(quarter, smooth_deg=30.0)) < 1.0

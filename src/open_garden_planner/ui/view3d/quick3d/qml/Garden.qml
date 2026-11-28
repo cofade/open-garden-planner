@@ -104,6 +104,7 @@ Item {
     // #943: the meadow's and the plan's open grass through the year, a multiplier on
     // their own grass; the plan's painted lawn takes the same factor in its snapshot.
     property vector3d meadowSeason: Qt.vector3d(1, 1, 1)
+    property real turfChroma: 0.82         // #888: the meadow's chroma share (look.TURF_CHROMA)
     property real groundRoughness: 1.0
     property real groundSpecular: 0.15
     // #801: how far the rain moves the ground's roughness and specular from the dry
@@ -1193,6 +1194,7 @@ Item {
                 // plan's edge (the L1.4 look review measured 2-8 luma for 0.92 / 0.2)
                 property vector3d uGroundTint: Qt.vector3d(root.groundTint.r, root.groundTint.g, root.groundTint.b)
                 property vector3d uMeadowSeason: root.topDown ? Qt.vector3d(1, 1, 1) : root.meadowSeason
+                property real uTurfChroma: root.topDown ? 1.0 : root.turfChroma
                 property real uRough: root.groundRoughness
                 property real uSpecular: root.groundSpecular
                 property real uSnowCover: root.snowCover
@@ -1604,6 +1606,7 @@ Item {
                 property vector3d uMeadow: Qt.vector3d(root.meadowColor.r, root.meadowColor.g, root.meadowColor.b)
                 property vector3d uGroundTint: Qt.vector3d(root.groundTint.r, root.groundTint.g, root.groundTint.b)
                 property vector3d uMeadowSeason: root.topDown ? Qt.vector3d(1, 1, 1) : root.meadowSeason
+                property real uTurfChroma: root.topDown ? 1.0 : root.turfChroma
                 property real uRough: root.groundRoughness     // 1.0 dry; wet in the rain (L5)
                 property real uSpecular: root.groundSpecular   // 0.15 dry
                 property real uSnowCover: root.snowCover
@@ -1638,6 +1641,7 @@ Item {
                 property vector3d uMeadow: Qt.vector3d(root.meadowColor.r, root.meadowColor.g, root.meadowColor.b)
                 property vector3d uGroundTint: Qt.vector3d(root.groundTint.r, root.groundTint.g, root.groundTint.b)
                 property vector3d uMeadowSeason: root.topDown ? Qt.vector3d(1, 1, 1) : root.meadowSeason
+                property real uTurfChroma: root.topDown ? 1.0 : root.turfChroma
                 property real uRough: root.groundRoughness     // 1.0 dry; wet in the rain (L5)
                 property real uSpecular: root.groundSpecular   // 0.15 dry
                 property real uSnowCover: root.snowCover

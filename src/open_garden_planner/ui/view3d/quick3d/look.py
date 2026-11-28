@@ -46,6 +46,7 @@ from open_garden_planner.core.scene3d.look import (
     ATMOSPHERE_HAZE_DEG,
     ATMOSPHERE_THIN_CLOUD_LIFT,
     NEUTRAL_DAY,
+    TURF_CHROMA,
     AtmosphereSpec,
     LookSpec,
     SkySpec,
@@ -150,6 +151,7 @@ def scene_properties(look: LookSpec) -> dict[str, object]:
         # where a sky lights it: the twilight fill (#802), an ambient on the garden only
         "twilightFill": engine_srgb(look.twilight_fill_linear),
         "meadowColor": look.meadow_albedo,
+        "turfChroma": float(TURF_CHROMA),   # #888: the meadow and open ground as turf
         # shadows
         "shadowMapQuality": shadow.map_quality,
         "shadowCascades": int(shadow.cascades),
