@@ -13,7 +13,7 @@ Vertex attributes (the L0 spike's layout, ``ogp-3d-renderer`` §3):
 positions  float32  (n, 3)    centimetres
 normals    float32  (n, 3)    unit length
 colors     float32  (n, 4)    LINEAR RGBA (never sRGB — ``color.srgb_to_linear``)
-uvs        float32  (n, 2)    builder-defined (the spike: u = wind weight, v = phase)
+uvs        float32  (n, 2)    builder-defined; a plant part's: ``UV_CONTRACT``
 indices    uint32   (m, 3)    one row per triangle, counter-clockwise from outside
 =========  =======  ========  ==============================================
 
@@ -49,6 +49,31 @@ FILL_TEXTURE_KINDS: Final[frozenset[str]] = frozenset({"vc", "roof", "water"})
 #: Kinds shaded with bent (spherized) normals by design — exempt from the
 #: "a flat face stores its winding normal" rule (``ogp-lush-cinematic`` §2).
 BENT_NORMAL_KINDS: Final[frozenset[str]] = frozenset({"foliage", "grass"})
+
+#: What a plant part's ``uvs`` carry, per part (``MeshPart.name``) or material kind - the
+#: ONE statement of a contract that builders write and the shaders read (#971; before it
+#: was held by comments in three files). ``(u, v)``. A file that writes or reads a plant
+#: part's UV.y names ``UV_CONTRACT``.
+#:
+#: - leaves (``foliage``, a lawn's or bulb's blades ``grass``): ``u`` the sway weight, 0 at
+#:   the ground and 1 at the plant's top; ``v`` the leaf's phase in [0, 1) - its flutter's
+#:   phase (``qml/foliage.vert``, ``core.scene3d.wind``) AND the order the leaves go in as
+#:   the season thins them (a leaf whose ``v`` is not below ``uLeafDensity`` collapses).
+#: - ``flowers``: ``u`` 0; ``v`` the flower's BLOOM phase in [0, 1), one value for every
+#:   vertex of one flower (petals, centre, twig, scape, cluster): while the plant's bloom
+#:   is below 1 a flower whose ``v`` is not below it collapses, in every pass, its shadow
+#:   too (``plant_forge.accents.with_phase``; ``qml/screen.vert``, ``qml/flower_door.vert``).
+#: - ``fruits``: ``u`` 0; ``v`` the fruit's RIPENING phase, the same rule against the
+#:   part's season opacity (#973).
+#: - wood, built parts: unused by the plant shaders (wood does not flutter).
+UV_CONTRACT: Final[dict[str, tuple[str, str]]] = {
+    "foliage": ("sway weight: 0 at the ground, 1 at the top",
+                "leaf phase in [0, 1): flutter phase, and the order leaves thin by uLeafDensity"),
+    "grass": ("sway weight: 0 at the ground, 1 at the top",
+              "blade phase in [0, 1): sway phase, and the order blades thin by uLeafDensity"),
+    "flowers": ("0", "bloom phase in [0, 1): a flower collapses while the bloom is not above it"),
+    "fruits": ("0", "ripening phase in [0, 1): a fruit collapses while ripening is not above it"),
+}
 
 #: A flat face's stored normal must agree with its winding normal to this dot.
 FLAT_NORMAL_MIN_DOT: Final = 0.99

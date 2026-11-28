@@ -178,7 +178,7 @@ def sway_offsets(points: ArrayLike, frame: SwayFrame, model: ArrayLike,
     """The shaders' displacement of item-local ENGINE-frame ``points`` (n, 3), cm, of a
     part with ``frame``, posed by the 4x4 ``model`` matrix, at the clock's ``time_s`` —
     the rest ramp included, so it is exactly 0 at 0 s. ``leaf_phase`` (n,) and
-    ``normals`` (n, 3): a leaf's phase (its uv.y) and normal — given, the leaf flutters
+    ``normals`` (n, 3): a leaf's phase (its uv.y, ``mesh.UV_CONTRACT``) and normal — given, the leaf flutters
     (``foliage.vert``); omitted, the part is wood or fruit (``plant_sway.vert``)."""
     p = np.atleast_2d(np.asarray(points, dtype=np.float64))
     out = np.zeros_like(p)

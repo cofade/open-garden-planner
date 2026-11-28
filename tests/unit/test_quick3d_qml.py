@@ -209,7 +209,9 @@ def test_a_faded_or_cut_part_is_a_screen_door_not_a_blend() -> None:
     # #801: a detail picture first (its shader carries the snow); #800: a plant's wood sways
     # while the wind blows; #687: snow swaps in only where no screen door is drawn
     # (test_snow_lies_on_the_built_tops...)
-    assert ("materials: fade < 1.0 || seasonOpacity < 1.0 ? [vcScreen] : surfaceGlass > 0.5 ? [vcGlass] "
+    assert ("materials: fade < 1.0 ? [vcScreen] : seasonOpacity < 1.0 ? (seasonOpacity > 0.0 "
+            "&& swayFrame.x > 0.0 && root.windBlowing ? [vcFlowerSway] : [vcScreen]) "
+            ": surfaceGlass > 0.5 ? [vcGlass] "
             ": detailMap ? [vcDetail] : swayFrame.x > 0.0 "
             "&& root.windBlowing ? [vcSway] : root.builtSnow > 0.0 && partName !== \"floor\" "
             "? [vcSnow] : [vcLook]") in " ".join(blocks["vcPart"].split())
@@ -218,7 +220,8 @@ def test_a_faded_or_cut_part_is_a_screen_door_not_a_blend() -> None:
     # the season, the built parts and the water at 1 (nothing collapses)
     assert "property real uSeason: seasonOpacity" in blocks["vcPart"]
     assert re.search(r"property real uOpacity: fade\s*$", blocks["vcPart"], re.M)
-    assert code.count("property real uSeason") == code.count('vertexShader: "screen.vert"')
+    assert code.count("property real uSeason") == (code.count('vertexShader: "screen.vert"')
+                                                    + code.count('vertexShader: "flower_door.vert"'))
     door = (QML_DIR / "screen.vert").read_text(encoding="utf-8")
     assert "if (uSeason < 1.0 && UV0.y >= uSeason)" in door and "vColor = COLOR;" in door
     assert "BASE_COLOR = vec4(vColor.rgb * uTint * uAlbedo, 1.0);" in (QML_DIR / "screen.frag").read_text(
@@ -233,7 +236,7 @@ def test_a_faded_or_cut_part_is_a_screen_door_not_a_blend() -> None:
     assert blocks["waterPart"].count('vertexShader: "screen.vert"') == 1
     assert 'vertexShader: "foliage_door.vert"' in blocks["foliagePart"]
     assert 'vertexShader: "grass_door.vert"' in blocks["grassPart"]
-    for name in ("screen.vert", "foliage_door.vert", "grass_door.vert"):
+    for name in ("screen.vert", "foliage_door.vert", "grass_door.vert", "flower_door.vert"):
         source = (QML_DIR / name).read_text(encoding="utf-8")
         assert "#if QSSG_ENABLE_DEPTH_PASS" in source and "if (uOpacity < 1.0)" in source, name
     assert ("materials: root.roofsHidden || fade < 1.0 ? [roofScreen] : detailMap ? [roofDetail] "
@@ -242,8 +245,8 @@ def test_a_faded_or_cut_part_is_a_screen_door_not_a_blend() -> None:
     assert "pickable: fade >= 1.0 && !root.roofsHidden" in blocks["roofPart"]
     # the roofless house reads as a room: its walls drop back-face culling (the look, the
     # door, the detail material of #801, the window pane of #992, the snowy look of #687
-    # and a plant's swaying wood of #800, as its look)
-    assert blocks["vcPart"].count("cullMode: root.roofsHidden ? Material.NoCulling") == 6
+    # a plant's swaying wood of #800 and its swaying opening flowers of #971, as its look)
+    assert blocks["vcPart"].count("cullMode: root.roofsHidden ? Material.NoCulling") == 7
     for name in ("screen.frag", "foliage_door.frag", "water_door.frag"):
         source = (QML_DIR / name).read_text(encoding="utf-8")
         assert "screenDoor(FRAGCOORD.xy) >= uOpacity" in source and "discard;" in source, name
@@ -297,7 +300,7 @@ def test_a_destroyed_model_is_retired_not_merely_hidden() -> None:
     assert "p.visible)" not in listing and "!p.visible" not in listing, "visibility must not filter"
 
 
-@pytest.mark.parametrize("shader", ["foliage.vert", "grass.vert", "plant_sway.vert"])
+@pytest.mark.parametrize("shader", ["foliage.vert", "grass.vert", "plant_sway.vert", "flower_door.vert"])
 def test_the_wind_shaders_move_nothing_at_rest(shader: str) -> None:
     """Review P2-11, read from the source (the render tier measures it in pixels): every
     displacement is multiplied by ``rest``, which is exactly 0 while the scene's clock
@@ -369,7 +372,8 @@ def test_shaders_named_by_the_scene_ship_beside_it_and_none_is_orphaned() -> Non
                                 "built_detail.vert", "built_detail.frag",
                                 "glass.frag",                        # Ultra window SSR (#992)
                                 "built_snow.frag", "built_snow.vert",   # snow on built tops (#687)
-                                "plant_sway.vert"}   # a plant's wood and fruit in the wind (#800)
+                                "plant_sway.vert",   # a plant's wood and fruit in the wind (#800)
+                                "flower_door.vert"}  # opening flowers in the wind (#971)
     # L7 (#391): the atmosphere sky came from Qt with its provenance and licence texts
     assert {path.name for path in QML_DIR.iterdir()} == shipped | {
         "Garden.qml", "AtmosphereSky.qml", "PhotoBlur.qml", "PROVENANCE.md",
@@ -894,7 +898,9 @@ def test_snow_lies_on_the_built_tops_through_one_shader_only_while_it_snows() ->
     vc, roof = blocks["vcPart"], blocks["roofPart"]
     # #801: a part with a detail picture (a roof's tiles, a wall) shades by built_detail.frag,
     # which lays the SAME snow (below) - so the snowy look is the rest's
-    assert ("materials: fade < 1.0 || seasonOpacity < 1.0 ? [vcScreen] : surfaceGlass > 0.5 ? [vcGlass] "
+    assert ("materials: fade < 1.0 ? [vcScreen] : seasonOpacity < 1.0 ? (seasonOpacity > 0.0 "
+            "&& swayFrame.x > 0.0 && root.windBlowing ? [vcFlowerSway] : [vcScreen]) "
+            ": surfaceGlass > 0.5 ? [vcGlass] "
             ": detailMap ? [vcDetail] : swayFrame.x > 0.0 "
             "&& root.windBlowing ? [vcSway] : root.builtSnow > 0.0 && partName !== \"floor\" "
             "? [vcSnow] : [vcLook]") in " ".join(vc.split())
@@ -1017,3 +1023,35 @@ def test_every_custom_material_declares_every_uniform_its_shaders_use() -> None:
         assert not unused, (
             f"CustomMaterial at Garden.qml:{line_no} ({shaders}) declares unused uniforms: {unused}"
         )
+
+
+def test_a_flower_part_sways_while_it_opens_and_fades() -> None:
+    """#971 (6): while a plant's bloom (or a fruit's ripening) is between 0 and 1 its
+    flowers part draws through a screen door that collapses each flower by its phase -
+    and that door had no sway, so for ten days at each end of the bloom the flowers stood
+    still while their twigs moved. The opening flowers now take ``flower_door.vert``: the
+    plant's sway first (the one ``plantSway`` block), then the phase collapse, as
+    ``foliage.vert`` sways a leaf before thinning it. Chosen only while the wind's clock
+    runs (a still frame keeps the plain screen door) and never for an X-rayed part."""
+    code = _scene()
+    blocks = {block.split()[0]: block for block in re.split(r"Component\s*\{\s*id:\s*", code)[1:]}
+    vc = blocks["vcPart"]
+    materials = vc.split("materials:", 1)[1].split("PrincipledMaterial", 1)[0]
+    assert "[vcFlowerSway]" in materials
+    assert re.search(r"fade < 1\.0 \? \[vcScreen\]", materials)
+    # out of bloom (0) nothing shows, so nothing sways: every hidden flower would run the
+    # sway in every pass while the wind blows
+    assert re.search(r"seasonOpacity > 0\.0 && swayFrame\.x > 0\.0 && root\.windBlowing "
+                     r"\? \[vcFlowerSway\] : \[vcScreen\]", materials)
+    assert "root.windTime" not in materials
+    body = vc.split("id: vcFlowerSway", 1)[1].split("CustomMaterial {", 1)[0]
+    for line in ('vertexShader: "flower_door.vert"', 'fragmentShader: "screen.frag"',
+                 "property real uSeason: seasonOpacity", "property vector3d uSwayFrame: swayFrame",
+                 "property vector3d uWindSway: root.windSway", "property real uTime: root.windTime"):
+        assert line in body, line
+    source = (QML_DIR / "flower_door.vert").read_text(encoding="utf-8")
+    main = source.split("void MAIN()", 1)[1]
+    assert main.index("VERTEX += plantSway(") < main.index("UV0.y >= uSeason")
+    assert "#if QSSG_ENABLE_DEPTH_PASS" in main and "vColor = COLOR;" in main
+    warmer = code[code.index("id: shaderWarmer"):]
+    assert 'vertexShader: "flower_door.vert"' in warmer

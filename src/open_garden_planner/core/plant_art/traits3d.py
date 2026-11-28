@@ -160,7 +160,9 @@ class FlowerTraits:
     bright purple goblet facing the sun went magenta under the filmic curve - a crocus read
     pale lilac, its hue rising from 268 to 280 degrees with its brightness (review 2).
     ``wedge``: one triangle a petal at every LOD - a mass of small flowers (a fruit tree's
-    spurs, a forsythia) buys twice the flowers within its triangle budget.
+    spurs, a forsythia) buys twice the flowers within its triangle budget. ``tepal``: its
+    petals are spoon-shaped tepals curled in, widest past their middle, overlapping into a
+    goblet (a magnolia's, #974) - not fans, which read as paper from 3 m.
     """
 
     habit: str = "crown"
@@ -175,6 +177,7 @@ class FlowerTraits:
     tip_light: float = 0.45
     shade: float = 1.0
     wedge: bool = False
+    tepal: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -207,6 +210,10 @@ class Traits3D:
     #: ``core/phenology.py`` holds its leaves at this share until the last quarter of the
     #: bloom window, when they unfold. 1.0: flowering does not change its leaves.
     bloom_leaf_density: float = 1.0
+    #: Its flowers stand on its wood, not on its leaves (#940, #974): it flowers before them
+    #: (``_PRECOCIOUS_BLOOM_LEAF_DENSITY``) - in bloom its leaves are a twentieth to a tenth
+    #: out, and its flowers are its crown.
+    flowers_on_wood: bool = False
     #: Northern-Hemisphere months in which the plant has leaves, for a plant whose
     #: foliage follows a season of its own rather than ``deciduous`` (#963): a spring
     #: bulb is up from late winter to early summer and gone after. Empty: the
@@ -486,15 +493,26 @@ FROST_HARDY_BLOOM_STEMS: Final[frozenset[str]] = _bloom_hardy_stems()
 #: leaves out while they flower (#940): magnolia and forsythia flower on bare wood,
 #: peach, plum and cherry as their buds break. The share is of leaf AREA: the leaves
 #: that have broken by then are a few centimetres long, the model's are full-grown.
-#: Apple and pear flower among leaves that are already unfolding, so their spring flush
-#: stands as it is.
+#: Their flowers stand on their wood (``Traits3D.flowers_on_wood``).
+#:
+#: The owner's decision of 2026-11-19 (#974, ``ogp-lush-cinematic`` §8): a tree in bloom
+#: reads as a CLOUD of flowers, a little exaggerated on purpose ("botanisch etwas
+#: überzeichnet"), not a green crown with pink along its branches - cherry 0.18 -> 0.10,
+#: plum 0.12 -> 0.08, peach 0.10 -> 0.07; magnolia and forsythia, on nearly bare wood
+#: already, 0.08 -> 0.06 and 0.06 -> 0.05 so the group reads alike.
 _PRECOCIOUS_BLOOM_LEAF_DENSITY: Final[dict[str, float]] = {
-    "magnolia": 0.08,
-    "forsythia": 0.06,
-    "peach_tree": 0.10,
-    "plum_tree": 0.12,
-    "cherry_tree": 0.18,
+    "magnolia": 0.06,
+    "forsythia": 0.05,
+    "peach_tree": 0.07,
+    "plum_tree": 0.08,
+    "cherry_tree": 0.10,
 }
+#: Plants that flower AMONG leaves still unfolding, and the share of their leaves out in
+#: bloom (#974): their flowers stay on the crown's leaves, not on bare wood. Apple and
+#: pear at 0.5, the owner's suggestion judged on an A/B at 3 m: their blossom shows more
+#: (flower pixels of the spring garden's apple close-up 24.8 -> 28.7 %, the family
+#: garden's pear 7.4 -> 10.2 %) and the crown stays a leafy crown, not a cherry's cloud.
+_UNFOLDING_BLOOM_LEAF_DENSITY: Final[dict[str, float]] = {"apple_tree": 0.5, "pear_tree": 0.5}
 
 #: One flower's real radius is half its recipe radius: the 2D recipes draw a flower
 #: about as many sprite units across as it measures in centimetres (#940).
@@ -530,8 +548,12 @@ SCAPE_COVER: Final[float] = 0.45
 #: sideways; a magnolia's flower is twice its recipe radius (15-25 cm across).
 _FLOWER_OVERRIDES: Final[dict[str, dict[str, float | int | bool]]] = {
     "magnolia": {"radius_cm": 8.0, "petals": 6, "cup": 1.0, "face_up": 0.75, "disc_radius": 0.0,
-                 "cover": 0.14},
+                 "cover": 0.14, "tepal": True},
     "olive_tree": {"radius_cm": 1.5, "cover": 0.06},
+    # the owner's flower cloud (#974): a blossom tree in bloom is more flower than crown
+    "cherry_tree": {"cover": 0.45},
+    "plum_tree": {"cover": 0.45},
+    "peach_tree": {"cover": 0.45},
     "lemon_tree": {"cover": 0.10},
     "orange_tree": {"cover": 0.10},
     "forsythia": {"petals": 4, "cup": 0.2, "face_up": 0.2, "disc_radius": 0.0, "cover": 0.45,
@@ -1009,11 +1031,14 @@ def _build_traits(group: str, stem: str, recipe: Recipe) -> Traits3D:
 
 def _with_flowering(traits: Traits3D, stem: str, recipe: Recipe) -> Traits3D:
     """``traits`` with how it flowers in 3D (#940): its flower and its leaves in bloom."""
+    precocious = traits.deciduous and stem in _PRECOCIOUS_BLOOM_LEAF_DENSITY
+    in_bloom = (_PRECOCIOUS_BLOOM_LEAF_DENSITY.get(stem) or _UNFOLDING_BLOOM_LEAF_DENSITY.get(stem)
+                or 1.0)
     return replace(
         traits,
         flower=_flower_traits_for(stem, recipe, traits.archetype, traits.blossom_spec),
-        bloom_leaf_density=(_PRECOCIOUS_BLOOM_LEAF_DENSITY.get(stem, 1.0)
-                            if traits.deciduous else 1.0),
+        bloom_leaf_density=in_bloom if traits.deciduous else 1.0,
+        flowers_on_wood=precocious,
     )
 
 

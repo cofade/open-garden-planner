@@ -1809,10 +1809,25 @@
     "state": "CLOSED",
     "title": "3D: some far-distance (LOD2) trees and climbers come out at 0.87-0.89 of their spread"
   },
+  "971": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "3D flowers after #940: a render case for a half-open bloom, and five loose ends"
+  },
+  "972": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "3D: cap flower triangles by archetype and measure a flowering date in the perf suite"
+  },
   "973": {
     "is_pr": false,
     "state": "CLOSED",
     "title": "3D: a growing tree is forged anew every day, so a year time-lapse flickers; fruit appears all at once"
+  },
+  "974": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "3D flowers from close by: forsythia spokes, faceted blossom, clusters that read as berries"
   },
   "976": {
     "is_pr": false,

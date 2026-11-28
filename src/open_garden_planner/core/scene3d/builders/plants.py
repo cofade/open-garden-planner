@@ -44,7 +44,8 @@ dome over its canopy circle that casts no shadow, as it casts none in 2D.
 
 Conventions the engine relies on (``ogp-3d-renderer`` §3): vertex colours are
 linear; in the foliage part ``uv.x`` is the wind sway weight (0 at the ground,
-1 at the plant's top) and ``uv.y`` the sway phase in [0, 1); wood does not sway.
+1 at the plant's top) and ``uv.y`` the sway phase in [0, 1); wood does not sway
+(the whole contract, flowers' and fruit's phases too: ``mesh.UV_CONTRACT``).
 Foliage normals are bent toward the crown's heart so a crown shades as one soft
 volume (``ogp-lush-cinematic`` §2). Randomness is ``Generator.random`` only,
 seeded from ``item_seed(record.params["seed"], "plant")``.

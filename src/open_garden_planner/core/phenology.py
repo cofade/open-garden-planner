@@ -412,6 +412,36 @@ def _inside_frost_free_season(day: datetime.date, spring: str | None, fall: str 
     return day >= start or day <= end
 
 
+def _frost_season_ramp(day: datetime.date, spring: str | None, fall: str | None) -> float:
+    """``0..1``: how far a TENDER plant's flowering is allowed on ``day`` by the plan's
+    frost-free season (#971): 0 outside it, opening over the ``BLOOM_RAMP_DAYS`` after the
+    last spring frost and fading over those before the first fall frost - as its bloom
+    window's own ends do. A step on the frost day popped whole plants in or out of flower.
+    A season that runs over New Year (a southern plan) is measured across it. Unreadable
+    dates make no claim: 1."""
+    start, end = parse_frost(spring, day.year), parse_frost(fall, day.year)
+    if start is None or end is None:
+        return 1.0
+    since: float
+    until: float
+    if start <= end:
+        if not start <= day <= end:
+            return 0.0
+        since, until = (day - start).days, (end - day).days
+    elif day >= start:
+        following = parse_frost(fall, day.year + 1) if day.year < datetime.MAXYEAR else None
+        since = (day - start).days
+        until = (following - day).days if following is not None else math.inf
+    elif day <= end:
+        preceding = parse_frost(spring, day.year - 1) if day.year > datetime.MINYEAR else None
+        since = (day - preceding).days if preceding is not None else math.inf
+        until = (end - day).days
+    else:
+        return 0.0
+    return (_smoothstep(0.0, BLOOM_RAMP_DAYS, since + 0.5)
+            * _smoothstep(0.0, BLOOM_RAMP_DAYS, until + 0.5))
+
+
 @lru_cache(maxsize=4096)
 def _harvest_ripeness(day: datetime.date, weeks: tuple[float, float], frost_mmdd: str) -> float:
     # Derive every possible anchor year from the offsets, including multi-year
@@ -516,12 +546,15 @@ def _evaluate_cached(
                                         ramp_from=RIPENESS_PROGRESS_FROM)
     # Outside the plan's frost-free season a TENDER plant does not flower: it is planted
     # out after the last frost. A hardy one flowers by its own months — crocus and
-    # daffodil before the last frost, asters after the first (#940).
-    if (frost_window[0] and frost_window[1]
-            and not _inside_frost_free_season(plan_date, *frost_window)):
+    # daffodil before the last frost, asters after the first (#940). Inside it, a tender
+    # plant's bloom opens over the days after the last frost and fades over those before
+    # the first, as at its window's own ends (#971): no step on the frost day.
+    if frost_window[0] and frost_window[1]:
         if not traits.frost_hardy_bloom:
-            bloom = 0.0
-        if harvest_weeks is None:
+            # the lower of the two ramps, not their product: a window ending as the
+            # first frost comes would fade twice as steeply
+            bloom = min(bloom, _frost_season_ramp(plan_date, *frost_window))
+        if harvest_weeks is None and not _inside_frost_free_season(plan_date, *frost_window):
             ripeness = 0.0
 
     # A plant that flowers before or with its leaves (magnolia, forsythia, plum, cherry)

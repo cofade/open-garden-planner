@@ -15,7 +15,7 @@ void MAIN()
 {
     vColor = COLOR;
     // #940: a plant's flowers open and fade one by one. Every vertex of one flower
-    // carries its phase in UV.y (plant_forge.accents.with_phase); while the plant's bloom
+    // carries its phase in UV.y (core/scene3d/mesh.py UV_CONTRACT); while the plant's bloom
     // (uSeason) is below 1 a flower whose phase is not below it collapses - in EVERY pass,
     // so its shadow goes with it (the colour pass's dither left whole crowns shaded by
     // flowers barely there). uSeason 1: nothing collapses, whatever a part's uvs.

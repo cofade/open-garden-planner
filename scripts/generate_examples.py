@@ -109,7 +109,8 @@ def example_content(slug):
     framing = Framing(scene, manager, module.META,
                       pitch_deg=getattr(module, "ORBIT_PITCH_DEG", DEFAULT_ORBIT_PITCH_DEG),
                       sun_offset_deg=getattr(module, "ORBIT_SUN_OFFSET_DEG", SUN_BEHIND_DEG),
-                      closer=getattr(module, "ORBIT_CLOSER", 1.0))
+                      closer=getattr(module, "ORBIT_CLOSER", 1.0),
+                      target=getattr(module, "ORBIT_TARGET", None))
     manager.set_camera_tours([
         orbit_tour(framing.orbit(), turns=getattr(module, "ORBIT_TURNS", 1.0),
                    clockwise=getattr(module, "ORBIT_CLOCKWISE", True)),
