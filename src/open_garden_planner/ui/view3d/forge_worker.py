@@ -38,6 +38,7 @@ from ...core.plant_forge import (
     forge_record,
     record_forge_spec,
     select_lod,
+    select_lod_held,
     validate_lod,
 )
 from ...core.scene3d import EngineSink, MeshPart, Params, ParamValue, Record
@@ -85,6 +86,10 @@ class ForgeWorker:
         #: #736: the cameras of an agent's pictures - each plant may take the finer
         #: detail one of them asks for, never a coarser one (``agent_eyes``)
         self._agent_eyes: NDArray[np.float64] | None = None
+        #: #808: the detail the VIEW's camera alone last chose per plant, the memory of its
+        #: hold band (``select_lod_held``). Never an agent's or a flight's choice: those take
+        #: the exact rule and leave nothing held behind them.
+        self._camera_lod: dict[str, int] = {}
         self._generation: int = 0
         self._latest_records: dict[str, Record] = {}
         self._applied_state: dict[str, tuple[object, int, object]] = {}
@@ -141,6 +146,7 @@ class ForgeWorker:
         self._latest_records.clear()
         self._applied_state.clear()
         self._applied_parts.clear()
+        self._camera_lod.clear()
         self._sync_forged.clear()
         self._pending.clear()
         for _job, _epoch, future in self._extra_flights:
@@ -192,15 +198,23 @@ class ForgeWorker:
                 # Treat items inside ~100 deg half-angle cone as visible in front
                 visible = cos_angle >= -0.15
 
+        if self._force_lod is not None:
+            return visible, dist, self._force_lod
+        # #808: the view's camera decides with a hold band, remembered per plant; it is
+        # asked every time, so the memory follows the camera during a flight or an agent's
+        # picture too, and they leave nothing held behind them
+        camera_lod = select_lod_held(dist, self._camera_lod.get(record.item_id))
+        self._camera_lod[record.item_id] = camera_lod
         if self._path_eyes is not None:
-            dist_for_lod = float(np.linalg.norm(self._path_eyes - (px, py, pz), axis=1).min())
+            # a flight's frames take the exact rule from its own eyes: what a frame shows
+            # never depends on where the view's camera was before the recording (L6)
+            lod = select_lod(float(np.linalg.norm(self._path_eyes - (px, py, pz), axis=1).min()))
         else:
-            dist_for_lod = dist
+            lod = camera_lod
         if self._agent_eyes is not None:
             # #736: an agent's camera may only bring a plant nearer, never take it away
-            dist_for_lod = min(dist_for_lod,
-                               float(np.linalg.norm(self._agent_eyes - (px, py, pz), axis=1).min()))
-        lod = self._force_lod if self._force_lod is not None else select_lod(dist_for_lod)
+            lod = min(lod, select_lod(
+                float(np.linalg.norm(self._agent_eyes - (px, py, pz), axis=1).min())))
         return visible, dist, lod
 
     @staticmethod
@@ -435,8 +449,11 @@ class ForgeWorker:
                 self._latest_records.pop(stale_id, None)
                 self._applied_state.pop(stale_id, None)
                 self._applied_parts.pop(stale_id, None)
+                self._camera_lod.pop(stale_id, None)
                 self._sync_forged.discard(stale_id)
                 self._pending.pop(stale_id, None)
+        for stale_id in [key for key in self._camera_lod if key not in plant_records]:
+            del self._camera_lod[stale_id]
 
         for record in plant_records.values():
             self.submit_record(record, lod=self._force_lod)

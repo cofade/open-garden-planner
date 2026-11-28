@@ -8844,7 +8844,10 @@ SimClock ──instant_changed / date_changed───────────�
   `sourceAlphaBlend: Zero`, `destinationAlphaBlend: One` — or the view's texture lets
   the window's white through (PF-L3D-06). Every overlay but the shade divides its colour
   by the exposure (`overlay.frag`), and the arcs are built in pre-compensated colours
-  (`ARC_ENGINE_RGBA`; the legend shows `ARC_RGBA`).
+  (`ARC_ENGINE_RGBA`; the legend shows `ARC_RGBA`). Outside the truth view the hours-of-sun
+  drape goes further (#808, ADR-063 addendum): it writes the radiance whose picture is its
+  legend colour (a fit of the measured filmic curve) and covers 1.25 x its legend alpha, as
+  Qt blends it before the tone curve - plain, a sunlit deck under it read lavender.
 - *A faded or cut part is a screen door* (`screen.frag`; `foliage_door.frag`,
   `water_door.frag` — copies of the look shaders with the discard): an ordered dither
   discards all but its share of the pixels, so it stays opaque, keeps casting its shadow
@@ -8902,7 +8905,15 @@ climber. It uses no external model assets. Object sprite colours likewise live
 in one stdlib-only material table; the SVG byte-conformance gate preserves them.
 
 `lod.py` caps total triangles at 25,000 / 6,000 / 800. Camera distances up to
-18 m use LOD0, up to 45 m use LOD1, beyond that LOD2. `ForgeCache` holds seeded
+18 m use LOD0, up to 45 m use LOD1, beyond that LOD2. The view's own camera holds
+a finer level 10 % beyond each threshold (`select_lod_held`, #808): it remembers its
+last choice per plant (`ForgeWorker._camera_lod`) and is never coarser than
+`select_lod`. The memory is the view camera's alone - an agent's eyes (#736) and a
+tour's flight take the exact rule and leave nothing held, so a recording or an agent's
+picture never depends on where the view's camera was before it. On the bench plan
+the held rings hold 0-8 of 61 plants per board camera: at most +51k triangles on
+178k (December camera, if the camera came from inside every ring), +0-17k on the
+other cameras. `ForgeCache` holds seeded
 meshes at most 256 entries and 64 MiB of array data, keyed by 2 % geometric size
 buckets (`cache.QUANT_STEP`); a hit is scaled to the requested height and spread
 (`Mesh.scaled`, inverse-transpose normals), so a tree that grows a little every
@@ -9427,7 +9438,11 @@ vertex shader, so a time-of-day step costs a uniform, not a buffer. A share betw
 a COUNT — the particles whose seed lies above it shrink away — never an opacity: blended
 in linear light, a butterfly at 9 % still lifted a dark lawn by 39 luma. Near the camera a
 leaf or butterfly shrinks to nothing by its anchor's depth (2.5 → 1.5 m); a quad is never cut
-per vertex (some corners beyond the far plane tear it into a sliver). Rain and snow wrap inside a
+per vertex (some corners beyond the far plane tear it into a sliver). A butterfly (#808) flies
+at the flowers it visits, at most `particles.BUTTERFLY_CEILING_CM` (150 cm) above its plant's
+soil - the data clamps its emitter, the shader hovers -6..+18 cm about it - and its wing pair
+is a forewing and a hindwing cut out of one swept quad (`ambient.frag`); at rest each holds a
+pose of its own, and every butterfly frequency is whole cycles per wrap of the wind's clock. Rain and snow wrap inside a
 box around the camera's target, world-anchored: the box slides, the drops do not. In the
 top-down truth view no particle is drawn.
 

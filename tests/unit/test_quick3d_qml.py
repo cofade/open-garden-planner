@@ -344,7 +344,13 @@ def test_the_overlays_blend_as_their_layer_says() -> None:
     for block in (drape, lines):
         assert "property real uExposure: root.topDown ? 1.0 : root.exposure" in block
     overlay = (QML_DIR / "overlay.frag").read_text(encoding="utf-8")
-    assert "FRAGCOLOR = vec4(vColor.rgb / uExposure, vColor.a);" in overlay
+    assert "FRAGCOLOR = vec4(color / uExposure, alpha);" in overlay
+    # #808: only the hours-of-sun drape, and only through the tone curve, writes the
+    # radiance whose picture is its legend colour; the shade, the lines and the truth
+    # view keep the plain colour
+    assert "property real uLegendTrue: root.topDown ? 0.0 : 1.0" in drape
+    for block in (shade, lines):
+        assert "property real uLegendTrue: 0.0" in block
 
 def test_shaders_named_by_the_scene_ship_beside_it_and_none_is_orphaned() -> None:
     """A shader the scene names but the bundle lacks only fails when a Model uses it —

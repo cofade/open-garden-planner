@@ -1691,6 +1691,9 @@ Item {
                 property vector3d uDomeCenter: root.groundCenter
                 property real uArcPerDepth: 0.0
                 property real uArcFlat: 0.0
+                property real uLegendTrue: 0.0      // a multiplier, not a legend colour
+                property real uGradeSaturation: 1.0
+                property real uGradeContrast: 1.0
                 shadingMode: CustomMaterial.Unshaded
                 cullMode: Material.NoCulling
                 depthDrawMode: Material.NeverDepthDraw
@@ -1729,6 +1732,11 @@ Item {
                 property vector3d uDomeCenter: root.groundCenter
                 property real uArcPerDepth: 0.0
                 property real uArcFlat: 0.0
+                // #808: through the tone curve the drape shows its legend colour (overlay.frag);
+                // the truth view has no curve and keeps the plain blend
+                property real uLegendTrue: root.topDown ? 0.0 : 1.0
+                property real uGradeSaturation: root.photoGraded ? 1.0 : root.saturation
+                property real uGradeContrast: root.photoGraded ? 1.0 : root.contrast
                 vertexShader: "overlay.vert"
                 fragmentShader: "overlay.frag"
             }
@@ -1746,6 +1754,9 @@ Item {
                     : 2.5 * 2.0 * Math.tan(root.camFov * Math.PI / 360.0)
                       / Math.max(root.pictureHeight, 1.0)
                 property real uArcFlat: root.topDown ? 2.5 / root.topDownScale : 0.0
+                property real uLegendTrue: 0.0      // lines keep their plain colour
+                property real uGradeSaturation: 1.0
+                property real uGradeContrast: 1.0
                 shadingMode: CustomMaterial.Unshaded
                 cullMode: Material.NoCulling
                 depthDrawMode: Material.NeverDepthDraw

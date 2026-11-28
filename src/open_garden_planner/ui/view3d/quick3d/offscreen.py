@@ -148,6 +148,9 @@ class OffscreenFrame:
     ground_failure: tuple[str, str] | None = None
     #: Sky textures built for this frame: 1 with ``sky_light=True``, else 0 (L1.4).
     sky_builds: int = 0
+    #: Plants the Plant Forge upgraded for this frame (``forge_scene_plants``); 0 when no
+    #: ``plant_date`` was given - the frame then shows the placeholder plants (#808).
+    forged_plants: int = 0
 
     def rgba(self) -> NDArray[np.uint8]:
         return image_rgba(self.image)
@@ -292,12 +295,13 @@ def render_records(
             sync.apply(records, sun=sun, ground=ground)  # one transaction
             while sync.ground_pending:  # a baker with a time budget: a still picture
                 sync.continue_ground()  # shows the FINISHED ground, however many passes
+            forged = 0
             if plant_date is not None:
                 from open_garden_planner.core.phenology import seasonal_ground_tint
 
                 host.set_meadow_season(seasonal_ground_tint(plant_date, latitude_deg))
-                forge_scene_plants(sink, host, records, plant_date=plant_date,
-                                   latitude_deg=latitude_deg, frost_dates=frost_dates)
+                forged = forge_scene_plants(sink, host, records, plant_date=plant_date,
+                                            latitude_deg=latitude_deg, frost_dates=frost_dates)
             for layer, mesh in (overlays or {}).items():  # the analysis overlays (L2)
                 host.set_overlay(layer, engine_buffers(mesh))
             if ambient is not None:   # the living garden (L5)
@@ -331,6 +335,7 @@ def render_records(
                 items=len(sink.item_ids()), parts=parts, build_failures=failures,
                 qt=messages.report(), sky_builds=host.sky_builds,
                 ground_tiles=len(host.ground.keys()), ground_failure=sync.ground_failure,
+                forged_plants=forged,
             )
             emit("rendered", open_ms=round(open_ms, 1), api=api, adapter=frame.adapter,
                  px=f"{image.width()}x{image.height()}", qt=messages.report()["counts"],

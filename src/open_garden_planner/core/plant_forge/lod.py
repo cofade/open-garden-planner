@@ -54,6 +54,29 @@ def select_lod(distance_cm: float) -> int:
     return LOD2
 
 
+#: #808: the view's camera gives up a plant's finer detail only this share BEYOND the
+#: threshold (18 m -> 19.8 m, 45 m -> 49.5 m), so a camera moving to and fro across a
+#: threshold does not swap the mesh on every move. One-sided: a plant still takes the
+#: finer detail at the nominal threshold, so it is never coarser than ``select_lod``.
+LOD_HOLD_BAND: Final[float] = 0.10
+
+
+def select_lod_held(distance_cm: float, previous: int | None) -> int:
+    """``select_lod`` with a one-sided hold band (#808, ``LOD_HOLD_BAND``).
+
+    ``previous`` is the detail the same camera chose last time (``None``: none yet). The
+    answer lies between ``select_lod(distance_cm)`` (never coarser) and
+    ``select_lod(distance_cm / (1 + LOD_HOLD_BAND))`` (finer only within the band): the
+    finer ``previous`` is kept while it lies in that range. Idempotent: asked again with
+    its own answer, it gives the same answer.
+    """
+    exact = select_lod(distance_cm)
+    if previous is None:
+        return exact
+    finest_held = select_lod(distance_cm / (1.0 + LOD_HOLD_BAND))
+    return min(exact, max(int(previous), finest_held))
+
+
 def lod_skeleton_budget(lod: int, base_attractors: int) -> tuple[int, int, int]:
     """Return ``(max_nodes, attractors, limb_sides)`` for ``lod``."""
     validate_lod(lod)
@@ -73,10 +96,12 @@ __all__ = [
     "LOD1_TRIANGLE_BUDGET",
     "LOD2",
     "LOD2_TRIANGLE_BUDGET",
+    "LOD_HOLD_BAND",
     "LOD_LEVELS",
     "LOD_TRIANGLE_BUDGETS",
     "lod_skeleton_budget",
     "select_lod",
+    "select_lod_held",
     "triangle_budget_for_lod",
     "validate_lod",
 ]

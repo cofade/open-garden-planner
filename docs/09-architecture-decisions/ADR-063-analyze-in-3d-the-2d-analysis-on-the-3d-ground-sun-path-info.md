@@ -240,3 +240,49 @@ without the change). The same pass found the 2D overlays hidden under lawns: ADR
 addendum "ground surfaces lie under the sun study".
 
 ---
+
+## ADR-063 addendum: the hours-of-sun drape on decking - its legend through the tone curve (#808)
+
+**Status**: Proposed (branch `pkg3d/polish-808`); awaiting the 3D review and owner acceptance.
+
+**Context**: The 3D promo survey (#808) saw decking turn lavender under the hours-of-sun
+drape. Measured on the board's noon shot (bench plan, High): the deck reads
+(166, 160, 171), Lab a* +4.3 / b* -4.9, where the 2D map lays a slate blue over it. Two
+probes found why, with the drape's look-up table swapped: an OPAQUE drape at a sun share of
+0.25 reads (63, 122, 189) for its legend (52, 88, 141) - the same hue, a third brighter;
+and black at alpha 0.5 keeps 0.65 of a sunlit deck's red but 0.47 of its blue (linear
+ratios of the picture). Qt blends a translucent material in scene-linear light BEFORE its
+filmic tone curve: the curve lifts an unlit colour (`overlay.frag` cancelled the exposure
+only), and its compression keeps the strong red of a bright warm surface under a blue
+drape. The depth fog was ruled out: with it on and off the probe patches read alike (the
+frames differ only farther away).
+
+**Decision**:
+1. **The drape writes the radiance whose picture is its legend colour** (`overlay.frag`
+   `legendRadiance`, the drape only and only outside the truth view: `uLegendTrue` is
+   `root.topDown ? 0 : 1`; the shade and the lines declare it 0). The curve is a FIT of
+   the measured readings - the Hejl-Burgess-Dawson form of 1.65 x the radiance, then the
+   view's saturation and contrast (`uGradeSaturation`, `uGradeContrast`) - not Qt's own
+   formula; it reproduced the three unclipped opaque readings within 8 levels.
+2. **It covers a quarter more** (alpha x 1.25, at most 1): blended before the curve, the
+   legend's alpha let a bright ground through more than the 2D map's sRGB blend does.
+   Chosen on a probe of gains 1.0 and 1.25 over the board's deck and lawn: legend-true
+   colour alone made the sunlit deck yellower (b* +13..+16) and the lawn at share 0 further
+   from the 2D composite (dE 28 against 17); with 1.25 every patch came nearer it (lawn dE
+   17 -> 4 at share 0, 15 -> 4 at 0.25).
+3. **Not done**: a display-space blend. Qt offers one for a material only through
+   `SCREEN_TEXTURE`, which builds the IBL cube that crashes 6.12 with the atmosphere sky
+   (PF-E3D-17). A two-pass drape was not built.
+
+**Consequences**: an opaque drape at share 0.25 reads (54, 85, 137) for its legend
+(52, 88, 141) (was (61, 119, 190)); a decking-coloured slab under the drape at share 0.25
+lands 8.0 Lab units from the 2D map's composite (was 14.0; `test_drape_legend_render.py`,
+observed failing against the previous QML). On the board's noon shot the deck reads
+(146, 135, 138), a* +4.6 / b* -0.1, chroma 4.6 (was (166, 160, 171), a* +4.3 / b* -4.9).
+**Residual, recorded:** a sunlit deck keeps a slight mauve (the board's sunlit patch a* +7.7,
+the driver's slab a* +6.6) where the 2D composite is neutral to slate (a* -1): the red the
+curve compresses is still retained, and only a display-space blend removes it. At a sun
+share of 0 the 2D map itself lays a violet-grey over the deck (a* +5, b* -9). The truth
+view and the shade layer are unchanged. `test_quick3d_qml.py` pins which overlay takes the
+legend path; PF-L3D-46; `ogp-lush-cinematic` reference 026.
+

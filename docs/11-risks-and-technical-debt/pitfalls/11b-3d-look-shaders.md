@@ -25,3 +25,20 @@ One entry per lesson, each under its permanent `PF-<AREA>-<NN>` ID. Each entry g
 - **Source:** #1012 (on grass the gate read 9.86 cm already at its own commit, #882, which also added #798's grass); `debug-verbose` case study 296
 - **Status:** standing
 - **Legacy:** none (new entry)
+
+### PF-L3D-45
+
+- **Rule:** A level-of-detail hold band remembers what the VIEW's camera chose, never the level applied: an agent's eyes or a tour's flight that made a plant finer must not stay held after they end. Keep the band one-sided (finer at the nominal threshold, coarser only beyond it), so no plant is ever coarser than `select_lod`.
+- **Pinned by:** `tests/unit/test_forge_lod_hysteresis.py`
+- **Source:** #808; ADR-064 addendum 4
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+### PF-L3D-46
+
+- **Rule:** An unlit overlay colour in Qt Quick 3D is not its legend colour: Qt blends a translucent material in scene-linear light before the filmic tone curve, so dividing by the exposure is not enough. Measure an OPAQUE overlay first, then black at alpha 0.5, before blaming a material underneath; for a legend-true drape write the radiance whose picture is the legend colour, and never reach for `SCREEN_TEXTURE` (it builds the IBL cube, PF-E3D-17).
+- **Pinned by:** `tests/integration/test_drape_legend_render.py`
+- **Source:** #808; ADR-063 addendum (the hours-of-sun drape on decking)
+- **Status:** standing
+- **Legacy:** none (new entry)
+
