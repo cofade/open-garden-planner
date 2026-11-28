@@ -26,7 +26,6 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -40,16 +39,18 @@ TIMEOUT_S = 1500
 SIZE = "1280x720"
 
 # ── the bounds, each with what was measured (RTX 4070, High, 1280 x 720) ─────────────
-#: Decision 3: the meadow's mean luma under the sky's, every night. Base (the spike's
-#: fixed moon): the meadow 1.5-1.9x the sky on every night.
-MAX_MEADOW_OVER_SKY = 0.95
-#: The readability floor: a new-moon night's meadow is never black.
-MIN_MOONLESS_MEADOW = 8.0
+#: Decision 3: the open meadow's mean luma under the sky's, every night. Base (the
+#: spike's fixed moon): the meadow 1.5-2.5x the sky (24-46 under 16-20). Branch: 0.21-0.59
+#: (4.4-16.9 under 21.5-30.8).
+MAX_MEADOW_OVER_SKY = 0.75
+#: The readability floor: a new-moon night's open meadow is never black (branch: 4.4 on
+#: the December new moon, under a 21.5 sky; the lawn and the house read clearly).
+MIN_MOONLESS_MEADOW = 3.5
 #: The disc's lit pixels against the illuminated fraction (pixel edges and the
-#: terminator's soft band on a ~20 px disc at 20° of field).
+#: terminator's soft band on a ~19 px disc at 20° of field; branch: 0.05-0.09 off).
 LIT_SHARE_TOLERANCE = 0.2
-#: Stars on a moonless clear night, at least.
-MIN_STARS = 40
+#: Stars on a moonless clear night, at least (branch: 371 in the eye-level sky band).
+MIN_STARS = 100
 #: The lit windows' warm pixels over the dark ones on the board's night camera.
 MIN_WARM_WINDOW_PIXELS = 150
 

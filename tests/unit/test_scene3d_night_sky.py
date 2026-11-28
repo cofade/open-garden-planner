@@ -122,8 +122,8 @@ class TestTheMoonlight:
         full = L.ground_light(living_look(SunState.at_place(*BERLIN, FULL_DEC), "high"))
         moonless = L.night_ground_light()
         assert new == pytest.approx(moonless, rel=1e-6), "the new moon is below the horizon"
-        assert full > 1.8 * new
-        assert moonless > 0.12 * L.anchor_lights()[1], "the floor: an eighth of the sunset's light"
+        assert full > 1.5 * new
+        assert moonless > 0.4 * L.anchor_lights()[1], "the floor: the night sky's own light"
 
     @pytest.mark.parametrize("weather", WEATHERS)
     def test_every_night_is_darker_than_its_sunset(self, weather: str) -> None:

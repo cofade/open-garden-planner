@@ -19,7 +19,12 @@ import numpy as np
 import pytest
 
 from open_garden_planner.core import shadow_geometry
-from open_garden_planner.core.scene3d import MoonState, SunState, srgb_to_linear, sun_direction_scene
+from open_garden_planner.core.scene3d import (
+    MoonState,
+    SunState,
+    srgb_to_linear,
+    sun_direction_scene,
+)
 from open_garden_planner.core.scene3d import look as L
 from open_garden_planner.core.scene3d.look import (
     AUTO_LEVELS,
@@ -537,10 +542,10 @@ class TestTheTwilightFill:
         assert L.TWILIGHT_FILL_TARGET == ((-6.0, 1.0), (-3.0, 1.02), (0.5, 1.035))
         assert L.TWILIGHT_FILL_TOP_DEG == L.GOLDEN_DEG
         night, sunset_light = L.anchor_lights()
-        # #806: the clear moonless night lies at 0.37 of the sunset's light (before: the
+        # #806: the clear moonless night lies at 0.54 of the sunset's light (before: the
         # spike's fixed moon lit it 1.8x brighter than the sunset, and the fill made up
         # twilight from 5.65° on); the fill now begins just under the sunset
-        assert night / sunset_light == pytest.approx(0.367, abs=0.005)
+        assert night / sunset_light == pytest.approx(0.541, abs=0.005)
         first = max(e for e in _dusk_elevations(0.01) if any(look_for(sun(e)).twilight_fill_linear))
         assert L.TWILIGHT_DEG < first < L.NIGHT_BELOW_DEG, first
 

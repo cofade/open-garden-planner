@@ -2730,7 +2730,27 @@ by more than 5 % between 20-s samples. A high full moon at dusk would not hold �
 sky has none: a full moon stands opposite the sun.
 
 **Measured** (RTX 4070, High, 1280 × 720, bench_small, the board's `--night` phase; before
-= the base commit through the same cameras): MEASURED_TABLE
+= the base commit through the same cameras): the open meadow (`probes.meadow_mask`) against the
+sky above the horizon through the board's night camera, mean luma:
+
+| Night (`NIGHT_CASES`) | Moon (elevation, lit) | Before: meadow / sky | After: meadow / sky |
+|---|---|---|---|
+| quarter, west, 21 Jun 21:30 UTC | 11°, 50 % | 45.8 / 18.4 (2.49) | 15.6 / 26.8 (0.58) |
+| full, high, 24 Dec 00:00 | 62°, 100 % | 24.0 / 16.0 (1.50) | 10.3 / 30.4 (0.34) |
+| full, low, 30 Jun 00:00 | 9°, 100 % | 45.8 / 18.4 (2.49) | 16.9 / 30.8 (0.55) |
+| new moon, 9 Dec 00:00 | below, 0 % | 25.4 / 15.7 (1.62) | 4.4 / 21.5 (0.21) |
+| crescent, 13 Oct 17:30 | below, 10 % | 37.5 / 18.6 (2.01) | 9.5 / 22.2 (0.43) |
+| waning quarter, 3 Oct 03:00 | 59°, 55 % | 39.8 / 19.2 (2.07) | 16.2 / 27.7 (0.59) |
+| full, high, north at 45° | 62°, 100 % | 24.0 / 16.0 (1.50) | 10.3 / 30.2 (0.34) |
+| Sydney, full, 24 Dec 13:00 | 25° in the north, 100 % | 45.8 / 20.1 (2.28) | 7.4 / 29.7 (0.25) |
+
+(December's meadow is darker in both: the season's grass tint, #943.) The disc reads its
+phase: lit share 0.58 / 0.63 / 1.06-1.08 against 0.50 / 0.55 / 1.00, its lit side towards
+the sun every time; its peak 234-245 luma (not clipped). Stars: ~370-450 local peaks in the
+eye-level sky band; their summed light 23 090 under the high full moon against 37 915 on
+the new moon. The model (`ground_light`) over a real December lunation at Berlin and Sydney:
+no rise beyond one 8-bit code of the twilight sky, no fall over 3.4 % in 20 s. The look costs
+0.60 ms instead of 0.25 (`living_look`, clear; the night anchor follows the moon).
 
 **Not decided here.** The disc is drawn at its true size (about 9 px across at the 46° hero
 field of view) — whether the owner wants it larger is a taste question for the review.

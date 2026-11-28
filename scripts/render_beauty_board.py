@@ -1673,7 +1673,7 @@ class Board:
                          **{k: row["horizon"][k] for k in ("sky_luma", "meadow_luma", "stars")})
                 self.write()
             # the windows: the board's night camera, the high full moon, lit and dark
-            camera = {shot.name: shot for shot in shots}["night"]
+            camera = survey_shot
             _name, _place, when, _north = NIGHT_CASES[1]
             sun = SunState.at_place(*plan_place, when)
             look = self.with_sky_model(living_look(sun, preset, "clear", southern=plan_place[0] < 0.0))
@@ -1689,6 +1689,7 @@ class Board:
                         item.metadata.pop(WINDOWS_LIT_KEY, None)
                 records = snapshot_records(self.scene, plan_day(when),
                                            latitude_deg=plan_place[0])
+                self._snapshot_day[id(records)] = plan_day(when)   # its plants on that date
                 rgb, _frame, info = self.frame(
                     f"night_windows_{'lit' if lit else 'dark'}_{preset}", records, sun=sun, look=look,
                     ground=self.plan_ground(), registry=registry, baked=True,

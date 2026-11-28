@@ -143,7 +143,10 @@ MOON_RISE_FADE_DEG: Final = 5.0
 #: The night rig's own 0.32 (``NIGHT.sun_brightness``, the spike's fixed moon) made the
 #: night "day for night": a high full moon lit the garden 2.5x brighter than the low sun
 #: at sunset, and the meadow read brighter than the sky (the 3D survey: meadow
-#: (25, 47, 28) under a (15, 26, 28) sky). Calibrated on the board (ADR-059 addendum, #806).
+#: (25, 47, 28) under a (15, 26, 28) sky). 0.05: through the board's night camera every
+#: night of ``--night`` keeps its open meadow at 0.21-0.59 of the sky's luma (before:
+#: 1.5-2.5x), and the year's highest full moon over Berlin lights the garden less than the
+#: low sun at sunset, so twilight falls into its night (ADR-059 addendum, #806).
 FULL_MOON_BRIGHTNESS: Final = 0.05
 #: #806: a moonlit sky is brighter than a moonless one — the sky's drawn light and its
 #: light probe (``MoodSpec.probe_exposure``, a live value: no sky rebuild) gain this share
@@ -900,12 +903,13 @@ TWILIGHT_FILL_DAY_SHARE: Final = 0.4
 #: No fill from the golden anchor up, whatever the weather: the sunset shot is the rig's.
 TWILIGHT_FILL_TOP_DEG: Final = GOLDEN_DEG
 #: #953: minimum night ambient fill as a share of the clear night sky's linear top colour
-#: (``NIGHT.sky_top``). Without it, faces turned away from the fixed moon (azimuth 165°)
-#: get only the near-black night probe (~0.0002 linear) and render pure black (<= 3 per
-#: channel). At 0.75x ``NIGHT.sky_top``, moon-away walls read at cool night-blue sRGB
-#: well above <= 3 while open meadow stays dark night, sunset (5.89°) stays untouched
-#: with ``TWILIGHT_FILL_DAY_SHARE = 0.4``, and dusk/dawn stays strictly monotone on every
-#: preset and weather.
+#: (``NIGHT.sky_top``). Without it, faces turned away from the moon get only the
+#: near-black night probe (~0.0002 linear) and render pure black (<= 3 per channel); #953
+#: set 0.75x. #806: with the night lit by the plan's own moon (a new moon gives none) the
+#: floor IS the readability of a moonless night: 4.5x keeps the December new moon's open
+#: meadow at luma 4.4 under a 21.5 sky through the board's night camera, the lawn and the
+#: house clearly readable (the first round, 1.25x: 0.9 at eye level - black), and a 62°
+#: full moon's at 10.3 under 30.4.
 NIGHT_FILL_SKY_SHARE: Final = 4.5
 _NIGHT_FILL_CLOUD_DROP: Final = 0.40
 _REC709_LUMINANCE: Final = np.array((0.2126, 0.7152, 0.0722))
