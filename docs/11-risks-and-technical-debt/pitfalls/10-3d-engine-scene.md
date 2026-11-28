@@ -519,3 +519,13 @@ trace that identifies the failing Qt call.
 - **Legacy:** none (new entry)
 
 Measured for #475 (Qt 6.12, raster engine, a comb polygon inside one 512 px tile): 4,096 vertices cost 1.36 s whole; in clipped bands of 64 rows 10.9 s (each band the whole price), in band views of 64 rows 1.32 s (at most 177 ms a band) and bit for bit the whole picture. Replaying a `QPicture` recorded once is bit for bit the direct paint for fills, plain and wide strokes and textured strokes in 1- and 8-row bands, but NOT for a translucent styled path's rim (`path_style_paint._paint_rim` cuts its masks in tiles of the painter's device), so that one is not banded. A hairline (cosmetic stroker) and a dashed pen were up to 855 and 664 px off the canvas's one image across tile borders; painted on a device that holds the whole record on the plan, 0.
+
+### PF-E3D-37
+
+- **Rule:** Never ask Qt for a picture the memory cannot hold, and never save a picture without asking the device whether it was lost during the frame: a failed readback allocation ends in an access violation inside Qt (no Python `except` sees it), and a frame drawn across a lost device comes back missing scene parts. Look at `Quick3DHost.memory_headroom()` first, and let `capture` flush its `_DeviceWatch` around the frame.
+- **Pinned by:** `tests/integration/test_capture_device_loss.py`; `tests/integration/test_capture_device_loss_render.py::test_a_capture_across_a_reported_device_loss_is_refused_and_the_host_goes_on`
+- **Source:** #809; ADR-072 addendum (#809); §8.29.15
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+Seen under memory exhaustion from parallel renderers: a 4K still with only the meadow, a snow orbit with no plants, GPU reset `0x887a0005`, out of memory `0x8007000e`, and "Failed to create readback staging texture … 0x8007000e" followed by an access violation. Qt 6.12's Direct3D 11 backend has no switch to lose a device on demand and a driver reset (TDR) would hit every process on a shared card, so the render tier emits Qt's own `sceneGraphInvalidated` inside a real frame; the handling, not the loss, is what is pinned.

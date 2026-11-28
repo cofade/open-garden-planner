@@ -223,6 +223,14 @@ STALL_S: Final = 0.5
 REPROBE_S: Final = 0.25
 
 
+class CaptureIncomplete(RuntimeError):
+    """A picture came back but cannot be trusted to show the whole scene (#809): the
+    graphics device was lost or reset while it was rendered, Qt reported a graphics
+    error, or the readback came back empty or all black. Nothing may be saved
+    from it. Engine-free for the same reason as ``HostStateError``: the capture
+    coordinator names it without loading the engine."""
+
+
 class HostStateError(RuntimeError):
     """A call the host cannot answer truthfully in its current state (module docstring:
     "What raises what"). It lives HERE, in the engine-free module — ``host.py`` raises

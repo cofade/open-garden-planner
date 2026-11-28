@@ -31,7 +31,7 @@
   },
   "1009": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Remove Smart Symbols completely (engine, persistence, translations, tests, docs)"
   },
   "1012": {
@@ -66,7 +66,7 @@
   },
   "1022": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Group rotation: a selected group has no rotation handle, so a group cannot be rotated as one unit in the UI"
   },
   "1029": {
@@ -76,17 +76,17 @@
   },
   "1030": {
     "is_pr": true,
-    "state": "OPEN",
+    "state": "MERGED",
     "title": "feat: 2D canvas follow-ups - group rotation, Smart Symbol removal, sprite/SVG sharpness (#1009, #1022, #845, #850, #873)"
   },
   "1031": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Native crash on first click after reopening a grouped, scaled plan (stale QGraphicsScene index)"
   },
   "1032": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Allow ungrouping a turned group by baking the turn into its members"
   },
   "114": {
@@ -779,6 +779,11 @@
     "state": "CLOSED",
     "title": "One polygon of a plan file can freeze the 2D canvas for minutes"
   },
+  "475": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "3D ground: one ground tile is not bounded in time, and hairlines / dashed round outlines differ from the canvas at tile borders"
+  },
   "480": {
     "is_pr": false,
     "state": "CLOSED",
@@ -1274,6 +1279,11 @@
     "state": "CLOSED",
     "title": "Low sun: a long fence shadow on the meadow shows stair steps"
   },
+  "736": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "render_3d_view: while the plan is shown, and an agent's camera has the view camera's plant detail"
+  },
   "743": {
     "is_pr": false,
     "state": "CLOSED",
@@ -1496,7 +1506,7 @@
   },
   "845": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Sprite rasterisation: 0.2-0.5 s hitch the first time a zoom crosses 100, 200 and 400 %; large sprites are redrawn at every zoom step"
   },
   "847": {
@@ -1511,7 +1521,7 @@
   },
   "850": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "SVG export: pictures embedded once per use (files 2.6-7x larger), clipped strokes lose editability, halo and badge text sized by Qt"
   },
   "852": {
@@ -1561,7 +1571,7 @@
   },
   "873": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "A huge object name still reaches the inline name editor; a selected text note of a million characters costs 126 ms per repaint"
   },
   "874": {

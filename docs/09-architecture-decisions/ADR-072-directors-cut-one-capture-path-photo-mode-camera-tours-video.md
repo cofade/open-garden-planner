@@ -687,3 +687,68 @@ UI string except the tooltip, translated in all five locales. Pinned by
 `tests/unit/test_camera_tours.py` (round trip, clamp, default duration),
 `tests/integration/test_directors_cut.py::test_a_part_turn_starts_the_orbit_at_the_view_and_stops_half_way_round`,
 and `tests/unit/test_example_specs.py` (the three stored half turns).
+
+## ADR-072 addendum: a lost device or a full memory is an error, never a picture (#809)
+
+**Status:** Implemented on `pkg3d/agent-robust`; awaiting the owner's manual test.
+
+**Context:** Under memory pressure from parallel renderers, pictures came back missing whole
+scene parts (a 4K still with only the meadow, a snow orbit without plants) before Qt
+reported a GPU reset (`0x887a0005`) or out of memory (`0x8007000e`). One 4K readback logged
+"Failed to create readback staging texture … 0x8007000e" and the process then died of an
+access violation inside Qt: no Python `except` can catch that.
+
+**Decision:**
+1. **A picture that straddles a lost device is an error (`CaptureIncomplete`).** The host
+   receives `sceneGraphInvalidated` and `sceneGraphError` on a receiver of its own
+   (`_DeviceWatch`, queued like every signal of the view), and `capture` delivers exactly that
+   receiver's queued events before and after its frame (`sendPostedEvents(watch, MetaCall)` —
+   no other slot of the app runs). A reset or a graphics error between the two, an empty
+   readback, or a picture that is all black (nothing was drawn into it; a plain sky is a colour) raises `CaptureIncomplete`
+   (`quick3d/lifecycle.py`, engine-free). Save Photo then says the photo could miss parts of
+   the garden and saves nothing; a tour frame fails the recording (`TourResult.ok` false);
+   `render_3d_view` refuses with the new `device_lost` sentence ("Nothing was changed").
+2. **The view says when its device was reset.** `HostHealth.graphics_resets` counts the
+   invalidations; the health poll writes one notice per reset ("The graphics device was
+   reset. A picture taken at that moment was not saved. If the 3D view looks wrong, switch
+   to Plan and back."). Qt's render loop is meant to build the scene graph again on the next
+   frame — NOT observed here (no real loss could be forced), so the notice promises nothing;
+   a device that cannot come back reports `sceneGraphError`, and the existing "3D is
+   unavailable on this graphics device" message says the view cannot recover.
+3. **A picture the memory cannot hold is not asked for.** Before a photo, a tour or an
+   agent's picture, `Quick3DHost.memory_headroom()` reads the graphics card's budget left to
+   this process (DXGI 1.4 `QueryVideoMemoryInfo`, local segment; none on a software adapter)
+   and the system's commit headroom (`GlobalMemoryStatusEx.ullAvailPageFile`) and takes the
+   smaller. A picture is expected to take `CAPTURE_BYTES_PER_PIXEL` = 96 bytes a device pixel
+   (the capture view's targets, measured at +650 MB for a 4K capture, about 63 B/px, with a
+   margin, plus 16 B/px of readback copies). A photo too large falls back to the largest
+   fixed size below it that fits (4K → 1440p → 1080p) and says so after saving; when none
+   fits it is refused before Qt is asked ("not enough graphics memory … Nothing was saved").
+   A tour of a size that does not fit, and an agent's picture, are refused (`memory`). An
+   unknown headroom (not Windows, no DXGI 1.4) never stops a picture.
+
+**Alternatives rejected:**
+- **Tiled capture** (render a 4K photo as four 1080p tiles with an offset projection): every
+  screen-space effect the photo has — glow, vignette, depth of field, ambient occlusion by
+  picture size (#733), the LUT grade's neighbourhood — would seam at the tile borders, and
+  the capture view's single projection would need a sheared one per tile. Not the photo
+  the preview shows.
+- **Catching the failure after the fact:** the access violation happens inside Qt's
+  readback; the process is gone before Python could see it. Only not asking helps.
+- **A Qt message handler to hear "Failed to create …" warnings:** deadlocks beside a shown
+  window (`qt_messages.py`, PF-E3D render-thread rule). The device's own signals are the
+  only report that reaches the GUI thread safely.
+
+**Consequences and limits:** The pre-flight is best effort: memory can be taken between the
+check and the readback by another process, and DXGI's per-process `CurrentUsage` read only 10–120 MB
+in a process holding a warm engine (it does not track Qt's device here), so its GPU half is about
+the OS budget; the commit headroom is the half that sees the process. The darkest real pictures
+are not black (a December night at -2 EV with vignette 1: mean 5.7, 1.9 % black pixels), so the
+all-black test does not refuse them. A loss Qt does not report (a frame drawn without
+a part whose buffer could not be made, with only a warning on the render thread) is not
+detected; an all-black picture is. No real device loss was forced in a test: Direct3D
+11 has no per-process removal hook in Qt, and a driver reset (TDR) on the shared development
+GPU would take every other process with it. The capture's handling is pinned on the real
+engine by emitting Qt's own `sceneGraphInvalidated` inside the frame
+(`tests/integration/test_capture_device_loss_render.py`), and every decision around it on the
+stand-in host (`tests/integration/test_capture_device_loss.py`).

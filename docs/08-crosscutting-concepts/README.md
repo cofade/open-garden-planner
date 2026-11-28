@@ -9623,6 +9623,32 @@ delivered file.
 **The agent's picture.** `capture_blocker()` decides without waiting; `agent_picture` renders with
 `photo=NO_PHOTO` and reports what the picture shows. See §8.19.
 
+**A lost device or a full memory is an error, never a picture (#809, ADR-072 addendum).** The
+host hears `sceneGraphInvalidated` (Qt tore the scene graph down: the device was lost) and
+`sceneGraphError` on a receiver of its own, `_DeviceWatch`, and `capture` delivers exactly that
+receiver's queued events before and after its frame — never a nested event loop, never a Qt
+message handler (which deadlocks beside a shown window). A reset or a graphics error in between,
+an empty readback or an all-black picture (nothing drawn into it; a plain sky is a colour) raises `CaptureIncomplete`
+(`quick3d/lifecycle.py`): Save Photo saves nothing and says the photo could miss parts of the
+garden, a tour frame fails its recording, an agent gets the `device_lost` sentence. The health
+poll counts `HostHealth.graphics_resets` and says once per reset that the device was reset, that
+a picture of that moment was not saved, and to switch to Plan and back if the view looks wrong
+(Qt's render loop is meant to rebuild the scene graph on the next frame; not observed, no real
+loss could be forced); a device that does not come back reports `sceneGraphError`, and the pane
+says 3D is unavailable. Before a photo,
+a tour or an agent's picture the memory is looked at first: `Quick3DHost.memory_headroom()` is
+the smaller of the graphics card's budget left to the process (DXGI 1.4
+`QueryVideoMemoryInfo`; measured on the dev box: 23.3 GB on the RTX 3090 with no device open)
+and the system's commit headroom, and a picture is expected to take
+`CAPTURE_BYTES_PER_PIXEL` (96) bytes a device pixel. A 4K photo the memory cannot hold is saved
+at the largest fixed size that fits and says so; one that nothing fits, a tour and an agent's
+picture are refused before Qt is asked — a readback Qt cannot get memory for ends in an access
+violation inside Qt ("Failed to create readback staging texture … 0x8007000e"), which no Python
+can catch. The pre-flight is best effort (memory can go between the check and the readback). A
+real device loss is not forced in a test (no per-process hook on Direct3D 11; a driver reset
+would hit every process on the shared card): the render tier emits Qt's own
+`sceneGraphInvalidated` inside a real frame (`test_capture_device_loss_render.py`).
+
 Known limits: the view must be open for an agent (ADR-072); a tour's keys live in the session;
 a capture has the view's quality preset; an agent's picture from another camera has the plant
 detail of the view's camera; a year's time-lapse spent #531's 2 MB per regrowth before the Model reuse of 2026-11-24 (about

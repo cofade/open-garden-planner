@@ -79,8 +79,8 @@ if TYPE_CHECKING:
     from .tour_recorder import TourRecorder, TourResult
     from .video_writer import FrameSink
 
-__all__ = ["BLOCKERS", "PHOTO_SIZES", "CaptureRefused", "WorkspaceCaptureCoordinator",
-           "grade_names", "photo_size"]
+__all__ = ["BLOCKERS", "CAPTURE_BYTES_PER_PIXEL", "PHOTO_SIZES", "CaptureRefused", "WorkspaceCaptureCoordinator", "capture_need_bytes",
+           "fitting_photo_key", "grade_names", "photo_size"]
 
 _LOG: Final = logging.getLogger(__name__)
 
@@ -99,13 +99,38 @@ BLOCKERS: Final = {
                  "time are moving. Call this again when it is finished. Nothing was changed.",
     "unavailable": "3D is not available on this computer (no graphics device, or the view "
                    "could not start). Nothing was changed.",
+    "memory": "There is not enough graphics memory for a picture of that size right now. Ask "
+              "for a smaller one, or call this again later. Nothing was changed.",
+    "device_lost": "The graphics device was lost while the picture was rendered, so it may "
+                   "miss parts of the garden and was not used. Call this again in a few "
+                   "seconds. Nothing was changed.",
 }
+#: What a picture of one device pixel takes, bytes, when its memory is checked before it
+#: is taken (#809): the capture view's render targets (measured, ADR-072: a 4K capture
+#: held +650 MB at 8.3 Mpx, about 63 B a pixel; 80 with a margin) and the readback (a
+#: staging texture, the picture and its converted copy, 16).
+CAPTURE_BYTES_PER_PIXEL: Final = 96
+#: The fixed photo sizes, largest first: where a photo the memory cannot hold falls back.
+_FALLBACK_ORDER: Final = ("4k", "1440p", "1080p")
 _SLIDER_STEPS: Final = 100
 _EV_STEPS_PER_STOP: Final = 10
 
 
 def _tr(text: str) -> str:
     return QCoreApplication.translate("Workspace", text)
+
+
+def _headroom(host: Any) -> int | None:
+    """``host.memory_headroom()`` where the host can answer (#809); None: unknown."""
+    ask = getattr(host, "memory_headroom", None)
+    if ask is None:
+        return None
+    try:
+        value = ask()
+    except Exception as error:  # noqa: BLE001 - "unknown" never stops a picture
+        _LOG.debug("memory headroom unknown (%s)", log_text(error))
+        return None
+    return int(value) if value is not None else None
 
 
 def _point(values: Any) -> tuple[float, float, float]:
@@ -130,6 +155,30 @@ def photo_size(key: str, view_size: tuple[float, float], ratio: float) -> tuple[
     if size is not None:
         return size
     return (max(16, round(view_size[0] * ratio)), max(16, round(view_size[1] * ratio)))
+
+
+def capture_need_bytes(size: tuple[int, int]) -> int:
+    """What a picture of ``size`` device pixels is expected to take, bytes (#809)."""
+    return int(size[0]) * int(size[1]) * CAPTURE_BYTES_PER_PIXEL
+
+
+def fitting_photo_key(asked: str, view_size: tuple[float, float], ratio: float,
+                      headroom: int | None) -> str | None:
+    """The photo size key to render for ``asked`` with ``headroom`` bytes free (#809):
+    ``asked`` itself when it fits or nothing is known, else the largest fixed size
+    below it that fits; None when none does. Qt cannot be stopped once its readback
+    has no memory (measured: "Failed to create readback staging texture ...
+    0x8007000e" and then an access violation), so the picture that cannot be held is
+    not asked for."""
+    if headroom is None or capture_need_bytes(photo_size(asked, view_size, ratio)) <= headroom:
+        return asked
+    asked_pixels = photo_size(asked, view_size, ratio)
+    for key in _FALLBACK_ORDER:
+        size = photo_size(key, view_size, ratio)
+        if size[0] * size[1] < asked_pixels[0] * asked_pixels[1] \
+                and capture_need_bytes(size) <= headroom:
+            return key
+    return None
 
 
 class CaptureRefused(RuntimeError):
@@ -198,6 +247,9 @@ class WorkspaceCaptureCoordinator(QObject):
         #: The engine is there: the Tour action follows it and the closing-dialog latch.
         self._engine_enabled = False
         self._row: QWidget | None = None
+        #: The last photo was saved smaller than asked for, for want of memory (#809):
+        #: ``(asked key, used key)``; None when it was not.
+        self.photo_fallback: tuple[str, str] | None = None
         self._size_combo: QComboBox | None = None
         self._grade_combo: QComboBox | None = None
         self._exposure: QSlider | None = None
@@ -513,7 +565,7 @@ class WorkspaceCaptureCoordinator(QObject):
 
     def save_photo(self) -> None:
         """The "Save Photo" button: ask where, render, save. Says what went wrong."""
-        from .quick3d.lifecycle import HostStateError
+        from .quick3d.lifecycle import CaptureIncomplete, HostStateError
 
         host = self._get_host()
         if host is None:
@@ -528,8 +580,22 @@ class WorkspaceCaptureCoordinator(QObject):
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
             saved = self.write_photo(Path(path), key)
-        except (HostStateError, CaptureRefused):
+        except CaptureRefused as refused:
+            if refused.code == "memory":
+                self._warn(_tr("There is not enough graphics memory for a photo right now. "
+                               "Close other programs that use the graphics card, or choose a "
+                               "smaller size. Nothing was saved."))
+            else:
+                self._warn(_tr("The 3D view is not visible right now. Bring it back and try "
+                               "again."))
+            return
+        except HostStateError:
             self._warn(_tr("The 3D view is not visible right now. Bring it back and try again."))
+            return
+        except CaptureIncomplete as error:
+            _LOG.error("Photo mode: the picture is incomplete (%s)", log_text(error))
+            self._warn(_tr("The graphics device was lost while the photo was taken, so it "
+                           "could miss parts of the garden. Nothing was saved; try again."))
             return
         except Exception as error:  # noqa: BLE001 - a failed picture must not take the app down
             _LOG.error("Photo mode: the picture failed (%s: %s)", type(error).__name__,
@@ -540,16 +606,40 @@ class WorkspaceCaptureCoordinator(QObject):
             QApplication.restoreOverrideCursor()
         if not saved:
             self._warn(_tr("The picture could not be saved to {path}.").format(path=path))
+            return
+        if self.photo_fallback is not None:
+            asked, used = self.photo_fallback
+            names = photo_size_names()
+            self._warn(_tr("There was not enough graphics memory for {asked}, so the photo "
+                           "was saved at {used}.").format(asked=names.get(asked, asked),
+                                                           used=names.get(used, used)))
 
     def write_photo(self, path: Path, size_key: str = "4k") -> bool:
         """Render the view at a size key and write it; False when the file could not be
         written. ``HostStateError`` when no frame can be had right now, ``CaptureRefused``
-        when there is no view."""
+        when there is no view (``not_open``) or not memory enough for even the smallest
+        fixed size (``memory``), ``CaptureIncomplete`` when the picture cannot be trusted
+        to show the whole garden — nothing is written then (#809).
+
+        The memory is looked at first (#809): a size it cannot hold falls back to the
+        largest one it can, and ``photo_fallback`` says ``(asked, used)``."""
         host = self._get_host()
         if host is None:
             raise CaptureRefused("not_open")
+        self.photo_fallback = None
         ratio = float(host.device_pixel_ratio())
-        size = photo_size(size_key, host.view_size(), ratio)
+        headroom = _headroom(host)
+        key = fitting_photo_key(size_key, host.view_size(), ratio, headroom)
+        if key is None:
+            _LOG.warning("Photo mode: %s needs %d MB, %s MB free: refused", size_key,
+                         capture_need_bytes(photo_size(size_key, host.view_size(), ratio)) >> 20,
+                         None if headroom is None else headroom >> 20)
+            raise CaptureRefused("memory")
+        if key != size_key:
+            _LOG.warning("Photo mode: %s needs more memory than is free (%s MB); %s instead",
+                         size_key, None if headroom is None else headroom >> 20, key)
+            self.photo_fallback = (size_key, key)
+        size = photo_size(key, host.view_size(), ratio)
         # #734: a photo's camera holds still, so its shadow map is fitted to the casters
         image = host.capture(size, label="photo", fitted_shadows=True)
         self._describe(image)
@@ -685,6 +775,9 @@ class WorkspaceCaptureCoordinator(QObject):
         if blocker is not None:
             raise CaptureRefused(blocker)
         host, clock, look = self._get_host(), self._get_clock(), self._get_look()
+        headroom = _headroom(host)
+        if headroom is not None and capture_need_bytes(size) > headroom:
+            raise CaptureRefused("memory")   # #809: a tour's frames hold the size's targets
         from .tour_recorder import TourRecorder
 
         self._tour_size = size
@@ -876,12 +969,15 @@ class WorkspaceCaptureCoordinator(QObject):
         """A picture for an agent, as PNG bytes and what it shows (``render_3d_view``). The
         view's look without photo mode's development: an agent asks what the plan looks like.
         ``CaptureRefused`` instead of a timeout. Reads, and changes nothing."""
-        from .quick3d.lifecycle import HostStateError
+        from .quick3d.lifecycle import CaptureIncomplete, HostStateError
 
         blocker = self.capture_blocker()
         if blocker is not None:
             raise CaptureRefused(blocker)
         host = self._get_host()
+        headroom = _headroom(host)
+        if headroom is not None and capture_need_bytes(size) > headroom:
+            raise CaptureRefused("memory")   # #809: never ask Qt for what it cannot hold
         if shot is not None:
             self._aim_lamps(shot.target)   # its own lamps, not the view's (#687)
         try:
@@ -890,6 +986,9 @@ class WorkspaceCaptureCoordinator(QObject):
         except HostStateError as error:   # resized or hidden a moment ago: "not now"
             _LOG.info("render_3d_view: no frame right now (%s)", log_text(error))
             raise CaptureRefused("warming_up") from error
+        except CaptureIncomplete as error:   # #809: a lost device is an error, not a picture
+            _LOG.warning("render_3d_view: incomplete picture refused (%s)", log_text(error))
+            raise CaptureRefused("device_lost") from error
         finally:
             if shot is not None:
                 self._aim_lamps(None)

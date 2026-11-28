@@ -470,6 +470,7 @@ class Workspace(QWidget):
         self._shadows_fitted = False
         self._first_frame_seen = False
         self._qml_warnings_seen = 0
+        self._graphics_resets_seen = 0  # #809: device resets the notices told of
         self._split_sizes: list[int] | None = None
         self._window_watched: QWidget | None = None
         self._build_pending = False   # a first pass waits for its notice to be painted
@@ -1007,6 +1008,7 @@ class Workspace(QWidget):
         pane.show_engine(container)
         self._first_frame_seen = False
         self._qml_warnings_seen = 0
+        self._graphics_resets_seen = 0
         self._reset_action.setEnabled(True)
         self._set_state(View3DState.STARTING)
         self._update_compat_notice()
@@ -1594,6 +1596,17 @@ class Workspace(QWidget):
             self.guard.confirm_first_frame()
             self._set_state(View3DState.RUNNING)
             self._health_timer.setInterval(HEALTH_SLOW_MS)
+        resets = int(getattr(health, "graphics_resets", 0))
+        if resets > self._graphics_resets_seen:
+            # #809: the graphics device was lost (Qt tore its scene graph down; its render
+            # loop is to build it again on the next frame - not observed here, so the
+            # notice promises nothing); a picture taken across it was refused
+            # (``CaptureIncomplete``). Said once per reset.
+            self._graphics_resets_seen = resets
+            _LOG.warning("3D view: the graphics device was reset (%d so far)", resets)
+            self._say(_NOTICE_ENGINE, self.tr(
+                "The graphics device was reset. A picture taken at that moment was not "
+                "saved. If the 3D view looks wrong, switch to Plan and back."))
         warnings = int(getattr(health, "qml_warning_count", 0))
         if warnings > self._qml_warnings_seen:
             self._qml_warnings_seen = warnings

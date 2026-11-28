@@ -112,6 +112,7 @@ from PyQt6.QtCore import (
     Qt,
     QTimer,
     QUrl,
+    pyqtSlot,
 )
 from PyQt6.QtGui import (
     QColor,
@@ -165,6 +166,7 @@ from .lifecycle import (
     REPROBE_S,
     STALL_S,
     WAIT_READY_DEFAULT_S,
+    CaptureIncomplete,
     HostState,
     HostStateError,
     WindowFacts,
@@ -244,7 +246,8 @@ GRAPHICS_API_NAMES: Final = {
 RENDERING_APIS: Final = frozenset({"OpenGL", "Direct3D11", "Vulkan", "Metal", "Direct3D12"})
 
 __all__ = [
-    "GRAPHICS_API_NAMES", "QML_DIR", "RENDERING_APIS", "SCENE_FILE", "EngineError", "EnginePart",
+    "GRAPHICS_API_NAMES", "QML_DIR", "RENDERING_APIS", "SCENE_FILE", "CaptureIncomplete",
+    "EngineError", "EnginePart",
     "HostHealth", "HostState", "HostStateError", "PickHit", "Quick3DHost", "shown_quick_windows",
 ]
 
@@ -313,6 +316,10 @@ class HostHealth:
     #: Qt could not create the graphics device for this window
     #: (``QQuickWindow.sceneGraphError``); the host will never become live.
     scene_graph_error: str | None
+    #: How often Qt tore this window's graphics down after it was up
+    #: (``QQuickWindow.sceneGraphInvalidated``: a lost graphics device, #809). Qt's
+    #: render loop builds them again on the next frame; the workspace says so.
+    graphics_resets: int = 0
 
     @property
     def ok(self) -> bool:
@@ -387,6 +394,31 @@ class _WindowWatch(QObject):
                 == QPlatformSurfaceEvent.SurfaceEventType.SurfaceCreated):
             self.created = True
         return False
+
+
+class _DeviceWatch(QObject):
+    """Where Qt's word about the graphics device arrives (#809), QUEUED to the GUI
+    thread like every other signal of the view: ``sceneGraphInvalidated`` (the
+    device was lost and its scene graph torn down) and ``sceneGraphError``. A
+    receiver of its own, so that ``Quick3DHost.capture`` can deliver exactly these
+    events right after a frame (``QCoreApplication.sendPostedEvents(watch, MetaCall)``)
+    — nothing else of the application runs then — and learn whether the frame it
+    read back straddled a loss."""
+
+    def __init__(self, parent: QObject, on_error: Callable[[Any, str], None]) -> None:
+        super().__init__(parent)
+        self.resets = 0
+        self._on_error = on_error
+
+    @pyqtSlot()
+    def invalidated(self) -> None:
+        self.resets += 1
+        _LOG.warning("3D view: the graphics device was lost; Qt tore the scene graph down "
+                     "(graphics resets so far: %d)", self.resets)
+
+    @pyqtSlot(QQuickWindow.SceneGraphError, str)
+    def error(self, error: Any, message: str) -> None:
+        self._on_error(error, message)
 
 
 def _connect_queued(signal: Any, slot: Callable[..., None]) -> None:
@@ -535,7 +567,10 @@ class Quick3DHost:
         engine = self._view.engine()
         if engine is not None:
             engine.warnings.connect(self._on_qml_warnings)
-        _connect_queued(self._view.sceneGraphError, self._on_scene_graph_error)
+        #: #809: the graphics device's own reports, on a receiver a capture can flush
+        self._device = _DeviceWatch(self._view, self._on_scene_graph_error)
+        _connect_queued(self._view.sceneGraphError, self._device.error)
+        _connect_queued(self._view.sceneGraphInvalidated, self._device.invalidated)
         _connect_queued(self._view.frameSwapped, self._on_frame_swapped)
         #: True when this window was asked to render on the SOFTWARE adapter of its
         #: graphics API (WARP on Direct3D; L1.3's compatibility mode, ADR-060). Per
@@ -1737,6 +1772,8 @@ class Quick3DHost:
             # is exactly what a capture must never do (#738). Fail closed instead.
             raise EngineError(f"capture({label!r}): no camera has been placed yet, so a "
                               f"picture from elsewhere cannot be put back")
+        self._device_news()
+        resets_before, error_before = self.graphics_resets, self._scene_graph_error
         wind_before = _get(root, "windTime")
         ring_before = _get(root, "selectionVisible")
         fitted_before = bool(_get(root, "fittedShadows"))
@@ -1782,8 +1819,17 @@ class Quick3DHost:
                 if shot is not None and shot_before is not None:
                     self.set_camera(shot_before.eye, shot_before.target, shot_before.fov_deg)
                 self._apply_photo()
+        self._device_news()
+        if self.graphics_resets != resets_before or self._scene_graph_error != error_before:
+            raise CaptureIncomplete(
+                f"capture({label!r}): the graphics device was lost while the picture was "
+                f"rendered; it may miss parts of the scene and is not used")
         if image.isNull() or image.width() == 0 or image.height() == 0:
-            raise EngineError(f"capture({label!r}): Qt delivered no picture")
+            raise CaptureIncomplete(f"capture({label!r}): Qt delivered no picture (the readback "
+                                    f"failed: no graphics memory for it, or a lost device)")
+        if _nothing_drawn(image):
+            raise CaptureIncomplete(f"capture({label!r}): the picture is all black - the "
+                                    f"graphics device drew no scene into it")
         if (image.width(), image.height()) != (width, height):
             # a ratio that does not divide this size: at most a pixel off (never at 1, 1.25, 1.5, 2)
             image = image.scaled(width, height, Qt.AspectRatioMode.IgnoreAspectRatio,
@@ -1900,7 +1946,29 @@ class Quick3DHost:
         """What Qt reported so far: frames presented, QML warnings, a graphics device
         that could not be created. Answers in every state, also on a closed host."""
         return HostHealth(self.frames_presented, tuple(self._qml_warnings),
-                          self._qml_warning_count, self._scene_graph_error)
+                          self._qml_warning_count, self._scene_graph_error,
+                          self.graphics_resets)
+
+    @property
+    def graphics_resets(self) -> int:
+        """How often Qt tore this window's graphics down (a lost device, #809)."""
+        return 0 if sip.isdeleted(self._device) else self._device.resets
+
+    def memory_headroom(self) -> int | None:
+        """What a picture may still take, bytes (#809): the least of the graphics
+        card's budget left to this process (none on a software adapter, whose memory
+        is the system's) and what the system can still commit. None: unknown."""
+        from .adapter_info import commit_headroom, gpu_memory_headroom
+
+        known = [value for value in (None if self.prefers_software else gpu_memory_headroom(),
+                                     commit_headroom()) if value is not None]
+        return min(known) if known else None
+
+    def _device_news(self) -> None:
+        """Deliver what Qt said about the device since the last event-loop pass —
+        only to the host's own receiver: nothing else runs (#809)."""
+        if not sip.isdeleted(self._device):
+            QCoreApplication.sendPostedEvents(self._device, QEvent.Type.MetaCall.value)
 
     # ── internals ────────────────────────────────────────────────────────────
 
@@ -2039,6 +2107,18 @@ class Quick3DHost:
 #: summer light xyz, autumn dark xyz, autumn light xyz - the indices its
 #: ``seasonTargets`` reads.
 SEASON_STRIDE: Final = 23
+
+
+def _nothing_drawn(image: QImage) -> bool:
+    """Every pixel of ``image`` black (#809): what a readback of a target the device never
+    drew into comes back as. A garden never is — a plain sky background in compatibility
+    mode is the sky's colour, a night is not exactly black. Read on a sparse grid of at
+    most 64 x 64 pixels and the four corners; the first pixel that is not black ends the
+    look (a real picture: within the first row)."""
+    width, height = image.width(), image.height()
+    xs = sorted({0, width - 1, *range(0, width, max(1, width // 64))})
+    ys = sorted({0, height - 1, *range(0, height, max(1, height // 64))})
+    return all(image.pixel(x, y) & 0xFFFFFF == 0 for y in ys for x in xs)
 
 
 def season_values(state: PhenologyState) -> list[float]:
