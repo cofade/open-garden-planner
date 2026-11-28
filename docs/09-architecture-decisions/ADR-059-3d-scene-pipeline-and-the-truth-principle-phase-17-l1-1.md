@@ -2794,7 +2794,13 @@ not show:
   against its 3.6 gate (master 2.76). `fog_of_horizon(twilight)` mixes `NIGHT_FOG_OF_HORIZON`
   (0.88) in by `twilight_mix`; the day's fog is unchanged. The overcast shares
   (`weather._FOG_UNDER_CLOUD_*`) were fitted on 0.8's fog, so `weather_fog` rescales them: a
-  full deck keeps its fitted fog whatever the clear night's factor.
+  full deck keeps its fitted fog whatever the clear night's factor. After (the 3D reviewer's
+  re-measure at 640x360): the clear night's step 2.34 low / 2.38 high (before 4.34 / 4.41,
+  master 2.76), every day step identical; the cloudy nights 2.02 (partly cloudy), 0.68
+  (overcast, rain), 0.99 (snow), sky and land within 1.6 luma. All ten day shots of the
+  board pixel-identical to before; the night shots move by at most 4 levels. The `--selftest`
+  living frame (a rainy night with no sky) rendered on WARP still passes `judge_living_frame`
+  (103 warm pixels against 4 needed; master 89).
 
 Pinned by `tests/unit/test_scene3d_weather.py::test_the_flat_fill_carries_the_nights_floor_in_every_weather`
 (seen failing without the fix: 5 weathers) and `tests/unit/test_scene3d_look.py`'s fog rule.

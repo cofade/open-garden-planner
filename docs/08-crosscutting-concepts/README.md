@@ -9816,7 +9816,8 @@ the living look's garden-light ramp, so `look_for` alone (no `living_look`) show
 sky — so a WARP night reads mean luma 23 instead of 3.5; by day the floor is zero. The fog
 meets the night horizon by its own factor: `fog_of_horizon(twilight)` mixes
 `NIGHT_FOG_OF_HORIZON` (0.88) over `FOG_OF_HORIZON` (0.8) by `twilight_mix`, because #806's
-brighter night sky left one factor's fog 4.41 luma under it at the render tier's size. The
+brighter night sky left one factor's fog 4.41 luma under it at the render tier's size (2.38
+after, under the 3.6 gate; master 2.76). The
 overcast shares in `weather_fog` are rescaled so a full deck keeps the fog they were fitted
 on. ADR-059 addendum (#806), "The package's 3D review".
 
