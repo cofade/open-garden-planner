@@ -426,6 +426,8 @@ def scenario_ground_plan(ctx: base.Context) -> dict[str, Any]:
                       "frame": ctx.save("ground_plan_first_pass", host.grab("ground_plan_first_pass")),
                       **slow.facts()}
         pending: list[int] = [slow.baker.pending]  # type: ignore[union-attr]
+        # #475: a spent budget paints ONE slice a pass - a record, or a band of one
+        sliced = slow.baker.records_painted + slow.baker.bands_painted  # type: ignore[union-attr]
         per_pass: list[int] = []
         held: list[int] = []
         while slow.sync.ground_pending:
@@ -436,6 +438,8 @@ def scenario_ground_plan(ctx: base.Context) -> dict[str, Any]:
             held.append(host.ground.textures_held())
         out["budgeted"] = {
             "first_pass": first_pass, "passes": 1 + len(per_pass), "pending": pending,
+            "slices_after_first": (slow.baker.records_painted  # type: ignore[union-attr]
+                                   + slow.baker.bands_painted - sliced),  # type: ignore[union-attr]
             "uploads_per_pass": per_pass, "textures_held_max": max(held, default=0),
             "uploads": _tile_uploads() - uploads, "digest_equals_first": slow.digest() == first_digest,
             "frame": ctx.save("ground_plan_budgeted", host.grab("ground_plan_budgeted")),

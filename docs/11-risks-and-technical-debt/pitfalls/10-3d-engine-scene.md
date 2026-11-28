@@ -509,3 +509,13 @@ schedules `deleteLater()`. The driver now processes deferred deletions while
 Qt and the watchdog are live and requires the native window to be gone. The
 parent still requires a clean exit. The historical crash has no native stack
 trace that identifies the failing Qt call.
+
+### PF-E3D-36
+
+- **Rule:** To paint part of an image in slices, paint into a band VIEW of the image's bytes (a `QImage` over the band's rows with the image's stride), never through a clip rect: Qt's raster engine rasterises the whole path for every clipped call. A pen up to a pixel wide and a dashed pen depend on where the DEVICE ends (Qt clips and steps them there) — paint them on a device whose edges are the reference's.
+- **Pinned by:** `tests/integration/test_ground_bake_slices.py::test_an_expensive_record_is_painted_in_bands_and_is_the_whole_bit_for_bit`; `tests/integration/test_ground_bake_slices.py::test_the_issues_border_cases_are_the_canvas_bit_for_bit`
+- **Source:** #475; §8.29.5 ("A tile is painted in slices", known limit 2)
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+Measured for #475 (Qt 6.12, raster engine, a comb polygon inside one 512 px tile): 4,096 vertices cost 1.36 s whole; in clipped bands of 64 rows 10.9 s (each band the whole price), in band views of 64 rows 1.32 s (at most 177 ms a band) and bit for bit the whole picture. Replaying a `QPicture` recorded once is bit for bit the direct paint for fills, plain and wide strokes and textured strokes in 1- and 8-row bands, but NOT for a translucent styled path's rim (`path_style_paint._paint_rim` cuts its masks in tiles of the painter's device), so that one is not banded. A hairline (cosmetic stroker) and a dashed pen were up to 855 and 664 px off the canvas's one image across tile borders; painted on a device that holds the whole record on the plan, 0.

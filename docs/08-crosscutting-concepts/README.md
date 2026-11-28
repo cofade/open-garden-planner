@@ -7279,12 +7279,44 @@ bound is not forced down to 10 ms across CI hardware, it follows the `BAKE_BUDGE
 median per move): 7.29–12.15 ms uninstrumented in one pass, 10.57–14.57 ms under coverage in one
 or two passes; two-tile edits keep 10 ms in one pass. Measured with the real clock
 at L1.5: bench_small opens in 2 passes (longest 11.6 ms), bench_large in 8 (longest 13.4 ms).
-What the budget does NOT bound is one tile: a pass costs the budget plus the tile it is in — and
-one tile more when it brings an edit while older tiles are still pending (below). The
-plan built to be slow — two gravel paths of 16,384 points zigzagging over 16 tiles (gravel's dots,
-measured before L4's owner pass made gravel a texture), 12.6 s in one
-call before — is now 16 passes of 0.73 s in the median (longest 0.92 s), and moving a 1 m square
-beside those paths is two passes of 0.45 s; a COMB polygon is worse still (the cost table below).
+**A tile is painted in slices, and resumed (#475).** Until #475 the budget was checked between
+tiles only, so one tile under an expensive item held the GUI thread for as long as it took (two
+gravel paths of 16,384 points zigzagging over 16 tiles: 16 passes of 0.73 s; the comb polygon of
+the cost table below: 19 s). Now a pass stops between two SLICES of a tile — a record, or a
+**band of rows** of a record whose cost (`_cost`: outline vertices × passes) is at least
+`BAND_MIN_COST` (2,048) — and a tile it leaves half painted is kept as far as it got
+(`_TileJob`: the picture so far, the next record, the next band row, the tile's `WalkBudget` and
+its failures) and resumed by the next pass; it is handed out only when it is finished, and
+dropped when what the tile is to be painted with changes. A banded record's paint is RECORDED
+once into a `QPicture` (every point converted, every path built and stroked, every element and
+dash charged to the tile's budget) and each band REPLAYS it into a view of the tile's own bytes
+(a `QImage` over the band's rows with the tile's stride), so Qt rasterises only that band's rows.
+A band is sized from the time this record's rows took so far to fit what is left of the budget,
+at most twice the last band, at least ONE row. Banded: large outlines, plain lines and the
+opaque textured paths (gravel, dirt). Not banded: hairlines and dashed pens (their pixels depend
+on where the device ends), styles with elements and sprites (made in Python per call), and a
+translucent textured path (its rim is masked in tiles of the device, which a replay does not
+reproduce pixel for pixel — measured). The promise stays: once nothing is pending the tiles are
+one unbudgeted bake, bit for bit (pinned per banded kind in `test_ground_bake_slices.py`).
+**What a pass costs now:** the budget plus one slice — and one more when it brings an edit
+while older tiles are pending. A slice is one record's paint (a recording at the vertex bound:
+25 to 33 ms) or one band (≥ 1 row; one row of the comb below: about 3.6 ms). Measured with
+`tests/integration/ground_bake_border_measure.py time` (the pass's `bake` alone, real clock):
+
+| In ONE tile | Before #475: longest pass | After: longest pass | After: passes, total |
+|---|---|---|---|
+| two gravel paths of 16,384 points (textured since L4) | 238 ms | 51 ms | 6, 0.13 s |
+| ONE comb polygon of 16,384 vertices | 1,860 ms | 41 ms (the first: admission and recording); later passes 13 to 16 ms | 163, 2.25 s |
+| the same comb, translucent | 1,742 ms | 34 ms | 162, 2.18 s |
+
+(The comb measured here lies inside one tile; the 19 s of the cost table below is L1.5's comb,
+measured before Qt 6.12.) Two Qt facts this rests on, measured for #475: a CLIP rect does not
+shorten Qt's rasterising — a comb of 4,096 vertices painted in clipped bands of 64 rows cost
+10.9 s against 1.36 s whole, every band the whole price — while a band VIEW (a `QImage` over the
+band's rows of the same bytes) splits the price by rows (1.32 s in bands of 64 rows, at most
+177 ms a band), bit for bit the same picture; and replaying a `QPicture` of a record is bit for
+bit its direct paint for fills, plain and wide strokes and textured strokes, but NOT for a
+translucent styled path's rim, whose masks are cut in the painter's device tiles.
 
 `SceneSync` reports it: `ground_pending` is true while tiles are pending; `continue_ground()` is
 the pass for a caller with nothing new to apply (one bake, no diff, no builder; one transaction
@@ -7493,20 +7525,29 @@ A STILL PICTURE of a live view goes that way too, never through repeated `host.g
 1. **Arcs, Bézier curves and text are not on the ground.** They have no record — the snapshot
    knows rectangles, ellipses, circles, polygons and polylines — so the 3D view shows nothing of
    a construction arc, a curve or a text annotation, flat or not.
-2. **A line up to a pixel wide is not the canvas's, pixel for pixel, where it crosses tiles.** Qt
-   rasterises such a pen per image and starts anew in every tile. Measured on a 1100 × 700 cm
-   plan of six tiles: a SOLID 1 px line differs from the canvas's one image in 420 to 569 px by
-   more than 8 of 255 (largest 147; the review's line: 1,123 px, largest 171), mean ≤ 0.07; a
-   DASHED one has its dashes somewhere else in a tile — up to 1,903 px by more than 8, largest
-   225, mean ≤ 0.22. The same lines at 1.5 px and wider, solid or dashed, are bit-identical. The
-   hairlines INSIDE a path style (a border, a bar, a mesh) behave the same: mean ≤ 0.016.
-3. Where a dashed outline is cut to a tile, the one corner where its two ends meet is blended
-   twice (a pen-width square: at most 120 px by more than 2).
-4. **A dashed circle or ellipse that crosses a tile border is stroked along chords** (0.02 px from
-   the true curve), Qt's own along four Bézier arcs: the dashes lie up to a pixel apart. Measured
-   for a circle of 110 cm with a 7.5 cm dashed pen across two and four tiles, turned or not:
-   mean 0.018 to 0.020, about 1,000 px by more than 8 (largest 76). Wholly inside one tile it is
-   the canvas's own call, bit for bit.
+2. **Fixed by #475 within a bound: a line up to a pixel wide is the canvas's, pixel for pixel,
+   where it crosses tiles.** Qt's cosmetic stroker clips each line at the DEVICE's edge and steps
+   it from there, and a dashed pen is dashed from there: a tile is another device than the
+   canvas's one image. So a plain line or an outline whose pen is up to a pixel wide, or dashed,
+   and that crosses a tile border is painted, in each tile, on a **whole-record device**
+   (`GroundBaker._whole_device`): an image of all of the record that lies on the plan, which
+   the tile's picture so far is copied into and copied back out of. Qt then clips the record at
+   the plan's edge, as the canvas does. Measured (`ground_bake_border_measure.py border`, pixels
+   off the canvas by more than 8 of 255): a 1 px dashed line across six tiles 664 → 0 (largest
+   225 → 0), a dashed circle of 110 cm across a border 720 → 0 (largest 55 → 0), six random
+   solid hairlines of 1 px and of 0.5 px up to 855 and 117 → 0 each; every case bit for bit.
+   The bound: a record whose whole box is above `WHOLE_DEVICE_MAX_PIXELS` (4 Mpx, 16 MB for the
+   one record a tile paints at a time) is cut to the tile as before (a dashed line of 19 km
+   keeps its arithmetic dash phase, which Qt's own dasher loses over kilometres beside the
+   image), and so is a hairline INSIDE a path style (a border, a bar, a mesh): mean ≤ 0.016, as
+   before. On a whole-record device each tile is charged the whole outline's dashes.
+3. Where a dashed outline is CUT to a tile (above the whole-record bound), the one corner where
+   its two ends meet is blended twice (a pen-width square: at most 120 px by more than 2). On a
+   whole-record device it is the canvas's corner.
+4. **A dashed circle or ellipse cut to a tile** (above the whole-record bound) **is stroked along
+   chords** (0.02 px from the true curve), Qt's own along four Bézier arcs: the dashes lie up to
+   a pixel apart (mean about 0.02, about 1,000 px by more than 8, largest 76, for a circle of
+   110 cm). Below the bound it is Qt's own call on the whole-record device: bit for bit (#475).
 5. A plan of more than 16.7 million cm² (41 × 41 m) is baked at ½ px/cm, a larger one coarser
    still.
 6. **No repeated `grab()` on a live host that is not presenting.** Direct3D 11 frees what was

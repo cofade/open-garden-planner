@@ -63,7 +63,17 @@ One call does not have to finish: ``bake`` paints for a TIME BUDGET
 (``BAKE_BUDGET_S``) and leaves the tiles it has not reached PENDING — still the
 objects they were — for the calls after it (``GroundBaker``, "the time budget").
 Painting is the one part of a bake whose cost Qt decides and a plan can drive
-up; only the baker can stop between two tiles.
+up, so the baker stops between two SLICES of a tile (#475): a record, or a band
+of rows of an expensive one. A tile a pass leaves half painted is resumed by the
+next pass where it stopped, and handed out only when it is finished.
+
+Tile borders (#475). A pen up to a pixel wide is stepped by Qt's cosmetic stroker
+from where its DEVICE clips it, and a dashed pen is dashed from there: a tile is
+another device than the canvas's one image of the plan. So a plain line or an
+outline with such a pen that crosses a tile border is painted, in each tile, on a
+device that holds all of it on the plan (``GroundBaker._whole_device``) — Qt then
+clips it at the plan's edge, as the canvas does, and the tile's pixels are copied
+out of it: the canvas's pixels, bit for bit.
 
 What a bake may cost (a plan file is untrusted input, §8.11)
 ------------------------------------------------------------
@@ -168,8 +178,19 @@ from itertools import pairwise
 from typing import Any, Final
 
 import numpy as np
+from PyQt6 import sip
 from PyQt6.QtCore import QPointF, QRectF, Qt
-from PyQt6.QtGui import QBrush, QColor, QImage, QPainter, QPainterPath, QPen, QPolygonF, QTransform
+from PyQt6.QtGui import (
+    QBrush,
+    QColor,
+    QImage,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPicture,
+    QPolygonF,
+    QTransform,
+)
 
 from open_garden_planner.core.fill_patterns import FillPattern, create_pattern_brush
 from open_garden_planner.core.furniture_renderer import (
@@ -267,7 +288,7 @@ _ELEMENT_REACH: Final = (2.5, 8.0)
 #: two such gravel paths zigzagging over a 16-tile plan, is 11.8 s of painting
 #: (0.73 s a tile, the same dots) and again whenever that item is edited. The two bench plans:
 #: 13 ms and 69 ms. No count here bounds Qt's time for a scanline that crosses
-#: 16,000 edges; ``BAKE_BUDGET_S`` holds a CALL to one such tile, no more.
+#: 16,000 edges; ``BAKE_BUDGET_S`` holds a CALL to one SLICE of such a tile (#475).
 TILE_RECORDS: Final = 256
 TILE_VERTICES: Final = 262_144
 TILE_ELEMENTS: Final = 16_384
@@ -293,13 +314,31 @@ _ELLIPSE_MAX_CHORDS: Final = 2048
 #: gate 10 ms for one small edit of two tiles on the bench plans — an edit that
 #: fits the gate is one pass (measured at L1.5: the bench plans opened in 2 and 8
 #: passes, the longest 13.4 ms; a four-tile edit can run over, #615). A pass
-#: paints at least one tile and looks at the clock after each: it
-#: costs at most the budget plus ONE tile — plus one more when it brings an edit
-#: while older tiles are pending (``GroundBaker``: the backlog cannot starve) —
-#: and what one tile can cost is above: milliseconds on a plan somebody drew, 0.2
-#: to 2.65 s at the bounds for the shapes measured there, 19 s and more under a
-#: comb.
+#: paints at least one SLICE of a tile and looks at the clock after each (#475): a
+#: slice is one record, or one BAND of rows of an expensive record
+#: (``BAND_MIN_COST``), and a tile the budget leaves half painted is resumed by the
+#: next pass where it stopped — never handed out half painted. So a pass costs the
+#: budget plus ONE slice (plus one more when it brings an edit while older tiles are
+#: pending: the backlog cannot starve), and a band is sized from the time its
+#: record's rows took so far to fit what is left of the budget, down to ONE row.
+#: What one row of one record can cost is Qt's: measured (#475) 3.6 ms a row under
+#: a comb polygon of 16,384 vertices that took 1.86 s as one call.
 BAKE_BUDGET_S: Final = 0.010
+#: A record whose ``_cost`` (outline vertices × passes) is at least this is painted
+#: in BANDS of rows, with a look at the clock between two bands (#475). Below it a
+#: record is one slice: its paint is one call of milliseconds, and a band costs the
+#: record's Python preparation again.
+BAND_MIN_COST: Final = 2048
+#: The rows of an expensive record's FIRST band, before its rows were timed.
+_FIRST_BAND_ROWS: Final = 1
+#: The largest device a record is painted on WHOLE, in pixels (#475): a hairline
+#: (a pen up to a pixel wide) or a dashed line or outline that crosses a tile
+#: border is painted on a device that holds all of it that lies on the plan — Qt
+#: then clips it where the canvas clips it, at the plan's edge, and steps its
+#: pixels and its dashes from where the canvas does. 4 Mpx is 16 MB for the one
+#: record a tile paints at a time; a record whose whole box is larger is cut to the
+#: tile as before (known limits 2 to 4 of §8.29.5).
+WHOLE_DEVICE_MAX_PIXELS: Final = 4 * 1024 * 1024
 
 
 
@@ -499,14 +538,20 @@ def _axis_rect(ring: tuple[tuple[float, float], ...], ox: float, oy: float) -> Q
     return QRectF(xs[0] + ox, ys[0] + oy, xs[1] - xs[0], ys[1] - ys[0])
 
 
-def _element_clip(painter: QPainter, width_cm: float) -> tuple[float, float, float, float] | None:
+def _element_clip(painter: QPainter, width_cm: float, device: QRectF | None = None
+                  ) -> tuple[float, float, float, float] | None:
     """The painter's device, as a box in the coordinates it paints in now, grown by
     what a style's element can reach: outside of it no element need be generated.
-    None when the painter's transform cannot be inverted (nothing would be seen)."""
+    None when the painter's transform cannot be inverted (nothing would be seen).
+
+    ``device``: the TILE, in the painter's device pixels, when the painter paints
+    into a band of it (#475): the elements, the dash runs and their charges are the
+    tile's whatever band is painted, so a tile painted in bands is the tile painted
+    whole, bit for bit."""
     inverse, invertible = painter.transform().inverted()
     if not invertible:
         return None
-    box = inverse.mapRect(QRectF(painter.viewport()))
+    box = inverse.mapRect(device if device is not None else QRectF(painter.viewport()))
     factor, constant = _ELEMENT_REACH
     grow = factor * width_cm + constant + _SPILL_PX / _scale(painter)
     return (box.left() - grow, box.top() - grow, box.right() + grow, box.bottom() + grow)
@@ -565,7 +610,7 @@ def _length(points: list[QPointF], closed: bool) -> float:
 
 
 def _stroke_dashed(painter: QPainter, points: list[QPointF], pen: QPen, width_cm: float,
-                   budget: WalkBudget, *, closed: bool = False) -> None:
+                   budget: WalkBudget, *, closed: bool = False, device: QRectF | None = None) -> None:
     """A dashed line, cut to the painter's device BEFORE it is stroked. Each run
     inside is stroked with the dash offset of the place it starts at, so the
     dashes lie where the whole line's would and the dasher is never handed the
@@ -573,7 +618,7 @@ def _stroke_dashed(painter: QPainter, points: list[QPointF], pen: QPen, width_cm
     the budget does not cover is stroked solid. (Qt's own dasher was measured to
     skip what lies outside an image, but that is its implementation's kindness,
     not a bound of ours — and over kilometres it loses the dash phase.)"""
-    clip = _element_clip(painter, width_cm)
+    clip = _element_clip(painter, width_cm, device)
     if clip is None or len(points) < 2:
         return
     scale = _scale(painter)
@@ -623,9 +668,12 @@ SURFACE_OUTLINE_KINDS: Final[frozenset[str]] = frozenset({
 
 
 def _paint_filled(painter: QPainter, record: Record, paint: Paint, ox: float, oy: float,
-                  budget: WalkBudget, *, surface_outlines: bool = False) -> None:
+                  budget: WalkBudget, *, surface_outlines: bool = False,
+                  device: QRectF | None = None, whole: bool = False) -> None:
     """A rectangle, an ellipse, a circle or a polygon: its sprite, or pen and brush
-    and the one call the item's own ``paint()`` makes."""
+    and the one call the item's own ``paint()`` makes. ``whole``: the painter's device
+    holds the whole record (``GroundBaker``'s whole-record device, #475) - a dashed
+    outline is the canvas's own call then, never cut to a tile."""
     material = record.material
     shape = record.shape
     object_type = _object_type(record.kind)
@@ -696,10 +744,12 @@ def _paint_filled(painter: QPainter, record: Record, paint: Paint, ox: float, oy
     # tile before they are stroked.
     width = paint.stroke_width_cm
     scale = _scale(painter)
-    clip = _element_clip(painter, width)
+    clip = _element_clip(painter, width, device)
     if clip is None:
         return
-    if rect is not None:
+    if whole:
+        inside = True
+    elif rect is not None:
         inside = (clip[0] <= rect.left() and rect.right() <= clip[2]
                   and clip[1] <= rect.top() and rect.bottom() <= clip[3])
     else:
@@ -732,15 +782,16 @@ def _paint_filled(painter: QPainter, record: Record, paint: Paint, ox: float, oy
     if rect is not None:
         rings = [_rect_points(rect) if shape == SHAPE_RECTANGLE else _ellipse_points(rect, scale)]
     for closed_line in rings:
-        _stroke_dashed(painter, closed_line, pen, width, budget, closed=True)
+        _stroke_dashed(painter, closed_line, pen, width, budget, closed=True, device=device)
 
 
 def _paint_polyline(painter: QPainter, record: Record, paint: Paint, ox: float, oy: float,
-                    budget: WalkBudget) -> None:
+                    budget: WalkBudget, *, device: QRectF | None = None, whole: bool = False) -> None:
     """A path or a line: its style's painter (shared with ``PolylineItem``), else
     the plain stroke of ``QGraphicsPathItem.paint``. A style's elements are
     generated only inside the painter's device and charged to ``budget``; so are
-    the dashes of a dashed line."""
+    the dashes of a dashed line. ``whole``: the device holds the whole line (#475):
+    a dashed line is the canvas's own call, its dashes charged for its whole length."""
     points = _item_points(record.path, ox, oy)
     if len(points) < 2:
         return
@@ -759,13 +810,16 @@ def _paint_polyline(painter: QPainter, record: Record, paint: Paint, ox: float, 
         except KeyError:
             style = PathFenceStyle.NONE
     if style is not PathFenceStyle.NONE:
-        clip = _element_clip(painter, width_cm)
+        clip = _element_clip(painter, width_cm, device)
         if clip is None:
             return
         if PathStylePaint(points, pen, path, clip=clip, budget=budget).paint(painter, style):
             return
     brush = _brush(material)  # none for a line; a filled one is filled, as on the canvas
-    if not _is_dashed(pen):
+    if whole and _is_dashed(pen) and not budget.take_dashes(
+            _dash_count(_length(points, False), width_cm, _scale(painter))):
+        pen.setStyle(Qt.PenStyle.SolidLine)  # the tile cannot afford its dashes
+    if whole or not _is_dashed(pen):
         painter.setPen(pen)
         painter.setBrush(brush)
         painter.drawPath(path)
@@ -774,11 +828,12 @@ def _paint_polyline(painter: QPainter, record: Record, paint: Paint, ox: float, 
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(brush)
         painter.drawPath(path)
-    _stroke_dashed(painter, points, pen, width_cm, budget)
+    _stroke_dashed(painter, points, pen, width_cm, budget, device=device)
 
 
 def paint_record(painter: QPainter, record: Record, *, budget: WalkBudget | None = None,
-                 surface_outlines: bool = False) -> None:
+                 surface_outlines: bool = False, device: QRectF | None = None,
+                 whole: bool = False) -> None:
     """Paint one record's surface as the 2D canvas paints the item.
 
     ``painter``'s transform must map SCENE centimetres to the device (east to +x;
@@ -793,6 +848,12 @@ def paint_record(painter: QPainter, record: Record, *, budget: WalkBudget | None
     (``WalkBudget``) — the caller's when several records share one image (a
     tile), else one tile's worth for this call. Elements and dashes are generated
     only inside the painter's device: what lies beside the image is never drawn.
+
+    ``device`` (#475): the tile, in the painter's device pixels, when the painter
+    paints a BAND of it - what is generated and charged is the tile's
+    (``_element_clip``). ``whole`` (#475): the painter's device holds all of the
+    record that lies on the plan (``GroundBaker``'s whole-record device): a dashed
+    line or outline is the canvas's own call, never cut to the device.
     """
     if budget is None:
         budget = tile_budget()
@@ -817,10 +878,10 @@ def paint_record(painter: QPainter, record: Record, *, budget: WalkBudget | None
         if paint.opacity < 1.0:
             painter.setOpacity(found_opacity * paint.opacity)
         if record.shape == SHAPE_POLYLINE:
-            _paint_polyline(painter, record, paint, ox, oy, budget)
+            _paint_polyline(painter, record, paint, ox, oy, budget, device=device, whole=whole)
         elif record.shape in (SHAPE_CIRCLE, SHAPE_ELLIPSE, SHAPE_RECTANGLE, SHAPE_POLYGON):
             _paint_filled(painter, record, paint, ox, oy, budget,
-                          surface_outlines=surface_outlines)
+                          surface_outlines=surface_outlines, device=device, whole=whole)
     finally:
         painter.restore()
         # … and ABSOLUTELY: a painter that raised between a ``save()`` and its
@@ -1017,16 +1078,18 @@ class GroundBaker:
 
     THE TIME BUDGET. ``budget_s`` (default ``BAKE_BUDGET_S``, 10 ms; None: no
     budget) is what ONE ``bake`` call spends painting: it paints at least one
-    tile, looks at ``clock`` after each, and when the budget is spent leaves the
-    tiles it has not reached PENDING — handed out as the objects they were (a
-    stale picture there, never a wrong one elsewhere; bare ground where there was
-    none yet). ``pending`` says how many; every later ``bake`` — whatever it is
-    told — goes on with them, nearest to the last edit first, and re-admits only
-    the tiles the new changes touch. THE BACKLOG CANNOT STARVE: a call that
-    brings an edit while older tiles are pending paints the edit's own tiles
-    first (as many as the budget allows, at least one) and then at least ONE tile
-    of the backlog, budget or not — so a pass costs at most the budget plus two
-    tiles, and an edit a pass still drains the backlog.
+    SLICE — a record, or a band of rows of a record whose cost is at least
+    ``BAND_MIN_COST`` (#475) — looks at ``clock`` after each, and when the budget
+    is spent leaves the tiles it has not finished PENDING — handed out as the
+    objects they were (a stale picture there, never a wrong one elsewhere; bare
+    ground where there was none yet), a half-painted one kept as far as it got for
+    the next call (``_TileJob``). ``pending`` says how many; every later ``bake`` —
+    whatever it is told — goes on with them, nearest to the last edit first, and
+    re-admits only the tiles the new changes touch. THE BACKLOG CANNOT STARVE: a
+    call that brings an edit while older tiles are pending paints the edit's own
+    tiles first (as many as the budget allows, at least one slice) and then at
+    least ONE slice of the backlog, budget or not — so a pass costs at most the
+    budget plus two slices, and an edit a pass still drains the backlog.
     Once ``pending`` is 0 the tiles are exactly those of one unbudgeted ``bake``
     of the same records. A baker for a still picture, and ``fresh()``, have no
     budget.
@@ -1102,6 +1165,14 @@ class GroundBaker:
         self.admission_checks = 0
         self.cover_vertices_read = 0
         self.capped_tiles = 0
+        #: #475: the bands expensive records were painted in, and the records painted
+        #: on a whole-record device (running totals)
+        self.bands_painted = 0
+        self.whole_devices = 0
+        #: #475: tiles a pass left half painted, as far as they got
+        self._jobs: dict[TileKey, _TileJob] = {}
+        #: the clock reading the pass in progress stops at (None: no budget)
+        self._deadline: float | None = None
 
     # ── what it holds ────────────────────────────────────────────────────────
 
@@ -1219,6 +1290,7 @@ class GroundBaker:
         self._stale = set()
         self._focus = None
         self._failed = {}
+        self._jobs = {}
         self.last_repainted = ()
         self.last_changed = ()
 
@@ -1334,6 +1406,7 @@ class GroundBaker:
                                                      key[1], key[0]))
             budget, clock = self._budget_s, self._clock
             started = clock() if budget is not None else 0.0
+            self._deadline = started + budget if budget is not None else None
             spent = False
             backlog_served = not backlog  # … or there is none to serve
             for key in queue:
@@ -1343,14 +1416,21 @@ class GroundBaker:
                     continue  # stays pending (a tile without records is painted: it is free)
                 del pending[key]
                 if key in backlog and order:
-                    backlog_served = True  # one tile of the backlog a call, whatever the budget
+                    backlog_served = True  # one slice of the backlog a call, whatever the budget
                 # outside the ``try``: a record a tile names and the books do not hold
                 # is a hole in the books, not a tile that could not be painted
                 members = [self._painted[item_id].record for item_id in order]
                 try:
                     tile = self._paint_tile(grid, key, members, capped)
                 except Exception as error:  # one tile must not take the ground with it
+                    self._jobs.pop(key, None)
                     self._park(key, order, capped, error)
+                    continue
+                if tile is None:
+                    # the budget ran out INSIDE this tile (#475): it stays pending, kept as
+                    # far as it got, and the next pass goes on with it
+                    pending[key] = (order, capped)
+                    spent = True
                     continue
                 self._tile_failures.pop(key, None)
                 self._stale.discard(key)
@@ -1362,6 +1442,9 @@ class GroundBaker:
                     changed.append(key)
                 if budget is not None and not spent and order:
                     spent = clock() - started >= budget
+            self._deadline = None
+        for key in [key for key in self._jobs if key not in pending]:
+            del self._jobs[key]  # a half-painted tile that is not to be painted any more
         for key in (*pending, *parked):
             if key not in self._tiles:  # never painted yet: bare ground until it is
                 self._tiles[key] = self._bare_tile(grid, key)
@@ -1501,69 +1584,275 @@ class GroundBaker:
         return pixels
 
     def _paint_tile(self, grid: GroundGrid, key: TileKey, records: list[Record],
-                    capped: bool) -> GroundTile:
-        """One tile, from scratch: bare ground, then its records bottom to top —
-        within the tile's budget (module docstring). Nothing of the baker's books
-        is changed before the picture exists: a tile that cannot be painted
-        (``MemoryError``) leaves them as they were."""
-        x0, y0, width, height = grid.tile_px_rect(key)
-        east, north, width_cm, depth_cm = grid.tile_cm_rect(key)
-        self.tiles_painted += 1
+                    capped: bool) -> GroundTile | None:
+        """One tile: bare ground, then its records bottom to top — within the tile's
+        budget (module docstring) — and RESUMED where an earlier pass stopped (#475).
+        None: the pass's time ran out inside this tile; it is kept as far as it got
+        (``_TileJob``) and the next pass goes on with it, unless what the tile is to
+        be painted with changed meanwhile. Nothing of the baker's books is changed
+        before the picture exists: a tile that cannot be painted (``MemoryError``)
+        leaves them as they were."""
         if not records:
+            self._jobs.pop(key, None)
+            self.tiles_painted += 1
             self._capped.discard(key)
             self._failed.pop(key, None)
             return self._bare_tile(grid, key)
+        job = self._jobs.pop(key, None)
+        if job is None or not job.holds(records, capped):
+            job = self._start_tile(grid, key, records, capped)
+        if not self._run_tile(grid, job):
+            self._jobs[key] = job
+            return None
+        return self._finish_tile(grid, job)
+
+    def _start_tile(self, grid: GroundGrid, key: TileKey, records: list[Record],
+                    capped: bool) -> _TileJob:
+        """A tile from scratch: its image of open ground, nothing painted yet."""
+        _x0, _y0, width, height = grid.tile_px_rect(key)
+        self.tiles_painted += 1
         # open ground first (#798): the meadow's colour at alpha 0 - QImage.fill would
         # premultiply it to black; a copy owns its bytes
         image = QImage(self._open_pixels(width, height), width, height, 4 * width,
                        _TILE_FORMAT).copy()
         if image.isNull():
             raise MemoryError(f"no image of {width} x {height} px for ground tile {key}")
+        return _TileJob(key, records, capped, image)
+
+    def _run_tile(self, grid: GroundGrid, job: _TileJob) -> bool:
+        """Paint ``job``'s records from where it stopped, one SLICE at a time — a
+        record, or a band of an expensive record's rows — and look at the clock
+        after each: True when the tile is finished, False when the pass's deadline
+        came first. At least one slice is painted whatever the clock says."""
+        x0, y0, _width, height = grid.tile_px_rect(job.key)
         scale = grid.px_per_cm
         # scene (east, north) → this tile's pixels, north up: row 0 is its north edge.
         # Whole-pixel offsets of ONE grid: every tile is a crop of the same image.
         pose = QTransform(scale, 0.0, 0.0, -scale, float(-x0), float(y0 + height))
-        failed: dict[str, tuple[str, str]] = {}
-        painter = QPainter(image)
+        deadline, clock = self._deadline, self._clock
+        painter: QPainter | None = None
+        sliced = False
         try:
-            # what the canvas and its exports paint with
-            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-            budget = tile_budget()  # ONE for the whole tile
-            for record in records:
+            while job.index < len(job.records):
+                if sliced and deadline is not None and clock() >= deadline:
+                    return False
+                sliced = True
+                record = job.records[job.index]
+                if job.band_row is not None:
+                    self._paint_band(grid, job)
+                    continue
                 self.records_painted += 1
+                whole = self._whole_device(grid, job.key, record)
+                if whole is None and deadline is not None and self._bands_record(record, scale):
+                    if painter is not None:
+                        painter.end()
+                        painter = None
+                    self._record_bands(grid, job, record, pose)
+                    continue
+                if whole is not None:
+                    if painter is not None:
+                        painter.end()
+                        painter = None
+                    self._paint_whole(grid, job, record, whole)
+                    job.index += 1
+                    continue
+                if painter is None:
+                    painter = _new_painter(job.image)
                 # pose and opacity ABSOLUTELY, for every record: nothing a record's
                 # painter did to them reaches the next one
                 painter.setWorldTransform(pose)
                 painter.setOpacity(1.0)
                 try:
-                    paint_record(painter, record, budget=budget,
+                    paint_record(painter, record, budget=job.budget,
                                  surface_outlines=self._surface_outlines)
                 except Exception as error:  # one item must not blank a tile
-                    failed[record.item_id] = self._report(record, error)
+                    job.failed[record.item_id] = self._report(record, error)
                     # … and whatever else that painter left behind — saved levels, a
                     # brush, a clip — goes with the painter: a new one for the rest
                     painter.end()
-                    painter.begin(image)
-                    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-                    painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-            self.elements_generated += budget.elements_spent
-            self.steps_walked += budget.steps_spent
-            self.dashes_charged += budget.dashes_spent
-            capped = capped or budget.truncated
+                    painter = None
+                job.index += 1
+            return True
         finally:
-            if painter.isActive():
+            if painter is not None and painter.isActive():
                 painter.end()
+
+    def _bands_record(self, record: Record, scale: float) -> bool:
+        """Whether ``record`` is painted in bands of rows (#475): an expensive record
+        whose cost is Qt's rasterising — a large outline, a plain or textured line —
+        and whose picture does not depend on where its device ends. A hairline and a
+        dashed pen are stepped from the device's edge (known limit 2), a style's
+        elements and a sprite are made in Python per call: those are one slice."""
+        if (_cost(record, scale) < BAND_MIN_COST
+                or _edge_sensitive(record, scale, self._surface_outlines)):
+            return False
+        if record.shape == SHAPE_POLYLINE:
+            style = _path_style(record)
+            if style is PathFenceStyle.NONE:
+                return True
+            # a textured style: banded while opaque. A translucent one masks its rim in
+            # tiles of the painter's DEVICE (``path_style_paint._paint_rim``), which a
+            # recorded picture does not replay pixel for pixel (measured)
+            stroke = record.material.stroke_rgba
+            paint = record.material.paint or _PLAIN_PAINT
+            return (style in _BANDED_PATH_STYLES and paint.opacity >= 1.0
+                    and stroke is not None and stroke[3] == 255)
+        object_type = _object_type(record.kind)
+        return object_type is None or not is_furniture_type(object_type)
+
+    def _record_bands(self, grid: GroundGrid, job: _TileJob, record: Record, pose: QTransform) -> None:
+        """An expensive record's first slice (#475): its paint, RECORDED once — every
+        point converted, every path built and stroked, its elements and dashes charged
+        to the tile's budget — into a ``QPicture`` the bands replay. The Python work of
+        a record is done once, whatever its bands; what the bands cost is Qt's
+        rasterising of their rows."""
+        _x0, _y0, width, height = grid.tile_px_rect(job.key)
+        picture = QPicture()
+        painter = _new_painter(picture)
+        try:
+            painter.setWorldTransform(pose)
+            painter.setOpacity(1.0)
+            paint_record(painter, record, budget=job.budget, surface_outlines=self._surface_outlines,
+                         device=QRectF(0.0, 0.0, float(width), float(height)))
+        except Exception as error:  # one item must not blank a tile
+            job.failed[record.item_id] = self._report(record, error)
+            painter.end()
+            # what it drew before it failed is painted, as an unbanded record's is
+            picture_failed = True
+        else:
+            painter.end()
+            picture_failed = False
+        job.picture, job.band_row, job.row_s = picture, 0, None
+        if picture_failed:
+            self._paint_band(grid, job, rows=height)
+
+    def _paint_band(self, grid: GroundGrid, job: _TileJob, rows: int | None = None) -> None:
+        """The next band of rows of a banded record (#475): its recorded picture
+        replayed into a VIEW of the tile's own bytes, so Qt rasterises the band's rows
+        only. The replay is the paint it recorded, bit for bit (measured: a comb of
+        16,384 vertices and a gravel path of 16,384 points in 1- and 8-row bands, opaque
+        and translucent, equal to one paint of the record). The band is sized to what
+        is left of the pass's budget at the rate this record's rows took so far, at
+        least one row."""
+        _x0, _y0, width, height = grid.tile_px_rect(job.key)
+        row = job.band_row if job.band_row is not None else 0
+        left_rows = height - row
+        deadline, clock = self._deadline, self._clock
+        if rows is None:
+            if job.row_s is None or deadline is None:
+                rows = _FIRST_BAND_ROWS
+            else:
+                # what is left of the budget at this record's rate so far — but at most
+                # twice the last band: the rows of one record do not cost alike (a band of
+                # open rows above a comb said nothing about the comb's)
+                fit = int((deadline - clock()) / job.row_s) if job.row_s > 0.0 else left_rows
+                rows = min(fit, 2 * job.rows)
+        rows = max(1, min(left_rows, rows))
+        job.rows = rows
+        stride = job.image.bytesPerLine()
+        address = int(job.image.bits())
+        band = QImage(sip.voidptr(address + row * stride), width, rows, stride, _TILE_FORMAT)
+        started = clock()
+        painter = _new_painter(band)
+        try:
+            painter.setWorldTransform(QTransform.fromTranslate(0.0, float(-row)))
+            if job.picture is not None:
+                job.picture.play(painter)
+        finally:
+            painter.end()
+        self.bands_painted += 1
+        job.row_s = (clock() - started) / rows
+        job.band_row = row + rows
+        if job.band_row >= height:
+            job.picture = None
+            job.band_row = job.row_s = None
+            job.index += 1
+
+    def _whole_device(self, grid: GroundGrid, key: TileKey, record: Record
+                      ) -> tuple[int, int, int, int] | None:
+        """``(left, top, width, height)`` in pixels of the whole ground image (north
+        up) — the device ``record`` is painted on in this tile (#475) — or None: the
+        tile itself. A hairline or a dashed pen is rasterised from where its device
+        ends (known limits 2 to 4 of §8.29.5): one that crosses this tile's border is
+        painted on a device that holds all of it that lies on the plan, where Qt clips
+        it as the canvas does, at the plan's edge. Not beyond
+        ``WHOLE_DEVICE_MAX_PIXELS``."""
+        scale = grid.px_per_cm
+        if not _edge_sensitive(record, scale, self._surface_outlines):
+            return None
+        bounds = paint_bounds(record, scale)
+        if bounds is None or not all(math.isfinite(value) for value in bounds):
+            return None
+        whole_w, whole_h = grid.width_px, grid.height_px
+        left = max(0, math.floor(bounds[0] * scale))
+        right = min(whole_w, math.ceil(bounds[2] * scale))
+        top = max(0, math.floor(whole_h - bounds[3] * scale))
+        bottom = min(whole_h, math.ceil(whole_h - bounds[1] * scale))
+        if right <= left or bottom <= top:
+            return None
+        x0, y0, width, height = grid.tile_px_rect(key)
+        tile_top = whole_h - y0 - height
+        if left >= x0 and right <= x0 + width and top >= tile_top and bottom <= tile_top + height:
+            return None  # all of it lies in this tile: the tile is its whole device
+        # the WHOLE record's box, not only its part on the plan: a dashed line of 19 km
+        # is cut to the tile as before — over kilometres beside the image Qt's own dasher
+        # loses the phase (§8.29.5), and its dashes on the plan are charged per tile
+        whole_box = (bounds[2] - bounds[0]) * scale * (bounds[3] - bounds[1]) * scale
+        if whole_box > WHOLE_DEVICE_MAX_PIXELS:
+            return None
+        return (left, top, right - left, bottom - top)
+
+    def _paint_whole(self, grid: GroundGrid, job: _TileJob, record: Record,
+                     device: tuple[int, int, int, int]) -> None:
+        """Paint ``record`` on its whole-record device (``_whole_device``): the tile's
+        picture so far is copied in where the two overlap, the record is painted with
+        the canvas's own call — no dash cut to a tile, no ellipse along chords — and
+        the overlap is copied back. Every pixel of the tile is then blended from the
+        same pixel and the same coverage as in one image of the whole plan."""
+        left, top, width, height = device
+        x0, y0, tile_w, tile_h = grid.tile_px_rect(job.key)
+        tile_top = grid.height_px - y0 - tile_h
+        ix0, iy0 = max(left, x0), max(top, tile_top)
+        ix1, iy1 = min(left + width, x0 + tile_w), min(top + height, tile_top + tile_h)
+        scratch = QImage(width, height, _TILE_FORMAT)
+        if scratch.isNull():
+            raise MemoryError(f"no image of {width} x {height} px for a whole-record device")
+        _copy_pixels(scratch, ix0 - left, iy0 - top, job.image, ix0 - x0, iy0 - tile_top,
+                     ix1 - ix0, iy1 - iy0)
+        scale = grid.px_per_cm
+        painter = _new_painter(scratch)
+        try:
+            painter.setWorldTransform(QTransform(scale, 0.0, 0.0, -scale, float(-left),
+                                                 float(grid.height_px - top)))
+            painter.setOpacity(1.0)
+            paint_record(painter, record, budget=job.budget,
+                         surface_outlines=self._surface_outlines, whole=True)
+        except Exception as error:  # one item must not blank a tile
+            job.failed[record.item_id] = self._report(record, error)
+        finally:
+            painter.end()
+            _copy_pixels(job.image, ix0 - x0, iy0 - tile_top, scratch, ix0 - left, iy0 - top,
+                         ix1 - ix0, iy1 - iy0)
+        self.whole_devices += 1
+
+    def _finish_tile(self, grid: GroundGrid, job: _TileJob) -> GroundTile:
+        """The finished picture of ``job``, then the books."""
+        key, image, budget = job.key, job.image, job.budget
+        east, north, width_cm, depth_cm = grid.tile_cm_rect(key)
+        self.elements_generated += budget.elements_spent
+        self.steps_walked += budget.steps_spent
+        self.dashes_charged += budget.dashes_spent
+        capped = job.capped or budget.truncated
         bits = image.constBits()
         if bits is None:
             raise MemoryError(f"ground tile {key} has no pixel data")
-        tile = GroundTile(key[0], key[1], east, north, width_cm, depth_cm, width, height,
-                          bits.asstring(image.sizeInBytes()))
+        tile = GroundTile(key[0], key[1], east, north, width_cm, depth_cm, image.width(),
+                          image.height(), bits.asstring(image.sizeInBytes()))
         # the picture exists: now the books
         self._capped.discard(key)
         self._failed.pop(key, None)
-        if failed:
-            self._failed[key] = failed
+        if job.failed:
+            self._failed[key] = dict(job.failed)
         if capped:
             self._capped.add(key)
             self.capped_tiles += 1
@@ -1602,3 +1891,103 @@ class _Open:
         self.search = [TILE_VERTICES]  # the vertices its cover tests may still read
         self.capped = False
         self.sealed = False  # it holds TILE_RECORDS members that each overlap it whole
+
+
+class _TileJob:
+    """A tile on its way (#475): its picture so far, the records it is painted with
+    and where the painting stopped — the next record (``index``), or the next row of
+    an expensive record painted in bands (``band_row``, with that record's paint
+    recorded once and the time one of its rows took). The tile's ``WalkBudget`` and
+    the items whose paint failed travel with it. Kept between passes in
+    ``GroundBaker._jobs``; dropped when the tile is to be painted with anything else."""
+
+    __slots__ = ("band_row", "budget", "capped", "failed", "image", "index", "key", "picture",
+                 "records", "row_s", "rows")
+
+    def __init__(self, key: TileKey, records: list[Record], capped: bool, image: QImage) -> None:
+        self.key = key
+        self.records = list(records)
+        self.capped = capped
+        self.image = image
+        self.index = 0
+        self.budget = tile_budget()  # ONE for the whole tile
+        self.failed: dict[str, tuple[str, str]] = {}
+        self.band_row: int | None = None
+        self.picture: QPicture | None = None  # the banded record's paint, recorded once
+        self.row_s: float | None = None
+        self.rows = _FIRST_BAND_ROWS  # the rows of the last band
+
+    def holds(self, records: list[Record], capped: bool) -> bool:
+        """Whether this job paints exactly ``records`` (the same objects: a changed
+        record is a new one) with the same cap."""
+        return (capped == self.capped and len(records) == len(self.records)
+                and all(mine is theirs for mine, theirs in zip(self.records, records, strict=True)))
+
+
+#: The path styles whose paint is Qt's rasterising of one outline: a plain line and
+#: the two textured styles (``path_style_paint``). Every other style generates
+#: elements in Python, per call.
+_BANDED_PATH_STYLES: Final = frozenset({PathFenceStyle.NONE, PathFenceStyle.GRAVEL_PATH,
+                                        PathFenceStyle.DIRT_PATH})
+
+
+def _new_painter(device: QImage | QPicture) -> QPainter:
+    """A painter on ``device`` with what the canvas and its exports paint with."""
+    painter = QPainter(device)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+    return painter
+
+
+def _path_style(record: Record) -> PathFenceStyle:
+    """The record's path style as ``_paint_polyline`` reads it (an unknown name: none)."""
+    name = record.params.get(PARAM_PATH_STYLE)
+    if isinstance(name, str):
+        try:
+            return PathFenceStyle[name]
+        except KeyError:
+            return PathFenceStyle.NONE
+    return PathFenceStyle.NONE
+
+
+def _edge_sensitive(record: Record, scale: float, surface_outlines: bool = True) -> bool:
+    """Whether Qt draws ``record``'s pen differently depending on where its device
+    ends (#475): a pen up to a pixel wide (Qt's cosmetic stroker clips each line at
+    the device's edge and steps it from there) or a dashed pen (cut to a tile, or
+    along chords). Only a plain line and an outline: a styled path keeps its own
+    painter, a sprite has no pen."""
+    paint = record.material.paint or _PLAIN_PAINT
+    if record.material.stroke_rgba is None or paint.stroke_style == "NoPen":
+        return False
+    if record.shape == SHAPE_POLYLINE:
+        if _path_style(record) is not PathFenceStyle.NONE:
+            return False
+        width = record.path_width_cm or 0.0
+    elif record.shape in (SHAPE_CIRCLE, SHAPE_ELLIPSE, SHAPE_RECTANGLE, SHAPE_POLYGON):
+        if not surface_outlines and record.kind in SURFACE_OUTLINE_KINDS:
+            return False  # its outline is not painted at all
+        object_type = _object_type(record.kind)
+        if object_type is not None and is_furniture_type(object_type):
+            return False
+        width = paint.stroke_width_cm
+    else:
+        return False
+    return paint.stroke_style != "SolidLine" or width * scale <= 1.0
+
+
+def _copy_pixels(target: QImage, tx: int, ty: int, source: QImage, sx: int, sy: int,
+                 width: int, height: int) -> None:
+    """Copy a ``width`` × ``height`` block of RGBA8 bytes from ``source`` at (sx, sy) to
+    ``target`` at (tx, ty), exactly: no painter, no blending."""
+    if width <= 0 or height <= 0:
+        return
+    source_bits, target_bits = source.constBits(), target.bits()
+    if source_bits is None or target_bits is None:
+        raise MemoryError("an image without pixel data")
+    source_bits.setsize(source.sizeInBytes())
+    target_bits.setsize(target.sizeInBytes())
+    source_rows = np.frombuffer(source_bits, np.uint8).reshape(source.height(), source.bytesPerLine())
+    target_rows = np.frombuffer(target_bits, np.uint8).reshape(target.height(), target.bytesPerLine())
+    target_rows[ty:ty + height, 4 * tx:4 * (tx + width)] = \
+        source_rows[sy:sy + height, 4 * sx:4 * (sx + width)]
+

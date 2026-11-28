@@ -807,10 +807,12 @@ class TestTheTimeBudget:
                     assert tile.pixels == want[key].pixels, (what, key)  # never wrong
         for baker in (told, untold):
             calls = 0
+            painted = baker.records_painted
             while baker.pending:
                 bake16(baker, records, SceneDiff() if baker is told else None)
                 calls += 1
-                assert calls <= 16
+                # every call paints at least one SLICE (#475: a record, or a band of one)
+                assert calls <= baker.records_painted - painted + baker.bands_painted
         want = finished(records)
         for baker in (told, untold, plain):
             assert baker.pending == 0
@@ -833,8 +835,12 @@ class TestTheTimeBudget:
         assert bake.sink.state().ground != bake.sync.expected_state().ground
         assert bake.sink.state().items == bake.sync.expected_state().items  # the solids are all there
         first_pending = bake.baker.pending
+        painted = bake.baker.records_painted
         passes = bake.finish()
-        assert passes == first_pending and not bake.sync.ground_pending
+        # a spent budget paints ONE slice a pass (#475): a tile of several records takes
+        # a pass for each, and no pass is idle
+        assert passes == bake.baker.records_painted - painted and passes >= first_pending
+        assert not bake.sync.ground_pending
         assert bake.sink.state() == bake.sync.expected_state()
         whole = Bake(scene, registry=production_registry())
         whole.step()

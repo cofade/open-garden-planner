@@ -251,7 +251,7 @@ def test_a_re_textured_tile_keeps_its_picture(run: Run, sequence: str) -> None:
 
 
 def test_a_ground_that_arrives_over_several_passes_ends_as_the_same_ground(run: Run) -> None:
-    """The time budget on a real engine (a baker that paints ONE tile a pass): the
+    """The time budget on a real engine (a baker that paints ONE slice a pass): the
     first transaction lays every tile — bare where the bake has not been yet —
     each further pass uploads the tile it painted and nothing else, never more
     than one replaced texture waits, and the ground ends as the ground of the one
@@ -261,8 +261,11 @@ def test_a_ground_that_arrives_over_several_passes_ends_as_the_same_ground(run: 
     tiles = 20
     assert first["tiles_in_scene"] == first["tiles_textured"] == tiles and first["uploads"] == tiles
     assert first["pending"] >= 3 and first["state_equals_expected"] is False  # behind, and says so
-    assert budgeted["passes"] == 1 + first["pending"]
-    assert budgeted["pending"] == list(range(first["pending"], -1, -1))  # one tile a pass
+    # #475: one SLICE a pass (a record, or a band of an expensive one): a tile of several
+    # records takes a pass for each, and no pass is idle
+    assert budgeted["passes"] == 1 + budgeted["slices_after_first"] >= 1 + first["pending"]
+    steps = [a - b for a, b in zip(budgeted["pending"], budgeted["pending"][1:], strict=False)]
+    assert budgeted["pending"][-1] == 0 and set(steps) <= {0, 1}  # at most one tile a pass
     assert set(budgeted["uploads_per_pass"]) <= {0, 1} and sum(budgeted["uploads_per_pass"]) >= 3
     assert budgeted["uploads"] == tiles + sum(budgeted["uploads_per_pass"])
     assert budgeted["textures_held_max"] <= tiles + 1
