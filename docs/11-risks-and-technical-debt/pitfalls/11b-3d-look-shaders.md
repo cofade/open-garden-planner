@@ -17,3 +17,11 @@ One entry per lesson, each under its permanent `PF-<AREA>-<NN>` ID. Each entry g
 - **Source:** #992; ADR-059 addendum
 - **Status:** standing
 - **Legacy:** none (new entry)
+
+### PF-L3D-42
+
+- **Rule:** Measure a shadow edge (or any luma-against-an-analytic-line probe) on BARE ground (`Board.frame(flat_ground=True)`), and before blaming the shadow map run the one-frame discriminators: High against Ultra (half the texel), fitted against locked, bare against textured ground. The meadow's grass texture made `shadow_edge_trace` read a straight 15.2° edge as 9.83 cm of wobble (Ultra 9.99, locked 10.93; bare 0.63).
+- **Pinned by:** `tests/integration/test_view3d_looks_render.py::test_a_long_low_sun_shadow_has_no_stairs_no_lit_teeth_and_no_streaks`
+- **Source:** #1012 (on grass the gate read 9.86 cm already at its own commit, #882, which also added #798's grass); `debug-verbose` case study 296
+- **Status:** standing
+- **Legacy:** none (new entry)

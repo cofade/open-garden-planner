@@ -312,7 +312,18 @@ def test_a_long_low_sun_shadow_has_no_stairs_no_lit_teeth_and_no_streaks(tmp_pat
     engine: ``test_scene3d_builders.py::TestPolylinesAreBuiltFromTheCentreLine::``
     ``test_picket_tops_repeat_no_pattern_and_follow_the_items_seed``) — a moving camera's
     edge that does not crawl, in the view's fit; and the measured reasons for the routing:
-    a fitted map crawls more in an orbit, less in a held camera's time-lapse."""
+    a fitted map crawls more in an orbit, less in a held camera's time-lapse.
+
+    #1012: every frame is on BARE ground, as the IoU gate's. On the meadow's grass (#798)
+    the edge tracer reads the texture's luma as edge: the framed panel's far edge at 15.2°
+    read 9.83 cm on High and 9.99 cm on Ultra (half the texel, the same number: not the
+    map), 10.93 cm with the view's locked map, and 0.63 cm on bare ground - #734's own 0.64;
+    the fence's streaks 0.61 against 0.22, the orbit's view swim 0.338 px against #734's
+    0.08. The board at #882, which added both this gate and the grass, read 9.86 cm: on
+    grass the gate never held. The edge on grass is as straight as on bare ground (crops in
+    the #1012 handoff). Still open on bare ground: the golden-hour camera's 0-10 m band in
+    MOTION (orbit view 0.213 px, time-lapse 1.38 / 1.55 px) - #887's ``aoBias`` 1.4 cm;
+    1.0 cm gives #882's 0.118 / 0.411 / 0.330 back (``debug-verbose`` case study 296)."""
     out = tmp_path / "stairs"
     metrics = _ok_board(run_board(out, "--size", STAIRS_SIZE, "--presets", ",".join(STAIRS_PRESETS),
                                   "--shots=", "--stairs"), out)
@@ -693,7 +704,17 @@ def test_the_horizon_hue_seam_is_reported(board) -> None:
 #: L3's forged crowns (#387) show their own shade through gaps between leaves, the tall
 #: columnar tree most; none is a sharpening overshoot. A third above: 44. Noon reads
 #: 162 on master and 191 with L4, inside its bound.
-MAX_SPECKLES = {"noon": 260, "december_noon": 44}
+#: Re-measured 2026-11-28 (#1012), each pixel placed on the frame and the board run at the
+#: commits between (counts by where the pixels sit): 31 at #882 (where this bound held) ->
+#: 37 at #990, the built-materials package (the pergola posts and the house's dark wood
+#: against its lit wall, 4 -> 12) -> 51 at #994, plant season truth (the bare December
+#: crown in front of the greenhouse, its twigs against the white glass, 3 -> 12; the
+#: columnar tree 11 -> 17) -> 60 at #998 and today (the picket fence's gaps between lit
+#: pickets, 0 -> 10). No shadow, bias, filter or cascade setting changed on that path
+#: (``git diff`` of Garden.qml and look.py); every one of the 60 is thin geometry against a
+#: lit surface, none a sharpening overshoot. A third above: 80. The control (sharpening
+#: 0.08) must still clear it by MIN_CONTROL_EXTRA.
+MAX_SPECKLES = {"noon": 260, "december_noon": 80}
 MIN_CONTROL_EXTRA = 80
 
 
