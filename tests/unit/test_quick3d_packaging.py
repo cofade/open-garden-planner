@@ -537,7 +537,9 @@ class TestRenderJob:
         decision here rather than silently joining (or leaving) the CI selection.
         """
         source = (REPO / WORKSPACE_RENDER).read_text(encoding="utf-8")
-        assert "pytestmark = render_tier" in source
+        # render tier, and (#1052) every test of the file runs alone in a parallel render run
+        assert re.search(r"^pytestmark = \[\n    \*render_tier,\n    render_alone\(", source,
+                         flags=re.MULTILINE), "the module is not marked render tier and alone"
         marked = set(re.findall(r"^@pytest\.mark\.soak$\ndef (test_\w+)", source, flags=re.MULTILINE))
         assert marked == SOAK_TESTS, marked ^ SOAK_TESTS
         job = _code(self._job())

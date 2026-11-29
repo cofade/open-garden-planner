@@ -70,12 +70,17 @@ from tests.integration import quick3d_lifecycle_child as child
 from tests.integration.quick3d_render_support import (
     QML_SOURCE,
     REPO,
+    artifact_path,
     isolated_env,
+    render_alone,
     render_env,
     render_tier,
 )
 
-pytestmark = render_tier
+pytestmark = [
+    *render_tier,
+    render_alone("maximises, minimises and goes full screen, and asserts bounded waits"),
+]
 
 CHILD = Path(child.__file__).resolve()
 WINDOWS = sys.platform == "win32"
@@ -632,10 +637,9 @@ def _walk(tmp_path: Path, screen: str) -> tuple[dict[str, Any], dict[str, int]]:
     assert len(out["records"]) == WALK_STEPS + 2
     assert out["health"]["ok"] is True and out["health"]["slots_off_gui_thread"] == 0
     waits = [record["took"] - record["timeout"] for record in out["records"] if "ready" in record]
-    artifacts = os.environ.get("OGP_RENDER3D_ARTIFACTS")
-    if artifacts:
-        Path(artifacts).mkdir(parents=True, exist_ok=True)
-        (Path(artifacts) / f"random-walk-{screen}.txt").write_text(
+    kept = artifact_path(f"random-walk-{screen}.txt")
+    if kept is not None:
+        kept.write_text(
             f"{sys.platform}: seed {WALK_SEED}, {WALK_STEPS} steps, screen {screen}, api {out['api']}, "
             f"{counts}, frames refused for their size {out['stale_frames']}, frames the host took "
             f"for itself {out['probes']}, longest wait beyond a timeout {max(waits):.3f} s, longest "
@@ -739,10 +743,9 @@ def test_a_pane_beyond_the_screens_edge_gets_a_frame_or_a_prompt_refusal_and_ans
     assert out["health"]["ok"] is True
     if WINDOWS:  # the screens Qt knows are all there is: the pane WAS beyond them
         assert {out[step]["on_screen"] for step in OFF_SCREEN_LOOKS} == {"none"}
-    artifacts = os.environ.get("OGP_RENDER3D_ARTIFACTS")
-    if artifacts:  # what THIS platform did beyond the edge, on THIS day
-        Path(artifacts).mkdir(parents=True, exist_ok=True)
-        (Path(artifacts) / "pane-off-screen.txt").write_text(f"{sys.platform}: " + "; ".join(
+    kept = artifact_path("pane-off-screen.txt")
+    if kept is not None:  # what THIS platform did beyond the edge, on THIS day
+        kept.write_text(f"{sys.platform}: " + "; ".join(
             f"{step} {out[step]['on_screen']}/{out[step]['state']}/"
             f"{'frame' if isinstance(out[step]['grab'], dict) else 'refused'}" for step in OFF_SCREEN_LOOKS)
             + "; " + ", ".join(f"wait_ready({timeout:g}) after {key}: {out[f'ready_{key}']} in "
@@ -786,10 +789,9 @@ def test_a_view_that_nothing_draws_is_refused_promptly_and_answers_when_painting
         if ready is True and key in out:
             assert isinstance(out[key]["grab"], dict), f"{key}: True, and then {out[key]['grab']!r}"
     assert out["health"]["ok"] is True
-    artifacts = os.environ.get("OGP_RENDER3D_ARTIFACTS")
-    if artifacts:
-        Path(artifacts).mkdir(parents=True, exist_ok=True)
-        (Path(artifacts) / "pane-without-paint.txt").write_text(f"{sys.platform}: " + "; ".join(
+    kept = artifact_path("pane-without-paint.txt")
+    if kept is not None:
+        kept.write_text(f"{sys.platform}: " + "; ".join(
             f"{step} {out[step]['state']}/{'frame' if isinstance(out[step]['grab'], dict) else 'refused'}"
             for step in NO_PAINT_LOOKS) + "; " + ", ".join(
             f"wait_ready({timeout:g}) after {key}: {out[f'ready_{key}']} in {out[f'wait_{key}_s']} s"
@@ -848,10 +850,9 @@ def test_at_125_percent_a_pane_one_pixel_wider_does_not_get_its_old_frame(tmp_pa
     assert out["ready_painting"] is True, "painting resumed: the host must come up again"
     judge_step("pane_one_pixel_wider", "painting", out["painting"], FRAME)
     assert out["health"]["ok"] is True
-    artifacts = os.environ.get("OGP_RENDER3D_ARTIFACTS")
-    if artifacts:
-        Path(artifacts).mkdir(parents=True, exist_ok=True)
-        (Path(artifacts) / "pane-one-pixel-wider.txt").write_text(
+    kept = artifact_path("pane-one-pixel-wider.txt")
+    if kept is not None:
+        kept.write_text(
             f"{sys.platform}: ratio {out['dpr']:g}; " + "; ".join(said)
             + f"; frames refused for their size {out['stale_frames']}\n", encoding="utf-8")
 
@@ -1031,10 +1032,9 @@ def test_which_thread_renders_a_shown_window(tmp_path: Path) -> None:
     assert survived(proc), report(proc)
     loops = [name for name in ("threaded", "basic") if f"{name} render loop" in proc.stderr]
     assert len(loops) == 1, f"Qt did not name its render loop\n{report(proc)}"
-    artifacts = os.environ.get("OGP_RENDER3D_ARTIFACTS")
-    if artifacts:
-        Path(artifacts).mkdir(parents=True, exist_ok=True)
-        (Path(artifacts) / "render-loop.txt").write_text(
+    kept = artifact_path("render-loop.txt")
+    if kept is not None:
+        kept.write_text(
             f"{sys.platform}: {loops[0]} render loop\n", encoding="utf-8")
     if WINDOWS:
         assert loops == ["threaded"]

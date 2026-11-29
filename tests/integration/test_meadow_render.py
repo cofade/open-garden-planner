@@ -33,9 +33,18 @@ from typing import Any
 
 import pytest
 
-from tests.integration.quick3d_render_support import REPO, keep_artifacts, render_env, render_tier
+from tests.integration.quick3d_render_support import (
+    REPO,
+    keep_artifacts,
+    render_alone,
+    render_env,
+    render_tier,
+)
 
-pytestmark = render_tier
+pytestmark = [
+    *render_tier,
+    render_alone("renders the Beauty Board's meadow phase"),
+]
 
 BOARD = REPO / "scripts" / "render_beauty_board.py"
 EXAMPLES = REPO / "src" / "open_garden_planner" / "resources" / "examples"

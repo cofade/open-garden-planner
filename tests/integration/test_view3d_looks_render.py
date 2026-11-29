@@ -56,6 +56,7 @@ from tests.integration.quick3d_render_support import (
     driver_messages,
     keep_artifacts,
     load_rgb,
+    render_alone,
     render_env,
     render_tier,
 )
@@ -196,6 +197,7 @@ def board(request: pytest.FixtureRequest,
     return board_for(str(request.param), tmp_path_factory)
 
 
+@render_alone("renders a Beauty Board")
 def test_the_production_board_runs_end_to_end_and_every_truth_row_is_green(board) -> None:
     """Gate G10. The production pipeline — snapshot, builders, sink, host, looks — from a
     plan on disk to PNGs and numbers, with nothing Qt objected to."""
@@ -225,6 +227,7 @@ def test_the_production_board_runs_end_to_end_and_every_truth_row_is_green(board
     assert metrics["wind_time"] == 0.0
 
 
+@render_alone("renders a Beauty Board")
 def test_distant_horizon_rows_reach_the_real_fog_distances(board) -> None:
     metrics, _out = board
     from open_garden_planner.core.scene3d.camera import DEFAULT_PITCH_DEG
@@ -240,6 +243,7 @@ def test_distant_horizon_rows_reach_the_real_fog_distances(board) -> None:
         assert max(row["step"] for row in rows) <= MAX_FAR_HORIZON_STEP, rows
 
 
+@render_alone("renders a Beauty Board")
 def test_the_analysis_board_finds_its_probe_pin_on_the_built_world(tmp_path) -> None:
     """#704: the built-world plan's noon camera is far enough that the product's
     52 cm pin read 38 magenta pixels, under the board's 50 px gate, so ``--analysis``
@@ -255,6 +259,7 @@ def test_the_analysis_board_finds_its_probe_pin_on_the_built_world(tmp_path) -> 
     assert (out / row["file"]).is_file()
 
 
+@render_alone("renders a Beauty Board")
 def test_far_plan_preserves_shadows_and_has_no_ao_line(tmp_path) -> None:
     """#624: pixels at 2x/4x the 50x30 m bench framing, not QML text."""
     out = tmp_path / "far-plan"
@@ -306,6 +311,7 @@ MAX_VIEW_ORBIT_SWIM_PX = 0.15
 CRAWL_TRIPWIRE_PRESET = "high"
 
 
+@render_alone("renders a Beauty Board")
 def test_a_long_low_sun_shadow_has_no_stairs_no_lit_teeth_and_no_streaks(tmp_path) -> None:
     """#734. The shadow map's texels along a long shadow on the meadow in a still picture —
     not what the casters are shaped like (the picket tops' old ramp is pinned without an
@@ -361,6 +367,7 @@ def test_a_long_low_sun_shadow_has_no_stairs_no_lit_teeth_and_no_streaks(tmp_pat
                     "should keep the view's fit", lapse)
 
 
+@render_alone("renders a Beauty Board")
 def test_lawn_blades_do_not_add_dark_stubble_to_the_same_high_look(tmp_path) -> None:
     """#604: isolate blades from High's own AO, cascades and ground lighting."""
     out = tmp_path / "lawn"
@@ -394,6 +401,7 @@ def test_lawn_blades_do_not_add_dark_stubble_to_the_same_high_look(tmp_path) -> 
     assert dark_share_delta <= 0.03, (mean_delta, dark_share_delta)
 
 
+@render_alone("renders a Beauty Board")
 def test_the_shadow_of_a_box_matches_the_2d_shadow_in_perspective_with_cascades(board) -> None:
     """Gate G2. The L0 number was orthographic and without cascades; this is the view
     people look at — the preset's own cascades, map, filter and bias — at every preset."""
@@ -410,6 +418,7 @@ def test_the_shadow_of_a_box_matches_the_2d_shadow_in_perspective_with_cascades(
     assert min(measured.values()) >= MIN_IOU, measured
 
 
+@render_alone("renders a Beauty Board")
 def test_night_is_under_a_quarter_of_noons_luminance_on_the_same_shot(board) -> None:
     """Gate G3 (render half). One camera, one date; only the light differs."""
     metrics, _out = board
@@ -431,6 +440,7 @@ def test_night_is_under_a_quarter_of_noons_luminance_on_the_same_shot(board) -> 
             assert order == sorted(order, reverse=True), (preset, order)
 
 
+@render_alone("renders a Beauty Board")
 def test_the_sky_draws_its_sun_at_the_solar_azimuth(board) -> None:
     """Gate G4. The disc is read 25 degrees off-centre, left and right, for a sun in
     the east, the south and the west."""
@@ -447,6 +457,7 @@ def test_the_sky_draws_its_sun_at_the_solar_azimuth(board) -> None:
         assert abs(view["elevation_deg"] - view["sun_elev"]) < MAX_DISC_ERROR_DEG, view
 
 
+@render_alone("renders a Beauty Board")
 def test_fog_meets_the_sky_at_every_preset_and_in_every_mood(board) -> None:
     """Gate G5. At eye height, looking away from the sun and across it."""
     metrics, _out = board
@@ -477,6 +488,7 @@ def test_the_set_sun_probe_reaches_below_the_horizon_without_measuring_grass(
     assert rows[-1]["elevation_deg"] < 0.0
 
 
+@render_alone("renders a Beauty Board")
 def test_dusk_fades_and_sunset_is_no_cliff(board) -> None:
     """Review P1 (the twilight ramp). The evening of the golden-hour shot from a 6° sun
     to a −7° one, one camera: the light never rises, and crossing sunset (0.6° -> 0.4°,
@@ -520,6 +532,7 @@ MAX_LOW_OVER_MEDIUM_ALIAS = 1.5
 MAX_LOW_ALIAS = 11.0
 
 
+@render_alone("renders a Beauty Board")
 def test_the_low_preset_does_not_alias_the_pickets(board) -> None:
     metrics, _out = board
     moire = metrics["fence_moire"]
@@ -545,6 +558,7 @@ MAX_PLAN_EDGE_STEP = 1.0
 MAX_PLAN_EDGE_LINE = 2.0
 
 
+@render_alone("renders a Beauty Board")
 def test_the_plan_ground_meets_the_meadow_without_a_step(board) -> None:
     metrics, _out = board
     edge = metrics["plan_edge"]
@@ -574,6 +588,7 @@ def _night_and_sky(model: str, out: Path) -> tuple[dict[str, Any], Path]:
                                "--orient", "--sky", model), out), out
 
 
+@render_alone("renders a Beauty Board")
 def test_the_atmosphere_keeps_the_painted_night_and_draws_its_own_day(tmp_path: Path) -> None:
     painted, painted_out = _night_and_sky("painted", tmp_path / "painted")
     atmosphere, atmosphere_out = _night_and_sky("atmosphere", tmp_path / "atmosphere")
@@ -636,6 +651,7 @@ def sky_bands(tmp_path_factory: pytest.TempPathFactory) -> dict[str, dict[str, A
     return {model: sky_bands_for(model, tmp_path_factory) for model in SKY_MODELS}
 
 
+@render_alone("renders a Beauty Board")
 def test_the_clear_sky_never_darkens_on_the_way_down_to_the_horizon(sky_bands) -> None:
     """#716: the atmosphere's low band was brighter than the painted horizon the haze band
     mixes in below it — away from a low sun it peaked at 4-5° and fell toward 0.5°."""
@@ -648,6 +664,7 @@ def test_the_clear_sky_never_darkens_on_the_way_down_to_the_horizon(sky_bands) -
                 assert inversion["inversion_luma"] <= MAX_SKY_INVERSION_LUMA, (model, sun, label, inversion)
 
 
+@render_alone("renders a Beauty Board")
 def test_the_atmospheres_low_band_is_as_bright_as_the_painted_skys(sky_bands) -> None:
     """#716: one gain for the whole sky drew the 6-15° band 1.4-1.8x the painted sky's
     luminance (a cream wash at golden hour and sunset); per elevation it is the painted
@@ -659,6 +676,7 @@ def test_the_atmospheres_low_band_is_as_bright_as_the_painted_skys(sky_bands) ->
         assert ratio <= MAX_LOW_BAND_RATIO, (sun, ratio)
 
 
+@render_alone("renders a Beauty Board")
 def test_the_cloud_deck_meets_the_painted_horizon_without_a_band(sky_bands) -> None:
     """#719: under a closed deck the painted haze band read 30-55 luma brighter than the deck
     10° up at a setting sun (the G5 horizon gate, over 0.15°, cannot see a band 6° tall)."""
@@ -686,6 +704,7 @@ MAX_TOWARD_LOW_SUN_INVERSION_LUMA = 13.0
 MIN_DECK_STRUCTURE_LUMA, MAX_DECK_STRUCTURE_LUMA = 2.0, 8.0
 
 
+@render_alone("renders a Beauty Board")
 def test_toward_a_low_sun_the_haze_band_does_not_darken(sky_bands) -> None:
     """#895: the clear atmosphere toward a 6°, 2° and 0.5° sun no longer falls toward the
     horizon under its glow (the gate above judges across and away)."""
@@ -695,6 +714,7 @@ def test_toward_a_low_sun_the_haze_band_does_not_darken(sky_bands) -> None:
         assert inversion["inversion_luma"] <= MAX_TOWARD_LOW_SUN_INVERSION_LUMA, (sun, inversion)
 
 
+@render_alone("renders a Beauty Board")
 def test_a_closed_deck_shows_soft_patches(sky_bands) -> None:
     """#895: the atmosphere's full Overcast and Rain deck has structure above the haze band;
     its patches are shaded around a mean of 1, so the anchor gate above still holds."""
@@ -707,6 +727,7 @@ def test_a_closed_deck_shows_soft_patches(sky_bands) -> None:
                     weather, sun, label, structure)
 
 
+@render_alone("renders a Beauty Board")
 def test_the_sky_bands_leave_the_garden_as_it_was(sky_bands) -> None:
     """The meadow under the sky-band frames is the painted probe's under both skies: the
     profile and the deck's anchor change the sky drawn, never the light."""
@@ -718,6 +739,7 @@ def test_the_sky_bands_leave_the_garden_as_it_was(sky_bands) -> None:
                 assert abs(ground[0] - ground[1]) <= MAX_GROUND_LUMA_DIFFERENCE, (weather, sun, label, ground)
 
 
+@render_alone("renders a Beauty Board")
 def test_the_horizon_hue_seam_is_reported(board) -> None:
     """Review P2: the luma rows cannot see a HUE seam (grey-blue sky over lime meadow);
     ``delta_e`` (CIE76) is reported for every mood — not gated (an owner question)."""
@@ -772,6 +794,7 @@ def speckles(tmp_path_factory: pytest.TempPathFactory) -> dict[str, dict[str, in
     return out
 
 
+@render_alone("renders a Beauty Board")
 def test_no_isolated_dark_pixel_speckle_and_the_gate_can_fire(speckles) -> None:
     """Gate G5. Sharpening at 0.08 overshot every thin lit edge into near-black dots;
     the scene file has none. The control — the same board with 0.08 — must show them."""
@@ -793,6 +816,7 @@ def board_software(tmp_path_factory: pytest.TempPathFactory) -> tuple[dict[str, 
                                "noon,night", "--iou", "--orient", "--horizon", "--moods"), out), out
 
 
+@render_alone("renders a Beauty Board")
 def test_the_software_fallback_builds_no_light_probe_and_still_tells_the_truth(board_software) -> None:
     """Gate G8. No sky texture (count: 0 in every frame), a plain background and a flat
     fill — and the shadows are where the 2D geometry puts them, north is up, the fog
@@ -820,12 +844,14 @@ def test_the_software_fallback_builds_no_light_probe_and_still_tells_the_truth(b
     assert metrics["probe_restore_frame_diff"] == 0.0
 
 
+@render_alone("renders a Beauty Board")
 def test_a_frame_on_the_software_adapter_builds_no_sky_step(board_software) -> None:
     """Gate G8, by structure: no frame of the fallback has a sky-build step at all."""
     metrics, _out = board_software
     assert all("sky_build" not in row["breakdown_ms"] for row in metrics["shots"])
 
 
+@render_alone("perf: renders a Beauty Board and asserts a frame cost")
 @pytest.mark.perf   # a wall-clock bound (ADR-058): run with -m perf, or "perf or not perf"
 def test_a_frame_on_the_software_adapter_costs_no_probe(board_software) -> None:
     """Gate G8, in time: a light probe on WARP costs seconds (9-13 s on this machine,
@@ -838,6 +864,7 @@ def test_a_frame_on_the_software_adapter_costs_no_probe(board_software) -> None:
 # ── the large bench plan (gate G10) ──────────────────────────────────────────
 
 
+@render_alone("renders a Beauty Board")
 def test_the_board_runs_on_the_large_bench_plan(tmp_path: Path) -> None:
     out = tmp_path / "large"
     metrics = _ok_board(run_board(out, "--plan", str(REPO / "tests" / "fixtures" / "plans" /
@@ -1005,6 +1032,7 @@ def test_the_winds_clock_on_the_real_render_loop(tmp_path: Path) -> None:
 # ── the memory of twenty sun changes (gate G4) ───────────────────────────────
 
 
+@render_alone("asserts a memory growth slope")
 @pytest.mark.parametrize("frames", ["presented", "withheld"])
 def test_twenty_sun_changes_leave_no_sky_behind(tmp_path: Path, frames: str) -> None:
     """Gate G4. A sky per sun change — an 8 MB texture and a light probe — and the old
@@ -1036,6 +1064,7 @@ def wind_soak(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     return _ok_scenario(run_scenario(out, "wind_soak", minutes="2"), out)
 
 
+@render_alone("a two-minute wall-clock wind soak")
 def test_the_wind_soak_runs_the_default_steady_state(wind_soak) -> None:
     loop = wind_soak["in_the_loop"]
     assert loop["frames_read_back"] == 0 and loop["sky_builds"] == 0
@@ -1045,6 +1074,7 @@ def test_the_wind_soak_runs_the_default_steady_state(wind_soak) -> None:
     assert gpu is None or gpu <= driver.WIND_SOAK_BOUND_MB_PER_MIN, wind_soak["gpu_curve_mb"]
 
 
+@render_alone("asserts a memory growth slope")
 def test_the_wind_running_for_two_minutes_leaves_nothing_behind(wind_soak) -> None:
     """FU-L14-2 (#534), at the bound registered before L1.4's first run: committed memory
     flat while the wind runs. L1.4 (Qt 6.11) measured 2.6 MB/min over 2 min and 2.09 over
@@ -1059,6 +1089,7 @@ def test_the_wind_running_for_two_minutes_leaves_nothing_behind(wind_soak) -> No
         wind_soak["curve_mb"])
 
 
+@render_alone("asserts a memory growth slope")
 def test_the_soak_sees_a_sky_that_is_not_released(tmp_path: Path) -> None:
     """The positive control: a scene file whose ``buildSky`` never destroys the old
     Texture. The gate above must FAIL on it."""
@@ -1095,6 +1126,7 @@ def _rises(values: list[float]) -> list[float]:
             if after > before * 1.002 + 1e-5]
 
 
+@render_alone("renders a Beauty Board")
 def test_the_small_examples_fade_monotonically_through_twilight(example_dusk) -> None:
     """#802 / #895: the balcony and the raised bed — the examples whose views are mostly
     open meadow or a shaded deck — fade into the night on the board's golden-hour camera

@@ -40,6 +40,7 @@ from tests.integration import view3d_selection_driver as driver
 from tests.integration.quick3d_render_support import (
     failure_report,
     load_rgb,
+    render_alone,
     render_env,
     render_tier,
 )
@@ -353,6 +354,7 @@ def test_the_named_positions_are_picked_as_the_oracle_says(pick_cases) -> None:
     assert seen.get("plant_on_bed", 0) >= 2 and seen.get("sky", 0) >= 2 and seen.get("hole", 0) >= 1
 
 
+@render_alone("asserts a time per pick in ms")
 @pytest.mark.parametrize("plan", list(driver.PICK_PLANS))
 def test_every_judgeable_seeded_position_agrees(pick_cases, plan: str) -> None:
     """Beyond the twenty: ALL 400 seeded positions of the plan. Off the silhouette
@@ -595,6 +597,7 @@ def test_the_fullest_card_fits_its_place_in_the_desktops_font(ws) -> None:
     assert card["hint"] == "Click an object to see what the 3D view shows of it."
 
 
+@render_alone("asserts a p95 edit time")
 def test_a_selection_reaches_the_real_engine_within_the_edit_budget(run: Run, ws) -> None:
     """Gate G8 on the real engine, with NO readback in the measured loop: from the
     canvas's ``setSelected`` to the end of the pass that handed the engine its ring
@@ -734,6 +737,7 @@ def app_walk(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     return result["scenarios"]["app_walk"]
 
 
+@render_alone("needs the keyboard focus and a front window")
 def test_in_the_full_main_window_every_walkers_key_walks_and_no_shortcut_fires(app_walk: dict[str, Any]) -> None:
     """Review 1, P0 and P1-2 on the real engine in the real ``GardenPlannerApp``: the
     Walk action gives the 3D view the keyboard; each walker's key, pressed into the window

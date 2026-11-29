@@ -34,6 +34,7 @@ from tests.integration.quick3d_render_support import (
     driver_messages,
     keep_artifacts,
     load_rgb,
+    render_alone,
     render_env,
     render_tier,
 )
@@ -233,6 +234,7 @@ def test_a_crowns_shadow_moves_with_its_crown(tmp_path: Path) -> None:
         assert data[wind]["ground_changed_px"] > 3 * fixed[wind]["ground_changed_px"], (data, fixed)
 
 
+@render_alone("uses the Ultra preset")
 def test_backlit_leaves_show_no_stripes_on_high_and_ultra(tmp_path: Path) -> None:
     """#805: the diagonal stripes across backlit leaves at golden hour are ambient occlusion
     banding on FLAT micro-leaves (Qt's pass takes a camera-facing normal), not shadow acne:

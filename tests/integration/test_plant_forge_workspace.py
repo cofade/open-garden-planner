@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import datetime
 import json
-import os
 import subprocess
 import sys
 import threading
@@ -17,6 +16,7 @@ from open_garden_planner.core.plant_forge import LOD0, LOD2, LOD2_TRIANGLE_BUDGE
 from open_garden_planner.core.scene3d import Material, Params, Record, RecordingSink, Transform
 from open_garden_planner.ui.view3d import forge_worker as module
 from open_garden_planner.ui.view3d.forge_worker import ForgeWorker
+from tests.integration.quick3d_render_support import render_alone
 
 #: One LOD0 forge build of a cherry tree on llvmpipe under a loaded CI runner took
 #: longer than the old 10 s cap (#1006): the Render 3D job also ran a 508 s test on
@@ -396,6 +396,7 @@ def test_toolbar_playback_holds_preset_defers_cache_release_and_skips_hidden_2d_
 def _run_forge_renderer(tmp_path, *, slow_refresh=False):
     from tests.integration.quick3d_render_support import (
         REPO,
+        artifact_path,
         driver_messages,
         render_env,
         render_tier_skip_reason,
@@ -415,12 +416,9 @@ def _run_forge_renderer(tmp_path, *, slow_refresh=False):
     result = json.loads((tmp_path / "result.json").read_text(encoding="utf-8"))
     result["qt"] = driver_messages(proc.stderr)
     assert result["qt"]["counts"]["error"] == result["qt"]["counts"]["warning"] == 0, result["qt"]
-    artifacts = os.environ.get("OGP_RENDER3D_ARTIFACTS")
-    if artifacts:
-        directory = Path(artifacts)
-        directory.mkdir(parents=True, exist_ok=True)
-        name = "plant-forge-budget-slow.json" if slow_refresh else "plant-forge-budget.json"
-        (directory / name).write_text(json.dumps(result, indent=2), encoding="utf-8")
+    kept = artifact_path("plant-forge-budget-slow.json" if slow_refresh else "plant-forge-budget.json")
+    if kept is not None:
+        kept.write_text(json.dumps(result, indent=2), encoding="utf-8")
     return result
 
 
@@ -527,6 +525,7 @@ def test_a_half_open_bloom_draws_about_half_the_flowers_and_their_shadow(tmp_pat
 FRAME_BUDGET_MS = 16.0
 
 
+@render_alone("perf: asserts a frame budget in ms")
 @pytest.mark.perf
 @pytest.mark.parametrize("slow_refresh", (False, True), ids=("production", "negative-control"))
 def test_real_engine_scrubs_300_models_within_frame_budget(tmp_path, slow_refresh):

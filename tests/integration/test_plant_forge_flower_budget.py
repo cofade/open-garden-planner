@@ -27,7 +27,6 @@ from __future__ import annotations
 
 import collections
 import json
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -38,6 +37,7 @@ from open_garden_planner.core.plant_art import PLANT_KINDS
 from open_garden_planner.core.plant_forge import LOD0, PART_FOLIAGE, PART_WOOD, forge_record
 from open_garden_planner.core.plant_forge.accents import FLOWER_PART
 from tests.example_specs import SPECS
+from tests.integration.quick3d_render_support import render_alone
 
 #: A plan's plant triangles at LOD0, every plant forged (a ceiling: the measured total and
 #: about 3 %), and the most its flowers may be of its wood and foliage.
@@ -82,10 +82,12 @@ def test_a_plan_in_flower_stays_within_its_triangles(qtbot, slug: str) -> None:
 BLOOM_FRAME_RATIO_MAX = 1.5
 
 
+@render_alone("perf: asserts a frame-time ratio")
 @pytest.mark.perf
 def test_a_garden_in_flower_costs_the_engine_little_more_than_out_of_flower(tmp_path) -> None:
     from tests.integration.quick3d_render_support import (
         REPO,
+        artifact_path,
         driver_messages,
         render_env,
         render_tier_skip_reason,
@@ -102,11 +104,8 @@ def test_a_garden_in_flower_costs_the_engine_little_more_than_out_of_flower(tmp_
     result = json.loads((tmp_path / "result.json").read_text(encoding="utf-8"))
     result["qt"] = driver_messages(proc.stderr)
     assert result["qt"]["counts"]["error"] == 0, result["qt"]
-    artifacts = os.environ.get("OGP_RENDER3D_ARTIFACTS")
-    if artifacts:
-        directory = Path(artifacts)
-        directory.mkdir(parents=True, exist_ok=True)
-        (directory / "plant-forge-bloom-cost.json").write_text(json.dumps(result, indent=2),
-                                                               encoding="utf-8")
+    kept = artifact_path("plant-forge-bloom-cost.json")
+    if kept is not None:
+        kept.write_text(json.dumps(result, indent=2), encoding="utf-8")
     assert result["plants_in_bloom"] >= 20, result
     assert result["ratio"] <= BLOOM_FRAME_RATIO_MAX, result

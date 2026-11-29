@@ -38,6 +38,7 @@ from tests.integration.quick3d_render_support import (
     board_timeout,
     driver_messages,
     keep_artifacts,
+    render_alone,
     render_env,
     render_tier,
 )
@@ -85,6 +86,7 @@ def _ok(proc: subprocess.CompletedProcess[str], result: dict[str, Any]) -> dict[
     return result["data"]
 
 
+@render_alone("perf: counts frames over a timed quiet spell")
 @pytest.mark.perf
 def test_with_reduced_motion_the_idle_frame_counter_stays_at_zero(tmp_path: Path) -> None:
     """Issue #389's gate — raining, life on, the product's controller."""
@@ -122,6 +124,7 @@ def test_a_second_ambient_load_on_a_live_host_draws(tmp_path: Path) -> None:
     assert data["ambient_loads"] >= 4
 
 
+@render_alone("perf: asserts a share of the frame time")
 @pytest.mark.perf
 def test_the_particles_cost_at_most_fifteen_percent_of_a_frame_at_medium(tmp_path: Path) -> None:
     data = _ok(*run_scenario(tmp_path / "cost", "frame_cost"))
@@ -134,6 +137,7 @@ def test_the_particles_cost_at_most_fifteen_percent_of_a_frame_at_medium(tmp_pat
 
 # L7 (#391, 3D review): the weather's gates hold on BOTH skies — the atmosphere's cloud
 # deck brightened a cloudy evening before its clouds got their own light scale
+@render_alone("renders the Beauty Board's living phase")
 @pytest.mark.parametrize("sky", ["painted", "atmosphere"])
 @board_timeout
 def test_the_living_board_renders_every_shot(tmp_path: Path, sky: str) -> None:
@@ -198,6 +202,7 @@ def test_the_living_board_renders_every_shot(tmp_path: Path, sky: str) -> None:
         assert row["rim"] is not None and row["rim"] <= 3.0, (weather, row)
 
 
+@render_alone("renders the Beauty Board's living phase")
 def test_under_cloud_open_snow_has_no_rim_and_stays_with_low(tmp_path: Path) -> None:
     """#687 and its comment, at the board's own frame (high, 1280 x 720, the family garden,
     where the survey saw it): under snow the open ground is within 3 luma of the Low preset
