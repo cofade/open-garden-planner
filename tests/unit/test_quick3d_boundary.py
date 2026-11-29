@@ -24,6 +24,7 @@ from pathlib import Path
 
 import pytest
 
+from tests import source_index
 from tests.integration.quick3d_render_support import isolated_env
 
 SRC = Path(__file__).resolve().parents[2] / "src"
@@ -42,13 +43,28 @@ ENGINE_IMPORTERS = {"cloud_volume.py", "geometry.py", "ground_tiles.py", "host.p
 ENGINE_NAMERS = {"selftest.py"}
 
 
+def _text(path: Path) -> str:
+    """A repository file through the shared source index (#1055); a planted probe
+    (``tmp_path``) is read directly and enters no cache."""
+    if path.is_relative_to(source_index.REPO):
+        return source_index.text(path)
+    return path.read_text(encoding="utf-8")
+
+
+def _tree(path: Path) -> ast.Module:
+    """The parsed file: shared through the index for a repository file, so only read it."""
+    if path.is_relative_to(source_index.REPO):
+        return source_index.tree(path)
+    return ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+
+
 def _is_engine(name: str) -> bool:
     return any(name == module or name.startswith(module + ".") for module in ENGINE_MODULES)
 
 
 def engine_imports(path: Path) -> set[str]:
     """Engine modules a file imports — by statement, in either spelling."""
-    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    tree = _tree(path)
     found: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -63,14 +79,14 @@ def engine_imports(path: Path) -> set[str]:
 
 def engine_names(path: Path) -> set[str]:
     """Engine modules a file names in a string literal (``__import__``, ``importlib``)."""
-    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    tree = _tree(path)
     return {node.value for node in ast.walk(tree)
             if isinstance(node, ast.Constant) and isinstance(node.value, str)
             and _is_engine(node.value)}
 
 
 def _sources() -> list[Path]:
-    return sorted(PRODUCT.rglob("*.py"))
+    return list(source_index.files("src/open_garden_planner"))
 
 
 @pytest.mark.guard
@@ -110,9 +126,9 @@ def test_only_the_video_writer_imports_qt_multimedia() -> None:
     """L6.2 (ADR-072): one module, imported when a tour is first saved. Its FFmpeg is 20 MB
     of DLLs, and a second importer would be a second reason to load them at start."""
     importers = sorted(
-        path.relative_to(SRC).as_posix() for path in SRC.rglob("*.py")
-        if "QtMultimedia" in path.read_text(encoding="utf-8") and "import" in
-        "".join(line for line in path.read_text(encoding="utf-8").splitlines()
+        path.relative_to(SRC).as_posix() for path in source_index.files("src")
+        if "QtMultimedia" in _text(path) and "import" in
+        "".join(line for line in _text(path).splitlines()
                 if "QtMultimedia" in line and "import" in line))
     assert importers == ["open_garden_planner/ui/view3d/video_writer.py"]
 
@@ -122,8 +138,8 @@ def test_the_product_never_uses_a_qquickwidget() -> None:
     """ADR-048 criterion 3: a ``QQuickWidget`` moves the whole top-level window onto RHI
     composition (2D pan x1.4–x5.7). The engine package hosts a ``QQuickView``; it does
     not even import the widgets binding."""
-    for path in PACKAGE.rglob("*.py"):
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    for path in source_index.files("src/open_garden_planner/ui/view3d/quick3d"):
+        tree = _tree(path)
         used = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
         used |= {node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)}
         assert "QQuickWidget" not in used, path.name  # docstrings may say why not
@@ -140,12 +156,14 @@ def test_the_product_never_uses_a_qquickwidget() -> None:
     ("from PyQt6.QtCore import QObject\nfrom PyQt6 import QtGui, QtWidgets\n", set()),
     ("import PyQt6.QtQuickControls2\n", set()),  # not one of the four: a prefix is not a match
 ])
+@pytest.mark.guard
 def test_the_scan_sees_every_import_spelling(tmp_path: Path, source: str, expected: set[str]) -> None:
     probe = tmp_path / "probe.py"
     probe.write_text(source, encoding="utf-8")
     assert engine_imports(probe) == expected
 
 
+@pytest.mark.guard
 def test_the_scan_sees_imports_by_name(tmp_path: Path) -> None:
     probe = tmp_path / "probe.py"
     probe.write_text('import importlib\nmodule = importlib.import_module("PyQt6.QtQuick3D")\n'
@@ -215,7 +233,7 @@ def test_importing_the_package_is_free(tmp_path: Path) -> None:
         "print(sorted(set(sys.modules) - before))\n", tmp_path)
     assert proc.returncode == 0, proc.stderr[-2000:]
     assert proc.stdout.strip().splitlines()[-1] == "['open_garden_planner.ui.view3d.quick3d']"
-    tree = ast.parse((PACKAGE / "__init__.py").read_text(encoding="utf-8"))
+    tree = _tree(PACKAGE / "__init__.py")
     assert [type(node).__name__ for node in tree.body] == ["Expr"], "__init__ is a docstring only"
 
 
@@ -281,7 +299,7 @@ QUEUED_HELPER = "_connect_queued"
 def hook_names(path: Path) -> set[str]:
     """Every way a file can NAME a process-wide hook: as a name, an attribute, an
     imported name, or a string (``getattr(QtCore, "qInstallMessageHandler")``)."""
-    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    tree = _tree(path)
     found: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Name):
@@ -300,7 +318,7 @@ def recorder_reach(path: Path) -> set[str]:
     ``qt_messages`` (then every call on it counts), imports ``install`` / ``uninstall``
     from it, or names the module in a string. Importing its pure helpers
     (``classify``, ``graphics_adapter``) is not a reach."""
-    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    tree = _tree(path)
     found: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -323,7 +341,7 @@ def unqueued_render_thread_signals(path: Path) -> list[str]:
     """Uses of a render-thread signal that are NOT the first argument of the queued
     helper — a direct ``.connect``, a connect with the connection type spelled out by
     hand, the signal handed to anything else, or its name in a string (``getattr``)."""
-    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    tree = _tree(path)
     queued = {id(node.args[0]) for node in ast.walk(tree)
               if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
               and node.func.id == QUEUED_HELPER and node.args}
@@ -361,7 +379,7 @@ def test_only_the_offscreen_render_reaches_the_recorders_install() -> None:
     refusal's question is asked on an earlier line than the install."""
     reachers = {path for path in _product_sources() if recorder_reach(path)}
     assert reachers == RECORDER_CALLERS, sorted(str(path.relative_to(SRC)) for path in reachers)
-    tree = ast.parse((PACKAGE / "offscreen.py").read_text(encoding="utf-8"))
+    tree = _tree(PACKAGE / "offscreen.py")
     functions = [node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)]
     installs = [(function.name, node.lineno) for function in functions for node in ast.walk(function)
                 if isinstance(node, ast.Call) and ast.unparse(node.func) == f"{RECORDER}.install"]
@@ -384,9 +402,9 @@ def test_every_render_thread_signal_is_connected_queued() -> None:
     on where the receiver lives.)"""
     offenders = [use for path in _product_sources() for use in unqueued_render_thread_signals(path)]
     assert offenders == []
-    host = ast.parse((PACKAGE / "host.py").read_text(encoding="utf-8"))
+    host = _tree(PACKAGE / "host.py")
     helpers = [(path.name, node) for path in _product_sources()
-               for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+               for node in ast.walk(_tree(path))
                if isinstance(node, ast.FunctionDef) and node.name == QUEUED_HELPER]
     assert [name for name, _node in helpers] == ["host.py"], "one helper, one definition"
     body = [statement for statement in helpers[0][1].body
@@ -410,8 +428,8 @@ def test_the_spike_is_gone_and_nothing_names_it() -> None:
     tolerated while it was dormant. L1.10 deleted it: no package, no ``--spike-q3d``."""
     assert not (PRODUCT / "spike_q3d").exists()
     assert not [str(path.relative_to(PRODUCT)) for path in _product_sources()
-                if "spike_q3d" in path.read_text(encoding="utf-8")
-                or "--spike-q3d" in path.read_text(encoding="utf-8")]
+                if "spike_q3d" in _text(path)
+                or "--spike-q3d" in _text(path)]
 
 
 @pytest.mark.parametrize(("source", "expected"), [
@@ -426,6 +444,7 @@ def test_the_spike_is_gone_and_nothing_names_it() -> None:
     ("def f(view, watch):\n    view.installEventFilter(watch)\n", set()),
     ('"""Never call qInstallMessageHandler beside a shown window."""\n', set()),
 ])
+@pytest.mark.guard
 def test_the_hook_scan_sees_every_spelling(tmp_path: Path, source: str, expected: set[str]) -> None:
     probe = tmp_path / "probe.py"
     probe.write_text(source, encoding="utf-8")
@@ -445,6 +464,7 @@ def test_the_hook_scan_sees_every_spelling(tmp_path: Path, source: str, expected
     ("from .qt_messages import classify, graphics_adapter\n", False),
     ('"""See qt_messages.py for why."""\nfrom .host import Quick3DHost\n', False),
 ])
+@pytest.mark.guard
 def test_the_recorder_scan_sees_every_way_in(tmp_path: Path, source: str, reaches: bool) -> None:
     probe = tmp_path / "probe.py"
     probe.write_text(source, encoding="utf-8")
@@ -461,6 +481,7 @@ def test_the_recorder_scan_sees_every_way_in(tmp_path: Path, source: str, reache
     ("def f(view, slot):\n    _connect_queued(slot, view.frameSwapped)\n", 1),
     ("def f(view, slot):\n    view.widthChanged.connect(slot)\n", 0),
 ])
+@pytest.mark.guard
 def test_the_signal_scan_sees_every_connect_that_is_not_the_helpers(
         tmp_path: Path, source: str, unqueued: int) -> None:
     probe = tmp_path / "probe.py"
