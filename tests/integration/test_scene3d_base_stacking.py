@@ -826,7 +826,7 @@ class TestMembershipIsReconciledAndTheLinkAloneNeverLifts:
             "ui/canvas/footprints.py",      # inside centre_is_inside
             "core/commands.py",             # auto-parenting: create, bulk create, paste
             "ui/canvas/canvas_view.py",     # the re-link after a drag
-            "app/agent_host.py",            # the agent's re-link after move_object
+            "ui/operations/objects.py",     # the agent's re-link after move_object (#813)
         }
         assert users["centre_is_inside"] == {"app/agent_host.py"}  # set_parent_bed's link_is_geometric
         assert users["standing_point"] == {
