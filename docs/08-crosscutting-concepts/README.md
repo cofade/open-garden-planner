@@ -3659,6 +3659,48 @@ in `tests/unit/test_translation_gate.py` preserve the full source/catalog/binary
 contract. A same-machine branch-coverage + cProfile run dropped from 192.28 million
 calls / 61.56 s to 63.71 million / 26.92 s; timings include profiler overhead.
 
+### 8.10.19 Testing a window's logic without the window (#1057)
+
+A `GardenPlannerApp()` costs about 0.7 s to build on the dev box (#1057 part 1).
+When a test only reads or drives one or two objects the window holds, build
+those objects and wire them as `application.py` wires them. Keep one test per
+behaviour in the real window, so a wiring that differs from the harness fails.
+
+**The sun-stepping logic** (`tests/integration/test_plan_sun_stepping.py`). The
+date and time fields step inside `SunSimToolbar`; the window only connects the
+toolbar to the session `SimClock`. The harness `PlanAndSun` builds both and
+makes the connections of `application.py`:
+
+- `toolbar.set_datetime_local(clock.wall)` once, as the window does after it
+  builds the toolbar;
+- `toolbar.datetime_changed` to `clock.set_datetime` (the window's
+  `_on_sun_sim_datetime`) and `toolbar.date_requested` to `clock.set_date`;
+- `clock.instant_changed` to `toolbar.set_datetime_local(change.current.wall)`
+  (the window's `_on_sim_instant_changed`).
+
+The toolbar sits in a shown `QMainWindow`, so focus, key delivery and the
+spin-box style rectangle are real. The harness uses the window's attribute names
+(`_sim_clock`, `_sun_toolbar`), so one test body runs on either object. Each
+`test_*_in_the_main_window` test calls one parametrised body with the real
+window (`build_app3d`). If you add a connection between the toolbar and the
+clock in `application.py`, add it to `PlanAndSun` too.
+
+**An opened example** (`tests/integration/test_example_plans.py`). A test that
+reads only the scene and the project manager after the load uses `ExamplePlan`:
+`CanvasScene()` and `ProjectManager()`, whose `_open_template_file` is the
+`ProjectManager.load(scene, path, as_template=True)` that the window's
+`_load_project_file` makes. Tests that read the clock, the sun controller, the
+diagnostics or the 3D pane keep the window.
+
+Measured with `-n 0`, median of 3 runs, the old and the new file interleaved
+on the shared dev box: the sun-stepping file went from 31.8 s to 9.1 s (-71 %,
+40 tests in 40 windows to 46 tests in 7 windows); the example-plans file went
+from 65.3 s to 46.0 s (-30 %, 57 windows to 32), because its other tests read
+the window's clock, sun controller, diagnostics or 3D pane. Mutation proofs: a
+broken hour step in `SunSimToolbar._stepped_datetime`, a broken preferred day in
+the same function and a `CanvasScene.update_layer_visibility` that no longer
+updates its items each fail the windowless cases.
+
 ## 8.11 Security Scanning (SAST)
 
 **Tool:** [Bandit](https://bandit.readthedocs.io/) — a Python SAST tool that detects common security anti-patterns (subprocess injection, unsafe deserialization, weak cryptography, hardcoded secrets, etc.).

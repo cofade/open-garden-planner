@@ -1,23 +1,31 @@
 """#940: every bundled example opens ready to be shown.
 
-Each test drives the gallery's own path (File > New from example > Open Selected ends in
+The window tests drive the gallery's own path (File > New from example > Open Selected ends in
 ``GardenPlannerApp._open_template_file``) in a real main window whose session clock was
 seeded late on a November evening. The plan must then stand on its own day, in the light
 it is meant to be seen in, with its hint on a layer that can be hidden for a picture and
 with its stored camera tours ready to play. Nothing here names a plan but two tests of
 what only one plan has: the rules run over ``tests/example_specs.py``.
+
+The hint-layer and stored-tour tests read only the scene and the project manager after
+the load, so their cases, and the translated example's, run on those two objects
+(``ExamplePlan``, #1057, section 8.10.19). One case of each runs in the real window
+(``test_*_in_the_main_window``). The cottage-garden test is the only test of what it
+checks, so it stays in the window.
 """
 
 import json
 from datetime import UTC, datetime, time
+from pathlib import Path
 
 import pytest
 
 from open_garden_planner.app.application import GardenPlannerApp
 from open_garden_planner.app.settings import get_settings
-from open_garden_planner.core import sim_clock
+from open_garden_planner.core import ProjectManager, sim_clock
 from open_garden_planner.core.solar import solar_position
 from open_garden_planner.services.example_library import BUNDLED_EXAMPLES, bundled_examples
+from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
 from open_garden_planner.ui.canvas.items.text_item import TextItem
 from open_garden_planner.ui.canvas.sun_shadow_controller import STATE_ACTIVE
 from tests.example_specs import HINTS, LIGHT, ORBIT, SPECS
@@ -38,6 +46,30 @@ def window(qtbot, monkeypatch, tmp_path):
     qtbot.addWidget(win)
     assert win._sim_clock.utc == LATE
     return win
+
+
+class ExamplePlan:
+    """The two objects an opened example lives in, without the main window.
+
+    ``GardenPlannerApp._open_template_file`` ends in ``ProjectManager.load(scene, path,
+    as_template=True)`` (``_load_project_file``); what the window does after it refreshes
+    its panels and view. The attribute names are the window's, so ``open_example`` and a
+    test body run unchanged on either.
+    """
+
+    def __init__(self) -> None:
+        self.canvas_scene = CanvasScene()
+        self._project_manager = ProjectManager()
+
+    def _open_template_file(self, file_path: str) -> None:
+        self._project_manager.load(self.canvas_scene, Path(file_path), as_template=True)
+
+
+@pytest.fixture
+def plan(qtbot):
+    opened = ExamplePlan()
+    yield opened
+    opened.canvas_scene.clear()
 
 
 def open_example(window, slug, language="en"):
@@ -70,9 +102,9 @@ def test_an_example_opens_on_its_day_in_the_light_it_is_meant_for(window, slug):
 
 
 @pytest.mark.parametrize("slug", sorted(SPECS))
-def test_hiding_the_hint_layer_leaves_the_plan_ready_for_a_picture(window, slug):
-    open_example(window, slug)
-    scene = window.canvas_scene
+def test_hiding_the_hint_layer_leaves_the_plan_ready_for_a_picture(plan, slug):
+    open_example(plan, slug)
+    scene = plan.canvas_scene
     texts = [item for item in scene.items() if isinstance(item, TextItem)]
     if not SPECS[slug].hint:
         assert not texts
@@ -92,13 +124,13 @@ def test_hiding_the_hint_layer_leaves_the_plan_ready_for_a_picture(window, slug)
 
 
 @pytest.mark.parametrize("slug", sorted(SPECS))
-def test_an_examples_stored_tours_are_there_and_can_be_flown(window, slug):
-    open_example(window, slug)
-    manager = window._project_manager
+def test_an_examples_stored_tours_are_there_and_can_be_flown(plan, slug):
+    open_example(plan, slug)
+    manager = plan._project_manager
     tours = manager.camera_tours
     assert [tour.name for tour in tours] == list(SPECS[slug].tours)
     assert manager.last_load_skipped_tours_count == 0
-    width, depth = window.canvas_scene.width_cm, window.canvas_scene.height_cm
+    width, depth = plan.canvas_scene.width_cm, plan.canvas_scene.height_cm
     for tour in tours:
         tour.spec()                                  # what the recorder takes: it must build
         motion = tour.camera_motion()
@@ -113,12 +145,27 @@ def test_an_examples_stored_tours_are_there_and_can_be_flown(window, slug):
     assert orbit.orbit.pose.distance_cm >= (width ** 2 + depth ** 2) ** 0.5 / 2
 
 
-def test_a_translated_example_names_its_hint_layer_and_tours_in_its_language(window):
-    """The German copy of the plan with two tours: both names and the layer are German."""
-    open_example(window, "terraced-house-garden", "de")
-    names = [tour.name for tour in window._project_manager.camera_tours]
+# One case of each of the two tests above in the real window, through the gallery's
+# own path: a window that changed the plan after the load would fail here (#1057).
+
+
+def test_hiding_the_hint_layer_in_the_main_window(window):
+    slug = next(slug for slug in sorted(SPECS) if SPECS[slug].hint)
+    test_hiding_the_hint_layer_leaves_the_plan_ready_for_a_picture(window, slug)
+
+
+def test_an_examples_stored_tours_in_the_main_window(window):
+    test_an_examples_stored_tours_are_there_and_can_be_flown(window, "terraced-house-garden")
+
+
+def test_a_translated_example_names_its_hint_layer_and_tours_in_its_language(plan):
+    """The German copy of the plan with two tours: both names and the layer are German.
+    The language only picks the file (``bundled_examples``); the window's part of the
+    open is the hint-layer and tour tests in the main window above."""
+    open_example(plan, "terraced-house-garden", "de")
+    names = [tour.name for tour in plan._project_manager.camera_tours]
     assert names == [TOURS_DE[name] for name in SPECS["terraced-house-garden"].tours]
-    assert [layer.name for layer in window.canvas_scene.layers if layer.name == HINTS["de"]]
+    assert [layer.name for layer in plan.canvas_scene.layers if layer.name == HINTS["de"]]
 
 
 def test_the_cottage_garden_is_drawn_to_measure(window):
