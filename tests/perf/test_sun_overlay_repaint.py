@@ -96,21 +96,20 @@ def test_overlay_repaint_ratio(qtbot) -> None:
 
 
 #: An active timeline scrub step (recompute + viewport repaint) against a
-#: settled feathered step on family-garden at fit zoom (#846): measured ~0.42x.
+#: settled feathered step on family-garden at fit zoom (#846): measured 0.42-0.47x.
 SCRUB_STEP_RATIO = 0.75
-#: Under a line tracer (coverage's branch tracing, as CI's Coverage job runs it)
-#: both arms pay a roughly constant tracing cost per step, which narrows the gap
-#: between them: 0.75 and 0.76 were read there (#1066) where the untraced job
-#: reads 0.4-0.6. A multiplicative factor like the budgets' would be meaningless
-#: on a ratio (7.5), so the traced bound is a tripwire at 0.9 instead: a scrub
-#: step that is no longer cheaper than a settled one reads about 1.0 (the cost
-#: before #846). The real bound is asserted by every untraced run.
+#: CI's Coverage job (branch tracing) read 0.7526 and 0.7608 here (#1066) where
+#: the untraced job passes; not reproduced locally (0.50 traced, 0.46 untraced),
+#: so the cause is attributed to tracing overhead narrowing the gap, not proven.
+#: A multiplicative factor like the budgets' is meaningless on a ratio (0.75 x 10),
+#: so a tracer gets a tripwire at 0.9 instead: a scrub step with no saving would
+#: read near 1.0. The real 0.75 bound is asserted by every untraced run.
 SCRUB_STEP_RATIO_TRACED = 0.9
 
 
-def scrub_step_ratio_bound(*, is_traced: bool) -> float:
+def scrub_step_ratio_bound() -> float:
     """The most a scrub step may cost, as a fraction of a settled step."""
-    return SCRUB_STEP_RATIO_TRACED if is_traced else SCRUB_STEP_RATIO
+    return SCRUB_STEP_RATIO_TRACED if traced() else SCRUB_STEP_RATIO
 
 
 @pytest.mark.parametrize(("tracing", "ratio", "passes"), [
@@ -118,9 +117,10 @@ def scrub_step_ratio_bound(*, is_traced: bool) -> float:
     (True, 0.9, True), (True, 0.95, False),
 ])
 def test_the_scrub_ratio_stays_075_and_only_tracing_gets_an_allowance(
-        tracing: bool, ratio: float, passes: bool) -> None:
-    """The logic around the gate (no timing): untraced stays 0.75, tracing is widened."""
-    assert (ratio <= scrub_step_ratio_bound(is_traced=tracing)) is passes
+        monkeypatch, tracing: bool, ratio: float, passes: bool) -> None:
+    """The logic around the gate (no timing): `traced()` picks the bound."""
+    monkeypatch.setitem(globals(), "traced", lambda: tracing)
+    assert (ratio <= scrub_step_ratio_bound()) is passes
 
 
 @pytest.mark.perf
@@ -173,7 +173,7 @@ def test_timeline_scrub_step_ratio(qtbot) -> None:
         + " ".join(f"{a:.1f}/{b:.1f}" for a, b in readings)
         + f" | ratio median {ratio:.2f}"
     )
-    bound = scrub_step_ratio_bound(is_traced=traced())
+    bound = scrub_step_ratio_bound()
     assert ratio <= bound, (
         f"a timeline scrub step costs {ratio:.4f}x a settled step "
         f"(bound {bound}); rounds scrub/settled ms: {readings}"
