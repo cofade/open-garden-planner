@@ -1,0 +1,412 @@
+"""Agent API tools: objects (list, get, spatial queries, create, move, delete, arrange)."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Annotated, Any, Literal
+
+import anyio
+from pydantic import Field
+
+from open_garden_planner.agent_api import queries
+from open_garden_planner.agent_api.schema import (
+    Measurement,
+    ObjectDetail,
+    ObjectRef,
+    WriteResult,
+)
+
+if TYPE_CHECKING:
+    from open_garden_planner.agent_api.providers import AgentProviders
+    from open_garden_planner.agent_api.registry import Registrar
+
+# ``float | None = None`` cannot distinguish an omitted optional argument from
+# an explicit JSON ``null``.  Some JSON stacks normalize non-finite numbers
+# (Infinity/NaN) to null before Pydantic sees them; treating that as “use the
+# default” would turn a hostile offset into a valid callout.  A private,
+# JSON-serializable sentinel preserves omission while allowing the create
+# handler to reject explicit null before it reaches the provider.  The public
+# schema therefore exposes a number (not null) and hides the internal default.
+_UNSET_OFFSET: Any = "__open_garden_planner_omitted_offset__"
+
+
+def _hide_schema_default(schema: dict[str, Any]) -> None:
+    """Keep an omission sentinel out of the published MCP input schema."""
+    schema.pop("default", None)
+
+
+def register(r: Registrar, providers: AgentProviders) -> None:
+    """Register the object tools on ``r``."""
+
+    @r.tool(gate="open")
+    async def list_objects(
+        type: str | None = None,
+        layer: str | None = None,
+        parent: str | None = None,
+        raw: bool = False,
+    ) -> list[dict[str, Any]] | list[ObjectRef]:
+        """List the plan's top-level objects, newest filters applied.
+
+        Objects are listed bottom→top as drawn — the same order
+        ObjectRef.stack_index is computed from: first the ground surfaces
+        without a height (lawns, paths, terraces, driveways, ponds, in-ground
+        beds) of every layer, then everything else; each part in layer order,
+        then position within the layer. The ground surfaces lie under every
+        other object and under the sun study's shadows. (get_diagnostics is
+        NOT in this order.)
+
+        Args:
+            type: Optional filter — an ObjectType name ('TREE', 'RAISED_BED'), a
+                category ('bed', 'plant', 'shape'), or a geometry kind ('circle').
+            layer: Optional layer name or layer id to restrict to.
+            parent: Optional bed/container id — only its direct children.
+            raw: If true, return the underlying serialiser dicts instead of the
+                curated schema.
+        """
+        snapshot = await anyio.to_thread.run_sync(providers.snapshot)
+        return queries.list_objects(
+            snapshot, type=type, layer=layer, parent=parent, raw=raw
+        )
+
+    @r.tool(gate="open")
+    async def get_object(
+        item_id: str, raw: bool = False
+    ) -> dict[str, Any] | ObjectDetail | None:
+        """Return full detail for one object by its UUID, or null if not found.
+
+        The result's stack_index is its 0-based position within its layer,
+        bottom→top, as displayed — compare it only against other objects on
+        the same layer.
+
+        Args:
+            item_id: The object's stable UUID.
+            raw: If true, return the underlying serialiser dict instead of the
+                curated schema.
+        """
+        snapshot = await anyio.to_thread.run_sync(providers.snapshot)
+        return queries.get_object(snapshot, item_id, raw=raw)
+
+    @r.tool(gate="open")
+    async def objects_in_region(
+        x: float, y: float, width: float, height: float, raw: bool = False
+    ) -> list[dict[str, Any]] | list[ObjectRef]:
+        """Objects whose bounding box intersects a rectangle (scene cm).
+
+        Listed bottom→top in stacking order (layer order first, then position
+        within the layer), same as list_objects.
+
+        Args:
+            x: West (minimum-x) edge of the query rectangle, in scene cm.
+            y: South (minimum-y) edge of the query rectangle, in scene cm; the
+                rectangle extends north to y + height (the scene is Y-up).
+            width: Rectangle width in cm.
+            height: Rectangle height in cm.
+            raw: If true, return serialiser dicts instead of the curated schema.
+        """
+        snapshot = await anyio.to_thread.run_sync(providers.snapshot)
+        return queries.objects_in_region(snapshot, x, y, width, height, raw=raw)
+
+    @r.tool(gate="open")
+    async def objects_in(
+        parent_id: str, raw: bool = False
+    ) -> list[dict[str, Any]] | list[ObjectRef]:
+        """Objects contained in a bed/container (its direct children).
+
+        Args:
+            parent_id: UUID of the bed/container.
+            raw: If true, return serialiser dicts instead of the curated schema.
+        """
+        snapshot = await anyio.to_thread.run_sync(providers.snapshot)
+        return queries.objects_in(snapshot, parent_id, raw=raw)
+
+    @r.tool(gate="open")
+    async def plants_in_bed(
+        bed_id: str, raw: bool = False
+    ) -> list[dict[str, Any]] | list[ObjectRef]:
+        """Plant objects contained in the given bed/container.
+
+        Args:
+            bed_id: UUID of the bed/container.
+            raw: If true, return serialiser dicts instead of the curated schema.
+        """
+        snapshot = await anyio.to_thread.run_sync(providers.snapshot)
+        return queries.plants_in_bed(snapshot, bed_id, raw=raw)
+
+    @r.tool(gate="open")
+    async def nearest_objects(
+        x: float,
+        y: float,
+        k: int = 5,
+        type: str | None = None,
+        raw: bool = False,
+    ) -> list[dict[str, Any]] | list[ObjectRef]:
+        """The k objects whose centres are closest to a point (scene cm).
+
+        Args:
+            x: Point X in scene cm.
+            y: Point Y in scene cm.
+            k: Maximum number of objects to return (closest first).
+            type: Optional type/category/geometry filter (see list_objects).
+            raw: If true, return serialiser dicts instead of the curated schema.
+        """
+        snapshot = await anyio.to_thread.run_sync(providers.snapshot)
+        return queries.nearest_objects(snapshot, x, y, k=k, type=type, raw=raw)
+
+    @r.tool(gate="open")
+    async def measure_distance(id_a: str, id_b: str) -> Measurement | None:
+        """Centre-to-centre distance between two objects, or null if either is unknown.
+
+        Args:
+            id_a: UUID of the first object.
+            id_b: UUID of the second object.
+        """
+        snapshot = await anyio.to_thread.run_sync(providers.snapshot)
+        return queries.measure_distance(snapshot, id_a, id_b)
+
+    if r.writes_active:
+
+        @r.tool(gate="write_token")
+        async def create_object(
+            object_type: str,
+            x: float | None = None,
+            y: float | None = None,
+            width: float | None = None,
+            height: float | None = None,
+            radius: float | None = None,
+            name: str | None = None,
+            species: str | None = None,
+            points: list[list[float]] | None = None,
+            text: str | None = None,
+            box_dx: Annotated[
+                float, Field(json_schema_extra=_hide_schema_default)
+            ] = _UNSET_OFFSET,
+            box_dy: Annotated[
+                float, Field(json_schema_extra=_hide_schema_default)
+            ] = _UNSET_OFFSET,
+        ) -> WriteResult:
+            """Create one object on the plan.
+
+            Call list_creatable_types first for the complete machine-readable
+            roster. Circles use centre + radius (plants may omit radius),
+            rectangles and ellipses use centre + width/height, polygons use
+            points or a rectangular footprint, polylines use points, and
+            GENERIC_CALLOUT uses a leader target (x/y) plus text.
+
+            Position is the object's CENTRE, in the same scene frame the read
+            tools report -- so you can place an object relative to one you just
+            read without converting anything. The canvas is CAD Y-up: a larger
+            y is further NORTH.
+
+            The object is CLAMPED to the canvas: a centre outside the canvas is
+            shifted back so the whole object lies inside. An object cannot be
+            created fully off-plan (where it would be invisible).
+
+            A new plant is stamped with the plan's current date (the owner's
+            date - not a camera tour's current frame - which drives growth,
+            shadow and sun-hours) and, when 'species' matches the bundled
+            species database, is auto-populated with that species' data.
+            A plant created inside a bed is automatically linked to that bed,
+            within this same single undo step -- the bed's id comes back as
+            new_parent_bed_id.
+
+            The object lands on the currently active layer. Fails if that layer
+            is locked, if the dimensions don't fit the type's shape (e.g. width
+            on a round type), or if a dimension is zero, negative or not finite.
+
+            Args:
+                object_type: One of the names listed above.
+                x: Centre/leader-target X in scene cm, where applicable.
+                    Omit it for point-built polygons/polylines.
+                y: Centre/leader-target Y in scene cm, where applicable.
+                    Omit it for point-built polygons/polylines.
+                width: Width in cm. Required for rectangular types, rejected
+                    for round ones.
+                height: Height in cm. Same rule as width.
+                radius: Radius in cm. For round types only; optional for plants
+                    (defaults above), required for CONTAINER_ROUND.
+                name: Optional display name for the object.
+                species: Optional species name for a plant, e.g. 'Tomato'. A
+                    match in the bundled database populates the plant's data.
+                points: Polygon/polyline vertices as ``[[x, y], ...]`` in
+                    scene cm. Polygons need at least three; polylines at least
+                    two. Do not pass width/height with explicit points.
+                text: Required callout text for GENERIC_CALLOUT.
+                box_dx: Optional signed callout text-box X offset from the
+                    leader tip, bounded to +/- twice the larger canvas dimension.
+                    Omit for the default; null is not a valid offset.
+                box_dy: Optional signed callout text-box Y offset from the
+                    leader tip, bounded to +/- twice the larger canvas dimension.
+                    Omit for the default; null is not a valid offset.
+            """
+            if box_dx is _UNSET_OFFSET:
+                box_dx = None
+            elif box_dx is None:
+                raise ValueError("box_dx must be a finite number, not null")
+            if box_dy is _UNSET_OFFSET:
+                box_dy = None
+            elif box_dy is None:
+                raise ValueError("box_dy must be a finite number, not null")
+            # Called by keyword: the provider takes eight positional args of
+            # which six are float|None / str|None, so a width/height (or
+            # name/species) transposition anywhere along this chain would be
+            # type-identical and silently produce the wrong object.
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.create_object(
+                    object_type=object_type,
+                    x=x,
+                    y=y,
+                    width=width,
+                    height=height,
+                    radius=radius,
+                    name=name,
+                    species=species,
+                    points=points,
+                    text=text,
+                    box_dx=box_dx,
+                    box_dy=box_dy,
+                )
+            )
+            return WriteResult(**result)
+
+        @r.tool(gate="write_token")
+        async def move_object(item_id: str, dx: float, dy: float) -> WriteResult:
+            """Move one object by a relative offset.
+
+            The canvas is CAD Y-up: a positive dy moves the object NORTH (up on
+            screen), a negative dy moves it SOUTH (down); a positive dx moves it
+            east (right), a negative dx west. Offsets are in the same scene frame
+            the read tools report, so to move an object south you pass a NEGATIVE
+            dy.
+
+            Moving a bed/container/trellis carries its contained plants along.
+            Moving a plant re-evaluates its bed membership afterward — crossing
+            into or out of a bed reparents it. This is usually one undo step;
+            it becomes two only when reparenting happens (see the result's
+            children_moved/bed_membership_changed/new_parent_bed_id).
+
+            The move is CLAMPED to the canvas: an offset that would push the
+            object (or a plant it carries) fully off-plan is trimmed so the
+            object stays at the canvas edge instead. An object that is ALREADY
+            off-plan is snapped fully back onto the plan, whatever direction
+            was requested.
+
+            Fails if the object (or a plant it contains) participates in a
+            geometric constraint. This refusal is permanent for one-shot agent
+            moves: call get_geometry on the blocking object to inspect the
+            constraint, then remove/edit it in the app. Journal pins also remain
+            unsupported by scene writes.
+
+            Args:
+                item_id: The object's stable UUID (from list_objects/get_object).
+                dx: Horizontal offset in scene cm: a positive dx moves the object
+                    east (right), a negative dx moves it west (left).
+                dy: Vertical offset in scene cm. The canvas is CAD Y-up, so a
+                    positive dy moves the object NORTH (up on screen) and a
+                    negative dy moves it SOUTH (down). This is the SAME frame the
+                    read tools report positions in (a larger y is further north),
+                    so you can move relative to a position you just read without
+                    flipping any axis. To move an object SOUTH, pass a NEGATIVE dy.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.move_object(item_id, dx, dy)
+            )
+            return WriteResult(**result)
+
+        @r.tool(gate="write_token")
+        async def set_object_position(
+            item_id: str, x: float, y: float
+        ) -> WriteResult:
+            """Set one object's absolute centre in scene centimetres.
+
+            This is the absolute counterpart to ``move_object``. The centre is
+            exactly the coordinate reported by ``get_object`` and the result's
+            x/y, in the native CAD Y-up frame. Moving a bed/container/trellis
+            carries its contained plants; moving a plant re-evaluates bed
+            membership, so those cases inherit ``move_object``'s one-or-two
+            undo-step contract.
+
+            Call ``get_geometry`` first for a constrained object. This tool
+            permanently refuses constrained geometry rather than silently
+            skipping the GUI's multi-item live solver. It also refuses group
+            members, journal pins, and objects on locked layers.
+
+            The resulting position is CLAMPED to the canvas, so the object
+            cannot be placed fully off-plan.
+
+            Args:
+                item_id: Stable UUID from list_objects/get_object.
+                x: Absolute centre X in scene cm.
+                y: Absolute centre Y in scene cm; larger is further north.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.set_object_position(
+                    item_id=item_id, x=x, y=y
+                )
+            )
+            return WriteResult(**result)
+
+        @r.tool(gate="write_token")
+        async def delete_object(item_id: str) -> WriteResult:
+            """Delete one object from the plan (one undoable step).
+
+            Deleting a bed/container detaches its contained plants (kept, not
+            deleted); a HOUSE's linked roof ridge is deleted along with it; any
+            geometric constraint referencing the object is removed. Undo
+            restores the object and all of the above together.
+
+            Fails if the object is a journal pin — not supported yet.
+
+            Args:
+                item_id: The object's stable UUID (from list_objects/get_object).
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.delete_object(item_id)
+            )
+            return WriteResult(**result)
+
+        @r.tool(gate="write_token")
+        async def arrange_object(
+            item_id: str,
+            action: Literal[
+                "bring_to_front", "bring_forward", "send_backward", "send_to_back"
+            ],
+        ) -> WriteResult:
+            """Bring to front / bring forward / send backward / send to back.
+
+            Reorders one object within its OWN layer only — never across
+            layers. 'bring_to_front'/'send_to_back' move it to the top/bottom
+            of its layer; 'bring_forward'/'send_backward' step it past the
+            single nearest object in its layer whose bounding box OVERLAPS it
+            (a non-overlapping neighbour is skipped entirely).
+
+            A ground surface without a height (a lawn, path, terrace,
+            driveway, pond or in-ground bed) is always drawn below the other
+            objects, so it is arranged among the ground surfaces of its layer
+            only, and any other object among the rest only: at the edge of its
+            group an object is "already at front/back". The returned
+            stack_index says where it is drawn.
+
+            A bed/container carries its contained plants along as one block
+            (their relative order among themselves is kept), and a plant can
+            never be arranged below its own bed — 'send_to_back'/
+            'send_backward' on a lone plant stops just above its bed rather
+            than reaching further down, which correctly reports as a refusal
+            ("already at back") when the plant is already there. An
+            in-ground bed without a height moves alone, among the ground
+            surfaces: its plants are drawn in the other group and stay where
+            they are.
+
+            Fails (raises, nothing changed) when the object is already at the
+            front/back of its layer, or when bring_forward/send_backward finds
+            no overlapping object to step past. Also fails, like every D2
+            write tool, if the object is on a locked layer, is a journal pin,
+            or is a member of a group. Exactly one undo step.
+
+            Args:
+                item_id: The object's stable UUID (from list_objects/get_object).
+                action: One of 'bring_to_front', 'bring_forward',
+                    'send_backward', 'send_to_back'.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.arrange_object(item_id, action)
+            )
+            return WriteResult(**result)
