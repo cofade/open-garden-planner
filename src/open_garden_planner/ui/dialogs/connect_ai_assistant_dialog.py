@@ -417,8 +417,13 @@ class ConnectAiAssistantDialog(QDialog):
         self.setCursor(Qt.CursorShape.WaitCursor)
         try:
             try:
+                # A registration narrowed with `&toolsets=` keeps its filter: a
+                # re-install must not silently widen the client's tool list (#812).
                 result = onboarding.install_to_client(
-                    client.client_id, url=self._server_url, token=self._token
+                    client.client_id,
+                    url=self._server_url,
+                    token=self._token,
+                    toolsets=onboarding.registered_toolsets(client.registered_url),
                 )
             except Exception as exc:
                 # install must never crash the app, even if a future client

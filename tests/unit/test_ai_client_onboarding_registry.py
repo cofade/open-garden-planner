@@ -1714,6 +1714,105 @@ class TestStaleRegistration:
 # ---------------------------------------------------------------------------
 
 
+class TestToolsetsFilterInTheRegisteredUrl:
+    """A registration that narrows its tool list with ``&toolsets=`` (#812) is the
+    user's choice: it must read as current, and a re-install must keep it."""
+
+    def _register(self, home: Path, url: str) -> None:
+        (home / ".cursor").mkdir(exist_ok=True)
+        onboarding._merge_into_config(
+            home / ".cursor" / "mcp.json",
+            name=onboarding.SERVER_NAME,
+            entry={"url": url},
+            container_key="mcpServers",
+            syntax="json",
+            replace_on_parse_error=True,
+        )
+
+    def test_a_toolsets_filter_is_not_stale(self, _isolated_home: Path) -> None:
+        expected = onboarding.url_with_token(_URL, _TOKEN)
+        self._register(_isolated_home, f"{_URL}?token={_TOKEN}&toolsets=core,garden")
+        assert onboarding.is_stale("cursor", expected) is False
+
+    def test_a_read_only_registration_with_a_filter_is_not_stale(
+        self, _isolated_home: Path
+    ) -> None:
+        self._register(_isolated_home, f"{_URL}?toolsets=core")
+        assert onboarding.is_stale("cursor", onboarding.url_with_token(_URL, _TOKEN)) is False
+
+    def test_parameter_order_does_not_matter(self, _isolated_home: Path) -> None:
+        self._register(_isolated_home, f"{_URL}?toolsets=cad&token={_TOKEN}")
+        assert onboarding.is_stale("cursor", onboarding.url_with_token(_URL, _TOKEN)) is False
+
+    def test_a_rotated_token_is_still_stale_with_a_filter(self, _isolated_home: Path) -> None:
+        """The token is NOT ignored: a rotated one is what ``is_stale`` exists for."""
+        self._register(_isolated_home, f"{_URL}?token=old-token&toolsets=core")
+        assert onboarding.is_stale("cursor", onboarding.url_with_token(_URL, _TOKEN)) is True
+
+    def test_a_changed_port_is_still_stale_with_a_filter(self, _isolated_home: Path) -> None:
+        self._register(_isolated_home, "http://127.0.0.1:9999/mcp?toolsets=core")
+        assert onboarding.is_stale("cursor", _URL) is True
+
+    def test_registered_toolsets_reads_and_cleans_the_value(self) -> None:
+        read = onboarding.registered_toolsets
+        assert read(f"{_URL}?token=t&toolsets=core,%20garden&toolsets=cad") == "core,garden,cad"
+        assert read(f"{_URL}?token=t") is None
+        assert read(None) is None
+        assert read(f"{_URL}?toolsets=") is None
+        # Foreign text is dropped, never carried into a config or a command line.
+        assert read(f"{_URL}?toolsets=core,x%26y,%22q%22") == "core"
+
+    def test_reinstall_keeps_the_registered_filter(self, _isolated_home: Path) -> None:
+        self._register(_isolated_home, f"{_URL}?token=old-token&toolsets=core,garden")
+        current = onboarding.registered_url("cursor")
+        result = onboarding.install_to_client(
+            "cursor",
+            url=_URL,
+            token=_TOKEN,
+            toolsets=onboarding.registered_toolsets(current),
+        )
+        assert result.success is True
+        registered = onboarding.registered_url("cursor")
+        assert registered == f"{_URL}?toolsets=core,garden&token={_TOKEN}"
+        assert onboarding.is_stale("cursor", onboarding.url_with_token(_URL, _TOKEN)) is False
+
+    def test_install_without_a_filter_is_unchanged(self, _isolated_home: Path) -> None:
+        (_isolated_home / ".cursor").mkdir()
+        onboarding.install_to_client("cursor", url=_URL, token=_TOKEN, toolsets=None)
+        assert onboarding.registered_url("cursor") == onboarding.url_with_token(_URL, _TOKEN)
+
+    @pytest.mark.parametrize(
+        ("exe", "carried"),
+        [("C:/npm/claude.cmd", False), ("C:/npm/claude.BAT", False), ("C:/bin/claude.exe", True)],
+    )
+    def test_a_batch_shim_cli_is_not_handed_an_ampersand(
+        self, monkeypatch: pytest.MonkeyPatch, exe: str, carried: bool
+    ) -> None:
+        """cmd.exe runs a ``.cmd``/``.bat`` shim and reads ``&`` as a command
+        separator, so the filter is left out of its argv and the result says so."""
+        monkeypatch.setattr(onboarding.shutil, "which", lambda _cmd: exe)
+        argvs: list[list[str]] = []
+
+        def fake_run(args: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+            argvs.append(list(args))
+            return subprocess.CompletedProcess(args, 0, stdout="Added", stderr="")
+
+        monkeypatch.setattr(onboarding.subprocess, "run", fake_run)
+        result = onboarding.install_to_client(
+            "claude_code", url=_URL, token=_TOKEN, toolsets="core"
+        )
+        assert result.success is True
+        (argv,) = argvs
+        joined = " ".join(argv)
+        assert ("toolsets=core" in joined) is carried
+        assert f"token={_TOKEN}" in joined
+        if carried:
+            assert "toolsets" not in result.detail
+        else:
+            assert "&" not in joined
+            assert "toolsets=core" in result.detail  # tells the user what to add by hand
+
+
 class TestDetectClientsDerived:
     def test_every_target_appears(self, _isolated_home: Path) -> None:
         found = {c.client_id for c in onboarding.detect_clients()}

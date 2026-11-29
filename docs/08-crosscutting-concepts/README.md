@@ -4347,7 +4347,10 @@ Read in `mcp` 1.30's `lowlevel/server.py` (`_get_cached_tool_definition`): the S
 so a call to an unlisted tool skips the SDK's own JSON-schema checks of the arguments and of the
 result (it logs "not listed, no validation will be performed"); the tool's own argument
 validation still refuses a malformed call. Pinned by `tests/unit/test_agent_api_toolsets.py` and, through a real client,
-`tests/integration/test_agent_api_toolsets.py`.
+`tests/integration/test_agent_api_toolsets.py`. Onboarding (`services/ai_client_onboarding.py`) respects a filter the user
+added by hand: `is_stale` compares the parsed URLs without `toolsets` (the token still counts, so a rotated one reads as
+stale), and a re-install passes `registered_toolsets(...)` back into `install_to_client(toolsets=...)`, except through a
+`.cmd`/`.bat` client CLI, whose `cmd.exe` would split the URL on `&`.
 
 **Lifecycle.** `AgentApiServer` builds a `FastMCP`, takes its
 `streamable_http_app()` ASGI app, and runs a `uvicorn.Server` we own on a
