@@ -133,6 +133,7 @@ def test_without_a_scenario_the_hook_still_moves_the_store(tmp_path: Path) -> No
     assert names.startswith(f"NAMES {TEST_ORGANIZATION} | Open Garden Planner Gate ")
 
 
+@pytest.mark.guard
 def test_the_hook_is_imported_before_the_app_and_imports_nothing_of_it() -> None:
     child = ast.parse(CHILD.read_text(encoding="utf-8"))
     imports = [node for node in child.body if isinstance(node, (ast.Import, ast.ImportFrom))]

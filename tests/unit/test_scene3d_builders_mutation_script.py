@@ -49,6 +49,7 @@ def test_only_exit_code_1_with_a_failed_test_is_a_kill() -> None:
     assert [module.verdict_of(code, True) for code in (2, 3, 4, 5, -1, 137)] == ["BROKEN"] * 6
 
 
+@pytest.mark.guard
 def test_every_mutant_still_matches_its_file_exactly_once() -> None:
     mutants = script().MUTANTS
     stale = [(mutant.label, _text(mutant.path).count(mutant.old)) for mutant in mutants
@@ -58,6 +59,7 @@ def test_every_mutant_still_matches_its_file_exactly_once() -> None:
     assert len({mutant.label for mutant in mutants}) == len(mutants) >= 30
 
 
+@pytest.mark.guard
 def test_every_test_file_and_every_selection_word_exists() -> None:
     """``-k`` matches test names, class names and parameter ids. Every word of every
     selection must occur in one of the files the mutant runs — a renamed test would
@@ -91,6 +93,7 @@ def test_a_run_that_is_not_all_kills_fails_the_script(monkeypatch: pytest.Monkey
         assert line in capsys.readouterr().out
 
 
+@pytest.mark.guard
 def test_the_script_itself_imports_nothing_of_the_app_and_isolates_its_children() -> None:
     """The last pass: can this script reach the owner's settings or data? Not by
     itself — it imports the standard library only, so no module of the app (and no

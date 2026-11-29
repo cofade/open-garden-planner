@@ -1153,6 +1153,7 @@ def sprite_foliage_rgb(generator: ModuleType, sprite: SpriteRef) -> np.ndarray:
     return ink.sum(axis=(0, 1))
 
 
+@pytest.mark.guard
 def test_foliage_hue_is_the_2d_sprite_s(qtbot) -> None:
     """Gate G3 over all 126 sprites: the area-weighted mean of the foliage vertex
     colours (in sRGB) has the hue of the sprite's rendered foliage, ± 10°.
@@ -1178,6 +1179,7 @@ def test_foliage_hue_is_the_2d_sprite_s(qtbot) -> None:
     assert worst[0] <= 10.0
 
 
+@pytest.mark.guard
 def test_the_hue_instrument_tells_palettes_apart(qtbot) -> None:
     """Positive control: built in another palette, a plant fails the gate."""
     generator = _load_generator()
@@ -1930,6 +1932,7 @@ class TestFitReport:
 # ── where the tip weights come from ───────────────────────────────────────────
 
 
+@pytest.mark.guard
 def test_the_tip_weights_are_measured_from_the_sprites(qtbot) -> None:
     """``FOLIAGE_TIP_WEIGHT``, derived: for each of the 126 sprites, the tip weight
     whose plain sRGB mix of its palette's base and tip anchors has the hue of the

@@ -9,13 +9,16 @@ would run only on CI.
 The scan parses each ``tests/**/test_*.py`` file. A test walks when its body, its
 decorators or a fixture it requests - followed through the module's own
 functions, methods and module-level names - calls ``rglob``, ``os.walk``, a
-``glob`` over a repository folder, or runs ``git ls-files``. It also walks when
+``glob`` or ``iterdir`` over a repository folder, runs ``git ls-files``, or reads
+a named repository file through a repository-rooted path (a document, a workflow,
+Python source such as the repository's ``tests/conftest.py``). It also walks when
 it calls a helper that walks (a function of a ``scripts/``, ``installer/`` or
 ``tests/`` module, such as ``scripts.check_skill_citations.check_repo``) or names
-a walking script's file (a subprocess), unless it takes ``tmp_path``: then the
-helper walks a temporary tree. Each walking test needs the marker: on the
-module (``pytestmark``), on its class or on the test itself. A file that only
-walks a ``tmp_path`` tree itself is in ``NOT_A_GUARD``.
+a walking script's file (a subprocess). Each walking test needs a test-level
+marker: on the module (``pytestmark``), on its class or on the test itself - a
+mark inside ``pytest.param`` does not count. There is no automatic exemption, not
+for ``tmp_path`` either: a walking test that is not a guard is listed in
+``NOT_A_GUARD`` as ``file::test`` with its reason.
 """
 
 from __future__ import annotations
@@ -30,16 +33,80 @@ pytestmark = pytest.mark.guard
 
 ROOT = Path(__file__).resolve().parents[2]
 
-#: Walking tests that are not guards: ``file::test`` (or a whole ``file``) -> reason.
-#: Exact: a key whose test or file no longer walks fails ``test_the_exemptions_are_exact``.
+#: Walking tests that are not guards: ``file::test`` -> reason. There is no automatic
+#: exemption (not for ``tmp_path`` either): each test is listed with its reason.
+#: Exact: a key whose test no longer walks fails ``test_the_exemptions_are_exact``.
 NOT_A_GUARD: dict[str, str] = {
-    # Whole files: render-tier product tests (skipped without OGP_RENDER3D).
-    "tests/integration/test_view3d_default_render.py": (
-        "render-tier product tests; the workspace-gate helper they call reads its own run's log"),
-    "tests/integration/test_view3d_workspace_render.py": (
-        "render-tier product tests; the workspace-gate helper they call reads its own run's log"),
+    # Render-tier product tests (skipped without OGP_RENDER3D).
+    "tests/integration/test_view3d_default_render.py::test_a_held_date_key_regrows_at_most_twice_a_second": (
+        "render-tier product test; the workspace-gate helper reads its own log"),
+    "tests/integration/test_view3d_default_render.py::test_a_hundred_edits_after_the_first_frame_are_all_in_3d": (
+        "render-tier product test; the workspace-gate helper reads its own log"),
+    "tests/integration/test_view3d_default_render.py::test_regrowing_the_same_plants_on_every_step_keeps_no_memory": (
+        "render-tier product test; the workspace-gate helper reads its own log"),
+    "tests/integration/test_view3d_default_render.py::test_the_app_starts_with_no_engine_module_loaded": (
+        "render-tier product test; the workspace-gate helper reads its own log"),
+    "tests/integration/test_view3d_default_render.py::test_the_first_3d_click_reaches_a_finished_frame_within_the_budget": (
+        "render-tier product test; the workspace-gate helper reads its own log"),
+    "tests/integration/test_view3d_default_render.py::test_without_the_interval_every_step_regrows": (
+        "render-tier product test; the workspace-gate helper reads its own log"),
+    "tests/integration/test_view3d_workspace_render.py::test_a_pan_step_beside_the_live_3d_view_costs_at_most_1_3_times": (
+        "render-tier product test; the workspace-gate helper reads its own log"),
+    "tests/integration/test_view3d_workspace_render.py::test_a_release_inside_the_pass_holds_on_a_real_device_too": (
+        "render-tier product test; the workspace-gate helper reads its own log"),
+    "tests/integration/test_view3d_workspace_render.py::test_a_start_that_died_leaves_its_marker": (
+        "render-tier product test; the workspace-gate helper reads its own log"),
+    "tests/integration/test_view3d_workspace_render.py::test_an_edit_is_in_a_finished_frame_within_50_ms_on_the_small_plan": (
+        "render-tier product test; the workspace-gate helper reads its own log"),
+    "tests/integration/test_view3d_workspace_render.py::test_dedicated_gpu_memory_does_not_grow_with_the_rebuilds": (
+        "render-tier product test; the workspace-gate helper reads its own log"),
+    "tests/integration/test_view3d_workspace_render.py::test_identical_reloads_re_admit_only_forged_plants_and_stay_flat": (
+        "render-tier product test; the workspace-gate helper reads its own log"),
+    "tests/integration/test_view3d_workspace_render.py::test_model_churn_alone_stays_under_the_plain_leak_bound": (
+        "render-tier product test; the workspace-gate helper reads its own log"),
+    "tests/integration/test_view3d_workspace_render.py::test_no_edit_moves_the_real_cameras_and_a_new_document_does_once": (
+        "render-tier product test; the workspace-gate helper reads its own log"),
+    "tests/integration/test_view3d_workspace_render.py::test_the_app_closes_clean_when_3d_was_never_opened": (
+        "render-tier product test; the workspace-gate helper reads its own log"),
+    "tests/integration/test_view3d_workspace_render.py::test_the_app_closes_clean_when_its_frames_are_paced_by_the_display": (
+        "render-tier product test; the workspace-gate helper reads its own log"),
+    "tests/integration/test_view3d_workspace_render.py::test_the_app_closes_clean_with_3d_hidden_again": (
+        "render-tier product test; the workspace-gate helper reads its own log"),
+    "tests/integration/test_view3d_workspace_render.py::test_the_app_closes_clean_with_3d_visible": (
+        "render-tier product test; the workspace-gate helper reads its own log"),
+    "tests/integration/test_view3d_workspace_render.py::test_the_apps_shortcuts_work_while_the_3d_window_has_the_focus": (
+        "render-tier product test; the workspace-gate helper reads its own log"),
+    "tests/integration/test_view3d_workspace_render.py::test_the_frozen_app_closes_clean_too": (
+        "render-tier product test; the workspace-gate helper reads its own log"),
+    "tests/integration/test_view3d_workspace_render.py::test_the_large_plan_is_measured_and_not_judged": (
+        "render-tier product test; the workspace-gate helper reads its own log"),
+    "tests/integration/test_view3d_workspace_render.py::test_the_next_start_is_in_compatibility_mode_and_says_so": (
+        "render-tier product test; the workspace-gate helper reads its own log"),
+    "tests/integration/test_view3d_workspace_render.py::test_the_positive_control_fails_on_exactly_that_gate": (
+        "render-tier product test; the workspace-gate helper reads its own log"),
+    "tests/integration/test_view3d_workspace_render.py::test_the_same_rebuilds_stay_under_the_bound_in_a_view_that_presents_nothing": (
+        "render-tier product test; the workspace-gate helper reads its own log"),
+    "tests/integration/test_view3d_workspace_render.py::test_the_workspace_released_the_engines_caches_after_every_rebuild": (
+        "render-tier product test; the workspace-gate helper reads its own log"),
+    "tests/integration/test_view3d_workspace_render.py::test_try_hardware_takes_effect_with_the_next_start": (
+        "render-tier product test; the workspace-gate helper reads its own log"),
+    "tests/integration/test_view3d_workspace_render.py::test_twenty_rebuilds_of_the_engine_scene_stay_under_the_leak_bound": (
+        "render-tier product test; the workspace-gate helper reads its own log"),
+    "tests/integration/test_view3d_workspace_render.py::test_webengine_renders_before_and_after_the_3d_host_exists": (
+        "render-tier product test; the workspace-gate helper reads its own log"),
+    "tests/integration/test_view3d_workspace_render.py::test_what_a_readback_per_rebuild_costs_a_view_that_presents_nothing_is_reported": (
+        "render-tier product test; the workspace-gate helper reads its own log"),
+    "tests/integration/test_view3d_workspace_render.py::test_what_the_soak_reads_without_the_release_is_reported": (
+        "render-tier product test; the workspace-gate helper reads its own log"),
+    "tests/integration/test_view3d_workspace_render.py::test_without_532_dedicated_gpu_memory_would_stay_under_the_plain_leak_bound": (
+        "render-tier product test; the workspace-gate helper reads its own log"),
     # Single tests: each walks only a tree it planted.
     # These hand a walking helper (a script's `check`, `main`, `run`) a tmp_path tree.
+    "tests/integration/test_ci_quality_workflows.py::test_pr_check_cli_rejects_missing_results_and_changed_head": "hands the helper a tmp_path tree",
+    "tests/integration/test_view3d_workspace.py::test_a_replaced_document_reaches_the_workspace_through_the_scenes_signal_alone": "hands the helper a tmp_path tree",
+    "tests/integration/test_workspace_gate.py::test_the_guard_refuses_a_store_under_any_other_organisation": "hands the helper a tmp_path tree",
+    "tests/unit/test_plant_art_mutation_script.py::test_run_reports_what_pytest_did": "hands the helper a tmp_path tree",
+    "tests/unit/test_quick3d_boundary.py::test_importing_the_package_is_free": "hands the helper a tmp_path tree",
     "tests/integration/test_distribution_inventory_pipeline.py::test_pipeline_generates_and_verifies_a_bundle": "hands the helper a tmp_path tree",
     "tests/integration/test_distribution_inventory_pipeline.py::test_pipeline_fails_closed_on_lock_drift": "hands the helper a tmp_path tree",
     "tests/integration/test_distribution_inventory_pipeline.py::test_pipeline_records_the_version_it_was_told": "hands the helper a tmp_path tree",
@@ -149,8 +216,10 @@ HELPER_FOLDERS = ("scripts", "tests", "installer")
 
 
 #: File names and folders a document read names: a repository-rooted read of one
-#: of these is a guard (``test_docs_truth.py`` reads a fixed list of documents).
-DOCUMENT = re.compile(r"(\.(md|ya?ml|toml)$)|(^|/)(docs|\.github|\.claude|\.agents|\.codex)(/|$)")
+#: of these is a guard (``test_docs_truth.py`` reads a fixed list of documents; a test
+#: that parses the repository's own ``tests/conftest.py`` reads Python source).
+DOCUMENT = re.compile(
+    r"(\.(md|ya?ml|toml|py)$)|(^|/)(docs|\.github|\.claude|\.agents|\.codex)(/|$)")
 
 
 def _repository_receiver(node: ast.AST) -> bool:
@@ -425,7 +494,7 @@ def unmarked_walkers(root: Path = ROOT) -> dict[str, list[str]]:
     found: dict[str, list[str]] = {}
     for path in sorted((root / "tests").rglob("test_*.py")):
         rel = path.relative_to(root).as_posix()
-        if "__pycache__" in path.parts or rel in NOT_A_GUARD:
+        if "__pycache__" in path.parts:
             continue
         walks = walking_tests(path.read_text(encoding="utf-8"), helpers, scripts, _module_of(rel))
         missing = [name for name, marked in walks.items()
@@ -449,7 +518,7 @@ def test_the_exemptions_are_exact() -> None:
         path = ROOT / rel
         walks = walking_tests(path.read_text(encoding="utf-8"), helpers, scripts,
                               _module_of(rel)) if path.is_file() else {}
-        if not walks or (name and name not in walks):
+        if not name or name not in walks:  # a whole-file key is not accepted
             stale.append(key)
     assert stale == [], f"NOT_A_GUARD names files that no longer walk: {stale}"
 
@@ -546,3 +615,19 @@ def test_a_repository_rooted_read_of_a_document_list_is_a_walk() -> None:
         "def test_tmp(tmp_path):\n    assert not list(tmp_path.iterdir())\n")
     assert walking_tests(source) == {
         "test_docs": False, "test_listing": False, "test_root_listing": False}
+
+
+def test_a_repository_rooted_read_of_python_source_is_a_walk() -> None:
+    """``test_app_data_isolation.py``'s shape: parse the repository's own conftest."""
+    source = (
+        "import ast\nfrom pathlib import Path\nROOT = Path(__file__).parents[2]\n\n"
+        "def test_conftest_redirects():\n"
+        "    tree = ast.parse((ROOT / 'tests' / 'conftest.py').read_text())\n    assert tree\n")
+    assert walking_tests(source) == {"test_conftest_redirects": False}
+
+
+def test_a_whole_file_exemption_is_not_accepted(monkeypatch: pytest.MonkeyPatch) -> None:
+    rel = "tests/unit/test_guard_marker.py"
+    monkeypatch.setitem(NOT_A_GUARD, rel, "a whole file")
+    with pytest.raises(AssertionError, match="no longer walk"):
+        test_the_exemptions_are_exact()

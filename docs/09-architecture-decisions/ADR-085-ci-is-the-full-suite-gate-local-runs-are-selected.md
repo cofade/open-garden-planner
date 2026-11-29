@@ -71,9 +71,12 @@ developer machine buys little: it repeats what CI runs anyway, while the agent w
    in them (`test_scene3d_base_stacking.py`: 3 of 55 tests). A module-level marker there would
    put their product tests into the guard set. `tests/unit/test_guard_marker.py` fails for a
    walking test without the marker, with planted controls for each walk form and for a walk
-   inside an imported helper. Its exact `NOT_A_GUARD` dictionary is keyed per test (each walks
-   only a `tmp_path` tree it planted), except two render-tier product files whose helper reads
-   its own run's log. The scan sees syntax, not data flow: a guard that reads files without a
+   inside an imported helper. There is no automatic exemption, not for `tmp_path` either: a
+   walking test that is not a guard is listed in the exact `NOT_A_GUARD` dictionary as
+   `file::test` with its reason (a test that hands a helper a `tmp_path` tree, a render-tier
+   product test whose helper reads its own run's log); a whole-file key is refused.
+   A mark inside `pytest.param` does not count, and a repository-rooted read of a named
+   document or Python source counts as a walk. The scan sees syntax, not data flow: a guard that reads files without a
    walk (`test_import_boundaries.py` follows the import graph) is marked by hand.
 
 **Alternatives considered**:
@@ -106,7 +109,7 @@ independent review of PR #1081):
 
 | Measure | Value |
 |---|---|
-| Guard set: number of files, number of tests | 76 files, 943 tests (`-m "guard and not perf"`) |
+| Guard set: number of files, number of tests | 97 files, 1 339 tests (`-m "guard and not perf"`; one run with workers: 63.8 s) |
 | Guard set: median wall time, `-n auto` / `-n 0` | 54.6 s / 206.9 s at 841 tests (pytest's own time, three runs each on the dev box: 56.2, 54.6, 53.3 / 209.2, 206.9, 206.0); at 943 tests one run with workers took 63.8 s beside a replay. The printed command runs on workers; serially the set is above #1054's 3-minute mark |
 | Replay, 30 pull requests: number with `FULL` | 28 |
 | Replay: median share of test files selected | 100 % (the 2 not `FULL`: 0.5 % and 8.1 %; 13 of the 30 are version syncs, `FULL` by rule 1) |
@@ -162,9 +165,10 @@ every test file: the folder name `translations` is named by modules that most te
 - The median CPU share is above #1054's stop threshold of 60 %: the import graph is too coarse
   to shorten a typical local run by itself. Every change under `src/` is `FULL (closure)`, and
   the direct set is what runs locally: 0.7 % of the CPU seconds for one module (median), 70 %
-  for a typical feature pull request. The rule changes where it helps: CI is the gate, a documents or workflow
-  change runs the guard set and the tests that name or reach the file (#1047: 20 % of the CPU), and a
-  small test or script change runs little (#1067: 2 %).
+  for a typical feature pull request. The rule changes where it helps: CI is the gate, a documents change runs
+  the guard set and the tests that name or reach the file (#1047: 20 % of the CPU), a small
+  test or script change runs little (#1067: 2 %), and a workflow or action change is
+  `FULL (harness)`: the full suite runs locally.
 - A failure outside the selection is found on CI and not on the developer machine: a test
   missed locally is caught by CI's full run, and the selection errs toward `FULL`. When one
   appears, the fix is a new rule in `scripts/affected_tests.py` with its unit test.

@@ -68,6 +68,7 @@ import json
 import re
 import subprocess  # nosec B404 - fixed git commands, no shell
 import sys
+import tomllib
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -83,7 +84,12 @@ SERIAL_LIMIT = 10
 FULL_FILES = frozenset({"pyproject.toml", "uv.lock", "pylock.toml"})
 FULL_PREFIXES = (".github/workflows/", ".github/actions/")
 #: ``-p name`` on a pytest command line (``-p no:x`` disables a plug-in).
-_PLUGIN = re.compile(r"(?<![\w-])-p\s+([A-Za-z_][\w.]*)")
+_PLUGIN = re.compile(r"(?<![\w-])-p\s*([A-Za-z_][\w.]*)")
+#: A test CI never runs: Windows-only (CI's test runners are Linux) or the opt-in
+#: render tier, when no workflow names the file.
+_WINDOWS_ONLY = re.compile(
+    r"""sys\.platform\s*!=\s*["']win32["']|not\s+sys\.platform\.startswith\(["']win""")
+_RENDER_TIER = re.compile(r"\brender_tier\b|OGP_RENDER3D")
 PERF_COMMAND = f"{PYTHON} -m pytest {{files}} -m perf -n 0"
 #: The two kinds of FULL: a global harness change (run the full suite locally), and
 #: an import closure that reaches every test (run the direct set; CI runs the rest).
@@ -231,6 +237,9 @@ class Repository:
     plugins: set[str] = field(default_factory=set)
     #: Harness files under ``tests/`` with a computed import no prefix resolves.
     dynamic: set[str] = field(default_factory=set)
+    #: Test files CI never runs (Windows-only, or the render tier outside the matrix).
+    ci_never: set[str] = field(default_factory=set)
+    workflow_text: str = ""
     _closures: dict[str, set[str]] = field(default_factory=dict)
 
     @classmethod
@@ -289,6 +298,10 @@ class Repository:
             edges.discard(rel)
             repo.edges[rel] = edges
         repo.plugins = repo._plugins(trees)
+        repo.ci_never = {
+            test for test in repo.tests
+            if (_WINDOWS_ONLY.search(repo.texts[test]) or _RENDER_TIER.search(repo.texts[test]))
+            and test not in repo.workflow_text}
         for rel, tree in trees.items():
             if rel.rsplit("/", 1)[-1] == "conftest.py":
                 repo.conftests.append(repo._read_conftest(rel, tree))
@@ -321,11 +334,21 @@ class Repository:
         """pytest plug-in modules: ``-p`` in ``pyproject.toml`` and the workflows, and
         every conftest's ``pytest_plugins``."""
         texts = []
-        for path in [self.root / "pyproject.toml",
-                     *sorted((self.root / ".github").rglob("*.yml"))]:
+        workflows = sorted([*(self.root / ".github").rglob("*.yml"),
+                            *(self.root / ".github").rglob("*.yaml")])
+        for path in [self.root / "pyproject.toml", *workflows]:
             if path.is_file():
                 texts.append(path.read_text(encoding="utf-8", errors="replace"))
+        self.workflow_text = "\n".join(texts[1:])
         names = {name for text in texts for name in _PLUGIN.findall(text)}
+        pyproject = self.root / "pyproject.toml"
+        if pyproject.is_file():
+            try:
+                data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
+            except tomllib.TOMLDecodeError:
+                data = {}
+            entry = data.get("project", {}).get("entry-points", {}).get("pytest11", {})
+            names |= {str(value).split(":")[0].strip() for value in entry.values()}
         for rel, tree in trees.items():
             if rel.rsplit("/", 1)[-1] != "conftest.py":
                 continue
@@ -418,12 +441,16 @@ class Repository:
         return found
 
     def conftest_loading(self, rel: str) -> str | None:
-        """The conftest that loads a ``tests/``/``scripts/``/``installer/`` file itself."""
+        """The conftest or plug-in whose dependency closure holds a ``tests/``,
+        ``scripts/`` or ``installer/`` file (``src/`` modules go through the closure rule)."""
         if rel.startswith("src/"):
             return None
         for conftest in self.conftests:
-            if rel in conftest.direct:
+            if rel in self.conftest_reach(conftest):
                 return f"{conftest.folder}/conftest.py"
+        for plugin in sorted(self.plugins):
+            if rel in self.closure(plugin):
+                return f"the pytest plug-in {plugin}"
         return None
 
     def conftest_reach(self, conftest: Conftest) -> set[str]:
@@ -475,9 +502,7 @@ def conftest_fixture_modules(conftest: Conftest, requested: set[str]) -> set[str
 def _all_tests_marked(tree: ast.Module, marker: str) -> bool:
     """Every test function (also in ``Test*`` classes) carries ``pytest.mark.<marker>``."""
     def marked(node: ast.AST) -> bool:
-        decorators = getattr(node, "decorator_list", [])
-        return any(isinstance(c, ast.Attribute) and c.attr == marker
-                   for d in decorators for c in ast.walk(d))
+        return any(_is_mark(d, marker) for d in getattr(node, "decorator_list", []))
     tests = []
     for node in tree.body:
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name.startswith("test"):
@@ -490,18 +515,25 @@ def _all_tests_marked(tree: ast.Module, marker: str) -> bool:
     return bool(tests) and all(tests)
 
 
+def _is_mark(node: ast.expr, marker: str) -> bool:
+    """``pytest.mark.<marker>`` itself (or called) - not a mark inside ``pytest.param``."""
+    if isinstance(node, ast.Call):
+        node = node.func
+    return (isinstance(node, ast.Attribute) and node.attr == marker
+            and isinstance(node.value, ast.Attribute) and node.value.attr == "mark")
+
+
 def module_marked(tree: ast.Module, marker: str) -> bool:
-    """True when the module's ``pytestmark`` carries ``pytest.mark.<marker>``."""
+    """True when the module's ``pytestmark`` (a mark, or a list/tuple of marks) carries
+    ``pytest.mark.<marker>``."""
     for node in tree.body:
         targets = node.targets if isinstance(node, ast.Assign) else (
             [node.target] if isinstance(node, ast.AnnAssign) else [])
         if any(isinstance(t, ast.Name) and t.id == "pytestmark" for t in targets):
             value = node.value
-            for child in ast.walk(value) if value is not None else ():
-                if isinstance(child, ast.Attribute) and child.attr == marker and (
-                    isinstance(child.value, ast.Attribute) and child.value.attr == "mark"
-                ):
-                    return True
+            marks = value.elts if isinstance(value, ast.List | ast.Tuple) else [value]
+            if any(mark is not None and _is_mark(mark, marker) for mark in marks):
+                return True
     return False
 
 
@@ -597,8 +629,10 @@ def classify(repo: Repository, rel: str) -> Change:
             # A data file beside a test module: `Path(__file__).with_suffix(...)`,
             # `Path(__file__).parent / name`.
             folder = rel.rsplit("/", 1)[0] + "/"
-            change.selected |= {t for t in repo.tests if t.startswith(folder)
-                                and "/" not in t[len(folder):] and "__file__" in repo.texts[t]}
+            beside = {t for t in repo.tests if t.startswith(folder)
+                      and "/" not in t[len(folder):] and "__file__" in repo.texts[t]}
+            change.selected |= beside
+            change.direct |= beside
         if not change.selected:
             change.full = f"no test file or module names {name} or its folder"
             change.level = HARNESS
@@ -646,7 +680,7 @@ def select(repo: Repository, files: Iterable[str]) -> Selection:
     changes = [classify(repo, rel) for rel in sorted(set(files))]
     full = [change.full for change in changes if change.full]
     selected = sorted(set().union(*(change.selected for change in changes)))
-    direct = sorted(set().union(*(change.direct for change in changes)))
+    direct = set().union(*(change.direct for change in changes))
     level = None
     if any(change.level == HARNESS for change in changes):
         level = HARNESS
@@ -654,6 +688,10 @@ def select(repo: Repository, files: Iterable[str]) -> Selection:
         level = CLOSURE
         if not full:
             full.append("the selection is every test file")
+        # A test CI never runs (Windows-only, the render tier outside the matrix) has no
+        # full run behind it: keep every one the closure reaches.
+        direct |= set(selected) & repo.ci_never
+    direct = sorted(direct)
     if level == HARNESS:
         commands = [FULL_COMMAND]
     elif level == CLOSURE:

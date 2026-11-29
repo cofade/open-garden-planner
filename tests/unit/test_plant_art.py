@@ -169,6 +169,7 @@ class TestTables:
         assert generator.HEDGE_PALETTE == recipes.HEDGE_PALETTE == "dark"
         assert len(generator.generate_all()) == 126
 
+    @pytest.mark.guard
     def test_the_generator_defines_no_table_of_its_own(self) -> None:
         """A table literal left behind in the script would be a second source: every
         table name in it is bound to the loaded recipes module's attribute of the

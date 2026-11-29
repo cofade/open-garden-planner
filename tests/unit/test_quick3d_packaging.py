@@ -114,6 +114,7 @@ class TestSpec:
         for binding in ("PyQt6.QtQuick", "PyQt6.QtQml", "PyQt6.QtQuick3D"):
             assert f'"{binding}",' in code
 
+    @pytest.mark.guard
     def test_the_directors_cut_is_in_the_bundle(self) -> None:
         """Qt Multimedia and the tour's modules are imported when a tour is first saved: a
         lazily loaded part must be named here, and ``--selftest`` must use it (#277)."""
@@ -537,6 +538,7 @@ class TestRenderJob:
         with pytest.raises(AssertionError):
             self.test_the_groups_split_the_old_file_list_and_run_the_workspace_gates_once()
 
+    @pytest.mark.guard
     def test_every_workspace_filter_term_still_names_a_test(self) -> None:
         """A renamed test would make `-k` select nothing and CI would stay green."""
         source = (REPO / WORKSPACE_RENDER).read_text(encoding="utf-8")

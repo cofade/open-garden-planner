@@ -173,6 +173,7 @@ def test_the_isolation_comes_before_the_app_is_imported(script: str) -> None:
     assert ast.unparse(main.body[0]) == "script_isolation.isolate()"
 
 
+@pytest.mark.guard
 def test_the_mutation_script_imports_nothing_of_the_app() -> None:
     """It rewrites source files and runs pytest: every child it starts is pytest."""
     source = (SCRIPTS / "mutation_check_scene3d.py").read_text(encoding="utf-8")

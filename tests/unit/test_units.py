@@ -245,6 +245,7 @@ def test_conversions_are_exact():
     assert inches_to_cm(12) == 30.48 and cm_to_inches(30.48) == 12.0
 
 
+@pytest.mark.guard
 def test_module_imports_standard_library_only():  # AST scan, same pattern as tests/unit/test_sim_clock.py::test_module_is_qt_free
     tree = ast.parse(Path("src/open_garden_planner/core/units.py").read_text(encoding="utf-8"))
     for node in ast.walk(tree):

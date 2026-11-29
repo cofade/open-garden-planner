@@ -106,6 +106,7 @@ def test_lookup_tables_name_existing_icons(qtbot) -> None:
     assert not missing, missing
 
 
+@pytest.mark.guard
 def test_properties_panel_object_type_icons_exist() -> None:
     """The map that used to request the non-existent `lawn.svg`."""
     source = (_SRC / "ui" / "panels" / "properties_panel.py").read_text(encoding="utf-8")

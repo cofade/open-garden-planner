@@ -642,6 +642,7 @@ def test_a_containers_height_and_material_typed_into_the_properties_panel_reach_
     live.assert_3d_is_the_plan()
 
 
+@pytest.mark.guard
 def test_the_seven_property_edits_of_the_properties_panel_announce_themselves_too(
         app3d, qtbot) -> None:
     """Seven handlers of the Properties panel edit an item. Every one of them

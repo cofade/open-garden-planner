@@ -286,6 +286,7 @@ def test_the_scan_sees_a_direct_connect_and_nothing_else(source: str, found: int
     assert len(_direct_clock_connects(source)) == found
 
 
+@pytest.mark.guard
 def test_the_helper_hangs_nothing_on_the_destroyed_signal() -> None:
     """The first version did (``receiver.destroyed.connect(<closure>)``) and crashed the
     suite with an access violation: the cyclic collector had cleared the closure

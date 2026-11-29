@@ -28,6 +28,8 @@ import pytest
 
 from open_garden_planner.core.i18n import _TRANSLATIONS_DIR
 
+pytestmark = pytest.mark.guard
+
 PANEL = Path("src/open_garden_planner/ui/panels/companion_panel.py")
 SOURCE = PANEL.read_text(encoding="utf-8")
 

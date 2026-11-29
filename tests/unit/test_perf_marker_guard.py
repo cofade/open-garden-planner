@@ -616,6 +616,7 @@ def test_repository_scan_parses_each_module_once(tmp_path, monkeypatch) -> None:
     assert parsed == [str(path)]
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize(("relative", "class_name"), [
     ("ui/test_quick3d_host.py", "TestWaitReady"),
     ("perf/test_scene3d_plants_budget.py", "TestPlantBuildBudget"),

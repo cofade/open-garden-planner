@@ -90,6 +90,7 @@ class TestPreviewZBand:
         )
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize("module_name", _PREVIEW_TOOL_MODULES)
 def test_module_imports_a_preview_z_constant(module_name: str) -> None:
     """Each preview-building module must import the shared band, not hardcode a value."""
@@ -100,6 +101,7 @@ def test_module_imports_a_preview_z_constant(module_name: str) -> None:
     )
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize("module_name", _PREVIEW_TOOL_MODULES)
 def test_every_preview_constructor_gets_a_z_value(module_name: str) -> None:
     """Heuristic drift guard: a new bare preview must not ship without a z-value.
@@ -122,6 +124,7 @@ def test_every_preview_constructor_gets_a_z_value(module_name: str) -> None:
     )
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize("module_name", sorted(_ESTABLISHED_OTHER_BAND))
 def test_established_modules_still_set_a_z_value(module_name: str) -> None:
     """The modules with their own band must still govern their previews.

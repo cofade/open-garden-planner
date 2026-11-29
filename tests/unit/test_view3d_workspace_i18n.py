@@ -83,6 +83,7 @@ def _german() -> dict[tuple[str, str], tuple[str, str | None]]:
 LITERALS = [entry for module in MODULES for entry in _tr_literals(module)]
 
 
+@pytest.mark.guard
 def test_the_scan_finds_the_strings_it_is_for() -> None:
     assert len(LITERALS) >= 64
     contexts = {context for context, _literal, _how in LITERALS}
@@ -95,6 +96,7 @@ def test_the_scan_finds_the_strings_it_is_for() -> None:
     assert ("View3DProblemsDialog", "its 3D model could not be built", "") in LITERALS
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize(("context", "literal", "how"), LITERALS,
                          ids=[f"{c}:{t[:40]}" for c, t, _h in LITERALS])
 def test_every_literal_has_a_finished_german_translation(context: str, literal: str,
@@ -117,6 +119,7 @@ def test_every_literal_has_a_finished_german_translation(context: str, literal: 
 _GENDERED = ("sein ", "seine ", "seinen ", "seiner ", "seines ", "seinem ", "es ")
 
 
+@pytest.mark.guard
 def test_no_german_reason_guesses_the_gender_of_the_object() -> None:
     """A reason is shown after ANY kind of object — "Hochbeet (neutral): sein Umriss …"
     reads right, "Hecke (feminine): sein Umriss …" does not. The English "its" has no
@@ -154,6 +157,7 @@ def test_the_compiled_catalogue_answers_for_both_contexts(qtbot) -> None:  # noq
         app.removeTranslator(translator)
 
 
+@pytest.mark.guard
 def test_no_other_module_of_the_story_shows_a_string_of_its_own() -> None:
     """The controller, the guard, the input filters and the selection bridge are not widgets:
     they hold no user-visible text (their log lines are English, for ``app.log``)."""

@@ -423,6 +423,8 @@ RULE_HOMES = (
 #: Sentences of the old rule, in which the full local run was the gate before a PR.
 RETIRED = ("which is exactly why the full run stays the gate",
            "When the tool prints `FULL`, run `pytest tests/ -v` before the push.",
+           "when it prints `FULL`)",
+           "locally when the tool prints `FULL`.",
            "Then push and open the draft pull request.",
            "the full correctness battery plus the perf step is the gate before a PR")
 
@@ -505,3 +507,67 @@ def test_the_report_names_the_kind_of_full(tmp_path: Path, capsys: pytest.Captur
     assert capsys.readouterr().out.startswith("FULL (closure)")
     at.main(["--root", str(root), "--files", "uv.lock"])
     assert capsys.readouterr().out.startswith("FULL (harness)")
+
+
+# ── round 3 of the independent review ────────────────────────────────────────
+
+
+def test_a_test_ci_never_runs_joins_the_direct_set(tmp_path: Path) -> None:
+    files = {**TREE,
+             "tests/unit/test_dyn.py": (
+                 "import importlib\n\ndef test_d(name):\n    importlib.import_module(name)\n"),
+             "tests/unit/test_win.py": (
+                 "import sys\nimport pytest\nfrom open_garden_planner.ui import c\n\n"
+                 "@pytest.mark.skipif(sys.platform != 'win32', reason='Windows only')\n"
+                 "def test_w():\n    assert c\n")}
+    repo = at.Repository.scan(make_tree(tmp_path, files))
+    assert repo.ci_never == {"tests/unit/test_win.py"}
+    result = selected(repo, "src/open_garden_planner/core/b.py")  # reaches test_win via c -> a -> b
+    assert result.level == at.CLOSURE
+    assert "tests/unit/test_win.py" in result.direct
+
+
+def test_the_native_pixel_test_is_direct_for_a_text_item_change() -> None:
+    repo = at.Repository.scan(ROOT)
+    result = at.select(repo, ["src/open_garden_planner/ui/canvas/items/text_item.py"])
+    assert "tests/integration/test_canvas_native_pixels.py" in repo.ci_never
+    assert "tests/integration/test_canvas_native_pixels.py" in result.direct
+
+
+def test_the_data_file_rule_feeds_the_direct_set(tmp_path: Path) -> None:
+    files = {**TREE, "tests/unit/test_golden.txt": "x",
+             "tests/unit/test_golden.py": (
+                 "from pathlib import Path\nGOLDEN = Path(__file__).with_suffix('.txt')\n")}
+    repo = at.Repository.scan(make_tree(tmp_path, files))
+    assert "tests/unit/test_golden.py" in selected(repo, "tests/unit/test_golden.txt").direct
+
+
+def test_plugins_by_compact_flag_yaml_workflow_and_entry_point(tmp_path: Path) -> None:
+    files = {**TREE, "scripts/compact.py": "", "scripts/yamlplug.py": "", "scripts/entry.py": "",
+             "pyproject.toml": (
+                 "[tool.pytest.ini_options]\naddopts = '-pscripts.compact'\n\n"
+                 "[project.entry-points.pytest11]\nmine = 'scripts.entry:plugin'\n"),
+             ".github/workflows/ci.yaml": "run: pytest -p scripts.yamlplug\n"}
+    repo = at.Repository.scan(make_tree(tmp_path, files))
+    assert repo.plugins == {"scripts/compact.py", "scripts/yamlplug.py", "scripts/entry.py"}
+
+
+def test_a_helper_deep_in_a_conftest_closure_is_harness(tmp_path: Path) -> None:
+    files = {**TREE, "tests/support.py": "from tests import deep\n", "tests/deep.py": "",
+             "tests/unit/conftest.py": "from tests import support\n"}
+    repo = at.Repository.scan(make_tree(tmp_path, files))
+    result = selected(repo, "tests/deep.py")
+    assert result.level == at.HARNESS
+    assert result.full == ["tests/deep.py is loaded by tests/unit/conftest.py"]
+
+
+def test_a_perf_mark_on_one_parameter_case_does_not_make_the_file_perf_only(
+        tmp_path: Path) -> None:
+    files = {**TREE, "tests/unit/test_cases.py": (
+        "import pytest\nfrom open_garden_planner.core import b\n\n"
+        "@pytest.mark.parametrize('x', [pytest.param(1, marks=pytest.mark.perf), 2])\n"
+        "def test_x(x):\n    assert b\n")}
+    repo = at.Repository.scan(make_tree(tmp_path, files))
+    assert "tests/unit/test_cases.py" not in repo.perf_only
+    assert "tests/unit/test_cases.py" in selected(
+        repo, "src/open_garden_planner/core/b.py").commands[0]

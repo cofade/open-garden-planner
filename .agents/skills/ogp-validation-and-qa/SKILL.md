@@ -70,7 +70,7 @@ The table (commands verified against CLAUDE.md Quick Reference + `pyproject.toml
 | Gate | Command | Pass criterion | In CI? |
 |---|---|---|---|
 | Selected tests + guard set | `venv/Scripts/python.exe scripts/affected_tests.py`, then the commands it prints | 0 failures in each. `FULL (harness)` means: run the correctness battery below locally; `FULL (closure)` prints the direct set and leaves the rest to CI | Local only; the selection never replaces CI |
-| Correctness battery | `venv/Scripts/python.exe -m pytest tests/ -v` | 0 failures **in the full run**, not per-file — CI's run (`ci.yml` `test-shards` partitions, aggregated by the required `Test`, `QT_QPA_PLATFORM=offscreen`); locally when the tool prints `FULL`. **Excludes the `perf`-marked timing tests** (row below) | Yes — the full-suite gate |
+| Correctness battery | `venv/Scripts/python.exe -m pytest tests/ -v` | 0 failures **in the full run**, not per-file — CI's run (`ci.yml` `test-shards` partitions, aggregated by the required `Test`, `QT_QPA_PLATFORM=offscreen`); locally when the tool prints `FULL (harness)`. **Excludes the `perf`-marked timing tests** (row below) | Yes — the full-suite gate |
 | Wall-clock budgets | `venv/Scripts/python.exe -m pytest tests/ -m perf -n 0` | green on a quiet runner. `addopts` deselects these from the battery so they never share a runner with workers (§8.10.4) | Yes (`ci.yml` `test-perf` job) |
 | Lint | `venv/Scripts/python.exe -m ruff check src/ tests/ scripts/` | Clean | Yes (`lint` job) |
 | Security (SAST) | `venv/Scripts/python.exe -m bandit -r src/ --severity-level high` | No HIGH findings (MEDIUM/LOW findings are omitted at this reporting threshold — §8.11) | Yes (`security` job) |
