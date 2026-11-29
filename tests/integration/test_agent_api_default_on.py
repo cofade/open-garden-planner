@@ -888,11 +888,13 @@ def test_delete_object_removes_a_grouped_houses_linked_ridge(
         assert result["linked_items_deleted"] == 1
         assert result["constraints_removed"] == 1
 
-        win.canvas_view.command_manager.undo()
+        # ONE undo restores the group, its ridge and the ridge's constraint (#813:
+        # deleting with constraints is one undo step).
         win.canvas_view.command_manager.undo()
         assert win.canvas_scene.find_item_by_id(group.item_id) is not None
         assert win.canvas_scene.find_item_by_id(ridge.item_id) is not None
         assert len(graph.constraints) == 1
+        assert win.canvas_view.command_manager.can_undo is False
     finally:
         win._stop_agent_api()
 
@@ -932,10 +934,11 @@ def test_delete_object_removes_a_group_childs_constraint(
 
         assert graph.constraints == {}
         assert result["constraints_removed"] == 1
-        win.canvas_view.command_manager.undo()
+        # ONE undo restores the group and its child's constraint (#813).
         win.canvas_view.command_manager.undo()
         assert len(graph.constraints) == 1
         assert child.scene() is win.canvas_scene
+        assert win.canvas_view.command_manager.can_undo is False
     finally:
         win._stop_agent_api()
 
