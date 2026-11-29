@@ -141,11 +141,16 @@ def _nearest_wood_cm(parts, bark: np.ndarray) -> np.ndarray:
                + uv[..., 1:] * (tri[:, None, 2] - tri[:, None, 0])).reshape(-1, 3)
     samples = np.concatenate([samples, wood.positions.astype(np.float64)])
     flowers = flowers_mesh.positions.astype(np.float64)[~is_twig]
+    # The nearest sample by |s|^2 - 2 f.s (one matrix product, #1059: the broadcast
+    # difference cube cost 26 of a test's 28 s), then the exact distance to that sample.
+    # On the four species below the result is bit for bit the broadcast one's.
     out = np.empty(len(flowers))
-    for i in range(0, len(flowers), 2000):
-        chunk = flowers[i:i + 2000]
-        d2 = ((chunk[:, None, :] - samples[None, :, :]) ** 2).sum(axis=-1)
-        out[i:i + 2000] = np.sqrt(d2.min(axis=1))
+    squared = (samples ** 2).sum(axis=1)
+    step = max(1, 20_000_000 // len(samples))
+    for i in range(0, len(flowers), step):
+        chunk = flowers[i:i + step]
+        nearest = (squared[None, :] - 2.0 * (chunk @ samples.T)).argmin(axis=1)
+        out[i:i + step] = np.sqrt(((chunk - samples[nearest]) ** 2).sum(axis=1))
     return out
 
 
