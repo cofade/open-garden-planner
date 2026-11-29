@@ -172,45 +172,52 @@ def profile_dirs() -> dict[str, str]:
     cache, home = profile / "cache", profile / "home"
     cache.mkdir(parents=True, exist_ok=True)
     home.mkdir(parents=True, exist_ok=True)
-    share_qt_cache(cache / QT_CACHE_APP)
     return {"HOME": str(home), "XDG_CACHE_HOME": str(cache)}
 
 
 #: Names the folder that ``OGP_RENDER3D_CACHE_DIR`` keeps across test processes (#1053).
 CACHE_DIR_VARIABLE = "OGP_RENDER3D_CACHE_DIR"
-#: The application name a driver child runs under (``QCoreApplication`` takes the
-#: interpreter's): its ``QStandardPaths.CacheLocation`` is ``<local>/python/cache`` on
-#: Windows and ``$XDG_CACHE_HOME/python`` elsewhere. Qt Quick 3D's shader cache
-#: (``q3dshadercache-*``), Qt Quick's pipeline cache (``qtpipelinecache-*``) and the QML
-#: cache (``qmlcache``) live there. Qt has no variable for the first.
+#: The application name a driver child runs under on Windows (Qt takes the module file's
+#: name): its ``QStandardPaths.CacheLocation`` is ``<local>/python/cache``, measured. Qt
+#: Quick 3D's shader cache (``q3dshadercache-*``), Qt Quick's pipeline cache
+#: (``qtpipelinecache-*``) and the QML cache (``qmlcache``) live there; Qt has no variable
+#: for the first.
 QT_CACHE_APP = "python"
+#: The worker folder of a process without xdist workers (phases B, C and D of the runner,
+#: one after the other): phase A's first worker's, so that they start from its warm cache.
+FIRST_WORKER = "gw0"
 
 
 def share_qt_cache(location: Path) -> None:
-    """With ``OGP_RENDER3D_CACHE_DIR`` set, the profile's Qt cache location becomes a link
-    (a junction on Windows) to that folder, so the drivers of several test processes share
-    one warm cache. Measured (RTX 4070; WARP alike): the scenarios of
-    ``test_quick3d_render.py`` take 67 s with a cold profile and 21 s with a warm one.
+    """With ``OGP_RENDER3D_CACHE_DIR`` set, on Windows, the profile's Qt cache location
+    becomes a junction to ``<dir>/<xdist worker>`` (``gw0`` without workers), so that the
+    drivers of several test processes share one warm cache. Measured (RTX 4070; WARP
+    alike): the scenarios of ``test_quick3d_render.py`` take 67 s with a cold profile and
+    21 s with a warm one, also in a new process whose location is linked to the first
+    one's. Within one test process the children already share ``session_profile``; the
+    link adds what the runner's later phases inherit from phase A.
+
     Settings, application data and the rest of the profile stay in the temporary profile;
-    unset (CI, a bare ``pytest``), nothing changes. ``scripts/run_render_tier.py`` sets one
-    folder per run; each xdist worker gets a folder of its own under it (``gw0`` ...,
-    ``main``), so no two processes write one cache at once. A folder that cannot be
-    linked leaves the cache cold."""
+    unset (CI, a bare ``pytest``), nothing changes. Meant for ``scripts/run_render_tier.py``,
+    which sets one folder per run under its lock: two test runs that set the same folder
+    by hand would write one cache at once. Not on Linux: there Qt names the location after
+    ``argv[0]`` (the driver script), which is not measured here. ``_winapi.CreateJunction``
+    is CPython's own (a junction needs no privilege, a symbolic link does). A location that
+    cannot be linked stays cold and says so on stderr."""
     shared = os.environ.get(CACHE_DIR_VARIABLE)
-    if not shared or location.exists() or location.is_symlink():
+    if not shared or sys.platform != "win32" or location.exists() or location.is_symlink():
         return
-    target = Path(shared) / os.environ.get("PYTEST_XDIST_WORKER", "main")
+    target = Path(shared) / os.environ.get("PYTEST_XDIST_WORKER", FIRST_WORKER)
     target.mkdir(parents=True, exist_ok=True)
     location.parent.mkdir(parents=True, exist_ok=True)
     try:
-        if sys.platform == "win32":
-            import _winapi
+        import _winapi
 
-            _winapi.CreateJunction(str(target), str(location))
-        else:
-            location.symlink_to(target, target_is_directory=True)
-    except OSError:
-        location.mkdir(parents=True, exist_ok=True)  # cold, as without the variable
+        _winapi.CreateJunction(str(target), str(location))
+    except OSError as error:
+        print(f"[render tier] Qt cache not shared ({error}): {location} stays cold",
+              file=sys.stderr)
+        location.mkdir(parents=True, exist_ok=True)
 
 
 def kept_from_the_real_home(environ: dict[str, str]) -> dict[str, str]:

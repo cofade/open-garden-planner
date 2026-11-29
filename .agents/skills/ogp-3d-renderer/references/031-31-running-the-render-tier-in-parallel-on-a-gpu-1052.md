@@ -23,9 +23,12 @@ Measured on the dev box (NVIDIA GeForce RTX 4070, 12 GB, Direct3D 11; PyQt6 / Py
   in a cold profile and 21 s in a warm one (RTX 4070; WARP 69 / 23 s). The cache is
   `<CacheLocation>` = `<profile>/AppData/Local/python/cache` for a driver child (Qt Quick 3D's
   `q3dshadercache-*`, `qtpipelinecache-*`, `qmlcache`); Qt has no variable for the first, so
-  `OGP_RENDER3D_CACHE_DIR` makes that folder a junction to `<dir>/<xdist worker>`
-  (`quick3d_render_support.share_qt_cache`). The runner sets one folder per run; the
-  profile's `rmtree` removes the junction, not the cache.
+  `OGP_RENDER3D_CACHE_DIR` makes that folder a junction to `<dir>/<xdist worker>` (`gw0`
+  without workers, so phases B-D continue phase A's first worker;
+  `quick3d_render_support.share_qt_cache`, Windows only: on Linux Qt names the location
+  after `argv[0]`, not measured). One test process's children already share one profile.
+  The runner sets one folder per run; the profile's `rmtree` removes the junction, not the
+  cache.
 - **The worker default is 3, measured (#1053).** Phase A: 681 / 417 / 276 / 272 s at 1-4
   workers; `test_built_materials_render.py` (205 s: 32 fresh sky light probes in
   `render_records`, about 6 s each on the GPU) is its floor. Phase B stays above half of the

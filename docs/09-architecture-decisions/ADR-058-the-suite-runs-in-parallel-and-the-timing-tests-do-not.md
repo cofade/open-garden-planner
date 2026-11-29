@@ -542,7 +542,7 @@ so the table is the classification of that day (135 ALONE / 150 PARALLEL):
 `tests/unit/test_quick3d_packaging.py::TestRenderJob` (the workspace module is render tier and
 alone).
 
-## ADR-058 addendum: fewer driver starts, a shared Qt cache, the measured worker default (#1053, #1052, 30 November 2026)
+## ADR-058 addendum: fewer driver starts, a shared Qt cache, the measured worker default (#1053, #1052, 29 November 2026)
 
 **Status.** Chore, package 2 of #1049, second half. No product code; CI's Render 3D job is
 unchanged.
@@ -556,16 +556,22 @@ unchanged.
   ground_was_shown` applies to the other run.
 - **One child for two readers with the same arguments**: the default-adapter self-test and the
   plant forge's correctness run (a perf test keeps runs of its own).
-- **A warm Qt cache across test processes.** `OGP_RENDER3D_CACHE_DIR` links each profile's Qt
-  cache location to `<dir>/<xdist worker>` (`quick3d_render_support.share_qt_cache`; a junction
-  on Windows, a symbolic link elsewhere); settings and application data stay in the temporary
-  profile. `scripts/run_render_tier.py` sets one folder per run. Unset, nothing changes.
+- **A warm Qt cache across test processes, on Windows.** `OGP_RENDER3D_CACHE_DIR` makes each
+  profile's Qt cache location a junction to `<dir>/<xdist worker>` (`gw0` without workers;
+  `quick3d_render_support.share_qt_cache`), so that phases B, C and D continue phase A's first
+  worker's cache (one test process's children shared one profile already). Settings and
+  application data stay in the temporary profile. `scripts/run_render_tier.py` sets one folder
+  per run under its lock. Unset, and on Linux (Qt names the location after the driver script
+  there; not measured), nothing changes.
 - **`--workers` defaults to 3**, measured.
 
 **Measured** (dev box, RTX 4070, Direct3D 11, `--tier ci`; the table and the items are in
 §8.10.8 and on #1053). The render driver's scenarios took 67 s with a cold cache and 21 s with a
 warm one (WARP: 69 s and 23 s), also in a new process linked to the first one's cache. The
-runner at 3 workers went from 1637 s (A 307, B 911, C 420) to N3_SUMMARY. Not kept, under the
+runner at 3 workers went from 1637 s (A 307, B 911, C 420; one run) to 1376 s and 1108 s (A
+276 / 359, B 737 / 613, C 364 / 136; two runs, other agents' test runs on the machine, the
+second beside another process holding 11.5 GB of the GPU). The cache's own share of that was
+not measured apart; the issue's criterion for it (warm below 0.9 of cold) was met at 0.32. Not kept, under the
 issue's 10 % rule: the director's cut's scenarios in shared drivers (-6.5 %), `flat_roof_fill`
 in the module driver, the engine driver's 30-edit loop out of phase A (0.6 s of 37 s).
 
