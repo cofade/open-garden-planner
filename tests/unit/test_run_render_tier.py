@@ -301,3 +301,50 @@ def test_an_artifact_report_lands_in_its_phase_folder(tmp_path: Path,
     monkeypatch.setenv("PYTEST_XDIST_WORKER", "gw1")
     monkeypatch.setenv("OGP_RENDER3D_PHASE", "a-parallel")
     assert support.artifact_path("r.json") == tmp_path / "a-parallel" / "gw1" / "r.json"
+
+
+def test_every_phase_shares_one_qt_cache_folder_and_a_named_one_is_kept(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """#1053: one cache folder for the run, the same in every phase."""
+    monkeypatch.delenv(runner.CACHE_DIR_VARIABLE, raising=False)
+    outcomes = {slug: (0, ["passed"]) for slug in ("a-parallel", "b-alone", "c-perf")}
+    seen = _fake_phases(monkeypatch, tmp_path, outcomes)
+    assert runner.main(["--workers", "2"]) == 0
+    folders = {env[runner.CACHE_DIR_VARIABLE] for env in seen}
+    assert len(folders) == 1 and Path(folders.pop()).name == "qt-cache"
+    seen.clear()
+    monkeypatch.setenv(runner.CACHE_DIR_VARIABLE, str(tmp_path / "mine"))
+    assert runner.main(["--workers", "2"]) == 0
+    assert {env[runner.CACHE_DIR_VARIABLE] for env in seen} == {str(tmp_path / "mine")}
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the link is made on Windows only")
+def test_the_qt_cache_location_links_to_a_folder_per_worker(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """``share_qt_cache``: unset, nothing is made (CI); set, the location is a junction into
+    ``<dir>/<worker>`` that outlives the profile's removal; and a process without workers
+    (phases B, C, D) continues the folder phase A's first worker wrote."""
+    import shutil
+
+    from tests.integration import quick3d_render_support as support
+
+    monkeypatch.delenv(support.CACHE_DIR_VARIABLE, raising=False)
+    support.share_qt_cache(tmp_path / "unset" / "cache")
+    assert not (tmp_path / "unset").exists(), "without the variable nothing is made"
+    shared = tmp_path / "shared"
+    monkeypatch.setenv(support.CACHE_DIR_VARIABLE, str(shared))
+    monkeypatch.setenv("PYTEST_XDIST_WORKER", "gw0")
+    phase_a = tmp_path / "profile-a" / "python" / "cache"
+    support.share_qt_cache(phase_a)
+    (phase_a / "written.bin").write_bytes(b"x")
+    assert (shared / "gw0" / "written.bin").read_bytes() == b"x"
+    shutil.rmtree(tmp_path / "profile-a")   # what the session profile's exit does
+    assert (shared / "gw0" / "written.bin").is_file(), "removing the profile kept the cache"
+    monkeypatch.delenv("PYTEST_XDIST_WORKER")
+    phase_b = tmp_path / "profile-b" / "python" / "cache"
+    support.share_qt_cache(phase_b)
+    assert (phase_b / "written.bin").read_bytes() == b"x", "phase B starts from phase A's cache"
+    monkeypatch.setenv("PYTEST_XDIST_WORKER", "gw1")
+    other = tmp_path / "profile-c" / "python" / "cache"
+    support.share_qt_cache(other)
+    assert not (other / "written.bin").exists(), "another worker writes a folder of its own"
