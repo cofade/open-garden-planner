@@ -6,8 +6,8 @@ The one wall-clock bound (the edit's median bake) carries ``perf`` as well (ADR-
 the whole file is ``OGP_RENDER3D=1 pytest <this file> -m "perf or not perf" -n 0``.
 A driver process (``ground_bake_render_driver.py``, real QPA) bakes, uploads and
 grabs: one for the pictures and counts, one for the keep-alive scenarios that sample
-memory (only their readers carry ``render_alone``, #1053). The tests here only JUDGE its frames and counts — with a projection of
-their own (``shots.top_down_pixel``), never with the engine's. Assertions are
+memory (only their readers carry ``render_alone``, #1053). The tests here only JUDGE
+its frames and counts — with a projection of their own (``shots.top_down_pixel``), never with the engine's. Assertions are
 about MEANING (which way is north, is there a line along a tile border, does the
 process grow), so they hold on a GPU, on WARP and on llvmpipe alike.
 

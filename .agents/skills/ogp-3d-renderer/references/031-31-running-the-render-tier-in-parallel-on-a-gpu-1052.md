@@ -29,7 +29,7 @@ Measured on the dev box (NVIDIA GeForce RTX 4070, 12 GB, Direct3D 11; PyQt6 / Py
   after `argv[0]`, not measured). One test process's children already share one profile.
   The runner sets one folder per run; the profile's `rmtree` removes the junction, not the
   cache.
-- **The worker default is 3, measured (#1053).** Phase A: 681 / 417 / 276 / 272 s at 1-4
+- **The worker default is 3, provisionally (#1053).** Phase A: 681 / 417 / 276 / 272 s at 1-4
   workers; `test_built_materials_render.py` (205 s: 32 fresh sky light probes in
   `render_records`, about 6 s each on the GPU) is its floor. Phase B stays above half of the
   run: the lifecycle matrix and the workspace file are alone by rule.

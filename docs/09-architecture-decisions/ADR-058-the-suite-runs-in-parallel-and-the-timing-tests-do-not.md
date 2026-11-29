@@ -563,7 +563,8 @@ unchanged.
   application data stay in the temporary profile. `scripts/run_render_tier.py` sets one folder
   per run under its lock. Unset, and on Linux (Qt names the location after the driver script
   there; not measured), nothing changes.
-- **`--workers` defaults to 3**, measured.
+- **`--workers` stays 3, provisionally**: one run per worker count and two at 3, on a machine
+  shared with other test runs. An idle-machine re-measure is owed (#1052).
 
 **Measured** (dev box, RTX 4070, Direct3D 11, `--tier ci`; the table and the items are in
 §8.10.8 and on #1053). The render driver's scenarios took 67 s with a cold cache and 21 s with a
@@ -584,4 +585,4 @@ about 555 s together. Phase A stops gaining at three workers, because one module
 decision to run part of the lifecycle matrix beside other work.
 
 **Pins.** `tests/unit/test_run_render_tier.py` (the cache folder per run, the link per worker
-that outlives the profile), `tests/unit/test_render_tier_declarations.py` (the new lists).
+that outlives the profile (Windows)), `tests/unit/test_render_tier_declarations.py` (the new lists).

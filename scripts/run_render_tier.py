@@ -65,7 +65,8 @@ CACHE_DIR_VARIABLE = "OGP_RENDER3D_CACHE_DIR"
 LOCKED = 2
 SOFTWARE_VARIABLES = ("QSG_RHI_PREFER_SOFTWARE_RENDERER", "LIBGL_ALWAYS_SOFTWARE")
 #: Measured (#1053, RTX 4070): phase A took 681 / 417 / 276 / 272 s at 1 / 2 / 3 / 4 workers;
-#: its floor is one module, so a fourth worker only adds a process on the GPU.
+#: its floor is one module, so a fourth worker only adds a process on the GPU. Provisional:
+#: one run per count on a shared machine; an idle-machine re-measure is owed (#1052).
 DEFAULT_WORKERS = 3
 #: The byte the lock holds on Windows: past the process ID written at the start of the file,
 #: so another run can still read who holds it.
