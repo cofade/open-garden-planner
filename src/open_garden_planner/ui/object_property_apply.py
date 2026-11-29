@@ -1,0 +1,594 @@
+"""The one applicator of the object property table (#816, epic #810).
+
+``core/object_properties.py`` says WHICH properties an object has and what values
+they take. This module is the Qt half: it reads a property from a canvas item,
+turns a value into the item's own form (a ``QColor``, a ``FillPattern``, ...) and
+builds the command that writes it. It is the only place that constructs a
+``ChangePropertyCommand`` for a table property, so every writer of a property, the
+Properties panel, the canvas's in-place edits and (from #816 part 2) the agent's
+``set_object_properties``, writes it the same way with the same undo entry.
+
+Two layers:
+
+- :func:`property_command` builds the command for ONE key of ONE item and returns
+  ``None`` when the value is already set. The GUI's live edits (the Name field, a
+  text note typed in place) have already written the item while the user typed, so
+  they pass the value they started from as ``old`` and register the command with
+  ``CommandManager.register_applied``. Every other caller executes it. Never both.
+- :func:`apply_object_properties` validates a whole ``{key: value}`` request for
+  every item first and only then builds ONE command (a ``CompoundCommand`` for
+  more than one change). It changes nothing itself; a refusal leaves the plan and
+  the undo stack untouched.
+
+A value may be given in the agent's form (``"#RRGGBB"``, an enum name) or in the
+item's own form (a ``QColor``, an enum member); both are validated against the
+table.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass
+from typing import Any
+
+from PyQt6.QtGui import QColor
+from PyQt6.QtWidgets import QGraphicsItem
+
+from open_garden_planner.core import container_model as cm
+from open_garden_planner.core import object_height as oh
+from open_garden_planner.core import roof_style as rs
+from open_garden_planner.core.building_lights import WINDOWS_LIT_KEY, windows_lit
+from open_garden_planner.core.commands import ChangePropertyCommand, Command, CompoundCommand
+from open_garden_planner.core.fill_patterns import FillPattern, FillTransform, create_pattern_brush
+from open_garden_planner.core.item_look import (
+    apply_line_look,
+    capture_line_look,
+    line_look_for_preset,
+)
+from open_garden_planner.core.object_properties import (
+    BY_KEY,
+    ItemFacts,
+    PropertyRefused,
+    PropertySpec,
+    properties_for,
+    spec_for,
+    validate_request,
+)
+from open_garden_planner.core.object_types import (
+    ObjectType,
+    PathFenceStyle,
+    StrokeStyle,
+    is_bed_type,
+    is_container_type,
+    is_plant_type,
+)
+from open_garden_planner.core.reference_points import is_reference_point
+from open_garden_planner.ui.canvas.footprints import item_has_footprint
+from open_garden_planner.ui.canvas.items import (
+    CalloutItem,
+    CircleItem,
+    EllipseItem,
+    GroupItem,
+    PolygonItem,
+    PolylineItem,
+    RectangleItem,
+    TextItem,
+)
+from open_garden_planner.ui.canvas.roof_ridge_link import linked_ridge, refresh_ridge_visibility
+
+__all__ = [
+    "PropertyRefused",
+    "apply_object_properties",
+    "color_from_text",
+    "color_to_text",
+    "item_facts",
+    "list_properties",
+    "property_command",
+    "read_property",
+]
+
+_UNSET: Any = object()
+
+
+# ── Facts ─────────────────────────────────────────────────────────────────
+
+
+def _kind(item: Any) -> str:
+    if is_reference_point(getattr(item, "metadata", None)):
+        return "reference_point"
+    for cls, kind in (
+        (GroupItem, "group"), (TextItem, "text"), (CalloutItem, "callout"),
+        (RectangleItem, "rectangle"), (EllipseItem, "ellipse"), (CircleItem, "circle"),
+        (PolygonItem, "polygon"), (PolylineItem, "polyline"),
+    ):
+        if isinstance(item, cls):
+            return kind
+    return "other"
+
+
+def item_facts(item: Any) -> ItemFacts:
+    """The facts the table's rules read, taken from a canvas item."""
+    object_type = getattr(item, "object_type", None)
+    metadata = getattr(item, "metadata", None)
+    has_metadata = isinstance(metadata, dict)
+    kind = _kind(item)
+    pfs = getattr(item, "path_fence_style", None) if kind == "polyline" else None
+    return ItemFacts(
+        kind=kind,
+        object_type=getattr(object_type, "name", None),
+        has_name=hasattr(item, "name"),
+        has_label_visible=hasattr(item, "label_visible"),
+        has_metadata=has_metadata,
+        has_fill_transform=hasattr(item, "fill_transform"),
+        paints_sprite=bool(getattr(item, "paints_sprite", False)),
+        path_fence_style=getattr(pfs, "name", None),
+        is_bed=is_bed_type(object_type),
+        is_container=is_container_type(object_type),
+        is_plant=is_plant_type(object_type),
+        shows_height_field=(
+            object_type is not None and has_metadata
+            and oh.shows_height_field(object_type, metadata, has_footprint=item_has_footprint(item))
+        ),
+    )
+
+
+# ── Colours ───────────────────────────────────────────────────────────────
+
+
+def color_to_text(color: QColor) -> str:
+    """``"#RRGGBB"``, or ``"#RRGGBBAA"`` when the colour is not opaque."""
+    text = f"#{color.red():02X}{color.green():02X}{color.blue():02X}"
+    return text if color.alpha() == 255 else f"{text}{color.alpha():02X}"
+
+
+def color_from_text(text: str) -> QColor:
+    """Parse ``"#RRGGBB"`` / ``"#RRGGBBAA"`` (``QColor`` itself reads 8 digits as ARGB)."""
+    digits = text[1:]
+    alpha = int(digits[6:8], 16) if len(digits) == 8 else 255
+    return QColor(int(digits[0:2], 16), int(digits[2:4], 16), int(digits[4:6], 16), alpha)
+
+
+# ── Apply functions (each one is the command's execute AND undo) ──────────
+
+
+def _apply_name(itm: Any, val: Any) -> None:
+    itm.name = val
+    if hasattr(itm, "_update_label"):
+        itm._update_label()
+
+
+def _setter(attribute: str) -> Callable[[Any, Any], None]:
+    def apply(itm: Any, val: Any) -> None:
+        setattr(itm, attribute, val)
+
+    return apply
+
+
+def _apply_fill_color(itm: Any, val: Any) -> None:
+    if hasattr(itm, "fill_color"):
+        itm.fill_color = val
+    pattern = itm.fill_pattern if hasattr(itm, "fill_pattern") else FillPattern.SOLID
+    itm.setBrush(create_pattern_brush(pattern, val, getattr(itm, "fill_transform", None)))
+
+
+def _apply_fill_pattern(itm: Any, val: Any) -> None:
+    if hasattr(itm, "fill_pattern"):
+        itm.fill_pattern = val
+    color = itm.fill_color if hasattr(itm, "fill_color") and itm.fill_color else itm.brush().color()
+    itm.setBrush(create_pattern_brush(val, color, getattr(itm, "fill_transform", None)))
+
+
+def _apply_fill_transform(itm: Any, val: Any) -> None:
+    itm.fill_transform = val
+    pattern = getattr(itm, "fill_pattern", FillPattern.SOLID) or FillPattern.SOLID
+    color = itm.fill_color if getattr(itm, "fill_color", None) else itm.brush().color()
+    itm.setBrush(create_pattern_brush(pattern, color, val))
+
+
+def _apply_stroke_color(itm: Any, val: Any) -> None:
+    if hasattr(itm, "stroke_color"):
+        itm.stroke_color = val
+    pen = itm.pen()
+    pen.setColor(val)
+    itm.setPen(pen)
+
+
+def _apply_stroke_width(itm: Any, val: Any) -> None:
+    if hasattr(itm, "stroke_width"):
+        itm.stroke_width = val
+    pen = itm.pen()
+    pen.setWidthF(val)
+    itm.setPen(pen)
+
+
+def _apply_stroke_style(itm: Any, val: Any) -> None:
+    if hasattr(itm, "stroke_style"):
+        itm.stroke_style = val
+    pen = itm.pen()
+    pen.setStyle(val.to_qt_pen_style())
+    itm.setPen(pen)
+
+
+def _metadata_writer(key: str) -> Callable[[Any, Any], None]:
+    """Write ``metadata[key]``; ``None`` makes the key ABSENT again.
+
+    That is what an undo of a value that was never set has to restore: the
+    models' defaults answer for an absent key, not for a key holding ``None``. A
+    write into ``metadata`` repaints nothing by itself, so the item is repainted.
+    """
+
+    def apply(itm: Any, value: Any) -> None:
+        if value is None:
+            itm.metadata.pop(key, None)
+        else:
+            itm.metadata[key] = value
+        itm.update()
+
+    return apply
+
+
+def _apply_roof_style(itm: Any, value: Any) -> None:
+    _metadata_writer(rs.STYLE_KEY)(itm, value)
+    if isinstance(itm, RectangleItem) and itm.object_type == ObjectType.TOOL_SHED:
+        itm._setup_styling()
+    itm.update()
+    refresh_ridge_visibility(linked_ridge(itm))
+
+
+def _apply_windows_lit(itm: Any, value: Any) -> None:
+    """Only ``True`` is stored; off removes the key (#806)."""
+    if value is True:
+        itm.metadata[WINDOWS_LIT_KEY] = True
+    else:
+        itm.metadata.pop(WINDOWS_LIT_KEY, None)
+    itm.update()
+
+
+def _cm_value(value: float) -> int | float:
+    return int(value) if float(value).is_integer() else value
+
+
+# ── Per-key access ────────────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class _Access:
+    """How one key is read and written on an item.
+
+    ``stored``: the value the command restores on undo (the item's own form; for
+    a metadata key the RAW stored value, ``None`` when absent). ``native``: an
+    already-validated value turned into the item's own form. ``shown``: the value
+    reported to an agent (agent form; the effective value where the panel shows
+    one). ``apply``: the command's apply function.
+    """
+
+    stored: Callable[[Any], Any]
+    apply: Callable[[Any, Any], None]
+    native: Callable[[Any, Any], Any] = lambda _item, value: value
+    shown: Callable[[Any], Any] | None = None
+
+
+def _enum_native(enum: Any) -> Callable[[Any, Any], Any]:
+    return lambda _item, value: enum[value] if isinstance(value, str) else value
+
+
+def _color_native(_item: Any, value: Any) -> Any:
+    return color_from_text(value) if isinstance(value, str) else QColor(value)
+
+
+def _fill_color(item: Any) -> QColor:
+    return QColor(item.fill_color) if getattr(item, "fill_color", None) else item.brush().color()
+
+
+def _stroke_color(item: Any) -> QColor:
+    return QColor(item.stroke_color) if getattr(item, "stroke_color", None) else item.pen().color()
+
+
+def _float_or_none(_item: Any, value: Any) -> Any:
+    return None if value is None else float(value)
+
+
+_TRANSFORM_FIELDS = {
+    "fill_pattern_angle_deg": "angle_deg",
+    "fill_pattern_scale": "scale",
+    "fill_pattern_offset_x_cm": "offset_x_cm",
+    "fill_pattern_offset_y_cm": "offset_y_cm",
+}
+
+
+def _transform_access(field: str) -> _Access:
+    return _Access(
+        stored=lambda it: getattr(it, "fill_transform", FillTransform()),
+        apply=_apply_fill_transform,
+        shown=lambda it, f=field: getattr(getattr(it, "fill_transform", FillTransform()), f),
+    )
+
+
+_ACCESS: dict[str, _Access] = {
+    "name": _Access(stored=lambda it: it.name, apply=_apply_name),
+    "label_visible": _Access(stored=lambda it: it.label_visible, apply=_setter("label_visible")),
+    "area_label_visible": _Access(
+        stored=lambda it: it.area_label_visible, apply=_setter("area_label_visible")
+    ),
+    "fill_color": _Access(
+        stored=_fill_color, apply=_apply_fill_color, native=_color_native,
+        shown=lambda it: color_to_text(_fill_color(it)),
+    ),
+    "fill_pattern": _Access(
+        stored=lambda it: it.fill_pattern if hasattr(it, "fill_pattern") else FillPattern.SOLID,
+        apply=_apply_fill_pattern, native=_enum_native(FillPattern),
+        shown=lambda it: getattr(getattr(it, "fill_pattern", None), "name", "SOLID"),
+    ),
+    **{key: _transform_access(field) for key, field in _TRANSFORM_FIELDS.items()},
+    "stroke_color": _Access(
+        stored=_stroke_color, apply=_apply_stroke_color, native=_color_native,
+        shown=lambda it: color_to_text(_stroke_color(it)),
+    ),
+    "stroke_width": _Access(
+        stored=lambda it: it.stroke_width if hasattr(it, "stroke_width") else it.pen().widthF(),
+        apply=_apply_stroke_width, native=lambda _it, v: float(v),
+        shown=lambda it: (it.stroke_width if getattr(it, "stroke_width", None)
+                          else it.pen().widthF()),
+    ),
+    "stroke_style": _Access(
+        stored=lambda it: it.stroke_style if hasattr(it, "stroke_style") else StrokeStyle.SOLID,
+        apply=_apply_stroke_style, native=_enum_native(StrokeStyle),
+        shown=lambda it: getattr(getattr(it, "stroke_style", None), "name", "SOLID"),
+    ),
+    # its command carries the whole line look (preset, colour, width, style), not the
+    # enum: see ``_path_fence_style_command``
+    "path_fence_style": _Access(
+        stored=lambda it: it.path_fence_style, apply=apply_line_look,
+        native=_enum_native(PathFenceStyle),
+        shown=lambda it: it.path_fence_style.name,
+    ),
+    "grid_enabled": _Access(stored=lambda it: it.grid_enabled, apply=_setter("grid_enabled")),
+    "grid_spacing_cm": _Access(
+        stored=lambda it: it.grid_spacing, apply=_setter("grid_spacing"),
+        native=lambda _it, v: float(v),
+    ),
+    "soil_depth_cm": _Access(
+        stored=lambda it: it.metadata.get("soil_depth_cm"),
+        apply=_metadata_writer("soil_depth_cm"),
+        native=lambda _it, v: _cm_value(v),
+        shown=lambda it: it.metadata.get("soil_depth_cm", 30),
+    ),
+    "container_material": _Access(
+        stored=lambda it: it.metadata.get("container_material"),
+        apply=_metadata_writer("container_material"),
+        shown=lambda it: cm.container_material(it.metadata),
+    ),
+    "container_drainage": _Access(
+        stored=lambda it: it.metadata.get("container_drainage"),
+        apply=_metadata_writer("container_drainage"),
+        native=lambda _it, v: bool(v),
+        shown=lambda it: cm.container_has_drainage(it.metadata),
+    ),
+    "container_height_cm": _Access(
+        stored=lambda it: it.metadata.get("container_height_cm"),
+        apply=_metadata_writer("container_height_cm"),
+        native=lambda _it, v: float(v),
+        shown=lambda it: float(cm.container_height_cm(it.metadata)),
+    ),
+    "container_soil_volume_l": _Access(
+        stored=lambda it: it.metadata.get("container_soil_volume_l"),
+        apply=_metadata_writer("container_soil_volume_l"),
+        native=_float_or_none,
+    ),
+    "object_height_cm": _Access(
+        stored=lambda it: oh.explicit_height_cm(it.metadata),
+        apply=_metadata_writer(oh.METADATA_KEY),
+        native=_float_or_none,
+    ),
+    "roof_style": _Access(stored=lambda it: rs.roof_style(it.metadata), apply=_apply_roof_style),
+    "roof_pitch_deg": _Access(
+        stored=lambda it: rs.roof_pitch_deg(it.metadata),
+        apply=_metadata_writer(rs.PITCH_KEY), native=_float_or_none,
+    ),
+    "roof_overhang_cm": _Access(
+        stored=lambda it: rs.roof_overhang_cm(it.metadata),
+        apply=_metadata_writer(rs.OVERHANG_KEY), native=_float_or_none,
+    ),
+    "windows_lit": _Access(stored=lambda it: windows_lit(it.metadata), apply=_apply_windows_lit),
+    "spacing_radius_cm": _Access(
+        stored=lambda it: it.spacing_radius_cm, apply=_setter("spacing_radius_cm"),
+        native=_float_or_none,
+    ),
+    "frost_protection_needed": _Access(
+        stored=lambda it: getattr(it, "frost_protection_needed", None),
+        apply=_setter("frost_protection_needed"),
+    ),
+    "text_content": _Access(stored=lambda it: it.content, apply=_setter("content")),
+    "font_family": _Access(stored=lambda it: it.font_family, apply=_setter("font_family")),
+    # the agent's value is the font's height on the plan (cm, what the panel shows,
+    # #836); the item stores ``font_size`` (points / 28.35)
+    "font_size_cm": _Access(
+        stored=lambda it: it.font_size, apply=_setter("font_size"),
+        native=lambda it, v: it.font_size_for_em_height(float(v)),
+        shown=lambda it: it.em_height_cm,
+    ),
+    "bold": _Access(stored=lambda it: it.bold, apply=_setter("bold")),
+    "italic": _Access(stored=lambda it: it.italic, apply=_setter("italic")),
+    "text_color": _Access(
+        stored=lambda it: QColor(it.text_color), apply=_setter("text_color"),
+        native=_color_native, shown=lambda it: color_to_text(it.text_color),
+    ),
+}
+
+
+# ── Reading ───────────────────────────────────────────────────────────────
+
+
+def _applicable(item: Any, key: str) -> tuple[PropertySpec, ItemFacts]:
+    spec = spec_for(key)
+    facts = item_facts(item)
+    if not spec.applies(facts):
+        raise PropertyRefused(
+            "not_applicable",
+            f"A {facts.object_type or facts.kind} object has no property {key!r}; "
+            "list_object_properties names the ones it has.",
+        )
+    return spec, facts
+
+
+def read_property(item: Any, key: str) -> Any:
+    """The current value of ``key`` on ``item``, in the agent's form."""
+    _applicable(item, key)
+    access = _ACCESS[key]
+    if access.shown is not None:
+        return access.shown(item)
+    value = access.stored(item)
+    if isinstance(value, QColor):
+        return color_to_text(value)
+    return value
+
+
+def list_properties(item: Any) -> list[dict[str, Any]]:
+    """Every property ``item`` has: key, current value, type, limits or choices."""
+    facts = item_facts(item)
+    rows = []
+    for spec in properties_for(facts):
+        row = spec.describe(facts)
+        row["value"] = read_property(item, spec.key)
+        rows.append(row)
+    return rows
+
+
+# ── Building ──────────────────────────────────────────────────────────────
+
+
+def _agent_form(value: Any) -> Any:
+    """A value given in the item's own form, written in the agent's (to validate)."""
+    if isinstance(value, QColor):
+        return color_to_text(value) if value.isValid() else value
+    if isinstance(value, (FillPattern, StrokeStyle, PathFenceStyle)):
+        return value.name
+    return value
+
+
+def _command(item: Any, spec: PropertySpec, old: Any, new: Any,
+             apply: Callable[[Any, Any], None]) -> ChangePropertyCommand:
+    """THE construction site of a table property's command.
+
+    The undo label is the spec's (a literal in the table that the translation
+    scanner reads), so the entry reads "Change <label>" as it always has.
+    """
+    return ChangePropertyCommand(item, spec.undo_label, old, new, apply)
+
+
+def property_command(item: Any, key: str, value: Any, *, old: Any = _UNSET) -> Command | None:
+    """The command that sets ``key`` of ``item`` to ``value``; ``None`` if it is set.
+
+    Args:
+        item: The canvas item.
+        key: A tool key of the table.
+        value: The new value, in the agent's or the item's own form.
+        old: The value the undo restores. Only for a live edit that has already
+            written the item (the panel's Name and Content fields, an in-place
+            text edit): the value it started from. Such a caller registers the
+            command with ``register_applied``; every other caller executes it.
+
+    Raises:
+        PropertyRefused: the key is unknown or not one of the item's, or the
+            value is invalid.
+    """
+    spec, facts = _applicable(item, key)
+    if spec.group is not None:
+        return _group_command(item, spec.group, {key: value}, facts)
+    normalised = spec.validate(facts, _agent_form(value))
+    access = _ACCESS[key]
+    new = access.native(item, normalised) if normalised is not None else None
+    if key == "path_fence_style":
+        return _path_fence_style_command(item, spec, new)
+    before = access.stored(item) if old is _UNSET else old
+    if new == before:
+        return None
+    return _command(item, spec, before, new, access.apply)
+
+
+def _path_fence_style_command(item: Any, spec: PropertySpec, preset: Any) -> Command | None:
+    """A path/fence preset: one command over the whole line look (``core/item_look``)."""
+    if preset == item.path_fence_style:
+        return None
+    return _command(
+        item, spec, capture_line_look(item), line_look_for_preset(item, preset), apply_line_look
+    )
+
+
+def _group_command(item: Any, group: str, values: Mapping[str, Any], facts: ItemFacts) -> Command | None:
+    """The four pattern-transform keys are ONE ``FillTransform``: one command."""
+    assert group == "fill_transform"
+    old = getattr(item, "fill_transform", FillTransform())
+    changes = {
+        _TRANSFORM_FIELDS[key]: BY_KEY[key].validate(facts, value) for key, value in values.items()
+    }
+    new = dataclasses.replace(old, **changes)
+    if new == old:
+        return None
+    return _command(item, BY_KEY[next(iter(values))], old, new, _apply_fill_transform)
+
+
+def fill_transform_command(item: Any, transform: FillTransform) -> Command | None:
+    """The panel's pattern transform rows send the whole transform at once."""
+    return _group_command(
+        item, "fill_transform",
+        {key: getattr(transform, field) for key, field in _TRANSFORM_FIELDS.items()},
+        item_facts(item),
+    )
+
+
+def _dedupe(items: Iterable[Any]) -> list[Any]:
+    seen: set[int] = set()
+    out = []
+    for item in items:
+        if id(item) not in seen:
+            seen.add(id(item))
+            out.append(item)
+    return out
+
+
+def apply_object_properties(items: Iterable[QGraphicsItem], values: Mapping[str, Any]) -> Command:
+    """ONE command that sets every value on every item; nothing is changed here.
+
+    Every item and every value is checked before any command is built: an unknown
+    key, a key an item does not have, an invalid or out-of-range value, or a
+    request that changes nothing is refused as a whole. The caller executes the
+    command (``CommandManager.execute``): one undo step.
+
+    Raises:
+        PropertyRefused: ``no_items``, ``no_properties``, ``unknown_property``,
+            ``not_applicable``, ``invalid_value``, ``out_of_range`` or
+            ``unchanged``.
+    """
+    targets = _dedupe(items)
+    if not targets:
+        raise PropertyRefused("no_items", "Name at least one object.")
+    if not values:
+        raise PropertyRefused("no_properties", "Name at least one property to set.")
+    checked = []
+    for item in targets:
+        facts = item_facts(item)
+        agent_values = {key: _agent_form(value) for key, value in values.items()}
+        checked.append((item, facts, validate_request(facts, agent_values)))
+    commands: list[Command] = []
+    for item, facts, normalised in checked:
+        grouped: dict[str, dict[str, Any]] = {}
+        for key, value in normalised.items():
+            spec = BY_KEY[key]
+            if spec.group is not None:
+                grouped.setdefault(spec.group, {})[key] = value
+                continue
+            command = property_command(item, key, value)
+            if command is not None:
+                commands.append(command)
+        for group, group_values in grouped.items():
+            command = _group_command(item, group, group_values, facts)
+            if command is not None:
+                commands.append(command)
+    if not commands:
+        raise PropertyRefused(
+            "unchanged", "Every object already has these values; nothing was changed."
+        )
+    return commands[0] if len(commands) == 1 else CompoundCommand(commands)
+

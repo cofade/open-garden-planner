@@ -201,6 +201,7 @@ class Sources:
                                 self.add(spec["context"], value.value, source_file, call.lineno)
                                 values.append((value.value, call.lineno))
                             elif (source_file, ast.unparse(value)) not in {
+                                ("ui/object_property_apply.py", "spec.undo_label"),
                                 ("ui/plant_traits.py", "field"),
                                 ("ui/plant_lifetime.py", "_DATE_LABELS[field]"),
                                 ("ui/panels/properties_panel.py", "label"),

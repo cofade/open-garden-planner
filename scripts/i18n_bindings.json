@@ -137,6 +137,13 @@
       "selector": "property_calls",
       "scope": ""
     },
+    "object_properties": {
+      "file": "core/object_properties.py",
+      "context": "Commands",
+      "symbol": "",
+      "selector": "call:PropertySpec:1",
+      "scope": ""
+    },
     "text_properties": {
       "file": "ui/panels/properties_panel.py",
       "context": "Commands",
@@ -228,6 +235,7 @@
       "context": "Commands",
       "sources": [
         "properties",
+        "object_properties",
         "text_properties",
         "trait_properties",
         "lifetime_properties"
