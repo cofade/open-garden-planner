@@ -67,3 +67,111 @@ def test_the_controller_names_the_slow_worker_tests_against_their_own_guard(tmp_
     # the marker's own limit for the marked one.
     assert "of its 2 s hang guard" in by_test["test_inner.py::test_slow"], output
     assert "of its 3 s hang guard" in by_test["test_inner.py::test_own_budget_named"], output
+
+
+# ── the duration budget (#1059) ───────────────────────────────────────────────
+
+BUDGET_TESTS = """\
+import time
+
+import pytest
+
+
+@pytest.fixture()
+def slow_fixture():
+    time.sleep(0.8)
+    yield
+    time.sleep(0.8)
+
+
+def test_over():
+    time.sleep(1.6)
+
+
+def test_over_by_its_setup_and_teardown(slow_fixture):
+    pass
+
+
+@pytest.mark.slow_ok(reason="sleeps on purpose to cross the budget")
+def test_allowed():
+    time.sleep(1.6)
+
+
+def test_fast():
+    pass
+"""
+
+NO_REASON_TESTS = """\
+import pytest
+
+
+@pytest.mark.slow_ok
+def test_bare():
+    pass
+
+
+@pytest.mark.slow_ok(reason="  ")
+def test_blank():
+    pass
+
+
+@pytest.mark.slow_ok(reason="slow")
+def test_a_word():
+    pass
+"""
+
+BUDGET_HEADING = "Tests over the duration budget"
+ERROR_PREFIX = "::error title=Over the duration budget::"
+
+
+def _inner_run(tmp_path: Path, source: str, *args: str) -> subprocess.CompletedProcess[str]:
+    (tmp_path / "test_inner.py").write_text(source, encoding="utf-8")
+    env = dict(os.environ, PYTHONPATH=str(ROOT), PYTHONUTF8="1", GITHUB_ACTIONS="true")
+    for name in ("PYTEST_TIMEOUT", "PYTEST_ADDOPTS", "PYTEST_PLUGINS"):
+        env.pop(name, None)
+    return subprocess.run(
+        [sys.executable, "-m", "pytest", "test_inner.py", "-q", "-p", "tests.slow_test_warning",
+         "-p", "no:cacheprovider", "--timeout=120", *args],
+        cwd=tmp_path, env=env, capture_output=True, text=True, timeout=300, check=False,
+    )
+
+
+def _over_budget(output: str) -> set[str]:
+    return {line.removeprefix(ERROR_PREFIX).split(" took ")[0]
+            for line in output.splitlines() if line.startswith(ERROR_PREFIX)}
+
+
+def test_a_test_over_the_budget_fails_the_run_unless_it_is_marked_slow_ok(tmp_path: Path) -> None:
+    """The gate: setup + call + teardown over the budget and no ``slow_ok`` makes the run
+    exit 1 with every passed test green; the same tests under ``-n 2`` decide alike."""
+    results = {}
+    for workers in ("0", "2"):
+        run = _inner_run(tmp_path, BUDGET_TESTS, "-n", workers, "--duration-budget=1")
+        output = run.stdout + run.stderr
+        assert run.returncode == 1, output
+        assert "4 passed" in output, output
+        assert BUDGET_HEADING in output, output
+        results[workers] = _over_budget(output)
+    assert results["0"] == results["2"] == {
+        "test_inner.py::test_over", "test_inner.py::test_over_by_its_setup_and_teardown",
+    }, results
+
+
+def test_without_the_option_there_is_no_budget(tmp_path: Path) -> None:
+    run = _inner_run(tmp_path, BUDGET_TESTS, "-n", "0")
+    output = run.stdout + run.stderr
+    assert run.returncode == 0, output
+    assert BUDGET_HEADING not in output and not _over_budget(output), output
+
+
+def test_a_slow_ok_marker_without_a_reason_is_an_error_at_collection(tmp_path: Path) -> None:
+    """Budget or not, serial or on workers: a ``slow_ok`` that names no cause stops the
+    run before any test runs, and the error names each such test."""
+    for args in (("-n", "0"), ("-n", "2", "--duration-budget=1")):
+        run = _inner_run(tmp_path, NO_REASON_TESTS, *args)
+        output = run.stdout + run.stderr
+        # pytest exits 2 (interrupted by a collection error); xdist's controller exits 1.
+        assert run.returncode != 0 and "error" in output, (args, output)
+        assert "passed" not in output, (args, output)
+        for name in ("test_bare", "test_blank", "test_a_word"):
+            assert f"test_inner.py::{name}: @pytest.mark.slow_ok" in output, (args, output)

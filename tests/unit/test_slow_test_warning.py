@@ -9,10 +9,15 @@ import pytest
 from tests import slow_test_warning
 from tests.slow_test_warning import (
     GUARD_PROPERTY,
+    OK_PROPERTY,
     SlowTestWarning,
+    budget_seconds,
     guard_seconds,
     is_slow,
     marker_seconds,
+    ok_reason,
+    over_budget_line,
+    reason_problem,
     warning_line,
 )
 
@@ -159,3 +164,99 @@ def test_a_run_without_slow_tests_prints_nothing() -> None:
 def test_the_line_names_the_test_the_time_and_its_guard() -> None:
     line = warning_line("t.py::x", 124.4, 900.0, github=False)
     assert "t.py::x" in line and "124 s" in line and "its 900 s" in line and "#918" in line
+
+
+# ── the duration budget (#1059) ───────────────────────────────────────────────
+
+
+def test_the_budget_is_off_unless_the_option_sets_it(pytestconfig) -> None:
+    assert budget_seconds(_Config(option=None)) is None
+    assert budget_seconds(_Config(option=20.0)) == 20.0
+    # This repository's conftest adds the option; a run that does not give it has none.
+    if pytestconfig.getoption("duration_budget") is None:
+        assert budget_seconds(pytestconfig) is None
+
+
+@pytest.mark.parametrize(
+    ("mark", "reason"),
+    [
+        (pytest.mark.slow_ok(reason="runs the whole sweep in a child"), "runs the whole sweep in a child"),
+        (pytest.mark.slow_ok("runs the whole sweep in a child"), "runs the whole sweep in a child"),
+        (pytest.mark.slow_ok, ""),
+        (pytest.mark.slow_ok(reason=3), ""),
+        (None, None),
+    ],
+)
+def test_the_marker_reason_is_read_from_the_keyword_or_the_argument(mark, reason) -> None:
+    item = SimpleNamespace(get_closest_marker=lambda _name: mark.mark if mark else None)
+    assert ok_reason(item) == reason
+
+
+@pytest.mark.parametrize(
+    ("reason", "accepted"),
+    [("", False), ("   ", False), ("slow", False), ("a slow test", False),
+     ("starts two measurement scripts as children", True)],
+)
+def test_a_reason_must_name_a_cause(reason: str, accepted: bool) -> None:
+    assert (reason_problem(reason) is None) is accepted
+
+
+def test_a_test_over_the_budget_is_listed_unless_it_is_allowed() -> None:
+    plugin = SlowTestWarning(180.0, budget=20.0)
+    plugin.pytest_runtest_logreport(_report("a.py::under", 19.9))
+    plugin.pytest_runtest_logreport(_report("a.py::exactly", 20.0))
+    plugin.pytest_runtest_logreport(_report("a.py::over", 20.1))
+    plugin.pytest_runtest_logreport(
+        _report("a.py::allowed", 50.0, properties=[(OK_PROPERTY, "a named cause here")]))
+    # the three phases together, as for the hang guard; the marker arrives on any phase
+    plugin.pytest_runtest_logreport(_report("a.py::phases", 12.0, when="setup"))
+    plugin.pytest_runtest_logreport(_report("a.py::phases", 9.0, when="call"))
+    plugin.pytest_runtest_logreport(_report("a.py::phases", 0.5))
+    plugin.pytest_runtest_logreport(
+        _report("a.py::allowed_phases", 30.0, when="setup", properties=[(OK_PROPERTY, "x y z w")]))
+    plugin.pytest_runtest_logreport(_report("a.py::allowed_phases", 1.0))
+    assert plugin.over_budget == [("a.py::over", 20.1), ("a.py::phases", 21.5)]
+
+
+def test_without_a_budget_nothing_is_over_it() -> None:
+    plugin = SlowTestWarning(180.0)
+    plugin.pytest_runtest_logreport(_report("a.py::long", 85.0))
+    assert plugin.over_budget == []
+
+
+def _session(exitstatus, *, worker: bool = False):
+    config = SimpleNamespace(workerinput={}) if worker else SimpleNamespace()
+    return SimpleNamespace(exitstatus=exitstatus, config=config)
+
+
+def test_a_test_over_the_budget_fails_the_session_in_the_controller_only() -> None:
+    plugin = SlowTestWarning(180.0, budget=20.0)
+    plugin.pytest_runtest_logreport(_report("a.py::over", 25.0))
+    session = _session(pytest.ExitCode.OK)
+    plugin.pytest_sessionfinish(session)
+    assert session.exitstatus == pytest.ExitCode.TESTS_FAILED
+    worker = _session(pytest.ExitCode.OK, worker=True)
+    plugin.pytest_sessionfinish(worker)
+    assert worker.exitstatus == pytest.ExitCode.OK
+    interrupted = _session(pytest.ExitCode.INTERRUPTED)
+    plugin.pytest_sessionfinish(interrupted)
+    assert interrupted.exitstatus == pytest.ExitCode.INTERRUPTED  # a worse status is kept
+    quiet = SlowTestWarning(180.0, budget=20.0)
+    clean = _session(pytest.ExitCode.OK)
+    quiet.pytest_sessionfinish(clean)
+    assert clean.exitstatus == pytest.ExitCode.OK
+
+
+def test_the_budget_summary_is_a_github_error_under_github_actions(monkeypatch) -> None:
+    plugin = SlowTestWarning(180.0, budget=20.0)
+    plugin.pytest_runtest_logreport(_report("a.py::b", 21.0))
+    plugin.pytest_runtest_logreport(_report("a.py::c", 40.0))
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    terminal = _Terminal()
+    plugin.pytest_terminal_summary(terminal)
+    assert terminal.sections == ["Tests over the duration budget"]
+    assert terminal.lines[0].startswith("::error title=Over the duration budget::a.py::c took 40.0 s")
+    assert terminal.lines[1].startswith("::error title=Over the duration budget::a.py::b took 21.0 s")
+    monkeypatch.delenv("GITHUB_ACTIONS")
+    line = over_budget_line("t.py::x", 21.04, 20.0, github=False)
+    assert line.startswith("OVER BUDGET: t.py::x took 21.0 s, over the 20 s") and "slow_ok" in line

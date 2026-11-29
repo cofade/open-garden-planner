@@ -755,6 +755,13 @@ def get_windows_power_throttling_state() -> tuple[int, int] | None:
         return None
 
 
+def pytest_addoption(parser: pytest.Parser) -> None:
+    """``--duration-budget`` of the slow-test plug-in (#1059), off unless given."""
+    from tests import slow_test_warning
+
+    slow_test_warning.add_option(parser)
+
+
 def pytest_configure(config: pytest.Config) -> None:
     """Global test configuration hook.
 

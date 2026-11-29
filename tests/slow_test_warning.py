@@ -9,13 +9,26 @@ Python (§8.10). ``test_no_point_of_a_large_plan_is_a_label_nobody_can_see`` ran
 for 124-157 s under coverage for days, until runs crossed 180 s and failed the
 required Coverage check (#918).
 
-This plugin fails nothing, so it cannot be flaky itself. After the run it names
+This warning fails nothing, so it cannot be flaky itself. After the run it names
 every test whose setup, call and teardown together took more than half of the
 limit that applied to it (pytest-timeout times all three): the test's own ``timeout`` marker if it has one, otherwise the run's limit
 (``--timeout``, then ``PYTEST_TIMEOUT``, then the ini value). Under GitHub
 Actions each line is a ``::warning`` annotation, so the creep shows on the pull
 request while there is still room. ``tests/conftest.py`` registers the plugin
 for every run, local or CI.
+
+**The duration budget (#1059)** is the one part that fails a run, and it is off
+unless ``--duration-budget SECONDS`` is given (the Test partitions of CI give it;
+the Coverage partitions, whose tracing slows a test by a factor of its own, and the
+perf run do not). With it, every test whose setup, call and teardown together take
+longer than the budget and that carries no ``slow_ok(reason=...)`` marker is listed
+under "Tests over the duration budget", and the session exits 1. A ``slow_ok``
+marker without a reason of at least ``MIN_REASON_WORDS`` words is an error at
+collection, budget or not: the reason must say why the test cannot be faster.
+Under xdist the worker, the only place that sees the marker, sends it to the
+controller in ``user_properties`` with each report, beside the hang guard; the
+controller sums the three phase durations of the reports it receives, so ``-n 2``
+and ``-n 0`` decide alike.
 """
 
 from __future__ import annotations
@@ -32,6 +45,13 @@ SHARE = 0.5
 #: controller (xdist sends ``user_properties`` with each report).
 GUARD_PROPERTY = "hang_guard_s"
 PLUGIN_NAME = "slow-test-warning"
+#: The marker that lets a test exceed the duration budget, and the option that sets it.
+OK_MARKER = "slow_ok"
+BUDGET_OPTION = "--duration-budget"
+#: The ``user_properties`` key that tells the controller a test carries ``slow_ok``.
+OK_PROPERTY = "slow_ok_reason"
+#: A reason shorter than this ("slow") does not say why the test cannot be faster.
+MIN_REASON_WORDS = 4
 
 
 def _seconds(value: object) -> float | None:
@@ -69,6 +89,41 @@ def marker_seconds(item: pytest.Item) -> float | None:
     return _seconds(marker.kwargs.get("timeout", marker.args[0] if marker.args else None))
 
 
+def budget_seconds(config: pytest.Config) -> float | None:
+    """The run's duration budget (``--duration-budget``), or None when it is off."""
+    try:
+        value = config.getoption("duration_budget", None)
+    except ValueError:  # the option was never added (a run without this plugin's option)
+        return None
+    return None if value is None else max(float(value), 0.0)
+
+
+def ok_reason(item: pytest.Item) -> str | None:
+    """The reason of the test's ``slow_ok`` marker; None without the marker."""
+    marker = item.get_closest_marker(OK_MARKER)
+    if marker is None:
+        return None
+    reason = marker.kwargs.get("reason", marker.args[0] if marker.args else "")
+    return reason if isinstance(reason, str) else ""
+
+
+def reason_problem(reason: str) -> str | None:
+    """Why a ``slow_ok`` reason is not one, or None when it is."""
+    if not reason.strip():
+        return "has no reason"
+    if len(reason.split()) < MIN_REASON_WORDS:
+        return f"gives {reason!r}, which names no cause (at least {MIN_REASON_WORDS} words)"
+    return None
+
+
+def over_budget_line(node_id: str, seconds: float, budget: float, *, github: bool) -> str:
+    text = (
+        f"{node_id} took {seconds:.1f} s, over the {budget:g} s duration budget; make it"
+        f" faster or mark it @pytest.mark.{OK_MARKER}(reason=...) with the cause (#1059)"
+    )
+    return f"::error title=Over the duration budget::{text}" if github else f"OVER BUDGET: {text}"
+
+
 def is_slow(seconds: float, guard: float) -> bool:
     """True when ``seconds`` is more than ``SHARE`` of a set ``guard``."""
     return guard > 0 and seconds > guard * SHARE
@@ -83,12 +138,38 @@ def warning_line(node_id: str, seconds: float, guard: float, *, github: bool) ->
 
 
 class SlowTestWarning:
-    """Collects the slow tests and names them in the terminal summary."""
+    """Collects the slow tests and names them in the terminal summary; with a budget,
+    also the tests over it, which fail the session."""
 
-    def __init__(self, guard: float) -> None:
+    def __init__(self, guard: float, budget: float | None = None) -> None:
         self.guard = guard
+        self.budget = budget
         self.slow: list[tuple[str, float, float]] = []
-        self._running: dict[str, tuple[float, float]] = {}
+        self.over_budget: list[tuple[str, float]] = []
+        self._running: dict[str, tuple[float, float, bool]] = {}
+
+    @pytest.hookimpl(wrapper=True)
+    def pytest_make_collect_report(
+        self, collector: pytest.Collector
+    ) -> Generator[None, pytest.CollectReport, pytest.CollectReport]:
+        # A collection error, not a raise: under xdist a worker's report reaches the
+        # controller with its text, where a raised UsageError is an opaque INTERNALERROR.
+        report = yield
+        if report.outcome != "passed":
+            return report
+        bad = []
+        for node in report.result:
+            reason = ok_reason(node) if isinstance(node, pytest.Item) else None
+            problem = None if reason is None else reason_problem(reason)
+            if problem is not None:
+                bad.append(f"{node.nodeid}: @pytest.mark.{OK_MARKER} {problem}")
+        if bad:
+            report.outcome = "failed"
+            report.longrepr = (
+                f"a {OK_MARKER} marker must say why the test cannot be faster (#1059):\n  "
+                + "\n  ".join(bad))
+            report.result = []
+        return report
 
     @pytest.hookimpl(wrapper=True)
     def pytest_runtest_makereport(
@@ -100,37 +181,70 @@ class SlowTestWarning:
         seconds = marker_seconds(item)
         if seconds is not None:
             report.user_properties.append((GUARD_PROPERTY, seconds))
+        reason = ok_reason(item)
+        if reason is not None:
+            report.user_properties.append((OK_PROPERTY, reason))
         return report
 
     def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
         # Under xdist the controller receives every worker's reports here, so
         # the summary of the controller covers the whole run. A test's phases
         # are summed; its teardown report, which every test gets, decides.
-        seconds, guard = self._running.get(report.nodeid, (0.0, self.guard))
+        seconds, guard, allowed = self._running.get(report.nodeid, (0.0, self.guard, False))
         for key, value in report.user_properties:
             if key == GUARD_PROPERTY:
                 guard = float(value)
+            elif key == OK_PROPERTY:
+                allowed = True
         seconds += report.duration
         if report.when != "teardown":
-            self._running[report.nodeid] = (seconds, guard)
+            self._running[report.nodeid] = (seconds, guard, allowed)
             return
         self._running.pop(report.nodeid, None)
         if is_slow(seconds, guard):
             self.slow.append((report.nodeid, seconds, guard))
+        if self.budget is not None and seconds > self.budget and not allowed:
+            self.over_budget.append((report.nodeid, seconds))
+
+    @pytest.hookimpl(trylast=True)
+    def pytest_sessionfinish(self, session: pytest.Session) -> None:
+        # An xdist worker sees only its own share; the controller decides the run.
+        if (self.over_budget and not hasattr(session.config, "workerinput")
+                and session.exitstatus == pytest.ExitCode.OK):
+            session.exitstatus = pytest.ExitCode.TESTS_FAILED
 
     def pytest_terminal_summary(self, terminalreporter: pytest.TerminalReporter) -> None:
+        github = os.environ.get("GITHUB_ACTIONS") == "true"
+        if self.over_budget and self.budget is not None:
+            terminalreporter.section("Tests over the duration budget")
+            for node_id, seconds in sorted(self.over_budget, key=lambda entry: -entry[1]):
+                terminalreporter.write_line(
+                    over_budget_line(node_id, seconds, self.budget, github=github))
         if not self.slow:
             return
-        github = os.environ.get("GITHUB_ACTIONS") == "true"
         terminalreporter.section("tests near the hang guard (#918)")
         for node_id, seconds, guard in sorted(self.slow, key=lambda entry: -entry[1]):
             terminalreporter.write_line(warning_line(node_id, seconds, guard, github=github))
 
 
+def add_option(parser: pytest.Parser) -> None:
+    """``--duration-budget``, added by ``tests/conftest.py`` or by ``-p`` of this module."""
+    parser.getgroup("slow-test-warning").addoption(
+        BUDGET_OPTION, dest="duration_budget", type=float, default=None, metavar="SECONDS",
+        help="fail the run when a test without a slow_ok marker takes longer than this"
+             " (setup + call + teardown); off by default (#1059)")
+
+
 def register(config: pytest.Config) -> None:
     """Register the warning once per process."""
     if config.pluginmanager.get_plugin(PLUGIN_NAME) is None:
-        config.pluginmanager.register(SlowTestWarning(guard_seconds(config)), PLUGIN_NAME)
+        config.pluginmanager.register(
+            SlowTestWarning(guard_seconds(config), budget_seconds(config)), PLUGIN_NAME)
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    """Lets ``-p tests.slow_test_warning`` add the option without this conftest."""
+    add_option(parser)
 
 
 def pytest_configure(config: pytest.Config) -> None:

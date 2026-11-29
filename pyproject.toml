@@ -184,6 +184,7 @@ markers = [
     "real_weather_worker: tests exercising the real _WeatherFetchWorker lifecycle",
     "style_gaps_allowed(reason): an integration test that leaves an item's style attributes out of step with its brush and pen on purpose (tests/integration/conftest.py)",
     "guard: reads repository files and checks a rule; runs before every push",
+    "slow_ok(reason): this test may exceed the per-test duration budget; the reason says why it cannot be faster",
 ]
 # `addopts` carries two #509 decisions, both measured rather than assumed.
 #
