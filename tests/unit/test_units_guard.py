@@ -99,7 +99,10 @@ def test_no_inline_measurement_formats():
         if (
             relative in ALLOWLIST
             or relative == "core/units.py"
-            or relative.startswith(("agent_api/", "core/scene3d/"))
+            # agent-facing English, always centimetres (ADR-078); core/agent and
+            # services/agent are the Agent API's own modules, moved below it (#813)
+            or relative.startswith(("agent_api/", "core/agent/", "services/agent/",
+                                    "core/scene3d/"))
         ):
             continue
         visitor = MeasurementGuard()

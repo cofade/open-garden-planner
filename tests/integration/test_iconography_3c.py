@@ -276,7 +276,8 @@ class TestNoEmojiInChromeSources:
 
     # files whose pseudo-icon literals are NOT chrome; reason per file
     EXCEPTION_FILES = {
-        "agent_api/schema.py": "API doc strings (arrows in field descriptions)",
+        # the Agent API's wire schema, moved below agent_api by #813
+        "core/agent/schema.py": "API doc strings (arrows in field descriptions)",
         "core/tools/constraint_tool.py": "on-canvas constraint preview labels — canvas text (§8.21.5)",
         "models/amendment.py": "domain rationale text ('pH 5.8 → 6.5')",
         "services/soil_service.py": "domain rationale text",
