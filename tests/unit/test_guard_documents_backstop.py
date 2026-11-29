@@ -8,6 +8,11 @@ fixtures in the same module or whose module-level constants contain a string tha
 ``docs/`` or a root ``*.md`` file must carry the marker, or be listed in
 :data:`NOT_A_DOCUMENT_READER` with the reason. The list is exact: an entry that no
 longer matches fails.
+
+Known limits (none occurs today; #1096 owns the precise scan): a script helper that is
+handed the root (``gdi.check(REPO)``) names no document, so only its hand mark protects
+it; a root constant imported from another module, a cwd-relative ``Path("docs/...")``,
+``async def`` tests and nested classes are not seen.
 """
 
 from __future__ import annotations
