@@ -69,6 +69,8 @@ from pathlib import Path
 
 import pytest
 
+from tests import source_index
+
 TESTS_ROOT = Path(__file__).resolve().parents[1]
 
 # The sources of a measured duration. This is the property, not a convention — but it
@@ -255,15 +257,21 @@ def _support_modules(path: Path) -> dict[str, ast.Module]:
     return found
 
 
-#: The parsed file, by path. The guard reads the same support modules from
-#: every test file that imports them, and a big one (the 3D snapshot tests) is
-#: imported by several - parsing it once per importer cost the CI runner more
-#: than the whole guard's budget.
+#: Planted files outside the repository (``tmp_path``), by path. A repository file
+#: comes from the shared source index (#1055), which never caches a planted one.
 _PARSED: dict[Path, ast.Module] = {}
 
 
 def _parsed(path: Path) -> ast.Module:
-    """The file's AST, parsed once per process."""
+    """The file's AST, parsed once per process.
+
+    The guard reads the same support modules from every test file that imports
+    them, and a big one (the 3D snapshot tests) is imported by several - parsing it
+    once per importer cost the CI runner more than the whole guard's budget. The
+    tree is shared with the other guards: only read it.
+    """
+    if path.is_relative_to(source_index.REPO):
+        return source_index.tree(path)
     tree = _PARSED.get(path)
     if tree is None:
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
@@ -555,7 +563,7 @@ def collect_duration_asserts(
 
 
 def _python_files() -> list[Path]:
-    return [p for p in TESTS_ROOT.rglob("test_*.py") if "__pycache__" not in p.parts]
+    return list(source_index.files("tests", "test_*.py"))
 
 
 @pytest.mark.guard
@@ -745,6 +753,7 @@ def test_same_module_bakers_keep_their_own_clock_sensitivity(timed_first: bool) 
     ]
 
 
+@pytest.mark.guard
 def test_the_original_ground_bake_module_accepts_its_timed_helper_inline() -> None:
     """Replay the real workaround's removal without editing either input file."""
     path = TESTS_ROOT / "integration/test_scene3d_ground_bake.py"
