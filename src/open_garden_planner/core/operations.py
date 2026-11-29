@@ -1,0 +1,227 @@
+"""The operations registry: one entry per user-level action (#813, ADR-084).
+
+An **operation** is one user-level action written as a plain function. It receives
+ids and values, performs the change as exactly one undo step (or is declared not
+undoable, with the reason), and returns a plain ``dict``. It never reads the current
+selection and never opens a window: a question the GUI asks in a dialog is one of its
+parameters. The GUI handler and the MCP tool both call the same operation, so there is
+one copy of the logic.
+
+The bodies live in ``ui/operations/<domain>.py`` (they need the scene). Each is
+declared with :func:`operation`::
+
+    @operation(name="rename_layer", domain="layers", effect="plan_write", gate="write_token")
+    def rename_layer(ctx: OpContext, *, layer_id: str, name: str) -> dict[str, Any]:
+        ...
+
+and lands in :data:`OPERATIONS`, the registry the app's dispatcher
+(``app/agent_host.AgentHost.dispatch``) looks an operation up in by name. An MCP tool
+reaches its operation by that name, because ``agent_api`` may not import ``ui``.
+
+``effect`` and ``gate`` use the same words as the Agent API's tool registrar
+(``agent_api/registry.py``; ``tests/unit/test_operations_registry.py`` pins that the
+two vocabularies are equal). ``effect`` says what a call changes; ``gate`` says who may
+call it (``open``: any client; ``write_token``: only a client that presents the token).
+
+Qt-free: this module imports nothing from PyQt6, ``ui``, ``app`` or ``agent_api``
+(``tests/unit/test_operations_registry.py`` scans it).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterator, Mapping
+from dataclasses import dataclass
+from typing import Any, Literal, TypeVar
+
+#: What a call changes. The same words as ``agent_api.registry.EFFECTS``.
+Effect = Literal["read", "plan_write", "app_data", "view", "file", "network"]
+EFFECTS: frozenset[str] = frozenset({"read", "plan_write", "app_data", "view", "file", "network"})
+
+#: Who may call it. The same words as ``agent_api.registry.GATES``.
+Gate = Literal["open", "write_token"]
+GATES: frozenset[str] = frozenset({"open", "write_token"})
+
+#: ``one_step``: a successful call pushes exactly one command onto the plan's undo
+#: stack. ``not_undoable``: it pushes none, and the spec says why (a read, session
+#: state, a file written to disk, a document replaced).
+Undo = Literal["one_step", "not_undoable"]
+UNDO_KINDS: frozenset[str] = frozenset({"one_step", "not_undoable"})
+
+#: The reason a read states when it does not name one.
+READ_REASON = "A read changes nothing."
+
+#: How long the dispatcher waits for the main thread by default, in seconds. The
+#: same default as ``agent_api.bridge.DEFAULT_TIMEOUT_S``.
+DEFAULT_TIMEOUT_S = 5.0
+
+Fn = TypeVar("Fn", bound=Callable[..., Any])
+
+
+class OperationRefused(ValueError):
+    """An operation refuses a request; the plan and the undo stack are untouched.
+
+    A ``ValueError`` subclass, so every caller that catches ``ValueError`` (and every
+    ``pytest.raises(ValueError, match=...)``) keeps working, and ``str()`` is the
+    message alone: that is the text an agent receives.
+
+    Args:
+        code: A short, stable key the GUI can map to a translated text
+            (``"unchanged"``, ``"unknown_layer"``, ...).
+        message: The English sentence for the agent: what is wrong and what to do
+            instead.
+    """
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
+class OperationError(ValueError):
+    """A declaration the registry refuses (a duplicate name, an unknown word)."""
+
+
+class UnknownOperation(KeyError):
+    """No operation is registered under the name asked for.
+
+    A ``KeyError``, so ``Mapping.get`` and ``in`` work on the registry; ``str()`` is
+    the sentence, not ``KeyError``'s quoted repr.
+    """
+
+    def __str__(self) -> str:
+        return str(self.args[0]) if self.args else ""
+
+
+@dataclass(frozen=True)
+class OperationSpec:
+    """One registered operation.
+
+    Attributes:
+        name: The operation's id, unique in the registry. A tool reaches it by this.
+        domain: The ``ui/operations/<domain>.py`` module it lives in.
+        effect: What a call changes (:data:`EFFECTS`).
+        gate: Who may call it (:data:`GATES`).
+        fn: The body, ``fn(ctx, **params) -> dict``, run on the Qt main thread.
+        undo: ``one_step`` or ``not_undoable`` (:data:`UNDO_KINDS`).
+        reason: Why a ``not_undoable`` operation pushes no undo step. Required for it,
+            refused for ``one_step``.
+        timeout_s: How long the dispatcher waits for the main thread to run it.
+        waits_for_sun_map: The body paints the sun map (a render or a PDF), so the
+            dispatcher runs it behind the sun-map export gate, which first lets a
+            running sun-map calculation finish (``ui/sun_export_gate.py``).
+        retry_codes: Refusal codes that mean "not yet" rather than "no": when the body
+            raises an exception whose ``code`` is in this set, the dispatcher asks
+            again, from its worker thread, until a bounded wait runs out. The 3D view's
+            ``warming_up`` is the one user.
+    """
+
+    name: str
+    domain: str
+    effect: Effect
+    gate: Gate
+    fn: Callable[..., Any]
+    undo: Undo = "one_step"
+    reason: str | None = None
+    timeout_s: float = DEFAULT_TIMEOUT_S
+    waits_for_sun_map: bool = False
+    retry_codes: frozenset[str] = frozenset()
+
+    def __post_init__(self) -> None:
+        if not self.name or not self.name.isidentifier():
+            raise OperationError(f"An operation name must be an identifier, not {self.name!r}.")
+        if self.effect not in EFFECTS:
+            raise OperationError(
+                f"{self.name}: unknown effect {self.effect!r}; expected one of {sorted(EFFECTS)}."
+            )
+        if self.gate not in GATES:
+            raise OperationError(
+                f"{self.name}: unknown gate {self.gate!r}; expected one of {sorted(GATES)}."
+            )
+        if self.undo not in UNDO_KINDS:
+            raise OperationError(
+                f"{self.name}: unknown undo {self.undo!r}; expected one of {sorted(UNDO_KINDS)}."
+            )
+        if self.undo == "not_undoable" and not self.reason:
+            raise OperationError(f"{self.name}: a not_undoable operation must say why.")
+        if self.undo == "one_step" and self.reason is not None:
+            raise OperationError(f"{self.name}: a one_step operation has no not-undoable reason.")
+        if self.effect == "read" and self.undo != "not_undoable":
+            raise OperationError(f"{self.name}: a read pushes no undo step.")
+        if not self.timeout_s > 0:
+            raise OperationError(f"{self.name}: timeout_s must be positive.")
+
+
+class OperationRegistry(Mapping[str, OperationSpec]):
+    """Operation name to :class:`OperationSpec`. A name may be registered once."""
+
+    def __init__(self) -> None:
+        self._specs: dict[str, OperationSpec] = {}
+
+    def __getitem__(self, name: str) -> OperationSpec:
+        try:
+            return self._specs[name]
+        except KeyError:
+            raise UnknownOperation(f"No operation is registered as {name!r}.") from None
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._specs)
+
+    def __len__(self) -> int:
+        return len(self._specs)
+
+    def register(self, spec: OperationSpec) -> OperationSpec:
+        """Add ``spec``; a name that is already registered is refused."""
+        if spec.name in self._specs:
+            raise OperationError(f"The operation {spec.name!r} is registered twice.")
+        self._specs[spec.name] = spec
+        return spec
+
+    def operation(
+        self,
+        *,
+        domain: str,
+        effect: Effect,
+        gate: Gate,
+        name: str | None = None,
+        undo: Undo | None = None,
+        reason: str | None = None,
+        timeout_s: float = DEFAULT_TIMEOUT_S,
+        waits_for_sun_map: bool = False,
+        retry_codes: frozenset[str] = frozenset(),
+    ) -> Callable[[Fn], Fn]:
+        """Register the decorated function as an operation; return it unchanged.
+
+        ``name`` defaults to the function's name. ``undo`` defaults to ``one_step``,
+        except for a read, which is ``not_undoable`` with :data:`READ_REASON`.
+        """
+
+        def decorator(fn: Fn) -> Fn:
+            chosen_undo: Undo = undo or ("not_undoable" if effect == "read" else "one_step")
+            chosen_reason = reason
+            if chosen_undo == "not_undoable" and chosen_reason is None and effect == "read":
+                chosen_reason = READ_REASON
+            self.register(
+                OperationSpec(
+                    name=name or fn.__name__,
+                    domain=domain,
+                    effect=effect,
+                    gate=gate,
+                    fn=fn,
+                    undo=chosen_undo,
+                    reason=chosen_reason,
+                    timeout_s=timeout_s,
+                    waits_for_sun_map=waits_for_sun_map,
+                    retry_codes=retry_codes,
+                )
+            )
+            return fn
+
+        return decorator
+
+
+#: Every operation of the app, filled as the ``ui/operations`` modules are imported
+#: (``app/agent_host.py`` imports all of them).
+OPERATIONS = OperationRegistry()
+
+#: The decorator that registers an operation in :data:`OPERATIONS`.
+operation = OPERATIONS.operation
