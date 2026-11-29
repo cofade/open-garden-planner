@@ -57,6 +57,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Iterable, Sequence
 from functools import lru_cache
+from itertools import chain
 from typing import Any, NamedTuple, cast
 
 import pyclipper
@@ -780,7 +781,8 @@ def compute_grouped_shadows(
                 start = base_offset_cm(base, elevation_deg)
                 for footprint in footprints:
                     paths.extend(_caster_paths_int(footprint, length, direction, start))
-        unioned = _union_int(paths)
+        # a convex shell's hull is already one simple ring: no union to run
+        unioned = paths if convex and len(paths) == 1 else _union_int(paths)
         # a triangulated caster (a roof, a tree's crown shell) joins the scene's union
         # as its own union: re-uniting its overlapping triangles cost a 40-tree plan
         # 12x (PR #1050 review); a swept prism keeps its paths as they were
@@ -888,7 +890,7 @@ def compute_weighted_shadows(
                 for footprint in footprints:
                     paths.extend(_caster_paths_int(footprint, length, direction, start))
 
-        unioned = _union_int(paths)
+        unioned = paths if convex and len(paths) == 1 else _union_int(paths)
         all_paths.extend(unioned if roof_tris else paths)  # as compute_grouped_shadows
         owner_int_paths.append(unioned)
         owner_transmittances.append(trans)
@@ -1305,23 +1307,38 @@ def _convex_shell_path_int(
     sun ray, on the integer grid. A plane cuts a convex solid into convex parts, so
     the hull is exact for a slice too."""
     dx, dy = direction
-    unclipped = receiver_elev_cm <= 0.0 and all(
-        z + base_cm >= 0.0 for triangle in triangles for _x, _y, z in triangle)
-    corners: set[tuple[float, float, float]] = set()
-    for triangle in triangles:
-        if unclipped:
-            corners.update((x, y, z + base_cm) for x, y, z in triangle)
-        else:
-            corners.update(_clip_triangle_above_z(triangle, base_cm, receiver_elev_cm))
+    # a shell repeats each corner in several triangles: its corners and lowest point
+    # are kept per shell (the sweep runs per tree per sample, and a timeline scrub
+    # step pays it, #846)
+    shared, lowest = _shell_corners(tuple(triangles))
+    if receiver_elev_cm <= 0.0 and lowest + base_cm >= 0.0:
+        corners = shared
+        lift = base_cm
+    else:
+        corners = {point for triangle in triangles
+                   for point in _clip_triangle_above_z(triangle, base_cm, receiver_elev_cm)}
+        lift = 0.0
     if len(corners) < 3:
         return []
-    projected: set[tuple[int, int]] = set()
-    for x, y, z in corners:
-        reach = max(0.0, z - receiver_elev_cm) / tan_a
-        projected.add((round((x + reach * dx) * CLIPPER_SCALE),
-                       round((y + reach * dy) * CLIPPER_SCALE)))
+    scale = CLIPPER_SCALE
+    step_x, step_y = dx / tan_a, dy / tan_a
+    projected = {
+        (round((x + max(0.0, z + lift - receiver_elev_cm) * step_x) * scale),
+         round((y + max(0.0, z + lift - receiver_elev_cm) * step_y) * scale))
+        for x, y, z in corners
+    }
     hull = _convex_hull_int(sorted(projected))
     return [hull] if len(hull) >= 3 else []
+
+
+@lru_cache(maxsize=1024)
+def _shell_corners(
+    triangles: tuple[Triangle3D, ...],
+) -> tuple[frozenset[tuple[float, float, float]], float]:
+    """A convex shell's distinct corners and its lowest ``z`` (a tree's crown shell
+    is the same object on every sample of a day)."""
+    corners = frozenset(chain.from_iterable(triangles))
+    return corners, min(z for _x, _y, z in corners)
 
 
 def _convex_hull_int(points: Sequence[tuple[int, int]]) -> list[tuple[int, int]]:
