@@ -40,6 +40,7 @@ def test_icon_set_is_not_empty() -> None:
     assert len(_ICON_FILES) >= 160, "the themed icon set must ship with the app"
 
 
+@pytest.mark.guard
 def test_provenance_has_no_orphan_entries() -> None:
     assert _gate.check_provenance_orphans(_ICONS_DIR, _PROVENANCE) == []
 

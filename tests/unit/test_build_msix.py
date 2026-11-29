@@ -342,6 +342,7 @@ def test_the_release_builds_the_store_package_after_the_release_and_cannot_fail_
     assert ".msix" in upload_step
 
 
+@pytest.mark.guard
 def test_the_store_package_is_not_a_release_asset() -> None:
     """An unsigned MSIX cannot be installed by a user; attaching it would only confuse.
 

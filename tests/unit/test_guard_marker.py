@@ -39,6 +39,91 @@ NOT_A_GUARD: dict[str, str] = {
     "tests/integration/test_view3d_workspace_render.py": (
         "render-tier product tests; the workspace-gate helper they call reads its own run's log"),
     # Single tests: each walks only a tree it planted.
+    # These hand a walking helper (a script's `check`, `main`, `run`) a tmp_path tree.
+    "tests/integration/test_distribution_inventory_pipeline.py::test_pipeline_generates_and_verifies_a_bundle": "hands the helper a tmp_path tree",
+    "tests/integration/test_distribution_inventory_pipeline.py::test_pipeline_fails_closed_on_lock_drift": "hands the helper a tmp_path tree",
+    "tests/integration/test_distribution_inventory_pipeline.py::test_pipeline_records_the_version_it_was_told": "hands the helper a tmp_path tree",
+    "tests/integration/test_msix_packaging.py::test_dry_run_stages_a_complete_package_layout": "hands the helper a tmp_path tree",
+    "tests/integration/test_msix_packaging.py::test_makeappx_packs_the_stage_and_the_package_reads_back": "hands the helper a tmp_path tree",
+    "tests/unit/test_affected_tests.py::test_the_cli_prints_json_and_exits_zero_also_for_full": "hands the helper a tmp_path tree",
+    "tests/unit/test_affected_tests.py::test_a_usage_error_exits_non_zero": "hands the helper a tmp_path tree",
+    "tests/unit/test_agent_context_sync.py::test_soft_context_budget_and_nested_reference_parity": "hands the helper a tmp_path tree",
+    "tests/unit/test_agent_context_sync.py::test_the_doc_budget_counts_the_bytes_on_disk": "hands the helper a tmp_path tree",
+    "tests/unit/test_agent_context_sync.py::test_detects_missing_skill_entrypoint_and_doc_budget": "hands the helper a tmp_path tree",
+    "tests/unit/test_agent_context_sync.py::test_detects_skill_content_drift_and_stale_alias": "hands the helper a tmp_path tree",
+    "tests/unit/test_agent_context_sync.py::test_detects_invalid_native_agent_files": "hands the helper a tmp_path tree",
+    "tests/unit/test_audit_metrics.py::test_metrics_snapshot_offline": "hands the helper a tmp_path tree",
+    "tests/unit/test_build_msix.py::test_mapping_file_puts_the_bundle_under_app_and_the_stage_at_the_root": "hands the helper a tmp_path tree",
+    "tests/unit/test_build_msix.py::test_mapping_file_ships_one_pri_and_no_split_resource_packs": "hands the helper a tmp_path tree",
+    "tests/unit/test_build_msix.py::test_stage_writes_manifest_and_every_logo_the_manifest_references": "hands the helper a tmp_path tree",
+    "tests/unit/test_build_msix.py::test_generated_logo_has_the_pixel_size_its_name_claims": "hands the helper a tmp_path tree",
+    "tests/unit/test_build_msix.py::test_build_refuses_a_missing_bundle": "hands the helper a tmp_path tree",
+    "tests/unit/test_build_msix.py::test_a_dry_run_never_consults_the_sdk": "hands the helper a tmp_path tree",
+    "tests/unit/test_build_msix.py::test_verify_package_rejects_a_container_without_the_app": "hands the helper a tmp_path tree",
+    "tests/unit/test_build_msix.py::test_find_sdk_tool_prefers_the_explicit_override": "hands the helper a tmp_path tree",
+    "tests/unit/test_build_msix.py::test_find_sdk_tool_refuses_an_override_that_lacks_the_tool": "hands the helper a tmp_path tree",
+    "tests/unit/test_build_msix.py::test_find_sdk_tool_picks_the_newest_windows_kit": "hands the helper a tmp_path tree",
+    "tests/unit/test_build_msix.py::test_find_sdk_tool_reports_absence_instead_of_guessing": "hands the helper a tmp_path tree",
+    "tests/unit/test_build_msix.py::test_test_signing_runs_windows_powershell_without_the_inherited_module_path": "hands the helper a tmp_path tree",
+    "tests/unit/test_constraint_mutation_replay.py::test_control_timeout_saves_report_and_returns_failure": "hands the helper a tmp_path tree",
+    "tests/unit/test_distribution_inventory.py::test_describe_fails_closed_without_any_license": "hands the helper a tmp_path tree",
+    "tests/unit/test_distribution_inventory.py::test_license_sentinels_fail_closed": "hands the helper a tmp_path tree",
+    "tests/unit/test_distribution_inventory.py::test_a_sentinel_with_real_license_text_reports_no_spdx_id": "hands the helper a tmp_path tree",
+    "tests/unit/test_distribution_inventory.py::test_sbom_uses_name_for_non_spdx_license_strings": "hands the helper a tmp_path tree",
+    "tests/unit/test_distribution_inventory.py::test_sbom_uses_expression_for_compound_spdx": "hands the helper a tmp_path tree",
+    "tests/unit/test_distribution_inventory.py::test_qt_runtime_wheels_get_a_verified_spdx_id": "hands the helper a tmp_path tree",
+    "tests/unit/test_distribution_inventory.py::test_unknown_license_token_is_emitted_as_a_name_not_an_id": "hands the helper a tmp_path tree",
+    "tests/unit/test_distribution_inventory.py::test_generate_then_check_passes_on_a_fixture": "hands the helper a tmp_path tree",
+    "tests/unit/test_distribution_inventory.py::test_check_detects_a_wrong_app_version": "hands the helper a tmp_path tree",
+    "tests/unit/test_distribution_inventory.py::test_check_detects_a_hand_edited_notices_file": "hands the helper a tmp_path tree",
+    "tests/unit/test_distribution_inventory.py::test_check_reports_bundle_environment_drift": "hands the helper a tmp_path tree",
+    "tests/unit/test_distribution_inventory.py::test_check_validates_versions_against_the_lock": "hands the helper a tmp_path tree",
+    "tests/unit/test_distribution_inventory.py::test_missing_bundle_fails": "hands the helper a tmp_path tree",
+    "tests/unit/test_distribution_inventory.py::test_vendored_versions_are_tied_to_the_locked_containing_wheel": "hands the helper a tmp_path tree",
+    "tests/unit/test_distribution_inventory.py::test_declared_license_file_must_exist": "hands the helper a tmp_path tree",
+    "tests/unit/test_distribution_inventory.py::test_declared_license_file_with_unusual_name_reaches_notices": "hands the helper a tmp_path tree",
+    "tests/unit/test_download_stats.py::test_unusable_api_answers_are_refused_and_write_nothing": "hands the helper a tmp_path tree",
+    "tests/unit/test_download_stats.py::test_a_listing_without_tracked_assets_is_an_error_not_a_green_run": "hands the helper a tmp_path tree",
+    "tests/unit/test_download_stats.py::test_a_listing_that_lost_most_assets_is_refused": "hands the helper a tmp_path tree",
+    "tests/unit/test_download_stats.py::test_accept_shrink_records_a_pruned_listing_and_recovers_the_lockout": "hands the helper a tmp_path tree",
+    "tests/unit/test_download_stats.py::test_unreadable_inputs_end_in_exit_2_not_a_traceback": "hands the helper a tmp_path tree",
+    "tests/unit/test_download_stats.py::test_main_hands_the_environment_token_to_the_fetcher": "hands the helper a tmp_path tree",
+    "tests/unit/test_download_stats.py::test_files_are_split_per_month": "hands the helper a tmp_path tree",
+    "tests/unit/test_download_stats.py::test_daily_csv_has_an_empty_value_for_the_baseline": "hands the helper a tmp_path tree",
+    "tests/unit/test_download_stats.py::test_a_damaged_snapshot_file_is_an_error_not_an_empty_history": "hands the helper a tmp_path tree",
+    "tests/unit/test_download_stats.py::test_cli_dry_run_from_a_file_and_the_exit_code_contract": "hands the helper a tmp_path tree",
+    "tests/unit/test_download_stats_report.py::test_migration_uses_earliest_stored_snapshot_not_new_api_counters": "hands the helper a tmp_path tree",
+    "tests/unit/test_download_stats_report.py::test_malformed_seed_is_an_exit_code_not_a_traceback": "hands the helper a tmp_path tree",
+    "tests/unit/test_gate_commands.py::TestCheckNoSecrets.test_catches_real_credential": "hands the helper a tmp_path tree",
+    "tests/unit/test_gate_commands.py::TestCheckNoSecrets.test_does_not_flag_identifier_noise": "hands the helper a tmp_path tree",
+    "tests/unit/test_run_render_tier.py::test_a_dry_run_prints_the_phases_and_takes_no_lock": "hands the helper a tmp_path tree",
+    "tests/unit/test_run_render_tier.py::test_a_live_lock_exits_with_code_2": "hands the helper a tmp_path tree",
+    "tests/unit/test_run_render_tier.py::test_an_empty_or_all_skipped_phase_fails_the_run": "hands the helper a tmp_path tree",
+    "tests/unit/test_run_render_tier.py::test_each_phase_has_its_own_environment_and_report": "hands the helper a tmp_path tree",
+    "tests/unit/test_skill_citations.py::test_detects_nonexistent_adr": "hands the helper a tmp_path tree",
+    "tests/unit/test_skill_citations.py::test_detects_nonexistent_adr_in_the_middle_of_a_slash_list": "hands the helper a tmp_path tree",
+    "tests/unit/test_skill_citations.py::test_real_adr_passes": "hands the helper a tmp_path tree",
+    "tests/unit/test_skill_citations.py::test_an_adr_file_without_its_h1_does_not_count": "hands the helper a tmp_path tree",
+    "tests/unit/test_skill_citations.py::test_the_generated_index_is_not_an_adr_source": "hands the helper a tmp_path tree",
+    "tests/unit/test_skill_citations.py::test_detects_nonexistent_fr": "hands the helper a tmp_path tree",
+    "tests/unit/test_skill_citations.py::test_family_names_resolve_against_the_prefixes": "hands the helper a tmp_path tree",
+    "tests/unit/test_skill_citations.py::test_upper_case_placeholders_are_not_families": "hands the helper a tmp_path tree",
+    "tests/unit/test_skill_citations.py::test_fr_references_are_checked_across_docs_but_not_the_generated_index": "hands the helper a tmp_path tree",
+    "tests/unit/test_skill_citations.py::test_a_misspelt_family_is_reported": "hands the helper a tmp_path tree",
+    "tests/unit/test_skill_citations.py::test_an_old_chapter_number_no_longer_resolves": "hands the helper a tmp_path tree",
+    "tests/unit/test_skill_citations.py::test_real_fr_ids_pass": "hands the helper a tmp_path tree",
+    "tests/unit/test_skill_citations.py::test_file_line_citation_to_deleted_file_fails": "hands the helper a tmp_path tree",
+    "tests/unit/test_skill_citations.py::test_file_line_citation_without_a_symbol_span_is_rejected": "hands the helper a tmp_path tree",
+    "tests/unit/test_skill_citations.py::test_file_line_citation_resolves_outside_src": "hands the helper a tmp_path tree",
+    "tests/unit/test_skill_citations.py::test_file_line_citation_with_generic_symbol_needs_matching_literal": "hands the helper a tmp_path tree",
+    "tests/unit/test_skill_citations.py::test_file_line_citation_literal_must_be_NEAR_the_symbol_not_just_in_window": "hands the helper a tmp_path tree",
+    "tests/unit/test_skill_citations.py::test_file_line_citation_extracts_call_name_not_receiver": "hands the helper a tmp_path tree",
+    "tests/unit/test_skill_citations.py::test_file_line_citation_with_drifted_line_but_surviving_symbol_passes": "hands the helper a tmp_path tree",
+    "tests/unit/test_skill_citations.py::test_file_line_citation_whose_symbol_is_gone_fails": "hands the helper a tmp_path tree",
+    "tests/unit/test_skill_citations.py::test_file_line_citation_past_end_of_file_fails": "hands the helper a tmp_path tree",
+    "tests/unit/test_skill_citations.py::test_symbol_span_must_stay_on_the_same_line_as_the_citation": "hands the helper a tmp_path tree",
+    "tests/unit/test_skill_citations.py::test_multiline_citation_requires_symbol_near_every_cited_line": "hands the helper a tmp_path tree",
+    "tests/unit/test_skill_citations.py::test_seventy_six_line_drift_with_correct_symbol_is_rejected": "hands the helper a tmp_path tree",
     "tests/integration/test_download_stats_report.py::test_saved_snapshot_to_static_site_and_rebuild": "walks the tmp_path site it builds",
     "tests/integration/test_scene3d_plants.py::test_the_measuring_script_keeps_out_of_the_owner_s_stores": "walks tmp_path profile folders",
     "tests/integration/test_translation_gate.py::test_real_cli_refuses_incomplete_third_locale_without_writes": "walks a tmp_path copy of the project",
@@ -58,18 +143,34 @@ NOT_A_GUARD: dict[str, str] = {
     "tests/integration/test_script_isolation.py::test_a_script_run_as_a_script_reaches_none_of_the_users_stores": (
         "runs each script with a tmp_path home and walks that home"),
 }
-#: A test that takes one of these works on a temporary tree, so a walking helper
-#: it calls walks that tree and not the repository.
-TEMPORARY = frozenset({"tmp_path", "tmp_path_factory", "tmpdir"})
 #: Folders whose modules a test calls as helpers: their walks count for the test.
 HELPER_FOLDERS = ("scripts", "tests", "installer")
 
 
-def _is_walk(node: ast.AST) -> bool:
-    """``rglob``, ``os.walk``, ``git ls-files``, or a ``glob`` over a repository folder.
+#: File names and folders a document read names: a repository-rooted read of one
+#: of these is a guard (``test_docs_truth.py`` reads a fixed list of documents).
+DOCUMENT = re.compile(r"(\.(md|ya?ml|toml)$)|(^|/)(docs|\.github|\.claude|\.agents|\.codex)(/|$)")
 
-    A ``glob`` counts when its pattern recurses (``**``) or its receiver names a
-    module constant (``ROOT``, ``DOCS``, ``WORKFLOWS``); a ``tmp_path`` glob does not.
+
+def _repository_receiver(node: ast.AST) -> bool:
+    """A module constant (``ROOT``, ``DOCS``) or ``Path("literal")`` in the receiver."""
+    for child in ast.walk(node):
+        if isinstance(child, ast.Name) and child.id.isupper() and len(child.id) > 1:
+            return True
+        if (isinstance(child, ast.Call) and getattr(child.func, "id", "") == "Path"
+                and child.args and isinstance(child.args[0], ast.Constant)):
+            return True
+    return False
+
+
+def _is_walk(node: ast.AST) -> bool:
+    """``rglob``, ``os.walk``, ``git ls-files``, or a ``glob``/``iterdir`` over a
+    repository folder.
+
+    A ``glob`` counts when its pattern recurses (``**``) or its receiver is
+    repository-rooted (a module constant such as ``ROOT``, ``DOCS``, ``WORKFLOWS``,
+    or ``Path("docs")``); ``iterdir`` counts with such a receiver. A ``tmp_path``
+    glob does not.
     """
     if isinstance(node, ast.Call):
         func = node.func
@@ -81,28 +182,50 @@ def _is_walk(node: ast.AST) -> bool:
         if isinstance(func, ast.Attribute) and func.attr in {"glob", "iglob"}:
             recursive = any(isinstance(arg, ast.Constant) and isinstance(arg.value, str)
                             and "**" in arg.value for arg in node.args)
-            constant = any(isinstance(n, ast.Name) and n.id.isupper() and len(n.id) > 1
-                           for n in ast.walk(func.value))
-            return recursive or constant
+            return recursive or _repository_receiver(func.value)
+        if isinstance(func, ast.Attribute) and func.attr == "iterdir":
+            return _repository_receiver(func.value)
     return isinstance(node, ast.Constant) and node.value == "ls-files"
 
 
-def _has_guard(decorators: list[ast.expr]) -> bool:
-    for decorator in decorators:
-        for child in ast.walk(decorator):
-            if isinstance(child, ast.Attribute) and child.attr == "guard":
-                return True
+def _is_read(node: ast.AST) -> bool:
+    """A repository-rooted file read: ``(ROOT / name).read_text()``, ``open(ROOT / x)``."""
+    if not isinstance(node, ast.Call):
+        return False
+    func = node.func
+    if isinstance(func, ast.Attribute) and func.attr in {"read_text", "read_bytes", "open"}:
+        return _repository_receiver(func.value)
+    if isinstance(func, ast.Name) and func.id == "open" and node.args:
+        return _repository_receiver(node.args[0])
     return False
 
 
+def _names_document(node: ast.AST) -> bool:
+    return any(isinstance(c, ast.Constant) and isinstance(c.value, str)
+               and DOCUMENT.search(c.value) for c in ast.walk(node))
+
+
+def _is_guard_mark(node: ast.expr) -> bool:
+    """``pytest.mark.guard`` itself (or called): not a mark inside ``pytest.param``."""
+    if isinstance(node, ast.Call):
+        node = node.func
+    return (isinstance(node, ast.Attribute) and node.attr == "guard"
+            and isinstance(node.value, ast.Attribute) and node.value.attr == "mark")
+
+
+def _has_guard(decorators: list[ast.expr]) -> bool:
+    return any(_is_guard_mark(decorator) for decorator in decorators)
+
+
 def _pytestmark_guard(body: list[ast.stmt]) -> bool:
+    """``pytestmark = pytest.mark.guard`` or a list/tuple that holds it."""
     for node in body:
         targets = node.targets if isinstance(node, ast.Assign) else (
             [node.target] if isinstance(node, ast.AnnAssign) else [])
         if any(isinstance(t, ast.Name) and t.id == "pytestmark" for t in targets):
             value = node.value
-            if value is not None and any(
-                    isinstance(c, ast.Attribute) and c.attr == "guard" for c in ast.walk(value)):
+            marks = value.elts if isinstance(value, ast.List | ast.Tuple) else [value]
+            if any(mark is not None and _is_guard_mark(mark) for mark in marks):
                 return True
     return False
 
@@ -173,12 +296,6 @@ def _walk_code(node: ast.AST) -> list[ast.AST]:
     return found
 
 
-def _temporary(node: ast.AST) -> bool:
-    if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-        return bool(TEMPORARY & {arg.arg for arg in node.args.args})
-    return False
-
-
 def _walking(tree: ast.Module, module: str, helpers: dict[str, set[str]],
              scripts: set[str]) -> tuple[set[str], set[str], dict[str, ast.AST]]:
     """(definitions that walk themselves, definitions that call a walking helper, all)."""
@@ -207,6 +324,8 @@ def _walking(tree: ast.Module, module: str, helpers: dict[str, set[str]],
     refs: dict[str, set[str]] = {}
     own: set[str] = set()
     borrowed: set[str] = set()
+    readers: set[str] = set()
+    documents: set[str] = set()
     for name, node in definitions.items():
         owner = name.split(".")[0] if "." in name else None
         used = set()
@@ -221,19 +340,23 @@ def _walking(tree: ast.Module, module: str, helpers: dict[str, set[str]],
         refs[name] = used
         if any(_is_walk(child) for child in ast.walk(node)):
             own.add(name)
-        elif not _temporary(node) and helper_call(node):
+        elif helper_call(node):
             borrowed.add(name)
-    for found in (own, borrowed):
+        if any(_is_read(child) for child in ast.walk(node)):
+            readers.add(name)
+        if _names_document(node):
+            documents.add(name)
+    for found in (own, borrowed, readers, documents):
         changed = True
         while changed:
             changed = False
             for name, used in refs.items():
                 if name in found or not used & found:
                     continue
-                if found is borrowed and _temporary(definitions[name]):
-                    continue
                 found.add(name)
                 changed = True
+    # A repository-rooted read of a fixed document list (`_text("README.md")`).
+    own |= readers & documents
     return own, borrowed, definitions
 
 
@@ -357,7 +480,8 @@ def test_a_planted_walk_without_the_marker_is_reported(tmp_path: Path, walk: str
 
 def test_a_walk_inside_an_imported_helper_is_reported(tmp_path: Path) -> None:
     """The control for helpers: a test that calls a walking script function, or runs
-    the script, walks; a test that hands the helper ``tmp_path`` does not."""
+    the script, walks - also one that hands the helper ``tmp_path``: that needs its own
+    ``NOT_A_GUARD`` entry with a reason, not a blanket exemption."""
     (tmp_path / "scripts").mkdir()
     (tmp_path / "scripts" / "check_tree.py").write_text(
         "from pathlib import Path\n\ndef _files(root):\n    return sorted(root.rglob('*.md'))\n\n"
@@ -373,7 +497,8 @@ def test_a_walk_inside_an_imported_helper_is_reported(tmp_path: Path) -> None:
         "def test_planted_tree(tmp_path):\n    assert check_repo(tmp_path) == []\n\n"
         "def test_unrelated():\n    assert unrelated() == 1\n", encoding="utf-8")
     assert unmarked_walkers(tmp_path) == {"tests/test_uses.py": [
-        "test_real_tree", "test_through_the_module", "test_by_subprocess"]}
+        "test_real_tree", "test_through_the_module", "test_by_subprocess",
+        "test_planted_tree"]}
 
 
 def test_the_marker_on_the_module_the_class_or_the_test_satisfies_the_scan() -> None:
@@ -395,3 +520,28 @@ def test_a_module_level_walk_feeds_the_tests_that_use_it() -> None:
         "@pytest.mark.parametrize('path', MODULES)\ndef test_each(path):\n    assert path\n\n"
         "def test_other():\n    assert True\n")
     assert walking_tests(source) == {"test_each": False}
+
+
+def test_a_guard_mark_on_some_parameter_cases_does_not_count() -> None:
+    source = (
+        "import pytest\nfrom pathlib import Path\nR = Path('.')\n\n"
+        "@pytest.mark.parametrize('x', [pytest.param(1, marks=pytest.mark.guard), 2])\n"
+        "def test_cases(x):\n    assert list(R.rglob('*'))\n")
+    assert walking_tests(source) == {"test_cases": False}
+    assert walking_tests("import pytest\npytestmark = [pytest.param(1, marks=pytest.mark.guard)]\n"
+                         + source.split("\n", 1)[1]) == {"test_cases": False}
+
+
+def test_a_repository_rooted_read_of_a_document_list_is_a_walk() -> None:
+    """``test_docs_truth.py``'s shape: ``(ROOT / name).read_text()`` over named documents."""
+    source = (
+        "from pathlib import Path\nROOT = Path(__file__).parents[2]\n"
+        "DOCS = ('README.md', 'docs/roadmap.md')\n\n"
+        "def _text(name):\n    return (ROOT / name).read_text()\n\n"
+        "def test_docs():\n    assert all(_text(n) for n in DOCS)\n\n"
+        "def test_fixture_plan():\n    assert _text('tests/fixtures/plan.ogp')\n\n"
+        "def test_listing():\n    assert list(Path('docs').iterdir())\n\n"
+        "def test_root_listing():\n    assert list((ROOT / 'docs').iterdir())\n\n"
+        "def test_tmp(tmp_path):\n    assert not list(tmp_path.iterdir())\n")
+    assert walking_tests(source) == {
+        "test_docs": False, "test_listing": False, "test_root_listing": False}

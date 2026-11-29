@@ -21,6 +21,7 @@ from importlib.metadata import files, version
 from importlib.util import find_spec
 from pathlib import Path
 
+import pytest
 from PyQt6.QtCore import qVersion
 
 REPO = Path(__file__).resolve().parents[2]
@@ -44,6 +45,7 @@ def _locked(name: str) -> set[str]:
             if str(package["name"]).lower() == name.lower()}
 
 
+@pytest.mark.guard
 def test_the_two_qt_pins_are_exact_and_equal() -> None:
     pins = _pins()
     assert set(CORE_PINS) <= set(pins), f"PyQt6 and PyQt6-Qt6 must be pinned with ==: {pins}"
@@ -51,12 +53,14 @@ def test_the_two_qt_pins_are_exact_and_equal() -> None:
         f"PyQt6 {pins['PyQt6']} != PyQt6-Qt6 {pins['PyQt6-Qt6']}: bump them together")
 
 
+@pytest.mark.guard
 def test_the_lock_holds_exactly_the_pinned_qt() -> None:
     pins = _pins()
     for name in CORE_PINS:
         assert _locked(name) == {pins[name]}, (name, _locked(name), pins[name])
 
 
+@pytest.mark.guard
 def test_the_loaded_qt_is_the_pinned_qt(qtbot) -> None:
     pins = _pins()
     assert version("PyQt6") == pins["PyQt6"]

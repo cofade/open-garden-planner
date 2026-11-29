@@ -87,6 +87,7 @@ def test_every_workflow_pins_the_same_python_patch() -> None:
     )
 
 
+@pytest.mark.guard
 def test_release_pins_the_nsis_version() -> None:
     text = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
     match = re.search(r"choco install nsis(?P<args>[^\n]*)", text)
@@ -102,6 +103,7 @@ def test_build_installer_defaults_to_the_manifest_version() -> None:
     assert module.APP_VERSION == MANIFEST_VERSION
 
 
+@pytest.mark.guard
 def test_release_emits_and_uploads_build_evidence() -> None:
     text = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
     assert "scripts/emit_build_evidence.py" in text

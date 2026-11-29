@@ -101,6 +101,7 @@ def test_the_build_writes_then_removes_the_generated_version_module(tmp_path, mo
     assert not written.exists()
 
 
+@pytest.mark.guard
 def test_license_is_an_spdx_expression() -> None:
     project = PYPROJECT["project"]
     assert project["license"] == "GPL-3.0-or-later"
@@ -115,6 +116,7 @@ def test_the_license_file_is_shipped() -> None:
     assert "GNU GENERAL PUBLIC LICENSE" in text
 
 
+@pytest.mark.guard
 def test_the_build_floor_supports_pep_639() -> None:
     """PEP 639 support arrived in setuptools 77; an isolated build must not fall below it."""
     requires = PYPROJECT["build-system"]["requires"]

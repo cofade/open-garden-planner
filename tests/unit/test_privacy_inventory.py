@@ -82,12 +82,14 @@ def test_every_network_module_is_disclosed_and_the_list_is_not_stale() -> None:
     assert not stale, f"{stale} no longer talk to the network: drop them from DISCLOSED (and PRIVACY.md if unused)"
 
 
+@pytest.mark.guard
 def test_privacy_statement_names_what_each_module_sends() -> None:
     text = PRIVACY.read_text(encoding="utf-8")
     missing = {module: phrase for module, phrases in DISCLOSED.items() for phrase in phrases if phrase not in text}
     assert not missing, f"PRIVACY.md no longer discloses: {missing}"
 
 
+@pytest.mark.guard
 def test_privacy_statement_covers_the_ai_assistant_channel_and_the_store_uninstall() -> None:
     """The two flows review round 4 found missing: a connected assistant reads the plan, and a
     Store uninstall deletes the data kept outside plans."""

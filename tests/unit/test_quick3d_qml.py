@@ -354,6 +354,7 @@ def test_the_overlays_blend_as_their_layer_says() -> None:
     for block in (shade, lines):
         assert "property real uLegendTrue: 0.0" in block
 
+@pytest.mark.guard
 def test_shaders_named_by_the_scene_ship_beside_it_and_none_is_orphaned() -> None:
     """A shader the scene names but the bundle lacks only fails when a Model uses it —
     in front of a user. The data loop of ``installer/ogp.spec`` ships this directory."""

@@ -60,6 +60,7 @@ def _ci_job_names() -> set[str]:
 
 
 class TestCiJobCount:
+    @pytest.mark.guard
     def test_ci_job_names_are_found(self) -> None:
         """Guard the parser itself: an empty parse would make every check vacuous."""
         jobs = _ci_job_names()
@@ -178,6 +179,7 @@ class TestAdrRangeClaim:
         )
 
 
+@pytest.mark.guard
 class TestSkillTreesStayIdentical:
     @pytest.mark.parametrize(
         "rel",
@@ -216,6 +218,7 @@ class TestDependencyPinsMatchPyproject:
                 pins[name] = f"{name}{match.group(1)}"
         return pins
 
+    @pytest.mark.guard
     def test_pins_were_found(self) -> None:
         """Guard the parser: an empty result would make every check vacuous."""
         pins = self._pyproject_pins()
@@ -283,6 +286,7 @@ class TestDependencyPinsMatchPyproject:
             "pattern is too narrow to be a real guard"
         )
 
+    @pytest.mark.guard
     def test_the_mcp_floor_is_at_least_1_23(self) -> None:
         """The DNS-rebinding guard's floor, asserted once, in one place."""
         pins = self._pyproject_pins()

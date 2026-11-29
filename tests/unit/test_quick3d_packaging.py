@@ -73,6 +73,7 @@ def _code(text: str) -> str:
 
 
 class TestSpec:
+    @pytest.mark.guard
     def test_the_qml_and_shader_files_are_bundled(self) -> None:
         loop = re.search(
             r'for f in \(SRC / "open_garden_planner" / "ui" / "view3d" / "quick3d" / "qml"\)'
@@ -159,6 +160,7 @@ def _script(step: str) -> str:
     return step[step.index("        run: |\n") + len("        run: |\n"):]
 
 
+@pytest.mark.guard
 class TestReleaseWorkflow:
     def _step(self) -> str:
         return _selftest_step(RELEASE)
@@ -240,6 +242,7 @@ class TestFrozenSelftestWorkflow:
     def _triggers(self) -> str:
         return _code(FROZEN[FROZEN.index("\non:\n"):FROZEN.index("\npermissions:")])
 
+    @pytest.mark.guard
     def test_it_runs_on_demand_and_on_every_pull_request_that_changes_shipped_code(self) -> None:
         """Review round 2, P2-11: the first filter named the 3D package and ``main.py`` —
         but ``--selftest`` also exercises ``core/scene3d`` and the Agent API, and the
@@ -261,6 +264,7 @@ class TestFrozenSelftestWorkflow:
             ".github/actions/setup-locked-env/**",
         ]
 
+    @pytest.mark.guard
     def test_every_filtered_path_exists(self) -> None:
         """A path filter that matches nothing is a workflow that never runs."""
         for pattern in re.findall(r'^      - "([^"]+)"$', self._triggers(), re.MULTILINE):
@@ -270,10 +274,12 @@ class TestFrozenSelftestWorkflow:
                         "agent_api/__init__.py", "main.py"):
             assert (REPO / "src/open_garden_planner" / shipped).is_file(), shipped
 
+    @pytest.mark.guard
     def test_it_can_only_read_the_repository(self) -> None:
         assert "\npermissions:\n  contents: read\n" in FROZEN
         assert FROZEN.count("permissions:") == 1, "no job widens the workflow's permissions"
 
+    @pytest.mark.guard
     def test_it_uses_no_action_that_ci_does_not_use(self) -> None:
         used = set(re.findall(r"uses: (\S+)", _code(FROZEN)))
         assert used == {"actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", "./.github/actions/setup-locked-env"}
@@ -289,6 +295,7 @@ class TestFrozenSelftestWorkflow:
         script = (REPO / "installer" / "build_installer.py").read_text(encoding="utf-8")
         assert '"--skip-nsis"' in script and '"--noconfirm"' in script and '"--clean"' in script
 
+    @pytest.mark.guard
     def test_every_step_has_a_limit_and_the_jobs_is_larger_than_their_sum(self) -> None:
         """Review round 2, P2-10: only the job's 45 minutes bounded the build. Round 3,
         P2-9: the three step limits then added up to exactly those 45 — before checkout
@@ -344,6 +351,7 @@ class TestFrozenSelftestWorkflow:
                           "the app has no switch to turn", "swallows every network error"):
             assert " ".join(statement.split()) in " ".join(comments.replace("#", " ").split()), statement
 
+    @pytest.mark.guard
     def test_it_runs_the_same_two_steps_as_the_release(self) -> None:
         """One script each, two workflows: a fix to a release step that is not made here
         (or the other way round) would leave the pull-request gate testing something
@@ -355,6 +363,7 @@ class TestFrozenSelftestWorkflow:
         after = FROZEN[FROZEN.index("      - name: Verify frozen subsystems"):]
         assert re.findall(r"^      - name: (.+)$", after, re.MULTILINE)[1:] == ["Print the self-test log"]
 
+    @pytest.mark.guard
     def test_the_job_is_bounded_and_not_a_required_check(self) -> None:
         job = FROZEN[FROZEN.index("\njobs:\n"):FROZEN.index("    steps:\n")]
         assert re.search(r"\n    timeout-minutes: \d+\n", job)
@@ -378,6 +387,7 @@ class TestRenderJob:
         start = CI.index("\n  render3d:\n")
         return CI[start:]
 
+    @pytest.mark.guard
     def test_the_job_runs_on_both_platforms_with_the_tier_switched_on(self) -> None:
         job = _code(self._job())
         assert "os: [ubuntu-24.04, windows-latest]" in job
@@ -385,6 +395,7 @@ class TestRenderJob:
         assert "fail-fast: false" in job and "timeout-minutes:" in job
         assert "- uses: ./.github/actions/setup-locked-env" in job
 
+    @pytest.mark.guard
     def test_linux_renders_under_xvfb_with_opengl_on_llvmpipe(self) -> None:
         job = _code(self._job())
         linux = next(line for line in job.splitlines() if "xvfb-run" in line and "pytest" in line)
@@ -429,6 +440,7 @@ class TestRenderJob:
             result = result and values[match.group(1)] == match.group(2)
         return result
 
+    @pytest.mark.guard
     def test_the_groups_split_the_old_file_list_and_run_the_workspace_gates_once(self) -> None:
         """#1051: four groups per operating system, together exactly the old engine command.
 
@@ -498,6 +510,7 @@ class TestRenderJob:
             "the pytest process stays offscreen; the test helper gives the DRIVER a real "
             "platform (quick3d_render_support.render_env)")
 
+    @pytest.mark.guard
     @pytest.mark.parametrize("old, new", [
         ("        group: [a, b, c, d]\n",
          "        group: [a, b, c, d]\n        exclude:\n          - os: windows-latest\n            group: a\n"),
@@ -533,6 +546,7 @@ class TestRenderJob:
         for term in (t for t in terms if t != "or"):
             assert any(term in name for name in names), f"-k term {term!r} matches no test"
 
+    @pytest.mark.guard
     def test_the_soaks_are_marked_and_the_workspace_file_is_render_tier(self) -> None:
         """#540: an unmarked soak would be pulled into the CI job by the file name.
 
@@ -560,6 +574,7 @@ class TestRenderJob:
         contexts = protection["required_status_checks"]["contexts"]
         assert not [name for name in contexts if "render" in name.lower() or "3d" in name.lower()]
 
+    @pytest.mark.guard
     def test_frames_and_logs_are_uploaded_even_when_the_job_fails(self) -> None:
         job = _code(self._job())
         assert "OGP_RENDER3D_ARTIFACTS: ${{ github.workspace }}/render3d-artifacts" in job

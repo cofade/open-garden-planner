@@ -68,6 +68,7 @@ def test_portable_content_and_unknown_key_tolerance(qtbot):
     assert ProjectData.from_dict(clean | {"unknown_future_key": True}).objects == content["objects"]
 
 
+@pytest.mark.guard
 def test_catalog_content_is_localized_and_has_provenance(qtbot):
     entries = bundled_examples()
     assert {entry.path.stem for entry in entries} == set(SPECS)

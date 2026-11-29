@@ -9,7 +9,7 @@ PyQt6 desktop app for precision garden planning with CAD-like metric accuracy.
 venv/Scripts/python.exe -m open_garden_planner
 
 # Before a push: the selected tests + the guard set (Workflow step 4, ADR-085)
-venv/Scripts/python.exe scripts/affected_tests.py   # then the two commands it prints
+venv/Scripts/python.exe scripts/affected_tests.py   # then the commands it prints
 # The full suite: CI's run, and locally when the tool prints FULL. Parallel, `perf`
 # deselected (`addopts`). Compare ratios, not seconds: this machine drifts 37-63% (8.10.4)
 venv/Scripts/python.exe -m pytest tests/ -v
@@ -221,7 +221,7 @@ do). If you must overwrite it wholesale, **`Read` the plan file once first, then
 | 1 | Create branch: `git checkout -b feature/US-X.X-short-description` | Before any changes |
 | 2 | Read user story from `docs/roadmap.md` | Understand acceptance criteria |
 | 3 | Implement with type hints & translation | Use `self.tr()` for all UI strings |
-| 4 | Run quality checks | Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`, then the two commands it prints. Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the translation gate. Then push and open the draft pull request. CI runs the full suite, the perf set and the coverage floors. A pull request is not ready while a required check is red or has not reported. When the tool prints `FULL`, run `pytest tests/ -v` before the push. A change that is visible in 3D also needs the render tier on a GPU. |
+| 4 | Run quality checks | Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`, then the commands it prints. Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the translation gate. Push and open the draft pull request only after a clean senior-reviewer pass. CI runs the full suite, the perf set and the coverage floors. A pull request is not ready while a required check is red or has not reported. When the tool prints `FULL`, run `pytest tests/ -v` before the push. A change that is visible in 3D also needs the render tier on a GPU. |
 | 4a | Update translations | Run `scripts/update_translations.py`, complete every registered target locale, compile, then pass `scripts/check_translations.py`; new source and new locale additions use the same gate (#496) |
 | 5 | **Write integration test** in `tests/integration/test_<feature>.py` | **Mandatory** — end-to-end UI workflow. See `docs/08-crosscutting-concepts/` 8.10 |
 | 6 | Build & verify exe | See Quick Reference |

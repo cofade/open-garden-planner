@@ -53,13 +53,13 @@ The release workflow skips chore squash commits. CI owns release tags. Never cre
 
 CI is the only full run of the test suite (ADR-085). The rule:
 
-Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`, then the two commands it prints. Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the translation gate. Then push and open the draft pull request. CI runs the full suite, the perf set and the coverage floors. A pull request is not ready while a required check is red or has not reported. When the tool prints `FULL`, run `pytest tests/ -v` before the push. A change that is visible in 3D also needs the render tier on a GPU.
+Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`, then the commands it prints. Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the translation gate. Push and open the draft pull request only after a clean senior-reviewer pass. CI runs the full suite, the perf set and the coverage floors. A pull request is not ready while a required check is red or has not reported. When the tool prints `FULL`, run `pytest tests/ -v` before the push. A change that is visible in 3D also needs the render tier on a GPU.
 
 The tool prints commands for `venv/`; with a `.venv/` environment, use that interpreter.
 Run commands from the repository root with the locked interpreter:
 
 ```text
-.venv/Scripts/python.exe scripts/affected_tests.py   # then the two commands it prints
+.venv/Scripts/python.exe scripts/affected_tests.py   # then the commands it prints
 .venv/Scripts/python.exe -m ruff check src/ tests/ scripts/
 .venv/Scripts/python.exe -m bandit -r src/ --severity-level high
 .venv/Scripts/python.exe scripts/check_no_secrets.py

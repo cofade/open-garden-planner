@@ -17,6 +17,7 @@ import yaml
 REPO = Path(__file__).resolve().parents[2]
 
 
+@pytest.mark.guard
 def test_the_ci_tier_is_the_render3d_matrix_plus_the_workspace_file() -> None:
     job = yaml.safe_load((REPO / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]["render3d"]
     expected = [name for row in job["strategy"]["matrix"]["include"] for name in row["files"].split()]

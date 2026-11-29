@@ -10,6 +10,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 
+@pytest.mark.guard
 def test_all_migrated_fragments_remain_present_and_indexed():
     data = json.loads((ROOT / "quality/context-migration.json").read_text(encoding="utf-8"))
     for entry, record in data["skills"].items():

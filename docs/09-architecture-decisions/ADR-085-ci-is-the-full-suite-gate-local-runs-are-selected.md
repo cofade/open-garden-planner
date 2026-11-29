@@ -27,9 +27,9 @@ developer machine buys little: it repeats what CI runs anyway, while the agent w
    lists:
 
    > Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`,
-   > then the two commands it prints. Also run `ruff check src/ tests/ scripts/`,
+   > then the commands it prints. Also run `ruff check src/ tests/ scripts/`,
    > `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the
-   > translation gate. Then push and open the draft pull request. CI runs the full suite, the
+   > translation gate. Push and open the draft pull request only after a clean senior-reviewer pass. CI runs the full suite, the
    > perf set and the coverage floors. A pull request is not ready while a required check is red
    > or has not reported. When the tool prints `FULL`, run `pytest tests/ -v` before the push. A
    > change that is visible in 3D also needs the render tier on a GPU.
@@ -39,11 +39,17 @@ developer machine buys little: it repeats what CI runs anyway, while the agent w
    closure follows every `import` at any depth, a `from package import name` to the package and
    the module, relative imports, each parent package's `__init__.py` (Python runs it), string
    constants that name a first-party module (`monkeypatch.setattr("open_garden_planner.x.y", ...)`),
-   a script or installer module named by its file name (a subprocess), and the non-autouse
-   conftest fixtures the file requests by name. A module that a `conftest.py` imports itself
-   selects every test under that conftest. When a rule cannot decide (a lock or conftest change,
-   a deleted module, a file no rule knows, a `src/` module no test reaches) the answer is `FULL`;
-   a change under `src/` never selects nothing. The tool adds no dependency.
+   a `.py` file of `tests/`, `scripts/` or `installer/` that any file under `tests/` names by
+   its file name (a subprocess, a driver, `spec_from_file_location`), a computed import
+   (`import_module("pkg." + name)`) to every module under its literal prefix, and the
+   non-autouse conftest fixtures the file requests by name. The whole import closure of what a
+   `conftest.py` reaches itself selects every test under that conftest; with `tests/conftest.py`
+   (it imports `GardenPlannerApp`) that makes almost every `src/` change `FULL`. When a rule
+   cannot decide - a lock, conftest, workflow, action or pytest plug-in change, a deleted or
+   moved `.py` file, a file no rule knows, a `src/` module no test reaches, a computed import in
+   the test harness with no literal prefix - the answer is `FULL`; a change under `src/` never
+   selects nothing. The tool adds no dependency. The rules err toward `FULL`; a test the
+   selection misses locally is still caught by CI's full run.
 4. **The `guard` marker.** A guard test reads the repository's files and checks a rule; it runs
    no product code. A test walks the repository when it calls `rglob`, `os.walk`, `git ls-files`
    or a `glob` over a repository folder (a `**` pattern or a module-constant receiver such as
@@ -82,25 +88,26 @@ developer machine buys little: it repeats what CI runs anyway, while the agent w
 
 **Measurement: the replay of the last 30 merged pull requests** (#984 to #1069, each against
 its own merge commit's tree, durations from the `test-durations-linux` artifact of master run
-46266947882, 3 773 CPU seconds over 751 test files):
+46266947882, 3 773 CPU seconds over 753 test files; the rules as merged, after the
+independent review of PR #1081):
 
 | Measure | Value |
 |---|---|
-| Guard set: number of files, number of tests | 70 files, 846 tests (`-m "guard and not perf"`) |
-| Guard set: median wall time, `-n auto` / `-n 0` | 54.6 s / 206.9 s (pytest's own time, three runs each on the dev box: 56.2, 54.6, 53.3 / 209.2, 206.9, 206.0). The printed command runs on workers; serially the set is above #1054's 3-minute mark |
+| Guard set: number of files, number of tests | 76 files, 943 tests (`-m "guard and not perf"`) |
+| Guard set: median wall time, `-n auto` / `-n 0` | 54.6 s / 206.9 s at 841 tests (pytest's own time, three runs each on the dev box: 56.2, 54.6, 53.3 / 209.2, 206.9, 206.0); at 943 tests one run with workers took 63.8 s beside a replay. The printed command runs on workers; serially the set is above #1054's 3-minute mark |
 | Replay, 30 pull requests: number with `FULL` | 28 |
-| Replay: median share of test files selected | 100 % (the 2 not `FULL`: 0.4 % and 2.7 %; 13 of the 30 are version syncs, `FULL` by rule 1) |
-| Replay: median share of CPU seconds selected | 100 % (the 2 not `FULL`: 1.2 % and 4.1 %) |
+| Replay: median share of test files selected | 100 % (the 2 not `FULL`: 0.5 % and 8.1 %; 13 of the 30 are version syncs, `FULL` by rule 1) |
+| Replay: median share of CPU seconds selected | 100 % (the 2 not `FULL`: 1.6 % and 19.6 %) |
 | Replay: failed tests on CI / of these in the selection or the guard set | 7 failures (6 tests) in 7 failed `Test` runs on 5 branches / 7 - but see below: this is no evidence of recall |
 
 | Pull request | Changed files | `FULL` | Test files | CPU |
 |---|---|---|---|---|
-| #1067 (a test and its budget) | 2 | no | 0.4 % | 1.2 % |
-| #1047 (documents) | 134 | no | 2.7 % | 4.1 % |
+| #1067 (a test and its budget) | 2 | no | 0.5 % | 1.6 % |
+| #1047 (documents, two scripts) | 134 | no | 8.1 % | 19.6 % |
 | 13 version syncs | 9 to 12 | yes: `pyproject.toml`, `uv.lock` | 100 % | 100 % |
-| #1050, #1027, #1024, #1021, #1016, #1000, #998, #994, #990, #989, #985 | 36 to 240 | yes: the selection is every test file | 100 % | 100 % |
+| #1050, #1030, #1027, #1024, #1021, #1016, #1000, #998, #994, #990, #989, #985 | 36 to 240 | yes: a `src/` change, and a computed import with no literal prefix in the harness (`test_array_tools.py`) | 100 % | 100 % |
 | #1065, #1048 | 30, 92 | yes: `.gitattributes`, `.gitignore` (rule 8) | 100 % | 100 % |
-| #1064, #1030 | 22, 160 | yes: a deleted module | 100 % | 100 % |
+| #1064 | 22 | yes: `.github/workflows/ci.yml` | 100 % | 100 % |
 
 **The guard set's cost.** 350 CPU seconds on CI. The slowest files: `test_settings_chokepoint.py`
 38.9 s, `test_retracted_figures.py` 37.4 s, `test_status_literals_are_translated.py` 33.6 s,
@@ -115,29 +122,30 @@ contains all seven failed tests (one of them, in `test_perf_marker_guard.py`, is
 the two pull requests that are not `FULL` had no CI failure to test against. Recall is measured
 when a failure outside the selection appears; then the rule is to add a selection rule.
 
-The same tool, asked about each one of the 462 `src/` modules alone: the median module selects
-90.8 % of the test files and 95.8 % of the CPU seconds; the 10th percentile still selects 49 %
-of the CPU seconds; 306 modules select more than 60 %; 11 are `FULL`. The cause is structural:
-a test that imports one widget runs `ui/widgets/__init__.py`, which imports the minimap, which
-imports the canvas view, which imports every tool; and 96 test files build `GardenPlannerApp`,
-which imports almost all of `src/`. A translation catalog selects every test file: the folder
-name `translations` is named by modules that most tests reach.
+The same tool, asked about each one of the 462 `src/` modules alone: all 462 are `FULL`. Two
+conservative rules each force it: `tests/conftest.py`'s import closure (it imports
+`GardenPlannerApp`, which imports almost all of `src/`), and computed imports with no literal
+prefix in the harness (`test_array_tools.py`, `test_tool_display_names.py`,
+`workspace_gate_hook.py`). Before those two rules the median module selected 90.8 % of the test
+files and 95.8 % of the CPU seconds: a test that imports one widget runs
+`ui/widgets/__init__.py`, which imports the minimap, which imports the canvas view, which
+imports every tool, and 96 test files build `GardenPlannerApp`. A translation catalog selects
+every test file: the folder name `translations` is named by modules that most tests reach.
 
 **Consequences**:
 
 - The median CPU share is above #1054's stop threshold of 60 %: the import graph is too coarse
-  to shorten a typical local run, and a typical feature pull request still runs the full suite
+  to shorten a typical local run, and every change under `src/` still runs the full suite
   locally (`FULL`). The rule changes where it helps: CI is the gate, a documents or workflow
-  change runs the guard set and the few tests that name the file (#1047: 4 % of the CPU), and a
-  small test or script change runs little (#1067: 1 %).
-- A failure outside the selection is found on CI and not on the developer machine. When one
+  change runs the guard set and the tests that name or reach the file (#1047: 20 % of the CPU), and a
+  small test or script change runs little (#1067: 2 %).
+- A failure outside the selection is found on CI and not on the developer machine: a test
+  missed locally is caught by CI's full run, and the selection errs toward `FULL`. When one
   appears, the fix is a new rule in `scripts/affected_tests.py` with its unit test.
-- Cut, stated: what a conftest-imported module imports in turn counts only for the tests whose
-  own closure reaches it (`tests/conftest.py` imports `GardenPlannerApp` in a session autouse
-  fixture; taking its closure would make every change `FULL`). Dynamic imports by computed
-  name, and files read by a path built at run time, are not seen; the guard set and CI cover them.
-  The text rules (6, 7, a script named by its file name) are substring matches: they can
-  over-select a short name.
+- Not seen: a file read by a path built at run time from parts the tool cannot read (a data
+  file beside a test that uses `__file__` is selected; other computed paths are not), and a
+  dynamic import in product code. The guard set and CI cover them. The text rules (6, 7, a
+  file named by its file name) can over-select a short name.
 - Beyond the issue's table: a data file under `tests/` or `scripts/` (`tests/data/issue_registry.json`,
   `scripts/i18n_bindings.json`) uses rule 6's text search instead of rule 8's `FULL`; rule 6
   takes the file's name and its folder's name together (a loader that builds the path at run

@@ -1,7 +1,7 @@
 """Select the local tests that the changed files can affect (#1054, ADR-085).
 
 CI runs the full suite. Before a push, a developer runs the tests this tool
-selects and the guard set (``-m guard``). Run it, then the two commands it
+selects and the guard set (``-m guard``). Run it, then the commands it
 prints::
 
     venv/Scripts/python.exe scripts/affected_tests.py
@@ -13,14 +13,18 @@ reads another checkout of the repository (the replay of old pull requests).
 
 Each rule is applied to each changed file and the selection is the union:
 
-1. a ``conftest.py``, ``pyproject.toml``, ``uv.lock`` or ``pylock.toml``: FULL;
+1. a ``conftest.py``, ``pyproject.toml``, ``uv.lock``, ``pylock.toml``, a file under
+   ``.github/workflows/`` or ``.github/actions/``, or a pytest plug-in module (named by
+   ``-p`` in ``pyproject.toml`` or a workflow, or in a conftest's ``pytest_plugins``):
+   FULL;
 2. a ``tests/**/test_*.py`` file: that file;
 3. another ``.py`` file under ``tests/`` (a helper): every test file that reaches it;
 4. a ``src/open_garden_planner/**/*.py`` module: every test file that reaches it;
 5. a ``scripts/**/*.py`` or ``installer/*.py`` file: every test file that reaches it;
 6. any other file under ``src/`` (and, beyond the issue's table, a data file
    under ``tests/`` or ``scripts/``): every test file that names it or its parent
-   folder, or reaches a module that does; FULL when there is none;
+   folder, or reaches a module that does, and every test file beside a ``tests/`` data
+   file that builds a path from ``__file__``; FULL when there is none;
 7. ``docs/**``, ``*.md``, ``.claude/**``, ``.agents/**``, ``.codex/**``,
    ``.github/**``, ``quality/**``, ``installer/**``: the test files that name the
    file (the guard set covers the rest: ``tests/unit/test_guard_marker.py``);
@@ -31,11 +35,17 @@ tree (also inside functions and ``if TYPE_CHECKING``), every string constant tha
 names a first-party module (``monkeypatch.setattr("open_garden_planner.x.y", ...)``,
 ``-m open_garden_planner``), every script or installer module named by its file
 name (a subprocess), and the non-autouse ``conftest.py`` fixtures the file asks
-for by name. A module that a ``conftest.py`` imports itself - at module level, in
-a hook or in an autouse fixture - selects every test under that conftest. A
-changed ``__init__.py`` counts as a change of every module in its package. A
-change under ``src/`` never selects nothing: when no test file reaches it, the
-answer is FULL.
+for by name. A computed import (``import_module("pkg." + name)``) depends on every
+module under its longest literal prefix; one with no literal prefix in the test
+harness makes every ``src/`` change FULL. A file under ``tests/`` that names a
+``.py`` file of ``tests/``, ``scripts/`` or ``installer/`` (a subprocess, a driver,
+``spec_from_file_location``) depends on it. What a ``conftest.py`` reaches itself -
+at module level, in a hook or in an autouse fixture, through its whole import
+closure - selects every test under that conftest. A changed ``__init__.py`` counts
+as a change of every module in its package. A deleted or moved ``.py`` file is
+FULL. A change under ``src/`` never selects nothing: when no test file reaches it,
+the answer is FULL. The rules err toward FULL: a test the selection misses is
+still run by CI's full suite.
 
 The exit code is 0, also for FULL. Only a usage error exits non-zero.
 """
@@ -59,8 +69,12 @@ GUARD_COMMAND = f'{PYTHON} -m pytest tests/ -m "guard and not perf"'
 #: A selection of this many test files or fewer runs serially: worker start-up
 #: costs more than it saves (8.10.4, "Small targeted runs are slower").
 SERIAL_LIMIT = 10
-#: Rule 1. Any ``conftest.py`` belongs here too (``_rule``).
+#: Rule 1. Any ``conftest.py`` belongs here too (``classify``).
 FULL_FILES = frozenset({"pyproject.toml", "uv.lock", "pylock.toml"})
+FULL_PREFIXES = (".github/workflows/", ".github/actions/")
+#: ``-p name`` on a pytest command line (``-p no:x`` disables a plug-in).
+_PLUGIN = re.compile(r"(?<![\w-])-p\s+([A-Za-z_][\w.]*)")
+PERF_COMMAND = f"{PYTHON} -m pytest {{files}} -m perf -n 0"
 #: Rule 7.
 NO_TEST_PREFIXES = (
     "docs/", ".claude/", ".agents/", ".codex/", ".github/", "quality/", "installer/",
@@ -72,8 +86,15 @@ PACKAGES = {
     "scripts": "scripts",
     "installer": "installer",
 }
-#: Folders whose ``.py`` files a test can start as a subprocess by file name.
-RUNNABLE = ("scripts/", "installer/")
+#: Folders whose ``.py`` files the test harness can name by file name: a
+#: subprocess, a driver, ``spec_from_file_location``.
+RUNNABLE = ("scripts/", "installer/", "tests/")
+#: A ``.py`` file name in text, as a name of its own.
+_PY_NAME = re.compile(r"(?<![\w.-])(\w+\.py)(?![\w-])")
+#: File names too common to stand for one file.
+_COMMON_NAMES = frozenset({"__init__.py", "__main__.py", "conftest.py", "main.py"})
+#: Marker targets ``import_targets`` yields for a computed import.
+PREFIX, DYNAMIC = "\0prefix:", "\0dynamic"
 _DOTTED = re.compile(r"(?:open_garden_planner|tests|scripts|installer)(?:\.\w+)+")
 #: `[python, "-m", "open_garden_planner"]` starts the whole application.
 _RUNS_APP = re.compile(r"""["']-m["']\s*,\s*["']open_garden_planner["']""")
@@ -141,6 +162,31 @@ def import_targets(node: ast.AST, module: str, is_package: bool) -> Iterator[str
         elif (isinstance(child, ast.Constant) and isinstance(child.value, str)
               and _DOTTED.fullmatch(child.value)):
             yield child.value
+        elif isinstance(child, ast.Call) and _is_import_call(child) and child.args:
+            first = child.args[0]
+            if not (isinstance(first, ast.Constant) and isinstance(first.value, str)):
+                prefix = _literal_prefix(first)
+                yield PREFIX + prefix if prefix else DYNAMIC
+
+
+def _is_import_call(call: ast.Call) -> bool:
+    """``importlib.import_module(...)``, ``import_module(...)`` or ``__import__(...)``."""
+    func = call.func
+    name = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
+    return name in {"import_module", "__import__"}
+
+
+def _literal_prefix(node: ast.expr) -> str:
+    """The literal start of a computed module name: ``"pkg." + x`` or ``f"pkg.{x}"``."""
+    while isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        node = node.left
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.JoinedStr) and node.values:
+        head = node.values[0]
+        if isinstance(head, ast.Constant) and isinstance(head.value, str):
+            return head.value
+    return ""
 
 
 @dataclass
@@ -165,6 +211,13 @@ class Repository:
     tests: list[str] = field(default_factory=list)
     conftests: list[Conftest] = field(default_factory=list)
     guard_files: set[str] = field(default_factory=set)
+    #: Test files whose every test is marked ``perf`` / that hold any ``perf`` test.
+    perf_only: set[str] = field(default_factory=set)
+    perf_files: set[str] = field(default_factory=set)
+    #: pytest plug-in modules (rule 1).
+    plugins: set[str] = field(default_factory=set)
+    #: Harness files under ``tests/`` with a computed import no prefix resolves.
+    dynamic: set[str] = field(default_factory=set)
     _closures: dict[str, set[str]] = field(default_factory=dict)
 
     @classmethod
@@ -190,19 +243,39 @@ class Repository:
                 if name is not None:
                     repo.modules[name] = rel
         repo.tests = sorted(rel for rel in repo.texts if is_test_file(rel))
-        runnable = {rel.rsplit("/", 1)[-1]: rel for rel in repo.texts if rel.startswith(RUNNABLE)}
+        runnable: dict[str, set[str]] = {}
+        for rel in repo.texts:
+            base = rel.rsplit("/", 1)[-1]
+            if rel.startswith(RUNNABLE) and base not in _COMMON_NAMES:
+                runnable.setdefault(base, set()).add(rel)
         for rel, tree in trees.items():
             name = module_name(rel) or ""
-            edges = repo.resolve_all(import_targets(tree, name, rel.endswith("__init__.py")))
-            if _RUNS_APP.search(repo.texts[rel]):
+            targets = list(import_targets(tree, name, rel.endswith("__init__.py")))
+            edges = repo.resolve_all(t for t in targets if not t.startswith("\0"))
+            for target in targets:
+                if target.startswith(PREFIX):
+                    found = repo.under_prefix(target[len(PREFIX):])
+                    edges |= found
+                    if not found and rel.startswith("tests/"):
+                        repo.dynamic.add(rel)
+                elif target == DYNAMIC and rel.startswith("tests/"):
+                    repo.dynamic.add(rel)
+            text = repo.texts[rel]
+            if _RUNS_APP.search(text):
                 edges |= repo.resolve("open_garden_planner.__main__")
+            if rel.startswith("tests/"):
+                for base in set(_PY_NAME.findall(text)) & runnable.keys():
+                    edges |= runnable[base]
             if is_test_file(rel):
-                text = repo.texts[rel]
-                edges |= {target for file, target in runnable.items() if file in text}
                 if module_marked(tree, "guard"):
                     repo.guard_files.add(rel)
+                if "mark.perf" in text:
+                    repo.perf_files.add(rel)
+                    if module_marked(tree, "perf") or _all_tests_marked(tree, "perf"):
+                        repo.perf_only.add(rel)
             edges.discard(rel)
             repo.edges[rel] = edges
+        repo.plugins = repo._plugins(trees)
         for rel, tree in trees.items():
             if rel.rsplit("/", 1)[-1] == "conftest.py":
                 repo.conftests.append(repo._read_conftest(rel, tree))
@@ -218,6 +291,39 @@ class Repository:
         found = set()
         for length in range(1, len(parts) + 1):
             rel = self.modules.get(".".join(parts[:length]))
+            if rel is not None:
+                found.add(rel)
+        return found
+
+    def under_prefix(self, prefix: str) -> set[str]:
+        """Every module whose dotted name starts with ``prefix`` (a computed import)."""
+        dotted = prefix.rstrip(".")
+        if not dotted or not _DOTTED.match(dotted + ".x"):
+            return set()
+        found = self.resolve(dotted)
+        start = dotted + "." if prefix.endswith(".") else dotted
+        return found | {rel for name, rel in self.modules.items() if name.startswith(start)}
+
+    def _plugins(self, trees: dict[str, ast.Module]) -> set[str]:
+        """pytest plug-in modules: ``-p`` in ``pyproject.toml`` and the workflows, and
+        every conftest's ``pytest_plugins``."""
+        texts = []
+        for path in [self.root / "pyproject.toml",
+                     *sorted((self.root / ".github").rglob("*.yml"))]:
+            if path.is_file():
+                texts.append(path.read_text(encoding="utf-8", errors="replace"))
+        names = {name for text in texts for name in _PLUGIN.findall(text)}
+        for rel, tree in trees.items():
+            if rel.rsplit("/", 1)[-1] != "conftest.py":
+                continue
+            for node in tree.body:
+                if isinstance(node, ast.Assign) and any(
+                        isinstance(t, ast.Name) and t.id == "pytest_plugins" for t in node.targets):
+                    names |= {c.value for c in ast.walk(node.value)
+                              if isinstance(c, ast.Constant) and isinstance(c.value, str)}
+        found = set()
+        for name in names:
+            rel = self.modules.get(name)
             if rel is not None:
                 found.add(rel)
         return found
@@ -258,6 +364,7 @@ class Repository:
             else:
                 conftest.direct |= self.resolve_all(
                     import_targets(node, name, False))
+        conftest.direct |= self.edges.get(rel, set())  # incl. files it names by path
         conftest.direct.discard(rel)
         return conftest
 
@@ -282,9 +389,16 @@ class Repository:
         under each ``conftest.py`` that imports one of them itself."""
         selected = {test for test in self.tests if self.closure(test) & targets}
         for conftest in self.conftests:
-            if conftest.direct & targets:
+            if self.conftest_reach(conftest) & targets:
                 selected |= {test for test in self.tests if test.startswith(conftest.folder + "/")}
         return selected
+
+    def conftest_reach(self, conftest: Conftest) -> set[str]:
+        """The whole import closure of what a conftest reaches itself."""
+        reach: set[str] = set()
+        for start in conftest.direct:
+            reach |= self.closure(start)
+        return reach
 
     def naming(self, word: str, among: Iterable[str], *, whole: bool = False) -> set[str]:
         """Files whose text contains ``word``; with ``whole``, as a name of its own
@@ -323,6 +437,24 @@ def conftest_fixture_modules(conftest: Conftest, requested: set[str]) -> set[str
                 seen.add(param)
                 pending.append(param)
     return modules
+
+
+def _all_tests_marked(tree: ast.Module, marker: str) -> bool:
+    """Every test function (also in ``Test*`` classes) carries ``pytest.mark.<marker>``."""
+    def marked(node: ast.AST) -> bool:
+        decorators = getattr(node, "decorator_list", [])
+        return any(isinstance(c, ast.Attribute) and c.attr == marker
+                   for d in decorators for c in ast.walk(d))
+    tests = []
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name.startswith("test"):
+            tests.append(marked(node))
+        elif isinstance(node, ast.ClassDef) and node.name.startswith("Test"):
+            whole = marked(node)
+            tests += [whole or marked(item) for item in node.body
+                      if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef)
+                      and item.name.startswith("test")]
+    return bool(tests) and all(tests)
 
 
 def module_marked(tree: ast.Module, marker: str) -> bool:
@@ -375,9 +507,13 @@ def classify(repo: Repository, rel: str) -> Change:
     exists = (repo.root / rel).is_file()
     is_py = rel.endswith(".py")
     matched = False
-    if name == "conftest.py" or rel in FULL_FILES:
+    if name == "conftest.py" or rel in FULL_FILES or rel.startswith(FULL_PREFIXES):
         change.rules.append(1)
         change.full = f"{rel} configures every test"
+        return change
+    if rel in repo.plugins:
+        change.rules.append(1)
+        change.full = f"{rel} is a pytest plug-in"
         return change
     if is_test_file(rel):
         matched = True
@@ -389,11 +525,14 @@ def classify(repo: Repository, rel: str) -> Change:
         if not (rule == 3 and is_test_file(rel)):
             matched = True
             change.rules.append(rule)
-        if not exists and not is_test_file(rel):
+        if not exists:
             change.full = f"{rel} was deleted or moved; its importers are not known"
             return change
-        if exists:
-            change.selected |= repo.tests_reaching(_rule_targets(repo, rel))
+        change.selected |= repo.tests_reaching(_rule_targets(repo, rel))
+        if rule == 4 and repo.dynamic:
+            change.full = (f"a computed import with no literal prefix in "
+                           f"{sorted(repo.dynamic)[0]} can load any module")
+            return change
         if rule == 4 and not change.selected:
             change.full = f"no test file reaches {rel}"
             return change
@@ -407,6 +546,12 @@ def classify(repo: Repository, rel: str) -> Change:
         if _parent_name(rel):
             change.selected |= repo.tests_reaching(
                 repo.naming(_parent_name(rel), everything, whole=True))
+        if rel.startswith("tests/"):
+            # A data file beside a test module: `Path(__file__).with_suffix(...)`,
+            # `Path(__file__).parent / name`.
+            folder = rel.rsplit("/", 1)[0] + "/"
+            change.selected |= {t for t in repo.tests if t.startswith(folder)
+                                and "/" not in t[len(folder):] and "__file__" in repo.texts[t]}
         if not change.selected:
             change.full = f"no test file or module names {name} or its folder"
             return change
@@ -439,12 +584,17 @@ def select(repo: Repository, files: Iterable[str]) -> Selection:
         commands = [FULL_COMMAND]
     else:
         # A file whose pytestmark is `guard` runs in the second command.
-        own = [test for test in selected if test not in repo.guard_files]
+        # A file whose every test is `perf` would collect nothing under `not perf`.
+        own = [test for test in selected
+               if test not in repo.guard_files and test not in repo.perf_only]
         commands = []
         if own:
             serial = " -n 0" if len(own) <= SERIAL_LIMIT else ""
             commands.append(f'{PYTHON} -m pytest {" ".join(own)} -m "not perf"{serial}')
         commands.append(GUARD_COMMAND)
+        perf = [test for test in selected if test in repo.perf_files]
+        if perf:
+            commands.append(PERF_COMMAND.format(files=" ".join(perf)))
     return Selection(changes, selected, full, sorted(repo.guard_files), commands)
 
 

@@ -131,7 +131,8 @@ def test_rule_6_falls_back_to_the_folder_then_to_full(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("file", [
     "docs/roadmap.md", "README.md", ".claude/skills/x/SKILL.md", ".agents/skills/x/SKILL.md",
-    ".codex/agents/a.toml", ".github/workflows/ci.yml", "quality/x.json", "installer/ogp.spec",
+    ".codex/agents/a.toml", ".github/ISSUE_TEMPLATE/bug.md", "quality/x.json",
+    "installer/ogp.spec",
 ])
 def test_rule_7_documents_and_workflows_select_no_test(repo: at.Repository, file: str) -> None:
     result = selected(repo, file)
@@ -141,9 +142,26 @@ def test_rule_7_documents_and_workflows_select_no_test(repo: at.Repository, file
 
 
 def test_rule_7_a_test_that_names_the_file_is_selected(tmp_path: Path) -> None:
-    files = {**TREE, "tests/unit/test_ci.py": "CI = '.github/workflows/ci.yml'\n"}
+    files = {**TREE, "tests/unit/test_q.py": "Q = 'quality/master-protection.json'\n"}
     repo = at.Repository.scan(make_tree(tmp_path, files))
-    assert selected(repo, ".github/workflows/ci.yml").selected == ["tests/unit/test_ci.py"]
+    assert selected(repo, "quality/master-protection.json").selected == ["tests/unit/test_q.py"]
+
+
+@pytest.mark.parametrize("file", [".github/workflows/ci.yml", ".github/actions/setup/action.yml"])
+def test_rule_1_a_workflow_or_an_action_is_full(repo: at.Repository, file: str) -> None:
+    result = selected(repo, file)
+    assert result.full == [f"{file} configures every test"]
+
+
+def test_rule_1_a_pytest_plugin_is_full(tmp_path: Path) -> None:
+    files = {**TREE, "scripts/shard.py": "", "tests/plug.py": "",
+             "pyproject.toml": "[tool.pytest.ini_options]\naddopts = '-p no:cacheprovider'\n",
+             ".github/workflows/ci.yml": "run: python -m pytest tests/ -p scripts.shard\n",
+             "tests/unit/conftest.py": "pytest_plugins = ['tests.plug']\n"}
+    repo = at.Repository.scan(make_tree(tmp_path, files))
+    assert repo.plugins == {"scripts/shard.py", "tests/plug.py"}
+    for plugin in sorted(repo.plugins):
+        assert selected(repo, plugin).full == [f"{plugin} is a pytest plug-in"]
 
 
 @pytest.mark.parametrize("file", ["Makefile", "setup.cfg", "assets/icon.png"])
@@ -212,12 +230,22 @@ def test_a_module_a_conftest_imports_itself_selects_every_test_under_it(
                  "@pytest.fixture(autouse=True)\ndef _auto():\n"
                  "    from open_garden_planner.ui import c\n    yield\n")}
     repo = at.Repository.scan(make_tree(tmp_path, files))
-    every = [t for t in repo.tests if t.startswith("tests/unit/")]
-    assert selected(repo, "src/open_garden_planner/core/lonely.py").full  # every test file
-    assert set(selected(repo, "src/open_garden_planner/ui/c.py").selected) == set(every)
-    # what that module imports in turn counts only for tests that reach it
+    # every test file is under tests/unit/, so each of these is every test: FULL
+    assert selected(repo, "src/open_garden_planner/core/lonely.py").full
+    assert selected(repo, "src/open_garden_planner/ui/c.py").full
+    # what that module imports in turn counts too: the conftest's whole closure
+    assert selected(repo, "src/open_garden_planner/core/b.py").full
+
+
+def test_a_conftest_closure_selects_only_the_tests_under_it(tmp_path: Path) -> None:
+    files = {**TREE,
+             "tests/other/__init__.py": "",
+             "tests/other/conftest.py": "from open_garden_planner.ui import c\n",
+             "tests/other/test_o.py": "def test_o():\n    assert True\n"}
+    repo = at.Repository.scan(make_tree(tmp_path, files))
+    # ui.c imports core.a, which imports core.b: b reaches the conftest's closure
     assert selected(repo, "src/open_garden_planner/core/b.py").selected == [
-        "tests/unit/test_a.py", "tests/unit/test_c.py"]
+        "tests/other/test_o.py", "tests/unit/test_a.py", "tests/unit/test_c.py"]
 
 
 def test_a_requested_fixture_brings_the_modules_it_uses(tmp_path: Path) -> None:
@@ -228,11 +256,75 @@ def test_a_requested_fixture_brings_the_modules_it_uses(tmp_path: Path) -> None:
                  "@pytest.fixture()\ndef thing(base):\n    return base\n"),
              "tests/unit/test_uses.py": "def test_u(thing):\n    assert thing\n"}
     repo = at.Repository.scan(make_tree(tmp_path, files))
-    # the conftest's own import of core.d selects every test under it ...
+    assert "src/open_garden_planner/core/e.py" in repo.closure("tests/unit/test_uses.py")
+    # the conftest reaches core.d and, through it, core.e: every test under it
     assert selected(repo, "src/open_garden_planner/core/d.py").full
-    # ... and what core.d imports counts for the test that requests the fixture
-    assert selected(repo, "src/open_garden_planner/core/e.py").selected == [
-        "tests/unit/test_cycle.py", "tests/unit/test_uses.py"]
+    assert selected(repo, "src/open_garden_planner/core/e.py").full
+
+
+# ── computed imports, paths named by the harness, deletions ──────────────────
+
+
+def test_a_computed_import_depends_on_every_module_under_its_prefix(tmp_path: Path) -> None:
+    files = {**TREE, "tests/unit/test_dyn.py": (
+        "import importlib\n\ndef test_d(name='a'):\n"
+        "    importlib.import_module('open_garden_planner.core.' + name)\n")}
+    repo = at.Repository.scan(make_tree(tmp_path, files))
+    assert "tests/unit/test_dyn.py" in selected(
+        repo, "src/open_garden_planner/core/lonely.py").selected
+    assert "tests/unit/test_dyn.py" not in selected(
+        repo, "src/open_garden_planner/ui/c.py").selected
+
+
+def test_a_computed_import_with_no_literal_prefix_makes_a_source_change_full(
+        tmp_path: Path) -> None:
+    files = {**TREE, "tests/unit/test_dyn.py": (
+        "import importlib\n\ndef test_d(name):\n    importlib.import_module(name)\n")}
+    repo = at.Repository.scan(make_tree(tmp_path, files))
+    assert selected(repo, "src/open_garden_planner/core/b.py").full
+    assert not selected(repo, "tests/helper.py").full  # only src/ changes
+
+
+def test_the_real_unit_dialog_test_reaches_the_location_dialog() -> None:
+    """``tests/ui/test_unit_dialogs.py`` imports ``"open_garden_planner.ui.dialogs." + module``."""
+    repo = at.Repository.scan(ROOT)
+    assert "tests/ui/test_unit_dialogs.py" in at.select(
+        repo, ["src/open_garden_planner/ui/dialogs/location_dialog.py"]).selected or at.select(
+        repo, ["src/open_garden_planner/ui/dialogs/location_dialog.py"]).full
+    assert "src/open_garden_planner/ui/dialogs/location_dialog.py" in repo.closure(
+        "tests/ui/test_unit_dialogs.py")
+
+
+def test_a_helper_that_names_a_driver_by_path_depends_on_it(tmp_path: Path) -> None:
+    files = {**TREE,
+             "tests/drive_child.py": "import open_garden_planner.core.lonely\n",
+             "tests/support.py": "CHILD = 'drive_child.py'\n",
+             "tests/unit/test_sub.py": "from tests import support\n"}
+    repo = at.Repository.scan(make_tree(tmp_path, files))
+    assert selected(repo, "tests/drive_child.py").selected == ["tests/unit/test_sub.py"]
+    assert "tests/unit/test_sub.py" in selected(
+        repo, "src/open_garden_planner/core/lonely.py").selected
+
+
+def test_a_conftest_that_loads_a_script_by_path_makes_it_full(tmp_path: Path) -> None:
+    files = {**TREE, "scripts/isolation.py": "",
+             "tests/conftest.py": "SPEC = ('scripts', 'isolation.py')\n"}
+    repo = at.Repository.scan(make_tree(tmp_path, files))
+    assert selected(repo, "scripts/isolation.py").full
+
+
+def test_a_deleted_test_module_is_full(repo: at.Repository) -> None:
+    result = selected(repo, "tests/unit/test_gone.py")
+    assert result.full and "deleted" in result.full[0]
+
+
+def test_a_data_file_beside_a_test_selects_the_test_that_builds_its_path(
+        tmp_path: Path) -> None:
+    files = {**TREE, "tests/unit/test_golden.txt": "x",
+             "tests/unit/test_golden.py": (
+                 "from pathlib import Path\nGOLDEN = Path(__file__).with_suffix('.txt')\n")}
+    repo = at.Repository.scan(make_tree(tmp_path, files))
+    assert selected(repo, "tests/unit/test_golden.txt").selected == ["tests/unit/test_golden.py"]
 
 
 # ── output ───────────────────────────────────────────────────────────────────
@@ -253,6 +345,23 @@ def test_a_large_selection_runs_on_workers(tmp_path: Path) -> None:
     repo = at.Repository.scan(make_tree(tmp_path, files))
     command = selected(repo, "src/open_garden_planner/core/b.py").commands[0]
     assert command.endswith('-m "not perf"')
+
+
+def test_selected_perf_tests_get_their_own_serial_command(tmp_path: Path) -> None:
+    files = {**TREE,
+             "tests/unit/test_fast.py": (
+                 "import pytest\nfrom open_garden_planner.core import b\n"
+                 "pytestmark = pytest.mark.perf\n"),
+             "tests/unit/test_mixed.py": (
+                 "import pytest\nfrom open_garden_planner.core import b\n\n"
+                 "@pytest.mark.perf\ndef test_timed():\n    pass\n\n"
+                 "def test_plain():\n    pass\n")}
+    repo = at.Repository.scan(make_tree(tmp_path, files))
+    result = selected(repo, "src/open_garden_planner/core/b.py")
+    assert "test_fast.py" not in result.commands[0]  # it would collect nothing there
+    assert "test_mixed.py" in result.commands[0]
+    assert result.commands[-1] == at.PERF_COMMAND.format(
+        files="tests/unit/test_fast.py tests/unit/test_mixed.py")
 
 
 def test_a_module_marked_guard_runs_only_in_the_guard_command(tmp_path: Path) -> None:
@@ -294,10 +403,11 @@ def test_a_deleted_module_is_full(repo: at.Repository) -> None:
 ROOT = Path(__file__).resolve().parents[2]
 RULE = (
     "Before a push, run the selected tests and the guard tests: "
-    "`venv/Scripts/python.exe scripts/affected_tests.py`, then the two commands it prints. "
+    "`venv/Scripts/python.exe scripts/affected_tests.py`, then the commands it prints. "
     "Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, "
-    "after a change of a user-visible string, the translation gate. Then push and open the "
-    "draft pull request. CI runs the full suite, the perf set and the coverage floors. A pull "
+    "after a change of a user-visible string, the translation gate. Push and open the draft "
+    "pull request only after a clean senior-reviewer pass. CI runs the full suite, the perf "
+    "set and the coverage floors. A pull "
     "request is not ready while a required check is red or has not reported. When the tool "
     "prints `FULL`, run `pytest tests/ -v` before the push. A change that is visible in 3D "
     "also needs the render tier on a GPU.")
@@ -310,6 +420,7 @@ RULE_HOMES = (
 )
 #: Sentences of the old rule, in which the full local run was the gate before a PR.
 RETIRED = ("which is exactly why the full run stays the gate",
+           "Then push and open the draft pull request.",
            "the full correctness battery plus the perf step is the gate before a PR")
 
 

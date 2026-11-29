@@ -242,7 +242,7 @@ A stylesheet's box rules beat the sizes widget code sets, silently (PF-UI-38, PF
 1. **Create feature branch**: `feature/US-X.X-short-description`
 2. **Read user story** from roadmap
 3. **Implement** with type hints
-4. **Write tests**, run the selected tests, the guard set and lint (`scripts/affected_tests.py`, then the two commands it prints, then `ruff check src/ tests/ scripts/`; §8.10.4, ADR-085)
+4. **Write tests**, run the selected tests, the guard set and lint (`scripts/affected_tests.py`, then the commands it prints, then `ruff check src/ tests/ scripts/`; §8.10.4, ADR-085)
 5. **Write integration test** — see section 8.10; mandatory, no exceptions
 6. **Manual testing** by user
 7. **Commit** after approval: `feat(US-X.X): Description`
@@ -2092,15 +2092,17 @@ real cost, and `-n 0` is the documented escape rather than something to discover
 **Which run is the gate (#1054, ADR-085).** CI is the only full run. The rule:
 
 Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`,
-then the two commands it prints. Also run `ruff check src/ tests/ scripts/`,
+then the commands it prints. Also run `ruff check src/ tests/ scripts/`,
 `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the
-translation gate. Then push and open the draft pull request. CI runs the full suite, the perf
+translation gate. Push and open the draft pull request only after a clean senior-reviewer pass. CI runs the full suite, the perf
 set and the coverage floors. A pull request is not ready while a required check is red or has
 not reported. When the tool prints `FULL`, run `pytest tests/ -v` before the push. A change
 that is visible in 3D also needs the render tier on a GPU.
 
 The selection is the union, over the changed files, of the test files whose import closure
 reaches each one (the eight rules are in the module docstring of `scripts/affected_tests.py`).
+A test the selection misses locally is still caught by CI's full run, and the selection errs
+toward `FULL`: a rule that cannot decide answers `FULL`.
 The guard set is every test marked `guard`: a test that reads the repository's files and
 checks a rule, so it can fail for a change no import reaches (a document, a workflow, a new
 file). `tests/unit/test_guard_marker.py` fails when a test that walks the repository
