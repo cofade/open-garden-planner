@@ -56,6 +56,7 @@ def test_a_row_above_the_bound_fails_the_table_and_is_named(script: Any, capsys:
     assert script.gate(rows, bound=40.0) == 0
 
 
+@pytest.mark.guard
 def test_the_bound_is_the_stated_one_and_main_returns_the_verdict(script: Any) -> None:
     """12: above the dearest family measured (before #451 re-priced its bridge
     search, holes that touch their wall stood at 3.6 to 8.1; the dearest row is

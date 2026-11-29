@@ -142,6 +142,7 @@ _NOT_IN_A_SELFTEST = frozenset({
     "add_recent_file", "GardenPlannerApp", "get_app_data_dir", "get_plant_library"})
 
 
+@pytest.mark.guard
 def test_the_selftest_names_no_settings_store_and_loads_no_plan() -> None:
     """The static half (every platform). ``--selftest`` in the frozen exe cannot be
     isolated: there the app's settings are the user's own. So its path — the four

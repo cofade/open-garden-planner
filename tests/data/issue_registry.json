@@ -119,6 +119,11 @@
     "state": "OPEN",
     "title": "3D render tier: start fewer driver processes and find the slow modules"
   },
+  "1054": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "CI is the full-suite gate: select local tests by changed files"
+  },
   "1061": {
     "is_pr": false,
     "state": "OPEN",
@@ -1483,11 +1488,6 @@
     "is_pr": false,
     "state": "OPEN",
     "title": "Agent parity: every user action available over MCP, enforced for all future work (epic)"
-  },
-  "811": {
-    "is_pr": false,
-    "state": "CLOSED",
-    "title": "Agent parity 01: decision record, golden surface snapshot, interim rule [tier A]"
   },
   "812": {
     "is_pr": false,

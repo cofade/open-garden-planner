@@ -227,6 +227,7 @@ def test_the_shader_moves_a_vertex_by_band_widths_and_pulls_it_in_front() -> Non
         assert f"property {'vector3d' if uniform == 'uColor' else 'real'} {uniform}:" in block
 
 
+@pytest.mark.guard
 def test_the_ring_colour_is_the_canvas_selection_colour() -> None:
     """ONE selection blue in the app: the select tool's box, the items' highlight pen,
     the 3D ring. The ring's is a mirror (``core`` cannot import the tool's ``QColor``)

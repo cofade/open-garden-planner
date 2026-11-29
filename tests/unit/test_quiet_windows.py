@@ -143,6 +143,7 @@ def test_a_script_that_isolates_itself_has_it_on(tmp_path: Path) -> None:
     assert done.stdout.strip() == "True", done.stderr[-800:]
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize("driver", [
     "quick3d_render_driver.py", "view3d_living_driver.py", "view3d_looks_driver.py",
     "view3d_selection_driver.py", "quick3d_lifecycle_child.py", "ground_bake_render_driver.py",

@@ -53,6 +53,7 @@ def bundle(tmp_path: Path) -> Path:
     return tmp_path / "bundle"
 
 
+@pytest.mark.guard
 def test_describe_reads_spdx_and_text(bundle: Path) -> None:
     record = describe(bundle / "_internal" / "Example-Lib-1.2.3.dist-info")
     assert record["name"] == "Example-Lib"
@@ -62,6 +63,7 @@ def test_describe_reads_spdx_and_text(bundle: Path) -> None:
     assert MIT_TEXT.strip() in str(record["license_texts"][0])
 
 
+@pytest.mark.guard
 def test_describe_falls_back_to_the_classifier(bundle: Path) -> None:
     record = describe(bundle / "_internal" / "Classified-4.5.6.dist-info")
     assert record["spdx"] == "Apache-2.0"
@@ -95,11 +97,13 @@ def test_a_sentinel_with_real_license_text_reports_no_spdx_id(tmp_path: Path) ->
     assert "licenses" not in component
 
 
+@pytest.mark.guard
 def test_collect_records_sorts_and_is_non_empty(bundle: Path) -> None:
     records = collect_records(bundle)
     assert [r["canonical_name"] for r in records] == ["classified", "example-lib"]
 
 
+@pytest.mark.guard
 def test_render_notices_and_sbom_are_complete(bundle: Path) -> None:
     records = collect_records(bundle)
     notices = render_notices(records, "9.9.9")
@@ -143,6 +147,7 @@ def test_qt_runtime_wheels_get_a_verified_spdx_id(tmp_path: Path) -> None:
     ]
 
 
+@pytest.mark.guard
 def test_sbom_uses_id_for_spdx_identifiers(bundle: Path) -> None:
     record = describe(bundle / "_internal" / "Example-Lib-1.2.3.dist-info")
     component = render_sbom([record], "1.0")["components"][0]
@@ -311,6 +316,7 @@ def test_declared_license_file_with_unusual_name_reaches_notices(tmp_path: Path)
     assert "Copyright Ada Example" in render_notices([describe(info)], "1.0")
 
 
+@pytest.mark.guard
 def test_spec_bundles_metadata_and_installer_carries_notices() -> None:
     spec = (ROOT / "installer" / "ogp.spec").read_text(encoding="utf-8")
     assert "runtime_distribution_names()" in spec
@@ -331,6 +337,7 @@ def test_spec_bundles_metadata_and_installer_carries_notices() -> None:
     )
 
 
+@pytest.mark.guard
 @pytest.mark.skipif(
     not (ROOT / "dist" / "OpenGardenPlanner").is_dir(),
     reason="no frozen bundle in this checkout",

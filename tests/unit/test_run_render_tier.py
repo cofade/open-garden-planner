@@ -17,6 +17,7 @@ import yaml
 REPO = Path(__file__).resolve().parents[2]
 
 
+@pytest.mark.guard
 def test_the_ci_tier_is_the_render3d_matrix_plus_the_workspace_file() -> None:
     job = yaml.safe_load((REPO / ".github/workflows/ci.yml").read_text(encoding="utf-8"))["jobs"]["render3d"]
     expected = [name for row in job["strategy"]["matrix"]["include"] for name in row["files"].split()]
@@ -27,6 +28,7 @@ def test_the_ci_tier_is_the_render3d_matrix_plus_the_workspace_file() -> None:
         assert (REPO / name.split("::", 1)[0]).is_file(), name
 
 
+@pytest.mark.guard
 def test_the_full_tier_adds_every_render_file_and_no_test_twice() -> None:
     ci, full = runner.ci_files(), runner.full_files()
     assert [name for name in full if name in ci] == [name for name in ci if "::" not in name]
@@ -62,6 +64,7 @@ def test_one_worker_runs_phase_a_without_workers() -> None:
     assert "--dist" not in command
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize("name", runner.SOFTWARE_VARIABLES)
 def test_a_software_rasteriser_gets_one_worker(name: str, capsys: pytest.CaptureFixture[str],
                                                monkeypatch: pytest.MonkeyPatch) -> None:

@@ -69,6 +69,7 @@ class TestSupportedLanguages:
 class TestTranslationFiles:
     """Tests for the existence of translation files."""
 
+    @pytest.mark.guard
     def test_registered_languages_cover_current_source_and_binary(self, qtbot) -> None:
         """Both new UI keys and newly registered locales must pass the same gate."""
         from pathlib import Path
@@ -291,6 +292,7 @@ class TestTranslatedDisplayNames:
         assert name == "House"
 
 
+@pytest.mark.guard
 class TestNoHardcodedEnglish:
     """Catch user-visible English strings that bypass tr() / QT_TR_NOOP.
 
@@ -381,6 +383,7 @@ class TestTranslationRegistry:
     with ``ast`` so the invariant is checked even if the lint scope changes.
     """
 
+    @pytest.mark.guard
     @pytest.mark.parametrize(
         "rel_path",
         [

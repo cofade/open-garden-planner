@@ -12,6 +12,10 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+import pytest
+
+pytestmark = pytest.mark.guard
+
 REPO = Path(__file__).resolve().parents[2]
 #: Binary files a doubled CR may legitimately appear in.
 BINARY_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".gif", ".ico", ".qm", ".ttf", ".otf", ".woff", ".woff2",

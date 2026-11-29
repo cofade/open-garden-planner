@@ -33,6 +33,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 #: Every place prose can assert a number about this work.
@@ -198,6 +200,7 @@ PATTERN_SWEEP_CASES = re.compile(
 class TestTheHarnessesStillProduceWhatTheDocumentsQuote:
     """The invariant, checked against a live run rather than a remembered number."""
 
+    @pytest.mark.guard
     def test_the_corpus_is_not_empty(self) -> None:
         """A guard that reads nothing passes; make that visible."""
         assert len(_CORPUS) > 20, len(_CORPUS)
@@ -241,6 +244,7 @@ class TestTheHarnessesStillProduceWhatTheDocumentsQuote:
             )
 
 
+@pytest.mark.guard
 class TestDocumentsOnlyQuoteFiguresTheHarnessesProduce:
     """The lint: any count in a shape the harness speaks must be one it printed.
 

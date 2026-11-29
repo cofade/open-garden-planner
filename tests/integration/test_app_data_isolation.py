@@ -135,6 +135,7 @@ class TestTheRedirectionMechanismItself:
                 first_app_import = min(first_app_import, stmt.lineno)
         return assigned, first_app_import
 
+    @pytest.mark.guard
     def test_the_environment_is_redirected_at_conftest_module_scope(self) -> None:
         assigned, first_app_import = self._module_scope()
         assert set(assigned) >= set(REDIRECTED_ENV), (

@@ -791,6 +791,7 @@ class TestMembershipIsReconciledAndTheLinkAloneNeverLifts:
         assert corner.parent_bed_id is None
         assert _bases(garden, corner) == (0.0, 0.0)
 
+    @pytest.mark.guard
     def test_one_point_in_bed_predicate_in_the_app(self) -> None:
         """A containment test of a point mapped into an item's frame exists ONCE as a
         bed-membership test (``footprints.shape_contains``), and each of the two points
@@ -1429,6 +1430,7 @@ class TestTheParentShapeIsBuiltOncePerWalk:
         assert footprints.item_base_cm(loner, kept) == 0.0            # a lookup that outlived its walk
         assert _bases(garden, loner) == (38.0, 38.0)                  # both walks make their own
 
+    @pytest.mark.guard
     def test_a_lookup_lives_for_one_walk_and_is_never_kept(self) -> None:
         """Review round 3, P2-8, strengthened in the last pass. The only thing between
         the shape cache and a stale lift was a docstring sentence, and the next stories
@@ -1782,6 +1784,7 @@ class TestOneCasterWalk:
         assert sun_shadow_controller.item_base_cm is footprints.item_base_cm
         assert snapshot_module.item_base_cm is footprints.item_base_cm
 
+    @pytest.mark.guard
     def test_nothing_else_in_the_app_walks_the_scene_for_casters(self) -> None:
         """Every producer of ``ShadowCaster`` and every reader of ``parent_bed_id``
         that turns it into a height is named here. A second walk fails this test."""

@@ -503,6 +503,7 @@ def test_report_pages_paint_the_plan_only_inside_their_frame(qtbot) -> None:
         assert abs((first_column + last_column) / 2.0 - PAGE.width() / 2.0) <= 2.0
 
 
+@pytest.mark.guard
 def test_no_scene_painter_replaces_the_clip_it_was_handed() -> None:
     """The guard against drift (PF-CAN-54). ``QPainter.setClipPath`` replaces
     the painter's clip unless told to intersect it, and a print tile or a PDF

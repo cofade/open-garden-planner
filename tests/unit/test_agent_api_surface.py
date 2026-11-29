@@ -203,6 +203,7 @@ def _locked_version(package: str) -> str:
     return versions.pop()
 
 
+@pytest.mark.guard
 def test_stamp_moves_with_the_lock_and_the_ci_python(committed: dict[str, Any]) -> None:
     """An identical surface passes under any toolchain, so the stamp could go stale
     silently; then the next intended tool change would have to regenerate toolchain

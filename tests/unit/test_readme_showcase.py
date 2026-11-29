@@ -19,6 +19,7 @@ README = (ROOT / "README.md").read_text(encoding="utf-8")
 IMAGES = re.findall(r'!\[([^\]]*)\]\(([^)\s]+)\)|<img\s+src="([^"]+)"\s+alt="([^"]*)"', README)
 
 
+@pytest.mark.guard
 def test_the_download_button_stands_under_the_title_and_links_to_this_versions_installer():
     links = INSTALLER_LINK.findall(README)
     assert len(links) >= 1
@@ -35,6 +36,7 @@ def test_the_download_button_stands_under_the_title_and_links_to_this_versions_i
     assert (ROOT / "docs/images/readme/download-windows.svg").is_file()
 
 
+@pytest.mark.guard
 def test_the_version_sync_moves_every_installer_link():
     assert "README.md" in SYNC_FILES
     moved = replace_installer_link(README, "9.8.7")
@@ -47,6 +49,7 @@ def test_the_version_sync_moves_every_installer_link():
         replace_installer_link("# A README without a button\n", "9.8.7")
 
 
+@pytest.mark.guard
 def test_every_readme_picture_exists_and_says_what_it_shows():
     assert IMAGES
     for markdown_alt, markdown_path, html_path, html_alt in IMAGES:
@@ -57,6 +60,7 @@ def test_every_readme_picture_exists_and_says_what_it_shows():
         assert len(alt.strip()) >= 12, f"{path}: alt text says what the picture shows"
 
 
+@pytest.mark.guard
 def test_the_readme_shows_every_bundled_example_and_links_to_its_plan():
     from tests.example_specs import SPECS
 
@@ -66,6 +70,7 @@ def test_the_readme_shows_every_bundled_example_and_links_to_its_plan():
     assert "resources/examples/PROVENANCE.md" in README, "the attribution is one click away"
 
 
+@pytest.mark.guard
 def test_the_readme_pictures_are_the_capture_scripts_and_none_is_left_over():
     """Every picture comes out of ``scripts/capture_readme_media.py`` and is used: a
     picture nobody re-shoots goes stale, and one nobody shows is weight in every clone."""
@@ -82,6 +87,7 @@ def test_the_readme_pictures_are_the_capture_scripts_and_none_is_left_over():
         assert f'"{stem}' in script or f'f"{stem.split("-")[0]}-' in script, f"{path}: no shot writes it"
 
 
+@pytest.mark.guard
 def test_the_installer_link_names_the_file_the_release_workflow_uploads():
     """The link's pattern and the workflow's asset name are written in two places."""
     workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")

@@ -316,6 +316,7 @@ _LINES = _selftest_lines()
 _IDS = [f"{name}#{index}" for index, (name, _) in enumerate(_LINES)]
 
 
+@pytest.mark.guard
 def test_only_sanctioned_homes_carry_the_command() -> None:
     """Rule 1. Everything else cites ``ogp-change-control`` §2.8 by name."""
     found = _files_with_runnable_invocations()
@@ -332,6 +333,7 @@ def test_only_sanctioned_homes_carry_the_command() -> None:
     )
 
 
+@pytest.mark.guard
 def test_every_sanctioned_home_still_carries_it() -> None:
     """The other direction: a home that quietly loses the gate is the original
     failure mode (#291 hid for six releases behind a weaker check)."""
@@ -339,6 +341,7 @@ def test_every_sanctioned_home_still_carries_it() -> None:
     assert not missing, f"sanctioned homes with no exe invocation at all: {missing}"
 
 
+@pytest.mark.guard
 def test_the_canonical_definition_prescribes_selftest() -> None:
     """§2.8 defines the command; it must define the *whole* gate, not half."""
     for name in (
@@ -356,6 +359,7 @@ def _workflow_code(name: str) -> list[str]:
     return [line for line in text.splitlines() if not line.lstrip().startswith("#")]
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize("workflow", _GATE_WORKFLOWS)
 def test_a_gate_workflow_runs_selftest_in_the_one_shape(workflow: str) -> None:
     """The places the gate actually executes, checked on their own terms.
@@ -400,6 +404,7 @@ def _steps(workflow: str) -> list[list[str]]:
     return steps
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize("workflow", _GATE_WORKFLOWS)
 def test_a_gate_workflow_cannot_hang_and_never_loses_its_log(workflow: str) -> None:
     """L1.2 review, P1-4 and round 2 P2-6. The ways the step used to be able to go wrong:
@@ -449,6 +454,7 @@ def test_a_gate_workflow_cannot_hang_and_never_loses_its_log(workflow: str) -> N
     assert path in verify and path in log, f"{workflow}: the two steps disagree about the log"
 
 
+@pytest.mark.guard
 def test_the_pull_request_gate_also_runs_the_smoke_test() -> None:
     """Check 1 of ``ogp-change-control`` §2.8 in the pull-request workflow: the process
     is still up after 8 seconds — exit code 124, and ONLY 124, is the pass."""
@@ -461,12 +467,14 @@ def test_the_pull_request_gate_also_runs_the_smoke_test() -> None:
     assert smoke < next(i for i, ln in enumerate(lines) if "Start-Process" in ln)
 
 
+@pytest.mark.guard
 def test_discovery_is_not_vacuous() -> None:
     """Guard the guard: a changed marker would make the rules pass over nothing."""
     assert _LINES, "no --selftest invocations discovered at all"
     assert set(_files_with_runnable_invocations()) == SANCTIONED_HOMES
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize("doc,line", _LINES, ids=_IDS)
 def test_selftest_survives_the_shell(doc: str, line: str) -> None:
     """Rule 2a. No ``$``/backtick construct may be eaten or run by bash first."""
@@ -478,6 +486,7 @@ def test_selftest_survives_the_shell(doc: str, line: str) -> None:
     )
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize("doc,line", _LINES, ids=_IDS)
 def test_selftest_actually_reports_the_childs_exit_code(doc: str, line: str) -> None:
     """Rule 2b. The shape must make the gate *capable of failing*.
@@ -706,6 +715,7 @@ _ATTEST_USES_LINE = re.compile(
 )
 
 
+@pytest.mark.guard
 def test_the_release_workflow_still_attests_build_provenance() -> None:
     """Issue #356: prove releases are built by public CI from public source.
 
@@ -784,6 +794,7 @@ def test_the_release_workflow_still_attests_build_provenance() -> None:
     )
 
 
+@pytest.mark.guard
 def test_ci_still_scans_for_committed_secrets() -> None:
     """A live Agent API write token was committed and pushed (PR #369, 2026-09-29).
 
@@ -1129,6 +1140,7 @@ class TestTheCommandSplit:
         assert commands[-1] is not gate[0], "the gate command must not be the step's last command"
 
 
+@pytest.mark.guard
 def test_ci_runs_the_whole_perf_set_serially() -> None:
     """The three perf steps are pinned by their commands, and by the two keys that can make
     a step or a job not gate at all. Both halves exist because prose got them wrong.
@@ -1549,6 +1561,7 @@ def _assert_coverage_topology(workflow: dict) -> None:
     ]
 
 
+@pytest.mark.guard
 def test_coverage_shards_and_merge_are_pinned() -> None:
     import yaml
 
@@ -1558,6 +1571,7 @@ def test_coverage_shards_and_merge_are_pinned() -> None:
     _assert_coverage_topology(workflow)
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize("mutation", ["missing_shard", "missing_perf", "advisory",
                                       "skipped_measurement", "lost_branch", "lost_merge_input",
                                       "total_differs_from_matrix", "second_shard_override",
@@ -1698,6 +1712,7 @@ def _assert_test_topology(workflow: dict) -> None:
     assert "GH_TOKEN" not in aggregate.get("env", {}), "scope the token to the report step"
 
 
+@pytest.mark.guard
 def test_the_test_partitions_and_their_aggregate_are_pinned() -> None:
     import yaml
 
@@ -1707,6 +1722,7 @@ def test_the_test_partitions_and_their_aggregate_are_pinned() -> None:
     _assert_test_topology(workflow)
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize("mutation", [
     "missing_partition", "total_differs_from_matrix", "partition_continue_on_error",
     "partition_if_false", "perf_missing_from_needs", "changed_require_line",
@@ -1803,6 +1819,7 @@ def test_test_topology_pin_rejects_a_partition_that_cannot_fail_test(mutation: s
         _assert_test_topology(workflow)
 
 
+@pytest.mark.guard
 def test_the_coverage_floor_step_is_pinned() -> None:
     """#514: the `Coverage` job's floor step must exist, always run, and read its report.
 
@@ -2025,6 +2042,7 @@ class TestCheckNoSecrets:
             "it catches nothing"
         )
 
+    @pytest.mark.guard
     def test_the_real_tree_is_clean(self) -> None:
         from scripts.check_no_secrets import check_repo
 

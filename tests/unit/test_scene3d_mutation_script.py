@@ -77,6 +77,7 @@ def test_a_broken_run_fails_the_script(monkeypatch: pytest.MonkeyPatch, capsys) 
     assert module.main([]) == 0
 
 
+@pytest.mark.guard
 def test_every_mutant_still_matches_its_file_exactly_once() -> None:
     """A pattern that matches nowhere mutates nothing; one that matches twice
     breaks two rules at once. The script calls both STALE — here the suite does,
@@ -88,6 +89,7 @@ def test_every_mutant_still_matches_its_file_exactly_once() -> None:
     assert len(script().MUTANTS) >= 180
 
 
+@pytest.mark.guard
 def test_every_test_a_mutant_names_exists() -> None:
     missing = []
     for mutant in script().MUTANTS:

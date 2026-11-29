@@ -558,6 +558,7 @@ def _python_files() -> list[Path]:
     return [p for p in TESTS_ROOT.rglob("test_*.py") if "__pycache__" not in p.parts]
 
 
+@pytest.mark.guard
 def test_no_wall_clock_assertion_is_unmarked() -> None:
     """The guard: any duration assertion without `perf` can flake under workers."""
     offenders: list[str] = []
@@ -586,6 +587,7 @@ def test_no_wall_clock_assertion_is_unmarked() -> None:
     )
 
 
+@pytest.mark.guard
 def test_repository_scan_parses_each_module_once(tmp_path, monkeypatch) -> None:
     """The import-support scan and the main scan must share their AST (#601)."""
     root = tmp_path / "tests"
@@ -614,6 +616,7 @@ def test_repository_scan_parses_each_module_once(tmp_path, monkeypatch) -> None:
     assert parsed == [str(path)]
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize(("relative", "class_name"), [
     ("ui/test_quick3d_host.py", "TestWaitReady"),
     ("perf/test_scene3d_plants_budget.py", "TestPlantBuildBudget"),

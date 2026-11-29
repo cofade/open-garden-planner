@@ -37,6 +37,7 @@ def plants_of(plan):
     return [o for o in plan["objects"] if o.get("metadata", {}).get("plant_species")]
 
 
+@pytest.mark.guard
 def test_the_table_and_the_shipped_files_name_the_same_plans():
     assert {path.stem for path in BUNDLED_EXAMPLES.glob("*.ogp")} == set(SPECS)
     for language in LANGUAGES:

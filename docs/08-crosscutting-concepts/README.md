@@ -242,7 +242,7 @@ A stylesheet's box rules beat the sizes widget code sets, silently (PF-UI-38, PF
 1. **Create feature branch**: `feature/US-X.X-short-description`
 2. **Read user story** from roadmap
 3. **Implement** with type hints
-4. **Write tests**, run lint (`pytest tests/ -v && ruff check src/`)
+4. **Write tests**, run the selected tests, the guard set and lint (`scripts/affected_tests.py`, then the commands it prints, then `ruff check src/ tests/ scripts/`; §8.10.4, ADR-085)
 5. **Write integration test** — see section 8.10; mandatory, no exceptions
 6. **Manual testing** by user
 7. **Commit** after approval: `feat(US-X.X): Description`
@@ -2089,13 +2089,37 @@ is nothing to distribute: one 11-test file measured 2.85 s serially against 5.48
 deliberate (517 s saved on a full run against 2.6 s added to a small one) but it is a
 real cost, and `-n 0` is the documented escape rather than something to discover.
 
-**Which run is the gate.** A targeted run is good security during a change; the **full**
-correctness battery plus the perf step is the gate before a PR. This is safe in one
-direction only, and the direction matters: a targeted run can fail while the full run
-passes (a false alarm — harmless), but the dangerous direction would be a targeted run
-passing beside a red full run, which is exactly why the full run stays the gate. §11.4
-records the precedent for the fix when that happens: request the fixture the test
-actually needs rather than inheriting it from a neighbour.
+**Which run is the gate (#1054, ADR-085).** CI is the only full run. The rule:
+
+Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`,
+then the commands it prints. Also run `ruff check src/ tests/ scripts/`,
+`bandit -r src/ --severity-level high` and, after a change of a user-visible string, the
+translation gate. Push and open the draft pull request only after a clean senior-reviewer pass. CI runs the full suite, the perf
+set and the coverage floors. A pull request is not ready while a required check is red or has
+not reported. When the tool prints `FULL (harness)`, run `pytest tests/ -v` before the push; when it prints `FULL (closure)`, run the direct commands it prints and leave the rest to CI's full run. A change
+that is visible in 3D also needs the render tier on a GPU.
+
+The selection is the union, over the changed files, of the test files whose import closure
+reaches each one (the eight rules are in the module docstring of `scripts/affected_tests.py`).
+`FULL` comes in two kinds. `FULL (harness)` is a global harness change (a conftest,
+`pyproject.toml`, the lock, a pytest plug-in, a workflow or action, a deleted or moved `.py`
+file, a script a conftest loads): run the full suite locally. `FULL (closure)` means only
+that the import closure, or a computed import with no literal prefix, reaches every test: the
+tool prints the direct set (the changed test files, the test files that import a changed
+module directly, the test files that name a changed file) with the guard set, and CI's full
+run is the gate for the rest (owner decision on #1049).
+A test the selection misses locally is still caught by CI's full run, and the selection errs
+toward `FULL`: a rule that cannot decide answers `FULL`.
+The guard set is every test marked `guard`: a test that reads the repository's files and
+checks a rule, so it can fail for a change no import reaches (a document, a workflow, a new
+file). `tests/unit/test_guard_marker.py` fails when a test that walks the repository
+(`rglob`, `os.walk`, `git ls-files`, a `glob` over a repository folder, or a walking
+`scripts/` helper such as `check_skill_citations.check_repo`) has no marker. The direction of the risk is the same as
+before, one step later: a test outside the selection that fails is found on CI and not on the
+developer machine, and the pull request is not ready until CI is green. When a selected run
+passes beside a red CI run, §11.4 records the precedent for the fix: request the fixture the
+test actually needs rather than inheriting it from a neighbour; and if no rule selected the
+failed test, add a rule (ADR-085 holds the replay).
 
 One consequence of parallelism is worth expecting: **a hang presents as a crashed
 worker**, not as a clean abort. The `pytest-timeout` guard still applies per test (#448

@@ -7,6 +7,7 @@ and the marching-squares iso-contour extractor on hand-computable grids.
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from open_garden_planner.core.heatmap_render import (
     build_sun_lut,
@@ -259,6 +260,7 @@ class TestSunLegend:
         for value, row in zip(minutes.tolist(), rows.tolist(), strict=True):
             assert legend.color_at(value) == tuple(int(channel) for channel in lut[row])
 
+    @pytest.mark.guard
     def test_the_ramp_is_stated_in_one_place(self) -> None:
         """Nobody but ``core/heatmap_render`` holds a colour of the ramp: a
         second table is how a legend and its map come to disagree."""

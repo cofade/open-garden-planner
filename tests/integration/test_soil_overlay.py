@@ -244,6 +244,7 @@ class TestOverlayPainting:
         assert magentas(plan()) > 5, "the plan's hatch follows the one definition"
         assert magentas(swatch.grab().toImage()) > 5, "and so does the legend's chip"
 
+    @pytest.mark.guard
     def test_the_untested_grey_is_written_once_in_the_source(self) -> None:
         from pathlib import Path
 

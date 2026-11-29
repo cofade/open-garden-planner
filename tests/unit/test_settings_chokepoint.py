@@ -294,6 +294,7 @@ def _scan(detector: Detector, *, exempt: Collection[str] = ()) -> list[str]:
 
 
 class TestSingleConstructionSite:
+    @pytest.mark.guard
     def test_the_scan_actually_covers_both_trees(self) -> None:
         """Anti-vacuity: a mis-resolved root would make every gate below pass."""
         sources = _all_sources()
@@ -311,6 +312,7 @@ class TestSingleConstructionSite:
             "would pass no matter what other modules do"
         )
 
+    @pytest.mark.guard
     def test_nothing_else_names_the_store_class(self) -> None:
         offenders = _scan(
             _names_the_store_class,
@@ -342,6 +344,7 @@ class TestNoProcessGlobalQSettingsStatics:
             "tripwire was removed (restore it) or its exemption is now dead"
         )
 
+    @pytest.mark.guard
     def test_only_the_conftest_tripwire_touches_the_global_statics(self) -> None:
         """Nothing may set them; the one sanctioned call restores what it captured."""
         offenders = _scan(_calls_global_statics, exempt={_rel(CONFTEST)})
@@ -351,6 +354,7 @@ class TestNoProcessGlobalQSettingsStatics:
         )
 
 
+@pytest.mark.guard
 class TestNoStoreIsBuiltAtImportTime:
     def test_nothing_builds_a_store_at_import_time(self) -> None:
         """Belt-and-braces, not the load-bearing guarantee — see the module

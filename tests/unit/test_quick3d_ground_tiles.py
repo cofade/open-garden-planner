@@ -174,6 +174,7 @@ class TestTheTileComponent:
         assert re.search(r"visible:\s*root\.groundVisible\s*&&\s*!root\.groundTiled\b", CODE)
         assert len(re.findall(r"root\.groundTiled", CODE)) == 1  # the one reader
 
+    @pytest.mark.guard
     def test_the_scene_has_the_four_calls_the_python_side_makes(self) -> None:
         source = (SCENE.parents[1] / "ground_tiles.py").read_text(encoding="utf-8")
         for name in ("createGroundTile", "placeGroundTile", "destroyGroundTile", "listGroundTiles"):

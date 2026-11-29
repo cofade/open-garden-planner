@@ -6,6 +6,7 @@ import re
 import tomllib
 from pathlib import Path
 
+import pytest
 from scripts.emit_build_evidence import collect, missing_required
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -38,6 +39,7 @@ def _load_build_installer():
     return module
 
 
+@pytest.mark.guard
 def test_every_setup_python_use_has_a_literal_full_patch_pin() -> None:
     """A `python-version-file:` (or omitted key) must not escape the patch guards."""
     for path in _workflow_files():
@@ -52,6 +54,7 @@ def test_every_setup_python_use_has_a_literal_full_patch_pin() -> None:
         )
 
 
+@pytest.mark.guard
 def test_every_workflow_pins_a_full_python_patch() -> None:
     files = _files_with_python_pin()
     assert files, "no workflow pins a python-version at all"
@@ -67,6 +70,7 @@ def test_every_workflow_pins_a_full_python_patch() -> None:
             )
 
 
+@pytest.mark.guard
 def test_every_workflow_pins_the_same_python_patch() -> None:
     versions = set()
     for path in _files_with_python_pin():
@@ -83,6 +87,7 @@ def test_every_workflow_pins_the_same_python_patch() -> None:
     )
 
 
+@pytest.mark.guard
 def test_release_pins_the_nsis_version() -> None:
     text = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
     match = re.search(r"choco install nsis(?P<args>[^\n]*)", text)
@@ -92,11 +97,13 @@ def test_release_pins_the_nsis_version() -> None:
     )
 
 
+@pytest.mark.guard
 def test_build_installer_defaults_to_the_manifest_version() -> None:
     module = _load_build_installer()
     assert module.APP_VERSION == MANIFEST_VERSION
 
 
+@pytest.mark.guard
 def test_release_emits_and_uploads_build_evidence() -> None:
     text = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
     assert "scripts/emit_build_evidence.py" in text

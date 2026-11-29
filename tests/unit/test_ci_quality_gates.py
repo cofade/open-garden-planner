@@ -113,6 +113,7 @@ def test_coverage_compares_exact_counts_and_names_every_package() -> None:
                                 {"core": 80}) == []
 
 
+@pytest.mark.guard
 def test_every_source_package_has_a_coverage_floor() -> None:
     """Package extraction must register its floor before the hosted coverage run."""
     root = Path(__file__).resolve().parents[2]
@@ -291,6 +292,7 @@ def test_current_head_verifier_refuses_absence_and_failed_checks(change: str) ->
     assert check_differences(pr, "abc", ["Test"])
 
 
+@pytest.mark.guard
 def test_functional_requirement_ids_are_unique() -> None:
     """Every FR id is DEFINED once — the whole file, not just the agent ids (#449).
 

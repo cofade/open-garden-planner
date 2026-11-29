@@ -181,6 +181,7 @@ def test_workspace_quality_changes_rebuild_only_the_lawns_that_gain_or_lose_blad
     assert not controller.sync.failures
 
 
+@pytest.mark.guard
 def test_the_workspace_is_always_there_and_no_switch_is_read(qtbot, monkeypatch) -> None:
     """L1.9: ONE code path. The canvas area IS the workspace whatever the environment
     says — the old internal switch is read nowhere (its value changes nothing) — and
@@ -207,6 +208,7 @@ def test_the_workspace_is_always_there_and_no_switch_is_read(qtbot, monkeypatch)
     assert naming == [], naming
 
 
+@pytest.mark.guard
 def test_the_3d_view_action_shows_the_3d_pane_and_reaches_no_window(app3d, qtbot) -> None:
     """L1.9: View → Sun & 3D → "3D View" (its place, its icon) opens no window any
     more: from Plan mode it shows Split — the plan stays, the 3D view appears beside
@@ -309,6 +311,7 @@ def test_the_view_menu_offers_the_three_modes_with_shortcuts_nobody_else_has(app
     assert window._view3d_action.shortcut().isEmpty()
 
 
+@pytest.mark.guard
 def test_the_keyboard_shortcuts_dialog_lists_the_workspace_and_its_3d_keys(app3d, qtbot) -> None:
     """L1.9 (L1.3's report: "add Alt+1 / 2 / 3 and the 3D camera keys to the Keyboard
     Shortcuts dialog" once the workspace is the default): every mode action's REAL

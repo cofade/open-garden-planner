@@ -40,6 +40,10 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import pytest
+
+pytestmark = pytest.mark.guard
+
 _SRC = Path(__file__).parents[2] / "src" / "open_garden_planner"
 _SCAN_DIRS = (_SRC / "ui", _SRC / "app")
 _EXCLUDED = {_SRC / "ui" / "theme.py"}

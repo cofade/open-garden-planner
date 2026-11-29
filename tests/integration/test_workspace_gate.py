@@ -133,6 +133,7 @@ def test_without_a_scenario_the_hook_still_moves_the_store(tmp_path: Path) -> No
     assert names.startswith(f"NAMES {TEST_ORGANIZATION} | Open Garden Planner Gate ")
 
 
+@pytest.mark.guard
 def test_the_hook_is_imported_before_the_app_and_imports_nothing_of_it() -> None:
     child = ast.parse(CHILD.read_text(encoding="utf-8"))
     imports = [node for node in child.body if isinstance(node, (ast.Import, ast.ImportFrom))]
@@ -153,6 +154,7 @@ def test_the_hook_is_imported_before_the_app_and_imports_nothing_of_it() -> None
     assert "QSettings(" not in HOOK.read_text(encoding="utf-8")
 
 
+@pytest.mark.guard
 def test_nothing_in_the_test_tree_imports_the_hook_into_the_test_process() -> None:
     """Importing the hook rebinds the importer's settings names. Only the child runner
     may — and the measuring scenarios, which exist inside that child alone; a test

@@ -50,6 +50,7 @@ def test_the_generator_authors_the_plans_of_the_table_and_no_other(generator):
     assert set(generator.AUTHORS) == set(SPECS)
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize("slug", sorted(SPECS))
 def test_the_shipped_files_are_what_the_generator_makes(qtbot, generator, slug):
     content = generator.example_content(slug)
@@ -92,6 +93,7 @@ def test_example_species_names_match_the_translated_gallery(qtbot, generator, la
     ] == [translator.translate("GalleryData", name) for name in names]
 
 
+@pytest.mark.guard
 def test_the_check_mode_names_a_stale_file(qtbot, generator, monkeypatch, tmp_path):
     """``--check`` is this comparison for a person: it must not pass on a stale file."""
     for source in BUNDLED_EXAMPLES.glob("balcony.*"):

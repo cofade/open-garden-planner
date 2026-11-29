@@ -68,6 +68,7 @@ def test_the_real_record_still_holds_every_migrated_adr() -> None:
     assert len(legacy) == 82, "every ADR from the single-file record keeps its old anchor"
 
 
+@pytest.mark.guard
 def test_every_legacy_anchor_is_a_stub_in_the_index() -> None:
     index = (REPO / gdi.ADR_INDEX).read_text(encoding="utf-8")
     adrs, _ = gdi.load_adrs(REPO)
@@ -76,6 +77,7 @@ def test_every_legacy_anchor_is_a_stub_in_the_index() -> None:
             assert f'<a id="{adr.legacy_anchor}"></a>[{adr.id}]({adr.path.name})' in index
 
 
+@pytest.mark.guard
 def test_known_old_links_resolve_to_their_stub() -> None:
     """Anchors that issue comments and the wiki used before the split (measured 2026-11-27)."""
     index = (REPO / gdi.ADR_INDEX).read_text(encoding="utf-8")
@@ -88,6 +90,7 @@ def test_known_old_links_resolve_to_their_stub() -> None:
         assert f'<a id="{anchor}">' in index, anchor
 
 
+@pytest.mark.guard
 def test_no_tracked_file_links_an_anchor_of_the_old_single_file() -> None:
     """After the split, ``…/README.md#…`` may only name an index stub.
 
@@ -448,6 +451,7 @@ def test_the_split_refuses_to_overwrite_an_edited_adr_file(
     assert renamed.exists()
 
 
+@pytest.mark.guard
 def test_every_link_into_an_adr_file_names_an_existing_anchor() -> None:
     """The rewritten addendum links (and any later one) break when a heading is renamed."""
     import re

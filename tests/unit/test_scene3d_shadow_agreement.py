@@ -351,6 +351,7 @@ def _table_cells(text: str, name: str) -> list[list[str]]:
     return rows
 
 
+@pytest.mark.guard
 def test_the_adr_s_table_is_the_documented_one() -> None:
     """ADR-059's builders addendum holds the full table: 24 rows (16, and L4's eight), each with the
     script's three number cells, character for character."""
@@ -364,6 +365,7 @@ def test_the_adr_s_table_is_the_documented_one() -> None:
         assert tuple(rows[0][1:4]) == script.cells(ratio, iou, reach), name
 
 
+@pytest.mark.guard
 def test_the_concepts_table_carries_the_reach() -> None:
     """§8.29.6 groups the kinds; its numbers are the script's, and it has the reach
     column with the two that matter: the gable's miss and the nominal sections'."""
@@ -403,10 +405,12 @@ def test_the_gate_row_states_the_gate_the_conditions_and_the_reach(skill: Path) 
     assert "half the depth" in row
 
 
+@pytest.mark.guard
 def test_the_twin_skills_are_identical() -> None:
     assert SKILLS[0].read_bytes() == SKILLS[1].read_bytes()
 
 
+@pytest.mark.guard
 def test_no_document_says_that_tips_always_agree() -> None:
     """The sentence round 1 wrote next to the gate — "shadow length and tip always
     agree (the height is exact)" — is false for every gabled building and every
@@ -547,6 +551,7 @@ def test_the_stroke_widths_are_the_2d_presets() -> None:
     assert cases["wall"].record.height_cm == 200.0 and cases["picket fence"].record.height_cm == 120.0
 
 
+@pytest.mark.guard
 def test_shadow_agreement_narrative_is_not_duplicated_outside_adr059() -> None:
     """Issue #700: the detailed narrative of reach differences, pre-#440 gable geometry
     and fence porosity belongs solely in ADR-059's builders addendum. Neither §8.29.6

@@ -13,6 +13,7 @@ Verifies that:
 
 from unittest.mock import MagicMock
 
+import pytest
 from PyQt6.QtCore import QPointF, Qt
 from PyQt6.QtGui import QKeyEvent, QMouseEvent
 
@@ -856,6 +857,7 @@ class TestToolSwitchesGoThroughTheView:
 
         assert canvas._input_buffer.text == ""
 
+    @pytest.mark.guard
     def test_nothing_outside_the_view_reaches_the_tool_manager(self) -> None:
         """A drift guard: the four context-menu/offset sites now use the view."""
         from pathlib import Path

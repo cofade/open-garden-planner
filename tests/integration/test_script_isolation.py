@@ -120,12 +120,14 @@ ALL_SCRIPTS = sorted(path.name for path in SCRIPTS.glob("*.py"))
 SELF_ISOLATING = [script for script in ALL_SCRIPTS if _calls_the_isolation(_tree(script))]
 
 
+@pytest.mark.guard
 def test_the_enumeration_finds_the_scripts_that_isolate_themselves() -> None:
     """Were the reading of the scripts broken, every test below would pass on nothing."""
     assert {"make_bench_plans.py", "make_scene3d_edge_plan.py", "measure_region_work.py"} <= set(SELF_ISOLATING)
     assert len(ALL_SCRIPTS) >= 35 and len([s for s in ALL_SCRIPTS if _reaches_the_app(_tree(s))]) >= 11
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize("script", ALL_SCRIPTS)
 def test_every_script_that_reaches_the_app_isolates_itself_or_says_why_not(script: str) -> None:
     tree = _tree(script)
@@ -142,6 +144,7 @@ def test_every_script_that_reaches_the_app_isolates_itself_or_says_why_not(scrip
         "script_isolation (see its docstring) or add it to NOT_ISOLATED with the reason.")
 
 
+@pytest.mark.guard
 def test_the_exemptions_are_all_needed() -> None:
     """An exemption for a script that is gone is a hole waiting for its namesake."""
     assert set(NOT_ISOLATED) <= set(ALL_SCRIPTS)
@@ -149,6 +152,7 @@ def test_the_exemptions_are_all_needed() -> None:
     assert all(reason.strip() for reason in (*NOT_ISOLATED.values(), *ARRIVING_WITH_L1.values()))
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize("script", SELF_ISOLATING)
 def test_the_isolation_comes_before_the_app_is_imported(script: str) -> None:
     """Read off the script's own text: the guarded ``isolate_profile()`` stands
@@ -169,6 +173,7 @@ def test_the_isolation_comes_before_the_app_is_imported(script: str) -> None:
     assert ast.unparse(main.body[0]) == "script_isolation.isolate()"
 
 
+@pytest.mark.guard
 def test_the_mutation_script_imports_nothing_of_the_app() -> None:
     """It rewrites source files and runs pytest: every child it starts is pytest."""
     source = (SCRIPTS / "mutation_check_scene3d.py").read_text(encoding="utf-8")

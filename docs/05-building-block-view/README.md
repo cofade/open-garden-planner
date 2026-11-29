@@ -974,3 +974,7 @@ and keeps the `QT_CORE_ONLY` modules (`core/i18n.py`, `services/task_generator.p
 `services/soil_service.py`) off the widget modules;
 the graph and scoped line/import measurements are in the audit evidence. These
 are responsibility extractions, not new domain or persistence implementations.
+
+`scripts/affected_tests.py` (#1054, ADR-085) selects the local tests for a set of changed
+files from the import graph of `src/`, `tests/`, `scripts/` and `installer/`; CI runs the
+full suite. It imports no product code.

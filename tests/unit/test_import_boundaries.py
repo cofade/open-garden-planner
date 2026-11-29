@@ -70,6 +70,7 @@ def test_boundary_detector(source, relative, forbidden):
     assert bool(check_source(source, relative)) is forbidden
 
 
+@pytest.mark.guard  # reads every module the QtCore-only closure reaches (#1054)
 def test_the_qt_core_only_modules_reach_no_widget_module():
     assert {"core/i18n.py", "services/task_generator.py", "services/soil_service.py"} <= set(
         QT_CORE_ONLY)

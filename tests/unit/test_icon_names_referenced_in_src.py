@@ -53,6 +53,7 @@ def _referenced_literals() -> dict[str, set[str]]:
 REFERENCED = _referenced_literals()
 
 
+@pytest.mark.guard
 def test_gate_sees_the_call_sites() -> None:
     """Sanity: the regex must actually find the app's icon calls (a silent
     regex mismatch would make this whole gate vacuous)."""
@@ -60,6 +61,7 @@ def test_gate_sees_the_call_sites() -> None:
     assert "zoom_in" in REFERENCED and "eye" in REFERENCED and "status_coords" in REFERENCED
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize("name", sorted(REFERENCED), ids=str)
 def test_every_referenced_icon_name_exists(name: str) -> None:
     assert name in available_icons(), (
@@ -104,6 +106,7 @@ def test_lookup_tables_name_existing_icons(qtbot) -> None:
     assert not missing, missing
 
 
+@pytest.mark.guard
 def test_properties_panel_object_type_icons_exist() -> None:
     """The map that used to request the non-existent `lawn.svg`."""
     source = (_SRC / "ui" / "panels" / "properties_panel.py").read_text(encoding="utf-8")

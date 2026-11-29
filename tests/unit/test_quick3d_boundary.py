@@ -73,6 +73,7 @@ def _sources() -> list[Path]:
     return sorted(PRODUCT.rglob("*.py"))
 
 
+@pytest.mark.guard
 def test_the_scan_covers_the_whole_tree() -> None:
     files = _sources()
     assert len(files) > 250, "the scan must walk the whole product, sub-packages included"
@@ -80,6 +81,7 @@ def test_the_scan_covers_the_whole_tree() -> None:
     assert PRODUCT / "core" / "scene3d" / "interleave.py" in files
 
 
+@pytest.mark.guard
 def test_only_the_engine_package_imports_the_engine() -> None:
     """G1. Any other module that imports (or names) a Qt Quick module is an offender."""
     offenders = sorted(
@@ -89,6 +91,7 @@ def test_only_the_engine_package_imports_the_engine() -> None:
     assert offenders == []
 
 
+@pytest.mark.guard
 def test_inside_the_package_only_the_engine_modules_import_it() -> None:
     """The package's own split: ``geometry`` and ``host`` are the engine; ``adapter``,
     ``materials``, ``look``, ``shots``, ``qt_messages``, ``runlog`` hold every decision
@@ -102,6 +105,7 @@ def test_inside_the_package_only_the_engine_modules_import_it() -> None:
         "offscreen.py", "qt_messages.py", "runlog.py", "selftest.py", "shots.py"}
 
 
+@pytest.mark.guard
 def test_only_the_video_writer_imports_qt_multimedia() -> None:
     """L6.2 (ADR-072): one module, imported when a tour is first saved. Its FFmpeg is 20 MB
     of DLLs, and a second importer would be a second reason to load them at start."""
@@ -113,6 +117,7 @@ def test_only_the_video_writer_imports_qt_multimedia() -> None:
     assert importers == ["open_garden_planner/ui/view3d/video_writer.py"]
 
 
+@pytest.mark.guard
 def test_the_product_never_uses_a_qquickwidget() -> None:
     """ADR-048 criterion 3: a ``QQuickWidget`` moves the whole top-level window onto RHI
     composition (2D pan x1.4–x5.7). The engine package hosts a ``QQuickView``; it does
@@ -339,6 +344,7 @@ def _product_sources() -> list[Path]:
     return list(_sources())
 
 
+@pytest.mark.guard
 def test_only_the_recorder_names_a_process_wide_qt_hook() -> None:
     """``qInstallMessageHandler`` and ``QLoggingCategory.installFilter`` — nowhere in
     ``src/`` but in the two allow-listed files."""
@@ -349,6 +355,7 @@ def test_only_the_recorder_names_a_process_wide_qt_hook() -> None:
                    if path != PACKAGE / "qt_messages.py")
 
 
+@pytest.mark.guard
 def test_only_the_offscreen_render_reaches_the_recorders_install() -> None:
     """…and it refuses beside a shown window before it does (``render_records``): the
     refusal's question is asked on an earlier line than the install."""
@@ -367,6 +374,7 @@ def test_only_the_offscreen_render_reaches_the_recorders_install() -> None:
     assert any(asked[0] < line < installs[0][1] for line in raised), "and so does the refusal"
 
 
+@pytest.mark.guard
 def test_every_render_thread_signal_is_connected_queued() -> None:
     """A Python slot on ``frameSwapped`` / ``sceneGraphError`` / the ``afterRendering``
     family runs on the render thread unless the connection is queued — the same hazard
@@ -395,6 +403,7 @@ def test_every_render_thread_signal_is_connected_queued() -> None:
         "what the host listens to today")
 
 
+@pytest.mark.guard
 def test_the_spike_is_gone_and_nothing_names_it() -> None:
     """The L0 spike installed a process-wide Python handler and connected render-thread
     signals directly, beside shown windows — the one exception to this file's rules,
