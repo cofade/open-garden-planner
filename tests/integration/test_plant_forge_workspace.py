@@ -422,9 +422,17 @@ def _run_forge_renderer(tmp_path, *, slow_refresh=False):
     return result
 
 
+@pytest.fixture(scope="module")
+def forge_run(tmp_path_factory):
+    """One forge driver run (default arguments) for both readers below (#1053): they asked
+    for the same arguments and the same environment. The perf test keeps runs of its own:
+    a measurement shares no process with other work."""
+    return _run_forge_renderer(tmp_path_factory.mktemp("forge_render"))
+
+
 @render_alone("its driver also times 45 scrub callbacks")
-def test_real_engine_scrubs_the_same_forged_models(tmp_path):
-    result = _run_forge_renderer(tmp_path)
+def test_real_engine_scrubs_the_same_forged_models(forge_run):
+    result = forge_run
     assert result["summer"] == result["summer_again"] == 1.
     assert result["winter"] == 0.
     assert result["changed_channels"] > 3000
@@ -433,11 +441,11 @@ def test_real_engine_scrubs_the_same_forged_models(tmp_path):
 
 
 @render_alone("its driver also times 45 scrub callbacks")
-def test_a_forged_tree_regrown_in_place_draws_what_a_fresh_build_draws(tmp_path):
+def test_a_forged_tree_regrown_in_place_draws_what_a_fresh_build_draws(forge_run):
     """#531 on the engine: LOD0 -> LOD1 keeps the tree's Models (their geometry objects
     take the new buffers) and the frame equals the frame of fresh Models with the same
     parts, channel for channel. ADR-069 withdrew an in-place path that drew nothing."""
-    result = _run_forge_renderer(tmp_path)
+    result = forge_run
     assert result["regrow_reused"] >= 2 and result["regrow_reused"] == result["regrow_models"]
     assert result["regrow_destroyed"] == 0, result
     assert result["regrow_changed_channels"] > 1000, "LOD1 must look different from LOD0"
