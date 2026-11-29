@@ -1444,7 +1444,9 @@ _SHARD_OPTION = re.compile(r"--shard=\$\{\{ matrix\.shard \}\}/(?P<total>\d+)(?!
 #: dropped `pipefail` all change the argv list and fail here.
 TEST_PARTITION_COMMANDS = [
     ["set", "-o", "pipefail"],
-    ["pytest", "tests/", "-v", "--durations=0", "-p", "scripts.ci_shard",
+    # `python -m pytest`, not `pytest`: only `-m` puts the checkout on sys.path, and without
+    # it `-p scripts.ci_shard` exits 4 ("No module named 'scripts'"), measured on PR #1064.
+    ["python", "-m", "pytest", "tests/", "-v", "--durations=0", "-p", "scripts.ci_shard",
      "--shard=${{", "matrix.shard", f"}}}}/{PARTITIONS}", "2>&1"],
     ["tee", "test-durations.txt"],
 ]
@@ -1452,7 +1454,7 @@ TEST_PARTITION_COMMANDS = [
 #: commands, so `pytest … || tee …` and `pytest … & tee …` (a red suite reported green) give
 #: the same argv list as the real pipe; this list keeps the `|` (#1051 review round 2).
 TEST_PARTITION_SCRIPT = (
-    "set -o pipefail pytest tests/ -v --durations=0 -p scripts.ci_shard "
+    "set -o pipefail python -m pytest tests/ -v --durations=0 -p scripts.ci_shard "
     f"--shard=${{{{ matrix.shard }}}}/{PARTITIONS} 2>&1 | tee test-durations.txt"
 ).split()
 COVERAGE_PARTITION_COMMANDS = [

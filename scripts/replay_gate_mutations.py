@@ -61,7 +61,7 @@ _FAILED_IN_PIN = re.compile(
 
 QUIET_STEP = "Run performance budgets on a quiet runner"
 SHARD_RUN = (
-    "          pytest tests/ -v --durations=0 -p scripts.ci_shard --shard=${{ matrix.shard }}/4"
+    "          python -m pytest tests/ -v --durations=0 -p scripts.ci_shard --shard=${{ matrix.shard }}/4"
     " 2>&1 | tee test-durations.txt"
 )
 SERIAL_STEP = "Measure the perf tests serially"

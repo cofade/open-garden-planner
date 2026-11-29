@@ -247,7 +247,7 @@ trust this table):
 | Job | Command | Notes |
 |-----|---------|-------|
 | Lint | `ruff check src/ tests/ scripts/` | Widened from `src/`-only in #411 |
-| Test partition (0-3) | `pytest tests/ -v --durations=0 -p scripts.ci_shard --shard=N/4` with `QT_QPA_PLATFORM: offscreen` | Job `test-shards` (#1051): four disjoint test-ID hash partitions of the default suite. Installs Qt's xcb/EGL system libs first - this is the canonical headless-test recipe for Linux sessions too |
+| Test partition (0-3) | `python -m pytest tests/ -v --durations=0 -p scripts.ci_shard --shard=N/4` with `QT_QPA_PLATFORM: offscreen` | Job `test-shards` (#1051): four disjoint test-ID hash partitions of the default suite. Installs Qt's xcb/EGL system libs first - this is the canonical headless-test recipe for Linux sessions too |
 | Test performance | `scripts/check_translations.py`, then `pytest tests/ -m perf -v -n 0` | Job `test-perf`: a separate command because `addopts` deselects the `perf`-marked timing tests from the default run (§8.10.4) |
 | Test | runs no test | The required check: `if: always()`, needs both jobs above, and fails unless both succeeded (a skipped required job would report as passing). Writes the report-only duration comparison into the job summary |
 | Security | `bandit -r src/ --severity-level high` + `scripts/check_no_secrets.py` | Bandit fails only on HIGH severity |

@@ -97,13 +97,16 @@ jobs:
       # partition. On this 20-core box the same flag gave 4.31x over serial at `-n 8`
       # (673.6s -> 156.2s); at 4 workers the measured figure is 2.7x (245.2s), so 4.31x
       # must not be quoted as this job's speed-up.
+      #
+      # `python -m pytest`, not `pytest`: only `-m` puts the checkout on sys.path, which
+      # `-p scripts.ci_shard` needs (the console script exits 4, "No module named 'scripts'").
       - name: Run tests
         shell: bash
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
           set -o pipefail
-          pytest tests/ -v --durations=0 -p scripts.ci_shard --shard=${{ matrix.shard }}/4 2>&1 | tee test-durations.txt
+          python -m pytest tests/ -v --durations=0 -p scripts.ci_shard --shard=${{ matrix.shard }}/4 2>&1 | tee test-durations.txt
 
       - name: Upload the partition's duration report
         if: always()
