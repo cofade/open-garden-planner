@@ -29,10 +29,14 @@ from typing import Any
 
 import pytest
 
-from tests.integration.quick3d_render_support import render_tier
+from tests.integration.quick3d_render_support import render_alone, render_tier
 from tests.integration.workspace_gate_support import GateRun, run_gate
 
-pytestmark = [*render_tier, pytest.mark.perf]
+pytestmark = [
+    *render_tier,
+    pytest.mark.perf,
+    render_alone("asserts a first-frame time and a memory growth per cycle"),
+]
 
 #: The first switch to 3D (View → "3D View": Split) to the first finished readback, on a
 #: hardware adapter. Measured on the RTX 4070 (§8.29.9): 2.3 s (small plan), 3.3 s (large),

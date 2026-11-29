@@ -60,11 +60,15 @@ from tests.integration.quick3d_render_support import (
     keep_artifacts,
     load_rgb,
     luma,
+    render_alone,
     render_env,
     render_tier,
 )
 
-pytestmark = render_tier
+pytestmark = [
+    *render_tier,
+    render_alone("the module fixture runs the keep-alive scenarios, which sample memory"),
+]
 
 DRIVER = Path(driver.__file__).resolve()
 Run = tuple[dict[str, Any], Path]

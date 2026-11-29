@@ -180,6 +180,7 @@ qt_api = "pyqt6"
 markers = [
     "perf: performance benchmarks and NFR budget tests",
     "soak: a multi-process memory soak; the render3d CI job excludes it (#540)",
+    "render_alone(reason): a render-tier test that must not run beside another render-tier test (measures time or memory, needs the desktop, or needs much GPU memory; #1052)",
     "real_weather_worker: tests exercising the real _WeatherFetchWorker lifecycle",
     "style_gaps_allowed(reason): an integration test that leaves an item's style attributes out of step with its brush and pen on purpose (tests/integration/conftest.py)",
 ]

@@ -468,3 +468,76 @@ so it is runner variance rather than one heavy partition. The whole run meets 13
 Queue waits come from concurrent runs of other branches on the 20-job limit, which this
 workflow cannot control. A later change can revisit the partition and group counts from the
 duration report.
+
+## ADR-058 addendum: the render tier runs in phases on a GPU (#1052, 29 November 2026)
+
+**Status.** Chore, package 2 of #1049, first half. No product code. CI's Render 3D job is
+unchanged (`-n 0` on the software rasterisers).
+
+**Context.** On the developer machine the render tier ran one module after the other with the
+GPU nearly idle. A parallel run needs `--dist loadfile`: `worksteal` hands single tests to
+workers, and each worker that gets a test of a module starts that module's driver again. Some
+render-tier tests must not share the machine: nine or more time or memory bounds had no `perf`
+or `soak` marker (the driver measures them, so `test_perf_marker_guard.py` cannot see them),
+others need the focus, full screen or a maximised window, or much GPU memory. Fixed artifact
+names and the capture driver's Agent API (port 8765) collided between processes.
+
+**Decision.**
+
+- A marker `render_alone(reason)` (`quick3d_render_support.render_alone`). A test is ALONE when
+  it asserts a time, a frame rate, a memory value or a growth rate; has `perf` or `soak`; needs
+  the keyboard focus, a front window, full screen, a maximised or minimised window or the screen
+  geometry; renders above 1920 x 1080, a Beauty Board or the Ultra preset; or fails when a
+  bounded wait runs out. Everything else is PARALLEL.
+- `tests/unit/test_render_tier_declarations.py` holds both lists exactly, checks the mark
+  against them, requires every `perf`/`soak` test to be ALONE, and
+  scans PARALLEL asserts for timing names (`STRUCTURAL_OK` names the exceptions). Each check has
+  a planted-violation control.
+- `scripts/run_render_tier.py --tier ci|full --workers N`: phase A (unmarked, `-n N --dist
+  loadfile`), B (`render_alone`), C (`perf`), D (`soak`, full only), each B-D at `-n 0`. A phase
+  passes only with exit code 0 and at least one test that ran (its JUnit report): an empty or
+  all-skipped phase is a failure. The lock is OS-held (`msvcrt.locking` / `fcntl.flock`) on one
+  file in the user's home, so no temp directory splits it and no stale lock outlives its
+  process; a second start exits with code 2. A software rasteriser gets one worker, the Linux
+  default `LIBGL_ALWAYS_SOFTWARE=1` of `render_env` included.
+- Artifacts go to `$OGP_RENDER3D_ARTIFACTS/[<phase>/]<xdist worker or main>/`; fixed-name reports through
+  `artifact_path`. `view3d_capture_driver.main_window_on_plan` switches the Agent API server off.
+
+`xdist_group` stays rejected (above): the split is a marker and a phase, not a schedule group.
+
+**Measured** (dev box, RTX 4070 12 GB, Direct3D 11, `--tier ci`, the GPU otherwise idle):
+
+| Run | Wall time | A parallel | B alone | C perf | Peak GPU memory |
+|---|---|---|---|---|---|
+| serial `-n 0 -m "not perf and not soak"`, master, 3 runs | 1345 / 1326 / 1307 s (median 1326) | - | - | - | 2656 MiB |
+| runner, 3 workers, 1 run | 1182 s | 305 s | 686 s | 191 s | 2911 MiB |
+
+A + B (the serial run's tests) took 991 s, 0.75 of serial. The one failure, in C, fails on
+master alone too (#1068).
+
+**Outcome: the sweep is deferred.** Phase B is 58 % of the runner's wall time, above #1052's
+50 % stop line, so the parallel gain is small until the alone phase shrinks. The worker sweep
+(1-4 workers, three runs each) and the choice of the default `--workers` (3 for now, not yet
+measured against 1, 2 and 4) wait for #1053. #1053 targets: the two alone files
+(`test_quick3d_lifecycle.py` 351 s and `test_view3d_workspace_render.py` 150 s serial), and the
+mixed modules that start their module driver twice, once in A for their parallel tests and
+once in B for their alone tests (`test_quick3d_engine.py`, `test_directors_cut_render.py`).
+
+**Independent review of the first draft (PR #1070).** Four changes after the measurement above,
+so the table is the classification of that day (135 ALONE / 150 PARALLEL):
+
+- an empty or all-skipped phase fails (it passed with exit code 5 before; a tier that skipped
+  itself would have read as green);
+- the lock moved from a create-exclusive file in the temp directory, whose stale-lock removal
+  could admit two runs and whose path changed with `TEMP`, to an OS-held lock in the home;
+- reports go to a folder per phase as well as per worker (B, C and D each overwrote
+  `main/workspace-render-measured.json`);
+- more tests run alone: all of `test_scene3d_ground_render.py` (its module fixture runs the
+  keep-alive scenarios, which sample memory), the two plant-forge correctness tests whose
+  driver also times 45 scrub callbacks, and the walk test whose pace divides a distance by
+  wall time. The keyword scan's exemptions now name the exact structural tokens. Phase B grows
+  with this: #1053's measurement starts from the new lists, not from the table above.
+
+**Pins.** `tests/unit/test_render_tier_declarations.py`, `tests/unit/test_run_render_tier.py`,
+`tests/unit/test_quick3d_packaging.py::TestRenderJob` (the workspace module is render tier and
+alone).

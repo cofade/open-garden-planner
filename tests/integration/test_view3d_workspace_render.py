@@ -53,10 +53,13 @@ from typing import Any
 
 import pytest
 
-from tests.integration.quick3d_render_support import render_tier
+from tests.integration.quick3d_render_support import artifact_path, render_alone, render_tier
 from tests.integration.workspace_gate_support import PLANS, GateRun, run_gate
 
-pytestmark = render_tier
+pytestmark = [
+    *render_tier,
+    render_alone("the whole app on the desktop: the keyboard focus, wall-clock bounds, soaks"),
+]
 #: G2 and G11 read the wall clock: they carry ``perf`` as well (ADR-058) and run only
 #: when it is asked for — the whole file on the GPU is
 #: ``OGP_RENDER3D=1 pytest tests/integration/test_view3d_workspace_render.py -m "perf or not perf" -n 0``.
@@ -73,7 +76,7 @@ EDIT_TO_FRAME_P95_MS = 50.0
 PAN_RATIO = 1.3
 SOFTWARE_ADAPTERS = ("Basic Render", "llvmpipe", "SwiftShader", "softpipe")
 #: Everything measured in this module, for the report (printed when the module ends;
-#: written to ``OGP_RENDER3D_ARTIFACTS`` when that names a directory).
+#: written to ``$OGP_RENDER3D_ARTIFACTS/[<phase>/]<worker>/`` when that names a directory).
 MEASURED: dict[str, Any] = {}
 
 
@@ -100,10 +103,9 @@ def _report() -> Iterator[None]:
     yield
     text = json.dumps(MEASURED, indent=1, default=str)
     print(f"\n[workspace render tier] measured:\n{text}")  # noqa: T201 - the tier's report
-    target = os.environ.get("OGP_RENDER3D_ARTIFACTS")
-    if target:
-        Path(target).mkdir(parents=True, exist_ok=True)
-        (Path(target) / "workspace-render-measured.json").write_text(text, encoding="utf-8")
+    kept = artifact_path("workspace-render-measured.json")
+    if kept is not None:
+        kept.write_text(text, encoding="utf-8")
 
 
 # ── G5: the app closes clean — 3D never opened, visible, hidden ──────────────

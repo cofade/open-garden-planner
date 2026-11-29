@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tests.integration.quick3d_render_support import render_tier
+from tests.integration.quick3d_render_support import render_alone, render_tier
 from tests.integration.test_directors_cut_render import drive
 
 pytestmark = render_tier
@@ -25,6 +25,7 @@ pytestmark = render_tier
 SAME_DETAIL_MEAN = 0.5
 
 
+@render_alone("asserts the longest GUI stall in ms and a bounded teardown")
 def test_an_agent_gets_pictures_while_the_owner_sees_only_the_plan(tmp_path: Path) -> None:
     result = drive(tmp_path, "agent_unseen")
     assert not result["host_before"]

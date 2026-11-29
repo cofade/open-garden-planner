@@ -52,6 +52,7 @@ from tests.integration.quick3d_render_support import (
     failure_report,
     load_rgb,
     private_dirs,
+    render_alone,
     render_tier,
     run_driver,
 )
@@ -282,6 +283,7 @@ class TestOnTheRealRenderer:
         assert float(np.abs(last - first).mean()) < 0.5
         assert float(np.abs(changed - first).mean()) > 0.05
 
+    @render_alone("asserts a median edit-to-frame time")
     def test_an_edit_is_on_screen_within_the_frame_budget(
             self, run: tuple[dict[str, Any], Path]) -> None:
         """ADR-048 entries 5/6 (moved here by ADR-059): edit → snapshot → diff → engine →
@@ -309,6 +311,7 @@ class TestOnTheRealRenderer:
         frame = load_rgb(out / "embed_container.png")
         assert len(np.unique(frame.reshape(-1, 3), axis=0)) > 50  # the embedded view renders
 
+    @render_alone("asserts a ratio of 2D pan times")
     def test_the_2d_pan_step_costs_the_same_with_the_3d_container_visible(
             self, run: tuple[dict[str, Any], Path]) -> None:
         """G12 in milliseconds: median 2D pan step (incl. flush) with the container
@@ -322,6 +325,7 @@ class TestOnTheRealRenderer:
         assert embed["ratio"] is not None and embed["ratio"] <= 1.3, embed
         assert embed["control_ratio"] > embed["ratio"], embed
 
+    @render_alone("bounds the plan's open time and the engine import time")
     def test_the_plan_opens_in_a_reportable_time(self, run: tuple[dict[str, Any], Path]) -> None:
         """Not a budget (ADR-048 criterion 5 is judged on the owner's hardware in L1.3) — a
         tripwire that the numbers the report quotes exist and are sane: request → first

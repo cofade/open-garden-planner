@@ -699,8 +699,18 @@ def main_window_on_plan(clock_zone: Any = None, plan: Path = PLAN, *,
 
     ``clock_zone`` builds the one SimClock through its public ``tz`` constructor instead of
     the system zone - a test seam, not a private attribute write."""
+    import open_garden_planner.app.settings as app_settings
     from open_garden_planner.app.application import GardenPlannerApp
     from open_garden_planner.ui.view3d.workspace import WorkspaceMode
+
+    # #1052: the Agent API server stays off, as in the workspace gate hook and the selection
+    # driver. Left on, it bound port 8765 1.5 s after the window, and two drivers of a
+    # parallel render run competed for it. The agent scenarios call the window's
+    # ``_agent_render_3d`` directly and need no server. The store is this driver's own
+    # (``quick3d_child_site``).
+    store = app_settings.create_qsettings()
+    store.setValue(app_settings.AppSettings.KEY_AGENT_API_ENABLED, False)
+    store.sync()
 
     if clock_zone is not None:
         import open_garden_planner.core.sim_clock as sim_clock_module

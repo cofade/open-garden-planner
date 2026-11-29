@@ -31,6 +31,7 @@ from open_garden_planner.core.scene3d.weather import DEW_RISE_DEG
 from tests.integration.quick3d_render_support import (
     REPO,
     keep_artifacts,
+    render_alone,
     render_env,
     render_tier,
 )
@@ -103,12 +104,14 @@ def host_answers(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     return drive(tmp_path_factory.mktemp("capture"), "host")
 
 
+@render_alone("reads the host scenario, which captures 3840 x 2160")
 def test_a_capture_at_the_views_size_is_the_view(host_answers: dict[str, Any]) -> None:
     assert host_answers["capture_vs_view"]["max"] <= SAME
     assert host_answers["taken_size"] == host_answers["size"]
     assert host_answers["format"] == "Format_RGBX8888", "an opaque picture"
 
 
+@render_alone("reads the host scenario, which captures 3840 x 2160")
 def test_the_window_is_behind_and_renders_all_the_same(host_answers: dict[str, Any]) -> None:
     """``scripts/quiet_windows``: no focus taken, under the other windows, and every other test
     in this file reads its frames from that very window."""
@@ -118,6 +121,7 @@ def test_the_window_is_behind_and_renders_all_the_same(host_answers: dict[str, A
         assert not behind["foreground"]
 
 
+@render_alone("reads the host scenario, which captures 3840 x 2160")
 def test_every_size_comes_out_exact_and_shows_something(host_answers: dict[str, Any]) -> None:
     for name, row in host_answers["sizes"].items():
         width, height = (int(side) for side in name.split("x"))
@@ -134,6 +138,7 @@ FITTED_CHANGED_SHARE = (0.01, 0.15)
 FITTED_MEAN = 3.0
 
 
+@render_alone("reads the host scenario, which captures 3840 x 2160")
 def test_a_still_pictures_fitted_shadows_change_only_its_own_frame(host_answers: dict[str, Any]) -> None:
     """#734: ``capture(fitted_shadows=True)`` - what a photo, an agent's picture and a held
     camera's frame ask for - sharpens the shadow map for that frame and puts the view's fit
@@ -147,6 +152,7 @@ def test_a_still_pictures_fitted_shadows_change_only_its_own_frame(host_answers:
     assert fitted["flag_after"] is False, fitted
 
 
+@render_alone("reads the host scenario, which captures 3840 x 2160")
 def test_another_camera_moves_nothing_on_screen(host_answers: dict[str, Any]) -> None:
     assert host_answers["other_vs_view"]["mean"] > 5.0, "the picture really is from elsewhere"
     assert host_answers["view_after_capture"]["max"] <= SAME
@@ -154,10 +160,12 @@ def test_another_camera_moves_nothing_on_screen(host_answers: dict[str, Any]) ->
     assert host_answers["capture_off_after"], "the capture view rests again"
 
 
+@render_alone("reads the host scenario, which captures 3840 x 2160")
 def test_a_capture_from_a_camera_is_what_the_view_shows_from_there(host_answers: dict[str, Any]) -> None:
     assert host_answers["other_vs_view_moved"]["max"] <= SAME
 
 
+@render_alone("reads the host scenario, which captures 3840 x 2160")
 def test_photo_settings_develop_the_picture_and_off_is_the_view_again(host_answers: dict[str, Any]) -> None:
     for name, row in host_answers["photo"].items():
         assert row["mean"] > 1.0, f"{name} changed nothing"
@@ -166,6 +174,7 @@ def test_photo_settings_develop_the_picture_and_off_is_the_view_again(host_answe
     assert host_answers["photo_kept"], "and the owner's settings stay"
 
 
+@render_alone("reads the host scenario, which captures 3840 x 2160")
 def test_a_saved_photo_has_the_blur_its_preview_shows(host_answers: dict[str, Any]) -> None:
     """#743: Qt's blur was about 2 px at any picture size, so a 4K save was much sharper than the
     pane that previewed it (0.53 against 0.92 of the detail kept). The blur is a share of the
@@ -177,6 +186,7 @@ def test_a_saved_photo_has_the_blur_its_preview_shows(host_answers: dict[str, An
     assert abs(parity["preview_middle"] - parity["save_middle"]) <= BLUR_PARITY_MIDDLE, parity
 
 
+@render_alone("reads the host scenario, which captures 3840 x 2160")
 def test_the_blur_slider_moves_the_picture_and_keeps_the_focus_sharp(
         host_answers: dict[str, Any]) -> None:
     """The 3D review of #729: the only pin was ``mean > 1.0``, which passed while the owner saw
@@ -188,6 +198,7 @@ def test_the_blur_slider_moves_the_picture_and_keeps_the_focus_sharp(
         assert row["focus_ratio"] >= SLIDER_FOCUS_KEPT, slider
 
 
+@render_alone("renders 3840 x 2160")
 def test_the_blur_bleeds_no_sharp_colour_and_softens_a_near_edge(tmp_path: Path) -> None:
     """#743 on a bench with known answers (``photoblur_bench.qml``, the product's PhotoBlur.qml).
     Qt's blur, measured on the same bench: a 7-8 level fringe of the in-focus bar on the blurred
@@ -208,11 +219,13 @@ def test_the_blur_bleeds_no_sharp_colour_and_softens_a_near_edge(tmp_path: Path)
     assert small["blurred"]["near_rim"] <= BENCH_RIM[0] and large["blurred"]["near_rim"] <= BENCH_RIM[1], result
 
 
+@render_alone("reads the host scenario, which captures 3840 x 2160")
 def test_no_blur_with_a_focus_is_the_view_to_the_level(host_answers: dict[str, Any]) -> None:
     """Blur 0 draws no blur effect at all: the frame is the view's, not a level apart."""
     assert host_answers["blur"]["zero"]["max"] == 0, host_answers["blur"]["zero"]
 
 
+@render_alone("reads the host scenario, which captures 3840 x 2160")
 def test_the_engine_reported_nothing(host_answers: dict[str, Any]) -> None:
     health = host_answers["health"]
     assert health["ok"] and not health["warnings"] and health["error"] is None
@@ -234,6 +247,7 @@ def test_a_grades_table_is_the_view_through_it_and_turns_nothing_red(tmp_path: P
     assert result["after"]["max"] <= SAME, "and the view comes back"
 
 
+@render_alone("uses the Ultra preset")
 def test_blur_on_the_ultra_preset_draws_and_does_not_take_the_render_thread_down(tmp_path: Path) -> None:
     """Ultra's reflections + glow + occlusion with depth of field in one chain crashed d3d11.dll
     at an owner's first focus click (#390's manual test): no result file, a dead process. With
@@ -372,6 +386,7 @@ def test_a_day_lapse_does_not_flicker_at_dawn_or_dusk(tmp_path: Path) -> None:
             assert measured["alternation"] < DAYLAPSE_ALTERNATION, (name, key, measured)
 
 
+@render_alone("renders 3840 x 2160")
 def test_a_4k_picture_keeps_the_low_suns_horizon_band_within_1080ps_look(
         tmp_path: Path) -> None:
     """#733: the review read the horizon band about 9 levels darker at 4K and blamed Qt's
@@ -431,6 +446,7 @@ def test_a_small_pane_has_its_1080p_saves_occlusion(ao_heights: dict[str, Any], 
         assert abs(row["worst_band"]) <= AO_PANE_BAND, (name, height, row)
 
 
+@render_alone("asserts a refusal within 100 ms")
 def test_the_agents_picture_refuses_cleanly_and_changes_nothing(tmp_path: Path) -> None:
     result = drive(tmp_path, "agent")
     assert result["while_warming"]["refused"] == "warming_up"

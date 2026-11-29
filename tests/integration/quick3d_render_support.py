@@ -93,6 +93,21 @@ render_tier = [
     pytest.mark.timeout(900),
 ]
 
+
+def render_alone(reason: str) -> pytest.MarkDecorator:
+    """Mark a render-tier test that must run with no other render-tier test beside it.
+
+    ``scripts/run_render_tier.py`` runs the render tier in phases (#1052): the unmarked
+    tests in parallel, one module per worker (``--dist loadfile``), and the tests with
+    this mark afterwards, one at a time. A test is an alone test when it asserts a time,
+    a frame rate, a memory value or a growth rate; carries ``perf`` or ``soak``; needs the
+    keyboard focus, a front window, full screen, a maximised or minimised window or the
+    screen geometry; renders above 1920 x 1080, a Beauty Board or the Ultra preset; or
+    fails when a bounded wait runs out. ``tests/unit/test_render_tier_declarations.py``
+    holds every render-tier test in one of two exact lists and checks this mark against
+    them."""
+    return pytest.mark.render_alone(reason=reason)
+
 # Full looks and living boards render many independent phases (#892). Keep the
 # original hang diagnostic per phase and a separate ceiling for the entire child.
 BOARD_PHASE_WATCHDOG_S = 780
@@ -298,14 +313,36 @@ def _offscreen_adapter(result: dict[str, Any]) -> str | None:
     return None
 
 
+def artifact_worker() -> str:
+    """The folder of this test process under ``OGP_RENDER3D_ARTIFACTS``: the xdist worker
+    (``gw0`` …) or ``main`` for a run without workers, under the runner's phase when
+    ``scripts/run_render_tier.py`` set ``OGP_RENDER3D_PHASE`` (``b-alone/main`` …, #1052). Two
+    workers of one parallel run, and two phases of one runner, never write the same file;
+    a plain pytest run (CI) keeps ``main``."""
+    worker = os.environ.get("PYTEST_XDIST_WORKER", "main")
+    phase = os.environ.get("OGP_RENDER3D_PHASE", "")
+    return f"{phase}/{worker}" if phase else worker
+
+
+def artifact_path(name: str) -> Path | None:
+    """``$OGP_RENDER3D_ARTIFACTS/<worker>/<name>`` with its folder made, or None when the
+    variable is not set — for a report file with a fixed name."""
+    target = os.environ.get("OGP_RENDER3D_ARTIFACTS")
+    if not target:
+        return None
+    folder = Path(target) / artifact_worker()
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder / name
+
+
 def keep_artifacts(out: Path, proc: subprocess.CompletedProcess[str]) -> None:
-    """Copy a driver run's frames, ``result.json`` and log to ``OGP_RENDER3D_ARTIFACTS``
-    (CI uploads that directory) — a failed render on a runner nobody can log into is
-    only debuggable from its pictures."""
+    """Copy a driver run's frames, ``result.json`` and log to
+    ``$OGP_RENDER3D_ARTIFACTS/<worker>/`` (CI uploads that directory) — a failed render on
+    a runner nobody can log into is only debuggable from its pictures."""
     target = os.environ.get("OGP_RENDER3D_ARTIFACTS")
     if not target:
         return
-    destination = Path(target) / f"{out.parent.name}-{out.name}"
+    destination = Path(target) / artifact_worker() / f"{out.parent.name}-{out.name}"
     shutil.copytree(out, destination, dirs_exist_ok=True)
     (destination / "driver-stdio.txt").write_text(
         f"exit {proc.returncode}\n--- stdout ---\n{proc.stdout}\n--- stderr ---\n{proc.stderr}",

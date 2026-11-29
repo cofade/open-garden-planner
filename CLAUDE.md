@@ -21,6 +21,8 @@ venv/Scripts/python.exe -m pytest tests/ -m perf -n 0
 # One file or a few tests: `-n 0` avoids paying worker start-up. Measured on the
 # file below (24 tests): 12.2s serial against 17.0s under `-n auto`.
 venv/Scripts/python.exe -m pytest tests/unit/test_i18n.py -v -n 0
+# 3D render tier on a GPU in phases, under a lock (#1052, §8.10.8)
+venv/Scripts/python.exe scripts/run_render_tier.py --tier ci
 
 # Lint
 venv/Scripts/python.exe -m ruff check src/
