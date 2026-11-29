@@ -208,6 +208,15 @@ def test_write_tools_present_when_enabled_and_tokened() -> None:
     assert names >= WRITE_TOOL_NAMES
 
 
+def test_registry_gates_exactly_the_hand_written_write_tools() -> None:
+    """Appearing only with writes on is not enough: each of these must also be
+    declared ``gate="write_token"``, or it would be listed without its token check
+    (a tool pasted into the ``if r.writes_active:`` block with ``gate="open"``)."""
+    mcp = build_server(_stub_providers(), writes_enabled=True, write_token="tok")
+    gated = {x.name for x in mcp.registrations if x.kind == "tool" and x.gate == "write_token"}
+    assert gated == set(WRITE_TOOL_NAMES)
+
+
 def test_write_tool_names_count() -> None:
     # 27 scene/document writes plus the four file tools (#812).
     assert len(WRITE_TOOL_NAMES) == 31

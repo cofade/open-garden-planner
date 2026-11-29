@@ -258,9 +258,11 @@ class AgentMCP(FastMCP):
 
         **A visibility filter only, not a permission system** (ADR-084): a tool that
         is not listed can still be called by name, and the write-token check is the
-        same with or without the parameter. A call to an unlisted tool skips only
-        the SDK's JSON-schema pre-check, because the SDK looks the tool up in what
-        this listing returned; the tool's own argument validation still runs.
+        same with or without the parameter. The SDK looks a called tool up in what
+        this listing returned, so a call to an unlisted tool skips the SDK's own
+        JSON-schema checks of the arguments and of the result (it logs a warning
+        that the tool is not listed); the tool's own argument validation still
+        refuses a malformed call.
         """
         tools = await super().list_tools()
         requested = _requested_toolsets.get()

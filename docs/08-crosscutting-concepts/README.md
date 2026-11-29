@@ -4337,9 +4337,9 @@ are ignored; when no name is known every tool is listed rather than none. **A to
 listed can still be called**, and the write-token check is exactly the same with or without
 the parameter: it exists to keep a small client's tool list short, never to restrict anyone.
 Read in `mcp` 1.30's `lowlevel/server.py` (`_get_cached_tool_definition`): the SDK looks a called tool up in what the last listing returned,
-so a call to an unlisted tool skips only the SDK's JSON-schema pre-check (it logs "not listed,
-no validation will be performed"); the tool's own argument validation still refuses a malformed
-call. Pinned by `tests/unit/test_agent_api_toolsets.py` and, through a real client,
+so a call to an unlisted tool skips the SDK's own JSON-schema checks of the arguments and of the
+result (it logs "not listed, no validation will be performed"); the tool's own argument
+validation still refuses a malformed call. Pinned by `tests/unit/test_agent_api_toolsets.py` and, through a real client,
 `tests/integration/test_agent_api_toolsets.py`.
 
 **Lifecycle.** `AgentApiServer` builds a `FastMCP`, takes its
