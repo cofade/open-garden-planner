@@ -33,6 +33,16 @@ def scene_frame_rect(item: QGraphicsItem) -> QRectF:
     return item.mapRectToScene(selection_frame_rect(item))
 
 
+def scene_frame_tuple(item: QGraphicsItem) -> tuple[float, float, float, float]:
+    """``(left, top, right, bottom)`` of the object frame in scene coordinates.
+
+    The form ``core/canvas_bounds`` takes: every clamp (drag, nudge, align, typed X/Y and
+    the Agent API) builds its rectangles through this one helper.
+    """
+    rect = scene_frame_rect(item)
+    return (rect.left(), rect.top(), rect.right(), rect.bottom())
+
+
 def object_outline(item: QGraphicsItem) -> QPainterPath:
     """The filled geometric outline, without a pen or diagnostic decorations."""
     path = QPainterPath()
