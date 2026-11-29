@@ -201,10 +201,13 @@ each pass; old and new scans give identical results on the base tree). No guard 
 checks: each converted guard failed on a planted violation (the pull request lists them), and the
 test IDs are unchanged (one new control test and the new `test_source_index.py`).
 
-**Rejected**: dropping the trees at the end of each test module. Measured: a worker's peak working
-set was 1.54 GB with the drop and 1.57 GB without it, because one module
-(`test_settings_chokepoint.py` parses `src/`, `tests/` and `scripts/`) reaches the peak alone, while
-the cross-module reparse cost about 30 s at `-n 0` on the changed files. Also rejected, as the issue
+**Rejected**: dropping the trees at the end of each test module. Measured: the highest worker's
+peak was 1.54 GB with the drop and 1.57 GB without it, and the four largest workers summed to
+5.24 GB with it and 5.92 GB without it (against a 4.04 GB base before the index), because one
+module (`test_settings_chokepoint.py` parses `src/`, `tests/` and `scripts/`) reaches the peak
+alone, while the cross-module reparse cost about 30 s at `-n 0` on the changed files. The cost
+at `-n auto` was not measured; extrapolated at about 0.45 GB per worker it is about 9 GB at 20
+workers. Also rejected, as the issue
 said: a cache on disk, and `xdist_group` (ADR-058).
 
 **Measurements** (developer machine, a GPU job running beside them; before and after interleaved,
@@ -222,7 +225,7 @@ The two largest remaining costs of the nine files are child processes and a scri
 here: `test_retracted_figures.py` runs a measuring harness (15 s), and `test_i18n.py` runs
 `scripts/check_translations.check` (10 s).
 
-**Consequences**: a worker that runs the widest guards holds about 0.4 GB more until it exits (4
-workers on a 16 GB CI runner: about 1.6 GB in all). A guard reads shared trees and must not change
+**Consequences**: a worker that runs the widest guards holds about 0.45 GB more until it exits
+(the four largest workers: 5.92 GB against 4.04 GB, 1.88 GB more in all). A guard reads shared trees and must not change
 them; nothing enforces that but review. A planted file goes through `tree_or_parse` / `text_or_read`
 and never enters the cache.

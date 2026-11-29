@@ -9,12 +9,15 @@ and parses each file once per process and hands every caller the same object
 * The cache lives in memory, one per process (one per xdist worker); nothing is
   stored on disk. Texts cost about 25 MB; parsed trees cost about 40 times their
   text (920 MB for ``src``, ``tests`` and ``scripts`` together). The measured cost is
-  in the ADR-085 addendum: a worker's peak grows from about 1.2 GB to 1.6 GB.
+  in the ADR-085 addendum: the four largest workers' peaks sum to 5.92 GB instead of
+  4.04 GB (about 0.45 GB more each).
 * Only files inside the repository go through the cache. :func:`text` and
   :func:`tree` refuse a path outside ``REPO`` on every call (a ``tmp_path`` file a
   test planted, for example); :func:`parse` parses any file without the cache. No
   test writes into the repository's own tree, so a cached text cannot go stale
   within a run.
+* No symlink or junction may lie under a scanned root: :func:`files` returns the walked
+  paths, while :func:`text` and :func:`tree` key by the ``resolve()``d path.
 * The returned trees are shared. Do not change one; copy it first with
   ``copy.deepcopy`` if a guard must.
 

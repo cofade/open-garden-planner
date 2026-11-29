@@ -2125,11 +2125,13 @@ failed test, add a rule (ADR-085 holds the replay).
 lists, reads and parses each repository file once: `files(root, pattern)` (sorted; the walk does
 not enter `__pycache__`, `venv`, `.venv` or `.claude/worktrees`), `tracked_files()` (`git ls-files`),
 `text(path)` and `tree(path)`. Every caller gets the same object, so a guard only reads a returned
-tree (copy it with `copy.deepcopy` before a change); nothing enforces this but review. The cache
+tree (copy it with `copy.deepcopy` before a change; the ADR-085 addendum says what holds this).
+The cache
 lives in memory for the process, one per xdist worker, and nothing is stored on disk. Texts cost
-about 25 MB, trees about 40 times their text: a worker that runs the widest guards peaks at about
-1.6 GB instead of 1.2 GB. Dropping the trees at each module's end does not lower that peak, which
-one module (`test_settings_chokepoint.py` parses `src/`, `tests/` and `scripts/`) reaches alone. `text` and `tree` check on every call that the path is a
+about 25 MB, trees about 40 times their text: the four largest workers peak at 5.92 GB in all
+instead of 4.04 GB (1.57 GB against 1.13 GB for the highest). Dropping the trees at each module's
+end does not lower the highest worker's peak, which one module (`test_settings_chokepoint.py`
+parses `src/`, `tests/` and `scripts/`) reaches alone. `text` and `tree` check on every call that the path is a
 repository file and refuse any other; a planted file under `tmp_path` goes through
 `tree_or_parse` / `text_or_read`, which parse or read it without the cache. No test writes into
 the repository's own tree, so a cached text cannot go stale within a run; a guard that must see a

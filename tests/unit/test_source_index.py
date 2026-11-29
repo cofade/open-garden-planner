@@ -75,8 +75,20 @@ def test_a_relative_path_is_checked_on_every_call(
         source_index.text(Path("pyproject.toml"))
 
 
-def test_tree_raises_for_a_file_that_does_not_parse(tmp_path: Path) -> None:
+def test_tree_raises_for_a_file_that_does_not_parse(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The error is raised on every call (functools.cache stores no exception), and the
+    planted text is dropped again so nothing planted outlives the test."""
     broken = tmp_path / "broken.py"
-    broken.write_text("def f(:\n", encoding="utf-8")
+    broken.write_text("def f(:
+", encoding="utf-8")
     with pytest.raises(SyntaxError):
         source_index.parse(broken)
+    monkeypatch.setattr(source_index, "REPO", tmp_path)
+    monkeypatch.setattr(source_index, "SKIPPED_PATHS", frozenset())
+    try:
+        for _ in range(2):
+            with pytest.raises(SyntaxError):
+                source_index.tree(broken)
+    finally:
+        source_index._text.cache_clear()
