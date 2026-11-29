@@ -45,6 +45,7 @@ class ExampleSpec:
     paths: bool = True                      # has at least one path
     more_tours: tuple[str, ...] = ()        # stored tours beside the orbit, in English
     orbit_turns: float = 1.0                # the stored orbit's part or whole turns
+    orbit_target: tuple[float, float] | None = None   # what it circles; None: the plan's centre
     north_angle_deg: float = 0.0
     #: The warnings the plan opens with, by diagnostic kind (the sun diagnostics, which
     #: only say that Hours of Sun was not run yet, are left out). Empty: it opens clean.
@@ -77,6 +78,7 @@ SPECS: dict[str, ExampleSpec] = {
                                   woody_harvests=1, paths=False),
     "terraced-house-garden": ExampleSpec(8, "2026-06-21", "afternoon", (50.9375, 6.9603), plants=23,
                                          more_tours=("Shadows over the day",), orbit_turns=0.5,
+                                         orbit_target=(300.0, 700.0),
                                          north_angle_deg=35.0),
     "roof-terrace": ExampleSpec(11, "2026-07-12", "day", (48.2082, 16.3738), plants=34, paths=False),
     "spring-garden": ExampleSpec(7, "2026-04-18", "day", (49.3988, 8.6724), plants=191,

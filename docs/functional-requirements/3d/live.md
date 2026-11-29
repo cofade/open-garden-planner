@@ -42,7 +42,7 @@ Day and year playback, weather and garden lights (#389, ADR-070).
   is never stored.
 - **FR-3D-LIVE-04** (L5.2): Particles: rain and snow around the point the camera looks at;
   **falling leaves** under trees and shrubs that are dropping their leaves on the plan
-  date, each in its own tree's turned colour (a red Japanese maple drops red leaves, #687); **butterflies** at plants in flower (up to 3.5 m tall) by day in dry weather;
+  date, each in its own tree's turned colour (a red Japanese maple drops red leaves, #687) and lit as a turning leaf of its crown is (#895: the key at the leaf shader's mean over its turns and the sky's light, so it reads its crown's hue); **butterflies** at plants in flower (up to 3.5 m tall) by day in dry weather, at the flowers - over a low plant's top, at a taller one's flank - and never higher than 1.5 m above the plant's soil (for a plant on the ground: below the walk's adult eye, #808);
   **fireflies** among the plants on summer evenings (the hemisphere's June–August or
   December–February, from dusk). At most **5,000** particles at once. "Wildlife and Falling
   Leaves" in the Weather menu switches the leaves, butterflies and fireflies off and on.

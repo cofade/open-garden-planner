@@ -147,6 +147,7 @@ def test_a_script_that_isolates_itself_has_it_on(tmp_path: Path) -> None:
     "quick3d_render_driver.py", "view3d_living_driver.py", "view3d_looks_driver.py",
     "view3d_selection_driver.py", "quick3d_lifecycle_child.py", "ground_bake_render_driver.py",
     "plant_forge_render_driver.py", "view3d_analysis_driver.py", "view3d_capture_driver.py",
+    "capture_device_loss_child.py",
 ])
 def test_a_driver_run_by_hand_has_it_on_too(driver: str) -> None:
     """The docs tell people to run these directly, where no start-up hook is installed."""

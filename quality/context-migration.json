@@ -1338,7 +1338,7 @@
         {
           "path": ".agents/skills/ogp-lush-cinematic/references/008-8-owner-taste-log-append-only-newest-last.md",
           "sha256": "6b0f9a4a55034eeafcbc45749e56d6af8dec1ba995187fe06036c525c0c7e3cb",
-          "current_sha256": "dc444b98a516c8c2f72426186f681485f85427679523681058c605d59ffc0d67"
+          "current_sha256": "b2aaf6c5e94a63a2af32ba25715b2105afaaf1cbe9db1386c11819712e364bbe"
         }
       ]
     },
@@ -2738,7 +2738,7 @@
         {
           "path": ".claude/skills/ogp-lush-cinematic/references/008-8-owner-taste-log-append-only-newest-last.md",
           "sha256": "6b0f9a4a55034eeafcbc45749e56d6af8dec1ba995187fe06036c525c0c7e3cb",
-          "current_sha256": "dc444b98a516c8c2f72426186f681485f85427679523681058c605d59ffc0d67"
+          "current_sha256": "b2aaf6c5e94a63a2af32ba25715b2105afaaf1cbe9db1386c11819712e364bbe"
         }
       ]
     },
@@ -3097,6 +3097,14 @@
       "fragments": [
         ".agents/skills/debug-verbose/references/041-case-study-qgraphicspolygonitem-shape-is-the-stroke-envelope-not-the-outline-us-12-10.md",
         ".claude/skills/debug-verbose/references/041-case-study-qgraphicspolygonitem-shape-is-the-stroke-envelope-not-the-outline-us-12-10.md"
+      ]
+    },
+    {
+      "issue": 974,
+      "reason": "The owner's flower-cloud decision of 2026-11-19 (#974) is appended to the owner taste log in both libraries. Original migration hashes are preserved.",
+      "fragments": [
+        ".agents/skills/ogp-lush-cinematic/references/008-8-owner-taste-log-append-only-newest-last.md",
+        ".claude/skills/ogp-lush-cinematic/references/008-8-owner-taste-log-append-only-newest-last.md"
       ]
     }
   ]

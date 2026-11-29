@@ -88,9 +88,12 @@ class TestSpec:
             "atmosphere.frag",
             "built_detail.frag", "built_detail.vert",   # roof tiles, wall courses (#801)
             "built_snow.frag", "built_snow.vert",   # snow on built tops (#687)
+            "flower_door.vert",               # opening flowers in the wind (#971)
             "foliage.frag", "foliage.vert", "foliage_door.frag", "foliage_door.vert",
             "glass.frag",                     # a window pane's Ultra SSR (#992)
-            "grass.vert", "grass_door.vert", "ground.frag", "lawn.frag", "overlay.frag", "overlay.vert",
+            "grass.vert", "grass_door.vert", "ground.frag", "lawn.frag",
+            "nightsky.frag", "nightsky.vert",   # the moon and the stars (#806)
+            "overlay.frag", "overlay.vert",
             "photoblur_compose.frag", "photoblur_layer.frag", "photoblur_rows.frag",
             "plant_sway.vert",                # a plant's wood and fruit in the wind (#800)
             "precipitation.frag", "precipitation.vert",    # rain and snow: L5 (#389)

@@ -1943,6 +1943,25 @@ class PropertiesPanel(QWidget):
         self._explain_row(overhang_spin, hint)
         self._register_refresh(overhang_spin, refresh_overhang)
 
+        # #806: lit windows at night (3D view) - off unless the user says so
+        from open_garden_planner.core.building_lights import windows_lit
+
+        lit_check = QCheckBox(self.tr("Lit at night"))
+        lit_hint = self.tr(
+            "The 3D view shows this building's windows glowing warm at night, "
+            "when the garden lights come on."
+        )
+        lit_check.setToolTip(lit_hint)
+
+        def refresh_lit(c: QCheckBox = lit_check, it: Any = building) -> None:
+            c.setChecked(windows_lit(it.metadata))
+
+        refresh_lit()
+        lit_check.toggled.connect(lambda checked, it=item: self._on_windows_lit_changed(it, checked))
+        self._form_layout.addRow(self.tr("Windows:"), lit_check)
+        self._explain_row(lit_check, lit_hint)
+        self._register_refresh(lit_check, refresh_lit)
+
     def _explain_row(self, field: QWidget, hint: str) -> None:
         """Put ``hint`` on the row label Qt made for ``field`` (its buddy) and on the
         field's accessible description: a combo's own tooltip is its current text (#596),
@@ -1973,6 +1992,25 @@ class PropertiesPanel(QWidget):
                 refresh_ridge_visibility(linked_ridge(itm))
 
         return apply
+
+    @staticmethod
+    def _apply_windows_lit(itm: Any, value: object) -> None:
+        """Write the windows-lit switch (#806): only ``True`` is stored, off removes it."""
+        from open_garden_planner.core.building_lights import WINDOWS_LIT_KEY
+
+        if value is True:
+            itm.metadata[WINDOWS_LIT_KEY] = True
+        else:
+            itm.metadata.pop(WINDOWS_LIT_KEY, None)
+
+    def _on_windows_lit_changed(self, item: Any, checked: bool) -> None:
+        from open_garden_planner.core.building_lights import windows_lit
+
+        old = windows_lit(item.metadata)
+        if self._updating or bool(checked) == old:
+            return
+        self._commit_edit(item, ChangePropertyCommand(
+            item, "windows lit at night", old, bool(checked), apply_func=self._apply_windows_lit))
 
     def _on_roof_style_changed(self, item: Any, value: object) -> None:
         from open_garden_planner.core import roof_style as rs

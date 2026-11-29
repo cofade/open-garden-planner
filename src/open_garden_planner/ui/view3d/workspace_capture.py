@@ -79,8 +79,8 @@ if TYPE_CHECKING:
     from .tour_recorder import TourRecorder, TourResult
     from .video_writer import FrameSink
 
-__all__ = ["BLOCKERS", "PHOTO_SIZES", "CaptureRefused", "WorkspaceCaptureCoordinator",
-           "grade_names", "photo_size"]
+__all__ = ["BLOCKERS", "PHOTO_SIZES", "CaptureRefused", "WorkspaceCaptureCoordinator", "capture_need_bytes",
+           "fitting_photo_key", "grade_names", "photo_size"]
 
 _LOG: Final = logging.getLogger(__name__)
 
@@ -99,13 +99,54 @@ BLOCKERS: Final = {
                  "time are moving. Call this again when it is finished. Nothing was changed.",
     "unavailable": "3D is not available on this computer (no graphics device, or the view "
                    "could not start). Nothing was changed.",
+    "memory": "There is not enough graphics memory for a picture of that size right now. Ask "
+              "for a smaller one, or call this again later. Nothing was changed.",
+    "hidden_view": "The user's own 3D view is hidden behind the plan with work in progress "
+                   "(a camera tour dialog or recording, a sun sweep, or a growth jump with "
+                   "its way back), so no picture is taken without it. Ask the user to switch to 3D or Split, then call this again. "
+                   "Nothing was changed.",
+    "device_lost": "The graphics device was lost while the picture was rendered, so it may "
+                   "miss parts of the garden and was not used. Call this again in a few "
+                   "seconds. Nothing was changed.",
 }
+#: The capture view's render targets as measured (ADR-072; renderer reference 021): a shown
+#: session's pictures held +450 MB at 1080p and +650 MB at 4K, and +130 MB once its targets
+#: were given back, so the targets took 320 MB at 2.07 Mpx and 520 MB at 8.29 Mpx. One rate
+#: per pixel cannot hold both (154 against 63 B a pixel), so the need is the line through
+#: the two points: a fixed part and a part per pixel. Read as MiB, the larger reading.
+#: Below 1080p the fixed part (~253 MiB) is EXTRAPOLATED - nothing was measured under 2 Mpx:
+#: a 640x360 agent picture asks for ~329 MiB of headroom, a cautious ask on a machine whose
+#: commit headroom is small (the PR's known smell: it reads system, not GPU, memory).
+TARGETS_MEASURED: Final = ((1920 * 1080, 320 * 2**20), (3840 * 2160, 520 * 2**20))
+#: The margin over the measured targets (one session on one card, the RTX 3090).
+TARGET_MARGIN: Final = 1.25
+#: The readback per pixel: a staging texture, the picture and its converted copy (4 B each),
+#: with a margin.
+READBACK_BYTES_PER_PIXEL: Final = 16
+TARGET_BYTES_PER_PIXEL: Final = ((TARGETS_MEASURED[1][1] - TARGETS_MEASURED[0][1])
+                                 / (TARGETS_MEASURED[1][0] - TARGETS_MEASURED[0][0]))
+TARGET_BASE_BYTES: Final = TARGETS_MEASURED[0][1] - TARGET_BYTES_PER_PIXEL * TARGETS_MEASURED[0][0]
+#: The fixed photo sizes, largest first: where a photo the memory cannot hold falls back.
+_FALLBACK_ORDER: Final = ("4k", "1440p", "1080p")
 _SLIDER_STEPS: Final = 100
 _EV_STEPS_PER_STOP: Final = 10
 
 
 def _tr(text: str) -> str:
     return QCoreApplication.translate("Workspace", text)
+
+
+def _headroom(host: Any) -> int | None:
+    """``host.memory_headroom()`` where the host can answer (#809); None: unknown."""
+    ask = getattr(host, "memory_headroom", None)
+    if ask is None:
+        return None
+    try:
+        value = ask()
+    except Exception as error:  # noqa: BLE001 - "unknown" never stops a picture
+        _LOG.debug("memory headroom unknown (%s)", log_text(error))
+        return None
+    return int(value) if value is not None else None
 
 
 def _point(values: Any) -> tuple[float, float, float]:
@@ -130,6 +171,38 @@ def photo_size(key: str, view_size: tuple[float, float], ratio: float) -> tuple[
     if size is not None:
         return size
     return (max(16, round(view_size[0] * ratio)), max(16, round(view_size[1] * ratio)))
+
+
+def capture_need_bytes(size: tuple[int, int]) -> int:
+    """What a picture of ``size`` device pixels is expected to take, bytes (#809): the
+    measured render targets' line with ``TARGET_MARGIN``, and the readback."""
+    pixels = int(size[0]) * int(size[1])
+    targets = TARGET_MARGIN * (TARGET_BASE_BYTES + TARGET_BYTES_PER_PIXEL * pixels)
+    return int(targets) + pixels * READBACK_BYTES_PER_PIXEL
+
+
+def fitting_photo_key(asked: str, view_size: tuple[float, float], ratio: float,
+                      headroom: int | None) -> str | None:
+    """The photo size key to render for ``asked`` with ``headroom`` bytes free (#809):
+    ``asked`` itself when it fits or nothing is known, else the largest fixed size
+    below it that fits; None when none does, and None for a ``window`` picture that does
+    not fit (a fixed size would frame another picture than the preview). Qt cannot be stopped once its readback
+    has no memory (measured: "Failed to create readback staging texture ...
+    0x8007000e" and then an access violation), so the picture that cannot be held is
+    not asked for."""
+    if headroom is None or capture_need_bytes(photo_size(asked, view_size, ratio)) <= headroom:
+        return asked
+    if PHOTO_SIZES[asked] is None:
+        # The view's own size: a fixed 16:9 size would frame another picture than the
+        # preview shows (ADR-072 decision 5), so it is refused instead.
+        return None
+    asked_pixels = photo_size(asked, view_size, ratio)
+    for key in _FALLBACK_ORDER:
+        size = photo_size(key, view_size, ratio)
+        if size[0] * size[1] < asked_pixels[0] * asked_pixels[1] \
+                and capture_need_bytes(size) <= headroom:
+            return key
+    return None
 
 
 class CaptureRefused(RuntimeError):
@@ -159,7 +232,11 @@ class WorkspaceCaptureCoordinator(QObject):
                  view_state: Callable[[], str], ground_point: Callable[[float, float], Any],
                  default_path: Callable[[str], str], fly_path: Callable[[Any], None],
                  is_walking: Callable[[], bool], parent: QWidget,
-                 aim_lamps: Callable[[Any], None] | None = None) -> None:
+                 aim_lamps: Callable[[Any], None] | None = None,
+                 serve_agent: Callable[[], str | None] | None = None,
+                 agent_eyes: Callable[[Any], None] | None = None,
+                 agent_default_shot: Callable[[tuple[int, int]], Any] | None = None,
+                 agent_pictured: Callable[[], None] | None = None) -> None:
         super().__init__(parent)
         self._get_host = get_host
         self._get_controller = get_controller
@@ -177,6 +254,17 @@ class WorkspaceCaptureCoordinator(QObject):
         #: The garden lights that light follow a picture's own camera target (#687;
         #: ``WorkspaceLivingCoordinator.aim_lamps``); None gives the view's back.
         self._aim_lamps: Callable[[Any], None] = aim_lamps or (lambda _target: None)
+        #: #736 (ADR-034 addendum): the workspace's way to run its pipeline for an agent
+        #: while only the plan is shown (``Workspace.serve_agent``; None: it runs), the
+        #: agent camera's own plant detail (``ForgeWorker.agent_eyes``, upgrade only) and
+        #: the camera of a picture without one before the owner framed this document
+        self._serve_agent: Callable[[], str | None] = serve_agent or (lambda: "not_open")
+        self._agent_eyes: Callable[[Any], None] = agent_eyes or (lambda _eyes: None)
+        self._agent_default_shot: Callable[[tuple[int, int]], Any] = (
+            agent_default_shot or (lambda _size: None))
+        self._agent_served = False   # the last request's pipeline runs (shown or unseen)
+        #: an agent's picture was taken: the owner's "preparing" notice goes
+        self._agent_pictured: Callable[[], None] = agent_pictured or (lambda: None)
         self._parent = parent
         self._settings: PhotoSettings = NO_PHOTO
         self._photo_on = False
@@ -198,6 +286,9 @@ class WorkspaceCaptureCoordinator(QObject):
         #: The engine is there: the Tour action follows it and the closing-dialog latch.
         self._engine_enabled = False
         self._row: QWidget | None = None
+        #: The last photo was saved smaller than asked for, for want of memory (#809):
+        #: ``(asked key, used key)``; None when it was not.
+        self.photo_fallback: tuple[str, str] | None = None
         self._size_combo: QComboBox | None = None
         self._grade_combo: QComboBox | None = None
         self._exposure: QSlider | None = None
@@ -299,8 +390,11 @@ class WorkspaceCaptureCoordinator(QObject):
         self._row = row
         return row
 
-    def set_enabled(self, enabled: bool) -> None:
-        """The engine is there (or gone): the actions follow."""
+    def set_enabled(self, enabled: bool, *, keep_closed_dialog: bool = False) -> None:
+        """The engine is there (or gone): the actions follow. ``keep_closed_dialog``
+        (#736): the engine is only being swapped for an agent's unseen one - a tour
+        dialog the owner CLOSED (its unsaved tour lives in it) is kept for the next
+        engine instead of being forgotten."""
         # if the settings wait for the new plan's framing, they must not outlive the engine
         self._focus_pending = False
         self._engine_enabled = bool(enabled)
@@ -310,6 +404,8 @@ class WorkspaceCaptureCoordinator(QObject):
             self.cancel_recording()
             self.set_photo_mode(False)
             dialog = self._dialog
+            if keep_closed_dialog and dialog is not None and not dialog.isVisible():
+                dialog = None   # closed: nothing of it is the old engine's
             if dialog is not None:
                 # A dialog the user closed stays for the session (an unsaved tour lives in it);
                 # one the engine stops is the old engine's and is forgotten when it has
@@ -513,7 +609,7 @@ class WorkspaceCaptureCoordinator(QObject):
 
     def save_photo(self) -> None:
         """The "Save Photo" button: ask where, render, save. Says what went wrong."""
-        from .quick3d.lifecycle import HostStateError
+        from .quick3d.lifecycle import CaptureIncomplete, HostStateError
 
         host = self._get_host()
         if host is None:
@@ -528,8 +624,22 @@ class WorkspaceCaptureCoordinator(QObject):
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
             saved = self.write_photo(Path(path), key)
-        except (HostStateError, CaptureRefused):
+        except CaptureRefused as refused:
+            if refused.code == "memory":
+                self._warn(_tr("There is not enough graphics memory for a photo right now. "
+                               "Close other programs that use the graphics card, or choose a "
+                               "smaller size. Nothing was saved."))
+            else:
+                self._warn(_tr("The 3D view is not visible right now. Bring it back and try "
+                               "again."))
+            return
+        except HostStateError:
             self._warn(_tr("The 3D view is not visible right now. Bring it back and try again."))
+            return
+        except CaptureIncomplete as error:
+            _LOG.error("Photo mode: the picture is incomplete (%s)", log_text(error))
+            self._warn(_tr("The graphics device was lost while the photo was taken, so it "
+                           "could miss parts of the garden. Nothing was saved; try again."))
             return
         except Exception as error:  # noqa: BLE001 - a failed picture must not take the app down
             _LOG.error("Photo mode: the picture failed (%s: %s)", type(error).__name__,
@@ -540,16 +650,40 @@ class WorkspaceCaptureCoordinator(QObject):
             QApplication.restoreOverrideCursor()
         if not saved:
             self._warn(_tr("The picture could not be saved to {path}.").format(path=path))
+            return
+        if self.photo_fallback is not None:
+            asked, used = self.photo_fallback
+            names = photo_size_names()
+            self._warn(_tr("There was not enough graphics memory for {asked}, so the photo "
+                           "was saved at {used}.").format(asked=names.get(asked, asked),
+                                                           used=names.get(used, used)))
 
     def write_photo(self, path: Path, size_key: str = "4k") -> bool:
         """Render the view at a size key and write it; False when the file could not be
         written. ``HostStateError`` when no frame can be had right now, ``CaptureRefused``
-        when there is no view."""
+        when there is no view (``not_open``) or not memory enough for even the smallest
+        fixed size (``memory``), ``CaptureIncomplete`` when the picture cannot be trusted
+        to show the whole garden — nothing is written then (#809).
+
+        The memory is looked at first (#809): a size it cannot hold falls back to the
+        largest one it can, and ``photo_fallback`` says ``(asked, used)``."""
         host = self._get_host()
         if host is None:
             raise CaptureRefused("not_open")
+        self.photo_fallback = None
         ratio = float(host.device_pixel_ratio())
-        size = photo_size(size_key, host.view_size(), ratio)
+        headroom = _headroom(host)
+        key = fitting_photo_key(size_key, host.view_size(), ratio, headroom)
+        if key is None:
+            _LOG.warning("Photo mode: %s needs %d MB, %s MB free: refused", size_key,
+                         capture_need_bytes(photo_size(size_key, host.view_size(), ratio)) >> 20,
+                         None if headroom is None else headroom >> 20)
+            raise CaptureRefused("memory")
+        if key != size_key:
+            _LOG.warning("Photo mode: %s needs more memory than is free (%s MB); %s instead",
+                         size_key, None if headroom is None else headroom >> 20, key)
+            self.photo_fallback = (size_key, key)
+        size = photo_size(key, host.view_size(), ratio)
         # #734: a photo's camera holds still, so its shadow map is fitted to the casters
         image = host.capture(size, label="photo", fitted_shadows=True)
         self._describe(image)
@@ -592,6 +726,14 @@ class WorkspaceCaptureCoordinator(QObject):
     @property
     def dialog(self) -> TourDialog | None:
         return self._dialog
+
+    def tour_dialog_in_use(self) -> bool:
+        """A tour dialog is OPEN on screen (or still closing its file), or a tour is
+        recording (#736): the owner is using it now. A dialog the owner closed is not."""
+        for dialog in (self._dialog, self._dialog_closing):
+            if dialog is not None and dialog.isVisible():
+                return True
+        return self._dialog_closing is not None or self.recording
 
     # ── tours kept in the plan (#737) ────────────────────────────────────────
 
@@ -685,6 +827,9 @@ class WorkspaceCaptureCoordinator(QObject):
         if blocker is not None:
             raise CaptureRefused(blocker)
         host, clock, look = self._get_host(), self._get_clock(), self._get_look()
+        headroom = _headroom(host)
+        if headroom is not None and capture_need_bytes(size) > headroom:
+            raise CaptureRefused("memory")   # #809: a tour's frames hold the size's targets
         from .tour_recorder import TourRecorder
 
         self._tour_size = size
@@ -855,14 +1000,19 @@ class WorkspaceCaptureCoordinator(QObject):
 
     # ── pictures for an agent ────────────────────────────────────────────────
 
-    def capture_blocker(self) -> str | None:
+    def capture_blocker(self, *, for_agent: bool = False) -> str | None:
         """Why no picture can be taken now — a key of ``BLOCKERS`` — or None. Never waits:
-        it is what stands between an agent and a timeout."""
+        it is what stands between an agent and a timeout. ``for_agent`` (#736): the
+        pipeline may run unseen for an agent (``serve_agent``), so a view that is not
+        shown is only "warming up" while that engine builds, never "not open"."""
         state = self._view_state()
         if state in ("unavailable", "failed"):
             return "unavailable"
         host = self._get_host()
-        if host is None or state == "not_started" or not self._is_pane_showing():
+        if for_agent and self._agent_served:
+            if host is None or state == "not_started":
+                return "warming_up"
+        elif host is None or state == "not_started" or not self._is_pane_showing():
             return "not_open"
         if self._recorder is not None:
             return "recording"
@@ -875,13 +1025,40 @@ class WorkspaceCaptureCoordinator(QObject):
     def agent_picture(self, size: tuple[int, int], shot: Any = None) -> dict[str, Any]:
         """A picture for an agent, as PNG bytes and what it shows (``render_3d_view``). The
         view's look without photo mode's development: an agent asks what the plan looks like.
-        ``CaptureRefused`` instead of a timeout. Reads, and changes nothing."""
-        from .quick3d.lifecycle import HostStateError
+        ``CaptureRefused`` instead of a timeout. Reads, and changes nothing the owner sees.
 
-        blocker = self.capture_blocker()
-        if blocker is not None:
-            raise CaptureRefused(blocker)
-        host = self._get_host()
+        #736 (ADR-034 addendum): while only the plan is shown the picture is rendered by an
+        engine that runs UNSEEN (``Workspace.serve_agent``): the first call starts it and is
+        refused "warming up" until it is built; it stays warm for two minutes after the
+        last picture. The plants near the agent's camera may gain detail for it, none is
+        made coarser (``ForgeWorker.agent_eyes``): until they have, it is "warming up" too.
+        The owner's mode, tab, camera and date never change."""
+        from .quick3d.lifecycle import CaptureIncomplete, HostStateError
+
+        if self._recorder is not None:   # before anything is started for the agent
+            raise CaptureRefused("recording")
+        refusal = self._serve_agent()
+        self._agent_served = refusal is None
+        if refusal is not None:   # said as it is: "unavailable" is not "not open"
+            raise CaptureRefused(refusal)
+        if shot is None:   # the owner's view; before the owner framed this document in
+            shot = self._agent_default_shot(size)   # 3D, the view 3D would open on
+        # the picture's camera gets its own plant detail, upgrade only
+        self._agent_eyes(None if shot is None else [tuple(shot.eye)])
+        try:
+            blocker = self.capture_blocker(for_agent=True)
+            if blocker is not None:
+                raise CaptureRefused(blocker)
+            host = self._get_host()
+            headroom = _headroom(host)
+            if headroom is not None and capture_need_bytes(size) > headroom:
+                raise CaptureRefused("memory")   # #809: never ask Qt for what it cannot hold
+        except CaptureRefused as refused:
+            # only "warming up" waits for the eyes' detail; any other refusal gives it
+            # back, so nothing changes for the owner's view ("Nothing was changed")
+            if refused.code != "warming_up":
+                self._agent_eyes(None)
+            raise
         if shot is not None:
             self._aim_lamps(shot.target)   # its own lamps, not the view's (#687)
         try:
@@ -890,9 +1067,18 @@ class WorkspaceCaptureCoordinator(QObject):
         except HostStateError as error:   # resized or hidden a moment ago: "not now"
             _LOG.info("render_3d_view: no frame right now (%s)", log_text(error))
             raise CaptureRefused("warming_up") from error
+        except CaptureIncomplete as error:   # #809: a lost device is an error, not a picture
+            _LOG.warning("render_3d_view: incomplete picture refused (%s)", log_text(error))
+            self._agent_eyes(None)
+            raise CaptureRefused("device_lost") from error
+        except Exception:   # any other failure gives the detail back too (senior review 2)
+            self._agent_eyes(None)
+            raise
         finally:
             if shot is not None:
                 self._aim_lamps(None)
+        self._agent_eyes(None)   # the picture is taken: the normal LOD pass tidies up
+        self._agent_pictured()
         buffer = QBuffer()
         buffer.open(QIODevice.OpenModeFlag.WriteOnly)
         image.save(buffer, "PNG")

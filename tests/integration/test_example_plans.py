@@ -108,7 +108,7 @@ def test_an_examples_stored_tours_are_there_and_can_be_flown(window, slug):
             assert key.target[0] == pytest.approx(width / 2, abs=width / 2 + 1)
             assert key.target[1] == pytest.approx(depth / 2, abs=depth / 2 + 1)
     orbit = tours[0]
-    assert orbit.orbit.pose.target == pytest.approx((width / 2, depth / 2))
+    assert orbit.orbit.pose.target == pytest.approx(SPECS[slug].orbit_target or (width / 2, depth / 2))
     # far enough to see the whole plan: at least half its diagonal away
     assert orbit.orbit.pose.distance_cm >= (width ** 2 + depth ** 2) ** 0.5 / 2
 

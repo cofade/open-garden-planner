@@ -24,7 +24,10 @@ survive a squash merge — the tag will):
   a default height (``GIVEN_A_HEIGHT_IN_L4``), which had none in v1.29.10; a test
   of its own pins what they add;
 - ``overlay`` — the painter path of the real ``SunShadowController`` overlay on a
-  hand-built scene without raised plants, at a high and a low sun;
+  hand-built scene without raised plants, at a high and a low sun. This section
+  alone was regenerated in PR #1050, deliberately: its tree now casts from its
+  crown on a bare trunk (``IdentifiedCaster.roof_triangles``), not a prism from the
+  ground; every other section is still the v1.29.10 code's;
 - ``heatmap`` — ``compute_heatmap`` minutes for the campaign's wall toy case.
 
 **What each platform enforces** (review round 1, P1-2 — the gate is NOT the same
@@ -366,11 +369,12 @@ def _same_numbers(actual: Any, expected: Any, where: str = "") -> None:
 
 def _portable(golden: dict[str, Any]) -> dict[str, Any]:
     """The golden without what only the generating platform can reproduce: the
-    hashes, and the union areas (compared with a relative tolerance instead)."""
+    hashes, the union areas (compared with a relative tolerance instead) and the
+    overlay's painter path (compared ring by ring, ``_same_overlay``)."""
     def strip(value: Any) -> Any:
         if isinstance(value, dict):
             return {k: strip(v) for k, v in value.items()
-                    if k not in ("sha256", "casters_sha256", "area_cm2", "meta")}
+                    if k not in ("sha256", "casters_sha256", "area_cm2", "meta", "overlay")}
         if isinstance(value, list):
             return [strip(v) for v in value]
         return value
@@ -392,9 +396,53 @@ def golden(current: dict[str, Any]) -> dict[str, Any]:
     return json.loads(GOLDEN.read_text(encoding="utf-8"))  # type: ignore[no-any-return]
 
 
+def _rings(elements: list[list[float]]) -> list[list[tuple[float, float]]]:
+    """A painter path's closed rings, each without its closing repeat of the start."""
+    rings: list[list[tuple[float, float]]] = []
+    for kind, x, y in elements:
+        # a polygon's path holds MoveTo (0) and LineTo (1) only; the first starts a ring
+        assert kind in (0, 1) and (kind == 0 or rings), f"overlay: path element type {kind}"
+        if kind == 0:
+            rings.append([])
+        rings[-1].append((x, y))
+    return [ring[:-1] if len(ring) > 1 and ring[-1] == ring[0] else ring for ring in rings]
+
+
+def _same_ring(actual: list[tuple[float, float]], expected: list[tuple[float, float]]) -> bool:
+    """The same corners in the same cyclic order, each within the grid tolerance,
+    from whichever corner the ring starts."""
+    if len(actual) != len(expected):
+        return False
+    count = len(expected)
+    return any(
+        all(abs(actual[(offset + index) % count][axis] - expected[index][axis])
+            <= PORTABLE_TOLERANCE_CM for index in range(count) for axis in (0, 1))
+        for offset in range(count)
+    )
+
+
+def _same_overlay(current: list[dict[str, Any]], golden: list[dict[str, Any]]) -> None:
+    """The overlay's painter path off the generating platform: the same rings, ring
+    for ring within the grid tolerance, in any order and from any first corner. Which
+    corner a ring of a united shadow starts at is no geometry: it follows the C
+    library's last bit in a sweep's sin/cos (PR #1050: the crown shells of trees)."""
+    assert len(current) == len(golden), "overlay: instants"
+    for now, then in zip(current, golden, strict=True):
+        assert now["instant_utc"] == then["instant_utc"], "overlay: instant"
+        left = _rings(now["elements"])
+        expected = _rings(then["elements"])
+        assert len(left) == len(expected), f"overlay: rings at {now['instant_utc']}"
+        for ring in expected:
+            match = next((index for index, candidate in enumerate(left)
+                          if _same_ring(candidate, ring)), None)
+            assert match is not None, f"overlay: no ring like {ring[:3]} at {now['instant_utc']}"
+            left.pop(match)
+
+
 def _assert_portably_equal(current: dict[str, Any], golden: dict[str, Any]) -> None:
     """What EVERY platform enforces: structure, coordinates to the grid, areas."""
     _same_numbers(_portable(current), _portable(golden))
+    _same_overlay(current["overlay"], golden["overlay"])
     for plan in PLAN_NAMES:
         for now, then in zip(current["plans"][plan]["suns"], golden["plans"][plan]["suns"],
                              strict=True):
@@ -437,6 +485,19 @@ def test_the_portable_comparison_can_fail(golden: dict[str, Any]) -> None:
     path["overlay"][0]["elements"][3][0] = 99  # a path element of another type
     with pytest.raises(AssertionError, match="overlay"):
         _assert_portably_equal(path, golden)
+    # the overlay's rings: any first corner passes, a corner three grid steps off fails
+    first = _rings(golden["overlay"][0]["elements"])[0]
+    turned = first[1:] + first[:1]
+    rotated = json.loads(json.dumps(golden))
+    elements = rotated["overlay"][0]["elements"]
+    count = len(first) + 1   # the ring's elements, with its closing repeat
+    elements[:count] = ([[0, *turned[0]]] + [[1, *point] for point in turned[1:]]
+                        + [[1, *turned[0]]])
+    _assert_portably_equal(rotated, golden)
+    shifted = json.loads(json.dumps(golden))
+    shifted["overlay"][0]["elements"][2][1] += 0.003
+    with pytest.raises(AssertionError, match="overlay"):
+        _assert_portably_equal(shifted, golden)
     area = json.loads(json.dumps(golden))
     area["plans"][PLAN_NAMES[0]]["suns"][0]["ground_casters_only"]["area_cm2"] *= 1.00001
     with pytest.raises(AssertionError):

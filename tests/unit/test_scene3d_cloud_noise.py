@@ -152,3 +152,19 @@ def test_the_volume_is_deterministic() -> None:
     cloud_noise_rgba.cache_clear()
     cloud_noise_rgba16f.cache_clear()
     assert cloud_noise_rgba16f() == first
+
+
+def test_the_deck_patches_shade_around_the_volumes_own_means() -> None:
+    """#895: ``atmosphere.frag`` shades a closed deck's patches by the noise LESS its mean
+    (``DECK_NOISE_MEAN``), so the deck keeps its anchored level: the constant must be the
+    volume's own channel means (.r the cell scale, .g the fine one)."""
+    import re
+    from pathlib import Path
+
+    shader = (Path(__file__).resolve().parents[2] / "src" / "open_garden_planner" / "ui" / "view3d"
+              / "quick3d" / "qml" / "atmosphere.frag").read_text(encoding="utf-8")
+    found = re.search(r"DECK_NOISE_MEAN = vec2\(([\d.]+), ([\d.]+)\)", shader)
+    assert found is not None
+    volume = cloud_noise_rgba()
+    assert float(found.group(1)) == pytest.approx(float(np.mean(volume[..., 0])), abs=0.002)
+    assert float(found.group(2)) == pytest.approx(float(np.mean(volume[..., 1])), abs=0.002)

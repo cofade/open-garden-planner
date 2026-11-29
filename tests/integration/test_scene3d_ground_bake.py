@@ -309,12 +309,10 @@ class TestParityPerShape:
         item._apply_rotation(33.0)
         # in ONE tile the bake is the canvas's own call: the same dashes, bit for bit
         assert compare(scene, tile_px=2048)[:2] == (0.0, 0)
-        # across four tiles the outline is cut along chords, turned or not: the dashes
-        # of a round outline then lie up to a pixel from Qt's (§8.29.5; measured for
-        # this circle, unturned and turned alike: mean 0.018, about 980 px by more
-        # than 8)
-        mean, _worst, _bake = compare(scene)
-        assert mean <= 0.03, mean
+        # across four tiles too (#475): each tile paints the circle on its whole-record
+        # device with the canvas's own call. Before, it was cut along chords and its
+        # dashes lay up to a pixel from Qt's (mean 0.018, about 980 px by more than 8)
+        assert compare(scene)[:2] == (0.0, 0)
 
     def test_turning_a_circle_is_a_change_of_its_paint_and_of_nothing_else(self, qtbot: Any) -> None:
         """The diff matrix: no geometry, no transform — one material change. The
@@ -365,18 +363,12 @@ class TestParityPerShape:
         if stroke is StrokeStyle.SOLID:
             assert mean <= (0.002 if angle else 0.0) and worst <= (2 if angle else 0), (mean, worst)
         else:
-            # A dashed outline that crosses a tile border is cut to the tile and stroked
-            # run by run (TestHostilePlans): the dashes lie where the canvas has them, to
-            # one grey level at their edges. The ONE place that is not the canvas's: the
-            # corner where the outline's two ends meet — there their caps are two strokes
-            # and the pen-width square they share is blended twice.
-            assert mean <= 0.002 and worst <= 60, (mean, worst)
-            delta = np.abs(bake.image()[..., :3].astype(int)
-                           - canvas_render(scene, bake.grid)[..., :3].astype(int)).max(axis=2)
-            rows, columns = np.nonzero(delta > 2)
-            assert 0 < len(rows) <= 120  # of 770,000 pixels
-            # ... one place: the last dash before that corner, and the corner
-            assert rows.max() - rows.min() <= 40 and columns.max() - columns.min() <= 40
+            # A dashed outline that crosses a tile border is painted on its whole-record
+            # device (#475): the canvas's own call, clipped where the canvas clips it - so
+            # also the corner where the outline's two ends meet is the canvas's. Before
+            # #475 it was cut to the tile and that corner was blended twice (up to 120 px
+            # by more than 2, largest 60).
+            assert (mean, worst) == (0.0, 0), (mean, worst)
 
     def test_a_layer_at_half_opacity(self, qtbot: Any) -> None:
         scene = new_scene()
@@ -1781,17 +1773,26 @@ class TestHostilePlans:
         assert 200 <= whole <= 280  # a perimeter of 26 to 32 m, a dash in 12 cm
 
         mean, worst, tiles = compare(scene)
-        # an ellipse is cut along chords a fiftieth of a pixel from the true curve; Qt's
-        # own is four Bezier arcs, up to an eighth of a pixel from it
-        assert mean <= (0.1 if shape == "ellipse" else 0.01), mean
-        assert whole <= tiles.baker.dashes_charged <= 1.4 * whole  # the runs and their margins
+        # #475: across six tiles each tile paints the outline on its whole-record device,
+        # the canvas's own call (no chords, no runs) - bit for bit, and each tile is
+        # charged the whole outline's dashes
+        assert (mean, worst) == (0.0, 0), (mean, worst)
+        assert tiles.baker.whole_devices == 6
+        assert tiles.baker.dashes_charged == 6 * whole
         assert tiles.baker.capped == frozenset() and len(tiles.baker.last_repainted) == 6
 
-        monkeypatch.setattr(ground_bake, "TILE_DASHES", 20)  # fewer than a run across a tile
+        monkeypatch.setattr(ground_bake, "TILE_DASHES", 20)  # fewer than the outline has
         _mean, _worst, poor = compare(scene)
-        assert poor.baker.dashes_charged <= 6 * 20 and len(poor.baker.capped) >= 4
+        assert poor.baker.dashes_charged == 0 and len(poor.baker.capped) == 6  # stroked solid
         _mean, _worst, poor_one = compare(scene, tile_px=2048)
         assert poor_one.baker.dashes_charged == 0 and poor_one.baker.capped == frozenset({(0, 0)})
+        # an outline too large for a whole-record device is still cut to the tile
+        monkeypatch.setattr(ground_bake, "TILE_DASHES", 32_768)
+        monkeypatch.setattr(ground_bake, "WHOLE_DEVICE_MAX_PIXELS", 1000)
+        mean, _worst, cut = compare(scene)
+        assert cut.baker.whole_devices == 0
+        assert mean <= (0.1 if shape == "ellipse" else 0.01), mean
+        assert whole <= cut.baker.dashes_charged <= 1.4 * whole  # the runs and their margins
         # solid is an outline all the same
         solid = canvas_render(scene, poor_one.grid)
         assert difference(poor_one.image(), solid)[0] > 0.05

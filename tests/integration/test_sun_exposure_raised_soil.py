@@ -426,7 +426,52 @@ def test_the_map_cell_of_a_plant_under_a_tree_is_its_estimate(plot: Plot) -> Non
     cell = result.minutes_at(centre.x(), centre.y())
     assert cell is not None
     assert cell == pytest.approx(plot.hours(under) * 60.0, abs=0.5)
-    assert cell < 6.0 * 60.0, "the tree must still shade the plant beneath it"
+    # the crown stands on a trunk (PR #1050): a low sun reaches under it, a high one
+    # does not - the plant loses hours, not the whole day (16.5 h in the open)
+    assert cell < (16.5 - 2.0) * 60.0, "the tree must still shade the plant beneath it"
+    assert cell > 2.0 * 60.0, "a low sun reaches under a crown on a trunk"
+
+
+def test_the_ground_under_a_lone_tree_lies_in_its_shade(plot: Plot) -> None:
+    """A tree's crown stands on a trunk above the ground, so the map's cells under
+    it are the ground in its shade, not the tree's own sun, and not a solid
+    cylinder's all-day shade either: a low sun reaches under the crown (owner's
+    manual test of PR #1050: first a bright disc under every tree in the 3D
+    sun-hours drape, then a dark one). The #830 sparing stays for a plant whose
+    crown sits on the ground (a perennial here): its own cell equals its estimate."""
+    tree = CircleItem(500.0, 500.0, 200.0, ObjectType.TREE,
+                      layer_id=plot.scene.active_layer.id,
+                      metadata={METADATA_KEY: 600.0})
+    plot.commands.execute(CreateItemCommand(plot.scene, tree, "tree"))
+    low = plot.tomato("in the open", 1500.0, 500.0)
+    plot.compute()
+    result = plot.window._sun_heatmap.result()
+    assert result is not None
+    open_sky = result.minutes_at(1500.0, 900.0)
+    assert open_sky is not None
+    # the crown's shade lies NORTH of the trunk (+y) at a summer midday: inside the
+    # crown's own circle there it is part-day shade, never all-day (the cylinder's
+    # dark disc) and never full sun (the self-sparing's bright disc) ...
+    for spot in ((500.0, 560.0), (500.0, 620.0), (440.0, 600.0)):
+        under = result.minutes_at(*spot)
+        assert under is not None
+        assert 0.15 * open_sky < under < 0.85 * open_sky, (spot, under, open_sky)
+    # ... and a low sun reaches under the crown all round: no cell near it is dark all day
+    near = [result.minutes_at(500.0 + dx, 500.0 + dy)
+            for dx in range(-300, 301, 20) for dy in range(-300, 301, 20)]
+    assert min(value for value in near if value is not None) > 0.15 * open_sky
+    # the tree's own centre cell is the ground under its crown, not the tree's
+    # estimate of its crown's open-sky sun
+    trunk = result.minutes_at(500.0, 500.0)
+    assert trunk is not None and trunk < 0.95 * open_sky, trunk
+    # just south of the trunk the high sun passes under the crown's south edge
+    south = result.minutes_at(500.0, 440.0)
+    assert south is not None and south > 0.9 * open_sky, south
+    centre = low.sceneBoundingRect().center()
+    assert result.minutes_at(centre.x(), centre.y()) == pytest.approx(
+        plot.hours(low) * 60.0, abs=0.5)
+    # the tree's own estimate still leaves its own crown out
+    assert plot.hours(tree) == pytest.approx(open_sky / 60.0, abs=ONE_SAMPLE_H)
 
 
 def test_a_planter_pot_spares_and_a_greenhouse_casts_its_frame(plot: Plot) -> None:

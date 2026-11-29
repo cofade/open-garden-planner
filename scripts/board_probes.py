@@ -489,6 +489,38 @@ def sky_profile(rgb: Any, camera: Pinhole, bearing_deg: float, *, half_width_deg
     return out
 
 
+def sky_structure(rgb: Any, camera: Pinhole, low_deg: float, high_deg: float,
+                  band_deg: float = 0.5) -> dict[str, Any]:
+    """How much a sky VARIES at one elevation (#895: a featureless cloud deck).
+
+    The pixels whose ray lies between ``low_deg`` and ``high_deg`` of world elevation,
+    each less the median luma of its own ``band_deg`` band (so the deck's steady rise
+    toward the horizon is not counted): ``std_luma`` their spread, ``range_luma`` the
+    5-95 % range, ``mean_luma`` the plain mean, ``count`` the pixels. A flat or smoothly
+    graded sky reads 0; cloud patches read their contrast."""
+    frame = np.asarray(rgb, dtype=np.float64)[..., :3]
+    rows, cols = frame.shape[:2]
+    view = camera.scaled((cols, rows))
+    xs, ys = np.meshgrid(np.arange(cols) + 0.5, np.arange(rows) + 0.5)
+    rays = view.rays(xs, ys)
+    rays /= np.linalg.norm(rays, axis=2, keepdims=True)
+    elevation = np.degrees(np.arcsin(np.clip(rays[..., 2], -1.0, 1.0)))
+    chosen = (elevation >= low_deg) & (elevation <= high_deg)
+    if int(chosen.sum()) < 50:
+        return {"measured": False, "count": int(chosen.sum())}
+    lum = luma(frame)
+    bands = np.rint(elevation / band_deg).astype(np.int64)
+    residual = np.zeros_like(lum)
+    for band in np.unique(bands[chosen]):
+        members = chosen & (bands == band)
+        residual[members] = lum[members] - np.median(lum[members])
+    values = residual[chosen]
+    low, high = np.percentile(values, (5.0, 95.0))
+    return {"measured": True, "std_luma": round(float(values.std()), 3),
+            "range_luma": round(float(high - low), 3),
+            "mean_luma": round(float(lum[chosen].mean()), 3), "count": int(chosen.sum())}
+
+
 def profile_at(profile: dict[str, list[float]], elevation_deg: float, key: str = "luma") -> float | None:
     """The value of the ``sky_profile`` band whose centre is ``elevation_deg`` (None when
     that band was not measured)."""

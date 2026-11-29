@@ -21,6 +21,7 @@ if __package__ in (None, ""):
 
 from scripts.i18n_catalog import Key
 from scripts.i18n_sources import inventory
+from scripts.translations_3d_backlog import ES as T_BACKLOG_3D
 from scripts.translations_es.app_menus import TRANSLATIONS as T_APP
 from scripts.translations_es.canvas_tools import TRANSLATIONS as T_CT
 from scripts.translations_es.commands_services import TRANSLATIONS as T_CS
@@ -59,7 +60,7 @@ def get_spanish_translations() -> dict[str, dict[str, str]]:
     assembled: dict[str, dict[str, str]] = {}
     for module_trans in (T_CS, T_OG, T_CT, T_PANELS, T_DIALOGS, T_APP, T_VIEW3D, T_REFERENCE,
                          T_F4, T_L2, T_L4, T_L5, T_L6, T_L7, T_EXPORTS, T_EXAMPLES,
-                         T_SUN_MAP, T_UNITS_PREFS, T_SHOWCASE):
+                         T_SUN_MAP, T_UNITS_PREFS, T_SHOWCASE, T_BACKLOG_3D):
         for ctx, mapping in module_trans.items():
             assembled.setdefault(ctx, {}).update(mapping)
     return assembled

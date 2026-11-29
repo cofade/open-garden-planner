@@ -15,12 +15,24 @@ void MAIN()
             discard;
         float rib = 1.0 - 0.25 * (1.0 - smoothstep(0.0, 0.05, abs(p.y)));
         FRAGCOLOR = vec4(vColor.rgb * uLight * rib, vColor.a);
-    } else if (kind == 1) {   // a wing: rounded, darker at its root
-        vec2 w = vec2(p.x * 1.6, vUV.y - 0.45);
-        if (dot(w, w) > 0.36)
+    } else if (kind == 1) {   // a wing pair (#808): a forewing and a hindwing on the body
+        // vUV: x from the wing's rear (0) to its front (1), y from the body out (0..1);
+        // one rounded oval per wing read as a chevron
+        // squares as dot products: pow() of a negative base is undefined in GLSL
+        vec2 f = (vUV - vec2(0.60, 0.50)) / vec2(0.34, 0.50);
+        vec2 h = (vUV - vec2(0.30, 0.30)) / vec2(0.28, 0.30);
+        float fore = dot(f, f);
+        float hind = dot(h, h);
+        if (min(fore, hind) > 1.0)
             discard;
         float root = mix(0.55, 1.0, smoothstep(0.0, 0.5, vUV.y));
-        FRAGCOLOR = vec4(vColor.rgb * uLight * root, vColor.a);
+        // the forewing's tip is darker (a white's black tip, a peacock's dark apex)
+        float tip = fore < hind ? smoothstep(0.55, 0.95, fore) * smoothstep(0.55, 0.85, vUV.y) : 0.0;
+        vec3 wing = vColor.rgb * root * (1.0 - 0.55 * tip);
+        // the body: a dark line along the hinge
+        if (vUV.y < 0.07 && vUV.x > 0.12 && vUV.x < 0.96)
+            wing = vec3(0.05, 0.045, 0.04);
+        FRAGCOLOR = vec4(wing * uLight, vColor.a);
     } else {                  // a firefly or a bulb: a soft glow
         float r = length(p) * 2.0;
         float core = smoothstep(1.0, 0.0, r);

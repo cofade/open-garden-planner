@@ -84,7 +84,8 @@ FRAME, REFUSED, EITHER, ANY = "frame", "refused", "either", "any"
 #: The releases: legal on a closed host, where they do nothing.
 RELEASES = ("end_captures", "destroy_part", "release_fill", "clear", "close")
 #: Asked of a closed host they still answer (asserted where they are used).
-ANSWERS_WHEN_CLOSED = {"is_visible", "health", "is_software_adapter"}
+#: ``memory_headroom`` asks the system and the graphics card, not the engine (#809).
+ANSWERS_WHEN_CLOSED = {"is_visible", "health", "is_software_adapter", "memory_headroom"}
 
 # What a truthful host must answer — per order, per step (module docstring).
 TRUTH: dict[str, dict[str, str]] = {
@@ -893,6 +894,7 @@ def test_close_then_anything(tmp_path: Path) -> None:
     loop has delivered the deferred delete."""
     out = observed("close_anything", tmp_path)
     assert out["ready"] is True and out["health_ok"] is True
+    assert out["headroom"] in ("'int'", "'NoneType'"), out["headroom"]   # #809: answers, never raises
     assert (out["state"], out["is_closed"], out["is_visible"]) == ("closed", True, False)
     _assert_closed_host_contract(out["calls"], "right after close()")
     _assert_closed_host_contract(out["calls_after_events"], "after the deferred delete")

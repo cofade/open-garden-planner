@@ -731,6 +731,38 @@ the transmittance against the trimmed prism, and the turned frame) and
    the plant now equals the plant's estimate; there is no dark dot under each plant.
    A plan with a framed glasshouse is the exception stated above: its frame still shades.
 
+   **Amendment (PR #1050, owner's manual test, 2026-11-29): a tree casts from its crown on
+   a bare trunk, and its cells are the ground.** The owner saw a bright full-sun disc under
+   every tree in the 3D "Sun hours on the ground" drape (rule 3 spared the whole crown
+   circle). Dropping the sparing alone turned it into a dark disc: the prism from the
+   ground covers its own footprint at every sun. The owner's criterion: the map should read
+   like the 3D view's visible shadow swept over the day. Decided:
+   - a `TREE` caster (`is_tree`) spares nothing in the map, not even a soil parent its crown
+     overhangs, and its centre cell keeps the ground's value instead of the tree's
+     estimate; the tree's own estimate is unchanged;
+   - a tree casts from the crown shell of its 3D archetype
+     (`core.scene3d.builders.plants.crown_shadow_shell`, as `roof_triangles`, the
+     pitched-roof path of #440): an ellipsoid from 27 % of the height for a deciduous
+     crown (the middle of the builder's rolled 21-33 % band), a cone from 10 % for a
+     conifer, an ellipsoid from 58 % for a palm (the middle of its frond tips' band);
+     120 triangles for an ellipsoid, 24 for a cone, cast as the convex hull of their
+     projected corners (`roof_convex`, exact for a convex solid and for its slice above
+     a raised receiver), so a 40-tree plan's day costs about 15 % more than with
+     prisms (it cost 3x as raw triangles). Measured against the
+     production meshes' analytic ground shadows at 15 / 35 / 60 degrees: IoU 0.78-0.90
+     at a 3D / 2D area of 0.91-1.05 for apple, birch and cherry (the prism: 0.46-0.57),
+     0.75-0.80 for a spruce (0.38-0.40), about 0.55 for a palm whatever the shape (its
+     spoked fronds); the 2D shadow overlay, the map and every plant estimate share it;
+   - shrubs and perennials keep rule 3: their crown sits on the ground and hides it, and
+     so does a `TREE` whose archetype has no crown shell (a mound or a climber) or whose
+     footprint is not a circle: it keeps its prism, as 3D builds it.
+
+   Under a lone tree in midsummer a plant now keeps most of its day (a tomato a metre
+   north of a 10 m apple: 13 h; under a spruce's low cone: 4-5 h); the sun-mismatch
+   reference plan's tree became a spruce for that reason. Pinned by
+   `test_the_ground_under_a_lone_tree_lies_in_its_shade` (observed failing at 990 of 990
+   minutes, then at 0) and `tests/unit/test_tree_crown_shadow.py`.
+
 **Existing plans.** All three change hours-of-sun maps: the parasol and glasshouse rows
 of the balcony/family-garden examples read sunnier, and the dark dot under every plant is
 gone. The release note must say so. The map means in ADR-065's examples are re-measured
@@ -782,3 +814,46 @@ Weather menu exists). Pinned by `tests/unit/test_plan_weather.py` (the key, the 
 unknown values), `tests/integration/test_plan_weather.py` (the real window: the menu
 stores, save/reopen applies, Today is not stored), and
 `tests/integration/test_autosave_recovery.py` (recovery keeps it).
+
+## ADR-070 addendum: butterflies at the flowers, with a butterfly's wings (#808)
+
+**Status**: Proposed (branch `pkg3d/polish-808`); awaiting the 3D review and owner acceptance.
+
+**Context**: The 3D promo survey (#808) saw the butterflies as "V" chevrons, some against
+the sky over the house. Two causes, both measured on the board's June butterflies shot:
+every butterfly hovered 18-40 cm ABOVE its plant's crown top (a 3 m shrub: up to 3.4 m), so
+from a low camera they stood against the sky; and each wing was one rounded oval held at
+the same 0.9-rad V in every still, so a flock read as chevrons.
+
+**Decision**:
+1. **At the flowers, below a standing eye.** `particles.ambient_emitters` gives a
+   butterfly emitter the height it visits: a plant's top when that lies within
+   `BUTTERFLY_CEILING_CM` (150 cm above the plant's soil) less the hover's rise, else its
+   flank at that height, circling just outside the crown (radius / `BUTTERFLY_ORBIT_SHARE`).
+   `ambient.vert` hovers -6..+18 cm about it (`BUTTERFLY_HOVER_CM`, was +18..+40 over the
+   top); the orbit's wander breathes in both axes (0.85..1.15) instead of squashing one to
+   half. For a plant on the ground 150 cm is below the walk's adult eyes
+   (`walk.EYE_HEIGHTS_CM` 165 / 150), so from there a butterfly is seen against the garden;
+   on a raised bed the bound is above the bed's soil and can lie higher. Truth: the plan says which plants are in flower
+   and where; how high a butterfly flies is the look's, and this bound is the plausible one.
+2. **A butterfly's wings.** `ambient.frag` cuts a forewing and a hindwing out of each wing
+   quad, darkens the forewing's tip and draws the body along the hinge; `ambient.vert`
+   sweeps the quad forward at its tip. At rest (a still: the wind's clock at 0) each
+   butterfly holds a pose of its own - closed over its back (1.30 rad), half open (0.95)
+   or spread to bask (0.55), never flatter (0.40 drew a blade from the walk's eye in round
+   1). Running, beats alternate with glides on spread wings. Sizes stay 5-7.5 cm per wing
+   (legible at board distance; about twice a real butterfly).
+3. **Every butterfly frequency is whole cycles per wrap** of the wind's clock (`hourly()`
+   in `ambient.vert`, ogp-3d-renderer 28): the circling, the hover, the breathing, the beat
+   and the glide no longer jump once an hour.
+
+**Consequences**: Measured against frames without life (a blob is a butterfly against
+the sky when most of its no-life pixels are blue sky above the horizon row): the low shot
+at rest 5 blobs (584 px) before, 0 after; at a running clock (7.3 s) 3 (147 px) before, 0
+after; the eye-level shot at rest 1 (164 px) before, 0 after (`butterfly_probe.py` /
+`butterfly_measure.py`, PR evidence). Same particle count,
+same 8 corners per butterfly. Pinned by `tests/unit/test_scene3d_particles.py`
+(`test_butterflies_fly_at_the_flowers_below_a_standing_eye`, which also pins the shader's
+hover and orbit numbers). FR-3D-LIVE-04, §8 (the particles), `ogp-lush-cinematic`
+references 010 and 026.
+

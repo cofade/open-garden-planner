@@ -317,7 +317,8 @@ class TestL35PhenologyAndHemispheres:
         # Spring budburst & bloom (April / May at 52 N)
         may_10 = datetime.date(2026, 5, 10)
         st_spring = evaluate_phenology(apple, may_10, latitude_deg=52.0)
-        assert st_spring.leaf_density == 1.0
+        # #974: an apple flowers among half its leaves until the last quarter of its bloom
+        assert st_spring.leaf_density == 0.5
         assert st_spring.bloom == 1.0
         assert st_spring.ripeness == 0.0
         assert st_spring.snow == 0.0
@@ -325,7 +326,7 @@ class TestL35PhenologyAndHemispheres:
         # Southern Hemisphere spring bloom (November at 35 S corresponds to May NH)
         nov_10 = datetime.date(2026, 11, 10)
         st_sh_spring = evaluate_phenology(apple, nov_10, latitude_deg=-35.0)
-        assert st_sh_spring.leaf_density == 1.0
+        assert st_sh_spring.leaf_density == 0.5
         assert st_sh_spring.bloom == 1.0
 
         # Late summer / early autumn harvest & colour (September / October at 52 N)

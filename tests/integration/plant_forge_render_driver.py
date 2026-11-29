@@ -169,6 +169,10 @@ def main(out: Path, *, slow_refresh: bool = False) -> int:
             _location=lambda: {"latitude": 52., "frost_dates": {}},
             _camera_now=lambda: ((0., 0., 10000.), (0., 0., 0.), 45.),
             _pane_is_showing=lambda: False,
+            # #736: the pipeline also runs for an agent's unseen engine; the stand-in asks
+            # the workspace's own rule, so a change to that rule reaches this driver too.
+            _agent_engine=False, _host=None,
+            _engine_serving=lambda: Workspace._engine_serving(workspace),
         )
         Workspace._refresh_forge(workspace)
         for rec in records:

@@ -15,6 +15,9 @@ the scenario of ``workspace_default_measure.py`` reported. The whole file:
 - **Date playback (#531)**: a date that keeps changing (a step every 33 ms) regrows the
   dated plants at most twice a second, the light follows the steps, and the view ends on the
   last date; the control (no interval: the behaviour before L1.9) regrows on every step.
+- **A regrowth of the same plants keeps no memory (#1013)**: a date bouncing inside a summer
+  window regrows the 20 trees on every step, destroys no Model and stays under
+  ``STEADY_MB_PER_CYCLE``.
 
 The bounds are here; the measured numbers of the budget table are §8.29.9.
 """
@@ -114,3 +117,40 @@ def test_without_the_interval_every_step_regrows(playback: dict[str, dict[str, A
     assert control["regrowth_passes"] == control["steps"] > product["regrowth_passes"]
     assert control["models_regrown"] == control["steps"] * control["plants"]
     assert control["shown_date"] == control["clock_date"]
+
+
+#: #1013: committed memory per cycle of a date that bounces between two summer days (122
+#: steps a cycle, the 20 dated trees regrown on EVERY step, the same plants every cycle).
+#: Measured (RTX 4070, 2026-11-28, 240 s): 1.10 MB a cycle (13 cycles, 130,480 reloads in
+#: place) and 1.20 with no buffer handed to the engine at all (``reload=skip``): the
+#: regrowth leaves nothing the noise can show. A window across the bench plan's planting
+#: date (61 plants added and removed at every crossing) destroyed 724 to 1,877 Models in the
+#: hold - ``destroyed_in_hold`` is what rejects it; its memory readings (-9 to +15 MB a cycle)
+#: are too noisy to.
+STEADY_MB_PER_CYCLE = 5.0
+
+
+@pytest.fixture(scope="module")
+def steady(scratch: Path) -> GateRun:
+    return _clean(run_gate(_folder(scratch, "steady"), "date_playback", seconds=240,
+                           plants=20, interval_ms=0, window="2025-06-10:2025-08-10"))
+
+
+def test_regrowing_the_same_plants_on_every_step_keeps_no_memory(steady: GateRun) -> None:
+    """#1013. What a held date costs once nothing new is shown: the forge cache and the
+    outline memories are full, the trees revisit the sizes they had, and every step is a
+    regrowth that reloads every Model in place. The 0.25 MB a step that #531 measured on
+    a date running on was the bounded caches filling and the plants growing, not the
+    regrowth (ADR-069 addendum 4)."""
+    playback = steady.step("date_playback")
+    assert playback["regrowth_passes"] >= 0.9 * playback["steps"] > 0, playback
+    assert playback["destroyed_in_hold"] == 0 and playback["retired_in_hold"] == 0, playback
+    cycles = playback["cycles"]
+    assert len(cycles) >= 3, cycles
+    assert len({cycle["buffer_mb"] for cycle in cycles}) == 1, "every cycle shows the same plants"
+    adapter = steady.qt["adapter"]
+    if adapter is None or any(name in str(adapter) for name in SOFTWARE_ADAPTERS):
+        pytest.skip(f"a software adapter is measured, not judged: {playback['mb_per_cycle']} MB")
+    # a reading swings by +-15 MB: a slope against a 5 MB bound needs about ten of them
+    assert len(cycles) >= 10, cycles
+    assert playback["mb_per_cycle"] <= STEADY_MB_PER_CYCLE, cycles

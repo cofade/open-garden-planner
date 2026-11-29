@@ -58,13 +58,18 @@ laid beside an L0 board): ``golden_hour``, ``sunset`` (the 6° golden anchor),
 ``--stairs``   #734: a 23.8 m solid panel and a picket fence at the plan's south edge at
                the golden-hour (15.2°) and sunset (5.9°) suns, seen by the golden-hour
                camera and the app's default framing as a picture sees them (the shadow
-               map fitted to the casters): the long shadow's edge against the analytic
+               map fitted to the casters), on bare ground (#1012: the edge tracer
+               reads the grass texture as edge): the long shadow's edge against the analytic
                line per view-depth bin (its staircase, cm and px), the lit share of the
                panel's foot, the streaks in the fence's shadow; and the edge's crawl while
                the golden-hour camera orbits 0.5° a frame, and while it is held and the sun
                moves (a time-lapse), each in the view's fit and a picture's
 ``--photo-shadows``  every frame with a picture's shadow fit (to the casters) instead of
                the view's texel-locked one (#734)
+``--night``    #806: nights of the plan's own moon (``NIGHT_CASES``: its phases, a new moon,
+               north at 45°, Sydney): the meadow against the sky at eye level, the stars,
+               the moon's disc (its lit share and which side is lit) and the windows of
+               the buildings lit and dark
 ``--sky-bands`` sky-only frames toward, across and away from a 300° sun, clear and under
                each closed weather, binned by world elevation (#716, #719): how far the
                clear sky darkens toward the horizon, its 6–15° band, and the haze band
@@ -149,7 +154,6 @@ from open_garden_planner.core.shadow_geometry import (  # noqa: E402
     compute_scene_shadows,
     polyline_footprint,
 )
-from open_garden_planner.core.solar import solar_position  # noqa: E402
 
 DEFAULT_PLAN = REPO / "tests" / "fixtures" / "plans" / "bench_small.ogp"
 QT_ERRORS_EXIT = 4
@@ -296,6 +300,23 @@ STAIRS_STREAK_OFFSETS_CM = (100.0, 250.0, 350.0, 420.0)
 #: runs the horizon probe, the mood strip and the dusk under each — an overcast sky draws
 #: its horizon otherwise (3D review of L5).
 HORIZON_WEATHERS = ("partly_cloudy", "overcast", "rain", "snow")
+#: #806 ``--night``: nights of the plan's own moon (its place unless one is named), each
+#: (name, (lat, lon) or None, UTC, north angle): a waxing quarter low in the west (the
+#: board's night shot), a full moon high and one low, a new moon (below the horizon) in
+#: December and in June (the season's grass tint differs), a
+#: young crescent at dusk, a waning quarter before dawn, the high full moon with north
+#: at 45° on the plan, and Sydney's full moon at local midnight (in the NORTH).
+NIGHT_CASES: tuple[tuple[str, tuple[float, float] | None, datetime, float], ...] = (
+    ("quarter_west", None, datetime(2026, 6, 21, 21, 30, tzinfo=UTC), 0.0),
+    ("full_high", None, datetime(2026, 12, 24, 0, 0, tzinfo=UTC), 0.0),
+    ("full_low", None, datetime(2026, 6, 30, 0, 0, tzinfo=UTC), 0.0),
+    ("new_moon", None, datetime(2026, 12, 9, 0, 0, tzinfo=UTC), 0.0),
+    ("new_moon_june", None, datetime(2026, 6, 15, 0, 0, tzinfo=UTC), 0.0),
+    ("crescent", None, datetime(2026, 10, 13, 17, 30, tzinfo=UTC), 0.0),
+    ("waning_quarter", None, datetime(2026, 10, 3, 3, 0, tzinfo=UTC), 0.0),
+    ("full_high_north45", None, datetime(2026, 12, 24, 0, 0, tzinfo=UTC), 45.0),
+    ("sydney_full", (-33.87, 151.21), datetime(2026, 12, 24, 13, 0, tzinfo=UTC), 0.0),
+)
 #: #687: the weathers whose ambient occlusion ``--living`` measures (clear for comparison):
 #: each on the overcast shot's camera (snow on the snow shot's), and the box caster's foot
 #: at this sun.
@@ -398,8 +419,10 @@ def meadow_move(frames: list[np.ndarray], views: list[probes.Pinhole],
 def meadow_cameras(width: float, depth: float, top: float, size: tuple[int, int]
                    ) -> dict[str, Any]:
     """#798: the meadow phase's cameras for a plan of ``width`` x ``depth`` cm whose tallest
-    part stands ``top`` cm high, for frames of ``size``: ``default`` (the app's default
-    framing, ``camera.frame_pose``), ``eye`` (the walk shot's camera), ``orbit`` (the
+    part stands ``top`` cm high, for frames of ``size``: ``default`` (the whole plan
+    framed, ``camera.frame_pose`` — the app's opening view until #888, which now opens
+    closer (``camera.opening_pose``); kept here because this phase judges the meadow,
+    and the wide view is where the meadow is most of the picture), ``eye`` (the walk shot's camera), ``orbit`` (the
     default framing turning ``MEADOW_ORBIT_STEP_DEG`` a frame), ``flight`` (low, flying
     east along the plan's south side) and ``above`` (straight down onto the meadow at the
     scene origin). Plain arithmetic: ``tests/unit/test_render_beauty_board.py`` checks
@@ -512,7 +535,8 @@ def stairs_timelapse_suns(frames: int = STAIRS_ORBIT_FRAMES) -> list[tuple[float
 
 def stairs_cameras(width: float, depth: float, size: tuple[int, int]) -> dict[str, probes.Pinhole]:
     """``--stairs``' two production cameras for a plan of ``width`` x ``depth`` cm: the
-    board's golden-hour camera (``hero``) and the app's default framing (``framed``)."""
+    board's golden-hour camera (``hero``) and the whole plan framed (``framed``:
+    ``camera.frame_pose``, the app's opening view before #888)."""
     from open_garden_planner.core.scene3d.camera import Bounds, frame_pose
 
     hero = next(shot for shot in default_shots(width, depth) if shot.name == "golden_hour")
@@ -625,6 +649,9 @@ SKY_BAND_INVERSION_RANGE = (0.5, 20.0)
 SKY_BAND_HAZE_DEG, SKY_BAND_DECK_DEG = 3.0, 10.0
 #: #716: the low band every board camera sees.
 SKY_BAND_LOW = (6.0, 15.0)
+#: #895: where a cloud deck's patches are measured (``board_probes.sky_structure``):
+#: above the haze band and the deck anchor's 10°, below the frame's top.
+SKY_BAND_STRUCTURE = (18.0, 28.0)
 #: #798, the meadow phase (``Board.meadow``). Its eye-level view is the walk shot's camera
 #: (a viewer's eye height inside the plan, looking across it to the meadow beyond).
 #: The meadow judged: at least this far outside the plan (a crown overhangs less), and at
@@ -798,8 +825,8 @@ class Board:
         app's documented fallback (the same sun for every shot: said in ``metrics``)."""
         if self.location is None:
             return NO_LOCATION_SUN
-        return SunState.from_solar_position(solar_position(
-            float(self.location["latitude"]), float(self.location["longitude"]), when_utc))
+        return SunState.at_place(  # the sun and its moon (#806), as the 3D view asks
+            float(self.location["latitude"]), float(self.location["longitude"]), when_utc)
 
     def records_for(self, at: date) -> dict[str, Record]:
         """The plan as it stands on ``at`` — snapshotted once per date."""
@@ -823,6 +850,15 @@ class Board:
     def snapshot_day(self, records: dict[str, Record]) -> date:
         """The plan date the given records were snapshotted for."""
         return self._snapshot_day[id(records)]
+
+    def forge_options(self, records: dict[str, Record]) -> dict[str, Any]:
+        """What ``render_records`` needs to forge the plants of ``records`` the way the
+        product does (``offscreen.forge_scene_plants``): their plan date, the plan's
+        latitude and frost dates. ONE set for every board frame - the ``--analysis``
+        frames rendered without it and showed the placeholder plants (#808)."""
+        return {"plant_date": self._snapshot_day.get(id(records)),
+                "latitude_deg": float((self.location or {}).get("latitude", 52.0)),
+                "frost_dates": (self.location or {}).get("frost_dates")}
 
     # ── one frame ────────────────────────────────────────────────────────────
 
@@ -865,15 +901,13 @@ class Board:
             look = replace(look, open_ground_grass=False,
                            preset=replace(look.preset, meadow_surface=MEADOW_FLAT))
         try:
-            build_date = self._snapshot_day.get(id(records))
             frame = render_records(
                 records, shot=shot, sun=sun, ground=ground, size=size or self.size,
                 ground_baker=GroundBaker(budget_s=None) if baked else None,
                 registry=registry, look=look, qml_dir=self.args.qml_dir, log=self.log,
                 graphics_info=True, sky_light=sky and not self.software,
-                prefer_software=self.software, plant_date=build_date,
-                latitude_deg=float(self.location.get("latitude", 52.0)),
-                frost_dates=self.location.get("frost_dates"), ambient=ambient, lamps=lamps,
+                prefer_software=self.software, **self.forge_options(records),
+                ambient=ambient, lamps=lamps,
                 fitted_shadows=fitted or bool(self.args.photo_shadows),
                 show_meadow=show_meadow)
         except RenderError as error:
@@ -888,7 +922,7 @@ class Board:
         info = {"file": path.name, "px": [frame.image.width(), frame.image.height()],
                 "dpr": frame.device_pixel_ratio, "open_ms": round(frame.open_ms, 1),
                 "breakdown_ms": {key: round(value, 1) for key, value in frame.breakdown_ms.items()},
-                "items": frame.items, "parts": frame.parts,
+                "items": frame.items, "parts": frame.parts, "forged_plants": frame.forged_plants,
                 "build_failures": sorted(frame.build_failures), "sky_builds": frame.sky_builds,
                 "qt": dict(frame.qt.get("counts", {}))}
         self.metrics.setdefault("graphics", {"api": frame.graphics_api, "adapter": frame.adapter})
@@ -1218,7 +1252,7 @@ class Board:
                 ground_baker=GroundBaker(budget_s=None),
                 registry=registry, look=look, qml_dir=self.args.qml_dir, log=self.log,
                 graphics_info=True, sky_light=not self.software, prefer_software=self.software,
-                overlays=options.get("overlays"), roofs_hidden=bool(options.get("roofs_hidden")),
+                **self.forge_options(records), overlays=options.get("overlays"), roofs_hidden=bool(options.get("roofs_hidden")),
                 faded=options.get("faded", ()), selected=options.get("selected", ()))
         except RenderError as error:
             self._count(dict(error.qt))
@@ -1230,6 +1264,8 @@ class Board:
             raise RuntimeError(f"could not write {path.name}")
         rgb = frame.rgba()[..., :3].astype(np.float64)
         return rgb, frame, {"file": path.name, "open_ms": round(frame.open_ms, 1),
+                            "items": frame.items, "parts": frame.parts,
+                            "forged_plants": frame.forged_plants,
                             "qt": dict(frame.qt.get("counts", {}))}
 
     def mood_strip(self, shots: list[BoardShot], presets: list[str], weather: str = "clear") -> None:
@@ -1515,6 +1551,178 @@ class Board:
                 self.log("far_plan", **row)
                 self.write()
 
+    def night(self, shots: list[BoardShot], presets: list[str]) -> None:
+        """#806: nights of the plan's own moon (``NIGHT_CASES``), each through the living
+        look (the garden lights' ramp lights the windows), with three measurements:
+
+        - ``survey``: the board's night camera (where the 3D survey read the meadow at
+          (25, 47, 28) under a (15, 26, 28) sky): the mean luma of the sky above its
+          horizon and of the open meadow (``probes.meadow_mask``: 3 m outside the plan,
+          no line of sight over it) - decision 3: the meadow stays under the sky;
+        - ``horizon``: an eye-level view from the plan's south edge looking south, level,
+          over the open meadow: the sky band (5-40 % of the rows), the meadow band (62-95 %)
+          and ``stars``: the sky band's local maxima 12 luma over their 9 x 9 surround;
+        - ``moon``: a view straight at the moon (when it is up), from 40 m above the plan's
+          middle (no tree in the way): the disc's bright pixels
+          against the expected disc (its true radius, in pixels) - ``lit_share`` against
+          the illuminated fraction - and whether the lit side faces the projected sun
+          (``lit_towards_sun``: the bright pixels' centroid against the disc's centre);
+        - ``windows``: the board's night camera on the high full moon with every building
+          switched to "windows lit at night" and without: the warm pixels each way.
+        A plan without a location has no moon: the phase records that and stops."""
+        from open_garden_planner.core.building_lights import WINDOWS_LIT_KEY
+        from open_garden_planner.core.roof_style import BUILDING_KINDS
+        from open_garden_planner.core.scene3d.builders import production_registry
+        from open_garden_planner.core.scene3d.weather import living_look
+        from open_garden_planner.ui.view3d.quick3d.shots import PerspectiveShot
+        from open_garden_planner.ui.view3d.snapshot import snapshot_records
+
+        out: dict[str, Any] = {}
+        self.metrics["night"] = out
+        if self.location is None:
+            out["skipped"] = "the plan has no location: no moon"
+            return
+        registry = production_registry()
+        cx, cy = self.width / 2.0, self.depth / 2.0
+        plan_place = (float(self.location["latitude"]), float(self.location["longitude"]))
+        horizon_view = probes.Pinhole((cx, -300.0, 165.0), (cx, -20300.0, 165.0), 50.0, self.size)
+        survey_shot = {shot.name: shot for shot in shots}["night"]
+        survey_view = probes.Pinhole(survey_shot.eye, survey_shot.target, survey_shot.fov_deg, self.size)
+        survey_meadow = probes.meadow_mask(survey_view, (0.0, 0.0, self.width, self.depth))
+        height = self.size[1]
+
+        def bands(rgb: np.ndarray) -> dict[str, Any]:
+            values = probes.luma(rgb)
+            sky = values[int(0.05 * height):int(0.40 * height)]
+            meadow = values[int(0.62 * height):int(0.95 * height)]
+            # a star: a pixel 12 luma over the mean of the 9 x 9 around it (the sky's own
+            # gradient and its dither are not stars) and the brightest of its 8 neighbours
+            pad = np.pad(sky, 4, mode="edge")
+            cumulative = np.pad(pad.cumsum(axis=0).cumsum(axis=1), ((1, 0), (1, 0)))
+            box = (cumulative[9:, 9:] - cumulative[:-9, 9:] - cumulative[9:, :-9]
+                   + cumulative[:-9, :-9]) / 81.0
+            inner = sky[1:-1, 1:-1]
+            neighbours = np.stack([sky[1 + dy:sky.shape[0] - 1 + dy, 1 + dx:sky.shape[1] - 1 + dx]
+                                   for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dy or dx])
+            peaks = (inner > box[1:-1, 1:-1] + 12.0) & (inner >= neighbours.max(axis=0))
+            return {"sky_luma": round(float(sky.mean()), 2), "meadow_luma": round(float(meadow.mean()), 2),
+                    "sky_rgb": [round(float(v), 1) for v in rgb[int(0.05 * height):int(0.40 * height)]
+                                .reshape(-1, 3).mean(axis=0)],
+                    "meadow_rgb": [round(float(v), 1) for v in rgb[int(0.62 * height):int(0.95 * height)]
+                                   .reshape(-1, 3).mean(axis=0)],
+                    "stars": int(peaks.sum()),
+                    # how bright they are together: the peaks' luma over their surround
+                    "star_light": round(float((inner - box[1:-1, 1:-1])[peaks].sum()), 1)}
+
+        def moon_disc(rgb: np.ndarray, view: Any, sun: SunState) -> dict[str, Any]:
+            assert sun.moon is not None
+            values = probes.luma(rgb)
+            focal = (height / 2.0) / math.tan(math.radians(view.fov_deg) / 2.0)
+            radius_px = math.tan(math.radians(sun.moon.angular_radius_deg)) * focal
+            ys, xs = np.mgrid[0:height, 0:self.size[0]]
+            cx_px, cy_px = self.size[0] / 2.0, height / 2.0
+            distance = np.hypot(xs + 0.5 - cx_px, ys + 0.5 - cy_px)
+            ring = values[(distance > 6.0 * radius_px) & (distance < 10.0 * radius_px)]
+            reference = float(np.median(ring)) if ring.size else 0.0
+            near = distance < radius_px + 2.0
+            peak = float(values[near].max())
+            # lit: at least half way from the sky to the disc's peak (the glow around a
+            # bright disc and the earthshine on its dark side stay under it)
+            bright = near & (values > reference + 30.0) & (values > 0.5 * (reference + peak))
+            expected = math.pi * radius_px * radius_px
+            row: dict[str, Any] = {"radius_px": round(radius_px, 2), "sky_luma": round(reference, 2),
+                                   "disc_pixels": int(bright.sum()), "peak_luma": round(peak, 1),
+                                   "lit_share": round(float(bright.sum()) / expected, 3)}
+            if bright.any():
+                _eye, _forward, right, up = view._basis()
+                toward = np.asarray(sun.direction_scene, dtype=np.float64)
+                screen = np.array([toward @ right, -(toward @ up)])
+                offset = np.array([xs[bright].mean() + 0.5 - cx_px, ys[bright].mean() + 0.5 - cy_px])
+                if np.linalg.norm(screen) > 1e-6 and np.linalg.norm(offset) > 0.3:
+                    row["lit_towards_sun"] = bool(offset @ screen > 0.0)
+            return row
+
+        for preset in presets:
+            rows: dict[str, Any] = {}
+            for name, place, when, north in NIGHT_CASES:
+                lat, lon = place or plan_place
+                sun = SunState.at_place(lat, lon, when, north)
+                assert sun.moon is not None
+                look = self.with_sky_model(living_look(sun, preset, "clear", southern=lat < 0.0))
+                records = self.records_for(plan_day(when))
+                row: dict[str, Any] = {
+                    "place": [round(lat, 3), round(lon, 3)], "utc": when.isoformat(), "north": north,
+                    "sun_elev": round(sun.elevation_deg, 2),
+                    "moon_elev": round(sun.moon.elevation_deg, 2), "moon_az": round(sun.moon.azimuth_deg, 2),
+                    "moon_k": round(sun.moon.illuminated_fraction, 4),
+                    "key_brightness": round(look.mood.sun_brightness, 4),
+                    "moon_travel": None if look.moon_travel_scene is None
+                    else [round(v, 4) for v in look.moon_travel_scene]}
+                rgb, _frame, info = self.frame(
+                    f"night_{name}_horizon_{preset}", records, sun=sun, look=look,
+                    ground=self.plan_ground(), registry=registry, baked=True,
+                    shot=PerspectiveShot(horizon_view.eye, horizon_view.target, horizon_view.fov_deg))
+                row["horizon"] = {"file": info["file"], **bands(rgb)}
+                rgb, _frame, info = self.frame(
+                    f"night_{name}_survey_{preset}", records, sun=sun, look=look,
+                    ground=self.plan_ground(), registry=registry, baked=True,
+                    shot=PerspectiveShot(survey_view.eye, survey_view.target, survey_view.fov_deg))
+                values = probes.luma(rgb)
+                horizon_row = int(math.floor(survey_view.horizon_row())) - 2
+                row["survey"] = {
+                    "file": info["file"],
+                    "sky_luma": round(float(values[:max(horizon_row, 1)].mean()), 2),
+                    "meadow_luma": round(float(values[survey_meadow].mean()), 2),
+                    "meadow_pixels": int(survey_meadow.sum())}
+                if sun.moon.elevation_deg > 1.0:
+                    toward = sun.moon_direction_scene
+                    assert toward is not None
+                    eye = (cx, cy, 4000.0)   # 40 m up: no crown of the plan between
+                    view = probes.Pinhole(eye, tuple(e + 2000.0 * t for e, t in zip(eye, toward, strict=True)),
+                                          20.0, self.size)
+                    rgb, _frame, info = self.frame(
+                        f"night_{name}_moon_{preset}", records, sun=sun, look=look,
+                        ground=self.plan_ground(), registry=registry, baked=True,
+                        shot=PerspectiveShot(view.eye, view.target, view.fov_deg))
+                    row["moon"] = {"file": info["file"], **moon_disc(rgb, view, sun)}
+                rows[name] = row
+                self.log("night", preset=preset, case=name,
+                         survey_sky=row["survey"]["sky_luma"], survey_meadow=row["survey"]["meadow_luma"],
+                         **{k: row["horizon"][k] for k in ("sky_luma", "meadow_luma", "stars")})
+                self.write()
+            # the windows: the board's night camera, the high full moon, lit and dark
+            camera = survey_shot
+            _name, _place, when, _north = NIGHT_CASES[1]
+            sun = SunState.at_place(*plan_place, when)
+            look = self.with_sky_model(living_look(sun, preset, "clear", southern=plan_place[0] < 0.0))
+            buildings = [item for item in self.scene.items()
+                         if getattr(getattr(item, "object_type", None), "name", "") in BUILDING_KINDS
+                         and isinstance(getattr(item, "metadata", None), dict)]
+            windows: dict[str, Any] = {"buildings": len(buildings)}
+            for lit in (False, True):
+                for item in buildings:
+                    if lit:
+                        item.metadata[WINDOWS_LIT_KEY] = True
+                    else:
+                        item.metadata.pop(WINDOWS_LIT_KEY, None)
+                records = snapshot_records(self.scene, plan_day(when),
+                                           latitude_deg=plan_place[0])
+                self._snapshot_day[id(records)] = plan_day(when)   # its plants on that date
+                rgb, _frame, info = self.frame(
+                    f"night_windows_{'lit' if lit else 'dark'}_{preset}", records, sun=sun, look=look,
+                    ground=self.plan_ground(), registry=registry, baked=True,
+                    shot=PerspectiveShot(camera.eye, camera.target, camera.fov_deg))
+                red, green, blue = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+                warm = (red > 110.0) & (red > blue + 50.0) & (green > 0.45 * red)
+                windows["lit" if lit else "dark"] = {"file": info["file"], "warm_pixels": int(warm.sum())}
+            for item in buildings:
+                item.metadata.pop(WINDOWS_LIT_KEY, None)
+            rows["windows"] = windows
+            out[preset] = rows
+            self.log("night_windows", preset=preset, **{k: v["warm_pixels"] for k, v in windows.items()
+                                                       if isinstance(v, dict)})
+            self.write()
+
     def dusk(self, shots: list[BoardShot], presets: list[str], weather: str = "clear") -> None:
         """Day into night on ONE camera and ONE date (the golden-hour shot's): the plan's
         own suns of that evening, found by elevation (``DUSK_ELEVATIONS``). The light
@@ -1530,7 +1738,7 @@ class Board:
         default framing of the plan (``default_rows``, ``default_monotone``), where the
         issue was measured (once per board: ``--living`` would add 16 frames per weather)."""
         from open_garden_planner.core.scene3d.builders import production_registry
-        from open_garden_planner.core.scene3d.camera import FOV_DEG, Bounds, frame_pose
+        from open_garden_planner.core.scene3d.camera import FOV_DEG, Bounds, opening_pose
         from open_garden_planner.ui.view3d.quick3d.shots import PerspectiveShot
 
         camera = {shot.name: shot for shot in shots}["golden_hour"]
@@ -1556,7 +1764,7 @@ class Board:
         golden_view = probes.Pinhole(camera.eye, camera.target, camera.fov_deg, self.size)
         top = max((record.transform.base_cm + float(record.height_cm) for record in records.values()
                    if record.height_cm is not None), default=0.0)
-        pose = frame_pose(Bounds.of_plan(self.width, self.depth, top), self.size[0] / self.size[1])
+        pose = opening_pose(Bounds.of_plan(self.width, self.depth, top), self.size[0] / self.size[1])
         default_view = probes.Pinhole(pose.eye, pose.target_scene, FOV_DEG, self.size)
 
         def evening(name: str, preset: str, view: Any) -> list[dict[str, Any]]:
@@ -1710,6 +1918,8 @@ class Board:
                                             else round(haze - deck, 3)),
                         "low_band_luminance": probes.profile_mean(profile, *SKY_BAND_LOW),
                         "ground_luma": probes.profile_mean(profile, -6.0, -3.0, key="luma"),
+                        # #895: how much the sky varies above the haze band (a deck's patches)
+                        "structure": probes.sky_structure(rgb, camera, *SKY_BAND_STRUCTURE),
                         "profile": profile}
                 # toward, across (twice: left and right are one sky) and away: four points
                 # of the azimuth
@@ -1851,8 +2061,8 @@ class Board:
 
         Per preset, at the noon shot's sun and date, the plan's ground baked:
 
-        - ``default``: the app's default framing of the plan (``camera.frame_pose``, the
-          view's own pose) and ``eye``: the walk shot's camera, a viewer's eye height in the
+        - ``default``: the whole plan framed (``camera.frame_pose``: the app's opening
+          view until #888; ``meadow_cameras``) and ``eye``: the walk shot's camera, a viewer's eye height in the
           plan (where the survey saw the bare plan ground as a football pitch). Each:
           ``flat_share`` of the whole frame (the survey's number), of the ground below the
           horizon and of the MEADOW (``probes.meadow_mask``: ground at least
@@ -1958,11 +2168,18 @@ class Board:
                     records = {"stairs": stairs_record(caster, STAIRS_INSET_CM,
                                                        self.width - STAIRS_INSET_CM)}
                     for label, camera in cameras.items():
+                        # on BARE ground, as the IoU gate: the edge tracer reads the
+                        # meadow's grass texture as edge (#1012: the framed panel's far
+                        # edge at 15.2° read 9.83 cm on grass, High, and 9.99 on Ultra -
+                        # half the texel, the same number, so not texels - and 0.63 cm on
+                        # bare ground, #734's own 0.64; the locked map on grass 10.93; the
+                        # fence's streaks 0.61 on grass, 0.22 bare). The orbit and the
+                        # time-lapse likewise (on grass their view swim read 0.34 px)
                         rgb, _frame, info = self.frame(
                             f"stairs_{caster.lower()}_{elevation:g}_{label}_{preset}", records,
                             sun=sun, look=look, ground=self.plan_ground(), registry=registry,
                             shot=PerspectiveShot(camera.eye, camera.target, camera.fov_deg),
-                            fitted=True)
+                            fitted=True, flat_ground=True)
                         row = {"caster": caster, "sun_elev": elevation, "sun_az": azimuth,
                                "camera": label, "file": info["file"],
                                **stairs_measure(rgb, camera, caster, elevation, azimuth, self.width)}
@@ -2008,7 +2225,8 @@ class Board:
                 rgb, _frame, _info = self.frame(
                     f"stairs_orbit_{label}_{preset}_{step:02d}", records, sun=sun, look=look,
                     ground=self.plan_ground(), registry=registry,
-                    shot=PerspectiveShot(camera.eye, camera.target, camera.fov_deg), fitted=fitted)
+                    shot=PerspectiveShot(camera.eye, camera.target, camera.fov_deg), fitted=fitted,
+                    flat_ground=True)   # bare ground, as the stills (#1012)
                 traces.append(stairs_trace(rgb, camera, "PLAIN", elevation, azimuth, self.width))
             out[label] = probes.edge_swim(traces, smooth_cm=STAIRS_SWIM_SMOOTH_CM)
             self.log("stairs_orbit", preset=preset, fit=label, **{
@@ -2039,7 +2257,8 @@ class Board:
                 rgb, _frame, _info = self.frame(
                     f"stairs_timelapse_{label}_{preset}_{step:02d}", records, sun=sun,
                     look=look_for(sun, preset), ground=self.plan_ground(), registry=registry,
-                    shot=PerspectiveShot(camera.eye, camera.target, camera.fov_deg), fitted=fitted)
+                    shot=PerspectiveShot(camera.eye, camera.target, camera.fov_deg), fitted=fitted,
+                    flat_ground=True)   # bare ground, as the stills (#1012)
                 traces.append(stairs_trace(rgb, camera, "PLAIN", elevation, azimuth, self.width))
             out[label] = probes.edge_swim(traces, smooth_cm=STAIRS_SWIM_SMOOTH_CM)
             self.log("stairs_timelapse", preset=preset, fit=label, **{
@@ -2201,6 +2420,9 @@ def _parse(argv: list[str]) -> argparse.Namespace:
                              "2 grass and its variation)")
     parser.add_argument("--meadow-stills", action="store_true",
                         help="#798: with --meadow, only its two stills (no moves, no repeat)")
+    parser.add_argument("--night", action="store_true",
+                        help="#806: nights of the plan's own moon - meadow against sky, the "
+                             "moon's disc and phase, the stars, lit windows")
     parser.add_argument("--sky-bands", action="store_true",
                         help="sky-only frames toward, across and away from a low sun, clear and "
                              "under each cloud deck: the sky per elevation band (#716, #719)")
@@ -2314,6 +2536,8 @@ def run(args: argparse.Namespace, out: Path, log: Any, metrics: dict[str, Any]) 
         phase(board.far_plan, presets)
     if args.dusk:
         phase(board.dusk, defaults, presets)
+    if args.night:
+        phase(board.night, defaults, presets)
     if args.fence:
         phase(board.fence_moire, defaults, presets)
     if args.edge:

@@ -984,6 +984,50 @@ def _glasshouse_frame(
         return None
 
 
+def _tree_crown_triangles(
+    item: Any, height: float, footprints: tuple[tuple[Point, ...], ...],
+    at_date: date | None,
+) -> tuple[Triangle3D, ...]:
+    """A tree's shade cast from its crown on a bare trunk (PR #1050, owner's manual
+    test): the crown shell of its 3D archetype (``crown_shadow_shell``), placed on
+    the centre of its one circular footprint and sized to it, in scene centimetres.
+
+    A prism from the ground shaded the ground under every crown all day — a dark
+    disc in the hours-of-sun map; the crown lets a low sun in under it and throws
+    its shade away from the trunk, as the 3D view's shadows do. ``()`` keeps the
+    prism: a tree the shell table does not list, or one that is not a circle (3D
+    builds such a footprint as a prism too).
+    """
+    from open_garden_planner.core.scene3d.builders.plants import crown_shadow_shell
+
+    if len(footprints) != 1 or len(footprints[0]) < 3 or not math.isfinite(height):
+        return ()
+    outline = item_outline(item, at_date)
+    if outline is None or outline.shape != OUTLINE_CIRCLE:
+        return ()
+    ring = footprints[0]
+    xs = [x for x, _y in ring]
+    ys = [y for _x, y in ring]
+    # to a millionth of a centimetre, as the shell is: the footprint's sin/cos must not
+    # move a ring's first corner between platforms
+    cx = round((min(xs) + max(xs)) / 2.0, 6)
+    cy = round((min(ys) + max(ys)) / 2.0, 6)
+    radius = round(max(math.hypot(x - cx, y - cy) for x, y in ring), 6)
+    species = getattr(item, "plant_species", None)
+    category = getattr(item, "plant_category", None)
+    shell = crown_shadow_shell(
+        "TREE",
+        species if isinstance(species, str) else "",
+        getattr(category, "name", None),
+        radius,
+        height,
+    )
+    return tuple(
+        tuple((round(x + cx, 6), round(y + cy, 6), z) for x, y, z in triangle)  # type: ignore[misc]
+        for triangle in shell
+    )
+
+
 def _raised_parasol(
     item: Any, height: float, base_cm: float, at_date: date | None
 ) -> tuple[float, float]:
@@ -1103,6 +1147,8 @@ def collect_identified_casters(
                 roof_tris = _building_roof_triangles(
                     item, kind, meta_dict, height, ridge_item, at_date
                 )
+            elif kind == "TREE":
+                roof_tris = _tree_crown_triangles(item, height, footprints, at_date)
             casters.append(IdentifiedCaster(
                 str(getattr(item, "item_id", id(item))), footprints, height,
                 base_cm,
@@ -1119,6 +1165,10 @@ def collect_identified_casters(
                     else _open_frame(item, kind, height, at_date)
                 ),
                 is_plant=is_plant_type(object_type),
+                # a tree WITH a crown shell (a crown on a trunk); one whose archetype
+                # reaches the ground keeps its prism and #830's sparing, as a shrub
+                is_tree=kind == "TREE" and bool(roof_tris),
+                roof_convex=kind == "TREE" and bool(roof_tris),
             ))
     _last_identified = (id(scene), at_date, casters)
     return casters
@@ -1444,8 +1494,8 @@ class SunShadowController(QObject):
                 else []
             )
             enriched_key = tuple(
-                (c.roof_triangles, c.fence_style, c.fence_points, c.fence_width_cm,
-                 c.transmittance, c.frame)
+                (c.roof_triangles, c.roof_convex, c.fence_style, c.fence_points,
+                 c.fence_width_cm, c.transmittance, c.frame)
                 for c in identified
             )
             caster_key_part = (

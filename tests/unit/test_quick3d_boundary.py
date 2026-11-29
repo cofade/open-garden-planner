@@ -390,7 +390,9 @@ def test_every_render_thread_signal_is_connected_queued() -> None:
     connected = sorted(ast.unparse(node.args[0]).rsplit(".", 1)[-1] for node in ast.walk(host)
                        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
                        and node.func.id == QUEUED_HELPER)
-    assert connected == ["frameSwapped", "sceneGraphError"], "what the host listens to today"
+    # #809: the lost device too (``_DeviceWatch``)
+    assert connected == ["frameSwapped", "sceneGraphError", "sceneGraphInvalidated"], (
+        "what the host listens to today")
 
 
 def test_the_spike_is_gone_and_nothing_names_it() -> None:

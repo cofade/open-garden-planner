@@ -50,21 +50,28 @@ import numpy as np
 from .color import srgb_to_linear
 from .look import (
     AO_FLAT_BIAS_CM,
+    FOG_OF_HORIZON,
     GOLDEN_DEG,
     NIGHT_BELOW_DEG,
     NOON,
+    SPIKE_NIGHT_MOON,
     TWILIGHT_DEG,
     WIND_STRENGTH,
     AtmosphereSpec,
     LookSpec,
     fill_linear,
+    floored_fill_linear,
     fog_linear,
+    fog_of_horizon,
     ground_light,
     linear_to_srgb_hex,
     look_for,
     mix_linear,
+    night_anchor_sun,
     night_fill_linear,
+    spike_night_look,
     twilight_fill,
+    twilight_mix,
 )
 from .sink import SunState
 from .wind import WIND_FROM_DEG
@@ -324,6 +331,14 @@ BUILT_SNOW_FULL_AT: Final = 0.75
 AO_STRENGTH_UNDER_CLOUD: Final = 99.0 / 55.0
 AO_DISTANCE_UNDER_CLOUD: Final = 70.0 / 14.0
 AO_BIAS_UNDER_CLOUD_CM: Final = 21.0
+#: #895: under ANY cloud the bias is at least this share of the weather's reach. Taken
+#: linearly with the light share, partly cloudy (0.15) had a reach of 22.4 cm but a bias
+#: of 3.2 (0.14 of it) and kept a 3.6-4.9-level light rim round every silhouette; at
+#: 0.28 of the reach it ends as it does under the full cloud (overcast 21 / 70, snow
+#: 17.9 / 61.6: both above it, so neither changes). The clear look keeps #887's floor.
+AO_BIAS_SHARE_OF_REACH: Final = 0.28
+#: The clear look's reach (``Garden.qml``: ``aoDistance: 14 * aoDistanceGain``), cm.
+AO_CLEAR_DISTANCE_CM: Final = 14.0
 
 
 def _luminance(linear: np.ndarray) -> float:
@@ -346,10 +361,14 @@ def weather_fog(sky_horizon: str, probe_exposure: float, sky_energy: float, clou
     """``look.fog_linear`` for a sky under ``cloud`` (linear rgb): the clear sky's fog,
     corrected for how an overcast sky draws its horizon (``_FOG_UNDER_CLOUD_*``). The
     clear sky (``cloud`` 0) gets ``fog_linear`` exactly."""
-    fog = fog_linear(sky_horizon, probe_exposure, sky_energy)
+    fog = fog_linear(sky_horizon, probe_exposure, sky_energy, twilight)
     if cloud <= 0.0:
         return fog
     share = _FOG_UNDER_CLOUD_DAY + (_FOG_UNDER_CLOUD_NIGHT - _FOG_UNDER_CLOUD_DAY) * twilight
+    # the shares were fitted on ``FOG_OF_HORIZON``'s fog: a full deck keeps its fitted fog
+    # when the clear night's factor rises (``fog_of_horizon``)
+    lift = fog_of_horizon(twilight) / FOG_OF_HORIZON
+    share = (1.0 + share) / lift - 1.0
     gain = 1.0 + float(cloud) * share
     return (fog[0] * gain, fog[1] * gain, fog[2] * gain)
 
@@ -363,13 +382,22 @@ def _midnight_fade(sun: SunState, southern: bool, width_deg: float) -> float:
     return _ramp(_to_meridian(sun, midnight), 0.0, width_deg)
 
 
+#: #895: the share of the key light an unlit particle takes: what ``foliage.frag`` gives a
+#: leaf of random orientation on average — Lambert in front (a mean of 1/4 over the sphere)
+#: plus its 0.35 translucency behind (0.35 x 1/4). At 0.5, with the sky's light taken as the
+#: mean of its top and horizon, a falling leaf was lit twice as brightly as its crown and
+#: warmer, and read 8-12° yellower under the tone curve's shoulder.
+PARTICLE_KEY_SHARE: Final = 0.25 + 0.35 * 0.25
+
+
 def _particle_light(look: LookSpec) -> tuple[float, float, float]:
-    """The light an unlit particle is drawn in: half the key light — the sun, or once
-    it is down the look's moon (a drop is lit from one side) — plus the sky's light and
-    the twilight fill that lights the garden around it (#802), all in linear light."""
+    """The light an unlit particle is drawn in: the key light — the sun, or once it is
+    down the look's moon — at ``PARTICLE_KEY_SHARE`` (a leaf's average over its turns,
+    #895), plus the sky's light as the probe gives it (its top colour) and the twilight
+    fill that lights the garden around it (#802), all in linear light."""
     mood, sky = look.mood, look.sky
-    key = srgb_to_linear(mood.sun_color).astype(np.float64) * mood.sun_brightness * 0.5
-    ambient = ((srgb_to_linear(sky.top) + srgb_to_linear(sky.horizon)).astype(np.float64) / 2.0
+    key = srgb_to_linear(mood.sun_color).astype(np.float64) * mood.sun_brightness * PARTICLE_KEY_SHARE
+    ambient = (srgb_to_linear(sky.top).astype(np.float64)
                * mood.probe_exposure * sky.sky_energy * 0.9)
     light = key + ambient + np.asarray(look.twilight_fill_linear, dtype=np.float64)
     return (float(light[0]), float(light[1]), float(light[2]))
@@ -391,31 +419,36 @@ def apply_weather(look: LookSpec, weather: str | WeatherSpec, sun: SunState, *,
     spec = weather if isinstance(weather, WeatherSpec) else WEATHER_SPECS[weather]
     weathered = _weathered(look, spec, sun, dew=dew, southern=southern)
     weathered = replace(weathered, twilight_fill_linear=twilight_fill(
-        weathered, *_anchor_lights(spec)))
+        weathered, *_anchor_lights(spec, sun)))
     particle_light = _particle_light(weathered)
     return replace(weathered, atmosphere=replace(weathered.atmosphere,
                                                  particle_light_linear=particle_light))
 
 
-#: Each weather's twilight-fill anchors (``_anchor_lights``), by spec.
-_ANCHOR_LIGHTS: dict[WeatherSpec, tuple[float, float]] = {}
+#: Each weather's sunset anchor and the spike's night under it (``_anchor_lights``), by spec.
+_FIXED_ANCHORS: dict[WeatherSpec, tuple[float, float]] = {}
 
 
-def _anchor_lights(spec: WeatherSpec) -> tuple[float, float]:
-    """``look.ground_light`` of ``spec``'s night (with its ``night_fill_linear`` floor,
-    #953) and of its look at sunset (``NIGHT_BELOW_DEG``, no dew, no fill): the anchors
-    of its twilight fill (``look.twilight_fill``). Computed once per weather."""
-    if spec not in _ANCHOR_LIGHTS:
-        night_sun = SunState(elevation_deg=-30.0, azimuth_deg=0.0)
-        night_look = _weathered(look_for(night_sun), spec, night_sun, dew=False, southern=False)
-        night_with_floor = replace(night_look, twilight_fill_linear=night_fill_linear(night_look))
+def _anchor_lights(spec: WeatherSpec, sun: SunState) -> tuple[float, float, float]:
+    """``look.ground_light`` of ``spec``'s night — ``sun``'s own night, with its moon
+    (#806) and its ``night_fill_linear`` floor (#953) —, of its look at sunset
+    (``NIGHT_BELOW_DEG``, no dew, no fill) and of its night under the spike's rig
+    (``look.spike_night_look``: the day fill's reference, so the weather's day frames stay
+    what they were): the anchors of its twilight fill (``look.twilight_fill``). The last
+    two are computed once per weather."""
+    if spec not in _FIXED_ANCHORS:
         sunset_sun = SunState(elevation_deg=NIGHT_BELOW_DEG, azimuth_deg=0.0)
         sunset_look = _weathered(look_for(sunset_sun), spec, sunset_sun, dew=False, southern=False)
-        _ANCHOR_LIGHTS[spec] = (
-            ground_light(night_with_floor, with_fill=True),
-            ground_light(sunset_look, with_fill=False),
-        )
-    return _ANCHOR_LIGHTS[spec]
+        spike_sun = SunState(-30.0, 0.0, 0.0, SPIKE_NIGHT_MOON)
+        spike = _weathered(look_for(spike_sun), spec, spike_sun, dew=False, southern=False)
+        spike = replace(spike, twilight_fill_linear=night_fill_linear(spike))
+        _FIXED_ANCHORS[spec] = (ground_light(sunset_look, with_fill=False),
+                                ground_light(spike_night_look(spike), with_fill=True))
+    night_sun = night_anchor_sun(sun)
+    night_look = _weathered(look_for(night_sun), spec, night_sun, dew=False, southern=False)
+    night_with_floor = replace(night_look, twilight_fill_linear=night_fill_linear(night_look))
+    sunset_light, spike_light = _FIXED_ANCHORS[spec]
+    return ground_light(night_with_floor, with_fill=True), sunset_light, spike_light
 
 
 def _weathered(look: LookSpec, spec: WeatherSpec, sun: SunState, *, dew: bool,
@@ -437,7 +470,8 @@ def _weathered(look: LookSpec, spec: WeatherSpec, sun: SunState, *, dew: bool,
                       sun_disc=(horizon if not sun.is_up       # a set sun stays matched (look_for's test)
                                 else mix_linear(sky.sun_disc, horizon, light)),
                       cloud=cloud)
-        held = light * (1.0 - mood.twilight)           # how much of NOON's exposure holds
+        # how much of NOON's exposure holds - by the rig's own twilight mix (#806)
+        held = light * (1.0 - twilight_mix(mood.twilight))
         mood = replace(
             mood,
             sun_brightness=mood.sun_brightness * (1.0 + (_KEY_UNDER_CLOUD - 1.0) * light),
@@ -490,11 +524,22 @@ def _weathered(look: LookSpec, spec: WeatherSpec, sun: SunState, *, dew: bool,
         # the sky's share of the light decides how much what hides it darkens (#687)
         ao_strength_gain=1.0 + (AO_STRENGTH_UNDER_CLOUD - 1.0) * light,
         ao_distance_gain=1.0 + (AO_DISTANCE_UNDER_CLOUD - 1.0) * light,
-        ao_bias_cm=max(AO_FLAT_BIAS_CM, AO_BIAS_UNDER_CLOUD_CM * light),
+        ao_bias_cm=max(AO_FLAT_BIAS_CM, AO_BIAS_UNDER_CLOUD_CM * light,
+                       (AO_BIAS_SHARE_OF_REACH * AO_CLEAR_DISTANCE_CM
+                        * (1.0 + (AO_DISTANCE_UNDER_CLOUD - 1.0) * light) if light > 0.0 else 0.0)),
         built_snow=min(1.0, spec.snow_cover / BUILT_SNOW_FULL_AT))
+    # #806: cloud hides the stars, and the moon's disc as it hides the sun's
+    night_sky = look.night_sky
+    if cloud > 0.0:
+        night_sky = replace(night_sky, moon=night_sky.moon * (1.0 - light),
+                            stars=night_sky.stars * (1.0 - cloud))
     weathered = replace(look, mood=mood, sky=sky, shadow=shadow, fog_linear=fog,
                         fill_linear=fill, plain_sky_linear=fog, meadow_albedo=meadow,
-                        wind_strength=spec.wind_strength, atmosphere=atmosphere)
+                        wind_strength=spec.wind_strength, atmosphere=atmosphere,
+                        night_sky=night_sky)
+    # the night's readability floor in the flat fill too (``floored_fill_linear``), from
+    # the weathered sky: a cloudy night's floor is dimmer
+    weathered = replace(weathered, fill_linear=floored_fill_linear(fill, weathered))
     if cloud == 0.0 and dew_share == 0.0 and spec.precipitation == "none" and spec.name == "clear":
         # clear and dry: the sun's own look, field for field — but its atmosphere
         weathered = replace(look, atmosphere=atmosphere)

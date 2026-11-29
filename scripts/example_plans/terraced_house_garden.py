@@ -21,6 +21,9 @@ SLUG = "terraced-house-garden"
 ORBIT_PITCH_DEG = 45.0
 #: ... and nearer: fitted to the house, the garden filled a third of the picture.
 ORBIT_CLOSER = 0.85
+#: ... and it circles the GARDEN's centre - the plot less the house's 4 m at its top end -
+#: not the plot's: aimed at the plot's centre the house filled the picture (#974).
+ORBIT_TARGET = (300.0, 700.0)
 #: A half turn films the garden, never the back of the house (#966).
 #: Counter-clockwise from the WSW start sweeps south across the garden instead of north behind the house.
 ORBIT_TURNS = 0.5

@@ -1,7 +1,7 @@
 {
   "version": "1.4",
   "metadata": {
-    "modified": "2026-10-12T09:08:42.962760+00:00"
+    "modified": "2026-11-29T00:15:54.500182+00:00"
   },
   "canvas": {
     "width": 2400,
@@ -9,7 +9,7 @@
   },
   "layers": [
     {
-      "id": "4a94e68e-051f-4437-bc88-b34409c49fb4",
+      "id": "f017d551-1a27-40ac-a0cd-632f577671b0",
       "name": "Layer 1",
       "visible": true,
       "locked": false,
@@ -21,17 +21,17 @@
   "objects": [
     {
       "type": "circle",
-      "item_id": "4fa9bec9-77dd-450a-b68c-0c6e7d91f205",
+      "item_id": "ee3c4303-dd37-4651-9ff8-d042cc629657",
       "center_x": 1200.0,
       "center_y": 1200.0,
-      "radius": 300,
+      "radius": 400,
       "object_type": "TREE",
       "name": "Reference tree",
       "metadata": {
         "plant_species": {
-          "common_name": "Apple",
-          "scientific_name": "Malus domestica",
-          "max_spread_cm": 600,
+          "common_name": "Spruce",
+          "scientific_name": "Picea abies",
+          "max_spread_cm": 800,
           "max_height_cm": 1000,
           "sun_requirement": "full_sun",
           "permaculture_layer": "canopy"
@@ -43,11 +43,12 @@
       "stroke_width": 1.0,
       "fill_pattern": "SOLID",
       "stroke_style": "SOLID",
+      "plant_species": "Spruce",
       "stack_order": 1024
     },
     {
       "type": "circle",
-      "item_id": "c11ec3e8-711f-444f-88b0-5269107d6b4b",
+      "item_id": "fc56d04f-a3f0-4a3f-8f2c-db62f6133eea",
       "center_x": 1200.0,
       "center_y": 1300.0,
       "radius": 30,
@@ -69,11 +70,12 @@
       "stroke_width": 1.0,
       "fill_pattern": "SOLID",
       "stroke_style": "SOLID",
+      "plant_species": "Tomato",
       "stack_order": 2048
     },
     {
       "type": "circle",
-      "item_id": "eaccf082-e982-4ff3-8026-dbd9d646cb8e",
+      "item_id": "65309453-c553-4919-bc66-0d6529ec31b5",
       "center_x": 1200.0,
       "center_y": 400.0,
       "radius": 30,
@@ -95,6 +97,7 @@
       "stroke_width": 1.0,
       "fill_pattern": "SOLID",
       "stroke_style": "SOLID",
+      "plant_species": "Tomato",
       "stack_order": 3072
     }
   ],

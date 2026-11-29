@@ -55,7 +55,8 @@ from open_garden_planner.core.scene3d.wind import (
 
 QML_DIR = (Path(__file__).resolve().parents[2] / "src" / "open_garden_planner" / "ui" / "view3d"
            / "quick3d" / "qml")
-SWAY_SHADERS = ("foliage.vert", "foliage_door.vert", "plant_sway.vert")
+SWAY_SHADERS = ("foliage.vert", "foliage_door.vert", "plant_sway.vert",
+                "flower_door.vert")   # #971: opening flowers sway too
 BIRCH = SpriteRef("species", "birch")
 
 

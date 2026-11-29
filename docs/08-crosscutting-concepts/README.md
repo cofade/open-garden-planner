@@ -2836,6 +2836,16 @@ thread once the main window exists.
   bound (21.7). These runs predate the soak's settle including the shadow fit (#531,
   `workspace_settled`, about 250 ms more per reload), so a later comparison must not mix the
   two timings.
+- **A cost per step needs content that repeats** (#1013, PF-E3D-39). A held date that runs on
+  is new content every day: the forge cache fills to its 64 MB cap with new 2 % buckets, the
+  outline memories gain an entry per regrowth pass, the trees grow, and the plan's own planting
+  dates arrive (`bench_small.ogp` plants 61 on 2026-04-15). Divided by the steps of a 60 s run
+  that read 0.25 MB a step. `date_playback(window="2025-06-10:2025-08-10")` bounces the date
+  between two days and reads committed memory each time it is back at the first one
+  (`cycles`, `mb_per_cycle`), and `reload="skip"` is the same run with no buffer handed to the
+  engine: 1.10 against 1.20 MB a cycle. Count what the arm did (`regrowth_passes`,
+  `destroyed_in_hold`, the bytes in live geometry per cycle) before reading what it measured:
+  two early arms named "light only" and "no sky" still regrew and still built skies.
 - **Compare two modes along the same path, in alternating short blocks.** The 2D pan cost in
   Split against Plan: six rounds of 60 steps each, every block from the same scroll position
   along the same pixels, the canvas at the same size in both, every step checked to have
@@ -4239,8 +4249,25 @@ bed/plant `ObjectType` name sets, drift-guarded by `tests/unit/test_agent_api_ma
 image_width_px?, image_height_px?)` returns a PNG of the 3D view plus a `Render3DMeta` block (camera,
 plan date, time, sun, weather, preset, roofs, overlays). Read-only and token-free. It renders
 through `Quick3DHost.capture`, so the owner's camera and date never move, and refuses with a clean
-sentence (`not_open`, `warming_up`, `recording`, `unavailable`) instead of timing out; a refusal
-changes nothing and builds nothing. Scene frame: x east, y north, z up, cm.
+sentence (`warming_up`, `recording`, `unavailable`, `memory`, `device_lost`, `hidden_view` when the
+owner's own hidden 3D view holds work; `not_open` only for a minimised 3D window) instead of timing out; a refusal changes nothing the owner sees. Scene frame:
+x east, y north, z up, cm. **While only the plan is shown (#736, ADR-034 addendum)** the first call
+starts the workspace's engine UNSEEN (`Workspace.serve_agent`, `Quick3DHost.show_unseen`); the
+provider asks again on its worker thread every 0.25 s for up to 20 s (`AGENT_BUILD_WAIT_S`), one
+short main-thread hop each, then answers "warming up"; the engine goes `AGENT_WARM_MS` (120 s)
+after the last request, and the owner opening 3D replaces it with the owner's own. The picture's
+camera gets its own plant detail, upgrade only (`ForgeWorker.agent_eyes`). While the unseen engine
+starts and builds, the window's status bar says "An AI assistant is preparing a 3D picture…"
+(`Workspace.agent_notice`, painted with `repaint()` before the work, cleared when the engine is
+ready, the picture is taken or the engine ends): Qt's threaded render loop holds the GUI thread
+at a frame's sync for the render thread's whole previous frame, and the first frames of a new
+engine take seconds there. The unseen window therefore holds Qt's `UpdateRequest` back while a
+frame is in flight (`host._UnseenPacer`, asked again on `frameSwapped`, let through after 30 s):
+the longest stall fell from 6.9–7.2 s to 2.4–2.5 s, the window's first exposure (ADR-034
+addendum, measured A/B). An owner engine hidden
+behind the plan refuses an agent (`hidden_view`) only while it is IN USE (an open tour dialog, a
+recording, a sweep, a growth jump); photo mode, walking, a drape, the sun path, Cutaway and a
+closed tour dialog are carried to the owner's next 3D view.
 
 **Vision tool (US-D1.3).** `render_canvas_image(x?, y?, width?, height?, layers?,
 image_width_px?)` returns a PNG of the live canvas plus a `RenderMeta` block,
@@ -4953,7 +4980,12 @@ applies the formula above unchanged. With north at 45° a sun due east
 any item: the offset belongs to the frame. The 2D overlay, the heatmap's
 samples, the plant sun-exposure diagnostics, the 3D light (`SunState.scene_azimuth_deg`,
 from its compass bearing and the plan north), and the 3D sun path/compass all use the
-same helper; the PDF arrow applies the same angle as a painter rotation. A second sign
+same helper; the PDF arrow applies the same angle as a painter rotation. The 3D night's
+moon (#806) is a compass bearing from `core/lunar.lunar_position` carried in
+`SunState.moon`; `SunState.moon_direction_scene` maps it through the SAME
+`scene_azimuth` with the sun's own north angle, and the night sky's celestial axes
+(`look.NightSkySpec.star_axes`) are turned by the same angle — so north and the southern
+hemisphere are handled by construction, never by a moon-specific sign. A second sign
 anywhere is the classic bug in a new coat. The angle is
 additive plan metadata (`FILE_VERSION` unchanged) and is part of
 `ExposureSnapshot`, so a heatmap for the old north cannot pass as current.
@@ -6729,7 +6761,7 @@ Since L1.9 the plan area of every main window — no switch; the default and wha
 
 | Module | Engine? | What it is |
 |---|---|---|
-| `core/scene3d/camera.py` | Qt-free | `OrbitCamera`: a goal pose that input moves and a pose that follows it as a critically damped spring, integrated exactly; `frame_pose` (the pose that shows a plan); the clamps |
+| `core/scene3d/camera.py` | Qt-free | `OrbitCamera`: a goal pose that input moves and a pose that follows it as a critically damped spring, integrated exactly; `frame_pose` (the pose that shows ALL of a plan: a stored orbit) and `opening_pose` (the view a plan opens with, #888: as close as keeps 97 % of its ground in view); the clamps |
 | `core/plain_text.py` | Qt-free | plan text as text: `normalise_text`, `clip_text` / `clip_line`, `log_text`, `plain_tooltip` (§8.11) |
 | `ui/sim_clock_subscription.py` | no | `connect_qobject(channel, slot)`: a QObject on the sim clock, never called after Qt destroyed it (ADR-053 addendum) |
 | `ui/view3d/init_guard.py` | stdlib only | `Init3DGuard`: the start marker and the compatibility flag as a state machine |
@@ -6984,11 +7016,11 @@ view — it lights the garden, never the skybox. It lifts a model of the light o
 (`look.ground_light`) to a target in units of the same weather's night: in twilight a line
 from 1.035 at sunset through 1.02 at −3° to 1 at −6°; by day the ground keeps 40 % of its own
 fall down to that sunset level (`TWILIGHT_FILL_DAY_SHARE = 0.4`). At night, `look.night_fill_linear`
-(`NIGHT_FILL_SKY_SHARE = 0.75`, radiance-capped at `NIGHT.sky_top` and attenuated by cloud)
+(`NIGHT_FILL_SKY_SHARE = 4.5` since #806, radiance-capped at `NIGHT.sky_top` and attenuated by cloud)
 supplies a cool, dim ambient floor so faces turned away from the fixed moon retain faint blue
 detail instead of crushing to pure black (#953). Black from 6° up (the sunset shot keeps the
-rig's own light); the compatibility mode and the top-down truth view keep their flat fill
-without it. ADR-059 addenda "a recorded frame's own sky and the twilight fill" and "#883–#965".
+rig's own light). The compatibility mode and the top-down truth view, which no sky texture
+lights, carry the same floor in their flat fill (`look.floored_fill_linear`, §8.29.16). ADR-059 addenda "a recorded frame's own sky and the twilight fill" and "#883–#965".
 
 **Presets are cost, never mood.** `low` / `medium` / `high` / `ultra` (`PRESET_SPECS`) differ in
 the shadow map, cascades, filtering and bias, anti-aliasing, ambient occlusion, glow and (ultra)
@@ -7279,12 +7311,44 @@ bound is not forced down to 10 ms across CI hardware, it follows the `BAKE_BUDGE
 median per move): 7.29–12.15 ms uninstrumented in one pass, 10.57–14.57 ms under coverage in one
 or two passes; two-tile edits keep 10 ms in one pass. Measured with the real clock
 at L1.5: bench_small opens in 2 passes (longest 11.6 ms), bench_large in 8 (longest 13.4 ms).
-What the budget does NOT bound is one tile: a pass costs the budget plus the tile it is in — and
-one tile more when it brings an edit while older tiles are still pending (below). The
-plan built to be slow — two gravel paths of 16,384 points zigzagging over 16 tiles (gravel's dots,
-measured before L4's owner pass made gravel a texture), 12.6 s in one
-call before — is now 16 passes of 0.73 s in the median (longest 0.92 s), and moving a 1 m square
-beside those paths is two passes of 0.45 s; a COMB polygon is worse still (the cost table below).
+**A tile is painted in slices, and resumed (#475).** Until #475 the budget was checked between
+tiles only, so one tile under an expensive item held the GUI thread for as long as it took (two
+gravel paths of 16,384 points zigzagging over 16 tiles: 16 passes of 0.73 s; the comb polygon of
+the cost table below: 19 s). Now a pass stops between two SLICES of a tile — a record, or a
+**band of rows** of a record whose cost (`_cost`: outline vertices × passes) is at least
+`BAND_MIN_COST` (2,048) — and a tile it leaves half painted is kept as far as it got
+(`_TileJob`: the picture so far, the next record, the next band row, the tile's `WalkBudget` and
+its failures) and resumed by the next pass; it is handed out only when it is finished, and
+dropped when what the tile is to be painted with changes. A banded record's paint is RECORDED
+once into a `QPicture` (every point converted, every path built and stroked, every element and
+dash charged to the tile's budget) and each band REPLAYS it into a view of the tile's own bytes
+(a `QImage` over the band's rows with the tile's stride), so Qt rasterises only that band's rows.
+A band is sized from the time this record's rows took so far to fit what is left of the budget,
+at most twice the last band, at least ONE row. Banded: large outlines, plain lines and the
+opaque textured paths (gravel, dirt). Not banded: hairlines and dashed pens (their pixels depend
+on where the device ends), styles with elements and sprites (made in Python per call), and a
+translucent textured path (its rim is masked in tiles of the device, which a replay does not
+reproduce pixel for pixel — measured). The promise stays: once nothing is pending the tiles are
+one unbudgeted bake, bit for bit (pinned per banded kind in `test_ground_bake_slices.py`).
+**What a pass costs now:** the budget plus one slice — and one more when it brings an edit
+while older tiles are pending. A slice is one record's paint (a recording at the vertex bound:
+25 to 33 ms) or one band (≥ 1 row; one row of the comb below: about 3.6 ms). Measured with
+`tests/integration/ground_bake_border_measure.py time` (the pass's `bake` alone, real clock):
+
+| In ONE tile | Before #475: longest pass | After: longest pass | After: passes, total |
+|---|---|---|---|
+| two gravel paths of 16,384 points (textured since L4) | 238 ms | 51 ms | 6, 0.13 s |
+| ONE comb polygon of 16,384 vertices | 1,860 ms | 41 ms (the first: admission and recording); later passes 13 to 16 ms | 163, 2.25 s |
+| the same comb, translucent | 1,742 ms | 34 ms | 162, 2.18 s |
+
+(The comb measured here lies inside one tile; the 19 s of the cost table below is L1.5's comb,
+measured before Qt 6.12.) Two Qt facts this rests on, measured for #475: a CLIP rect does not
+shorten Qt's rasterising — a comb of 4,096 vertices painted in clipped bands of 64 rows cost
+10.9 s against 1.36 s whole, every band the whole price — while a band VIEW (a `QImage` over the
+band's rows of the same bytes) splits the price by rows (1.32 s in bands of 64 rows, at most
+177 ms a band), bit for bit the same picture; and replaying a `QPicture` of a record is bit for
+bit its direct paint for fills, plain and wide strokes and textured strokes, but NOT for a
+translucent styled path's rim, whose masks are cut in the painter's device tiles.
 
 `SceneSync` reports it: `ground_pending` is true while tiles are pending; `continue_ground()` is
 the pass for a caller with nothing new to apply (one bake, no diff, no builder; one transaction
@@ -7493,20 +7557,29 @@ A STILL PICTURE of a live view goes that way too, never through repeated `host.g
 1. **Arcs, Bézier curves and text are not on the ground.** They have no record — the snapshot
    knows rectangles, ellipses, circles, polygons and polylines — so the 3D view shows nothing of
    a construction arc, a curve or a text annotation, flat or not.
-2. **A line up to a pixel wide is not the canvas's, pixel for pixel, where it crosses tiles.** Qt
-   rasterises such a pen per image and starts anew in every tile. Measured on a 1100 × 700 cm
-   plan of six tiles: a SOLID 1 px line differs from the canvas's one image in 420 to 569 px by
-   more than 8 of 255 (largest 147; the review's line: 1,123 px, largest 171), mean ≤ 0.07; a
-   DASHED one has its dashes somewhere else in a tile — up to 1,903 px by more than 8, largest
-   225, mean ≤ 0.22. The same lines at 1.5 px and wider, solid or dashed, are bit-identical. The
-   hairlines INSIDE a path style (a border, a bar, a mesh) behave the same: mean ≤ 0.016.
-3. Where a dashed outline is cut to a tile, the one corner where its two ends meet is blended
-   twice (a pen-width square: at most 120 px by more than 2).
-4. **A dashed circle or ellipse that crosses a tile border is stroked along chords** (0.02 px from
-   the true curve), Qt's own along four Bézier arcs: the dashes lie up to a pixel apart. Measured
-   for a circle of 110 cm with a 7.5 cm dashed pen across two and four tiles, turned or not:
-   mean 0.018 to 0.020, about 1,000 px by more than 8 (largest 76). Wholly inside one tile it is
-   the canvas's own call, bit for bit.
+2. **Fixed by #475 within a bound: a line up to a pixel wide is the canvas's, pixel for pixel,
+   where it crosses tiles.** Qt's cosmetic stroker clips each line at the DEVICE's edge and steps
+   it from there, and a dashed pen is dashed from there: a tile is another device than the
+   canvas's one image. So a plain line or an outline whose pen is up to a pixel wide, or dashed,
+   and that crosses a tile border is painted, in each tile, on a **whole-record device**
+   (`GroundBaker._whole_device`): an image of all of the record that lies on the plan, which
+   the tile's picture so far is copied into and copied back out of. Qt then clips the record at
+   the plan's edge, as the canvas does. Measured (`ground_bake_border_measure.py border`, pixels
+   off the canvas by more than 8 of 255): a 1 px dashed line across six tiles 664 → 0 (largest
+   225 → 0), a dashed circle of 110 cm across a border 720 → 0 (largest 55 → 0), six random
+   solid hairlines of 1 px and of 0.5 px up to 855 and 117 → 0 each; every case bit for bit.
+   The bound: a record whose whole box is above `WHOLE_DEVICE_MAX_PIXELS` (4 Mpx, 16 MB for the
+   one record a tile paints at a time) is cut to the tile as before (a dashed line of 19 km
+   keeps its arithmetic dash phase, which Qt's own dasher loses over kilometres beside the
+   image), and so is a hairline INSIDE a path style (a border, a bar, a mesh): mean ≤ 0.016, as
+   before. On a whole-record device each tile is charged the whole outline's dashes.
+3. Where a dashed outline is CUT to a tile (above the whole-record bound), the one corner where
+   its two ends meet is blended twice (a pen-width square: at most 120 px by more than 2). On a
+   whole-record device it is the canvas's corner.
+4. **A dashed circle or ellipse cut to a tile** (above the whole-record bound) **is stroked along
+   chords** (0.02 px from the true curve), Qt's own along four Bézier arcs: the dashes lie up to
+   a pixel apart (mean about 0.02, about 1,000 px by more than 8, largest 76, for a circle of
+   110 cm). Below the bound it is Qt's own call on the whole-record device: bit for bit (#475).
 5. A plan of more than 16.7 million cm² (41 × 41 m) is baked at ½ px/cm, a larger one coarser
    still.
 6. **No repeated `grab()` on a live host that is not presenting.** Direct3D 11 frees what was
@@ -7936,6 +8009,10 @@ rule a new object kind has to be placed under:
   plant is shaded without that plant and without a `holds_plants` soil solid whose outline
   contains it — the rule the estimate already follows — so the map's cell equals the plant's
   estimate and no dark dot sits under a plant. The cells outside its footprint keep its shade.
+  A **tree** spares nothing: the ground under a crown on a trunk is in the tree's shade, and
+  its centre cell keeps the ground's value (`IdentifiedCaster.is_tree`, PR #1050). It casts
+  from its 3D archetype's crown shell (`crown_shadow_shell` as `roof_triangles`), so a low
+  sun reaches under the crown, as in the 3D view.
 - **The weight is measured, not tabulated**: `1 − A(frame) ÷ A(prism)` for the item's own size,
   height and turn and the sun of the moment (`core.shadow_geometry.open_frame_transmittance`),
   from the 3D builder's own members (`core/scene3d/builders/open_frames.py`; a pergola's from
@@ -8771,7 +8848,10 @@ SimClock ──instant_changed / date_changed───────────�
   `sourceAlphaBlend: Zero`, `destinationAlphaBlend: One` — or the view's texture lets
   the window's white through (PF-L3D-06). Every overlay but the shade divides its colour
   by the exposure (`overlay.frag`), and the arcs are built in pre-compensated colours
-  (`ARC_ENGINE_RGBA`; the legend shows `ARC_RGBA`).
+  (`ARC_ENGINE_RGBA`; the legend shows `ARC_RGBA`). Outside the truth view the hours-of-sun
+  drape goes further (#808, ADR-063 addendum): it writes the radiance whose picture is its
+  legend colour (a fit of the measured filmic curve) and covers 1.25 x its legend alpha, as
+  Qt blends it before the tone curve - plain, a sunlit deck under it read lavender.
 - *A faded or cut part is a screen door* (`screen.frag`; `foliage_door.frag`,
   `water_door.frag` — copies of the look shaders with the discard): an ordered dither
   discards all but its share of the pixels, so it stays opaque, keeps casting its shadow
@@ -8829,7 +8909,23 @@ climber. It uses no external model assets. Object sprite colours likewise live
 in one stdlib-only material table; the SVG byte-conformance gate preserves them.
 
 `lod.py` caps total triangles at 25,000 / 6,000 / 800. Camera distances up to
-18 m use LOD0, up to 45 m use LOD1, beyond that LOD2. `ForgeCache` holds seeded
+18 m use LOD0, up to 45 m use LOD1, beyond that LOD2. The view's own camera holds
+a finer level 10 % beyond each threshold (`select_lod_held`, #808): it remembers its
+last choice per plant (`ForgeWorker._camera_lod`) and is never coarser than
+`select_lod`. The memory is the view camera's alone - an agent's eyes (#736) and a
+tour's flight take the exact rule and leave nothing held, so a recording or an agent's
+picture never depends on where the view's camera was before it. A plant whose flowers
+stand on its wood (`Traits3D.flowers_on_wood`: the blossom trees, magnolia, forsythia)
+keeps LOD0 to 24 m (`BLOSSOM_LOD0_MAX_DISTANCE_CM`) while it blooms, by a bloom band
+(`blossom_reach_held`: taken at bloom 0.15, given up below 0.05, remembered per plant in
+`ForgeWorker._blossom_held`) - LOD1 cannot carry its blossom cloud. A flight takes the
+24 m reach for every such plant, bloom or not, so a date tour under fixed eyes never
+swaps a crown mid-flight. Cost: +10-18k triangles per plant in the 18-24 m ring (cherry
+24.0k against 5.9k, magnolia 16.1k against 5.9k, forsythia 14.1k against 3.9k); the
+spring garden's seven blossom plants, all in the ring at once, +87k. On the bench plan
+the held rings hold 0-8 of 61 plants per board camera: at most +51k triangles on
+178k (December camera, if the camera came from inside every ring), +0-17k on the
+other cameras. `ForgeCache` holds seeded
 meshes at most 256 entries and 64 MiB of array data, keyed by 2 % geometric size
 buckets (`cache.QUANT_STEP`); a hit is scaled to the requested height and spread
 (`Mesh.scaled`, inverse-transpose normals), so a tree that grows a little every
@@ -8905,6 +9001,34 @@ flowered; its leaves unfold over the last quarter of the bloom window
 (`phenology.BLOOM_LEAF_UNFOLD_FROM`), and after it nothing changes. A perennial's recorded
 harvest window ripens only inside its curated fruit months. Pinned by
 `tests/unit/test_plant_forge_bloom.py`.
+
+**Flowers after #940 (#971, #972, #974).** *What a plant part's uvs carry* is stated once,
+`core.scene3d.mesh.UV_CONTRACT` - a leaf's UV.y is its sway phase and the order the season
+thins it; a flower's (fruit's) its bloom (ripening) phase; every builder and shader that
+writes or reads it names the contract, and `accents.with_phase` raises when a geometry's
+vertices do not split into one block per phase (it returned it unphased: every flower
+opened on day one). *A tender plant at the frost dates*: its bloom is the lower of its
+window's ramp and `phenology._frost_season_ramp` - open over the ten days after the last
+frost, fade over the ten before the first, 0 outside the season, across New Year for a
+southern plan (a product of the two ramps faded twice as steeply where a window ends at
+the frost). *Opening flowers in the wind*: while a part's season opacity is between 0
+and 1 and the wind's clock runs it draws through `qml/flower_door.vert` - the one
+`plantSway` block, then the phase collapse - instead of `screen.vert`, which the roofs',
+water's and built parts' doors share and which has no sway uniforms; a still frame keeps
+`screen.vert`, and the warmer compiles the swaying door at load. *Flowers in proportion
+to the plant*: `accents.flower_triangle_cap` caps a plant's crown flowers and clusters at
+its archetype's share of its own wood and foliage (`FLOWER_SHARE_OF_PLANT`), floored at
+640 / 240 triangles (LOD0 / LOD1) and never above 0.4 of the budget (0.55 for a blossom
+tree that flowers on its wood, the owner's flower cloud, half of a spur tree's flowers on
+the crown's shell with a bark twig each, `CLOUD_SHELL_SHARE`); a crown flower up to 2.5 cm
+radius draws wedges at LOD0 too. A crown's wedge flower's petals take the flower's facing
+bent out by `WEDGE_DOME_BEND` and overlap (`WEDGE_RING_SHARE` 1.2): one domed disc (an
+exact single normal would be replaced by each petal's winding normal in
+`_fix_vc_flat_normals`); clusters stand in the crown's top half
+(`CLUSTER_CROWN_FROM`) as a panicle, a raceme or a truss (`accents.cluster_form`); a
+magnolia's tepals are spoons curled in (`FlowerTraits.tepal`). Measured plant triangles at
+LOD0, every plant forged: `tests/integration/test_plant_forge_flower_budget.py`'s table;
+values and pictures: `ogp-lush-cinematic` reference 023.
 
 **Dormancy, ripening and distance (#948, #963, #973).** A spring bulb - crocus and
 daffodil from February, tulip from March, to early summer - carries its own leaf
@@ -9326,7 +9450,11 @@ vertex shader, so a time-of-day step costs a uniform, not a buffer. A share betw
 a COUNT — the particles whose seed lies above it shrink away — never an opacity: blended
 in linear light, a butterfly at 9 % still lifted a dark lawn by 39 luma. Near the camera a
 leaf or butterfly shrinks to nothing by its anchor's depth (2.5 → 1.5 m); a quad is never cut
-per vertex (some corners beyond the far plane tear it into a sliver). Rain and snow wrap inside a
+per vertex (some corners beyond the far plane tear it into a sliver). A butterfly (#808) flies
+at the flowers it visits, at most `particles.BUTTERFLY_CEILING_CM` (150 cm) above its plant's
+soil - the data clamps its emitter, the shader hovers -6..+18 cm about it - and its wing pair
+is a forewing and a hindwing cut out of one swept quad (`ambient.frag`); at rest each holds a
+pose of its own, and every butterfly frequency is whole cycles per wrap of the wind's clock. Rain and snow wrap inside a
 box around the camera's target, world-anchored: the box slides, the drops do not. In the
 top-down truth view no particle is drawn.
 
@@ -9582,9 +9710,36 @@ delivered file.
 **The agent's picture.** `capture_blocker()` decides without waiting; `agent_picture` renders with
 `photo=NO_PHOTO` and reports what the picture shows. See §8.19.
 
-Known limits: the view must be open for an agent (ADR-072); a tour's keys live in the session;
-a capture has the view's quality preset; an agent's picture from another camera has the plant
-detail of the view's camera; a year's time-lapse spent #531's 2 MB per regrowth before the Model reuse of 2026-11-24 (about
+**A lost device or a full memory is an error, never a picture (#809, ADR-072 addendum).** The
+host hears `sceneGraphInvalidated` (Qt tore the scene graph down: the device was lost) and
+`sceneGraphError` on a receiver of its own, `_DeviceWatch`, and `capture` delivers exactly that
+receiver's queued events before and after its frame — never a nested event loop, never a Qt
+message handler (which deadlocks beside a shown window). A reset or a graphics error in between,
+an empty readback or an all-black picture (nothing drawn into it; a plain sky is a colour) raises `CaptureIncomplete`
+(`quick3d/lifecycle.py`): Save Photo saves nothing and says the photo could miss parts of the
+garden, a tour frame fails its recording, an agent gets the `device_lost` sentence. The health
+poll counts `HostHealth.graphics_resets` and says once per reset that the device was reset, that
+and that a picture of that moment was not saved. It offers no remedy: switching to Plan only
+hides the pane and keeps its engine, so it would rebuild nothing (senior review)
+(Qt's render loop is meant to rebuild the scene graph on the next frame; not observed, no real
+loss could be forced); a device that does not come back reports `sceneGraphError`, and the pane
+says 3D is unavailable. Before a photo,
+a tour or an agent's picture the memory is looked at first: `Quick3DHost.memory_headroom()` is
+the smaller of the graphics card's budget left to the process (DXGI 1.4
+`QueryVideoMemoryInfo`; measured on the dev box: 23.3 GB on the RTX 3090 with no device open)
+and the system's commit headroom, and a picture is expected to take its measured render
+targets (a fixed part and a part per pixel, fitted to the 1080p and 4K measurements, with a
+quarter's margin) plus 16 bytes a pixel of readback (`capture_need_bytes`). A 4K photo the memory cannot hold is saved
+at the largest fixed size that fits and says so; one that nothing fits, a tour and an agent's
+picture are refused before Qt is asked — a readback Qt cannot get memory for ends in an access
+violation inside Qt ("Failed to create readback staging texture … 0x8007000e"), which no Python
+can catch. The pre-flight is best effort (memory can go between the check and the readback). A
+real device loss is not forced in a test (no per-process hook on Direct3D 11; a driver reset
+would hit every process on the shared card): the render tier emits Qt's own
+`sceneGraphInvalidated` inside a real frame (`test_capture_device_loss_render.py`).
+
+Known limits: a tour needs the view open (an agent's picture does not since #736); a tour's keys
+live in the session; a capture has the view's quality preset; a year's time-lapse spent #531's 2 MB per regrowth before the Model reuse of 2026-11-24 (about
 13 kB of committed memory per regrown tree since, measured on date playback; the tour is not
 re-measured, #1013); the H.264
 profile is Constrained Baseline (no Qt API for another); a year tour started within an hour of midnight uses the nearest reading within the
@@ -9612,6 +9767,103 @@ in the production QML, invert the `ultra_blur` regression gate, and verify that
 Ultra has reflections while blur is drawn. Until that evidence exists, keep
 the workaround and record the re-test under #744. The dependency-bump entry
 points link here; the upstream recipe remains in ADR-048's evidence directory.
+
+### 8.29.16 The night — the plan's own moon, the stars, lit windows (#806, ADR-059 addendum)
+
+**Where the moon comes from.** `core/lunar.lunar_position(lat, lon, utc)` (Meeus ch. 47/48,
+stdlib only) is read in ONE place: `SunState.at_place`, which the 3D sync controller's
+`_sun` and the Beauty Board use. The moon rides in `SunState.moon` (`MoonState`); a
+`SunState` without one (no place) is a moonless night. Never call the ephemeris from a
+look, a host or a QML file.
+
+**One frame rule.** The moon's compass bearing reaches the plan frame through
+`SunState.moon_direction_scene` — `scene_azimuth` with the sun's own north angle (§8.20);
+the star field's celestial axes are turned by the same angle. A moon-specific sign or
+mirror is the bug.
+
+**What the look says at night** (`core/scene3d/look.py`): the key is
+`FULL_MOON_BRIGHTNESS` × the moon's illuminated fraction × its rise fade (0 at the
+horizon, 1 from 5°), coming in with the rig's smoothstep `twilight_mix`; below the horizon
+`moon_travel_scene` is None and the host draws no key. The night sky's own light
+(`NIGHT_SKY_LIFT`, `MOONLIT_SKY_GAIN`) is a live `probe_exposure` term — never a `SkySpec`
+change, which would rebuild the sky texture all night — and the cool floor
+`NIGHT_FILL_SKY_SHARE` keeps a new-moon night readable. The disc and the stars are
+`LookSpec.night_sky` (`NightSkySpec`), mapped onto `Garden.qml`'s `nightDome` by
+`quick3d/look.py` (`moonDirection`, `moonSunDirection`, `moonRadius`, `moonGlow`,
+`starGlow`, `starAxisX/Y/Z`, engine frame). The dome reads its view direction as
+`world − CAMERA_POSITION`, so a capture view beside the shown one sees the same sky.
+
+**Twilight into a darker night.** The rig mixes into the night by `twilight_mix` (a
+smoothstep), the night sky's own light comes in last (`NIGHT_SKY_LATE`), and the twilight
+fill has three anchors: this night's light (it carries the moon), the sunset's, and the
+spike rig's night (`spike_night_light`), which only the DAY's fill (golden anchor to 0.5°)
+is held to — so no frame with the sun up changes when the night does. A weather's anchors
+are the same three, weathered (`weather._anchor_lights`).
+
+**How to judge it.** `scripts/render_beauty_board.py --night` renders `NIGHT_CASES` (the
+board's quarter, a high and a low full moon, a new moon, a crescent, a waning quarter, north
+at 45°, Sydney) and records, per case, the eye-level meadow against the sky, the stars,
+the disc's lit share and lit side, and the windows lit and dark; the render tier
+`tests/integration/test_view3d_night_render.py` gates them. A board's night is a moon's
+night: compare like with like (same date, same place).
+
+**Lit windows.** `core/building_lights.windows_lit(metadata)` is the one reader; the
+snapshot writes `params["windows_lit"]` only when it is on (a build-only param: a toggle
+rebuilds the building, re-paints no tile). The facade then builds its panes as their own
+`glass_lit` part; `glass.frag` adds `uGlowColor × surfaceLit × lampGlow`. The glow follows
+the living look's garden-light ramp, so `look_for` alone (no `living_look`) shows dark panes.
+
+**Without a sky texture, and at the horizon.** Where no sky texture lights the view
+(compatibility mode, the top-down truth view) `Garden.qml`'s ambient is `fillColor` =
+`LookSpec.fill_linear`. `look.floored_fill_linear` adds each look's own night floor
+(`night_fill_linear`) to it — in `_rig_look` and in every weathered look, from the weathered
+sky — so a WARP night reads mean luma 23 instead of 3.5; by day the floor is zero. The fog
+meets the night horizon by its own factor: `fog_of_horizon(twilight)` mixes
+`NIGHT_FOG_OF_HORIZON` (0.88) over `FOG_OF_HORIZON` (0.8) by `twilight_mix`, because #806's
+brighter night sky left one factor's fog 4.41 luma under it at the render tier's size (2.38
+after, under the 3.6 gate; master 2.76). The
+overcast shares in `weather_fog` are rescaled so a full deck keeps the fog they were fitted
+on. ADR-059 addendum (#806), "The package's 3D review".
+
+### 8.29.17 Polish of the look: the opening view, turf, weather and twilight (#888, #895)
+
+**The opening view.** The first open, "Reset 3D View" and an agent's picture of a plan the
+owner has not framed take `camera.opening_pose`: the plan's middle, as close as keeps
+`OPENING_PLAN_SHOWN` of its ground in view (the side corners cut; an eye over the plan
+stays above its tallest thing). `frame_pose` is the rule of a view that must show
+everything — a stored orbit; never use it for a view a person works in (PF-L3D-50). A
+new board probe that judges "the default framing" takes `opening_pose`; one that judges
+the meadow keeps the wide view.
+
+**Turf.** The meadow, the plan's open ground and a planned lawn are toned by ONE function,
+`look.turf_tone_linear` (`TURF_CHROMA` of the chroma around the luminance, linear): in
+`ground.frag` by the ground's open share (`uTurfChroma`, 1 in the top-down view), in the
+snapshot for a LAWN's fill after the season's tint (`_seasonal_fill`; an undated snapshot,
+the bake's canvas parity, keeps the fill). `MEADOW_ALBEDO` / `MEADOW_RGB` stay the grass
+picture's mean: a new reader of the meadow's colour tones it the same way or opens a seam
+at the plan's edge.
+
+**Built round things and bark.** A lathe whose profile is a curve passes `smooth_deg`
+(`primitives.lathe`, `kit.turned`) so its rings do not band; a rim stays hard. A plant's
+`wood` part names `materials.BARK_SURFACE`.
+
+**The sky toward a low sun and a closed deck (#895).** `atmosphere.frag`'s haze band narrows
+to `ATMOSPHERE_SUNWARD_HAZE_DEG` toward a sun under 6° (its 0° row stays the painted
+horizon the fog meets); a closed deck shades patches from its own noise volume around the
+volume's channel means (`DECK_NOISE_MEAN`, pinned) — a change to `cloud_noise.py` moves
+those means. Both live in the app's `MAIN()`; the example's part keeps its four marked
+changes. The board measures them with `--sky-bands` (`inversion` toward the sun,
+`structure` 18-28° up).
+
+**The twilight fill's colour (#895).** `look.twilight_fill_colour` (the mean of the sky's top
+and horizon) colours the lift; its amount is the model's, in meadow-reflected units, so it
+moves light onto warm surfaces (PF-L3D-53). After a change to the fill, its model or a
+default camera, run `--dusk` on the bench plan, the family garden and the balcony and read
+both cameras. Unlit particles take `weather._particle_light`: the key at
+`PARTICLE_KEY_SHARE` (the leaf shader's mean), the sky's top, the fill.
+
+**A weather's occlusion bias** is at least `AO_BIAS_SHARE_OF_REACH` of its reach under any
+cloud (PF-L3D-51); the clear look keeps #887's 1.4 cm.
 
 ## 8.30 Line appearance snapshots and paint containment (#524, #525, #526, #471)
 

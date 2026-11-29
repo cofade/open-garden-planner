@@ -132,7 +132,9 @@ def test_the_fog_under_a_cloud_is_calibrated_by_day_and_by_night() -> None:
 
     plain = fog_linear("#a0b4c8", 1.2, 1.0)
     assert weather_fog("#a0b4c8", 1.2, 1.0, 0.0, 0.0) == plain
-    assert weather_fog("#a0b4c8", 1.2, 1.0, 0.0, 1.0) == plain
+    # a clear night has its own factor (``NIGHT_FOG_OF_HORIZON``); a full deck keeps the
+    # fog its share was fitted on, whatever the clear night's factor
+    assert weather_fog("#a0b4c8", 1.2, 1.0, 0.0, 1.0) == fog_linear("#a0b4c8", 1.2, 1.0, 1.0)
     day = weather_fog("#a0b4c8", 1.2, 1.0, 1.0, 0.0)
     night = weather_fog("#a0b4c8", 1.2, 1.0, 1.0, 1.0)
     assert day[1] == pytest.approx(plain[1] * 0.955)
@@ -369,6 +371,27 @@ def test_a_particle_is_lit_like_the_frame(weather: str, at: SunState) -> None:
     assert min(light) >= 0.0 and luminance(light) <= luminance(noon) + 1e-9
 
 
+def test_a_falling_leaf_is_lit_as_a_leaf_turns() -> None:
+    """#895: an unlit leaf took half the key and the mean of the sky's top and horizon — lit
+    about twice as brightly as its crown and warmer, it read 8-12° yellower. It takes the
+    foliage shader's mean over a leaf's turns now (Lambert in front, 0.35 through it: a
+    quarter each over the sphere) and the sky as the probe gives it, its top."""
+    import numpy as np
+
+    from open_garden_planner.core.scene3d.color import srgb_to_linear
+    from open_garden_planner.core.scene3d.weather import PARTICLE_KEY_SHARE
+
+    assert pytest.approx(0.25 + 0.35 * 0.25) == PARTICLE_KEY_SHARE
+    look = living_look(sun(21.0), "high", "clear")
+    mood, sky = look.mood, look.sky
+    expected = (srgb_to_linear(mood.sun_color)[:3] * mood.sun_brightness * PARTICLE_KEY_SHARE
+                + srgb_to_linear(sky.top)[:3] * mood.probe_exposure * sky.sky_energy * 0.9
+                + np.asarray(look.twilight_fill_linear))
+    assert look.atmosphere.particle_light_linear == pytest.approx(tuple(expected), rel=1e-6)
+    red, _green, blue = look.atmosphere.particle_light_linear
+    assert red / blue < 1.2, "no warmer than the crown's mix of sun and blue sky"
+
+
 def test_the_ground_takes_one_set_of_values() -> None:
     """The meadow, the bare plan and the tiles take the SAME tint, roughness and
     specular — the plan meets the meadow without a step in every weather. Since #798
@@ -418,13 +441,21 @@ def test_under_cloud_the_occlusion_grows_with_the_light_share_and_clear_keeps_th
         atmosphere = living_look(at, "high", weather).atmosphere
         assert atmosphere.ao_strength_gain == pytest.approx(1.0 + (AO_STRENGTH_UNDER_CLOUD - 1.0) * share)
         assert atmosphere.ao_distance_gain == pytest.approx(1.0 + (AO_DISTANCE_UNDER_CLOUD - 1.0) * share)
-        assert atmosphere.ao_bias_cm == pytest.approx(max(AO_FLAT_BIAS_CM, AO_BIAS_UNDER_CLOUD_CM * share))
+        # #895: under any cloud at least 0.28 of the reach - no rim at a small light share
+        reach = 14.0 * atmosphere.ao_distance_gain
+        assert atmosphere.ao_bias_cm == pytest.approx(max(
+            AO_FLAT_BIAS_CM, AO_BIAS_UNDER_CLOUD_CM * share, (0.28 * reach if share > 0.0 else 0.0)))
+        if share > 0.0:
+            assert atmosphere.ao_bias_cm / reach >= 0.28 - 1e-9, weather
     overcast = living_look(at, "high", "overcast").atmosphere
     assert 55.0 * overcast.ao_strength_gain == pytest.approx(99.0)
     assert 14.0 * overcast.ao_distance_gain == pytest.approx(70.0)
     # partly cloudy keeps its sun, and nearly the clear look's occlusion (light share 0.15)
+    # — #895: but not its light rim: its bias was 3.2 cm on a 22.4 cm reach (0.14), now 6.3
     partly = living_look(at, "high", "partly_cloudy").atmosphere
-    assert 1.0 < partly.ao_strength_gain < 1.15 and partly.ao_bias_cm < 3.5
+    assert 1.0 < partly.ao_strength_gain < 1.15 and partly.ao_bias_cm == pytest.approx(0.28 * 22.4)
+    # overcast, rain and snow keep the bias #687 measured (their own share is above 0.28)
+    assert living_look(at, "high", "snow").atmosphere.ao_bias_cm == pytest.approx(21.0 * 0.85)
     # the preset still decides WHETHER there is occlusion (PF-L3D-15): the gains are a look
     assert living_look(at, "low", "overcast").preset.ambient_occlusion is False
 
@@ -544,3 +575,26 @@ def test_snow_lies_white_on_built_tops_and_nowhere_else() -> None:
         for weather in ("clear", "partly_cloudy", "overcast", "rain"):
             assert living_look(at, "high", weather).atmosphere.built_snow == 0.0, weather
         assert living_look(at, "high", "clear", dew=False).atmosphere.built_snow == 0.0
+
+
+@pytest.mark.parametrize("weather", WEATHERS)
+def test_the_flat_fill_carries_the_nights_floor_in_every_weather(weather: str) -> None:
+    """Where no sky texture lights the view (compatibility mode, the top-down truth view)
+    ``fill_linear`` IS the ambient (``Garden.qml``). It never received the night's
+    readability floor, which reached only the sky-lit view's ``twilight_fill_linear``: a
+    software night read mean luma 3.5 against 52.5 on master (3D review of the 3D backlog
+    package, P0). Now each weather's flat fill carries its own sky's floor at night, and by
+    day the fill is the sky's alone."""
+    from open_garden_planner.core.scene3d.look import fill_linear, night_fill_linear
+
+    for elevation in (-18.0, -9.0, -3.0, 30.0):
+        look = living_look(SunState(elevation, 200.0), "high", weather)
+        floor = night_fill_linear(look)
+        sky = fill_linear(look.sky.top, look.sky.horizon, look.mood.probe_exposure,
+                          look.sky.sky_energy)
+        assert look.fill_linear == pytest.approx(
+            tuple(s + f for s, f in zip(sky, floor, strict=True)), abs=1e-9), (weather, elevation)
+        if elevation < 0.0:
+            assert min(floor) > 0.0 and look.fill_linear[2] >= floor[2], (weather, elevation)
+        else:
+            assert floor == (0.0, 0.0, 0.0)

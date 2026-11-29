@@ -523,3 +523,30 @@ def test_the_clouds_lose_the_sun_through_civil_twilight() -> None:
     is faded by the atmosphere's twilight weight (1 by day)."""
     code = (QML_DIR / "atmosphere.frag").read_text(encoding="utf-8")
     assert "sunTint * sunAtten * SUN_RADIANCE_SCALE * atmosphereWeight;" in code
+
+
+def test_the_haze_band_narrows_toward_a_low_sun_and_a_deck_has_patches() -> None:
+    """#895: the atmosphere hands its shader the band's width toward a low sun and the
+    closed deck's patch strength, both data from ``core/scene3d/look.py``; the shader
+    narrows the band only toward a sun under 15° and not under a closed deck, and shades
+    the patches around the noise's own mean (``test_scene3d_cloud_noise.py``)."""
+    from open_garden_planner.core.scene3d.look import (
+        ATMOSPHERE_DECK_STRUCTURE,
+        ATMOSPHERE_HAZE_DEG,
+        ATMOSPHERE_SUNWARD_HAZE_DEG,
+    )
+    from open_garden_planner.ui.view3d.quick3d.look import atmosphere_properties
+
+    assert 0.0 < ATMOSPHERE_SUNWARD_HAZE_DEG < ATMOSPHERE_HAZE_DEG
+    assert 0.0 < ATMOSPHERE_DECK_STRUCTURE <= 0.5
+    sky = replace(look_for(SunState(2.0, 300.0)).sky, model="atmosphere", cloud=1.0)
+    properties = atmosphere_properties(sky)
+    assert properties["sunwardHazeDeg"] == ATMOSPHERE_SUNWARD_HAZE_DEG
+    assert properties["deckStructure"] == ATMOSPHERE_DECK_STRUCTURE
+    shader = (Path(__file__).resolve().parents[2] / "src" / "open_garden_planner" / "ui" / "view3d"
+              / "quick3d" / "qml" / "atmosphere.frag").read_text(encoding="utf-8")
+    main = shader[shader.index("void MAIN()"):]
+    assert "sunwardHazeDeg" in main and "smoothstep(radians(6.0), radians(15.0)" in main
+    assert "deckStructure" in main and "DECK_NOISE_MEAN" in main
+    # the example's part of the file keeps its four marked changes (PROVENANCE.md)
+    assert "sunwardHazeDeg" not in shader[:shader.index("void MAIN()")].split("Open Garden Planner (Phase 17 L7")[0]

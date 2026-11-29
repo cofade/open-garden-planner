@@ -779,6 +779,11 @@
     "state": "CLOSED",
     "title": "One polygon of a plan file can freeze the 2D canvas for minutes"
   },
+  "475": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "3D ground: one ground tile is not bounded in time, and hairlines / dashed round outlines differ from the canvas at tile borders"
+  },
   "480": {
     "is_pr": false,
     "state": "CLOSED",
@@ -1279,6 +1284,11 @@
     "state": "CLOSED",
     "title": "Low sun: a long fence shadow on the meadow shows stair steps"
   },
+  "736": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "render_3d_view: while the plan is shown, and an agent's camera has the view camera's plant detail"
+  },
   "743": {
     "is_pr": false,
     "state": "CLOSED",
@@ -1424,10 +1434,20 @@
     "state": "CLOSED",
     "title": "3D foliage: backlit leaves show shadow acne; crowns read as paper confetti at close range"
   },
+  "806": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "3D night reads as day-for-night: no stars, no moon disc, dark windows, meadow brighter than the sky"
+  },
   "807": {
     "is_pr": false,
     "state": "CLOSED",
     "title": "Tour video: review-grade H.264 only (Constrained Baseline, 0.2 bit/px, no colour tags); orbit has no easing and no pitch control"
+  },
+  "808": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "3D polish from the promo survey: butterfly shapes, level-of-detail thresholds, sun-hours tint on decking, analysis board plants"
   },
   "809": {
     "is_pr": false,
@@ -1614,6 +1634,11 @@
     "state": "CLOSED",
     "title": "3D: shed slate roof reads as a patchwork, and the ridge cap no longer stands out"
   },
+  "888": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "3D default view: the meadow fills most of the frame and the planned lawn reads neon lime"
+  },
   "889": {
     "is_pr": false,
     "state": "CLOSED",
@@ -1638,6 +1663,11 @@
     "is_pr": false,
     "state": "CLOSED",
     "title": "3D: fit the live view's shadow map while the camera rests"
+  },
+  "895": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "3D weather and twilight polish: featureless overcast deck, teal twilight, falling leaves yellower than their crowns"
   },
   "896": {
     "is_pr": false,
@@ -1739,6 +1769,11 @@
     "state": "CLOSED",
     "title": "Ship 13 bundled example plans as showcase material (nine new, food forest enlarged)"
   },
+  "941": {
+    "is_pr": false,
+    "state": "CLOSED",
+    "title": "3D: the autumn tint turns green crowns olive and salmon instead of a clean autumn colour"
+  },
   "945": {
     "is_pr": false,
     "state": "CLOSED",
@@ -1804,10 +1839,25 @@
     "state": "CLOSED",
     "title": "3D: some far-distance (LOD2) trees and climbers come out at 0.87-0.89 of their spread"
   },
+  "971": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "3D flowers after #940: a render case for a half-open bloom, and five loose ends"
+  },
+  "972": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "3D: cap flower triangles by archetype and measure a flowering date in the perf suite"
+  },
   "973": {
     "is_pr": false,
     "state": "CLOSED",
     "title": "3D: a growing tree is forged anew every day, so a year time-lapse flickers; fruit appears all at once"
+  },
+  "974": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "3D flowers from close by: forsythia spokes, faceted blossom, clusters that read as berries"
   },
   "976": {
     "is_pr": false,

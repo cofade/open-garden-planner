@@ -189,6 +189,10 @@ _NOTICE_ENGINE: Final = "engine"
 #: a failed update and the engine's own trouble are said first.
 _NOTICE_UPDATING: Final = "updating"
 _NOTICE_ORDER: Final = (_NOTICE_BUILDING, _NOTICE_SYNC, _NOTICE_ENGINE, _NOTICE_UPDATING)
+#: #736 (ADR-034 addendum): an engine started for an agent while only the plan is shown
+#: stays this long after the agent's last picture, then it is torn down, so that it does
+#: not hold graphics memory for the rest of the session.
+AGENT_WARM_MS: Final = 120_000
 #: The problems list shows at most this many rows (and says how many more there are):
 #: a plan can refuse thousands of items — a duplicated id is a reason — and the list
 #: is filled on the GUI thread, again whenever the problems change while it is open.
@@ -222,6 +226,14 @@ def _now() -> float:
 #: ``factory(prefer_software) -> (host, sink)`` — builds the engine. THE TEST SEAM.
 EngineFactory = Callable[[bool], "tuple[EngineHost, EngineSink]"]
 LocationProvider = Callable[[], "Mapping[str, Any] | None"]
+
+
+def _platform_draws_no_window() -> bool:
+    """Qt runs on a platform that shows no window (``offscreen``, ``minimal``): an unseen
+    engine for an agent would draw nothing there (#736)."""
+    from PyQt6.QtGui import QGuiApplication
+
+    return QGuiApplication.platformName() in ("offscreen", "minimal")
 
 
 def _log_failure(what: str, error: BaseException) -> None:
@@ -435,6 +447,10 @@ class Workspace(QWidget):
     #: L5.3: Today's Weather needs the forecast (the app fetches it through the
     #: Planting Calendar's weather widget and answers with ``set_weather_forecast``).
     forecast_wanted = pyqtSignal()
+    #: #736: what the owner is told while an agent's unseen engine starts and builds -
+    #: the 2D window may be held meanwhile - and "" once it is ready (the window shows
+    #: it in its status bar, painted before the work starts).
+    agent_notice = pyqtSignal(str)
 
     def __init__(self, canvas_view: QWidget, *, engine_factory: EngineFactory | None = None,
                  guard: Init3DGuard | None = None, parent: QWidget | None = None) -> None:
@@ -470,6 +486,7 @@ class Workspace(QWidget):
         self._shadows_fitted = False
         self._first_frame_seen = False
         self._qml_warnings_seen = 0
+        self._graphics_resets_seen = 0  # #809: device resets the notices told of
         self._split_sizes: list[int] | None = None
         self._window_watched: QWidget | None = None
         self._build_pending = False   # a first pass waits for its notice to be painted
@@ -477,6 +494,17 @@ class Workspace(QWidget):
         self._retire_seen = 0         # the sink's own counter as of the last count (#1014)
         self._applied_at = 0.0        # when the pipeline last worked (``_now``)
         self._playback_active = False  # toolbar time/date animation running (#996)
+        #: #736: the running engine was started UNSEEN for an agent (only the plan is
+        #: shown): it renders pictures, shows nothing and goes after ``AGENT_WARM_MS``
+        self._agent_engine = False
+        #: the open document's camera was framed for a view the owner saw (#736): an
+        #: engine started again for the same document keeps the owner's pose
+        self._framed_document = False
+        #: #736: the agent's engine is starting or building (the owner was told so)
+        self._agent_preparing = False
+        #: #736: the owner's 3D state carried across an engine swapped out for an agent:
+        #: photo mode, walking, the drape, the sun path, Cutaway (``_carry_owner_state``)
+        self._carried: dict[str, Any] | None = None
         #: What the status line has to say, by kind (``_NOTICE_ORDER``); the first kind
         #: that has a text is shown. A notice stays until what it says is over.
         self._notices: dict[str, str] = {}
@@ -512,6 +540,10 @@ class Workspace(QWidget):
         self._updating_timer = QTimer(self)
         self._updating_timer.setSingleShot(True)
         self._updating_timer.timeout.connect(self._show_updating)
+        # #736: an engine started for an agent goes this long after its last picture
+        self._agent_warm_timer = QTimer(self)
+        self._agent_warm_timer.setSingleShot(True)
+        self._agent_warm_timer.timeout.connect(self._end_agent_engine)
 
         self._build_actions()
         self._init_coordinators()
@@ -744,6 +776,10 @@ class Workspace(QWidget):
         # it — so the app's shortcuts (Delete, Ctrl+X, Ctrl+D) act on what is SHOWN.
         # This replaces the workspace's stopgap ``clear_selection_hidden_by_3d_mode``.
         if mode is not WorkspaceMode.PLAN:
+            if self._agent_engine:
+                # #736: the agent's engine is unseen and not in the pane; the owner's view
+                # is built as it always is (the camera keeps a pose already framed)
+                self._end_agent_engine()
             self._ensure_pane()
         pane = self._pane
         # show before hide: the splitter is never without a visible side
@@ -893,10 +929,14 @@ class Workspace(QWidget):
         self._build_card(pane)  # L1.8: the info card, BELOW the view
         self._pane = pane
 
-    def _start_engine(self) -> None:
+    def _start_engine(self, *, unseen: bool = False) -> None:
         """Build the engine and the pipeline — the first time 3D is asked for, and
         again after "Try again". Opening 3D never takes the 2D app down: whatever
-        this raises becomes a message in the pane."""
+        this raises becomes a message in the pane.
+
+        ``unseen`` (#736): for an agent while only the plan is shown — the host is NOT
+        put into the pane: it renders in a window nobody sees (``show_unseen``), and
+        the pipeline runs for its pictures (``_engine_serving``)."""
         pane, scene, clock = self._pane, self._scene, self._clock
         if pane is None:
             return
@@ -931,7 +971,7 @@ class Workspace(QWidget):
                 self._update_compat_notice()
             else:
                 self._running_software = software
-            container = host.container(pane)
+            container = None if unseen else host.container(pane)
             orbit = OrbitInput(self._camera, self._view_height, parent=self)
             host.install_event_filter(orbit)
             from .ground_bake import GroundBaker
@@ -997,23 +1037,40 @@ class Workspace(QWidget):
         orbit.reset_requested.connect(self.reset_view)
         self._wire_selection(host, orbit, controller)  # L1.8: the click, the ring, the card
         self._wire_analysis(host, orbit, controller)   # L2: drapes, sun path, probe, jumps
-        self._capture.set_enabled(True)                # L6: pictures can be taken now
+        if not unseen:   # #736: the owner's photo and tour actions stay as the owner left them
+            self._capture.set_enabled(True)            # L6: pictures can be taken now
         controller.applied.connect(self._on_applied)
         controller.scene_reset.connect(self._on_scene_reset)
         controller.capturing_changed.connect(self._on_capturing_changed)
         controller.problems_changed.connect(self._update_problems)
         controller.document_shown.connect(self._on_document_shown)
         controller.failed.connect(self._on_sync_failed)
-        pane.show_engine(container)
+        if container is not None:
+            pane.show_engine(container)
+        else:
+            host.show_unseen()   # #736: a window nobody sees; the pane keeps its message
         self._first_frame_seen = False
         self._qml_warnings_seen = 0
-        self._reset_action.setEnabled(True)
+        self._graphics_resets_seen = 0
+        if unseen:
+            # #736: nothing of the owner's 3D menu comes alive for an engine nobody sees
+            for action in (self._walk_action, *self._analysis_actions()):
+                action.setEnabled(False)
+        else:
+            self._reset_action.setEnabled(True)
+            self._restore_owner_state()   # #736: what an agent's engine swap carried
         self._set_state(View3DState.STARTING)
         self._update_compat_notice()
         self._watch_window()
         self._on_pane_showing(pane.isVisible())
 
     # ── shown / hidden ───────────────────────────────────────────────────────
+
+    def _engine_serving(self) -> bool:
+        """The pipeline runs: the 3D pane is shown, or an engine runs unseen for an
+        agent (#736). The camera's animation, the look's wind and the notices follow
+        the pane alone (``_pane_is_showing``)."""
+        return self._pane_is_showing() or (self._agent_engine and self._host is not None)
 
     def _pane_is_showing(self) -> bool:
         pane = self._pane
@@ -1023,12 +1080,13 @@ class Workspace(QWidget):
         return not (window is not None and window.isMinimized())
 
     def _on_pane_showing(self, _shown: bool = False) -> None:
-        showing = self._pane_is_showing()
-        viewing = showing and not self._wipe_shown()  # the wipe stands in the view's place
+        shown = self._pane_is_showing()
+        viewing = shown and not self._wipe_shown()  # the wipe stands in the view's place
         if self._look is not None:
             self._look.set_showing(viewing)  # wind and frame sampling: only while shown
         if self._analysis is not None:
-            self._analysis.set_active(showing)  # L2: overlays sent only while shown
+            self._analysis.set_active(shown)  # L2: overlays sent only while shown
+        showing = self._engine_serving()   # #736: the pipeline runs for an agent's picture too
         controller = self._controller
         if controller is None or self._host is None:
             self._health_timer.stop()
@@ -1057,7 +1115,8 @@ class Workspace(QWidget):
             self.guard.mark_again()  # … and put it back while a first frame is awaited
         self._health_timer.start(HEALTH_SLOW_MS if self._first_frame_seen else HEALTH_FAST_MS)
         self._apply_camera()
-        self._start_camera()
+        if self._pane_is_showing():
+            self._start_camera()
         if self._forge_worker is not None and self._forge_worker.pending_count:
             self._forge_timer.start(10)
         if controller.active or self._build_pending:
@@ -1089,7 +1148,7 @@ class Workspace(QWidget):
             return
         self._drop_held_build()
         controller = self._controller
-        if controller is not None and self._pane_is_showing():
+        if controller is not None and self._engine_serving():
             controller.set_active(True)
 
     def _drop_held_build(self) -> None:
@@ -1205,7 +1264,7 @@ class Workspace(QWidget):
         if worker is not None:
             forward = (float(target[0] - eye[0]), float(target[1] - eye[1]), float(target[2] - eye[2]))
             worker.update_camera(eye, forward)
-            if worker.pending_count and self._pane_is_showing():
+            if worker.pending_count and self._engine_serving():
                 self._forge_timer.start(10)
 
     def _set_shadows_fitted(self, fitted: bool) -> None:
@@ -1256,10 +1315,21 @@ class Workspace(QWidget):
         controller = self._controller
         if controller is None:
             return
-        self._camera.frame(controller.plan_bounds(), self._aspect(), snap=True,
-                           side=self._opening_side)
+        if not self._framed_document and not self._agent_engine:
+            # framed ONCE per document, for a view the owner sees (#736): an engine an agent
+            # started unseen has no pane to fit, and an engine started again for the same
+            # document must not move a camera the owner already turned
+            self._camera.frame(controller.plan_bounds(), self._aspect(), snap=True,
+                               side=self._opening_side)
+            self._framed_document = True
         self._apply_camera()
         self._capture.document_shown()  # the new camera gives photo mode's blur its point
+        if not self._agent_engine:   # the owner's own engine: what was carried is done
+            carried, self._carried = self._carried, None
+            # #736: the owner was walking before the engine swap - from where they stood
+            if (carried is not None and carried["walking"] and self.set_walking(True)
+                    and carried["walk_state"] is not None):
+                self._walk.place(carried["walk_state"])
 
     def set_opening_side(self, side: tuple[float, float] | None) -> None:
         """The (yaw, pitch) the open document is first seen from in 3D, or None for the
@@ -1288,6 +1358,8 @@ class Workspace(QWidget):
         the plan stay as they were."""
         self._living.document_changed()  # L5: the forecast was the old document's place
         self._opening_side = None  # the old document's; an example says its own after it opened
+        self._framed_document = False  # #736: the new document is framed when first shown
+        self._carried = None  # … and what an engine swap carried was the old document's view
         controller = self._controller
         if controller is None:
             return
@@ -1359,6 +1431,8 @@ class Workspace(QWidget):
         )
 
     def _on_applied(self, report: TickReport) -> None:
+        if self._agent_preparing:   # #736: the pass may make the agent's engine ready
+            QTimer.singleShot(0, self._check_agent_ready)
         # A pass went through: the build is over, and so is a failed update. What the
         # ENGINE reported is not: that notice stays until the engine is gone (it used
         # to be erased by the next pass — one edit, and the only sign of it was lost).
@@ -1423,7 +1497,7 @@ class Workspace(QWidget):
             latitude_deg=plan_latitude(loc),
             frost_dates=frost if isinstance(frost, Mapping) else None,
         )
-        if worker.pending_count and self._pane_is_showing():
+        if worker.pending_count and self._engine_serving():
             self._forge_timer.start(10)
 
     def _on_scene_reset(self) -> None:
@@ -1435,7 +1509,7 @@ class Workspace(QWidget):
     def _step_forge(self) -> None:
         """Upgrade up to a small slice of visible plants to forged 3D models per event-loop turn."""
         worker = self._forge_worker
-        if worker is None or not self._pane_is_showing() or self._controller is None:
+        if worker is None or not self._engine_serving() or self._controller is None:
             return
         try:
             upgraded = worker.step(max_items=16)
@@ -1451,8 +1525,10 @@ class Workspace(QWidget):
             self._count_retired()
             if self._retired >= RELEASE_NOW_RETIRED and not self._playback_active:
                 self._release_engine_caches()
-        if worker.pending_count > 0 and self._pane_is_showing():
+        if worker.pending_count > 0 and self._engine_serving():
             self._forge_timer.start(10)
+        elif self._agent_preparing:
+            self._check_agent_ready()
 
     def _count_retired(self) -> None:
         """Add the items that lost their Models since the last count: the sink's own
@@ -1594,6 +1670,18 @@ class Workspace(QWidget):
             self.guard.confirm_first_frame()
             self._set_state(View3DState.RUNNING)
             self._health_timer.setInterval(HEALTH_SLOW_MS)
+            self._check_agent_ready()
+        resets = int(getattr(health, "graphics_resets", 0))
+        if resets > self._graphics_resets_seen:
+            # #809: the graphics device was lost (Qt tore its scene graph down; its render
+            # loop is to build it again on the next frame - not observed here, so the
+            # notice promises nothing); a picture taken across it was refused
+            # (``CaptureIncomplete``). Said once per reset.
+            self._graphics_resets_seen = resets
+            _LOG.warning("3D view: the graphics device was reset (%d so far)", resets)
+            self._say(_NOTICE_ENGINE, self.tr(
+                "The graphics device was reset. A picture taken at that moment was not "
+                "saved."))
         warnings = int(getattr(health, "qml_warning_count", 0))
         if warnings > self._qml_warnings_seen:
             self._qml_warnings_seen = warnings
@@ -1613,6 +1701,10 @@ class Workspace(QWidget):
         _LOG.error("3D is unavailable on this graphics device: %s", log_text(error))
         self._stop_engine()
         self._set_state(View3DState.UNAVAILABLE)
+        if self._agent_engine:   # #736: an unseen engine's device failed; nothing is warm now
+            self._agent_engine = False
+            self._agent_warm_timer.stop()
+            self._set_agent_preparing(False)
         if pane is None:
             return
         offer = guard.mode is RenderMode.HARDWARE and not guard.software_requested()
@@ -1707,8 +1799,10 @@ class Workspace(QWidget):
         except Exception as error:  # noqa: BLE001 - closing must never stop a shutdown
             _log_failure("3D workspace: the engine host did not close cleanly", error)
 
-    def _stop_engine(self) -> None:
-        self._capture.set_enabled(False)  # L6: a recording ends with its engine
+    def _stop_engine(self, *, keep_closed_dialog: bool = False) -> None:
+        self._set_agent_preparing(False)   # #736: whatever ends the engine ends the notice
+        # L6: a recording ends with its engine (#736: a closed tour dialog may stay)
+        self._capture.set_enabled(False, keep_closed_dialog=keep_closed_dialog)
         self._unwire_selection()  # L1.8: walk mode ends, the canvas is let go
         self._unwire_analysis()   # L2: its timers and its sources
         self._camera_timer.stop()
@@ -1824,6 +1918,10 @@ class Workspace(QWidget):
             forge_pending=self._forge_pending,
             is_pane_showing=self._pane_is_showing,
             view_state=lambda: self._state.value,
+            serve_agent=self.serve_agent,
+            agent_eyes=self._agent_eyes,
+            agent_default_shot=self._agent_default_shot,
+            agent_pictured=lambda: self._set_agent_preparing(False),
             ground_point=self._ground_point,
             fly_path=self._fly_path,
             is_walking=lambda: self.walking,
@@ -1873,8 +1971,165 @@ class Workspace(QWidget):
         if worker is None:
             return
         worker.fly_path(eyes)
-        if worker.pending_count and self._pane_is_showing():
+        if worker.pending_count and self._engine_serving():
             self._forge_timer.start(10)
+
+    def _agent_eyes(self, eyes: Any) -> None:
+        """An agent's camera (None: the agent is done): plants near it may gain detail,
+        none is made coarser (``ForgeWorker.agent_eyes``, #736)."""
+        worker = self._forge_worker
+        if worker is None:
+            return
+        worker.agent_eyes(eyes)
+        if worker.pending_count and self._engine_serving():
+            self._forge_timer.start(10)
+
+    # ── an agent's pictures while only the plan is shown (#736) ──────────────
+
+    def serve_agent(self) -> str | None:
+        """An agent asks for a picture (ADR-034 addendum, #736). None when the pipeline
+        runs for it: the owner's shown view, or an engine running UNSEEN. While only
+        the plan is shown this starts that engine — the owner's mode, tab, camera and
+        date stay as they are; the pane is not shown — or keeps the one that runs
+        warm for ``AGENT_WARM_MS`` more. Else why not, a key of
+        ``workspace_capture.BLOCKERS``: ``not_open`` (a minimised 3D window, no plan),
+        ``unavailable`` (3D cannot run here) or ``hidden_view`` (the owner's own 3D view
+        is hidden behind the plan with state a rebuild would lose)."""
+        # the warm time runs from every request, shown view or not: it also ends what
+        # an agent left behind in a shown view (its plants' detail, ``_end_agent_engine``)
+        self._agent_warm_timer.start(AGENT_WARM_MS)
+        if self._pane_is_showing():
+            return None
+        if self._mode is not WorkspaceMode.PLAN:
+            return "not_open"   # 3D or Split in a minimised window, as before #736
+        if self._state in (View3DState.UNAVAILABLE, View3DState.FAILED):
+            return "unavailable"
+        if self._scene is None or self._clock is None:
+            return "not_open"
+        if self.engine_factory is quick3d_engine and _platform_draws_no_window():
+            return "unavailable"   # the offscreen/minimal platform draws no 3D
+        if self._host is not None and not self._agent_engine:
+            # the owner's engine, hidden with its pane: a hidden window renders nothing
+            # (measured, #736), so it gives way to an unseen one - unless the owner has
+            # something in it a rebuild would lose
+            if self._owner_has_3d_state():
+                self._agent_warm_timer.stop()
+                return "hidden_view"
+            self._end_owner_engine_for_agent()
+        if self._host is None:
+            self._agent_engine = True
+            if self._pane is None:
+                self._build_pane()
+            _LOG.info("3D workspace: starting an unseen engine for an agent's picture")
+            self._set_agent_preparing(True)   # told BEFORE the work that may hold the window
+            self._start_engine(unseen=True)
+            if self._host is None:   # it could not start: the pane says why
+                self._agent_engine = False
+                self._agent_warm_timer.stop()
+                self._set_agent_preparing(False)
+                return "unavailable"
+        return None
+
+    def _set_agent_preparing(self, on: bool) -> None:
+        """Tell the owner (or stop telling) that an agent's 3D picture is being prepared."""
+        if on == self._agent_preparing:
+            return
+        self._agent_preparing = on
+        self.agent_notice.emit(self.tr("An AI assistant is preparing a 3D picture…") if on else "")
+
+    def _check_agent_ready(self) -> None:
+        """The agent's engine is built (its picture can be taken): the notice goes."""
+        if self._agent_preparing and self._capture.capture_blocker(for_agent=True) is None:
+            self._set_agent_preparing(False)
+
+    def _owner_has_3d_state(self) -> bool:
+        """The owner is USING the hidden 3D view now (#736): a tour dialog open on screen
+        or a recording, a sun sweep running, or a growth jump with its way back. What is
+        only SET in it - photo mode, walking, a drape, the sun path, Cutaway, a closed
+        tour dialog and its unsaved tour - is carried to the owner's next 3D view
+        (``_carry_owner_state``) and does not stop an agent's picture."""
+        return (self._capture.tour_dialog_in_use() or self._sweep_action.isChecked()
+                or self._back_action.isEnabled())
+
+    def _carry_owner_state(self) -> dict[str, Any]:
+        """What the owner set in the 3D view that an engine swap would reset (#736)."""
+        analysis = self._analysis
+        walk = self._walk
+        return {"photo": self._capture.photo_mode, "walking": self.walking,
+                # where the owner stood and looked: a new walk starts at the orbit target
+                "walk_state": walk.state if walk is not None and walk.active else None,
+                "drape": analysis.drape_mode if analysis is not None else DrapeMode.NONE,
+                "sun_path": self._sun_path_action.isChecked(),
+                "cutaway": self._cutaway_action.isChecked()}
+
+    def _restore_owner_state(self) -> None:
+        """The owner's own engine is up again: what was carried is set again (walking once
+        the document is in the engine: ``_on_document_shown``)."""
+        carried = self._carried
+        if carried is None:
+            return
+        try:
+            if carried["drape"] is not DrapeMode.NONE:
+                self.set_drape_mode(carried["drape"])
+            if carried["sun_path"]:
+                self.set_sun_path_visible(True)
+            if carried["cutaway"]:
+                self.set_cutaway(True)
+            if carried["photo"]:
+                self._capture.set_photo_mode(True)
+        except Exception as error:  # noqa: BLE001 - a setting that cannot come back is not a crash
+            _log_failure("3D workspace: the owner's 3D settings could not be restored", error)
+
+    def _end_owner_engine_for_agent(self) -> None:
+        carried = self._carry_owner_state()
+        unconsumed = self._carried
+        if unconsumed is not None and unconsumed["walking"] and not carried["walking"]:
+            # the last swap's walk was not taken up yet (the owner left 3D again before the
+            # document reached the engine): it is still the owner's walk (senior round 5)
+            carried["walking"], carried["walk_state"] = True, unconsumed["walk_state"]
+        self._carried = carried
+        self._stop_engine(keep_closed_dialog=True)
+        self._set_state(View3DState.NOT_STARTED)
+
+    def _end_agent_engine(self) -> None:
+        """The agent's engine goes: its warm time is over, or the owner opens 3D. Never
+        an engine the owner sees — that one only lets go of the plants' detail the agent's
+        camera asked for (``ForgeWorker.agent_eyes``)."""
+        self._agent_warm_timer.stop()
+        if not self._agent_engine:
+            self._agent_eyes(None)
+            return
+        _LOG.info("3D workspace: the agent's unseen engine is torn down")
+        self._agent_engine = False
+        self._set_agent_preparing(False)
+        if self._host is not None or self._state is not View3DState.NOT_STARTED:
+            self._stop_engine(keep_closed_dialog=True)
+            if self._state is not View3DState.UNAVAILABLE:
+                self._set_state(View3DState.NOT_STARTED)
+            self.guard.abandon()   # an engine nobody saw leaves no start marker behind
+
+    @property
+    def agent_engine(self) -> bool:
+        """An engine runs unseen for an agent (#736)."""
+        return self._agent_engine and self._host is not None
+
+    def _agent_default_shot(self, size: tuple[int, int]) -> Any:
+        """The camera an agent's picture without a camera of its own is taken from: the
+        owner's view — or, when the owner has not looked at this document in 3D yet,
+        the view the owner WOULD get on opening 3D at the picture's aspect (#736). The
+        session camera is never moved for it. None: the owner's camera as it is."""
+        controller = self._controller
+        if self._framed_document or controller is None:
+            return None
+        from open_garden_planner.core.scene3d.camera import opening_pose
+
+        from .quick3d.shots import PerspectiveShot
+
+        aspect = max(1e-3, float(size[0]) / max(1.0, float(size[1])))
+        side = self._opening_side
+        pose = (opening_pose(controller.plan_bounds(), aspect) if side is None else
+                opening_pose(controller.plan_bounds(), aspect, yaw_deg=side[0], pitch_deg=side[1]))
+        return PerspectiveShot(pose.eye, pose.target_scene, FOV_DEG)
 
     def _forge_pending(self) -> int:
         worker = self._forge_worker

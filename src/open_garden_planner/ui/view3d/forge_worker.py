@@ -30,7 +30,9 @@ from ...core.phenology import (
 )
 from ...core.plant_art import PLANT_KINDS, traits_for
 from ...core.plant_forge import (
+    BLOSSOM_LOD0_MAX_DISTANCE_CM,
     DEFAULT_FORGE_CACHE,
+    LOD0_MAX_DISTANCE_CM,
     PARAM_CLIMBER_SUPPORT,
     ForgeCache,
     climber_support_signature,
@@ -38,8 +40,10 @@ from ...core.plant_forge import (
     forge_record,
     record_forge_spec,
     select_lod,
+    select_lod_held,
     validate_lod,
 )
+from ...core.plant_forge.lod import blossom_reach_held
 from ...core.scene3d import EngineSink, MeshPart, Params, ParamValue, Record
 from ...core.scene3d.builders.plants import plant_sprite
 
@@ -82,6 +86,16 @@ class ForgeWorker:
         self._camera_forward: tuple[float, float, float] | None = None
         self._force_lod: int | None = None
         self._path_eyes: NDArray[np.float64] | None = None
+        #: #736: the cameras of an agent's pictures - each plant may take the finer
+        #: detail one of them asks for, never a coarser one (``agent_eyes``)
+        self._agent_eyes: NDArray[np.float64] | None = None
+        #: #808: the detail the VIEW's camera alone last chose per plant, the memory of its
+        #: hold band (``select_lod_held``). Never an agent's or a flight's choice: those take
+        #: the exact rule and leave nothing held behind them.
+        self._camera_lod: dict[str, int] = {}
+        #: whether a blossom plant holds its blossom reach (``blossom_reach_held``): its
+        #: bloom band's memory, per plant, for the view's camera and an agent's
+        self._blossom_held: dict[str, bool] = {}
         self._generation: int = 0
         self._latest_records: dict[str, Record] = {}
         self._applied_state: dict[str, tuple[object, int, object]] = {}
@@ -138,6 +152,8 @@ class ForgeWorker:
         self._latest_records.clear()
         self._applied_state.clear()
         self._applied_parts.clear()
+        self._camera_lod.clear()
+        self._blossom_held.clear()
         self._sync_forged.clear()
         self._pending.clear()
         for _job, _epoch, future in self._extra_flights:
@@ -189,12 +205,53 @@ class ForgeWorker:
                 # Treat items inside ~100 deg half-angle cone as visible in front
                 visible = cos_angle >= -0.15
 
+        if self._force_lod is not None:
+            return visible, dist, self._force_lod
+        # #808: the view's camera decides with a hold band, remembered per plant; it is
+        # asked every time, so the memory follows the camera during a flight or an agent's
+        # picture too, and they leave nothing held behind them
+        reach = self._lod0_reach(record)
+        camera_lod = select_lod_held(dist, self._camera_lod.get(record.item_id), lod0_max_cm=reach)
+        self._camera_lod[record.item_id] = camera_lod
         if self._path_eyes is not None:
-            dist_for_lod = float(np.linalg.norm(self._path_eyes - (px, py, pz), axis=1).min())
+            # a flight's frames take the exact rule from its own eyes: what a frame shows
+            # never depends on where the view's camera was before the recording (L6)
+            lod = select_lod(float(np.linalg.norm(self._path_eyes - (px, py, pz), axis=1).min()),
+                             lod0_max_cm=self._flight_reach(record))
         else:
-            dist_for_lod = dist
-        lod = self._force_lod if self._force_lod is not None else select_lod(dist_for_lod)
+            lod = camera_lod
+        if self._agent_eyes is not None:
+            # #736: an agent's camera may only bring a plant nearer, never take it away
+            lod = min(lod, select_lod(
+                float(np.linalg.norm(self._agent_eyes - (px, py, pz), axis=1).min()),
+                lod0_max_cm=reach))
         return visible, dist, lod
+
+    @staticmethod
+    def _blossoms_on_wood(record: Record) -> bool:
+        sprite = plant_sprite(record)
+        return sprite is not None and traits_for(sprite).flowers_on_wood
+
+    def _lod0_reach(self, record: Record) -> float:
+        """How far ``record`` keeps its full detail for the view's camera and an agent's:
+        further for a plant whose flowers stand on its wood while it blooms
+        (``BLOSSOM_LOD0_MAX_DISTANCE_CM``, #971 3D review), whose blossom cloud LOD1 cannot
+        carry - by a bloom band (``blossom_reach_held``), remembered per plant."""
+        if not self._blossoms_on_wood(record):
+            return LOD0_MAX_DISTANCE_CM
+        state = self._phenology.get(record.item_id)
+        held = blossom_reach_held(0.0 if state is None else float(state.bloom),
+                                  self._blossom_held.get(record.item_id))
+        self._blossom_held[record.item_id] = held
+        return BLOSSOM_LOD0_MAX_DISTANCE_CM if held else LOD0_MAX_DISTANCE_CM
+
+    def _flight_reach(self, record: Record) -> float:
+        """A flight's reach: the blossom reach for every blossom plant, bloom or not. A
+        date tour regrows its plants under fixed eyes, and a reach that followed the
+        bloom swapped a crown twice in a year lapse - against ``fly_path``'s "no plant
+        changes its leaves in mid-flight". The cost: a bare blossom tree 18-24 m from
+        the path keeps LOD0 for the flight."""
+        return BLOSSOM_LOD0_MAX_DISTANCE_CM if self._blossoms_on_wood(record) else LOD0_MAX_DISTANCE_CM
 
     @staticmethod
     def _is_climber(record: Record) -> bool:
@@ -428,8 +485,13 @@ class ForgeWorker:
                 self._latest_records.pop(stale_id, None)
                 self._applied_state.pop(stale_id, None)
                 self._applied_parts.pop(stale_id, None)
+                self._camera_lod.pop(stale_id, None)
                 self._sync_forged.discard(stale_id)
                 self._pending.pop(stale_id, None)
+        for stale_id in [key for key in self._camera_lod if key not in plant_records]:
+            del self._camera_lod[stale_id]
+        for stale_id in [key for key in self._blossom_held if key not in plant_records]:
+            del self._blossom_held[stale_id]
 
         for record in plant_records.values():
             self.submit_record(record, lod=self._force_lod)
@@ -476,6 +538,30 @@ class ForgeWorker:
             self._epoch += 1   # an in-flight flight job no longer belongs to this scene
         for record in list(self._latest_records.values()):
             self.submit_record(record, lod=self._force_lod)
+
+    def agent_eyes(self, eyes: Sequence[tuple[float, float, float]] | None) -> None:
+        """An agent's picture is to be taken from ``eyes`` (#736, ADR-034 addendum): each
+        plant takes the finest detail the view's camera (or a tour's flight) OR one of
+        these eyes asks for — UPGRADE ONLY: no plant is ever made coarser by an agent,
+        so a view the owner is looking at can only gain detail. ``None``: the agent is
+        done; the camera decides again, and the plants the agent made finer are tidied
+        up by the normal LOD pass. As with ``fly_path``, ending drops the in-flight
+        build that was the agent's (``_epoch``)."""
+        new = None if not eyes else np.asarray(eyes, dtype=np.float64).reshape(-1, 3)
+        old = self._agent_eyes
+        if (new is None and old is None) or (
+                new is not None and old is not None and np.array_equal(new, old)):
+            return
+        self._agent_eyes = new
+        if new is None:
+            self._epoch += 1   # an in-flight agent build no longer belongs to this scene
+        for record in list(self._latest_records.values()):
+            self.submit_record(record, lod=self._force_lod)
+
+    @property
+    def agent_eyes_set(self) -> bool:
+        """An agent's eyes are in force (``agent_eyes``)."""
+        return self._agent_eyes is not None
 
     def pending_order(self) -> list[str]:
         """Return pending ``item_id``s sorted with visible plants first, closest first."""

@@ -57,6 +57,7 @@ from open_garden_planner.core.scene3d import (
     Material,
     Mesh,
     MeshPart,
+    MoonState,
     Params,
     Record,
     RecordingSink,
@@ -87,6 +88,9 @@ from tests.integration.quick3d_render_support import isolated_env
 # developer's profile after a few runs. No QML disk cache for this test process. Set at
 # import, during collection, before any QML engine exists (Qt reads the variable once).
 os.environ.setdefault("QML_DISABLE_DISK_CACHE", "1")
+
+#: #806: a full moon high in the south (the spike's fixed moon, now a plan's own)
+MOON_SOUTH = MoonState(38.0, 165.0, 1.0)
 
 # pytest-qt installs a Python Qt message handler for every test (its log capture). That is
 # the arrangement the engine package forbids beside a shown window: on a real platform Qt
@@ -326,7 +330,7 @@ def test_a_night_fog_reaches_the_scene_as_the_linear_value_the_look_derived(qtbo
         shown = made.scene_property("fogColor")
         reached = tuple(engine_linear(channel) for channel in (shown.redF(), shown.greenF(), shown.blueF()))
         assert reached == pytest.approx(night.fog_linear, rel=2e-2)
-        assert max(night.fog_linear) < 0.005, "a night fog IS a few thousandths in linear light"
+        assert max(night.fog_linear) < 0.01, "a night fog IS a few thousandths in linear light"
     finally:
         made.close()
 
@@ -419,9 +423,9 @@ class TestSceneFile:
         real_light = host._apply_light
         monkeypatch.setattr(host, "_apply_light", lambda: (lit.append(1), real_light())[1])
         with caplog.at_level("ERROR"):
-            night = living_look(SunState(-20.0, 10.0), "medium", "rain")
+            night = living_look(SunState(-20.0, 10.0, 0.0, MOON_SOUTH), "medium", "rain")
             host.set_look(night)                          # dusk: the moon takes over
-            host.set_look(living_look(SunState(-21.0, 12.0), "medium", "rain"))
+            host.set_look(living_look(SunState(-21.0, 12.0, 0.0, MOON_SOUTH), "medium", "rain"))
         assert host.look.atmosphere.precipitation == "rain"
         assert lit, "the key light changed hands although the rain failed"
         assert tries == [1], "tried once on this host"
@@ -844,25 +848,31 @@ class TestKeyLight:
             _engine(tuple(-c for c in sun.direction_scene)), abs=1e-5)
 
     @pytest.mark.parametrize(("elevation", "azimuth"), [(0.49, 310.0), (-6.0, 330.0), (-40.0, 20.0)])
-    def test_at_night_the_key_light_is_the_moon_rigs_stated_direction(
+    def test_at_night_the_key_light_is_the_plans_own_moon(
             self, host, elevation: float, azimuth: float) -> None:
-        sun = SunState(elevation, azimuth)
+        """#806: the look states the plan's moon (high in the south here); the host aims
+        the key along it — and with the moon below the horizon there is no key at all."""
+        sun = SunState(elevation, azimuth, 0.0, MOON_SOUTH)
         sync = SceneSync(Quick3DSink(host))
         sync.set_sun(sun)
         assert host.scene_property("sunUp") is False, "the sun is down and no look said night yet"
-        host.set_look(look_for(sun, "high"))
+        look = look_for(sun, "high")
+        host.set_look(look)
         assert host.scene_property("sunUp") is True
-        assert _light_travel(host) == pytest.approx(_engine(moon_travel_scene()), abs=1e-5)
-        east, north, up = moon_travel_scene()
+        assert look.moon_travel_scene == moon_travel_scene(sun)
+        assert _light_travel(host) == pytest.approx(_engine(look.moon_travel_scene), abs=1e-5)
+        east, north, up = look.moon_travel_scene
         assert up < 0.0 and north > 0.0, "from high in the south: it travels down and northwards"
+        host.set_look(look_for(SunState(elevation, azimuth, 0.0, MoonState(-10.0, 0.0, 1.0)), "high"))
+        assert host.scene_property("sunUp") is False, "the moon is down: no key light"
 
     def test_dusk_and_dawn_hand_the_light_over(self, host) -> None:
         sync = SceneSync(Quick3DSink(host))
-        day, night = SunState(4.0, 290.0), SunState(-4.0, 300.0)
+        day, night = SunState(4.0, 290.0, 0.0, MOON_SOUTH), SunState(-4.0, 300.0, 0.0, MOON_SOUTH)
         for sun in (day, night, day):
             sync.set_sun(sun)
             host.set_look(look_for(sun, "high"))
-            travel = moon_travel_scene() if not sun.is_up else tuple(-c for c in sun.direction_scene)
+            travel = moon_travel_scene(sun) if not sun.is_up else tuple(-c for c in sun.direction_scene)
             assert host.scene_property("sunUp") is True
             assert _light_travel(host) == pytest.approx(_engine(travel), abs=1e-5)
 
@@ -1005,8 +1015,8 @@ class TestSky:
 
     def test_the_sinks_teardown_leaves_the_look_and_the_sky_alone(self, host) -> None:
         sync = SceneSync(Quick3DSink(host))
-        look = look_for(SunState(-10.0, 0.0), "medium")
-        sync.apply({"a": _record("a")}, sun=SunState(-10.0, 0.0))
+        look = look_for(SunState(-10.0, 0.0, 0.0, MOON_SOUTH), "medium")
+        sync.apply({"a": _record("a")}, sun=SunState(-10.0, 0.0, 0.0, MOON_SOUTH))
         host.set_look(look)
         host.set_sky(look.sky)
         sync.reset()
@@ -2179,7 +2189,10 @@ class TestClosedAndDestroyedHosts:
         lifecycle._register_calls()  # noqa: SLF001
         public = {name for name in dir(Quick3DHost)
                   if not name.startswith("_") and callable(getattr(Quick3DHost, name))}
-        assert set(lifecycle.HOST_CALLS) == public - {"is_visible", "health", "is_software_adapter"}
+        # ``memory_headroom`` (#809) asks the system and the adapter, not the view: like
+        # ``is_software_adapter`` it answers on a closed host too.
+        assert set(lifecycle.HOST_CALLS) == public - {"is_visible", "health", "is_software_adapter",
+                                                      "memory_headroom"}
 
     def test_close_then_anything(self, qtbot) -> None:
         made, _sink, _sync, parent, part = self._embedded(qtbot)

@@ -93,11 +93,16 @@ def _surface(name: str, roughness: float, specular: float,
 
 #: The surface a metal container's walls and a steel frame are made of.
 STEEL_SURFACE: Final = "steel"
+#: #806: a window pane lit from inside at night — ``glass_pane``'s values, and the engine
+#: adds a warm glow while the garden lights are on (``glass.frag``).
+LIT_GLASS_SURFACE: Final = "glass_lit"
 
 #: The surface of a part that names none: the one look every built part had before
 #: #803 (roughness 0.78, specular 0.35) — a raised surface's sides, the plain block, a
 #: plant's wood. ``Garden.qml``'s part components default to exactly these numbers.
 DEFAULT_SURFACE: Final = "default"
+#: What a plant's wood is made of (#888): the forge's and v0's ``wood`` part.
+BARK_SURFACE: Final = "bark"
 
 #: Every surface (#803, #883, #884, #887, #957, #965). The values sit in
 #: ``ogp-lush-cinematic`` §4's ranges; glossy metals and glass panes sit at 0.70 so
@@ -135,6 +140,9 @@ SURFACES: Final = MappingProxyType(dict((
     _surface("flat_roof", 0.95, 0.0,       # #965: dark matte EPDM/gravel roof, no golden-hour lilac
              albedo_scale=0.45),
     _surface("soil", 0.95, 0.10),          # §4 bark, soil, mulch 0.85-0.95
+    # #888: a plant's wood (trunk, limbs, stems). It had the default 0.78 / 0.35, and a
+    # birch's pale bark mirrored the blue sky: its shaded side read grey-blue
+    _surface(BARK_SURFACE, 0.92, 0.10),
     _surface("roof_tile", 0.80, 0.15,      # #801, #884: §4 roof tiles 0.70-0.85
              SurfaceDetail("ROOF_TILES", DETAIL_UV, 256.0, 1.5, 4000.0, 0.6),
              albedo_scale=0.76),
@@ -143,6 +151,8 @@ SURFACES: Final = MappingProxyType(dict((
     _surface("shingle", 0.80, 0.15,        # #887: natural shingle scale & soft contrast (no patchwork)
              SurfaceDetail("SLATE", DETAIL_UV, 128.0, 1.2, 3000.0, 0.35)),
     _surface("glass_pane", 0.70, 0.40),    # #883: >= 0.70 suppresses Ultra SSR window flicker
+    # #806: the same glass, lit from inside at night (a building's "windows lit" switch)
+    _surface(LIT_GLASS_SURFACE, 0.70, 0.40),
     _surface("water", 0.30, 0.50),
     _surface("leaf", 0.82, 0.25),          # the foliage shaders' own values
     _surface("ember", 0.90, 0.10),

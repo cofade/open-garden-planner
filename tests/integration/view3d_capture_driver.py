@@ -13,6 +13,7 @@ Scenarios:
 ``host``      A plan on a shown host. A capture at the view's size against the view; 4K; a
               camera of its own, and the view afterwards; photo settings, each off again.
 ``picture``   The family garden at a low sun: a 4K picture against 1080p (the band, #733).
+``ao_heights`` #831: pictures below 1080p (and the live pane) against 1080p, two plans.
 ``grades``    Every grade against the view; the identity table against the view.
 ``tour``      The workspace's own recording: a drone orbit into an MP4, read back with Qt.
 ``detail``    A recording close to the plants: its frames have the flight's plant detail.
@@ -65,6 +66,13 @@ PHOTO_SUN = (5.9, 250.0)
 #: reported horizon band.
 PICTURE_BAND = (0.36, 0.44)
 PICTURE_SKY = 0.18
+#: #831: the second plan the pane's occlusion is judged on - open crop rows out to its
+#: far edge, so the far ground a small picture lost its occlusion on is in frame.
+ALLOTMENT = REPO / "src" / "open_garden_planner" / "resources" / "examples" / "allotment.ogp"
+#: The picture heights a pane is judged at against 1080p (16:9), and the band (rows of the
+#: small picture) its worst gap is read over.
+AO_HEIGHTS = (360, 540, 720, 900)
+AO_BAND_ROWS = 40
 #: The blur's measuring tile (#743): 60 px of the picture it is measured in. A tile whose sharp
 #: picture has less gradient than this (levels per pixel) is flat (sky, a lawn far off) and says
 #: nothing about blur.
@@ -400,6 +408,59 @@ def scenario_picture(out: Path) -> dict[str, Any]:
 
 
 
+def row_profile_gap(small: Any, reference: Any, *, band_rows: int = AO_BAND_ROWS) -> dict[str, Any]:
+    """How a small picture's luma lies against a reference of the same camera, by ROW: the
+    reference's row means taken by area onto the small picture's rows, then the signed
+    mean of the difference and its worst ``band_rows``-row band (#831; bands of the SMALL
+    picture, as #743 measured them)."""
+    small_rows = luma_of(small).mean(axis=1)
+    reference_rows = luma_of(reference).mean(axis=1)
+    count, total = len(small_rows), len(reference_rows)
+    running = np.concatenate([[0.0], np.cumsum(reference_rows)])
+    edges = np.linspace(0.0, total, count + 1)
+    taken = np.diff(np.interp(edges, np.arange(total + 1), running)) / np.diff(edges)
+    delta = small_rows - taken
+    bands = [float(delta[row:row + band_rows].mean())
+             for row in range(0, count - band_rows + 1, band_rows)]
+    return {"mean": round(float(delta.mean()), 3),
+            "worst_band": round(max(bands, key=abs), 3), "bands": [round(b, 2) for b in bands]}
+
+
+def scenario_ao_heights(out: Path) -> dict[str, Any]:
+    """#831: the pane's ambient occlusion against a 1080p save of the same camera, by
+    picture height, on the family garden and the allotment (medium, the sun at 38°):
+    captures at ``AO_HEIGHTS`` (16:9) against a 1080p capture, and the live pane against
+    a capture at its own device size and against the save."""
+    result: dict[str, Any] = {"plans": {}}
+    for name, plan in (("family-garden", FAMILY_GARDEN), ("allotment", ALLOTMENT)):
+        host, _sync = shown_host(out, plan=plan)
+        try:
+            host.wait_ready(5.0)
+            ratio = host.device_pixel_ratio()
+            answers: dict[str, Any] = {"dpr": ratio, "heights": {}}
+            reference = rgb(host.capture((1920, 1080), label="1080", wind_time_s=0.0))
+            again = host.capture((1920, 1080), label="again", wind_time_s=0.0)
+            again.save(str(out / f"ao_{name}_1080.png"))
+            answers["repeat_1080"] = row_profile_gap(rgb(again), reference)
+            for height in AO_HEIGHTS:
+                image = host.capture((round(height * 16 / 9), height), label=f"h{height}",
+                                     wind_time_s=0.0)
+                image.save(str(out / f"ao_{name}_{height}.png"))
+                answers["heights"][str(height)] = row_profile_gap(rgb(image), reference)
+            # the live pane: what it draws is what a capture at its own size draws
+            pane = (round(VIEW[0] * ratio), round(VIEW[1] * ratio))
+            view = rgb(host.grab("pane"))
+            answers["pane"] = {
+                "size": list(pane), "vs_capture": difference(
+                    view, rgb(host.capture(pane, label="pane-size"))),
+                "vs_1080": row_profile_gap(view, reference)}
+            result["plans"][name] = answers
+        finally:
+            host.close()
+            pump(100)
+    return result
+
+
 def scenario_grades(out: Path) -> dict[str, Any]:
     from open_garden_planner.core.scene3d.photo import GRADES, NO_GRADE, PhotoSettings, lut_strip
     from open_garden_planner.ui.view3d.quick3d.patterns import PatternTexture
@@ -632,7 +693,8 @@ def committed_mb() -> float:
     return counters.private / 1e6
 
 
-def main_window_on_plan(clock_zone: Any = None, plan: Path = PLAN) -> tuple[Any, Any]:
+def main_window_on_plan(clock_zone: Any = None, plan: Path = PLAN, *,
+                        in_3d: bool = True) -> tuple[Any, Any]:
     """The app's real window on ``plan``, in 3D (the settings store is this process's).
 
     ``clock_zone`` builds the one SimClock through its public ``tz`` constructor instead of
@@ -668,7 +730,8 @@ def main_window_on_plan(clock_zone: Any = None, plan: Path = PLAN) -> tuple[Any,
         assert window._sim_clock.tz is clock_zone, "the document replaced the test zone"
     window._sim_clock.set_datetime(datetime(2026, 6, 21, 15, 0))
     workspace = window._workspace
-    workspace.set_mode(WorkspaceMode.VIEW3D)
+    if in_3d:   # (#736: ``in_3d=False`` - the owner sees only the plan and never opened 3D)
+        workspace.set_mode(WorkspaceMode.VIEW3D)
     return window, workspace
 
 
@@ -752,10 +815,42 @@ def scenario_tour(out: Path) -> dict[str, Any]:
         pump(100)
 
 
+def _blossom_tree(record: Any) -> bool:
+    """A plant whose flowers stand on its wood (#971), from the record's own species -
+    not from the worker the oracles judge."""
+    from open_garden_planner.core.plant_art import traits_for
+    from open_garden_planner.core.scene3d.builders.plants import plant_sprite
+
+    sprite = plant_sprite(record)
+    return sprite is not None and traits_for(sprite).flowers_on_wood
+
+
+def _reach_bounds(record: Any, bloom: float | None) -> tuple[float, float]:
+    """(narrowest, widest) LOD0 reach the view's or an agent's camera may give ``record``
+    at ``bloom`` (#971), from the stated rule: a blossom tree keeps 24 m from a bloom
+    share of 0.15, gives it up below 0.05, and between them keeps what it had."""
+    from open_garden_planner.core.plant_forge.lod import (
+        BLOSSOM_BLOOM_ENTER,
+        BLOSSOM_BLOOM_LEAVE,
+        BLOSSOM_LOD0_MAX_DISTANCE_CM,
+        LOD0_MAX_DISTANCE_CM,
+    )
+
+    if not _blossom_tree(record) or bloom is None or bloom < BLOSSOM_BLOOM_LEAVE:
+        return LOD0_MAX_DISTANCE_CM, LOD0_MAX_DISTANCE_CM
+    if bloom >= BLOSSOM_BLOOM_ENTER:
+        return BLOSSOM_LOD0_MAX_DISTANCE_CM, BLOSSOM_LOD0_MAX_DISTANCE_CM
+    return LOD0_MAX_DISTANCE_CM, BLOSSOM_LOD0_MAX_DISTANCE_CM
+
+
 def scenario_detail(out: Path) -> dict[str, Any]:
     """A recording's frames show the plants the view would show from there, not the view's."""
     from open_garden_planner.core.camera_path import CameraKey, HeldCamera, TourSpec, path_eyes
-    from open_garden_planner.core.plant_forge.lod import select_lod
+    from open_garden_planner.core.plant_forge.lod import (
+        BLOSSOM_LOD0_MAX_DISTANCE_CM,
+        LOD0_MAX_DISTANCE_CM,
+        select_lod,
+    )
     from open_garden_planner.ui.view3d.quick3d.shots import PerspectiveShot
     from open_garden_planner.ui.view3d.video_writer import PngSequenceWriter
 
@@ -778,7 +873,11 @@ def scenario_detail(out: Path) -> dict[str, Any]:
                 place = records[name].transform
                 centre = (place.east_cm, place.north_cm,
                           place.base_cm + float(records[name].height_cm or 0.0) * 0.5)
-                answer[name] = select_lod(min(math.dist(centre, eye) for eye in eyes))
+                # a flight's own reach (#971): a blossom plant keeps LOD0 to 24 m, bloom or not
+                reach = (BLOSSOM_LOD0_MAX_DISTANCE_CM if _blossom_tree(records[name])
+                         else LOD0_MAX_DISTANCE_CM)
+                answer[name] = select_lod(min(math.dist(centre, eye) for eye in eyes),
+                                          lod0_max_cm=reach)
             return answer
 
         before = lods()
@@ -1013,10 +1112,12 @@ def scenario_agent(out: Path) -> dict[str, Any]:
         camera_before, clock_before = workspace.camera.pose, window._sim_clock.wall
         undo_before = window.canvas_view.command_manager.can_undo
         dirty_before = window._project_manager.is_dirty
-        own = window._agent_render_3d(None, (640, 360))
+        # (#736: the plants' detail an earlier call asked for may still be on its way: a
+        # main-thread caller asks again, as the provider's worker thread does)
+        own = _ask_until_answered(window, None, (640, 360), 30.0)[0]
         (out / "agent_own.png").write_bytes(own["png_bytes"])
-        other = window._agent_render_3d(
-            ((1000.0, -900.0, 700.0), (1000.0, 800.0, 100.0), 40.0), (1024, 576))
+        other = _ask_until_answered(
+            window, ((1000.0, -900.0, 700.0), (1000.0, 800.0, 100.0), 40.0), (1024, 576), 30.0)[0]
         (out / "agent_other.png").write_bytes(other["png_bytes"])
         result["own"] = {k: v for k, v in own.items() if k != "png_bytes"}
         result["other"] = {k: v for k, v in other.items() if k != "png_bytes"}
@@ -1046,6 +1147,204 @@ def scenario_agent(out: Path) -> dict[str, Any]:
         pump(100)
 
 
+def _ask_until_answered(window: Any, camera: Any, size: tuple[int, int],
+                        limit_s: float) -> tuple[Any, list[str], float | None]:
+    """``render_3d_view``'s provider asked on the main thread, once per event-loop pass of
+    200 ms, until it answers with a picture (#736): the refusals it gave first, and how
+    long it took."""
+    from open_garden_planner.ui.view3d.workspace_capture import CaptureRefused
+
+    refusals: list[str] = []
+    answer: list[Any] = []
+
+    def ask() -> bool:
+        try:
+            answer.append(window._agent_render_3d(camera, size))
+        except CaptureRefused as refused:
+            refusals.append(refused.code)
+            pump(200)
+            return False
+        return True
+
+    took = wait_until(ask, limit_s)
+    return (answer[0] if answer else None), refusals, took
+
+
+def scenario_agent_unseen(out: Path) -> dict[str, Any]:
+    """#736: the owner sees only the plan; an agent asks for pictures. An engine starts
+    UNSEEN, answers, changes nothing the owner sees, and goes after its warm time."""
+    from PyQt6.QtWidgets import QApplication
+
+    import open_garden_planner.ui.view3d.workspace as workspace_module
+    from open_garden_planner.ui.view3d.workspace import WorkspaceMode
+
+    window, workspace = main_window_on_plan(in_3d=False)   # the owner never looks at 3D
+    try:
+        pump(300)
+        result: dict[str, Any] = {"host_before": workspace.host is not None}
+        camera_before, clock_before = workspace.camera.pose, window._sim_clock.wall
+        undo_before = window.canvas_view.command_manager.can_undo
+        tab_before = window._tab_widget.currentIndex() if hasattr(window, "_tab_widget") else None
+        windows_before = sorted(w.objectName() for w in QApplication.topLevelWidgets() if w.isVisible())
+        notices: list[str] = []
+        workspace.agent_notice.connect(notices.append)
+        stalls: list[float] = []
+        ticker = QTimer()
+        last = [time.perf_counter()]
+
+        def tick() -> None:   # a 10 ms timer: how long the GUI thread was away between ticks
+            now = time.perf_counter()
+            stalls.append(now - last[0])
+            last[0] = now
+
+        ticker.timeout.connect(tick)
+        ticker.start(10)
+        answer, refusals, took = _ask_until_answered(window, None, (640, 360), 90.0)
+        ticker.stop()
+        result["longest_gui_stall_ms"] = round(max(stalls, default=0.0) * 1000.0, 1)
+        result["stalls_over_100ms"] = sum(1 for stall in stalls if stall > 0.1)
+        result["took_s"], result["refusals"] = took, sorted(set(refusals))
+        result["notices"] = notices   # #736: told before the work, cleared after the picture
+        result["status_after_picture"] = window.statusBar().currentMessage()
+        assert answer is not None, f"no picture: {refusals[-3:]}"
+        picture = rgb(QImage.fromData(answer["png_bytes"]))
+        (out / "agent_unseen.png").write_bytes(answer["png_bytes"])
+        result["picture"] = {"w": answer["image_width_px"], "h": answer["image_height_px"],
+                             "std": round(float(picture.std()), 2)}
+        host = workspace.host
+        result["unseen"] = bool(getattr(host, "unseen", False))
+        result["mode_kept"] = workspace.mode is WorkspaceMode.PLAN
+        result["pane_hidden"] = workspace.pane is None or not workspace.pane.isVisible()
+        result["camera_kept"] = workspace.camera.pose == camera_before
+        result["clock_kept"] = window._sim_clock.wall == clock_before
+        result["undo_kept"] = window.canvas_view.command_manager.can_undo == undo_before
+        result["tab_kept"] = (window._tab_widget.currentIndex() if hasattr(window, "_tab_widget")
+                              else None) == tab_before
+        result["windows_kept"] = sorted(w.objectName() for w in QApplication.topLevelWidgets()
+                                        if w.isVisible()) == windows_before
+        other, _refusals, _took = _ask_until_answered(
+            window, ((1000.0, -900.0, 700.0), (1000.0, 800.0, 100.0), 40.0), (1024, 576), 60.0)
+        result["other"] = None if other is None else [other["image_width_px"], other["eye"]]
+        result["camera_kept_after_other"] = workspace.camera.pose == camera_before
+        # the warm time: two minutes in the product; a second here
+        workspace_module.AGENT_WARM_MS = 1000
+        last, _refusals, _took = _ask_until_answered(window, None, (320, 180), 30.0)
+        result["last"] = None if last is None else last["image_width_px"]
+        result["torn_down_s"] = wait_until(lambda: workspace.host is None, 10.0)
+        result["state_after"] = workspace.view3d_state.value
+        result["mode_after"] = workspace.mode.value
+        # the owner opens 3D afterwards: built as always, framed for the pane
+        workspace.set_mode(WorkspaceMode.VIEW3D)
+        result["owner_settled_s"] = settled(workspace)
+        result["owner_unseen"] = bool(getattr(workspace.host, "unseen", False))
+        return result
+    finally:
+        workspace.shutdown()
+        window.close()
+        pump(100)
+
+
+def scenario_agent_detail(out: Path) -> dict[str, Any]:
+    """#736 part 2: a close picture from the agent's own camera has the plants' detail
+    that camera asks for, upgrade only. Measured the way the issue did: against the view
+    moved to that camera (``coarse`` is the picture as an agent got it before #736)."""
+    import math
+
+    from open_garden_planner.core.plant_forge.lod import LOD_HOLD_BAND, select_lod
+    from open_garden_planner.ui.view3d.quick3d.shots import PerspectiveShot
+
+    window, workspace = main_window_on_plan()
+    try:
+        result: dict[str, Any] = {"settled_s": settled(workspace)}
+        workspace.look.set_reduced_motion(True)   # no wind: pictures moments apart compare
+        result["rested_s"] = settled(workspace)
+        host, worker = workspace.host, workspace._forge_worker
+        records = workspace._controller.sync.records
+        eye, target, fov = (2100.0, -300.0, 300.0), (1900.0, 300.0, 60.0), 40.0
+        shot = PerspectiveShot(eye, target, fov)
+
+        def lods() -> dict[str, int]:
+            return {name: state[1] for name, state in worker._applied_state.items()}
+
+        def bloom(name: str) -> float | None:   # the plant's season: an input, not the rule
+            state = worker._phenology.get(name)
+            return None if state is None else float(state.bloom)
+
+        before = lods()
+        coarse = rgb(host.capture((1280, 720), shot, label="coarse"))
+        seen: dict[str, Any] = {}
+        take = host.capture
+
+        def spy(*arguments: Any, **keywords: Any) -> Any:
+            seen["lods"] = lods()
+            return take(*arguments, **keywords)
+
+        host.capture = spy
+        answer, refusals, took = _ask_until_answered(window, (eye, target, fov), (1280, 720), 120.0)
+        host.capture = take
+        assert answer is not None, f"no picture: {refusals[-3:]}"
+        result["took_s"], result["refusals"] = took, len(refusals)
+        agent = rgb(QImage.fromData(answer["png_bytes"]))
+        (out / "agent_detail.png").write_bytes(answer["png_bytes"])
+
+        def wanted(name: str) -> int:
+            place = records[name].transform
+            centre = (place.east_cm, place.north_cm,
+                      place.base_cm + float(records[name].height_cm or 0.0) * 0.5)
+            # the plant's own reach for an agent's camera (#971: a blossom plant in bloom);
+            # where the bloom band leaves it open, the coarser answer is the floor
+            return select_lod(math.dist(centre, eye),
+                              lod0_max_cm=_reach_bounds(records[name], bloom(name))[0])
+
+        at_picture = seen.get("lods", {})
+        result["finer_for_the_agent"] = sum(1 for name, lod in at_picture.items()
+                                            if lod < before.get(name, lod))
+        result["coarser_for_the_agent"] = sum(1 for name, lod in at_picture.items()
+                                              if lod > before.get(name, lod))
+        result["agent_has_its_cameras_detail"] = all(
+            at_picture.get(name, 9) <= wanted(name) for name in at_picture)
+        # the picture is taken: the agent's eyes are gone and every plant has the view's
+        # own detail again, exactly - the view's camera has not moved (senior round 4)
+        result["given_back_s"] = settled(workspace)
+        result["after_the_picture_the_view_decides"] = (
+            not worker.agent_eyes_set and lods() == before)
+        # the view moved to the agent's camera: its own detail there
+        worker.update_camera(eye, tuple(t - e for t, e in zip(target, eye, strict=True)))
+        workspace._forge_timer.start(10)
+        result["view_there_s"] = settled(workspace)
+        there = rgb(host.capture((1280, 720), shot, label="view_there"))
+        result["coarse_vs_view_there"] = difference(coarse, there)
+        result["agent_vs_view_there"] = difference(agent, there)
+        workspace._apply_camera()   # the owner's camera decides again
+        settled(workspace)
+        # The view itself stood at the agent's camera a moment ago, so the view's hold
+        # band (#808) may keep a plant one step finer while it lies within 10 % beyond a
+        # threshold - the view's own memory, not the agent's. Anything else is the
+        # agent's detail left behind.
+        owner_eye = workspace._camera_now()[0]
+
+        def owner_band(name: str) -> tuple[int, int]:
+            place = records[name].transform
+            centre = (place.east_cm, place.north_cm,
+                      place.base_cm + float(records[name].height_cm or 0.0) * 0.5)
+            distance = math.dist(centre, owner_eye)
+            narrow, wide = _reach_bounds(records[name], bloom(name))
+            return (select_lod(distance / (1.0 + LOD_HOLD_BAND), lod0_max_cm=wide),
+                    select_lod(distance, lod0_max_cm=narrow))
+
+        after = lods()
+        result["held_by_the_views_band"] = sum(1 for name, lod in after.items()
+                                               if lod != before.get(name, lod))
+        result["after_it_the_camera_decides"] = not worker.agent_eyes_set and all(
+            owner_band(name)[0] <= lod <= owner_band(name)[1]
+            and lod == worker._camera_lod.get(name, lod) for name, lod in after.items())
+        return result
+    finally:
+        workspace.shutdown()
+        window.close()
+        pump(100)
+
+
 SCENARIOS: dict[str, Callable[[Path], dict[str, Any]]] = {
     "host": scenario_host, "grades": scenario_grades, "tour": scenario_tour,
     "detail": scenario_detail,
@@ -1053,6 +1352,8 @@ SCENARIOS: dict[str, Callable[[Path], dict[str, Any]]] = {
     "soak": scenario_soak,
     "daysoak": scenario_daysoak, "ultra_blur": scenario_ultra_blur,
     "picture": scenario_picture, "blur_bench": scenario_blur_bench,
+    "agent_unseen": scenario_agent_unseen, "agent_detail": scenario_agent_detail,
+    "ao_heights": scenario_ao_heights,
 }
 
 

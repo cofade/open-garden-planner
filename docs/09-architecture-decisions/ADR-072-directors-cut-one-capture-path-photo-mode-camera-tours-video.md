@@ -134,6 +134,9 @@ view on any steady path.
 - A year's time-lapse spent #531's 2 MB per regrowth; a 12 s video about 200 MB. *(Since the
   ADR-069 addendum of 2026-11-24 a regrowth reloads its Models in place: date playback measured
   about 13 kB of committed memory per regrown tree, #1013. A tour is not re-measured.)*
+  *(ADR-069 addendum 4, 2026-11-28: the 13 kB was caches filling and the plan's own dated
+  plants, not the regrowth. A tour WAS re-measured: the 4 s year tour on the bench plan grew
+  960 MB with its 33 dates and 1,687 MB with one date per frame, so #804 stays open.)*
 - An MP4 carries no colour tag: the writer relies on the HD convention (decision 9), which the
   owner's manual test confirms in real players. Qt offers no way to set the tag. *(Superseded by
   the addendum "review-grade video" (#807): the app writes the tags into the finished file.)*
@@ -687,3 +690,131 @@ UI string except the tooltip, translated in all five locales. Pinned by
 `tests/unit/test_camera_tours.py` (round trip, clamp, default duration),
 `tests/integration/test_directors_cut.py::test_a_part_turn_starts_the_orbit_at_the_view_and_stops_half_way_round`,
 and `tests/unit/test_example_specs.py` (the three stored half turns).
+
+## ADR-072 addendum: a lost device or a full memory is an error, never a picture (#809)
+
+**Status:** Implemented on `pkg3d/agent-robust`; awaiting the owner's manual test.
+
+**Context:** Under memory pressure from parallel renderers, pictures came back missing whole
+scene parts (a 4K still with only the meadow, a snow orbit without plants) before Qt
+reported a GPU reset (`0x887a0005`) or out of memory (`0x8007000e`). One 4K readback logged
+"Failed to create readback staging texture … 0x8007000e" and the process then died of an
+access violation inside Qt: no Python `except` can catch that.
+
+**Decision:**
+1. **A picture that straddles a lost device is an error (`CaptureIncomplete`).** The host
+   receives `sceneGraphInvalidated` and `sceneGraphError` on a receiver of its own
+   (`_DeviceWatch`, queued like every signal of the view), and `capture` delivers exactly that
+   receiver's queued events before and after its frame (`sendPostedEvents(watch, MetaCall)` —
+   no other slot of the app runs). A reset or a graphics error between the two, an empty
+   readback, or a picture that is all black (nothing was drawn into it; a plain sky is a colour) raises `CaptureIncomplete`
+   (`quick3d/lifecycle.py`, engine-free). Save Photo then says the photo could miss parts of
+   the garden and saves nothing; a tour frame fails the recording (`TourResult.ok` false);
+   `render_3d_view` refuses with the new `device_lost` sentence ("Nothing was changed").
+2. **The view says when its device was reset.** `HostHealth.graphics_resets` counts the
+   invalidations; the health poll writes one notice per reset ("The graphics device was
+   reset. A picture taken at that moment was not saved."). It names no remedy: switching
+   to Plan only hides the pane and keeps its engine, so it would rebuild nothing (the first
+   version's "switch to Plan and back" was withdrawn in senior review). Qt's render loop is meant to build the scene graph again on the next
+   frame — NOT observed here (no real loss could be forced), so the notice promises nothing;
+   a device that cannot come back reports `sceneGraphError`, and the existing "3D is
+   unavailable on this graphics device" message says the view cannot recover.
+3. **A picture the memory cannot hold is not asked for.** Before a photo, a tour or an
+   agent's picture, `Quick3DHost.memory_headroom()` reads the graphics card's budget left to
+   this process (DXGI 1.4 `QueryVideoMemoryInfo`, local segment; none on a software adapter)
+   and the system's commit headroom (`GlobalMemoryStatusEx.ullAvailPageFile`) and takes the
+   smaller. A picture is expected to take its render targets with a quarter's margin plus
+   16 B/px of readback copies (`capture_need_bytes`). The targets are the line through the
+   two measured points (320 MB at 1080p, 520 MB at 4K: a shown session's +450 / +650 MB less
+   the +130 MB it keeps without them), read as MiB: about 431 MiB for a 1080p picture and
+   776 MiB for 4K. One rate per pixel (the first version's 96 B/px, from the 4K point alone)
+   asked 1080p for 189 MiB, under half its measured targets (senior review). A photo too large falls back to the largest
+   fixed size below it that fits (4K → 1440p → 1080p) and says so after saving; when none
+   fits it is refused before Qt is asked ("not enough graphics memory … Nothing was saved").
+   A tour of a size that does not fit, and an agent's picture, are refused (`memory`). An
+   unknown headroom (not Windows, no DXGI 1.4) never stops a picture.
+
+**Alternatives rejected:**
+- **Tiled capture** (render a 4K photo as four 1080p tiles with an offset projection): every
+  screen-space effect the photo has — glow, vignette, depth of field, ambient occlusion by
+  picture size (#733), the LUT grade's neighbourhood — would seam at the tile borders, and
+  the capture view's single projection would need a sheared one per tile. Not the photo
+  the preview shows.
+- **Catching the failure after the fact:** the access violation happens inside Qt's
+  readback; the process is gone before Python could see it. Only not asking helps.
+- **A Qt message handler to hear "Failed to create …" warnings:** deadlocks beside a shown
+  window (`qt_messages.py`, PF-E3D render-thread rule). The device's own signals are the
+  only report that reaches the GUI thread safely.
+
+**Consequences and limits:** The pre-flight is best effort: memory can be taken between the
+check and the readback by another process, and DXGI's per-process `CurrentUsage` read only 10–120 MB
+in a process holding a warm engine (it does not track Qt's device here), so its GPU half is about
+the OS budget; the commit headroom is the half that sees the process. The darkest real pictures
+are not black (a December night at -2 EV with vignette 1: mean 5.7, 1.9 % black pixels), so the
+all-black test does not refuse them. A loss Qt does not report (a frame drawn without
+a part whose buffer could not be made, with only a warning on the render thread) is not
+detected; an all-black picture is. No real device loss was forced in a test: Direct3D
+11 has no per-process removal hook in Qt, and a driver reset (TDR) on the shared development
+GPU would take every other process with it. The capture's handling is pinned on the real
+engine by emitting Qt's own `sceneGraphInvalidated` inside the frame
+(`tests/integration/test_capture_device_loss_render.py`), and every decision around it on the
+stand-in host (`tests/integration/test_capture_device_loss.py`).
+## ADR-072 addendum: the pane's occlusion by picture height (#831)
+
+**Status**: Measured, not shipped (#831 stays open). Option 2 cannot meet the owner's acceptance, and
+on a near camera it moves the pane away from its save; the decision goes back to the owner.
+
+**Context**: decision 5 promises that the view previews what is saved. Measured in #743: a 360 px
+pane read +4.75 luma (mean) and up to +12.3 in a 40-row band brighter than a 1080p save of the same
+camera, and the cause is Qt's ambient occlusion. The owner chose option 2 on 2026-11-24: retune the
+occlusion per picture height, at no frame cost; acceptance a mean gap of at most 1.5 and a worst
+40-row band of at most 4, on the family garden (Medium) and one more plan. Read in Qt 6.12's
+`ssao.frag` (taken from the runtime's own shader resources): the samples lie `0.4 x aoDistance`
+PIXELS out (`j / aoSampleRate` of it per ring) and fall off over `0.4 x aoDistance` CENTIMETRES, so
+the ratio of a sample's world distance to its fall-off does not depend on `aoDistance` at all, only
+on how much world one pixel covers - three times as much at 360 px as at 1080p. The pass stops where
+`0.4 x aoDistance x focal_px / depth < 1`, and the softness is a tone curve over the result (hard
+cut `(1 - softness / 50) x 0.73`), not a size.
+
+**Measured** (RTX 3090 / Direct3D 11, DPR 1.0; medium, sun 38 deg / 250 deg, the capture driver's
+framing; signed mean / worst 40-row band of a capture against a 1080p capture; the driver's
+`ao_heights` scenario is the instrument and reads 0.0 on a repeat):
+
+- Today, family garden / allotment: 360 px +3.93 / +11.6 and +3.16 / +9.9; 540 px +2.05 / +8.1 and
+  +1.56 / +6.7; 720 px +0.99 / +5.3 and +0.72 / +4.3; 900 px +0.36 / +2.5 and +0.25 / +2.2. AO off:
+  360 px +0.31 / +0.80. The live pane is a capture at its size to the level.
+- The levers at 360 px (family garden): softness 45 / 35 / 25 read +3.93 / +11.6, +2.49 / +9.8,
+  +0.17 / -13.1 (the open meadow's mid rows stay bright while the near rows go dark); the reach x2 /
+  x3 moved the band by 0.1 / 0.5 and x0.5 made it +18.7; the bias x0 to x8 only brightened the
+  frame; sample rate 3 / 4 moved it by 0.3 / 1.0. Inside the garden a lower softness moves the pane
+  toward the save as well, never past it.
+- The best softness per height (smallest worst band with the mean inside 1.5 on both plans: 360 px
+  30, 540 px 38, 720 px 41.3, 900 px 43.15), through the real QML path: family garden +1.48 / +9.3,
+  +0.73 / +5.9, +0.24 / +4.2, -0.04 / -2.0; allotment +0.61 / -9.9, +0.26 / -5.7, 0.00 / -4.1,
+  -0.12 / -2.2. The mean met everywhere, the band nowhere below 900 px. Frame cost unchanged (one
+  uniform; a 640 x 360 grab interleaved, minimum 0.88 ms at 45 and 0.85 ms at 15). The speckle,
+  foliage, built-material and meadow render files passed with it.
+- **On a near camera the relation turns over.** The living board's open-ground probe (family
+  garden, High, the board's near camera), open-ground luma at 1280 x 720 today / with softness 41.3
+  / at 1080p: clear 159.60 / 157.46 / 159.75, overcast 114.31 / 113.45 / 115.60, snow 176.64 /
+  174.85 / 182.64 (Low: 181.06 at 720, 180.85 at 1080). The 720 px frame is already as dark as or
+  darker than its save there, so a lower softness pulls it further away; under snow it crosses #687's
+  gate (2.44 % below Low today, 3.43 % with the rule; the 1080p save sits 0.99 % ABOVE Low). Which
+  way a small picture errs depends on how far its open ground lies, not on the height alone.
+
+**Decision**: nothing ships. The look stays as it was; `scenario_ao_heights` and
+`tests/integration/test_directors_cut_render.py` (`test_the_panes_occlusion_is_measured_against_its_1080p_save`,
+and `test_a_small_pane_has_its_1080p_saves_occlusion` with the owner's 1.5 / 4 and 360 / 540 / 720
+strict xfail) keep the measurement, so a change of the look or of Qt shows at once.
+
+**What is left for the owner**: (1) option 1 for photo mode only, rendering the pane at a
+1080p-equivalent height while the photo panel is open (the preview then is a save; the frame cost
+falls where a still is being composed, not in the everyday view); (2) - withdrawn: a softness per height
+and weather does not hold, the error's sign follows the camera's distance (above);
+(3) taking the flat ground's self-occlusion out at every size (the ring #687 measured), which
+changes the accepted 1080p look; (4) accepting today's gap below 900 px. A softness keyed on the
+height and the camera's distance as well is conceivable but unmeasured, and would still not reach the
+far camera's band.
+
+**Consequences**: no change to the look, no `.ogp` change, no new dependency, no user-visible
+string. The device-pixel path (DPR 1.25 / 1.5 / 2) was not exercised: the dev box runs at 1.0.

@@ -293,3 +293,6 @@
 | Case study: a grouped bed lost the sun, and cutting the plants out left rings (#1031) | [Read](293-case-study-ground-surface-paints-the-overlays-1031.md) |
 | Case study: a long bed name blocked the Windows sidebar (#873, 2026-11-26) | [Read](294-case-study-long-text-pushed-the-sidebar-past-windows-873.md) |
 | Case study: the member pose after Ungroup (#1032, 2026-11-26) | [Read](295-case-study-ungroup-bakes-a-rigid-pose-1032.md) |
+| Case study: the 13 kB a regrowth was the caches and the plan, not the engine (#1013) | [Read](296-case-study-the-13-kb-a-regrowth-was-the-plan-not-the-engine-1013.md) |
+| Case study: two "shadow defects" that were the grass and the season (#1012) | [Read](297-case-study-shadow-gates-read-the-grass-1012.md) |
+| Case study: the lavender deck was a blend before the tone curve (#808) | [Read](299-case-study-lavender-deck-was-the-blend-before-the-curve-808.md) |

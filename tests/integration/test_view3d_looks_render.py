@@ -38,7 +38,7 @@ import numpy as np
 import pytest
 from scripts import board_probes as probes
 
-from open_garden_planner.core.scene3d import SunState
+from open_garden_planner.core.scene3d import MoonState, SunState
 from open_garden_planner.core.scene3d.look import (
     PRESET_SPECS,
     PRESETS,
@@ -312,7 +312,19 @@ def test_a_long_low_sun_shadow_has_no_stairs_no_lit_teeth_and_no_streaks(tmp_pat
     engine: ``test_scene3d_builders.py::TestPolylinesAreBuiltFromTheCentreLine::``
     ``test_picket_tops_repeat_no_pattern_and_follow_the_items_seed``) — a moving camera's
     edge that does not crawl, in the view's fit; and the measured reasons for the routing:
-    a fitted map crawls more in an orbit, less in a held camera's time-lapse."""
+    a fitted map crawls more in an orbit, less in a held camera's time-lapse.
+
+    #1012: every frame is on BARE ground, as the IoU gate's. On the meadow's grass (#798)
+    the edge tracer reads the texture's luma as edge: the framed panel's far edge at 15.2°
+    read 9.83 cm on High and 9.99 cm on Ultra (half the texel, the same number: not the
+    map), 10.93 cm with the view's locked map, and 0.63 cm on bare ground - #734's own 0.64;
+    the fence's streaks 0.61 against 0.22, the orbit's view swim 0.338 px against #734's
+    0.08. The board at #882, which added both this gate and the grass, read 9.86 cm: on
+    grass the gate never held. The edge on grass is as straight as on bare ground (crops in
+    the #1012 handoff). Still open on bare ground: the golden-hour camera's 0-10 m band in
+    MOTION (orbit view 0.213 px, time-lapse 1.38 / 1.55 px) - #887's ``aoBias`` 1.4 cm;
+    1.0 cm on today's code measured #882's 0.118 / 0.411 / 0.330 again (``debug-verbose``
+    case study 296)."""
     out = tmp_path / "stairs"
     metrics = _ok_board(run_board(out, "--size", STAIRS_SIZE, "--presets", ",".join(STAIRS_PRESETS),
                                   "--shots=", "--stairs"), out)
@@ -660,6 +672,41 @@ def test_the_cloud_deck_meets_the_painted_horizon_without_a_band(sky_bands) -> N
                     assert step <= MAX_BAND_OVER_DECK_LUMA, (model, weather, sun, label, step)
 
 
+#: #895: TOWARD a sun under 6° the atmosphere's haze band cut the glow round the disc from
+#: below: the sky fell 23.9 / 25.8 / 24.8 luma from 3.5° down to 0.5° at a 6° / 2° / 0.5°
+#: sun (the painted sky: 0.0). The band narrows to 1° toward a low sun now: the glow peaks
+#: at 1-1.5° and falls 7.5 / 11.8 / 10.1 to 0.5°, where the band is half painted; under it
+#: the painted horizon the fog meets (0°) lies 41-50 luma lower — a bright band hugging the
+#: horizon over a thin haze line, read on the frames (ADR-048 addendum #895). A narrower
+#: band would pass this gate by moving the whole step inside the probe's lowest band.
+MAX_TOWARD_LOW_SUN_INVERSION_LUMA = 13.0
+#: #895: a closed deck's patches above the haze band (``board_probes.sky_structure``,
+#: 18-28° up): the full Overcast and Rain deck read a std of 0.6-1.5 luma — featureless (a
+#: Snow deck, 0.85 cover, 2.3-3.7). At least this, and no more than a broken sky's ...
+MIN_DECK_STRUCTURE_LUMA, MAX_DECK_STRUCTURE_LUMA = 2.0, 8.0
+
+
+def test_toward_a_low_sun_the_haze_band_does_not_darken(sky_bands) -> None:
+    """#895: the clear atmosphere toward a 6°, 2° and 0.5° sun no longer falls toward the
+    horizon under its glow (the gate above judges across and away)."""
+    for sun in ("6", "2", "0.5"):
+        inversion = sky_bands["atmosphere"]["clear"][sun]["toward"]["inversion"]
+        assert inversion["measured"], sun
+        assert inversion["inversion_luma"] <= MAX_TOWARD_LOW_SUN_INVERSION_LUMA, (sun, inversion)
+
+
+def test_a_closed_deck_shows_soft_patches(sky_bands) -> None:
+    """#895: the atmosphere's full Overcast and Rain deck has structure above the haze band;
+    its patches are shaded around a mean of 1, so the anchor gate above still holds."""
+    for weather in ("overcast", "rain"):
+        for sun, rows in sky_bands["atmosphere"][weather].items():
+            for label in ("toward", "across", "away"):
+                structure = rows[label]["structure"]
+                assert structure["measured"], (weather, sun, label)
+                assert MIN_DECK_STRUCTURE_LUMA <= structure["std_luma"] <= MAX_DECK_STRUCTURE_LUMA, (
+                    weather, sun, label, structure)
+
+
 def test_the_sky_bands_leave_the_garden_as_it_was(sky_bands) -> None:
     """The meadow under the sky-band frames is the painted probe's under both skies: the
     profile and the deck's anchor change the sky drawn, never the light."""
@@ -693,7 +740,18 @@ def test_the_horizon_hue_seam_is_reported(board) -> None:
 #: L3's forged crowns (#387) show their own shade through gaps between leaves, the tall
 #: columnar tree most; none is a sharpening overshoot. A third above: 44. Noon reads
 #: 162 on master and 191 with L4, inside its bound.
-MAX_SPECKLES = {"noon": 260, "december_noon": 44}
+#: Re-measured 2026-11-28 (#1012), each pixel placed on the frame and the board run at the
+#: commits between (counts by where the pixels sit): 31 at #882 (where this bound held) ->
+#: 37 at #990, the built-materials package (the pergola posts and the house's dark wood
+#: against its lit wall, 4 -> 12) -> 51 at #994, plant season truth (the bare December
+#: crown in front of the greenhouse, its twigs against the white glass, 3 -> 12; the
+#: columnar tree 11 -> 17) -> 60 at #998 and today (the picket fence's gaps between lit
+#: pickets, 0 -> 10). No shadow, bias, filter or cascade setting changed on that path
+#: (``git diff`` of Garden.qml and look.py; #887's aoBias 1.4 -> 1.0 reads 58, so not the
+#: bias either); every one of the 60 is thin geometry against a
+#: lit surface, none a sharpening overshoot. A third above: 80. The control (sharpening
+#: 0.08) must still clear it by MIN_CONTROL_EXTRA.
+MAX_SPECKLES = {"noon": 260, "december_noon": 80}
 MIN_CONTROL_EXTRA = 80
 
 
@@ -894,9 +952,9 @@ def test_the_look_controller_on_a_real_host_through_a_day(tmp_path: Path, softwa
     shown = None
     expected_builds = 0
     for step, (elevation, azimuth) in zip(data["steps"], driver.DAY, strict=True):
-        sun = SunState(elevation, azimuth)
+        sun = SunState(elevation, azimuth, 0.0, MoonState(*driver.DAY_MOON))
         look = look_for(sun, "high")
-        travel = (moon_travel_scene() if look.moon_travel_scene is not None
+        travel = (moon_travel_scene(sun) if look.moon_travel_scene is not None
                   else tuple(-c for c in sun.direction_scene))
         assert step["light_travel"] == pytest.approx(_engine(travel), abs=1e-5), step
         assert step["night"] is look.night
@@ -1009,3 +1067,50 @@ def test_the_soak_sees_a_sky_that_is_not_released(tmp_path: Path) -> None:
     assert data["slope_second_half_mb_per_change"] >= SOAK_CONTROL_MB, data["curve_mb"]
     assert data["slope_second_half_mb_per_change"] > 4 * SOAK_BOUND_MB
     assert math.isclose(data["bound_mb"], SOAK_BOUND_MB)
+
+
+# ── #895: the small examples through dusk ────────────────────────────────────
+
+EXAMPLES = REPO / "src" / "open_garden_planner" / "resources" / "examples"
+_EXAMPLE_DUSKS: dict[str, dict[str, Any]] = {}
+
+
+@pytest.fixture(scope="module", params=[pytest.param(plan, marks=board_timeout)
+                                        for plan in ("balcony", "raised-bed")])
+def example_dusk(request: pytest.FixtureRequest,
+                 tmp_path_factory: pytest.TempPathFactory) -> tuple[str, dict[str, Any]]:
+    plan = str(request.param)
+    if plan not in _EXAMPLE_DUSKS:
+        out = tmp_path_factory.mktemp(f"dusk-{plan}") / "board"
+        metrics = _ok_board(run_board(out, "--plan", str(EXAMPLES / f"{plan}.ogp"), "--presets", "high",
+                                      "--shots", "none", "--dusk"), out)
+        assert metrics["qt_messages"]["counts"].get("error", 0) == 0, metrics["qt_messages"]
+        _EXAMPLE_DUSKS[plan] = metrics["dusk"]["high"]
+    return plan, _EXAMPLE_DUSKS[plan]
+
+
+def _rises(values: list[float]) -> list[float]:
+    """The board's own noise rule (``render_beauty_board.Board.dusk``'s ``rises_of``)."""
+    return [round(after - before, 5) for before, after in zip(values, values[1:], strict=False)
+            if after > before * 1.002 + 1e-5]
+
+
+def test_the_small_examples_fade_monotonically_through_twilight(example_dusk) -> None:
+    """#802 / #895: the balcony and the raised bed — the examples whose views are mostly
+    open meadow or a shaded deck — fade into the night on the board's golden-hour camera
+    AND on the view's own opening framing, frame and garden (the rows below the
+    horizon), from the last sun (0.6°) down. On the base the twilight was already
+    monotone (#806's darker night). The raised bed fades monotonically from 6° too.
+    By day the balcony is a recorded decision (ADR-059 addendum #895): its plan is a deck in
+    the wall's shade, which the twilight fill (held to the spike's night by #806) lights
+    more than the model's meadow — +0.15-0.6 % a step on the base's golden-hour camera,
+    and on the opening framing, which shows the deck instead of the meadow, more."""
+    plan, dusk = example_dusk
+    assert len(dusk["rows"]) == 16 and len(dusk["default_rows"]) == 16, plan
+    assert dusk["monotone"], (plan, dusk["rises"])
+    for key in ("rows", "default_rows"):
+        twilight = [row for row in dusk[key] if row["target"] <= 0.6]
+        assert not _rises([row["mean_luminance"] for row in twilight]), (plan, key)
+        assert not _rises([row["ground_luminance"] for row in twilight]), (plan, key)
+    if plan == "raised-bed":
+        assert dusk["ground_monotone"] and dusk["default_monotone"], dusk

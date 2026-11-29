@@ -22,6 +22,15 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+#: #736 (ADR-034 addendum): how long ``render_3d_view`` waits for a view that is warming
+#: up - the engine its first call started unseen, or the detail of the plants near its
+#: camera - before it answers "call again in a few seconds", and how often it asks. The
+#: first picture of an unseen engine came after 11.6-12.4 s on the RTX 3090 (ADR-034
+#: addendum) and this machine drifts by a third or more, so 20 s: the first call is
+#: answered with a picture, not with "call again" (senior review: 10 s refused it always).
+AGENT_BUILD_WAIT_S = 20.0
+AGENT_POLL_S = 0.25
+
 
 def _entry_species_names(entry: dict[str, Any]) -> list[str]:
     """Every name an entry can be resolved by, machine key FIRST.
@@ -170,7 +179,20 @@ class AgentHost:
     ) -> dict[str, Any]:
         """A picture of the 3D view ON the Qt main thread (L6.3, ADR-034 addendum). The
         worker waits up to 30 s: a 2048 px frame is milliseconds on a GPU, but about a
-        second on a software adapter, and the PNG is on the same hop."""
+        second on a software adapter, and the PNG is on the same hop.
+
+        #736: while the view is "warming up" — the engine an agent's first call started
+        unseen is building, or the plants near the agent's camera are gaining detail —
+        THIS worker thread asks again every ``AGENT_POLL_S`` for at most
+        ``AGENT_BUILD_WAIT_S``, one short hop each: the GUI thread is never held, and
+        no nested event loop runs. Then the refusal goes out as it is ("call again in a
+        few seconds"). On the main thread itself (a test) it asks once."""
+        import time as _time
+
+        from PyQt6.QtCore import QThread
+
+        from open_garden_planner.ui.view3d.workspace_capture import CaptureRefused
+
         host = self._host
 
         def picture() -> dict[str, Any]:
@@ -179,7 +201,16 @@ class AgentHost:
             shot = None if camera is None else PerspectiveShot(*camera)
             return host._workspace.capture.agent_picture(size, shot)
 
-        return host._agent_bridge.run_on_main(picture, timeout=30.0)
+        bridge = host._agent_bridge
+        on_main = QThread.currentThread() is bridge.thread()
+        deadline = _time.monotonic() + AGENT_BUILD_WAIT_S
+        while True:
+            try:
+                return bridge.run_on_main(picture, timeout=30.0)
+            except CaptureRefused as refused:
+                if on_main or refused.code != "warming_up" or _time.monotonic() >= deadline:
+                    raise
+            _time.sleep(AGENT_POLL_S)
 
     def _agent_save_plan(self, file_path: str | None) -> dict[str, Any]:
         """Save the live plan to disk ON the Qt main thread (for the server)."""

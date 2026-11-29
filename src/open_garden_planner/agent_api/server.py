@@ -1213,16 +1213,17 @@ def build_server(
     ) -> list[Image | Render3DMeta]:
         """Render a PNG of the garden in the 3D view, plus what the picture shows.
 
-        Read-only: it never moves the owner's camera or date, and it needs no token. The
-        picture shows the plan on the date and at the time the owner has set (see
-        plan_date and time_of_day in the result), under the view's own weather and quality,
-        without photo mode's development and without a selection highlight. Plants keep the
-        leaf detail of the view's own camera, so a close shot from elsewhere is coarser than
-        the view would be from there.
+        Read-only: it never moves the owner's camera or date, never switches the owner's
+        view, and it needs no token. The picture shows the plan on the date and at the time
+        the owner has set (see plan_date and time_of_day in the result), under the view's
+        own weather and quality, without photo mode's development and without a selection
+        highlight. Plants near the picture's camera get the leaf detail that camera needs.
 
-        It needs the 3D view open. When it is not, or while the view is still building, it
-        says so at once rather than waiting: ask the user to open 3D or Split, or call
-        again in a few seconds. Nothing has changed then.
+        It works while the user sees only the 2D plan: the first call then starts the 3D
+        view out of sight and waits up to about 20 seconds for it (and for the plants'
+        detail). If it is not ready by then, it says so: call again in a few seconds.
+        Nothing has changed then. It also says so at once while the user records a camera
+        tour, or when 3D is not available on this computer.
 
         Args:
             eye_x: Camera position east, scene cm. Give all six of eye_* and target_*, or

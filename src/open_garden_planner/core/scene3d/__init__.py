@@ -157,6 +157,7 @@ from .scene_diff import SceneDiff, diff
 from .sink import (
     EngineSink,
     GroundSpec,
+    MoonState,
     RecordingSink,
     SinkCall,
     SinkItem,
@@ -228,6 +229,7 @@ __all__ = [
     "Region",
     "Rgba",
     "Ring",
+    "MoonState",
     "SceneDiff",
     "SceneSync",
     "SinkCall",

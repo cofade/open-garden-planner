@@ -42,7 +42,14 @@ is fixed, no link is reconciled and no undo step is added. Both tools apply exac
 - **FR-AGENT-31** (L6.3, #390, ADR-072): **`render_3d_view`** renders a PNG of the 3D view for an
   agent, from the owner's camera or one of its own, and reports what it shows (plan date, time, sun,
   weather, quality, roofs, overlays). It is read-only and needs no token; it never moves the
-  owner's camera or date. When the view is closed, still warming up or recording, it says so at once
-  in a clean sentence, and nothing has changed. While a camera tour is moving the clock, **agent
+  owner's camera or date. Since #736 it also works while the owner sees only the 2D plan: the first
+  call starts the 3D view out of sight (the owner's mode, tab, camera and date never change), waits
+  up to 20 s for it and otherwise says "call again in a few seconds"; that view stays ready for two
+  minutes after the last picture and is then closed; while it starts, the status bar says "An AI
+  assistant is preparing a 3D picture…" (the window may not answer for a few seconds then). Plants near the picture's camera get the detail
+  that camera needs, and none is made coarser for the owner's view. While recording, or when 3D is
+  unavailable, it says so at once in a clean sentence, and nothing has changed. A picture the
+  graphics memory cannot hold is refused before it is asked of the graphics card, and one drawn
+  across a lost graphics device is refused, never returned (#809). While a camera tour is moving the clock, **agent
   reads report the owner's held date** (not the frame's) as `as_of_date`, and **a plant an agent
   creates is stamped with that date**, so a recording cannot plant next week's crop in a video.

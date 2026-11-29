@@ -1077,3 +1077,22 @@ def test_a_textured_edge_is_judged_on_the_difference_with_its_plan_free_twin() -
     assert stepped["step"] == pytest.approx(-1.5, abs=0.2), "the positive control"
     with pytest.raises(ValueError, match="one shape"):
         P.difference_frame(same, twin[:10])
+
+
+def test_the_sky_structure_sees_patches_and_not_a_smooth_gradient() -> None:
+    """#895: a featureless deck reads 0 even where it brightens toward the horizon (each
+    pixel is measured against its own elevation band); patches read their contrast."""
+    camera = P.Pinhole((0.0, 0.0, 165.0), (0.0, 1000.0, 165.0 + 1000.0 * math.tan(math.radians(10.0))),
+                       40.0, (320, 180))
+    view = camera.scaled((320, 180))
+    xs, ys = np.meshgrid(np.arange(320) + 0.5, np.arange(180) + 0.5)
+    rays = view.rays(xs, ys)
+    rays /= np.linalg.norm(rays, axis=2, keepdims=True)
+    elevation = np.degrees(np.arcsin(rays[..., 2]))
+    graded = np.repeat((200.0 - 2.0 * elevation)[..., None], 3, axis=2)
+    flat = P.sky_structure(graded, camera, 18.0, 28.0)
+    assert flat["measured"] and flat["std_luma"] < 0.6, flat
+    rng = np.random.default_rng(7)
+    patches = graded + np.repeat(rng.normal(0.0, 6.0, size=(180, 320))[..., None], 3, axis=2)
+    seen = P.sky_structure(patches, camera, 18.0, 28.0)
+    assert 5.0 < seen["std_luma"] < 7.0, seen

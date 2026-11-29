@@ -962,6 +962,9 @@ class TourDialog(QDialog):
             "not_open": self.tr("Open the 3D view first: switch to 3D or Split."),
             "recording": self.tr("A recording is already running."),
             "unavailable": self.tr("3D is not available on this computer."),
+            "memory": self.tr("There is not enough graphics memory for a video of this size "
+                              "right now. Choose a smaller size, or close other programs that "
+                              "use the graphics card."),
         }.get(code, self.tr("The 3D view is still building. Try again in a moment."))
 
     def _on_finishing(self) -> None:

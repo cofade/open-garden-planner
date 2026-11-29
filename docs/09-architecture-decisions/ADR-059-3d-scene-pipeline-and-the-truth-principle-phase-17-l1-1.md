@@ -2659,3 +2659,309 @@ the lawn/rake cut-out is each painted stone, not the path's footprint, so grass 
 and the rake runs between the stones. The winter tint's darkness,
 the moss cushion's flatness and the board's hero camera outside a tall screen stay
 recorded P2/owner questions.
+
+## ADR-059 addendum: the night of the plan's own moon (#806)
+
+**Context.** The 3D night read as "day for night": the L0 spike's night rig lit every night
+with a FIXED moon (38° high at 165° of the plan frame, brightness 0.32), turned by no
+north angle and mirrored for no hemisphere, and the meadow read brighter than the sky
+(the 3D survey: meadow (25, 47, 28) under a (15, 26, 28) sky; the board's own night shot
+measured the near meadow at luma 45 against a 22 sky). The moon lit the garden 1.8x
+brighter than the low sun at sunset, which is why #802 had to lift twilight up to it.
+
+**Decision (owner, 2026-11-24, delegated).**
+
+1. **The moon at its true position.** `core/lunar.py` is a Qt-free, stdlib-only lunar
+   ephemeris after Meeus, *Astronomical Algorithms* ch. 47 (the ELP-2000/82 series as
+   Meeus truncates it: the 60 + 60 terms of tables 47.A/B and the additive terms) and
+   ch. 48 (phase angle and illuminated fraction), with topocentric parallax and no
+   refraction (the geometric elevation the sun's shadows use). `SunState` carries the moon
+   of its own instant and place (`SunState.moon`, a `MoonState`, built by
+   `SunState.at_place` — the sync controller's `_sun` and the Beauty Board call it); its
+   compass bearing reaches the plan frame through the SAME `core.solar.scene_azimuth` as
+   every sun surface (`SunState.moon_direction_scene`), so the north angle and the
+   southern hemisphere are handled by construction. A `SunState` without a moon (no
+   place) has no moonlight. Reference numbers are independent of the code: Meeus examples
+   47.a (λ = 133.162655°, β = −3.229126°, Δ = 368 409.7 km) and 48.a (k = 0.6786); the
+   moon's topocentric azimuth, elevation and phase from JPL Horizons at three of the
+   board's nights (Berlin's 62° full moon at 208.905° / 62.155°, Sydney's in the north at
+   21.386° / 25.361°, Berlin's quarter at 249.732° / 11.096°; matched within 0.01°);
+   three solar eclipses whose topocentric moon stands on `core/solar`'s sun (Dallas
+   2024 — confirmed against Horizons —, Cairns 2012 at 14° where the parallax is 0.9°,
+   Exmouth 2023), a total lunar eclipse (full) and the published new/full-moon minutes
+   (`tests/unit/test_lunar.py`).
+2. **The light follows the phase; the sky alone when the moon is down.** The night's key
+   is `FULL_MOON_BRIGHTNESS` × the illuminated fraction × a smoothstep rise fade over the
+   moon's first `MOON_RISE_FADE_DEG` (5°), so the key never changes direction while it
+   is lit; below the horizon `LookSpec.moon_travel_scene` is None and the host draws no
+   key light at all. The readability floor of a moonless night is the night sky's own
+   light: `NIGHT_SKY_LIFT` (the drawn sky and its probe) and the cool ambient floor
+   `NIGHT_FILL_SKY_SHARE` (#953, raised).
+3. **A disc with its true phase, and stars** (`LookSpec.night_sky`, a `NightSkySpec`, kept
+   out of `SkySpec` because a changed sky spec rebuilds the sky texture and the moon moves
+   all night). One camera-surrounding Model of `Garden.qml` (`nightDome`, `nightsky.vert`
+   / `nightsky.frag`, unlit, One/One blending, no depth written) draws the disc at its true
+   apparent radius, lit from the sun's direction (so the terminator's side and tilt are
+   geometry), a trace of earthshine, soft maria, and a procedural star field on a cube grid
+   of the celestial sphere turned by the sidereal time and the latitude
+   (`NightSkySpec.star_axes`, through the same north-angle rule). Stars wash out under a
+   bright moon (`MOON_STAR_WASH`), cloud hides them and an overcast the disc. Never in the
+   top-down view or without a sky (compatibility mode); it lights nothing. Its shader is
+   warmed at load beside the glass shader, so the self-test compiles it.
+4. **The meadow stays under the sky.** Measured on the board (below).
+5. **Windows lit at night** — an additive per-building key `windows_lit_at_night`
+   (`core/building_lights`, only `True` stored; old apps ignore it, no `FILE_VERSION`
+   change), one `ChangePropertyCommand` from the Properties panel's "Windows: Lit at
+   night" row, carried as the build-only `params["windows_lit"]`: the facade builds its
+   panes as their own part made of `glass_lit` (the same triangles, the sprites' dark glass)
+   and `glass.frag` adds a warm emission × the garden lights' dusk ramp (`lampGlow`). A plan
+   that never used the switch keeps its records, parts and digests.
+
+**Twilight into a darker night.** The night now lies under the sunset, which changed what
+twilight needs: (a) the rig mixes the low sun into the night by a smoothstep
+(`twilight_mix`) — linearly the day's share fell at the same rate to the end, and into the
+darker night the garden dropped 13 % in the last 0.05° under an overcast; the moon's key,
+the night floor and the overcast's exposure hold come in by the same mix; (b) the night
+sky's own light comes in by `NIGHT_SKY_LATE` (6th power of the mix) — mixed in like the rest
+it multiplied the still-bright twilight sky and the garden brightened by up to 1.2 % a step;
+(c) by day (from the golden anchor to 0.5°) the twilight fill keeps #802's measured rule
+against the night it was measured on — the spike rig's (`spike_night_light`,
+`SPIKE_NIGHT_MOON`; a reference only, no night is lit by it) — so every frame with the sun
+up is bit-for-bit what it was (the board's dusk sweep: identical from 6° to 0.6°, in
+every weather by the model); in twilight the target becomes the even fall in stops from
+where that day ends to THIS night's light (`anchor_lights(sun)`: the night anchor carries
+the moon).
+Modelled over a real lunation at Berlin and Sydney (`test_scene3d_night_sky.py`), the
+garden's light never rises by more than one 8-bit code of the twilight sky and never falls
+by more than 5 % between 20-s samples. A high full moon at dusk would not hold — and the
+sky has none: a full moon stands opposite the sun.
+
+**Measured** (RTX 4070, High, 1280 × 720, bench_small, the board's `--night` phase; before
+= the base commit through the same cameras): the open meadow (`probes.meadow_mask`) against the
+sky above the horizon through the board's night camera, mean luma:
+
+| Night (`NIGHT_CASES`) | Moon (elevation, lit) | Before: meadow / sky | After: meadow / sky |
+|---|---|---|---|
+| quarter, west, 21 Jun 21:30 UTC | 11°, 50 % | 45.8 / 18.4 (2.49) | 15.6 / 26.8 (0.58) |
+| full, high, 24 Dec 00:00 | 62°, 100 % | 24.0 / 16.0 (1.50) | 10.3 / 30.4 (0.34) |
+| full, low, 30 Jun 00:00 | 9°, 100 % | 45.8 / 18.4 (2.49) | 16.9 / 30.8 (0.55) |
+| new moon, 9 Dec 00:00 | below, 0 % | 25.4 / 15.7 (1.62) | 4.4 / 21.5 (0.21) |
+| crescent, 13 Oct 17:30 | below, 10 % | 37.5 / 18.6 (2.01) | 9.5 / 22.2 (0.43) |
+| waning quarter, 3 Oct 03:00 | 59°, 55 % | 39.8 / 19.2 (2.07) | 16.2 / 27.7 (0.59) |
+| full, high, north at 45° | 62°, 100 % | 24.0 / 16.0 (1.50) | 10.3 / 30.2 (0.34) |
+| Sydney, full, 24 Dec 13:00 | 25° in the north, 100 % | 45.8 / 20.1 (2.28) | 7.4 / 29.7 (0.25) |
+
+(December's meadow is darker in both: the season's grass tint, #943. A June new moon,
+15 Jun 2026: 14.0 under 23.0.)
+
+**Not yet at eye level.** At eye level over the open meadow (the board's `horizon` view:
+1.65 m, level, looking south; the sky band 7-21° up, where the painted night sky is at its
+darkest) the meadow is still brighter than the sky on five of nine nights: quarter 19.7 /
+13.0, full low 20.8 / 15.9, waning quarter 20.7 / 13.3, June new moon 17.7 / 10.2,
+crescent 12.4 / 10.2; under it on the high full moon 13.9 / 15.4, Sydney 11.2 / 15.5 and the
+December new moon 6.3 / 10.1. Before, the same view read the meadow 9-15x the sky (31-54
+under 3.6). The render tier gates the survey camera; the eye-level shortfall is the
+reviewer's and the owner's to weigh (a brighter night sky overhead is the lever — the
+night sky's own light comes in late in twilight for monotony's sake, `NIGHT_SKY_LATE`). The disc reads its
+phase: lit share 0.58 / 0.63 / 1.06-1.08 against 0.50 / 0.55 / 1.00, its lit side towards
+the sun every time; its peak 234-245 luma (not clipped). Stars: ~370-450 local peaks in the
+eye-level sky band; their summed light 23 090 under the high full moon against 37 915 on
+the new moon. The model (`ground_light`) over a real December lunation at Berlin and Sydney:
+no rise beyond one 8-bit code of the twilight sky, no fall over 3.8 % in 20 s. The look costs
+0.60 ms instead of 0.25 (`living_look`, clear; the night anchor follows the moon).
+
+The board's `--dusk` sweep (golden-hour camera, 21 June, its waxing moon) against the base
+commit: every frame from 6° to 0.6° identical (ratio 1.000, frame and ground, both
+cameras; the day ramp's largest step 0.01906 both); twilight then falls into the darker
+night — the garden's light (default framing) at 0.90 of the base's at 0°, 0.43 at −3°,
+0.20 at −6° —, still monotone (frame, ground and default framing), the sunset step 0.00572
+(base 0.00548). `night_over_noon` (the moods strip): luminance 0.030 against 0.097.
+
+**The package's 3D review (2026-11-28).** Two night defects the board's GPU frames could
+not show:
+
+- **The flat fill carries the night's floor.** Where no sky texture lights the view
+  (compatibility mode, the top-down truth view) `Garden.qml`'s ambient is `fillColor` =
+  `look.fill_linear`, and the readability floor (`night_fill_linear`) reached only the sky-lit
+  view's `twilight_fill_linear`; with the moon's key down from the spike's 0.32 to
+  `FULL_MOON_BRIGHTNESS` x phase, a WARP night read mean luma 3.5 against 52.5 on master.
+  `look.floored_fill_linear` now adds each look's own floor — in `_rig_look` and in every
+  weathered look (`weather.apply_weather`, from the weathered sky, so a cloudy night's floor is
+  dimmer) —: the same night 23.2, all nine `--software --night` cases 7.4-22.5, each under its
+  sky; sunset and noon unchanged to the hundredth. By day the floor is zero.
+- **The night's fog factor.** One `FOG_OF_HORIZON` (0.8) for day and night left the fog at
+  0.86 of #806's brighter night horizon: the render tier's G5 step at 640x360 read 4.41
+  against its 3.6 gate (master 2.76). `fog_of_horizon(twilight)` mixes `NIGHT_FOG_OF_HORIZON`
+  (0.88) in by `twilight_mix`; the day's fog is unchanged. The overcast shares
+  (`weather._FOG_UNDER_CLOUD_*`) were fitted on 0.8's fog, so `weather_fog` rescales them: a
+  full deck keeps its fitted fog whatever the clear night's factor. After (the 3D reviewer's
+  re-measure at 640x360): the clear night's step 2.34 low / 2.38 high (before 4.34 / 4.41,
+  master 2.76), every day step identical; the cloudy nights 2.02 (partly cloudy), 0.68
+  (overcast, rain), 0.99 (snow), sky and land within 1.6 luma. All ten day shots of the
+  board pixel-identical to before; the night shots move by at most 4 levels. The `--selftest`
+  living frame (a rainy night with no sky) rendered on WARP still passes `judge_living_frame`
+  (103 warm pixels against 4 needed; master 89).
+
+Pinned by `tests/unit/test_scene3d_weather.py::test_the_flat_fill_carries_the_nights_floor_in_every_weather`
+(seen failing without the fix: 5 weathers) and `tests/unit/test_scene3d_look.py`'s fog rule.
+
+**Not decided here.** The disc is drawn at its true size (about 9 px across at the 46° hero
+field of view) — whether the owner wants it larger is a taste question for the review.
+Twinkling, the Milky Way and real constellations are out of scope: the star field is
+procedural, its turn is true.
+
+## ADR-059 addendum: the opening view, the turf, the kettle and the bark (#888)
+
+**Status**: Proposed (2026-11-28, 3D backlog package; awaiting the 3D review and the owner).
+
+**Context.** The #882 survey's default view showed 60-70 % meadow: `camera.frame_pose`
+fits every corner of the plan's box — the rectangle up to the tallest thing, at every
+corner — with an 8 % margin, so a 5 x 3 m balcony with a 2.6 m wall framed at 9 % of a
+16:9 picture and the family garden at 16 % (measured on the ground's own geometry, every
+bundled example on its opening side: 7.3-34.5 %). At eye level the planned lawn read
+neon lime and the noon horizon showed a hue seam; close up the kettle grill was banded
+and the multi-stem birch grey-blue; leaves read as large flat shards.
+
+**Decision.**
+
+1. **The opening view fills the picture with the plan** (`camera.opening_pose`): the
+   target is the plan's middle and the distance the smallest at which
+   `OPENING_PLAN_SHOWN` (97 %) of the plan's GROUND lies in view — at most `frame_pose`'s
+   distance for the ground rectangle. The corners at the picture's sides are cut, never
+   the middle; the tallest thing no longer sets the distance, except that an eye standing
+   over the plan stays `OPENING_EYE_CLEARANCE_CM` above it. The first open, "Reset 3D
+   View" and an agent's picture of a plan the owner has not framed (`_agent_default_shot`,
+   #736: the view the owner would get) all use it. `frame_pose` keeps its rule for a view
+   that must show everything: a bundled example's stored orbit (`scripts/example_plans/
+   tours.py`), so no generated example changes. The board's dusk phase takes the opening
+   view as its `default` camera; the meadow phase keeps `frame_pose` (it judges the
+   meadow, which the wide view shows most of). The fog still begins beyond the plan: at
+   most 0.7 % of it lies on the farthest ground corner of an opening view.
+2. **Turf** (`look.TURF_CHROMA` 0.82, `look.turf_tone_linear`): the meadow, the plan's open
+   ground (`ground.frag`, by the open share) and a planned lawn (`snapshot._seasonal_fill`,
+   after the season's tint; its ground picture, blades and raised top read that one
+   colour) keep 82 % of their chroma around their own luminance, in linear light. Hue and
+   luminance stay the 2D table's (the lawn's 100° -> 103°, the meadow's 104° -> 106°;
+   within the 10° gate); `MEADOW_ALBEDO` and `MEADOW_RGB` stay the grass picture's mean.
+   An undated snapshot (the ground bake's canvas parity) keeps the fill; the top-down
+   truth view keeps the flat meadow, as it keeps the season. The anchor of the value: at
+   noon the lawn and meadow were more saturated (S 0.64-0.70, 0.65) than the plan's own
+   crowns (0.51-0.58); the tone puts their albedo at S 0.49 and 0.45. The owner asked for
+   both to be toned; the grade (`_DAY_SATURATION`) was not touched — the lit lawn already
+   equals its fill (112, 181, 59 against 100, 180, 60), so a grade would move every roof
+   and flower to fix two greens.
+3. **The kettle shades as one curve** (`primitives.lathe(smooth_deg=)`, `kit.turned`): a
+   profile point where the profile turns by less than `smooth_deg` takes the mean of its
+   two edges' normals, a point on the axis the axis; the rim stays a hard edge. The grill
+   uses twelve rings a quarter, 48 round and 30°: normal jump at a ring 11.25° -> 0°,
+   906 -> 2,490 triangles (budget 4,000). Every other lathe keeps its hard edges.
+4. **A plant's wood is bark** (`materials.BARK_SURFACE`, 0.92 / 0.10, §4's bark range) on
+   the forge's and v0's `wood` part; it had the default 0.78 / 0.35.
+
+**Not built (recorded with the numbers).**
+
+- *The birch's grey-blue.* Measured on a close camera at noon (family garden, High): the
+  trunk is neutral grey (hue 65-67°, S 0.02, luma 135) and 45 % of its pixels lean blue
+  (b > r + 4) — its own crown's shade at noon, lit by the blue sky. The matte bark moves
+  that 45.2 % -> 44.6 % (b - r -2.5 -> -2.8): the material is not the cause. A birch reads
+  white with dark lenticels; the bark is one cream-white (`FLOWERS["white"]` x
+  `WHITE_BARK_SHADE` 0.7) with no marks, and marks need a 2D source first (follow-up).
+- *Leaves as large flat shards.* The forge's LOD0 leaves are counted by the crown's
+  surface (coverage 1.6): the 9.5 m birch has 1,857 leaves (3,714 triangles), median
+  longest edge 41.9 cm; the cherry 1,866 at 35.6 cm. Halving the length at the same
+  coverage is four times the leaves: the birch 16,018 triangles (inside 25,000), but the
+  cherry, with #971's flower cloud (13,676) and its wood and fruit, 30,834 — over the tree
+  budget. Lobed leaf meshes near the camera stay the bigger step; kept as built.
+
+**Evidence** (RTX 3090 / 4070 class, Direct3D 11; geometric shares on the plan's ground).
+
+| What | Before | After |
+|---|---|---|
+| Plan share of a 16:9 opening view, 13 examples on their opening sides | 7.3-34.5 % | 39.3-65.1 % |
+| ... 1:1 / 9:16 pane | 6.9-13.2 % / 2.6-4.8 % | 14.0-33.1 % / 4.5-10.9 % |
+| Family garden / balcony, 16:9 | 15.7 % / 9.0 % | 41.9 % / 39.3 % |
+| Fog on the opening view's farthest plan corner | — | 0.0-0.7 % |
+| Kettle: normal jump at a profile ring; triangles | 11.25°; 906 | 0°; 2,490 |
+| Eye level at noon (the board's walk camera, family garden, High): the planned lawn's saturation (two patches), hue; the far meadow's | S 0.67 / 0.65, 92.7° / 104.3°; S 0.49 | S 0.47 / 0.49, 95.2° / 106.6°; S 0.38 (the crowns beside: 0.57) |
+| The horizon's hue seam at eye level (board `--horizon`, CIE76 sky 0.4° over the horizon against the meadow 0.6-2° under it), away / across: noon, golden hour, sunset, night | 50.6 / 48.0, 39.2 / 33.6, 30.3 / 29.5, 14.8 / 15.4 | 39.3 / 37.3, 31.0 / 27.9, 25.4 / 27.0, 11.4 / 11.8 (reduced, not gone: the meadow's grazing sheen, reference 025) |
+| The night (board `--night`, survey camera): the open meadow against the sky, quarter / full high / new moon / June new moon (gate < 0.75) | 0.58 / 0.34 / 0.21 / 0.61 (#806) | 0.65 / 0.38 / 0.24 / 0.68 (with #895 too; attributed to the turf — the night's fill is #953's floor in the sky top's colour, which #895 did not touch — not isolated by a run). At eye level (`horizon`, #806's open item) the meadow now outshines the sky on 7 of 9 nights (5 of 9 before): the high full moon 15.65 / 15.44 and its north-45° twin 16.05 / 15.48 tipped over; the turf's grey raises the meadow's blue reflectance (linear b 0.034 -> about 0.06) under a blue night light — a follow-up for the review |
+| Board `--dusk` on the opening view (default camera), bench plan / family garden, High, 640 x 360: frame, garden, default framing monotone | yes / yes (on `frame_pose`) | yes / yes; the opening view's day steps (2.6° -> 0.6°) fall 0.47-0.85 % (bench) and 0.42-0.79 % (family) with #888 alone, 0.36-0.67 % / 0.31-0.60 % with #895's fill colour |
+| ... balcony | default yes, golden-hour garden no (+0.12-0.57 % on four day steps) | golden-hour as before; default no: +0.18-0.42 % a step from 6° to 0.6°, the deck in the wall's shade lit by the twilight fill (ADR-059 addendum #895) |
+
+Tests: `tests/unit/test_scene3d_camera.py` (`TestOpeningView`), `test_scene3d_look.py`
+(`test_the_opening_view_sees_its_plan_without_fog`), `test_scene3d_l4_objects.py`
+(`test_the_kettle_grill_shades_as_one_curve_close_up` and its control),
+`test_scene3d_materials_and_built_polish.py` (`TestPlantBark`), the workspace's framing
+and lawn-season tests (`test_view3d_workspace*.py`). PF-L3D-50.
+
+## ADR-059 addendum: the weather's sky, the twilight's colour and the falling leaves (#895)
+
+**Status**: Proposed (2026-11-28, 3D backlog package; awaiting the 3D review and the owner).
+The sky's two changes are ADR-048's addendum #895.
+
+**Context.** #882 left five look items, re-measured on this package's base (#806's darker
+night merged): around sunset the twilight fill lit the garden teal; falling leaves read
+yellower than their crowns; partly cloudy kept a light rim round every silhouette; the
+clear look's own occlusion rim; no dew mist. Two were already settled: the autumn crown is
+mapped by its palette's two anchors since #941 (`phenology.map_autumn_leaves`, FR-3D-PLANT-07),
+and the raised bed fades monotonically through dusk on both of the board's cameras.
+
+**Decision.**
+
+1. **The twilight fill in the dome's colour** (`look.twilight_fill_colour`): the lift above
+   the night floor is the mean of the sky's TOP and HORIZON colours (linear), not the top's
+   alone — a blue light on green ground was the teal. Its amount is unchanged: the model
+   divides by what the meadow reflects of THIS colour, so `ground_light` — and every
+   unit test of #802 and #806 — holds; the night floor keeps the top's colour (#953).
+2. **A falling leaf is lit like a leaf** (`weather.PARTICLE_KEY_SHARE`): the key at
+   `foliage.frag`'s mean over a leaf's turns (1/4 in front, 0.35 × 1/4 through it), the
+   sky as the probe gives it (its top colour), plus the fill; it was half the key and the
+   mean of top and horizon. The light of every unlit particle (rain and snow too).
+3. **Partly cloudy without a rim** (`weather.AO_BIAS_SHARE_OF_REACH` 0.28): under any cloud
+   the occlusion's bias is at least 0.28 of its reach (PF-L3D-51); overcast and snow keep
+   theirs.
+
+**Recorded, not built.**
+
+- *The balcony by day.* Its plan is a deck in the wall's shade. The twilight fill — held
+  by #806 to the spike's night from the golden anchor to 0.5°, so no frame with the sun up
+  changed — lights that deck more than the model's meadow, and the warmer fill lights a
+  warm deck more again (wood 1.84 against 1.34 of the meadow-equivalent light). Measured
+  (High, 640 × 360, `--dusk`): twilight (0.6° → −7°) monotone on both cameras; by day the
+  golden-hour garden rose +0.12-0.57 % a step on the base, +0.03-1.21 % now, and the
+  opening view (#888), which shows the deck instead of the meadow, +0.89-3.75 % (+0.18-0.42
+  % with the old blue fill). The bench plan and the family garden stay monotone on both
+  cameras. The alternative was measured, not chosen: holding the day to THIS night's
+  light (`twilight_fill(..., day_night_light=None)`) gives no fill while the sun is up —
+  monotone in every view by construction (balcony and family garden, both cameras), no
+  teal at all — but the garden at a 0.6° sun at about half today's light (balcony 0.0186
+  against 0.0355, family default framing 0.0242 against 0.0472): it reverses #806's "day
+  frames kept", the owner's call.
+- *The clear look's occlusion* (self-occlusion 18.35 levels, rim 6.57 at High, 1280 × 720)
+  stays: its bias is #887's 1.4 cm, which the owner holds; a rim-free clear bias (0.28 × 14
+  = 3.9 cm) would change every clear frame.
+- *A dew mist* stays out: Qt 6.12's height fog fogs the ground at the camera's feet as
+  fully as the far garden (+121.6 levels, #687), and a mist drawn by `ground.frag` alone
+  would leave every stem and wall standing out of it unfogged.
+
+**Evidence** (family garden unless named; High, Direct3D 11).
+
+| What | Before | After |
+|---|---|---|
+| The plan's ground on the opening view (#888's state: turf, opening view), median hue at an 8° sun, then at 2° / 1° / 0° / −2° | 111.7°; 134.9 / 138.9 / 147.2 / 151.1° (+23 … +39° — the teal; on the base camera 114-130°, against 66-100 before the fill, #802) | 111.7°; 96.1 / 88.4 / 90.7 / 97.5° (−15 … −24°: warmer than by day) |
+| The meadow lit by the lift alone (model), 5° … −4.5° | 141-143° | 98-107° (the meadow under white light: 109.7°) |
+| `--dusk` frame / garden / default framing monotone: bench plan, family garden | yes | yes |
+| ... the margin: the golden-hour garden's day steps (2.6° -> 0.6°), family garden; bench plan | −0.39 … −0.55 % (#888's state: −0.33 … −0.45 %); — | −0.16 … −0.24 %; −0.15 … −0.29 % (the board's noise rule: a rise beyond +0.2 %) |
+| ... raised bed | yes | yes |
+| Falling leaves against their crown's TURNED leaves (one tree at a time, October 13:00 UTC, the leaves' own hue ±35°): hue difference cherry / pear / apple / magnolia | +1.9 / +13.7 / +3.0 / +3.5° | −1.3 / +6.5 / −0.1 / +0.2° |
+| ... the leaves' median luma against the crown's 90th percentile | 1.39 / 1.46 / 1.57 / 1.58 x | 1.18 / 1.19 / 1.29 / 1.28 x |
+| ... the particle light (linear), r/b | (1.137, 0.913, 0.802), 1.42 | (0.670, 0.563, 0.614), 1.09 |
+| Partly cloudy occlusion: rim, far self-occlusion, the open lawn's darkening (levels) | 4.36, 7.29, 12.43 | 1.14, 1.93, 5.78 |
+| ... the box's lit-side contact (clear 0.034) | 0.039 | 0.014 |
+| Overcast, rain, snow, clear occlusion | — | unchanged |
+
+Tests: `tests/unit/test_scene3d_look.py` (`test_the_sunset_lift_lights_the_meadow_green_not_teal`,
+the #806 twilight tests), `test_scene3d_weather.py` (the occlusion's share of the reach),
+`test_scene3d_particles.py`; render tier `test_view3d_looks_render.py`
+(`test_the_small_examples_fade_monotonically_through_twilight`, the bench dusk gate).
+PF-L3D-51, PF-L3D-53.

@@ -104,6 +104,7 @@ Item {
     // #943: the meadow's and the plan's open grass through the year, a multiplier on
     // their own grass; the plan's painted lawn takes the same factor in its snapshot.
     property vector3d meadowSeason: Qt.vector3d(1, 1, 1)
+    property real turfChroma: 0.82         // #888: the meadow's chroma share (look.TURF_CHROMA)
     property real groundRoughness: 1.0
     property real groundSpecular: 0.15
     // #801: how far the rain moves the ground's roughness and specular from the dry
@@ -126,6 +127,19 @@ Item {
     // drew diagonal bands of self-occlusion across flat leaves and close-up fascia/plaster)
     property real aoBias: 1.4
     property real builtSnow: 0.0            // snow on built TOPS: a roof, a bed's soil (#687)
+    // ---- the night sky (#806; look.NightSkySpec): the plan's own moon and the stars ----
+    // Directions in the ENGINE frame. The disc's lit side faces moonSunDirection, so its
+    // phase and the tilt of its terminator are geometry; the stars turn about starAxisZ
+    // (the celestial pole) with the sidereal time. Nothing here lights the garden: the key
+    // light is the moon only through the look's moon_travel_scene (Quick3DHost).
+    property vector3d moonDirection: Qt.vector3d(0, 1, 0)
+    property vector3d moonSunDirection: Qt.vector3d(0, -1, 0)
+    property real moonRadius: 0.259         // the disc's apparent radius, degrees
+    property real moonGlow: 0.0             // how strongly the disc is drawn, 0..1
+    property real starGlow: 0.0             // how strongly the stars are drawn, 0..1
+    property vector3d starAxisX: Qt.vector3d(1, 0, 0)
+    property vector3d starAxisY: Qt.vector3d(0, 0, -1)
+    property vector3d starAxisZ: Qt.vector3d(0, 1, 0)
 
     // ---- key light (Quick3DHost: the sun the pipeline sent, or a night look's moon) ----
     property bool sunUp: false              // false until the first sun, and whenever there is no key light
@@ -168,6 +182,9 @@ Item {
     property real lampBrightness: 9.4
     property real lampNear: 4.0
     property real lampFade: 3.5
+    // #806: a lit window's emission, linear rgb at full glow (warm interior light; the
+    // lamps' colour, at a strength that reads as lit rooms, not as lamps)
+    readonly property vector3d windowGlowLinear: Qt.vector3d(0.55, 0.30, 0.11)
     // centimetres per pixel per centimetre of depth: a particle is never thinner than a
     // pixel or so, near or far (the selection ring's measure)
     readonly property real particlePerDepth: 2.0 * Math.tan(camFov * Math.PI / 360.0)
@@ -779,6 +796,8 @@ Item {
             property real detailFade: 4000
             property real detailContrast: 1.0
             property real surfaceGlass: 0.0
+            // #806: a lit window (surface glass_lit) - glows warm while the lamps are on
+            property real surfaceLit: 0.0
             // #800: a plant's wood and fruit sway with its leaves (foliagePart's swayFrame)
             property vector3d swayFrame: Qt.vector3d(0, 0, 0)
             receivesShadows: true
@@ -789,7 +808,11 @@ Item {
             // the principled look; #687: under snow any other top lies under the ground's snow
             // (built_snow.frag) - only while it snows, so a snowless frame is the principled
             // look; a building's floor lies under its roof (Cutaway shows it) and stays bare
-            materials: fade < 1.0 || seasonOpacity < 1.0 ? [vcScreen]
+            // #971: flowers or fruit opening, fading or ripening (seasonOpacity below 1) take
+            // the screen door that collapses each by its phase - and while the wind's clock
+            // runs, its swaying twin, so they move with their twigs (flower_door.vert)
+            materials: fade < 1.0 ? [vcScreen]
+                       : seasonOpacity < 1.0 ? (seasonOpacity > 0.0 && swayFrame.x > 0.0 && root.windBlowing ? [vcFlowerSway] : [vcScreen])
                        : surfaceGlass > 0.5 ? [vcGlass] : detailMap ? [vcDetail]
                        : swayFrame.x > 0.0 && root.windBlowing ? [vcSway]
                        : root.builtSnow > 0.0 && partName !== "floor" ? [vcSnow] : [vcLook]
@@ -819,12 +842,32 @@ Item {
                 fragmentShader: "screen.frag"
             }
             CustomMaterial {
+                id: vcFlowerSway
+                // #971: vcScreen moved by the plant's sway (flower_door.vert)
+                property vector3d uTint: Qt.vector3d(tintLinear.x * seasonTint.x, tintLinear.y * seasonTint.y, tintLinear.z * seasonTint.z)
+                property real uOpacity: fade
+                property real uSeason: seasonOpacity
+                property real uAlbedo: surfaceAlbedo
+                property real uRough: surfaceRough
+                property real uSpecular: surfaceSpecular
+                property real uTime: root.windTime
+                property vector3d uSwayFrame: swayFrame
+                property vector3d uWindSway: root.windSway
+                shadingMode: CustomMaterial.Shaded
+                cullMode: root.roofsHidden ? Material.NoCulling : Material.BackFaceCulling
+                vertexShader: "flower_door.vert"
+                fragmentShader: "screen.frag"
+            }
+            CustomMaterial {
                 id: vcGlass
                 // #992: the pane's sky IBL keeps the measured 0.70 flicker floor (uRough
                 // inside IBL_PROBE()), while Ultra's SSR gets a 0.38 reflection of the
                 // garden and the sky via ROUGHNESS = uSsrRough.
                 property vector3d uTintSrgb: Qt.vector3d(tint.r * seasonTint.x, tint.g * seasonTint.y, tint.b * seasonTint.z)
                 property real uSsrRough: root.ssrVisible ? 0.38 : surfaceRough
+                // #806: the warm light behind a lit window, by the garden lights' dusk ramp
+                property real uGlow: surfaceLit * root.lampGlow
+                property vector3d uGlowColor: root.windowGlowLinear
                 property real uAlbedo: surfaceAlbedo
                 property real uRough: surfaceRough
                 property real uSpecular: surfaceSpecular
@@ -1151,6 +1194,7 @@ Item {
                 // plan's edge (the L1.4 look review measured 2-8 luma for 0.92 / 0.2)
                 property vector3d uGroundTint: Qt.vector3d(root.groundTint.r, root.groundTint.g, root.groundTint.b)
                 property vector3d uMeadowSeason: root.topDown ? Qt.vector3d(1, 1, 1) : root.meadowSeason
+                property real uTurfChroma: root.topDown ? 1.0 : root.turfChroma
                 property real uRough: root.groundRoughness
                 property real uSpecular: root.groundSpecular
                 property real uSnowCover: root.snowCover
@@ -1519,7 +1563,8 @@ Item {
         // a frame without one is dim, not black. With a sky, the sky is the fill - and in
         // twilight this light carries the look's twilight fill (#802): an ambient lights
         // the garden and never the skybox, so the ground keeps up with the night while the
-        // sky darkens as it did. Black by day and at night.
+        // sky darkens as it did. Without a sky it carries the flat fill, which at night
+        // holds the night's readability floor (look.floored_fill_linear).
         DirectionalLight {
             brightness: 0
             ambientColor: view.skyShown ? root.twilightFill : root.fillColor
@@ -1562,6 +1607,7 @@ Item {
                 property vector3d uMeadow: Qt.vector3d(root.meadowColor.r, root.meadowColor.g, root.meadowColor.b)
                 property vector3d uGroundTint: Qt.vector3d(root.groundTint.r, root.groundTint.g, root.groundTint.b)
                 property vector3d uMeadowSeason: root.topDown ? Qt.vector3d(1, 1, 1) : root.meadowSeason
+                property real uTurfChroma: root.topDown ? 1.0 : root.turfChroma
                 property real uRough: root.groundRoughness     // 1.0 dry; wet in the rain (L5)
                 property real uSpecular: root.groundSpecular   // 0.15 dry
                 property real uSnowCover: root.snowCover
@@ -1596,6 +1642,7 @@ Item {
                 property vector3d uMeadow: Qt.vector3d(root.meadowColor.r, root.meadowColor.g, root.meadowColor.b)
                 property vector3d uGroundTint: Qt.vector3d(root.groundTint.r, root.groundTint.g, root.groundTint.b)
                 property vector3d uMeadowSeason: root.topDown ? Qt.vector3d(1, 1, 1) : root.meadowSeason
+                property real uTurfChroma: root.topDown ? 1.0 : root.turfChroma
                 property real uRough: root.groundRoughness     // 1.0 dry; wet in the rain (L5)
                 property real uSpecular: root.groundSpecular   // 0.15 dry
                 property real uSnowCover: root.snowCover
@@ -1649,6 +1696,9 @@ Item {
                 property vector3d uDomeCenter: root.groundCenter
                 property real uArcPerDepth: 0.0
                 property real uArcFlat: 0.0
+                property real uLegendTrue: 0.0      // a multiplier, not a legend colour
+                property real uGradeSaturation: 1.0
+                property real uGradeContrast: 1.0
                 shadingMode: CustomMaterial.Unshaded
                 cullMode: Material.NoCulling
                 depthDrawMode: Material.NeverDepthDraw
@@ -1687,6 +1737,11 @@ Item {
                 property vector3d uDomeCenter: root.groundCenter
                 property real uArcPerDepth: 0.0
                 property real uArcFlat: 0.0
+                // #808: through the tone curve the drape shows its legend colour (overlay.frag);
+                // the truth view has no curve and keeps the plain blend
+                property real uLegendTrue: root.topDown ? 0.0 : 1.0
+                property real uGradeSaturation: root.photoGraded ? 1.0 : root.saturation
+                property real uGradeContrast: root.photoGraded ? 1.0 : root.contrast
                 vertexShader: "overlay.vert"
                 fragmentShader: "overlay.frag"
             }
@@ -1704,6 +1759,9 @@ Item {
                     : 2.5 * 2.0 * Math.tan(root.camFov * Math.PI / 360.0)
                       / Math.max(root.pictureHeight, 1.0)
                 property real uArcFlat: root.topDown ? 2.5 / root.topDownScale : 0.0
+                property real uLegendTrue: 0.0      // lines keep their plain colour
+                property real uGradeSaturation: 1.0
+                property real uGradeContrast: 1.0
                 shadingMode: CustomMaterial.Unshaded
                 cullMode: Material.NoCulling
                 depthDrawMode: Material.NeverDepthDraw
@@ -1713,6 +1771,42 @@ Item {
                 destinationAlphaBlend: CustomMaterial.One
                 vertexShader: "overlay.vert"
                 fragmentShader: "overlay.frag"
+            }
+        }
+
+        // ---- the night sky (#806) ----
+        // ONE Model for the life of the scene: a sphere around the eye, drawn over the sky
+        // and under everything else (unlit, added to what is behind it, no depth
+        // written, never picked, no shadows): the moon's disc with its true phase and the
+        // stars. Only while a sky backs the perspective view, and only at night.
+        Model {
+            id: nightDome
+            visible: (root.moonGlow > 0.0 || root.starGlow > 0.0) && view.skyShown
+            source: "#Sphere"
+            position: cam.position
+            // the built-in sphere's radius is 50 to 100 units: 6-12 km, inside clipFar
+            scale: Qt.vector3d(12000, 12000, 12000)
+            pickable: false
+            castsShadows: false
+            receivesShadows: false
+            materials: CustomMaterial {
+                property vector3d uMoonDir: root.moonDirection
+                property vector3d uSunDir: root.moonSunDirection
+                property real uMoonRadius: root.moonRadius
+                property real uMoon: root.moonGlow
+                property real uStars: root.starGlow
+                property vector3d uStarX: root.starAxisX
+                property vector3d uStarY: root.starAxisY
+                property vector3d uStarZ: root.starAxisZ
+                shadingMode: CustomMaterial.Unshaded
+                cullMode: Material.NoCulling
+                depthDrawMode: Material.NeverDepthDraw
+                sourceBlend: CustomMaterial.One
+                destinationBlend: CustomMaterial.One
+                sourceAlphaBlend: CustomMaterial.Zero
+                destinationAlphaBlend: CustomMaterial.One
+                vertexShader: "nightsky.vert"
+                fragmentShader: "nightsky.frag"
             }
         }
 
@@ -1855,6 +1949,27 @@ Item {
                 fragmentShader: "built_snow.frag"
                 }
             }
+            Model {   // #971: opening flowers in the wind, so the first windy bloom compiles nothing
+                source: "#Rectangle"
+                pickable: false
+                castsShadows: false
+                receivesShadows: false
+                materials: CustomMaterial {
+                    property vector3d uTint: Qt.vector3d(1, 1, 1)
+                    property real uOpacity: 0.0
+                    property real uSeason: 1.0
+                    property real uAlbedo: 1.0
+                    property real uRough: 0.78
+                    property real uSpecular: 0.35
+                    property real uTime: 0.0
+                    property vector3d uSwayFrame: Qt.vector3d(0, 0, 0)
+                    property vector3d uWindSway: Qt.vector3d(0, 0, 0)
+                    shadingMode: CustomMaterial.Shaded
+                    cullMode: Material.NoCulling
+                    vertexShader: "flower_door.vert"
+                    fragmentShader: "screen.frag"
+                }
+            }
             Model {   // #800: a plant's swaying wood, so the first windy frame compiles nothing
                 source: "#Rectangle"
                 pickable: false
@@ -1936,6 +2051,8 @@ Item {
                 materials: CustomMaterial {
                     property vector3d uTintSrgb: Qt.vector3d(1, 1, 1)
                     property real uSsrRough: 0.70
+                    property real uGlow: 0.0
+                    property vector3d uGlowColor: Qt.vector3d(0, 0, 0)
                     property real uAlbedo: 1.0
                     property real uRough: 0.70
                     property real uSpecular: 0.40
@@ -1943,6 +2060,31 @@ Item {
                     cullMode: Material.NoCulling
                     vertexShader: "built_snow.vert"
                     fragmentShader: "glass.frag"
+                }
+            }
+            Model {   // #806: the night dome's shader, compiled at startup and in the self-test
+                source: "#Rectangle"
+                pickable: false
+                castsShadows: false
+                receivesShadows: false
+                materials: CustomMaterial {   // no moon, no stars: it adds nothing
+                    property vector3d uMoonDir: Qt.vector3d(0, 1, 0)
+                    property vector3d uSunDir: Qt.vector3d(0, -1, 0)
+                    property real uMoonRadius: 0.259
+                    property real uMoon: 0.0
+                    property real uStars: 0.0
+                    property vector3d uStarX: Qt.vector3d(1, 0, 0)
+                    property vector3d uStarY: Qt.vector3d(0, 0, -1)
+                    property vector3d uStarZ: Qt.vector3d(0, 1, 0)
+                    shadingMode: CustomMaterial.Unshaded
+                    cullMode: Material.NoCulling
+                    depthDrawMode: Material.NeverDepthDraw
+                    sourceBlend: CustomMaterial.One
+                    destinationBlend: CustomMaterial.One
+                    sourceAlphaBlend: CustomMaterial.Zero
+                    destinationAlphaBlend: CustomMaterial.One
+                    vertexShader: "nightsky.vert"
+                    fragmentShader: "nightsky.frag"
                 }
             }
             Model {

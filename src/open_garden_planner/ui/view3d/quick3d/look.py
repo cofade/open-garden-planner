@@ -41,11 +41,14 @@ from open_garden_planner.core.scene3d.frame import scene_to_engine_vectors, sun_
 from open_garden_planner.core.scene3d.look import (
     ATMOSPHERE_CLOUD_GAIN,
     ATMOSPHERE_DECK_LEVEL,
+    ATMOSPHERE_DECK_STRUCTURE,
     ATMOSPHERE_DECK_SUNSET,
     ATMOSPHERE_DISC_ENERGY,
     ATMOSPHERE_HAZE_DEG,
+    ATMOSPHERE_SUNWARD_HAZE_DEG,
     ATMOSPHERE_THIN_CLOUD_LIFT,
     NEUTRAL_DAY,
+    TURF_CHROMA,
     AtmosphereSpec,
     LookSpec,
     SkySpec,
@@ -77,7 +80,10 @@ LINEAR_COLOR_PROPERTIES: Final = frozenset({"fogColor", "skyColor", "fillColor",
 #: … and the ones that are ``vector3d`` (handed over as ``QVector3D``): the wind's drift
 #: (engine frame) and the light an unlit particle is drawn in (linear rgb) — L5 — and the
 #: wind that sways a plant by its own size (engine frame, #800).
-VECTOR_PROPERTIES: Final = frozenset({"windDrift", "particleLight", "windSway"})
+VECTOR_PROPERTIES: Final = frozenset({"windDrift", "particleLight", "windSway",
+                                     # #806: the night dome's moon, sun and star axes
+                                     "moonDirection", "moonSunDirection",
+                                     "starAxisX", "starAxisY", "starAxisZ"})
 #: ``AtmosphereSpec.precipitation`` as the scene's ``precipKind``.
 PRECIP_KINDS: Final = {"none": 0, "rain": 1, "snow": 2}
 #: The dry atmosphere (every look of L1-L4): the ground's roughness and specular the
@@ -147,6 +153,7 @@ def scene_properties(look: LookSpec) -> dict[str, object]:
         # where a sky lights it: the twilight fill (#802), an ambient on the garden only
         "twilightFill": engine_srgb(look.twilight_fill_linear),
         "meadowColor": look.meadow_albedo,
+        "turfChroma": float(TURF_CHROMA),   # #888: the meadow and open ground as turf
         # shadows
         "shadowMapQuality": shadow.map_quality,
         "shadowCascades": int(shadow.cascades),
@@ -172,6 +179,32 @@ def scene_properties(look: LookSpec) -> dict[str, object]:
         "windSway": _wind_sway(look.wind_strength),
         # the living garden (L5, ADR-070)
         **_atmosphere_properties(look),
+        # #806: the moon's disc and the stars over the sky
+        **_night_sky_properties(look),
+    }
+
+
+def _engine_vector(vector: tuple[float, float, float]) -> tuple[float, float, float]:
+    """A scene-frame direction in the engine frame (the one mapping, ``core/scene3d``)."""
+    mapped = scene_to_engine_vectors(np.array(vector, dtype=np.float64))
+    return (float(mapped[0]), float(mapped[1]), float(mapped[2]))
+
+
+def _night_sky_properties(look: LookSpec) -> dict[str, object]:
+    """``look.night_sky`` (#806) as the night dome's properties: every direction through
+    the scene -> engine mapping, so the moon, the sun behind its terminator and the
+    celestial pole stand where the plan's north angle puts them."""
+    night = look.night_sky
+    x_axis, y_axis, z_axis = night.star_axes
+    return {
+        "moonDirection": _engine_vector(night.moon_scene),
+        "moonSunDirection": _engine_vector(night.sun_scene),
+        "moonRadius": float(night.moon_radius_deg),
+        "moonGlow": float(night.moon),
+        "starGlow": float(night.stars),
+        "starAxisX": _engine_vector(x_axis),
+        "starAxisY": _engine_vector(y_axis),
+        "starAxisZ": _engine_vector(z_axis),
     }
 
 
@@ -393,6 +426,8 @@ def atmosphere_properties(sky: SkySpec) -> dict[str, object]:
         "paintedGroundCurve": painted.ground_curve,
         "atmosphereWeight": 1.0 - min(max(float(sky.twilight), 0.0), 1.0),
         "hazeDeg": float(ATMOSPHERE_HAZE_DEG),
+        "sunwardHazeDeg": float(ATMOSPHERE_SUNWARD_HAZE_DEG),
+        "deckStructure": float(ATMOSPHERE_DECK_STRUCTURE),
         "atmosphereGain": gain,
         "cloudLightGain": cloud_light_gain(sky, painted, gain) if cloud > 0.0 else 0.0,
         "cloudHueShare": cloud_hue_share(cloud),

@@ -191,3 +191,116 @@ def detect_is_software() -> bool:
     if os.environ.get("QSG_RHI_PREFER_SOFTWARE_RENDERER") == "1" or os.environ.get("LIBGL_ALWAYS_SOFTWARE") == "1":
         return True
     return not has_hardware_adapter()
+
+
+# ── memory headroom before a large picture (#809) ─────────────────────────────
+
+#: ``IDXGIAdapter3`` — ``QueryVideoMemoryInfo`` is entry 14 of its table (IUnknown 0-2,
+#: IDXGIObject 3-6, IDXGIAdapter 7-9, IDXGIAdapter1 10, IDXGIAdapter2 11, IDXGIAdapter3 12-17).
+IID_IDXGI_ADAPTER3 = GUID(
+    0x645967A4,
+    0x1392,
+    0x4310,
+    (ctypes.c_ubyte * 8)(0xA7, 0x98, 0x80, 0x53, 0xCE, 0x3E, 0x93, 0xFD),
+)
+_QUERY_VIDEO_MEMORY_INFO_INDEX: Final[int] = 14
+_DXGI_MEMORY_SEGMENT_GROUP_LOCAL: Final[int] = 0
+
+
+class DXGI_QUERY_VIDEO_MEMORY_INFO(ctypes.Structure):  # noqa: N801 - the Windows name
+    _fields_ = [
+        ("Budget", ctypes.c_uint64),
+        ("CurrentUsage", ctypes.c_uint64),
+        ("AvailableForReservation", ctypes.c_uint64),
+        ("CurrentReservation", ctypes.c_uint64),
+    ]
+
+
+class MEMORYSTATUSEX(ctypes.Structure):  # noqa: N801 - the Windows name
+    _fields_ = [
+        ("dwLength", ctypes.c_ulong),
+        ("dwMemoryLoad", ctypes.c_ulong),
+        ("ullTotalPhys", ctypes.c_ulonglong),
+        ("ullAvailPhys", ctypes.c_ulonglong),
+        ("ullTotalPageFile", ctypes.c_ulonglong),
+        ("ullAvailPageFile", ctypes.c_ulonglong),
+        ("ullTotalVirtual", ctypes.c_ulonglong),
+        ("ullAvailVirtual", ctypes.c_ulonglong),
+        ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+    ]
+
+
+IUnknown_QueryInterface = _WINFUNCTYPE(
+    ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(GUID), ctypes.POINTER(ctypes.c_void_p)
+)
+IDXGIAdapter3_QueryVideoMemoryInfo = _WINFUNCTYPE(
+    ctypes.c_long, ctypes.c_void_p, ctypes.c_uint, ctypes.c_int,
+    ctypes.POINTER(DXGI_QUERY_VIDEO_MEMORY_INFO)
+)
+
+
+def gpu_memory_headroom(adapter_index: int = 0) -> int | None:
+    """What THIS process may still put in the graphics card's own memory, bytes: the
+    operating system's budget for the process minus what it uses now (DXGI 1.4
+    ``QueryVideoMemoryInfo``, the local segment of adapter ``adapter_index`` — the
+    one Qt's Direct3D 11 device is made on unless ``QT_D3D_ADAPTER_INDEX`` says
+    otherwise). The budget shrinks when other processes press on the card. None when
+    it cannot be asked (not Windows, no DXGI 1.4, any failure): nothing is known."""
+    if sys.platform != "win32":
+        return None
+    import ctypes
+
+    index = adapter_index
+    chosen = os.environ.get("QT_D3D_ADAPTER_INDEX")
+    if chosen is not None and chosen.strip().isdigit():
+        index = int(chosen)
+    factory = ctypes.c_void_p()
+    adapter = ctypes.c_void_p()
+    adapter3 = ctypes.c_void_p()
+    try:
+        if ctypes.windll.dxgi.CreateDXGIFactory1(ctypes.byref(IID_IDXGI_FACTORY1),
+                                                 ctypes.byref(factory)) != 0:
+            return None
+        fvtable = ctypes.cast(ctypes.cast(factory, ctypes.POINTER(ctypes.c_void_p)).contents,
+                              ctypes.POINTER(ctypes.c_void_p))
+        if IDXGIFactory1_EnumAdapters1(fvtable[12])(factory, index, ctypes.byref(adapter)) != 0:
+            return None
+        avtable = ctypes.cast(ctypes.cast(adapter, ctypes.POINTER(ctypes.c_void_p)).contents,
+                              ctypes.POINTER(ctypes.c_void_p))
+        if IUnknown_QueryInterface(avtable[0])(adapter, ctypes.byref(IID_IDXGI_ADAPTER3),
+                                               ctypes.byref(adapter3)) != 0:
+            return None
+        a3vtable = ctypes.cast(ctypes.cast(adapter3, ctypes.POINTER(ctypes.c_void_p)).contents,
+                               ctypes.POINTER(ctypes.c_void_p))
+        info = DXGI_QUERY_VIDEO_MEMORY_INFO()
+        query = IDXGIAdapter3_QueryVideoMemoryInfo(a3vtable[_QUERY_VIDEO_MEMORY_INFO_INDEX])
+        if query(adapter3, 0, _DXGI_MEMORY_SEGMENT_GROUP_LOCAL, ctypes.byref(info)) != 0:
+            return None
+        if info.Budget == 0:
+            return None  # a software adapter has no local segment: its memory is the system's
+        return max(0, int(info.Budget) - int(info.CurrentUsage))
+    except Exception as exc:  # noqa: BLE001 - an answer of "unknown" is always allowed
+        _log.debug("DXGI video memory query failed: %s", exc)
+        return None
+    finally:
+        _safe_release_com(adapter3)
+        _safe_release_com(adapter)
+        _safe_release_com(factory)
+
+
+def commit_headroom() -> int | None:
+    """What the system can still commit (RAM plus page file), bytes — where a readback's
+    staging texture and the picture's copies live. None when it cannot be asked."""
+    if sys.platform != "win32":
+        return None
+    import ctypes
+
+    status = MEMORYSTATUSEX()
+    status.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
+    try:
+        if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+            return None
+    except Exception as exc:  # noqa: BLE001 - "unknown" is always allowed
+        _log.debug("GlobalMemoryStatusEx failed: %s", exc)
+        return None
+    return int(status.ullAvailPageFile)

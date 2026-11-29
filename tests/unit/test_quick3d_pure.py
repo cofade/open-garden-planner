@@ -128,17 +128,19 @@ class TestLook:
         assert engine_linear(srgb[0]) == pytest.approx(linear, abs=1e-12)
 
     def test_a_dark_colour_is_where_the_srgb_curve_would_have_been_wrong(self) -> None:
-        """The night fog's green channel, linear 0.0014: the sRGB curve encodes it as
-        code 5, which the ENGINE reads as 0.0005 — a third. Bright colours agree."""
+        """The night fog's green channel, linear 0.0031 (#806: the night sky's own light,
+        ``NIGHT_SKY_LIFT``, doubled it from 0.0014, and the night's fog factor 0.88 lifted
+        it from 0.0028): the sRGB curve encodes it as code 10, which the ENGINE reads as
+        0.0016 — under half. Bright colours agree."""
         from open_garden_planner.core.scene3d.color import srgb_channel_to_linear
 
         night = look_for(SunState(-10.0, 0.0), "high")
         green = night.fog_linear[1]
-        assert green == pytest.approx(0.00142, abs=2e-5)
+        assert green == pytest.approx(0.00312, abs=2e-5)
         naive = int(night.fog_color[3:5], 16) / 255.0          # the sRGB curve's code
-        assert engine_linear(naive) < green / 2.5
+        assert engine_linear(naive) < green / 2.0
         assert engine_linear(engine_srgb(night.fog_linear)[1]) == pytest.approx(green, rel=1e-9)
-        assert engine_hex(night.fog_linear) == "#060912" and night.fog_color == "#03050e"
+        assert engine_hex(night.fog_linear) == "#0a0f1c" and night.fog_color == "#060a19"
         for bright in (0.2, 0.5, 0.9):                         # within one 8-bit code up here
             exact = srgb_channel_to_linear(bright)
             assert abs(engine_srgb((exact,) * 3)[0] - bright) * 255.0 < 1.0
@@ -149,9 +151,19 @@ class TestLook:
 
     def test_no_property_of_the_mapping_could_aim_the_light(self) -> None:
         """Truth: where the sun stands is the pipeline's (``Quick3DSink.set_sun``). The
-        look's mapping has no direction in it, by day or by night."""
+        look's mapping has no direction in it, by day or by night — but the night dome's
+        (#806): where its disc is drawn and which side of it is lit. They feed the dome's
+        material alone; the night's key light is the host's (``_apply_light``)."""
+        dome = {"moonDirection", "moonSunDirection"}
+        scene = (Path(__file__).resolve().parents[2] / "src" / "open_garden_planner" / "ui"
+                 / "view3d" / "quick3d" / "qml" / "Garden.qml").read_text(encoding="utf-8")
+        for name in dome:   # declared, read by the dome's uniforms and nothing else
+            reads = [line.strip() for line in scene.splitlines()
+                     if f"root.{name}" in line]
+            assert reads and all(line.startswith(("property vector3d uMoonDir", "property vector3d uSunDir"))
+                                 for line in reads), (name, reads)
         for elevation in (40.0, -10.0):
-            names = set(scene_properties(look_for(SunState(elevation, 100.0), "high")))
+            names = set(scene_properties(look_for(SunState(elevation, 100.0), "high"))) - dome
             assert not any("rotation" in name.lower() or "sunup" in name.lower()
                            or "direction" in name.lower() or "travel" in name.lower()
                            for name in names), names

@@ -30,7 +30,14 @@ Procedural species models, LODs and phenology (#387, ADR-064).
   place, stretches the last forged mesh on a cold bucket miss while the background
   worker builds the new bucket, and forges a dated plant that first crosses its
   planting date into an already-forged scene directly; #995). Camera
-  movement updates LOD without an edit; stale document/geometry completions are
+  movement updates LOD without an edit, with a one-sided hold band (#808): the
+  view's camera takes the finer level at 18 m / 45 m and gives it up only beyond
+  19.8 m / 49.5 m (`lod.LOD_HOLD_BAND` 0.10), so a camera moving to and fro across
+  a threshold swaps the mesh once, not on every move; an agent's picture and a
+  tour's flight keep the exact thresholds. A plant whose flowers stand on its wood
+  keeps LOD0 to 24 m while it blooms (a bloom band: from bloom 0.15 to below 0.05), and
+  for a whole flight bloom or not, so its blossom cloud never drops to LOD1's crown
+  (ADR-064 addendum 4). Stale document/geometry completions are
   refused. Recovery restores progressive upgrades.
 - **FR-3D-FORGE-04**: Climbers prefer their trellis parent, then a structure
   within 50 cm of the canopy edge, then a three-pole bamboo tripod.
@@ -40,14 +47,25 @@ Procedural species models, LODs and phenology (#387, ADR-064).
   shows only inside its fruit months (#940). Flowers are counted by the crown's
   surface and show from every side. Each fruit carries its own phase, so a crop
   ripens one fruit at a time across the window (ripeness 0.55 to 1) rather than
-  every apple appearing on its first day (#973); pods carry a phase as well.
+  every apple appearing on its first day (#973); pods carry a phase as well. A
+  plant's flowers take at most its archetype's share of its own wood and foliage
+  triangles (1.0 for every archetype but a climber's 0.8),
+  at least 640 at LOD0 and 240 at LOD1, never more than 0.4 of the LOD's budget; a
+  blossom tree that flowers before its leaves may take 0.55 (#972, #974).
 - **FR-3D-FORGE-06**: Existing Models respond to seasonal date changes through
   shader/material values. Deciduous leaves and their shadows disappear in
   winter, evergreens retain foliage; illustrative seasons shift in the southern
   hemisphere. Plant existence stays on the shared lifetime rule. Bloom opens over
   the first ten days of its window and fades over the last ten, flower by flower;
-  a hardy plant flowers before the last frost, a tender one waits for it; magnolia,
-  forsythia, peach, plum and cherry carry few leaves until their bloom ends (#940).
+  a hardy plant flowers before the last frost, a tender one waits for it and opens
+  over the ten days after the last frost and fades over the ten before the first,
+  never outside the frost-free season (#971); flowers opening or fading, and fruit
+  ripening, sway with the plant (#971). Magnolia, forsythia, peach, plum and cherry
+  carry few leaves until their bloom ends (#940) - by the owner's decision a blossom
+  tree in bloom reads as a flower cloud, a little exaggerated on purpose: leaf shares
+  in bloom 0.06 / 0.05 / 0.07 / 0.08 / 0.10, the three fruit trees' blossom covers
+  0.45 of the crown's surface and half of it stands on the crown's shell (#974). Apple
+  and pear flower among half their leaves (#974).
   Beyond 45 m a flowering or fruit-bearing plant (a flower or fruit other than a pod)
   keeps a sparse far representation of
   its crop - large patches of the blossom or fruit colour inside its LOD2 budget
@@ -61,9 +79,18 @@ Procedural species models, LODs and phenology (#387, ADR-064).
   part of that measurement and cannot move it (it uses the same canopy weight, so a
   new colour form cannot re-tint the green crowns) (#969). The 40 golden tree meshes
   pin the resulting colours.
+- **FR-3D-FORGE-08**: Flowers read as flowers from 3 m (#974): a one-triangle-a-petal
+  flower (a fruit tree's spur, a berry shrub's, any flower up to 2.5 cm radius) shades
+  as one gently domed disc; a forsythia's flowers hang on thin (0.12 cm) young olive
+  shoots; a lilac's, rhododendron's, hydrangea's, viburnum's and pelargonium's clusters
+  stand in the crown's top half - a lilac's an upright panicle about twice as tall as
+  wide, the others domed trusses; a magnolia's flower is a goblet of in-curled,
+  spoon-shaped tepals. What a plant part's uvs carry is stated once
+  (`core.scene3d.mesh.UV_CONTRACT`, #971).
 
 Acceptance: `tests/integration/test_plant_forge.py`,
 `tests/integration/test_plant_forge_workspace.py`,
+`tests/integration/test_plant_forge_flower_budget.py`,
 `tests/integration/test_plant_forge_calendar.py`, `tests/unit/test_plant_forge_review.py`,
 `tests/unit/test_plant_forge_l31.py` through `test_plant_forge_l34.py`,
 `tests/unit/test_phenology.py`, `tests/unit/test_plant_art.py`,

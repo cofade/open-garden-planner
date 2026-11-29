@@ -44,7 +44,8 @@ dome over its canopy circle that casts no shadow, as it casts none in 2D.
 
 Conventions the engine relies on (``ogp-3d-renderer`` §3): vertex colours are
 linear; in the foliage part ``uv.x`` is the wind sway weight (0 at the ground,
-1 at the plant's top) and ``uv.y`` the sway phase in [0, 1); wood does not sway.
+1 at the plant's top) and ``uv.y`` the sway phase in [0, 1); wood does not sway
+(the whole contract, flowers' and fruit's phases too: ``mesh.UV_CONTRACT``).
 Foliage normals are bent toward the crown's heart so a crown shades as one soft
 volume (``ogp-lush-cinematic`` §2). Randomness is ``Generator.random`` only,
 seeded from ``item_seed(record.params["seed"], "plant")``.
@@ -90,9 +91,19 @@ from open_garden_planner.core.scene3d import (
     item_seed,
     srgb_to_linear,
 )
+from open_garden_planner.core.scene3d.materials import BARK_SURFACE
 
 Floats: TypeAlias = NDArray[np.float64]
 Ints: TypeAlias = NDArray[np.int64]
+
+#: Where a tree's crown starts, as a fraction of its height — the builders' own
+#: numbers, which the 2D sun model reads too (``crown_shadow_shell``): a deciduous
+#: crown starts somewhere in this band (rolled per tree), a conifer's lowest whorl
+#: at its foot, a palm's fronds at its crown and their drooping tips in a band.
+CANOPY_CROWN_BASE: Final[tuple[float, float]] = (0.21, 0.33)
+CONIFER_FOOT: Final = 0.10
+PALM_CROWN: Final = 0.78
+PALM_FROND_TIPS: Final[tuple[float, float]] = (0.50, 0.66)
 
 #: Triangles one plant may have — every archetype, every size (the story's gate).
 TRIANGLE_BUDGET: Final = 2000
@@ -739,7 +750,7 @@ def _even_angles(dice: _Dice, count: int, jitter: float) -> Floats:
 def _canopy(p: _Plan) -> _Shape:
     """A deciduous tree: a tapered trunk and a crown of seven soft lobes in a leaf shell."""
     h, r, d = p.height, p.radius, p.dice
-    base = h * d.uf(0.21, 0.33)          # where the crown starts: no two trees alike
+    base = h * d.uf(*CANOPY_CROWN_BASE)  # where the crown starts: no two trees alike
     half = (h - base) / 2.0
     heart = np.array([0.0, 0.0, base + half])
     # five lobes round the crown, each reaching the canopy circle on its own side:
@@ -781,7 +792,7 @@ def _conifer(p: _Plan) -> _Shape:
     h, r, d = p.height, p.radius, p.dice
     most = 6
     tiers = int(min(max(round(2.0 + 1.6 * h / (2.0 * r)), 3), most))
-    foot = 0.10 * h
+    foot = CONIFER_FOOT * h
     step = (h - foot) / tiers
     # no two conifers alike: each whorl sits a little higher or lower, reaches a
     # little less far, is cut a little deeper, hangs a little more and is turned
@@ -1202,7 +1213,7 @@ def _flower(p: _Plan) -> _Shape:
 def _palm(p: _Plan) -> _Shape:
     """A palm: a slender ringed trunk and a crown of arching, notched fronds."""
     h, r, d = p.height, p.radius, p.dice
-    crown = 0.78 * h
+    crown = PALM_CROWN * h
     trunk_radius = min(0.03 * h, 0.18 * r)
     rings = np.array([1.35, 1.0, 1.08, 0.95, 1.03, 0.90]) * trunk_radius
     pos, tri = _revolve(rings, np.array([0.0, 0.08, 0.30, 0.52, 0.76, 1.0]) * crown, 8)
@@ -1213,7 +1224,7 @@ def _palm(p: _Plan) -> _Shape:
     base = np.concatenate([radial * trunk_radius, np.full((count, 1), crown)], axis=1)
     width = 0.46 * r
     out = _tip_reach(r * d.u(_RIM_REACH, 1.0, count), 0.5 * width * float(_FROND[-1]), 0.22)
-    tip = np.concatenate([radial * out[:, None], (h * d.u(0.50, 0.66, count))[:, None]], axis=1)
+    tip = np.concatenate([radial * out[:, None], (h * d.u(*PALM_FROND_TIPS, count))[:, None]], axis=1)
     length = np.linalg.norm(tip - base, axis=1)
     bow = (h - crown) * d.u(1.25, 1.6, count) / np.maximum(length, 1e-12)
     fronds = _fronds(base, tip, np.full(count, width), bow, _FROND, d.u(0.0, 1.0, count),
@@ -1765,7 +1776,7 @@ def build_silhouette(recipe: Mapping[str, Any], seed: int, height_cm: float,
                       name=PART_FOLIAGE)]
     if shape.wood is not None:
         parts.insert(0, MeshPart(shape.wood.scaled(scale, stretch), "vc", casts_shadow=True,
-                                 name=PART_WOOD))
+                                 name=PART_WOOD, surface=BARK_SURFACE))
     return tuple(parts)
 
 
@@ -1884,6 +1895,98 @@ def _plant_of(record: Record) -> tuple[SpriteRef, float] | None:
     sprite = plant_sprite(record)
     radius = _canopy_radius(record)
     return None if sprite is None or radius is None else (sprite, radius)
+
+
+#: The crown a tree's SHADE is cast from in the 2D sun model (``crown_shadow_shell``),
+#: per archetype: ``(shape, bottom, top)``, the shape's span as fractions of the
+#: tree's height. The shapes were chosen by measuring the production meshes' ground
+#: shadows against them (one tree on flat ground, the sun at 15 / 35 / 60 degrees,
+#: projected analytically): a deciduous crown as an ellipsoid over the middle of its
+#: rolled base band, IoU 0.78-0.90 at a 3D / 2D area of 0.91-1.05 (a cylinder from
+#: the ground read 0.46-0.57); a conifer as a cone from its foot, IoU 0.75-0.80
+#: (0.38-0.40); a palm's spoked fronds as an ellipsoid from the middle of their
+#: drooping tips' band, IoU about 0.55 whatever the shape. An archetype not listed
+#: keeps its prism.
+_CROWN_SHELLS: Final[Mapping[str, tuple[str, float, float]]] = MappingProxyType({
+    "canopy": ("ellipsoid", sum(CANOPY_CROWN_BASE) / 2.0, 1.0),
+    "conifer": ("cone", CONIFER_FOOT, 1.0),
+    "palm": ("ellipsoid", sum(PALM_FROND_TIPS) / 2.0, 1.0),
+})
+#: Facets of a crown shell: around (both shapes), and from pole to pole of an
+#: ellipsoid — 120 triangles for an ellipsoid, 24 for a cone.
+_SHELL_AROUND: Final = 12
+_SHELL_ROWS: Final = 6
+
+Triangle3D: TypeAlias = tuple[
+    tuple[float, float, float], tuple[float, float, float], tuple[float, float, float]
+]
+
+
+def crown_shadow_shell(
+    kind: str, species: str, category: str | None, radius_cm: float, height_cm: float
+) -> tuple[Triangle3D, ...]:
+    """The closed crown a tree's shade is cast from, in its own frame (the trunk at
+    the origin, z up from its own ground), as triangles — or ``()`` for a plant
+    whose 2D shade stays its footprint prism (not a tree archetype listed in
+    ``_CROWN_SHELLS``, or no usable size).
+
+    PR #1050 (owner's manual test): a prism from the ground shaded the ground under
+    every crown all day — a dark disc in the hours-of-sun map that the 3D view's
+    shadows never show. The archetype is resolved by the 2D sprite rule on the
+    item's own inputs, as ``plant_sprite`` does, so the sun model and the 3D build
+    agree on what the tree is. The thin trunk casts nothing, as a parasol's pole.
+    """
+    if not (math.isfinite(radius_cm) and math.isfinite(height_cm)):
+        return ()
+    if radius_cm <= 0.0 or height_cm <= 0.0:
+        return ()
+    sprite = _resolve(kind, species, category)
+    if sprite is None:
+        return ()
+    shell = _CROWN_SHELLS.get(str(recipe_for(sprite).get("a")))
+    if shell is None:
+        return ()
+    return _crown_shell(shell[0], round(radius_cm, 3), round(shell[1] * height_cm, 3),
+                        round(shell[2] * height_cm, 3))
+
+
+@lru_cache(maxsize=512)
+def _shell_cm(value: float) -> float:
+    """A shell coordinate to a millionth of a centimetre: the C library's last-bit
+    differences in sin/cos (and a pole's 1e-14 instead of 0) must not reach the 2D
+    model, whose rings would then start at another corner on another platform."""
+    return round(value, 6) + 0.0
+
+
+def _crown_shell(shape: str, radius: float, bottom: float, top: float) -> tuple[Triangle3D, ...]:
+    around = [_TAU * k / _SHELL_AROUND for k in range(_SHELL_AROUND)]
+    if shape == "cone":
+        rim = [(_shell_cm(radius * math.cos(a)), _shell_cm(radius * math.sin(a)), bottom)
+               for a in around]
+        apex = (0.0, 0.0, top)
+        foot = (0.0, 0.0, bottom)
+        out: list[Triangle3D] = []
+        for k in range(_SHELL_AROUND):
+            a, b = rim[k], rim[(k + 1) % _SHELL_AROUND]
+            out.extend([(a, b, apex), (b, a, foot)])
+        return tuple(out)
+    mid, half = (bottom + top) / 2.0, (top - bottom) / 2.0
+    rings = []
+    for row in range(_SHELL_ROWS + 1):
+        polar = math.pi * row / _SHELL_ROWS
+        reach, z = radius * math.sin(polar), mid + half * math.cos(polar)
+        rings.append([(_shell_cm(reach * math.cos(a)), _shell_cm(reach * math.sin(a)),
+                       _shell_cm(z)) for a in around])
+    out = []
+    for row in range(_SHELL_ROWS):
+        upper, lower = rings[row], rings[row + 1]
+        for k in range(_SHELL_AROUND):
+            n = (k + 1) % _SHELL_AROUND
+            if row > 0:
+                out.append((upper[k], lower[k], upper[n]))
+            if row < _SHELL_ROWS - 1:
+                out.append((upper[n], lower[k], lower[n]))
+    return tuple(out)
 
 
 def plant_archetype(record: Record) -> str | None:

@@ -15,10 +15,10 @@ ADR-083 addendum; `--check` runs in the test suite.
 |---|---|---|---|
 | [3d/analyze.md](3d/analyze.md) | Analyze in 3D | FR-3D-ANALYZE | 8 |
 | [3d/built.md](3d/built.md) | Built world in 3D | FR-3D-BUILT | 16 |
-| [3d/forge.md](3d/forge.md) | Plant Forge | FR-3D-FORGE | 7 |
+| [3d/forge.md](3d/forge.md) | Plant Forge | FR-3D-FORGE | 8 |
 | [3d/ground.md](3d/ground.md) | 3D ground | FR-3D-GROUND | 9 |
 | [3d/live.md](3d/live.md) | Living garden | FR-3D-LIVE | 10 |
-| [3d/look.md](3d/look.md) | 3D look, sky and motion | FR-3D-LOOK | 9 |
+| [3d/look.md](3d/look.md) | 3D look, sky and motion | FR-3D-LOOK | 13 |
 | [3d/photo.md](3d/photo.md) | Photo mode | FR-3D-PHOTO | 3 |
 | [3d/plants.md](3d/plants.md) | 3D plants | FR-3D-PLANT | 8 |
 | [3d/preparation.md](3d/preparation.md) | 3D scene preparation | FR-3D-PREP | 2 |
@@ -44,10 +44,10 @@ ADR-083 addendum; `--check` runs in the test suite.
 |---|---|---|---|
 | FR-3D-ANALYZE | [3d/analyze.md](3d/analyze.md) | 8 | FR-3D-ANALYZE-09 |
 | FR-3D-BUILT | [3d/built.md](3d/built.md) | 16 | FR-3D-BUILT-14 |
-| FR-3D-FORGE | [3d/forge.md](3d/forge.md) | 7 | FR-3D-FORGE-08 |
+| FR-3D-FORGE | [3d/forge.md](3d/forge.md) | 8 | FR-3D-FORGE-09 |
 | FR-3D-GROUND | [3d/ground.md](3d/ground.md) | 9 | FR-3D-GROUND-10 |
 | FR-3D-LIVE | [3d/live.md](3d/live.md) | 10 | FR-3D-LIVE-11 |
-| FR-3D-LOOK | [3d/look.md](3d/look.md) | 9 | FR-3D-LOOK-10 |
+| FR-3D-LOOK | [3d/look.md](3d/look.md) | 13 | FR-3D-LOOK-14 |
 | FR-3D-PHOTO | [3d/photo.md](3d/photo.md) | 3 | FR-3D-PHOTO-04 |
 | FR-3D-PLANT | [3d/plants.md](3d/plants.md) | 8 | FR-3D-PLANT-09 |
 | FR-3D-PREP | [3d/preparation.md](3d/preparation.md) | 2 | FR-3D-PREP-03 |

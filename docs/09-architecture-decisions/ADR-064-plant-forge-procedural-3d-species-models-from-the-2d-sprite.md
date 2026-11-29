@@ -212,3 +212,136 @@ only. Pinned by `tests/unit/test_plant_forge_l32.py`
 `tests/unit/test_plant_forge_l34.py::TestL34ClimberSupportResolution::test_a_climber_on_a_pergola_is_trained_along_a_rafter`,
 `tests/unit/test_plant_art.py` (the crown-shape set), and
 `tests/unit/test_scene3d_plants.py` (the measured tip weight).
+
+## ADR-064 addendum 3: the flower cloud, flowers in proportion to the plant, and #940's loose ends (#971, #972, #974)
+
+**Status**: Proposed (branch `pkg3d/flowers`); awaiting the 3D review and owner acceptance.
+
+**Context**: #940 made flowers show. Its reviews left three things open: a flat flower
+budget that let small plants carry ten times their own triangles in flowers (#972), five
+loose ends and no rendered half-open bloom (#971), and the close-up defects plus one
+owner question - is a cherry in bloom a green crown with pink along its branches (the
+measured botanical reading, leaf share 0.18) or a pink cloud (#974)?
+
+**Decision**:
+1. **The owner's flower cloud (2026-11-19, `ogp-lush-cinematic` §8).** A tree in bloom
+   should be beautiful first; a slightly overdrawn botanical truth is accepted for it
+   ("botanisch etwas überzeichnet"). Every plant that flowers before its leaves
+   (`Traits3D.flowers_on_wood`: cherry, plum, peach, magnolia, forsythia) carries fewer
+   leaves in bloom (`_PRECOCIOUS_BLOOM_LEAF_DENSITY`: 0.10 / 0.08 / 0.07 / 0.06 / 0.05,
+   from 0.18 / 0.12 / 0.10 / 0.08 / 0.06); the three blossom fruit trees' spurs cover
+   0.45 of the crown's surface (was 0.30) and a blossom tree's flowers may take 0.55 of
+   the LOD's budget (`accents.FLOWER_CLOUD_BUDGET_SHARE`; others 0.4), half of a spur
+   tree's flowers standing on the crown's shell, each tied to its nearest wood by a bark
+   twig at LOD0 no longer than 25 cm (`CLOUD_SHELL_SHARE`, `CLOUD_REACH_CM`: on the
+   branches alone the crown stayed a skeleton with pink along it; untrimmed, the twigs
+   ran to 1 m and fanned out like the forsythia's spokes). Shrubs and perennials keep their cover. Apple and pear, which
+   flower among unfolding leaves, carry half their leaves in bloom
+   (`_UNFOLDING_BLOOM_LEAF_DENSITY`, judged on an A/B at 3 m as the owner suggested), their
+   flowers staying on the leaves. The cloud is a look decision: no height, spread, date,
+   position or sun moved, and the frost gate holds.
+2. **A plant flowers in proportion to the plant it is (#972).** `accents.flower_triangle_cap`:
+   a plant's crown flowers and clusters take at most its archetype's share of its OWN wood
+   and foliage triangles (`FLOWER_SHARE_OF_PLANT`: 1.0, a climber 0.8; a mound at 0.6
+   halved the cottage garden's rose on its day), at least 640 (LOD0) / 240 (LOD1), never more than
+   0.4 of the LOD's budget - the cloud keeps item 1's share. A crown flower of radius
+   ≤ 2.5 cm draws one triangle a petal at LOD0 too (`SMALL_FLOWER_WEDGE_CM`). Bulbs and
+   the sunflower place a bounded few of their own. Plans at LOD0, every plant forged:
+   see §8.29.11 and `tests/integration/test_plant_forge_flower_budget.py`.
+3. **#940's loose ends (#971).** `accents.with_phase` raises on a vertex count that does
+   not split per phase; `core.scene3d.mesh.UV_CONTRACT` is the one statement of what a
+   plant part's uvs carry (sway phase for leaves, bloom/ripening phase for flowers and
+   fruit) and every reader names it; a tender plant's bloom opens over the ten days after
+   the last frost and fades over the ten before the first (the lower of the window's and
+   the frost season's ramps, inside the season only); flowers and fruit between 0 and 1
+   of their season sway while the wind's clock runs (`qml/flower_door.vert`: the one
+   `plantSway` block, then the phase collapse); a render-tier case draws a cherry at bloom
+   0 / 0.5 / 1 (`tests/integration/plant_forge_bloom_driver.py`). A bulb's LOD2 scapes in
+   its flowers part was already #963's.
+4. **Flowers from close by (#974).** A crown's wedge flower shades as one gently domed
+   disc (`WEDGE_DOME_BEND`) whose wedges overlap (`WEDGE_RING_SHARE`); a forsythia's twigs are young olive shoots of 0.12 cm
+   (`young_shoot_linear_rgba`, from the olive palette); clusters stand in the crown's top
+   half, a lilac's as an upright panicle twice as tall as wide on a tapered body and the
+   others as domed trusses (`accents.cluster_form`); a magnolia's tepals are in-curled
+   spoons (`FlowerTraits.tepal`), lit as thin sheets (with the goblet's outside normal
+   their shade side went dark mauve); the
+   terraced-house example's stored orbit circles the garden's centre, not the plot's
+   (`ORBIT_TARGET`, generated).
+
+**Alternatives rejected**: a cover rise alone for the cloud (the cherry's flowers sat at
+the budget cap with enlargement saturated - cover was a dead lever there); a flat lower
+budget share for every plant (cuts a blossom tree and a chives clump alike); one normal
+per wedge flower exactly (`_fix_vc_flat_normals` would replace it with each petal's
+winding normal - the very facets it was meant to remove); a sway added to `screen.vert`
+(the roofs', water's and built parts' doors share it and have no sway uniforms).
+
+**Consequences**: no `.ogp` format change, no new dependency. The terraced-house example's
+stored orbit target moves (generated file). The golden trees' wood, foliage and fruit are
+unchanged; the flowers of the blossom species moved. FR-3D-FORGE-05/06/08,
+`tests/unit/test_plant_forge_bloom.py`, `tests/unit/test_quick3d_qml.py`,
+`tests/unit/test_scene3d_wind.py`, `tests/integration/test_plant_forge_flower_budget.py`,
+`tests/integration/test_plant_forge_workspace.py`, `ogp-lush-cinematic` reference 023.
+
+## ADR-064 addendum 4: a hold band at the LOD thresholds (#808)
+
+**Status**: Proposed (branch `pkg3d/polish-808`); awaiting the 3D review and owner acceptance.
+
+**Context**: `select_lod` switches at hard 18 m / 45 m. The 3D promo survey (#808) found
+that a live camera moving near a threshold swapped a plant's mesh on every move across
+it (a recorded orbit had 0 pops in 171 frames: only live motion is affected). Measured
+on one apple tree: 20 round trips of +-2 % across either threshold swapped the mesh 40
+times.
+
+**Decision**:
+1. **One-sided band.** `lod.select_lod_held(distance, previous)` keeps the finer
+   `previous` while the distance stays within `threshold x (1 + LOD_HOLD_BAND)`
+   (0.10: 19.8 m, 49.5 m) and takes the finer level at the nominal threshold. So a plant
+   is never coarser than `select_lod` says - the oracle the agent and tour scenarios
+   check (`view3d_capture_driver.scenario_agent_detail`, `scenario_detail`) - and the
+   rule is idempotent (`prepare_for_sync` and `submit_record` both score a plant).
+2. **The band is the view camera's own memory.** `ForgeWorker` remembers the level
+   the view's camera alone chose per plant (`_camera_lod`), never the level applied.
+   With the applied level as the reference, a level an agent's eyes (#736) or a tour's
+   flight had made finer would stay held inside the band after they end, breaking
+   "the normal LOD pass tidies up". An agent's eyes still give
+   `min(view level, select_lod(agent distance))`; a flight still gives
+   `select_lod(flight distance)` alone - both exact and history-free. `force_lod`
+   bypasses the band.
+3. **Cost.** On the bench plan 0-8 of 61 plants lie in a held ring per board camera;
+   if all were held, +51k triangles on 178k for the December camera, +0-17k for the
+   others (each ring plant pays LOD0 against LOD1, or LOD1 against LOD2).
+4. **A blossom tree in bloom keeps LOD0 to 24 m** (the package's 3D review, #971). At
+   LOD1 a plant's flowers get only the triangles its wood and foliage leave
+   (`accents.attach_accents`), so the 0.55 cloud share never applies: a cherry became a
+   green crown with ~50 cm discs (flower pixels 4.98 -> 3.80 % on the spring orbit). The
+   spring garden's own stored orbit passes its trees at 12.4-22.9 m, and at 18 m the
+   cherry spent 36 % of the loop at LOD1, plum 55 %, magnolia 53 %, two swaps each. A
+   plant with `Traits3D.flowers_on_wood` takes `BLOSSOM_LOD0_MAX_DISTANCE_CM` (2400) as
+   its LOD0 reach; LOD1/LOD2 keep their thresholds. Apple and pear flower among their
+   leaves and keep 18 m.
+   - **The view's camera and an agent's eyes** take it while the plant blooms, by a bloom
+     band (`lod.blossom_reach_held`: taken at bloom 0.15, given up below 0.05, remembered
+     per plant in `ForgeWorker._blossom_held`). The first rule, `bloom > 0`, fired at
+     0.7 % bloom, two days before the flowers show (a cherry reads 0.007, 0.061, 0.156,
+     0.43 on 1-5 April), and a scrub between a bare day and those first percents swapped
+     the crown at every crossing (10 for 10; senior review round 2). The band moves the
+     switch to visible bloom and keeps it through a scrub inside the band (an in-band <->
+     open scrub swaps once); a scrub across the WHOLE band still swaps at each crossing,
+     as a reach that follows the bloom must.
+     The date is the phenology the worker holds, so a scrub's new bloom reaches the LOD
+     at the next snapshot (the next camera move or regrow pass).
+   - **A flight** takes it for every such plant, bloom or not (`_flight_reach`): a date
+     tour regrows its plants under fixed eyes, and a reach that followed the bloom popped
+     a cherry 21.5 m from the eye twice in a year lapse - against `fly_path`'s "no plant
+     changes its leaves in mid-flight". The price: a bare blossom tree 18-24 m from a
+     path keeps LOD0 for that flight.
+   - **Cost**: +10-18k triangles per plant in the 18-24 m ring (cherry 24.0k against
+     5.9k, magnolia 16.1k against 5.9k, forsythia 14.1k against 3.9k); the spring
+     garden's seven blossom plants, if all stood in the ring at once, +87k.
+   `tests/unit/test_forge_blossom_lod.py` (each case seen failing without it).
+
+**Consequences**: 20 round trips across a threshold swap the mesh once
+(`tests/unit/test_forge_lod_hysteresis.py`: 40 before). A plant just beyond a threshold
+may show the finer level when the camera came from inside, the coarser one when it came
+from outside - by design. FR-3D-FORGE-03, §8.29.11, PF-L3D-45.
+

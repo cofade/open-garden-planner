@@ -509,3 +509,57 @@ schedules `deleteLater()`. The driver now processes deferred deletions while
 Qt and the watchdog are live and requires the native window to be gone. The
 parent still requires a clean exit. The historical crash has no native stack
 trace that identifies the failing Qt call.
+
+### PF-E3D-36
+
+- **Rule:** To paint part of an image in slices, paint into a band VIEW of the image's bytes (a `QImage` over the band's rows with the image's stride), never through a clip rect: Qt's raster engine rasterises the whole path for every clipped call. A pen up to a pixel wide and a dashed pen depend on where the DEVICE ends (Qt clips and steps them there) — paint them on a device whose edges are the reference's.
+- **Pinned by:** `tests/integration/test_ground_bake_slices.py::test_an_expensive_record_is_painted_in_bands_and_is_the_whole_bit_for_bit`; `tests/integration/test_ground_bake_slices.py::test_the_issues_border_cases_are_the_canvas_bit_for_bit`
+- **Source:** #475; §8.29.5 ("A tile is painted in slices", known limit 2)
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+Measured for #475 (Qt 6.12, raster engine, a comb polygon inside one 512 px tile): 4,096 vertices cost 1.36 s whole; in clipped bands of 64 rows 10.9 s (each band the whole price), in band views of 64 rows 1.32 s (at most 177 ms a band) and bit for bit the whole picture. Replaying a `QPicture` recorded once is bit for bit the direct paint for fills, plain and wide strokes and textured strokes in 1- and 8-row bands, but NOT for a translucent styled path's rim (`path_style_paint._paint_rim` cuts its masks in tiles of the painter's device), so that one is not banded. A hairline (cosmetic stroker) and a dashed pen were up to 855 and 664 px off the canvas's one image across tile borders; painted on a device that holds the whole record on the plan, 0.
+
+### PF-E3D-37
+
+- **Rule:** Never ask Qt for a picture the memory cannot hold, and never save a picture without asking the device whether it was lost during the frame: a failed readback allocation ends in an access violation inside Qt (no Python `except` sees it), and a frame drawn across a lost device comes back missing scene parts. Look at `Quick3DHost.memory_headroom()` first, and let `capture` flush its `_DeviceWatch` around the frame.
+- **Pinned by:** `tests/integration/test_capture_device_loss.py`; `tests/integration/test_capture_device_loss_render.py::test_a_capture_across_a_reported_device_loss_is_refused_and_the_host_goes_on`
+- **Source:** #809; ADR-072 addendum (#809); §8.29.15
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+Seen under memory exhaustion from parallel renderers: a 4K still with only the meadow, a snow orbit with no plants, GPU reset `0x887a0005`, out of memory `0x8007000e`, and "Failed to create readback staging texture … 0x8007000e" followed by an access violation. Qt 6.12's Direct3D 11 backend has no switch to lose a device on demand and a driver reset (TDR) would hit every process on a shared card, so the render tier emits Qt's own `sceneGraphInvalidated` inside a real frame; the handling, not the loss, is what is pinned.
+
+### PF-E3D-38
+
+- **Rule:** A Qt Quick window that is hidden gives no picture: never try to render an agent's (or any) picture through a host whose pane is hidden. Render it in a window nobody sees instead (`Quick3DHost.show_unseen`: a tiny transparent tool window beside every screen) — that one is live, exposed and presents its frames.
+- **Pinned by:** `tests/integration/test_agent_render_while_planned_render.py::test_an_agent_gets_pictures_while_the_owner_sees_only_the_plan`; `tests/integration/test_agent_render_while_planned.py`
+- **Source:** #736; ADR-034 addendum (#736)
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+Measured (Direct3D 11, RTX 3090): a host embedded in a hidden pane, or a top-level host hidden after it was shown, is `HIDDEN` and not exposed with its scene graph alive; `QQuickItem.grabToImage` then returns None and `grabWindow` returns the window's own small frame. A frameless, input-transparent, no-focus tool window at (-30000, -30000) with opacity 0 is `LIVE` and exposed and captures 1280 × 720 in 42–98 ms; warm, its committed memory plateaus (1,566 → 1,822 MB over 40 agent pictures, flat to 100). Starting it held the GUI thread up to 6.9–9.4 s at a time on the family-garden example: Qt's threaded render loop makes the GUI thread wait at a frame's sync for the render thread's whole previous frame, and Qt Quick itself asked for a frame 0.2 s into the 7.9–9.5 s first full-scene frame. Holding the unseen window's `UpdateRequest` while a frame is in flight (`_UnseenPacer`) brought the longest stall to 2.4–2.5 s (the first exposure, which cannot be held); the status bar says why the window may wait.
+
+### PF-E3D-39
+
+- **Rule:** Judge a per-step memory cost on a workload whose content repeats: bounce the date inside a window of the same plants and compare a reading taken at the same point of every cycle, with an arm that hands the engine no buffer. A date running on fills bounded caches, grows the plants and reaches the plan's own planting dates, and divided by the steps that reads as a leak.
+- **Pinned by:** `tests/integration/test_view3d_default_render.py::test_regrowing_the_same_plants_on_every_step_keeps_no_memory`
+- **Source:** #1013; ADR-069 addendum 4.
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+The held-date gate's 0.25-0.27 MB a step (#531) was read as about 13 kB kept per regrown
+tree. Split by arms (`workspace_default_measure.date_playback`): the forge cache filled from
+15 to its 64 MB cap in the first 20 s, `tracemalloc` held 80 of 107 MB of growth in Python
+(the forged meshes), the outline memories gained an entry per regrowth pass, and on the
+bench plan 61 plants with a planting date of 2026-04-15 appeared on that day (a 150-250 MB
+step at the same date from two start dates). With the content repeating, 1,621 regrowth
+passes changed nothing: 1.10 MB a cycle against 1.20 with no upload at all.
+
+### PF-E3D-40
+
+- **Rule:** Do not tune Qt 6.12's SSAO for a picture size through `aoDistance`: its samples lie `0.4 x aoDistance` pixels out and fall off over `0.4 x aoDistance` centimetres, so the ratio that decides how much open ground occludes depends only on how much world a pixel covers. A softness per height fixes a far camera's mean but not its band below about 800 px, and on a near camera a small picture already occludes open ground as much as its save or more: judge any per-size AO rule on a near and a far camera, clear and under cloud.
+- **Pinned by:** `tests/integration/test_directors_cut_render.py::test_a_small_pane_has_its_1080p_saves_occlusion`; `tests/integration/test_directors_cut_render.py::test_the_panes_occlusion_is_measured_against_its_1080p_save`
+- **Source:** #831; ADR-072 addendum "the pane's occlusion by picture height"
+- **Status:** standing
+- **Legacy:** none (new entry)
