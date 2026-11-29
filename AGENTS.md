@@ -238,6 +238,7 @@ do). If you must overwrite it wholesale, **`Read` the plan file once first, then
 > (epic #810, ADR-084): same outcome, same undo granularity as the GUI. Never change an
 > existing tool's name, parameters or description unless the issue names it;
 > `tests/data/agent_api_surface.json` (`scripts/snapshot_agent_surface.py`) shows every change.
+> New GUI entries declare `op=`/`view_only=` via `ui/operations/binding.py` (gate G7).
 
 ## Translation (i18n)
 

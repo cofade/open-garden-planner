@@ -1525,6 +1525,42 @@ box is its turned footprint, not the pre-turn rectangle.
 
 Tests: `tests/integration/test_group_rotation.py`.
 
+### 8.9.23 A GUI entry point declares its operation (gate G7, #815, ADR-084)
+
+Every new menu entry, button, widget connection, shortcut or key test says what it does:
+the operation it triggers, or why it changes no data. Build it through
+`ui/operations/binding.py` instead of the raw Qt call:
+
+| Instead of | Write |
+|---|---|
+| `a = QAction(self.tr("&Go"), self)`, `a.triggered.connect(self._go)` | `a = bind_action(self.tr("&Go"), op="go", parent=self, triggered=self._go)` |
+| `menu.addAction(self.tr("Go"))` | `menu.addAction(bind_action(self.tr("Go"), op="go", parent=menu, triggered=...))` |
+| `self.button.clicked.connect(self._zoom)` | `bind_signal(self.button.clicked, self._zoom, view_only="Zooms the view.")` |
+| `if event.key() == Qt.Key.Key_F:` in a handler | `if event.key() == declare_key("View.keyPressEvent", Qt.Key.Key_F, view_only="Frames the selection."):` |
+
+- **Exactly one of `op=` or `view_only=`, as a string literal.** `op` names an operation in
+  `core.operations.OPERATIONS` (a test checks it); `view_only` is a non-empty English reason
+  for reviewers, never translated. Both, neither, a blank reason or a computed value fails the
+  gate. An entry that opens a window or arms a tool is view-only; the window's own controls are
+  entries of their own.
+- **Translate at the call site.** The helpers never call `tr`; keep `self.tr(...)` or
+  `QCoreApplication.translate(...)` where it was, so the catalog key and its context do not
+  change.
+- **Old sites are counted, not migrated.** `quality/agent-parity-baseline-g7.json` holds the
+  undeclared sites per name (`qaction`, `qshortcut`, `add_action_text`, `connect:<signal>`,
+  `key:<Class.function>`, `qml_input`). A new raw site fails the "Test" check; converting one
+  fails until the baseline is lowered with
+  `python scripts/agent_parity_gui_sources.py --update-baseline`, which never raises a number.
+  `--sites <key>` lists every counted site of a key. Convert a domain's sites when that domain's
+  parity issue is done, not all at once.
+- **What it cannot do.** The declaration is forced, not proven true; the scanner decides by
+  names, not types (see the ADR-084 addendum for the accepted over-counts and holes).
+
+The Garden menu (`_setup_garden_menu` in `app/application.py`) is the worked example. Tests:
+`tests/unit/test_agent_parity_g7.py` (counts, planted violations, operation names),
+`tests/unit/test_action_binding.py` (the helpers),
+`tests/integration/test_garden_menu_declarations.py` (the menu behaves as before).
+
 ## 8.10 Integration Test Policy
 
 **Worker responsiveness.** Control an in-flight interval instead of counting timer

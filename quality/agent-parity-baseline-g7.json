@@ -5,11 +5,11 @@
     "Do not edit by hand to make a change pass. A key:<handler> entry lists the Qt.Key names that handler tests."
   ],
   "counts": {
-    "qaction": 119,
+    "qaction": 115,
     "qshortcut": 1,
     "add_action_text": 83,
     "connect:clicked": 144,
-    "connect:triggered": 136,
+    "connect:triggered": 132,
     "connect:toggled": 29,
     "connect:activated": 2,
     "connect:currentIndexChanged": 48,

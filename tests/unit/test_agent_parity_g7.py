@@ -513,6 +513,17 @@ def test_every_declared_operation_exists(real_scan: g7.Scan) -> None:
     assert g7.unknown_operations(real_scan, known) == []
 
 
+def test_the_garden_menu_is_the_worked_example(real_scan: g7.Scan) -> None:
+    garden = [d for d in real_scan.declarations if d.file == "app/application.py"]
+    assert [(d.helper, d.op) for d in garden] == [
+        ("bind_action", "record_soil_test"),
+        ("bind_action", None),
+        ("bind_action", None),
+        ("bind_action", None),
+    ]
+    assert all(d.op or (d.view_only and d.view_only.strip()) for d in garden)
+
+
 @pytest.mark.guard
 @pytest.mark.parametrize("key", ["qaction", "add_action_text", "connect:clicked", "qml_input"])
 def test_a_planted_site_beside_the_real_tree_fails(

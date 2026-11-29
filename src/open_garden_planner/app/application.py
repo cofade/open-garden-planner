@@ -72,6 +72,7 @@ from open_garden_planner.services.soil_service import (
 from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
 from open_garden_planner.ui.canvas.canvas_view import CanvasView
 from open_garden_planner.ui.icons import get_icon, get_pixmap
+from open_garden_planner.ui.operations.binding import bind_action
 from open_garden_planner.ui.panels import (
     CompanionPanel,
     ConstraintsPanel,
@@ -1867,41 +1868,68 @@ class GardenPlannerApp(QMainWindow):
         menu.addAction(check_companion_action)
 
     def _setup_garden_menu(self, menu: QMenu) -> None:
-        """Set up the Garden menu actions (US-12.10a - soil)."""
+        """Set up the Garden menu actions (US-12.10a - soil).
+
+        The example of gate G7 (#815): each entry declares the operation it triggers,
+        or why it changes no data (ui/operations/binding.py).
+        """
         # Set default soil test (project-wide fallback when a bed has no own test)
-        default_soil_action = QAction(self.tr("&Set default soil test…"), self)
+        default_soil_action = bind_action(
+            self.tr("&Set default soil test…"),
+            op="record_soil_test",
+            parent=self,
+            triggered=self._on_set_default_soil_test,
+        )
         default_soil_action.setStatusTip(
             self.tr("Set a project-wide soil test used when individual beds have none")
         )
-        default_soil_action.triggered.connect(self._on_set_default_soil_test)
         self._set_action_icon(default_soil_action, "soil_test")
         menu.addAction(default_soil_action)
 
         # Amendment plan (US-12.10c) — aggregated cross-bed shopping list.
         menu.addSeparator()
-        amendment_plan_action = QAction(self.tr("&Amendment Plan…"), self)
+        amendment_plan_action = bind_action(
+            self.tr("&Amendment Plan…"),
+            view_only=(
+                "Opens the Amendment Plan window, recommend_amendments for every bed; "
+                "the window's own controls are separate entries, counted until #821."
+            ),
+            parent=self,
+            triggered=self._on_amendment_plan,
+        )
         amendment_plan_action.setStatusTip(
             self.tr("View amendment recommendations for deficient beds")
         )
-        amendment_plan_action.triggered.connect(self._on_amendment_plan)
         self._set_action_icon(amendment_plan_action, "amendment")
         menu.addAction(amendment_plan_action)
 
         # Shopping list (US-12.6)
-        shopping_list_action = QAction(self.tr("S&hopping List…"), self)
+        shopping_list_action = bind_action(
+            self.tr("S&hopping List…"),
+            view_only=(
+                "Opens the Shopping List window, computed from the plan; the window's "
+                "own controls are separate entries, counted until #821."
+            ),
+            parent=self,
+            triggered=self._on_shopping_list,
+        )
         shopping_list_action.setStatusTip(
             self.tr("Generate a shopping list of plants, seeds, and materials")
         )
-        shopping_list_action.triggered.connect(self._on_shopping_list)
         self._set_action_icon(shopping_list_action, "shopping_list")
         menu.addAction(shopping_list_action)
 
         menu.addSeparator()
-        reference_point_action = QAction(
-            QCoreApplication.translate("ReferencePoints", "Reference point"), self
+        reference_point_action = bind_action(
+            QCoreApplication.translate("ReferencePoints", "Reference point"),
+            view_only=(
+                "Arms the Reference point tool; the point is created by the tool's click, "
+                "a plan write the other agent-parity gates count."
+            ),
+            parent=self,
+            triggered=self._on_reference_point_tool,
         )
         self._set_action_icon(reference_point_action, "reference_point")
-        reference_point_action.triggered.connect(self._on_reference_point_tool)
         menu.addAction(reference_point_action)
 
     def _setup_help_menu(self, menu: QMenu) -> None:
