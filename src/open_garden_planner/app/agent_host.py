@@ -13,7 +13,6 @@ on the calling (main) thread, and a helper shim calls the shared helper in
 """
 from __future__ import annotations
 
-import contextlib
 import datetime
 import logging
 import time
@@ -24,16 +23,28 @@ from uuid import UUID
 
 from PyQt6.QtCore import QCoreApplication, QThread
 
-# Every operation module, imported so its operations register (and PyInstaller
-# bundles them); the dispatcher finds them by name in OPERATIONS.
-import open_garden_planner.ui.operations.history
-import open_garden_planner.ui.operations.layers  # noqa: F401
 from open_garden_planner.core.operations import OPERATIONS
-from open_garden_planner.services.soil_service import (
-    SoilService,
-)
-from open_garden_planner.ui.operations import geometry, objects, resolve
+
+# Every operation module is imported here, so its operations register (and
+# PyInstaller bundles them); the dispatcher finds them by name in OPERATIONS.
+from open_garden_planner.ui.operations import garden, geometry, objects, resolve
+from open_garden_planner.ui.operations import history as _history_operations  # noqa: F401
+from open_garden_planner.ui.operations import layers as _layer_operations  # noqa: F401
 from open_garden_planner.ui.operations.context import OpContext
+
+# Re-exported for GardenPlannerApp's imports (moved to ui/operations/garden.py).
+from open_garden_planner.ui.operations.garden import (
+    _entry_species_names as _entry_species_names,
+)
+from open_garden_planner.ui.operations.garden import (
+    _lookup_entry_species as _lookup_entry_species,
+)
+from open_garden_planner.ui.operations.garden import (
+    _parse_agent_date as _parse_agent_date,
+)
+from open_garden_planner.ui.operations.garden import (
+    _read_crop_rotation_record as _read_crop_rotation_record,
+)
 
 if TYPE_CHECKING:
     from open_garden_planner.app.application import GardenPlannerApp
@@ -49,93 +60,6 @@ logger = logging.getLogger(__name__)
 #: answered with a picture, not with "call again" (senior review: 10 s refused it always).
 AGENT_BUILD_WAIT_S = 20.0
 AGENT_POLL_S = 0.25
-
-
-def _entry_species_names(entry: dict[str, Any]) -> list[str]:
-    """Every name an entry can be resolved by, machine key FIRST.
-
-    ``species_key`` is the machine contract and ``common_name`` is display text
-    (that is how the curated schema documents them, and what
-    ``set_succession_plan`` validates). An earlier version preferred
-    ``common_name``; since the validator never checks it, an agent could store
-    ``{species_key: "solanum lycopersicum", common_name: "Cabbage"}`` and the
-    rotation filter would then exclude the WRONG family - Brassicaceae instead
-    of Solanaceae. Key first, display name only as the fallback for a
-    free-text slot.
-    """
-    names: list[str] = []
-    for field in ("species_key", "common_name", "scientific_name"):
-        value = str(entry.get(field, "") or "").strip()
-        if value and value not in names:
-            names.append(value)
-    return names
-
-
-def _lookup_entry_species(entry: dict[str, Any]) -> dict[str, Any] | None:
-    """Resolve a succession entry to a bundled species record, or None."""
-    from open_garden_planner.services.bundled_species_db import lookup_species
-
-    for name in _entry_species_names(entry):
-        found = lookup_species(name)
-        if found is not None:
-            return found
-    return None
-
-
-def _read_crop_rotation_record(raw: object) -> Any:
-    """Deserialize one `crop_rotation` row, or return None if it is unusable.
-
-    A ``.ogp`` is untrusted input (architecture invariant 14), so the catch is
-    deliberately broad rather than an enumerated list of exception families: a
-    previous version listed four types and still let a row through, because
-    `PlantingRecord.from_dict` only does `data["year"]` and never type-checks it.
-    A STRING or None year then survives deserialization and raises `TypeError`
-    later, inside `get_records_for_area`'s sort - i.e. outside the loop that
-    was supposed to protect it, and inside a Qt signal handler whose own guard
-    catches only `RuntimeError`. That is an uncaught exception in the event
-    loop, the `qFatal()`/abort shape #366 recorded.
-
-    So the row is validated, not just parsed: `year` must really be an int.
-    """
-    from open_garden_planner.models.crop_rotation import PlantingRecord
-
-    try:
-        record = PlantingRecord.from_dict(raw)  # type: ignore[arg-type]
-        if not isinstance(record.year, int) or isinstance(record.year, bool):
-            raise ValueError(f"year is not an int: {record.year!r}")
-        return record
-    except Exception:
-        logger.warning(
-            "Skipping an unreadable crop-rotation record; crop rotation "
-            "indicators and the family cooldown stay incomplete until it is fixed"
-        )
-        return None
-
-
-def _parse_agent_date(
-    value: str | None,
-    fallback: datetime.date,
-    field: str,
-) -> datetime.date:
-    """Parse an agent-supplied ISO date, falling back when omitted.
-
-    Agent read tools that answer "what is current" accept an injected date so
-    the answer is reproducible and testable — a suite that pins "today"
-    silently rots the day after it is written, and an agent that cannot name the
-    date it reasoned about cannot explain its own answer. Omitting the field
-    still means "today"; supplying a malformed one is refused rather than
-    quietly ignored, because a wrong reference date produces a confidently wrong
-    current_entry.
-    """
-
-    if value is None or value == "":
-        return fallback
-    try:
-        return datetime.date.fromisoformat(str(value))
-    except ValueError:
-        raise ValueError(
-            f"{field}={value!r} is not an ISO date. Use YYYY-MM-DD."
-        ) from None
 
 
 class AgentHost:
@@ -587,26 +511,7 @@ class AgentHost:
         species_key: str,
         exclude_antagonists_of: list[str] | None = None,
     ) -> list[dict[str, Any]]:
-        """Suggest companion plants for a species (US-D3.1, read-only)."""
-        host = self._host
-        from open_garden_planner.app.settings import active_language
-        from open_garden_planner.services.agent.domain import suggest_companions_for_agent
-
-        def _run() -> list[dict[str, Any]]:
-            # Resolve the language on the main thread, beside the other
-            # settings reads the agent bodies perform.
-            language = active_language()
-            return [
-                s.model_dump()
-                for s in suggest_companions_for_agent(
-                    host._companion_service,
-                    species_key,
-                    exclude_antagonists_of=exclude_antagonists_of,
-                    language=language,
-                )
-            ]
-
-        return host._agent_bridge.run_on_main(_run)
+        return cast("list[dict[str, Any]]", self.dispatch("suggest_companions", {"species_key": species_key, "exclude_antagonists_of": exclude_antagonists_of}))
 
 
     def _agent_find_compatible_sets(
@@ -615,21 +520,7 @@ class AgentHost:
         size: int = 3,
         must_include: list[str] | None = None,
     ) -> list[dict[str, Any]]:
-        """Find mutually compatible sets of plants (US-D3.1, read-only)."""
-        host = self._host
-        from open_garden_planner.services.agent.domain import find_compatible_sets_for_agent
-
-        return host._agent_bridge.run_on_main(
-            lambda: [
-                s.model_dump()
-                for s in find_compatible_sets_for_agent(
-                    host._companion_service,
-                    candidates,
-                    size=size,
-                    must_include=must_include,
-                )
-            ]
-        )
+        return cast("list[dict[str, Any]]", self.dispatch("find_compatible_sets", {"candidates": candidates, "size": size, "must_include": must_include}))
 
 
     def _agent_find_sets_for_bed(
@@ -637,13 +528,7 @@ class AgentHost:
         bed_plants: list[str],
         size: int = 3,
     ) -> dict[str, Any]:
-        """Rank compatible sets by bed coverage (US-D3.1, read-only)."""
-        host = self._host
-        from open_garden_planner.services.companion_sets import find_sets_for_bed
-
-        return host._agent_bridge.run_on_main(
-            lambda: find_sets_for_bed(host._companion_service, bed_plants, size=size)
-        )
+        return cast("dict[str, Any]", self.dispatch("find_sets_for_bed", {"bed_plants": bed_plants, "size": size}))
 
 
     def _agent_check_placement(
@@ -652,11 +537,7 @@ class AgentHost:
         bed_id: str,
         bed_plants: list[str] | None = None,
     ) -> dict[str, Any]:
-        """Check whether a species is well-placed in a bed (US-D3.1, read-only)."""
-        host = self._host
-        return host._agent_bridge.run_on_main(
-            lambda: host._do_agent_check_placement(species_key, bed_id, bed_plants)
-        )
+        return cast("dict[str, Any]", self.dispatch("check_placement", {"species_key": species_key, "bed_id": bed_id, "bed_plants": bed_plants}))
 
 
     def _do_agent_check_placement(
@@ -665,146 +546,19 @@ class AgentHost:
         bed_id: str,
         bed_plants: list[str] | None = None,
     ) -> dict[str, Any]:
-        """Main-thread body of the read-only MCP ``check_placement`` tool.
-
-        Resolves the bed's own plants when the caller did not supply them, so
-        an unknown ``bed_id`` is reported as such instead of looking like an
-        empty bed (P1-5).
-
-        Bed membership in this codebase is the ``parent_bed_id`` PROPERTY on
-        ``GardenItem`` — NOT Qt item parenting. ``bed.childItems()`` returns
-        ``[]`` for every real bed (``setParentItem`` is used only for label
-        items), so the first version of this silently reported every bed as
-        empty and answered ``overall="neutral"`` for a bed whose real answer
-        was ``"critical"`` — a fabricated clean result, the exact failure class
-        this tool exists to avoid. Membership is read the way
-        ``queries.plants_in_bed`` does, and ``bed_exists`` is resolved
-        UNCONDITIONALLY so supplying ``bed_plants`` cannot bypass the
-        existence check.
-        """
-        host = self._host
-        from open_garden_planner.core.object_types import is_plant_parent_type
-        from open_garden_planner.services.agent.domain import check_placement_for_agent
-
-        bed_exists: bool | None = None
-        try:
-            target_id = UUID(bed_id)
-        except (ValueError, TypeError, AttributeError):
-            target_id = None
-
-        resolved = bed_plants
-        if target_id is not None:
-            bed = host.canvas_scene.find_item_by_id(target_id)
-            # Existence is NOT enough: a plant's own id, or a shape's, also
-            # resolves. Reporting "neutral" for a non-bed says "I inspected
-            # this bed's plants and none relate" about an object that is not a
-            # bed — the same fabrication ADR-045's honesty invariant forbids,
-            # and the published contract says an id that names no bed is
-            # `unknown_bed`. `is_plant_parent_type` is the codebase's own
-            # predicate for "can hold plants" and covers every bed type plus
-            # TRELLIS.
-            if bed is None or not is_plant_parent_type(
-                getattr(bed, "object_type", None)
-            ):
-                bed_exists = False
-            else:
-                bed_exists = True
-                if resolved is None:
-                    resolved = host._agent_bed_species_keys(target_id)
-        else:
-            bed_exists = False
-
-        if resolved is None and bed_exists is not False:
-            # Bed exists but we could not enumerate it — say so rather than
-            # implying the bed is empty.
-            bed_exists = None
-
-        return check_placement_for_agent(
-            host._companion_service,
-            species_key,
-            bed_id,
-            bed_plants=resolved,
-            bed_exists=bed_exists,
-        ).model_dump()
+        return cast("dict[str, Any]", self.run_operation("check_placement", species_key=species_key, bed_id=bed_id, bed_plants=bed_plants))
 
 
     def _agent_bed_species_keys(self, bed_id: UUID) -> list[str] | None:
-        """Species keys of the plants linked to ``bed_id``.
-
-        Reads the ``parent_bed_id`` PROPERTY, which is how this codebase
-        records bed membership (``queries.plants_in_bed`` does the same, and
-        ``canvas_scene``/``commands`` maintain it). Returns ``None`` only if
-        the scene cannot be walked at all, so the caller can tell "the bed is
-        empty" apart from "I could not look".
-        """
-        host = self._host
-        try:
-            items = list(host.canvas_scene.items())
-        except Exception:
-            return None
-
-        out: list[str] = []
-        for item in items:
-            if not host.canvas_scene.is_present(item):
-                continue
-            if getattr(item, "parent_bed_id", None) != bed_id:
-                continue
-            # Delegate to the SHARED resolver rather than re-implementing the
-            # precedence. This was attribute-first while
-            # `_companion_species_name` and `queries._species_name` are
-            # metadata-first, so on a plant where both are set and DISAGREE
-            # (a gallery drop sets both; a later species-search assignment
-            # overwrites only the metadata) the agent resolved the stale
-            # attribute and found zero relationships while the panel found real
-            # ones. One resolver, one answer (the same divergence class ADR-045's
-            # addendum is about).
-            name = host._companion_species_name(item)
-            if name:
-                out.append(str(name).lower())
-        return out
+        return garden.bed_species_keys(self.op_context, bed_id)
 
 
     def _agent_resolve_soil_bed(self, bed_id: str) -> Any:
-        """Resolve ``bed_id`` to a soil-capable canvas item, or raise.
-
-        Succession planning attaches to a BED, so this uses ``is_bed_type``
-        (soil-capable: GARDEN_BED, RAISED_BED, CONTAINER, CONTAINER_ROUND,
-        WALL_PLANTER) rather than the looser ``is_plant_parent_type`` that
-        ``check_placement`` uses. A TRELLIS is a plant parent but holds no soil,
-        so a succession plan on one is refused rather than silently accepted —
-        the difference is deliberate and commented so it is not "corrected" later.
-        """
-        host = self._host
-        from open_garden_planner.core.object_types import is_bed_type
-
-        try:
-            target = UUID(bed_id)
-        except (ValueError, TypeError, AttributeError):
-            raise ValueError(
-                f"{bed_id!r} is not a valid bed id. Use the stable UUID from "
-                "list_objects or get_object."
-            ) from None
-
-        item = host.canvas_scene.find_item_by_id(target)
-        if item is None:
-            raise ValueError(
-                f"No object with id {bed_id!r} exists in this plan. Read "
-                "list_objects for the beds it contains."
-            )
-        if not is_bed_type(getattr(item, "object_type", None)):
-            raise ValueError(
-                f"{bed_id!r} is a "
-                f"{getattr(item, 'object_type', None)} — succession planning "
-                "needs a soil-capable bed (GARDEN_BED, RAISED_BED, CONTAINER, "
-                "CONTAINER_ROUND or WALL_PLANTER)."
-            )
-        return item
+        return garden.resolve_soil_bed(self.op_context, bed_id)
 
 
     def _agent_succession_plan_raw(self, bed_id: str) -> dict[str, Any] | None:
-        """The bed's raw succession plan dict, or None when it has no plan."""
-        host = self._host
-        return host._project_manager.succession_plans.get(bed_id)
+        return garden.succession_plan_raw(self.op_context, bed_id)
 
 
     def _agent_get_succession_plan(
@@ -813,11 +567,7 @@ class AgentHost:
         year: int | None = None,
         today: str | None = None,
     ) -> dict[str, Any]:
-        """Read a bed's succession plan (US-D3.2, read-only)."""
-        host = self._host
-        return host._agent_bridge.run_on_main(
-            lambda: host._do_agent_get_succession_plan(bed_id, year, today)
-        )
+        return cast("dict[str, Any]", self.dispatch("get_succession_plan", {"bed_id": bed_id, "year": year, "today": today}))
 
 
     def _do_agent_get_succession_plan(
@@ -826,21 +576,7 @@ class AgentHost:
         year: int | None,
         today: str | None,
     ) -> dict[str, Any]:
-        """Main-thread body of the read-only ``get_succession_plan`` tool."""
-        host = self._host
-
-        from open_garden_planner.services.agent.domain import get_succession_plan_for_agent
-
-        host._agent_resolve_soil_bed(bed_id)
-        reference = _parse_agent_date(today, datetime.date.today(), "today")
-        view = get_succession_plan_for_agent(
-            host._agent_succession_plan_raw(bed_id),
-            bed_id,
-            year=year,
-            today=reference,
-            location=host._project_manager.location,
-        )
-        return view.model_dump()
+        return cast("dict[str, Any]", self.run_operation("get_succession_plan", bed_id=bed_id, year=year, today=today))
 
 
     def _agent_find_succession_gaps(
@@ -849,11 +585,7 @@ class AgentHost:
         year: int | None = None,
         today: str | None = None,
     ) -> list[dict[str, Any]]:
-        """Report a bed's uncovered growing-season ranges (US-D3.2, read-only)."""
-        host = self._host
-        return host._agent_bridge.run_on_main(
-            lambda: host._do_agent_find_succession_gaps(bed_id, year, today)
-        )
+        return cast("list[dict[str, Any]]", self.dispatch("find_succession_gaps", {"bed_id": bed_id, "year": year, "today": today}))
 
 
     def _do_agent_find_succession_gaps(
@@ -862,22 +594,7 @@ class AgentHost:
         year: int | None,
         today: str | None,
     ) -> list[dict[str, Any]]:
-        """Main-thread body of the read-only ``find_succession_gaps`` tool."""
-        host = self._host
-
-        from open_garden_planner.services.agent.domain import find_succession_gaps_for_agent
-
-        host._agent_resolve_soil_bed(bed_id)
-        reference = _parse_agent_date(today, datetime.date.today(), "today")
-        return [
-            gap.model_dump()
-            for gap in find_succession_gaps_for_agent(
-                host._agent_succession_plan_raw(bed_id),
-                year=year,
-                today=reference,
-                location=host._project_manager.location,
-            )
-        ]
+        return cast("list[dict[str, Any]]", self.run_operation("find_succession_gaps", bed_id=bed_id, year=year, today=today))
 
 
     def _agent_suggest_succession(
@@ -887,13 +604,7 @@ class AgentHost:
         gap_end: str,
         candidates: list[str] | None = None,
     ) -> list[dict[str, Any]]:
-        """Rank crops for a succession gap (US-D3.2, read-only)."""
-        host = self._host
-        return host._agent_bridge.run_on_main(
-            lambda: host._do_agent_suggest_succession(
-                bed_id, gap_start, gap_end, candidates
-            )
-        )
+        return cast("list[dict[str, Any]]", self.dispatch("suggest_succession", {"bed_id": bed_id, "gap_start": gap_start, "gap_end": gap_end, "candidates": candidates}))
 
 
     def _do_agent_suggest_succession(
@@ -903,125 +614,25 @@ class AgentHost:
         gap_end: str,
         candidates: list[str] | None,
     ) -> list[dict[str, Any]]:
-        """Main-thread body of the read-only ``suggest_succession`` tool."""
-        host = self._host
-        from open_garden_planner.services.agent.domain import suggest_succession_for_agent
-
-        host._agent_resolve_soil_bed(bed_id)
-        plan_raw = host._agent_succession_plan_raw(bed_id)
-        records = host._agent_species_records(candidates)
-        within = host._agent_plan_families_before(plan_raw, gap_start)
-        avoid = host._agent_rotation_avoid_families(bed_id)
-        neighbours = host._agent_concurrent_species_keys(plan_raw, gap_start, gap_end)
-
-        return [
-            s.model_dump()
-            for s in suggest_succession_for_agent(
-                candidates=records,
-                gap_start=gap_start,
-                gap_end=gap_end,
-                avoid_families=avoid,
-                within_plan_families=within,
-                neighbour_keys=neighbours,
-                service=host._companion_service,
-            )
-        ]
+        return cast("list[dict[str, Any]]", self.run_operation("suggest_succession", bed_id=bed_id, gap_start=gap_start, gap_end=gap_end, candidates=candidates))
 
 
     def _agent_species_records(self, candidates: list[str] | None) -> list[dict[str, Any]]:
-        """Resolve species names/keys to bundled species records.
-
-        An unresolvable name yields NO record rather than a blank placeholder, so
-        it cannot be suggested as a crop with no family and no maturity.
-        """
-
-        names = candidates or []
-        from open_garden_planner.services.bundled_species_db import lookup_species
-
-        records: list[dict[str, Any]] = []
-        for name in names:
-            found = lookup_species(str(name))
-            if found is not None:
-                records.append(dict(found))
-        return records
+        return garden.species_records(candidates)
 
 
     def _agent_plan_families_before(self, plan_raw: dict[str, Any] | None, gap_start: str) -> list[str]:
-        """Botanical families the bed already plans BEFORE a gap starts.
-
-        Succession is several crops in ONE season, which is why
-        ``CropRotationService.check_plant_placement`` cannot answer this: it
-        compares a candidate only against ``records[0]``, the single most recent
-        planting record, and therefore cannot see "tomato after the garlic entry
-        three slots ago". Succession entries also never enter the rotation
-        history (only the Crop Rotation panel writes those). So the within-plan
-        rule is computed here, from the plan itself, and the cross-YEAR rule is
-        still delegated to the service by ``_agent_rotation_avoid_families``.
-        """
-        from open_garden_planner.services.agent.domain import parse_iso_date
-
-        if not plan_raw:
-            return []
-        start = parse_iso_date(gap_start)
-        families: list[str] = []
-        for entry in plan_raw.get("entries", []):
-            entry_start = parse_iso_date(str(entry.get("start_date", "")))
-            if start is None or entry_start is None or entry_start >= start:
-                continue
-            found = _lookup_entry_species(entry)
-            if found is not None and found.get("family"):
-                families.append(str(found["family"]))
-        return families
+        return garden.plan_families_before(plan_raw, gap_start)
 
 
     def _agent_rotation_avoid_families(self, bed_id: str) -> list[str]:
-        """Cross-year family cooldown from the existing rotation service.
-
-        Reuses ``CropRotationService.get_recommendation`` verbatim — the 3-year
-        same-family rule is its job and is already Qt-free. With no recorded
-        history it reports UNKNOWN and no families to avoid, which correctly
-        constrains nothing.
-        """
-        host = self._host
-        from open_garden_planner.models.crop_rotation import CropRotationHistory, PlantingRecord
-        from open_garden_planner.services.crop_rotation_service import CropRotationService
-
-        # One malformed record must not silently disable the cooldown for
-        # EVERY bed, which a comprehension plus a broad catch did: a record
-        # missing `year` raised and returned [] for the whole garden.
-        records: list[PlantingRecord] = [
-            rec
-            for rec in (
-                _read_crop_rotation_record(raw)
-                for raw in host._project_manager.crop_rotation.get("records", [])
-            )
-            if rec is not None
-        ]
-        service = CropRotationService(CropRotationHistory(records=records))
-        return list(service.get_recommendation(bed_id).avoid_families)
+        return garden.rotation_avoid_families(self.op_context, bed_id)
 
 
     def _agent_concurrent_species_keys(
         self, plan_raw: dict[str, Any] | None, gap_start: str, gap_end: str
     ) -> list[str]:
-        """Species planted in the plan OVERLAPPING a gap — the antagonism peers."""
-        from open_garden_planner.services.agent.domain import parse_iso_date
-
-        if not plan_raw:
-            return []
-        start = parse_iso_date(gap_start)
-        end = parse_iso_date(gap_end)
-        if start is None or end is None:
-            return []
-        keys: list[str] = []
-        for entry in plan_raw.get("entries", []):
-            entry_start = parse_iso_date(str(entry.get("start_date", "")))
-            entry_end = parse_iso_date(str(entry.get("end_date", "")))
-            if entry_start is None or entry_end is None:
-                continue
-            if entry_start <= end and entry_end >= start:
-                keys.extend(_entry_species_names(entry))
-        return keys
+        return garden.concurrent_species_keys(plan_raw, gap_start, gap_end)
 
 
     def _agent_set_succession_plan(
@@ -1030,11 +641,7 @@ class AgentHost:
         entries: list[dict[str, Any]] | None,
         year: int | None = None,
     ) -> dict[str, Any]:
-        """Write a bed's succession plan (US-D3.2, token-gated write)."""
-        host = self._host
-        return host._agent_bridge.run_on_main(
-            lambda: host._do_agent_set_succession_plan(bed_id, entries, year)
-        )
+        return cast("dict[str, Any]", self.dispatch("set_succession_plan", {"bed_id": bed_id, "entries": entries, "year": year}))
 
 
     def _do_agent_set_succession_plan(
@@ -1043,62 +650,7 @@ class AgentHost:
         entries: list[dict[str, Any]] | None,
         year: int | None,
     ) -> dict[str, Any]:
-        """Main-thread body of the token-gated ``set_succession_plan`` tool.
-
-        Validation happens BEFORE the command is built, so a refused call never
-        touches ``ProjectManager.succession_plans`` and never pushes onto the
-        undo stack — the refusal path is asserted, not assumed.
-
-        Mirrors ``_open_succession_plan_dialog``'s orchestration exactly: one
-        ``SetSuccessionPlanCommand`` executed through the shared CommandManager.
-        The canvas succession badge is refreshed by the already-wired
-        ``succession_plans_changed`` signal chain, not by a duplicated call here.
-        """
-        host = self._host
-
-        from open_garden_planner.core.agent.schema import WriteResult
-        from open_garden_planner.core.commands import SetSuccessionPlanCommand
-        from open_garden_planner.services.agent.domain import (
-            SuccessionPlanError,
-            build_succession_plan_for_agent,
-        )
-
-        host._agent_resolve_soil_bed(bed_id)
-
-        resolved_year = year or datetime.date.today().year
-        if resolved_year < 1900 or resolved_year > 2200:
-            raise ValueError(
-                f"year {resolved_year} is out of range; pass a four-digit year."
-            )
-
-        known = host._agent_known_species_keys()
-        if not known:
-            logger.warning(
-                "Species roster unavailable; succession writes will accept any "
-                "species_key, so the rotation and companion checks cannot run "
-                "on them."
-            )
-
-        try:
-            plan = build_succession_plan_for_agent(
-                entries,
-                bed_id,
-                resolved_year,
-                known_species_keys=known or None,
-            )
-        except SuccessionPlanError as exc:
-            raise ValueError(str(exc)) from exc
-
-        cmd = SetSuccessionPlanCommand(host._project_manager, bed_id, plan)
-        host.canvas_view.command_manager.execute(cmd)
-        return WriteResult(
-            action="set_succession_plan",
-            undo_description=(
-                "Delete succession plan"
-                if plan is None
-                else f"Set succession plan ({len(plan.entries)} entries)"
-            ),
-        ).model_dump()
+        return cast("dict[str, Any]", self.run_operation("set_succession_plan", bed_id=bed_id, entries=entries, year=year))
 
 
     def _agent_set_frost_alerts(self, alerts: list[Any]) -> None:
@@ -1111,36 +663,11 @@ class AgentHost:
         self, today: datetime.date, *, year: int | None = None,
         actionable_only: bool = True,
     ) -> Any:
-        """Build the shared ``PlanState`` with an injected reference date.
-
-        One snapshot per tool call, exactly as the Tasks tab builds it, so an
-        agent and the user's own task list can never describe different tasks
-        from different inputs. ``today`` is threaded through
-        ``build_plan_state`` rather than read here, which is what makes the
-        whole answer reproducible.
-        """
-        host = self._host
-        from open_garden_planner.services.task_generator import build_plan_state
-
-        return build_plan_state(
-            host.canvas_scene,
-            host._project_manager,
-            getattr(host, "_agent_frost_alerts", None) or None,
-            host._soil_service,
-            today=today,
-            year=year,
-            actionable_only=actionable_only,
-            include_propagation=True,
-            # A live frost alert keeps its real-world reference day (#859), the
-            # same rule the GUI surfaces use.
-            weather_today=datetime.date.today(),
-        )
+        return garden.build_task_state(self.op_context, today, year=year, actionable_only=actionable_only)
 
 
     def _agent_reference_date(self, today: str | None) -> datetime.date:
-        """Parse the tool's injected reference date, defaulting to the wall clock."""
-
-        return _parse_agent_date(today, datetime.date.today(), "today")
+        return garden.reference_date(today)
 
 
     def _agent_get_tasks(
@@ -1153,13 +680,7 @@ class AgentHost:
         include_dismissed: bool = False,
         today: str | None = None,
     ) -> dict[str, Any]:
-        """Read the task calendar (US-D3.3, read-only)."""
-        host = self._host
-        return host._agent_bridge.run_on_main(
-            lambda: host._do_agent_get_tasks(
-                from_date, to_date, source, bed_id, species_key, include_dismissed, today
-            )
-        )
+        return cast("dict[str, Any]", self.dispatch("get_tasks", {"from_date": from_date, "to_date": to_date, "source": source, "bed_id": bed_id, "species_key": species_key, "include_dismissed": include_dismissed, "today": today}))
 
 
     def _do_agent_get_tasks(
@@ -1172,55 +693,7 @@ class AgentHost:
         include_dismissed: bool,
         today: str | None,
     ) -> dict[str, Any]:
-        """Main-thread body of the read-only ``get_tasks`` tool."""
-        host = self._host
-
-        from open_garden_planner.services.agent.domain import (
-            TASK_SOURCES,
-            get_tasks_for_agent,
-        )
-        from open_garden_planner.services.task_generator import generate_for_date_window
-
-        if source is not None and source not in TASK_SOURCES:
-            raise ValueError(
-                f"source={source!r} is not a task source. Use one of: "
-                f"{', '.join(TASK_SOURCES)}."
-            )
-        if bed_id is not None:
-            host._agent_resolve_soil_bed(bed_id)
-
-        reference = host._agent_reference_date(today)
-        start = (
-            _parse_agent_date(from_date, reference - datetime.timedelta(days=30), "from_date")
-            if from_date
-            else None
-        )
-        end = (
-            _parse_agent_date(to_date, reference + datetime.timedelta(days=30), "to_date")
-            if to_date
-            else None
-        )
-
-        state = host._agent_build_task_state(
-            reference, actionable_only=from_date is None and to_date is None,
-        )
-        view = get_tasks_for_agent(
-            generate_for_date_window(
-                state,
-                start or reference - datetime.timedelta(days=30),
-                end or reference + datetime.timedelta(days=30),
-            ),
-            today=reference,
-            task_states=host._project_manager.task_states,
-            from_date=start,
-            to_date=end,
-            source=source,
-            bed_id=bed_id,
-            species_key=species_key,
-            include_dismissed=include_dismissed,
-            has_frost_dates=state.last_frost is not None,
-        )
-        return view.model_dump()
+        return cast("dict[str, Any]", self.run_operation("get_tasks", from_date=from_date, to_date=to_date, source=source, bed_id=bed_id, species_key=species_key, include_dismissed=include_dismissed, today=today))
 
 
     def _agent_get_task_calendar(
@@ -1228,11 +701,7 @@ class AgentHost:
         year: int | None = None,
         today: str | None = None,
     ) -> dict[str, Any]:
-        """Read the month-bucketed task overview (US-D3.3, read-only)."""
-        host = self._host
-        return host._agent_bridge.run_on_main(
-            lambda: host._do_agent_get_task_calendar(year, today)
-        )
+        return cast("dict[str, Any]", self.dispatch("get_task_calendar", {"year": year, "today": today}))
 
 
     def _do_agent_get_task_calendar(
@@ -1240,26 +709,7 @@ class AgentHost:
         year: int | None,
         today: str | None,
     ) -> dict[str, Any]:
-        """Main-thread body of the read-only ``get_task_calendar`` tool."""
-        host = self._host
-
-        from open_garden_planner.services.agent.domain import get_task_calendar_for_agent
-        from open_garden_planner.services.task_generator import generate_for_date_window
-
-        reference = host._agent_reference_date(today)
-        if year is not None and (year < 1900 or year > 2200):
-            raise ValueError(f"year {year} is out of range; pass a four-digit year.")
-        state = host._agent_build_task_state(reference, year=year, actionable_only=False)
-        view = get_task_calendar_for_agent(
-            generate_for_date_window(
-                state, datetime.date(state.year, 1, 1), datetime.date(state.year, 12, 31),
-            ),
-            today=reference,
-            year=year,
-            task_states=host._project_manager.task_states,
-            has_frost_dates=state.last_frost is not None,
-        )
-        return view.model_dump()
+        return cast("dict[str, Any]", self.run_operation("get_task_calendar", year=year, today=today))
 
 
     def _agent_add_manual_task(
@@ -1270,13 +720,7 @@ class AgentHost:
         bed_id: str | None = None,
         task_id: str | None = None,
     ) -> dict[str, Any]:
-        """File or edit one manual task (US-D3.3, token-gated write)."""
-        host = self._host
-        return host._agent_bridge.run_on_main(
-            lambda: host._do_agent_manual_task(
-                title, date, notes, bed_id, task_id, adding=task_id is None
-            )
-        )
+        return cast("dict[str, Any]", self.dispatch("add_manual_task", {"title": title, "date": date, "notes": notes, "bed_id": bed_id, "task_id": task_id}))
 
 
     def _agent_edit_manual_task(
@@ -1287,17 +731,7 @@ class AgentHost:
         bed_id: str | None = None,
         task_id: str | None = None,
     ) -> dict[str, Any]:
-        """Edit one manual task (US-D3.3, token-gated write).
-
-        Shares one body with ``add_manual_task``: the only difference is which
-        command runs, and a separate body would be a second validation path.
-        """
-        host = self._host
-        return host._agent_bridge.run_on_main(
-            lambda: host._do_agent_manual_task(
-                title, date, notes, bed_id, task_id, adding=False
-            )
-        )
+        return cast("dict[str, Any]", self.dispatch("edit_manual_task", {"title": title, "date": date, "notes": notes, "bed_id": bed_id, "task_id": task_id}))
 
 
     def _do_agent_manual_task(
@@ -1310,140 +744,28 @@ class AgentHost:
         *,
         adding: bool,
     ) -> dict[str, Any]:
-        """Main-thread body of ``add_manual_task`` / ``edit_manual_task``.
-
-        Validation happens BEFORE the command is built, so a refused call never
-        touches ``ProjectManager.manual_tasks`` and never pushes onto the undo
-        stack. One command either way, so one call is exactly one undo step.
-        """
-        host = self._host
-
-        from open_garden_planner.core.agent.schema import ManualTaskResult
-        from open_garden_planner.core.commands import (
-            AddManualTaskCommand,
-            EditManualTaskCommand,
-        )
-        from open_garden_planner.models.task import ManualTask
-
-        clean_title = (title or "").strip()
-        if not clean_title:
-            raise ValueError("title is required and must not be empty.")
-
-        resolved_date = ""
-        if date:
-            resolved_date = _parse_agent_date(
-                date, datetime.date.today(), "date"
-            ).isoformat()
-
-        if bed_id is not None:
-            host._agent_resolve_soil_bed(bed_id)
-
-        if not adding:
-            if not task_id:
-                raise ValueError("task_id is required to edit a task.")
-            if task_id not in host._project_manager.manual_tasks:
-                host._agent_refuse_generated_task(task_id)
-
-        task = ManualTask(
-            date=resolved_date,
-            title=clean_title,
-            notes=notes or "",
-            bed_id=bed_id,
-        )
-        if task_id:
-            task.id = task_id
-
-        cmd = (
-            AddManualTaskCommand(host._project_manager, task)
-            if adding
-            else EditManualTaskCommand(host._project_manager, task)
-        )
-        host.canvas_view.command_manager.execute(cmd)
-        host.tasks_view.schedule_refresh()
-        return ManualTaskResult(
-            task_id=task.id,
-            title=task.title,
-            date=task.date,
-        ).model_dump()
+        return garden.manual_task(self.op_context, title, date, notes, bed_id, task_id, adding=adding)
 
 
     def _agent_refuse_generated_task(self, task_id: str) -> NoReturn:
-        """Refuse a non-manual task id, naming why (US-D3.3).
-
-        Raised when an id is not in ``manual_tasks``. The id is then either a
-        generated task — which is derived state, rebuilt from the plan on every
-        call, so editing or deleting it would be silently undone by the next
-        read — or simply unknown. Both are refusals, and the message says which
-        is which rather than pretending to know.
-        """
-        from open_garden_planner.services.agent.domain import TASK_SOURCES
-
-        raise ValueError(
-            f"No manual task has id {task_id!r}. Generated tasks "
-            f"({', '.join(s for s in TASK_SOURCES if s != 'manual')}) are "
-            "derived from the plan and are rebuilt on every read, so they cannot "
-            "be edited or deleted — editing one would be undone by the next "
-            "call. Use add_manual_task for new work, and dismiss or complete "
-            "this task in the Tasks tab."
-        )
+        garden.refuse_generated_task(task_id)
 
 
     def _agent_delete_manual_task(self, task_id: str) -> dict[str, Any]:
-        """Delete one manual task (US-D3.3, token-gated write)."""
-        host = self._host
-        return host._agent_bridge.run_on_main(
-            lambda: host._do_agent_delete_manual_task(task_id)
-        )
+        return cast("dict[str, Any]", self.dispatch("delete_manual_task", {"task_id": task_id}))
 
 
     def _do_agent_delete_manual_task(self, task_id: str) -> dict[str, Any]:
-        """Main-thread body of the token-gated ``delete_manual_task`` tool."""
-        host = self._host
-        from open_garden_planner.core.agent.schema import ManualTaskResult
-        from open_garden_planner.core.commands import DeleteManualTaskCommand
-
-        # `manual_tasks` stores ManualTask.to_dict() values, not objects.
-        existing = host._project_manager.manual_tasks.get(task_id)
-        if existing is None:
-            host._agent_refuse_generated_task(task_id)
-
-        host.canvas_view.command_manager.execute(
-            DeleteManualTaskCommand(host._project_manager, task_id)
-        )
-        host.tasks_view.schedule_refresh()
-        return ManualTaskResult(
-            task_id=task_id,
-            title=cast(Any, existing).get("title", ""),
-            date=cast(Any, existing).get("date", ""),
-            deleted=True,
-        ).model_dump()
+        return cast("dict[str, Any]", self.run_operation("delete_manual_task", task_id=task_id))
 
 
     @staticmethod
     def _agent_global_target_id() -> str:
-        """The plan-wide soil-test target id (the GUI's 'global' default)."""
-        from open_garden_planner.services.soil_service import GLOBAL_TARGET_ID
-
-        return GLOBAL_TARGET_ID
+        return garden.global_target_id()
 
 
     def _agent_soil_target(self, bed_id: str | None) -> tuple[str, str, bool]:
-        """Resolve ``bed_id`` to a soil-test target id, its label, and a flag.
-
-        Returns ``(target_id, display_name, is_global)``. ``bed_id=None`` means
-        the plan-wide default, the same target the GUI's context menu offers.
-        Anything else must be a soil-capable bed: a TRELLIS is a plant parent
-        but holds no soil, so it is refused here for soil reads exactly as it is
-        for a succession plan.
-        """
-        host = self._host
-        from open_garden_planner.services.soil_service import GLOBAL_TARGET_ID
-
-        if bed_id is None:
-            return GLOBAL_TARGET_ID, QCoreApplication.translate("GardenPlannerApp", "Plan-wide default"), True
-        item = host._agent_resolve_soil_bed(bed_id)
-        name = getattr(item, "name", "") or str(bed_id)
-        return bed_id, name, False
+        return garden.soil_target(self.op_context, bed_id)
 
 
     def _agent_get_soil_status(
@@ -1451,16 +773,7 @@ class AgentHost:
         bed_id: str | None = None,
         today: str | None = None,
     ) -> dict[str, Any]:
-        """Read one bed's effective soil record (US-D3.4, read-only).
-
-        ``bed_id=None`` covers every soil-capable bed, each labelled with its own
-        ``record_source``, so a bed answered by the plan default is never
-        mistaken for a bed that was tested.
-        """
-        host = self._host
-        return host._agent_bridge.run_on_main(
-            lambda: host._do_agent_get_soil_status(bed_id, today)
-        )
+        return cast("dict[str, Any]", self.dispatch("get_soil_status", {"bed_id": bed_id, "today": today}))
 
 
     def _do_agent_get_soil_status(
@@ -1468,53 +781,15 @@ class AgentHost:
         bed_id: str | None,
         today: str | None,
     ) -> dict[str, Any]:
-        """Main-thread body of the read-only ``get_soil_status`` tool."""
-        host = self._host
-        from open_garden_planner.services.agent.domain import _soil_status_from
-
-        reference = host._agent_reference_date(today)
-        if bed_id is not None:
-            targets = [host._agent_soil_target(bed_id)]
-        else:
-            targets = [
-                host._agent_soil_target(item_id)
-                for item_id in host._agent_soil_bed_ids()
-            ]
-
-        payload: dict[str, Any] = {"beds": []}
-        for target_id, name, _is_global in targets:
-            record, source, history = host._agent_effective_soil(target_id)
-            view = _soil_status_from(
-                bed_id=target_id,
-                bed_name=name,
-                record=record,
-                record_source=source,
-                history=history,
-                today=reference,
-                health_level=SoilService.health_level,
-                is_test_overdue=SoilService.is_test_overdue,
-            )
-            payload["beds"].append(view.model_dump())
-        return payload
+        return cast("dict[str, Any]", self.run_operation("get_soil_status", bed_id=bed_id, today=today))
 
 
     def _agent_effective_soil(self, target_id: str) -> tuple[Any, str, Any]:
-        """The service's effective record, provenance and matching history."""
-        host = self._host
-        return host._soil_service.get_effective_record_with_source(target_id)
+        return garden.effective_soil(self.op_context, target_id)
 
 
     def _agent_soil_bed_ids(self) -> list[str]:
-        """Every soil-capable bed id in the plan, sorted."""
-        host = self._host
-        from open_garden_planner.core.object_types import is_bed_type
-
-        ids = [
-            str(cast(Any, item).item_id)
-            for item in host.canvas_scene.items()
-            if is_bed_type(getattr(item, "object_type", None))
-        ]
-        return sorted(ids)
+        return garden.soil_bed_ids(self.op_context)
 
 
     def _agent_recommend_amendments(
@@ -1522,11 +797,7 @@ class AgentHost:
         bed_id: str,
         today: str | None = None,
     ) -> dict[str, Any]:
-        """Read amendment recommendations for one bed (US-D3.4, read-only)."""
-        host = self._host
-        return host._agent_bridge.run_on_main(
-            lambda: host._do_agent_recommend_amendments(bed_id, today)
-        )
+        return cast("dict[str, Any]", self.dispatch("recommend_amendments", {"bed_id": bed_id, "today": today}))
 
 
     def _do_agent_recommend_amendments(
@@ -1534,32 +805,7 @@ class AgentHost:
         bed_id: str,
         today: str | None,
     ) -> dict[str, Any]:
-        """Main-thread body of the read-only ``recommend_amendments`` tool."""
-        host = self._host
-        from open_garden_planner.app.settings import active_language
-        from open_garden_planner.services.agent.domain import (
-            recommend_amendments_for_agent,
-        )
-
-        reference = host._agent_reference_date(today)
-        target_id, _name, _is_global = host._agent_soil_target(bed_id)
-        record, _source, _history = host._agent_effective_soil(target_id)
-        recs = SoilService.calculate_amendments(
-            record,
-            bed_area_m2=(
-                host._lookup_bed_area_m2(target_id)
-                if target_id != host._agent_global_target_id()
-                else 0.0
-            ),
-        )
-        view = recommend_amendments_for_agent(
-            bed_id=target_id,
-            record=record,
-            today=reference,
-            recommendations=recs,
-            language=active_language(),
-        )
-        return view.model_dump()
+        return cast("dict[str, Any]", self.run_operation("recommend_amendments", bed_id=bed_id, today=today))
 
 
     def _agent_get_soil_mismatches(
@@ -1567,11 +813,7 @@ class AgentHost:
         bed_id: str | None = None,
         today: str | None = None,
     ) -> dict[str, Any]:
-        """Read plant/soil disagreements (US-D3.4, read-only)."""
-        host = self._host
-        return host._agent_bridge.run_on_main(
-            lambda: host._do_agent_get_soil_mismatches(bed_id, today)
-        )
+        return cast("dict[str, Any]", self.dispatch("get_soil_mismatches", {"bed_id": bed_id, "today": today}))
 
 
     def _do_agent_get_soil_mismatches(
@@ -1579,67 +821,7 @@ class AgentHost:
         bed_id: str | None,
         today: str | None,
     ) -> dict[str, Any]:
-        """Main-thread body of the read-only ``get_soil_mismatches`` tool.
-
-        Builds the per-bed species lists the same way the canvas overlay does
-        (``child.metadata['plant_species']`` -> ``PlantSpeciesData.from_dict``),
-        so the agent's disagreements and the user's red/amber borders come from
-        one set of records rather than two lookups that can drift.
-        """
-        host = self._host
-        from open_garden_planner.models.plant_data import PlantSpeciesData
-        from open_garden_planner.services.agent.domain import (
-            get_soil_mismatches_for_agent,
-        )
-
-        reference = host._agent_reference_date(today)
-        wanted: set[str] | None = None
-        if bed_id is not None:
-            wanted = {host._agent_soil_target(bed_id)[0]}
-        else:
-            wanted = set(host._agent_soil_bed_ids())
-
-        all_items = list(host.canvas_scene.items())
-        by_bed: dict[str, Any] = {}
-        for item in all_items:
-            target_id = str(getattr(item, "item_id", ""))
-            if target_id not in wanted:
-                continue
-            record, _source, _history = host._agent_effective_soil(target_id)
-            if record is None:
-                by_bed[target_id] = get_soil_mismatches_for_agent(
-                    bed_id=target_id,
-                    today=reference,
-                    details=[],
-                    coverage="no_soil_test",
-                ).model_dump()
-                continue
-            child_ids = {str(c) for c in getattr(item, "_child_item_ids", []) or []}
-            specs: list[Any] = []
-            for child in all_items:
-                if str(getattr(child, "item_id", "")) not in child_ids:
-                    continue
-                ps_dict = (getattr(child, "metadata", None) or {}).get("plant_species")
-                if isinstance(ps_dict, dict) and ps_dict:
-                    with contextlib.suppress(Exception):
-                        specs.append(PlantSpeciesData.from_dict(ps_dict))
-            by_bed[target_id] = get_soil_mismatches_for_agent(
-                bed_id=target_id,
-                today=reference,
-                details=SoilService.get_mismatch_details(record, specs),
-            ).model_dump()
-
-        tested = sum(b["coverage"] == "ok" for b in by_bed.values())
-        coverage = (
-            "no_beds" if not by_bed else
-            "no_soil_test" if not tested else
-            "ok" if tested == len(by_bed) else "partial_soil_tests"
-        )
-        return {
-            "coverage": coverage,
-            "today": reference.isoformat(),
-            "beds": dict(sorted(by_bed.items())),
-        }
+        return cast("dict[str, Any]", self.run_operation("get_soil_mismatches", bed_id=bed_id, today=today))
 
 
     def _agent_record_soil_test(
@@ -1656,14 +838,7 @@ class AgentHost:
         test_date: str | None = None,
         notes: str | None = None,
     ) -> dict[str, Any]:
-        """Record a soil test on the Rapitest kit scale (US-D3.4, token-gated write)."""
-        host = self._host
-        return host._agent_bridge.run_on_main(
-            lambda: host._do_agent_record_soil_test(
-                bed_id, ph, n_level, p_level, k_level, ca_level, mg_level,
-                s_level, soil_texture, test_date, notes,
-            )
-        )
+        return cast("dict[str, Any]", self.dispatch("record_soil_test", {"bed_id": bed_id, "ph": ph, "n_level": n_level, "p_level": p_level, "k_level": k_level, "ca_level": ca_level, "mg_level": mg_level, "s_level": s_level, "soil_texture": soil_texture, "test_date": test_date, "notes": notes}))
 
 
     def _do_agent_record_soil_test(
@@ -1680,141 +855,19 @@ class AgentHost:
         test_date: str | None,
         notes: str | None,
     ) -> dict[str, Any]:
-        """Main-thread body of the token-gated ``record_soil_test`` tool.
-
-        Validation runs BEFORE the command is built, so a refused call leaves
-        ``ProjectManager.soil_tests`` and the undo stack untouched — asserted in
-        the tests, not assumed.
-
-        Mirrors the GUI's soil-test orchestration: one ``AddSoilTestCommand``
-        through the shared CommandManager, then the same three refreshes the
-        dialog path performs, so the canvas mismatch borders, the seasonal
-        badges and the dashboard all agree with the new reading.
-        """
-        host = self._host
-
-        from open_garden_planner.core.agent.schema import WriteResult
-        from open_garden_planner.core.commands import AddSoilTestCommand
-        from open_garden_planner.services.agent.domain import (
-            SoilTestError,
-            build_soil_record_for_agent,
-        )
-
-        target_id, _name, _is_global = host._agent_soil_target(bed_id)
-        try:
-            record = build_soil_record_for_agent(
-                ph=ph,
-                n_level=n_level,
-                p_level=p_level,
-                k_level=k_level,
-                ca_level=ca_level,
-                mg_level=mg_level,
-                s_level=s_level,
-                soil_texture=soil_texture,
-                test_date=test_date,
-                notes=notes,
-                today=datetime.date.today(),
-            )
-        except SoilTestError as exc:
-            raise ValueError(str(exc)) from exc
-
-        host.canvas_view.command_manager.execute(
-            AddSoilTestCommand(host._project_manager, target_id, record)
-        )
-        host.canvas_view.refresh_soil_mismatches()
-        host.canvas_view.refresh_soil_badges()
-        host.calendar_view.refresh()
-        host.tasks_view.schedule_refresh()
-        return WriteResult(
-            action="record_soil_test",
-            undo_description=QCoreApplication.translate("GardenPlannerApp", "Remove soil test"),
-        ).model_dump()
+        return cast("dict[str, Any]", self.run_operation("record_soil_test", bed_id=bed_id, ph=ph, n_level=n_level, p_level=p_level, k_level=k_level, ca_level=ca_level, mg_level=mg_level, s_level=s_level, soil_texture=soil_texture, test_date=test_date, notes=notes))
 
 
     def _agent_get_plant_lists(self) -> list[dict[str, Any]]:
-        """Get plant lists and favorites catalog ON the Qt main thread (US-G4)."""
-        host = self._host
-        return host._agent_bridge.run_on_main(host._do_agent_get_plant_lists)
+        return cast("list[dict[str, Any]]", self.dispatch("get_plant_lists", {}))
 
 
     def _do_agent_get_plant_lists(self) -> list[dict[str, Any]]:
-        from open_garden_planner.models.plant_lists import get_plant_list_store
-
-        store = get_plant_list_store()
-        result: list[dict[str, Any]] = []
-        for pl in store.all_lists():
-            result.append(
-                {
-                    "id": pl.id,
-                    "name": pl.name,
-                    "description": pl.description,
-                    "entries": [
-                        {
-                            "id": entry.id,
-                            "species_key": entry.species_key,
-                            "common_name": entry.species.common_name
-                            if entry.species
-                            else "",
-                            "scientific_name": entry.species.scientific_name
-                            if entry.species
-                            else "",
-                            "note": entry.note,
-                            "added_at": entry.added_at,
-                        }
-                        for entry in pl.entries
-                    ],
-                }
-            )
-        return result
+        return cast("list[dict[str, Any]]", self.run_operation("get_plant_lists"))
 
 
     def _agent_known_species_keys(self) -> set[str]:
-        """Every canonical species key this plan accepts: bundled DB + placed plants.
-
-        The write validator needs KEYS, so this derives them directly with the
-        canonical ``species_key()`` (ADR-016) instead of collecting names and
-        re-resolving them.
-
-        That distinction is the whole point for placed plants. A Permapeople or
-        custom species has a ``source_id`` that is its canonical key, and its
-        name resolves to NOTHING in the bundled DB - so an earlier version that
-        pushed placed-plant names back through ``lookup_species`` got None for
-        every one of them. The roster then missed them and ``set_succession_plan``
-        refused a species the app had just shown the agent, while the sibling
-        tool ``set_species`` accepted it. Three agents disagreeing about the same
-        plant is worse than any one of them being wrong.
-        """
-        host = self._host
-        from open_garden_planner.models.plant_data import species_key
-        from open_garden_planner.services.bundled_species_db import get_species_db
-
-        keys: set[str] = set()
-
-        def _add(record: object) -> None:
-            if not isinstance(record, dict):
-                return
-            key = species_key(record)
-            if key and key != "_unknown":
-                keys.add(key)
-
-        try:
-            for record in get_species_db().values():
-                _add(record)
-        except Exception:
-            # that fails a write; without the bundled roster the species check is
-            # skipped rather than turned into a blanket refusal. The placed-plant
-            # pass below still runs.
-            logger.warning("Could not enumerate bundled species for validation")
-
-        try:
-            for item in host.canvas_scene.items():
-                meta = getattr(item, "metadata", None)
-                species = (meta or {}).get("plant_species")
-                _add(species)
-        except Exception:
-            logger.warning("Could not enumerate placed plants for validation")
-
-        return keys
+        return garden.known_species_keys(self.op_context)
 
 
     def _agent_linked_roof_ridge(self, item: Any) -> list[Any]:
@@ -1925,211 +978,23 @@ class AgentHost:
     def _agent_set_species(
         self, item_id: str, species: str | None, apply_database_size: bool
     ) -> dict[str, Any]:
-        """Assign a plant's species ON the Qt main thread (for the server)."""
-        host = self._host
-        return host._agent_bridge.run_on_main(
-            lambda: host._do_agent_set_species(item_id, species, apply_database_size)
-        )
+        return cast("dict[str, Any]", self.dispatch("set_species", {"item_id": item_id, "species": species, "apply_database_size": apply_database_size}))
 
 
     def _do_agent_set_species(
         self, item_id: str, species: str | None, apply_database_size: bool
     ) -> dict[str, Any]:
-        """Main-thread body of ``set_species`` — one undoable step (US-D2.3).
-
-        Delegates to ``ui.plant_species_assignment.apply_species_to_item``, the
-        helper issue #213 already extracted so the plant-database panel and the
-        Plants-menu species search behave identically. The agent is simply a
-        third caller of it — building an ``ApplySpeciesCommand`` here would
-        have been a fourth definition of "assign a species".
-
-        That helper resizes the drawn footprint so its diameter equals the
-        species' ``max_spread_cm``, silently, unless a manual
-        ``spacing_radius_cm`` override disagrees — in which case the GUI shows
-        a two-button dialog. ``apply_database_size`` is the agent's answer to
-        that dialog: ``True`` applies the database values (clearing the
-        override), ``False`` keeps the user's custom ones. **It is not a
-        general "don't resize" switch** — without a conflicting override the
-        footprint always adopts the database size, exactly as it does in the
-        app.
-
-        Deliberate asymmetry with ``create_object`` (recorded in ADR-036's
-        D2.3 addendum): creation sizes a new plant from the gallery defaults,
-        because ``radius`` is an explicit creation parameter and having a
-        species silently overrule it would make the two arguments fight. An
-        agent that wants a database-sized new plant calls ``create_object``
-        and then ``set_species`` — two documented steps, not a gap.
-
-        Clearing (``species=None``) goes through the same command with
-        ``new_species=None`` and leaves the footprint alone: there is no
-        database size to adopt, and shrinking a plant the user drew because
-        its label was removed would be surprising.
-        """
-        host = self._host
-        from open_garden_planner.core.commands import ApplySpeciesCommand
-        from open_garden_planner.services.bundled_species_db import (
-            lookup_species,
-            merge_calendar_data,
-        )
-        from open_garden_planner.ui.plant_species_assignment import apply_species_to_item
-
-        item = host._agent_resolve_plant(item_id, "set_species")
-        # Assigning a species RESIZES the footprint (to max_spread_cm), so this
-        # is a geometry mutation and must clear the same gate resize_object
-        # does. Without this an agent refused by resize_object could get the
-        # resize through set_species instead — the perimeter with a door in it
-        # that the US-D2.2 senior review found.
-        if species is not None:
-            host._agent_require_unconstrained(item, item_id, "set_species")
-
-        current = item.metadata.get("plant_species")
-        if species is None:
-            old_species = current
-            if not isinstance(old_species, dict):
-                raise ValueError(
-                    f"{item_id} has no species to clear; nothing to change."
-                )
-            cmd = ApplySpeciesCommand(
-                item,
-                old_species,  # a dict — the guard above raised otherwise
-                None,
-                getattr(item, "spacing_radius_cm", None),
-                getattr(item, "spacing_radius_cm", None),
-                None,
-                None,
-                old_species_name=getattr(item, "plant_species", "") or "",  # the name it had
-                new_species_name="",                     # ... and the name it has now
-            )
-            host.canvas_view.command_manager.execute(cmd)
-            host._agent_refresh_soil_mismatches()
-            resulting_key = None
-            undo_description = cmd.description
-        else:
-            record = lookup_species(species)
-            if record is None:
-                raise ValueError(
-                    f"No species named {species!r} in the bundled database. "
-                    "Read the garden://species resource for the full list "
-                    "(scientific names, common names and aliases all match)."
-                )
-            species_dict = merge_calendar_data(dict(record))
-            # Re-assigning the species a plant already has is a no-op that would
-            # still push an undo step — the same lie set_parent_bed refuses.
-            # Compared on the canonical key, so "Tomato" and its scientific name
-            # are recognised as the same request.
-            resolved = species_dict.get("scientific_name")
-            if (
-                isinstance(current, dict)
-                and resolved
-                and current.get("scientific_name") == resolved
-            ):
-                raise ValueError(
-                    f"{item_id} already has species {resolved!r}; nothing to "
-                    "change."
-                )
-            apply_species_to_item(
-                item, species_dict, confirm=lambda: apply_database_size
-            )
-            resulting_key = species_dict.get("scientific_name") or species
-            # The command's label is a constant; name it directly rather than
-            # reading the undo stack's top (apply_species_to_item applies
-            # without pushing when there is no command manager, and the stack
-            # top would then be an unrelated command the agent would be told
-            # Ctrl+Z reverses) or constructing a throwaway command to ask it.
-            # INVARIANT: this string must equal ApplySpeciesCommand.description;
-            # it is the same label the real command would have produced.
-            undo_description = QCoreApplication.translate(
-                "Commands", "Apply species data"
-            )
-
-        cx, cy = host._agent_item_center(item)
-        return {
-            "item_id": item_id,
-            "action": "set_species",
-            "undo_description": undo_description,
-            "x": cx,
-            "y": cy,
-            "species_key": resulting_key,
-        }
+        return cast("dict[str, Any]", self.run_operation("set_species", item_id=item_id, species=species, apply_database_size=apply_database_size))
 
 
     def _agent_set_parent_bed(self, item_id: str, bed_id: str | None) -> dict[str, Any]:
-        """Link/unlink a plant to a bed ON the Qt main thread (for the server)."""
-        host = self._host
-        return host._agent_bridge.run_on_main(
-            lambda: host._do_agent_set_parent_bed(item_id, bed_id)
-        )
+        return cast("dict[str, Any]", self.dispatch("set_parent_bed", {"item_id": item_id, "bed_id": bed_id}))
 
 
     def _do_agent_set_parent_bed(
         self, item_id: str, bed_id: str | None
     ) -> dict[str, Any]:
-        """Main-thread body of ``set_parent_bed`` — one undoable step (US-D2.3).
-
-        A **link change only** — the plant does not move. ``move_object`` is
-        the implicit path (crossing a boundary reparents); this is the explicit
-        one, and it is the only way to reach a state the GUI can reach but no
-        agent could: a plant already sitting inside a bed that was drawn around
-        it, and therefore never linked.
-
-        **It deliberately does not require the plant to be geometrically inside
-        the bed.** The app's own properties-panel Link action does not either,
-        and refusing would make the tool useless for exactly the case it exists
-        for. ``link_is_geometric`` in the result says whether the link and the
-        geometry agree, so an agent can notice and tell the user.
-
-        ``SetParentBedCommand`` handles the rest of the contract itself: its
-        ``set_parent_link`` mutator removes the child id from the old bed and
-        adds it to the new one, and it calls ``trigger_soil_mismatch_refresh``
-        because parent-link mutations do not fire ``QGraphicsScene.changed``
-        (#173). z is derived from the normalized stacking order (issue #338), so
-        no explicit elevation or z snapshot is taken or restored.
-        """
-        host = self._host
-
-        from open_garden_planner.core.agent import edits
-        from open_garden_planner.core.commands import SetParentBedCommand
-        from open_garden_planner.ui.canvas.footprints import centre_is_inside
-
-        plant = host._agent_resolve_plant(item_id, "set_parent_bed")
-        old_parent_id = plant.parent_bed_id
-
-        new_parent_id: UUID | None = None
-        link_is_geometric: bool | None = None
-        if bed_id is not None:
-            bed = host._resolve_agent_item(bed_id)
-            edits.require_plant_parent_type(
-                host._agent_object_type_name(bed), bed_id
-            )
-            new_parent_id = bed.item_id
-            # Containment asks the app's ONE link point (bed_membership_point =
-            # standing_point since #443), so this answer agrees with where the
-            # sun study and the 3D scene stand the plant: a badge, a highlight
-            # or a selection ring cannot move it. Note it is deliberately NOT
-            # _agent_item_center's serialised-geometry centre: that one exists so
-            # a reported x/y matches the read tools.
-            link_is_geometric = centre_is_inside(plant, bed)
-
-        if new_parent_id == old_parent_id:
-            where = "already unlinked" if bed_id is None else f"already linked to {bed_id}"
-            raise ValueError(f"{item_id} is {where}; nothing to change.")
-
-        cmd = SetParentBedCommand(
-            host.canvas_scene, plant, old_parent_id, new_parent_id
-        )
-        host.canvas_view.command_manager.execute(cmd)
-
-        cx, cy = host._agent_item_center(plant)
-        return {
-            "item_id": item_id,
-            "action": "set_parent_bed",
-            "undo_description": cmd.description,
-            "x": cx,
-            "y": cy,
-            "bed_membership_changed": True,
-            "new_parent_bed_id": str(new_parent_id) if new_parent_id else None,
-            "link_is_geometric": link_is_geometric,
-        }
+        return cast("dict[str, Any]", self.run_operation("set_parent_bed", item_id=item_id, bed_id=bed_id))
 
 
     def _agent_arrange_object(self, item_id: str, action: str) -> dict[str, Any]:

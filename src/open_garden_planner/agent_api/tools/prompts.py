@@ -96,7 +96,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         # nothing unless the bed already is a complete clique (P0-2), and then
         # the prompt advises "add more species", which cannot help.
         result = await anyio.to_thread.run_sync(
-            lambda: providers.find_sets_for_bed(existing_plants, 3)
+            lambda: providers.call("find_sets_for_bed", existing_plants, 3)
         )
 
         return agent_prompts.render_plan_polyculture_bed_prompt(
@@ -117,13 +117,13 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         slot list it can write back with set_succession_plan.
         """
         plan_raw = await anyio.to_thread.run_sync(
-            lambda: providers.get_succession_plan(bed_id, None, None)
+            lambda: providers.call("get_succession_plan", bed_id, None, None)
         )
         plan = SuccessionPlanView(**plan_raw)
         gaps = [
             SuccessionGap(**g)
             for g in await anyio.to_thread.run_sync(
-                lambda: providers.find_succession_gaps(bed_id, None, None)
+                lambda: providers.call("find_succession_gaps", bed_id, None, None)
             )
         ]
 
@@ -134,7 +134,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             suggestions = [
                 SuccessionSuggestion(**s)
                 for s in await anyio.to_thread.run_sync(
-                    lambda: providers.suggest_succession(
+                    lambda: providers.call(
+                        "suggest_succession",
                         bed_id, first.start_date, first.end_date, names
                     )
                 )
@@ -171,14 +172,15 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 today = datetime.date.today().isoformat()
 
         task_raw = await anyio.to_thread.run_sync(
-            lambda: providers.get_tasks(
+            lambda: providers.call(
+                "get_tasks",
                 None, None, None, None, None, None, today
             )
         )
         task_list = TaskListView(**task_raw)
         calendar = TaskCalendarView(
             **await anyio.to_thread.run_sync(
-                lambda: providers.get_task_calendar(None, today)
+                lambda: providers.call("get_task_calendar", None, today)
             )
         )
         # Two separate hops (benign TOCTOU), exactly as `audit-plan` does: this is
@@ -206,17 +208,17 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         """
         status = SoilStatusListView(
             **await anyio.to_thread.run_sync(
-                lambda: providers.get_soil_status(bed_id, None)
+                lambda: providers.call("get_soil_status", bed_id, None)
             )
         ).beds[0]
         plan = AmendmentPlanView(
             **await anyio.to_thread.run_sync(
-                lambda: providers.recommend_amendments(bed_id, None)
+                lambda: providers.call("recommend_amendments", bed_id, None)
             )
         )
         mismatches = SoilMismatchBedsView(
             **await anyio.to_thread.run_sync(
-                lambda: providers.get_soil_mismatches(bed_id, None)
+                lambda: providers.call("get_soil_mismatches", bed_id, None)
             )
         ).beds[bed_id]
         # "What is growing here" comes from the snapshot + queries, the same

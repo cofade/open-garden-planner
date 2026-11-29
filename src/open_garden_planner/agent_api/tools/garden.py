@@ -57,7 +57,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 antagonists should be excluded (e.g. plants already in the bed).
         """
         result = await anyio.to_thread.run_sync(
-            lambda: providers.suggest_companions(species_key, exclude_antagonists_of)
+            lambda: providers.call("suggest_companions", species_key, exclude_antagonists_of)
         )
         return [CompanionSuggestion(**item) for item in result]
 
@@ -86,7 +86,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 find_sets_for_bed, which ranks by bed coverage instead.
         """
         result = await anyio.to_thread.run_sync(
-            lambda: providers.find_compatible_sets(candidates, size, must_include)
+            lambda: providers.call("find_compatible_sets", candidates, size, must_include)
         )
         return [CompatibleSet(**item) for item in result]
 
@@ -118,7 +118,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 exists; ``searched_size`` reports what was actually used.
         """
         result = await anyio.to_thread.run_sync(
-            lambda: providers.find_sets_for_bed(bed_plants, size)
+            lambda: providers.call("find_sets_for_bed", bed_plants, size)
         )
         return {
             "sets": result["sets"],
@@ -154,7 +154,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 about a hypothetical arrangement.
         """
         result = await anyio.to_thread.run_sync(
-            lambda: providers.check_placement(species_key, bed_id, bed_plants)
+            lambda: providers.call("check_placement", species_key, bed_id, bed_plants)
         )
         return PlacementCheck(**result)
 
@@ -194,7 +194,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 ``reference_date``.
         """
         result = await anyio.to_thread.run_sync(
-            lambda: providers.get_succession_plan(bed_id, year, today)
+            lambda: providers.call("get_succession_plan", bed_id, year, today)
         )
         return SuccessionPlanView(**result)
 
@@ -227,7 +227,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 carries no timestamp of its own.
         """
         result = await anyio.to_thread.run_sync(
-            lambda: providers.find_succession_gaps(bed_id, year, today)
+            lambda: providers.call("find_succession_gaps", bed_id, year, today)
         )
         return [SuccessionGap(**item) for item in result]
 
@@ -285,7 +285,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             candidates: Species names or keys to consider. Omit for none.
         """
         result = await anyio.to_thread.run_sync(
-            lambda: providers.suggest_succession(
+            lambda: providers.call(
+                "suggest_succession",
                 bed_id, gap_start, gap_end, candidates
             )
         )
@@ -362,7 +363,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 real current date.
         """
         result = await anyio.to_thread.run_sync(
-            lambda: providers.get_tasks(
+            lambda: providers.call(
+                "get_tasks",
                 from_date, to_date, source, bed_id, species_key, include_dismissed, today
             )
         )
@@ -401,7 +403,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             today: ISO reference date. Defaults to the real current date.
         """
         result = await anyio.to_thread.run_sync(
-            lambda: providers.get_task_calendar(year, today)
+            lambda: providers.call("get_task_calendar", year, today)
         )
         return TaskCalendarView(**result)
 
@@ -450,7 +452,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 real current date.
         """
         result = await anyio.to_thread.run_sync(
-            lambda: providers.get_soil_status(bed_id, today)
+            lambda: providers.call("get_soil_status", bed_id, today)
         )
         return SoilStatusListView(**result)
 
@@ -488,7 +490,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             today: ISO reference date. Defaults to the real current date.
         """
         result = await anyio.to_thread.run_sync(
-            lambda: providers.recommend_amendments(bed_id, today)
+            lambda: providers.call("recommend_amendments", bed_id, today)
         )
         return AmendmentPlanView(**result)
 
@@ -535,7 +537,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             today: ISO reference date. Defaults to the real current date.
         """
         result = await anyio.to_thread.run_sync(
-            lambda: providers.get_soil_mismatches(bed_id, today)
+            lambda: providers.call("get_soil_mismatches", bed_id, today)
         )
         return SoilMismatchBedsView(**result)
 
@@ -581,7 +583,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 year: Plan year. Defaults to the current year.
             """
             result = await anyio.to_thread.run_sync(
-                lambda: providers.set_succession_plan(bed_id, entries, year)
+                lambda: providers.call("set_succession_plan", bed_id, entries, year)
             )
             return WriteResult(**result)
 
@@ -616,7 +618,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 bed_id: Optional bed UUID to link the task to.
             """
             result = await anyio.to_thread.run_sync(
-                lambda: providers.add_manual_task(
+                lambda: providers.call(
+                    "add_manual_task",
                     title=title, date=date, notes=notes, bed_id=bed_id, task_id=None
                 )
             )
@@ -653,7 +656,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 bed_id: New bed link, or omit to clear.
             """
             result = await anyio.to_thread.run_sync(
-                lambda: providers.edit_manual_task(
+                lambda: providers.call(
+                    "edit_manual_task",
                     title=title, date=date, notes=notes, bed_id=bed_id, task_id=task_id
                 )
             )
@@ -680,7 +684,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 task_id: The manual task's id, from get_tasks.
             """
             result = await anyio.to_thread.run_sync(
-                lambda: providers.delete_manual_task(task_id)
+                lambda: providers.call("delete_manual_task", task_id)
             )
             return ManualTaskResult(**result)
 
@@ -746,7 +750,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 notes: Free-text detail.
             """
             result = await anyio.to_thread.run_sync(
-                lambda: providers.record_soil_test(
+                lambda: providers.call(
+                    "record_soil_test",
                     bed_id=bed_id,
                     ph=ph,
                     n_level=n_level,
@@ -811,7 +816,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                     spacing override, as described above.
             """
             result = await anyio.to_thread.run_sync(
-                lambda: providers.set_species(item_id, species, apply_database_size)
+                lambda: providers.call("set_species", item_id, species, apply_database_size)
             )
             return WriteResult(**result)
 
@@ -852,6 +857,6 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 bed_id: The target bed's stable UUID, or null to detach.
             """
             result = await anyio.to_thread.run_sync(
-                lambda: providers.set_parent_bed(item_id, bed_id)
+                lambda: providers.call("set_parent_bed", item_id, bed_id)
             )
             return WriteResult(**result)

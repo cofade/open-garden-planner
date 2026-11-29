@@ -123,13 +123,13 @@ class OpContext:
         """End a bundled example's showcase once it is saved as the user's plan (#795)."""
         self._source._end_showcase_after_save(path)
 
-    def lookup_bed_area_m2(self, target_id: str) -> float | None:
-        """A bed's area in square metres, as the soil panels compute it."""
-        return cast("float | None", self._source._lookup_bed_area_m2(target_id))
+    def lookup_bed_area_m2(self, target_id: str) -> float:
+        """A bed's area in square metres, as the soil panels compute it (0.0 if unknown)."""
+        return cast(float, self._source._lookup_bed_area_m2(target_id))
 
-    def companion_species_name(self, item: Any) -> str | None:
+    def companion_species_name(self, item: Any) -> str:
         """The species name the companion panels use for a plant item."""
-        return cast("str | None", self._source._companion_species_name(item))
+        return cast(str, self._source._companion_species_name(item))
 
     def plan_date(self) -> datetime.date:
         """The plan date an agent writes and reads must see.
