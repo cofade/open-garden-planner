@@ -153,8 +153,14 @@ def _nearest_cm(points: np.ndarray, samples: np.ndarray, reach: float = 20.0) ->
     widened by a hair so that its rounded bounds cannot cut a sample at exactly ``reach``.
     A nearest sample at ``reach`` or closer lies in that box, so the minimum found there is
     the minimum over all samples, the same float; a point whose minimum there is farther
-    (or that found no sample) is searched again over all samples."""
+    (or that found no sample) is searched again over all samples. Points, samples and the
+    box are float64 whatever is passed: a float32 bound rounds inward far from the origin."""
+    points = np.asarray(points, dtype=np.float64).reshape(-1, 3)
+    samples = np.asarray(samples, dtype=np.float64).reshape(-1, 3)
+    reach = float(reach)
     out = np.full(len(points), np.inf)
+    if len(points) == 0 or len(samples) == 0:
+        return out
     cells = np.floor(points / reach).astype(np.int64)
     _, group = np.unique(cells, axis=0, return_inverse=True)
     group = group.reshape(-1)
@@ -202,6 +208,43 @@ def test_the_cell_search_finds_what_every_pair_finds() -> None:
     assert float(np.mean(every_pair[:-2] <= 3.0)) == 1.0    # the cells' boxes serve them all
     assert float(every_pair[-2:].min()) > 300.0             # these two take the fallback
     np.testing.assert_array_equal(found, every_pair)
+
+
+def _every_pair_cm(points: np.ndarray, samples: np.ndarray) -> np.ndarray:
+    """The reference: every point against every sample, in float64."""
+    points = np.asarray(points, dtype=np.float64).reshape(-1, 3)
+    samples = np.asarray(samples, dtype=np.float64).reshape(-1, 3)
+    return np.sqrt(((points[:, None, :] - samples[None, :, :]) ** 2).sum(axis=-1).min(axis=1))
+
+
+@pytest.mark.parametrize(("points", "samples"), [
+    # the box holds a sample, but the nearest lies outside it: retried over all samples
+    (np.array([[0.0, 0.0, 0.0]]), np.array([[3.0, 3.0, 3.0], [-4.0, 0.0, 0.0]])),
+    # points on and just inside a cell's boundary, samples at exactly the reach
+    (np.array([[3.0, 0.0, 0.0], [np.nextafter(3.0, 0.0), 0.0, 0.0], [6.0, 3.0, -3.0]]),
+     np.array([[6.0, 0.0, 0.0], [0.0, 0.0, 0.0], [6.0, 6.0, -3.0]])),
+    # duplicate samples
+    (np.array([[0.0, 0.0, 0.0], [0.5, 0.5, 0.5]]), np.array([[1.0, 0.0, 0.0], [1.0, 0.0, 0.0]])),
+    # a tie
+    (np.array([[0.0, 0.0, 0.0]]), np.array([[1.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 2.5, 0.0]])),
+    # negative coordinates
+    (np.array([[-7.5, -2.2, -9.1], [-0.1, -0.1, -0.1]]),
+     np.array([[-8.0, -2.0, -9.0], [-3.1, 0.0, 0.0], [-50.0, -50.0, -50.0]])),
+    # a float32 point far from the origin against float64 samples: a float32 box bound
+    # (2**26 + 3 rounds to 2**26) would miss the nearest and return 2.0 without retrying
+    (np.array([[2.0**26, 0.0, 0.0]], dtype=np.float32),
+     np.array([[2.0**26 + 1.0, 0.0, 0.0], [2.0**26, 2.0, 0.0]])),
+], ids=["nearest-outside-a-full-box", "cell-boundary", "duplicates", "tie", "negative",
+        "float32-points"])
+def test_the_cell_search_on_hand_made_cases(points: np.ndarray, samples: np.ndarray) -> None:
+    """Small cases a cloud may never draw, each against the every-pair reference, bit for bit."""
+    np.testing.assert_array_equal(_nearest_cm(points, samples, reach=3.0),
+                                  _every_pair_cm(points, samples))
+
+
+def test_the_cell_search_of_no_points_is_empty() -> None:
+    found = _nearest_cm(np.zeros((0, 3)), np.ones((4, 3)), reach=3.0)
+    assert found.shape == (0,)
 
 
 @pytest.mark.parametrize(("species", "height", "radius"), [
