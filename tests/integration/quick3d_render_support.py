@@ -167,11 +167,50 @@ def profile_dirs() -> dict[str, str]:
         local = profile / "AppData" / "Local"
         local.mkdir(parents=True, exist_ok=True)
         (profile / "AppData" / "Roaming").mkdir(parents=True, exist_ok=True)
+        share_qt_cache(local / QT_CACHE_APP / "cache")
         return {"USERPROFILE": str(profile), "LOCALAPPDATA": str(local)}
     cache, home = profile / "cache", profile / "home"
     cache.mkdir(parents=True, exist_ok=True)
     home.mkdir(parents=True, exist_ok=True)
+    share_qt_cache(cache / QT_CACHE_APP)
     return {"HOME": str(home), "XDG_CACHE_HOME": str(cache)}
+
+
+#: Names the folder that ``OGP_RENDER3D_CACHE_DIR`` keeps across test processes (#1053).
+CACHE_DIR_VARIABLE = "OGP_RENDER3D_CACHE_DIR"
+#: The application name a driver child runs under (``QCoreApplication`` takes the
+#: interpreter's): its ``QStandardPaths.CacheLocation`` is ``<local>/python/cache`` on
+#: Windows and ``$XDG_CACHE_HOME/python`` elsewhere. Qt Quick 3D's shader cache
+#: (``q3dshadercache-*``), Qt Quick's pipeline cache (``qtpipelinecache-*``) and the QML
+#: cache (``qmlcache``) live there. Qt has no variable for the first.
+QT_CACHE_APP = "python"
+
+
+def share_qt_cache(location: Path) -> None:
+    """With ``OGP_RENDER3D_CACHE_DIR`` set, the profile's Qt cache location becomes a link
+    (a junction on Windows) to that folder, so the drivers of several test processes share
+    one warm cache. Measured (RTX 4070; WARP alike): the scenarios of
+    ``test_quick3d_render.py`` take 67 s with a cold profile and 21 s with a warm one.
+    Settings, application data and the rest of the profile stay in the temporary profile;
+    unset (CI, a bare ``pytest``), nothing changes. ``scripts/run_render_tier.py`` sets one
+    folder per run; each xdist worker gets a folder of its own under it (``gw0`` ...,
+    ``main``), so no two processes write one cache at once. A folder that cannot be
+    linked leaves the cache cold."""
+    shared = os.environ.get(CACHE_DIR_VARIABLE)
+    if not shared or location.exists() or location.is_symlink():
+        return
+    target = Path(shared) / os.environ.get("PYTEST_XDIST_WORKER", "main")
+    target.mkdir(parents=True, exist_ok=True)
+    location.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        if sys.platform == "win32":
+            import _winapi
+
+            _winapi.CreateJunction(str(target), str(location))
+        else:
+            location.symlink_to(target, target_is_directory=True)
+    except OSError:
+        location.mkdir(parents=True, exist_ok=True)  # cold, as without the variable
 
 
 def kept_from_the_real_home(environ: dict[str, str]) -> dict[str, str]:
