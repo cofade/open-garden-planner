@@ -141,12 +141,60 @@ def _nearest_wood_cm(parts, bark: np.ndarray) -> np.ndarray:
                + uv[..., 1:] * (tri[:, None, 2] - tri[:, None, 0])).reshape(-1, 3)
     samples = np.concatenate([samples, wood.positions.astype(np.float64)])
     flowers = flowers_mesh.positions.astype(np.float64)[~is_twig]
-    out = np.empty(len(flowers))
-    for i in range(0, len(flowers), 2000):
-        chunk = flowers[i:i + 2000]
-        d2 = ((chunk[:, None, :] - samples[None, :, :]) ** 2).sum(axis=-1)
-        out[i:i + 2000] = np.sqrt(d2.min(axis=1))
+    return _nearest_cm(flowers, samples)
+
+
+def _nearest_cm(points: np.ndarray, samples: np.ndarray, reach: float = 20.0) -> np.ndarray:
+    """Per point, the exact distance to its nearest sample - searched cell by cell (#1058).
+
+    Every pair against every pair cost a cherry 25 s (35,000 petal vertices x 100,000
+    samples). The points are taken by ``reach``-sized cells; a cell's nearest samples are
+    looked for among the samples within ``reach`` of the cell's box. A nearest sample at
+    ``reach`` or closer lies in that box, so the minimum found there is the minimum over
+    all samples, the same float; a point whose minimum there is farther (or that found no
+    sample) is searched again over all samples."""
+    out = np.full(len(points), np.inf)
+    cells = np.floor(points / reach).astype(np.int64)
+    _, group = np.unique(cells, axis=0, return_inverse=True)
+    group = group.reshape(-1)
+    order = np.argsort(group, kind="stable")
+    by_x = np.argsort(samples[:, 0], kind="stable")
+    xs = samples[by_x, 0]
+
+    def search(members: np.ndarray, near: np.ndarray) -> None:
+        step = max(1, 4_000_000 // max(len(near), 1))     # at most 4 M pairs at a time
+        for i in range(0, len(members), step):
+            chunk = members[i:i + step]
+            d2 = ((points[chunk, None, :] - near[None, :, :]) ** 2).sum(axis=-1)
+            out[chunk] = np.sqrt(d2.min(axis=1))
+
+    for members in np.split(order, np.flatnonzero(np.diff(group[order])) + 1):
+        low = points[members].min(axis=0) - reach
+        high = points[members].max(axis=0) + reach
+        start = int(np.searchsorted(xs, low[0], side="left"))
+        stop = int(np.searchsorted(xs, high[0], side="right"))
+        near = samples[by_x[start:stop]]
+        near = near[((near[:, 1:] >= low[1:]) & (near[:, 1:] <= high[1:])).all(axis=1)]
+        if len(near):
+            search(members, near)
+    far = np.flatnonzero(out > reach)
+    if len(far):
+        search(far, samples)
     return out
+
+
+def test_the_cell_search_finds_what_every_pair_finds() -> None:
+    """``_nearest_cm`` against the every-pair search it replaced, bit for bit - with
+    points far beyond its reach, whose cells hold no sample near them and are searched
+    again over all samples."""
+    rng = np.random.default_rng(4)
+    samples = rng.uniform(-100.0, 100.0, size=(3000, 3))
+    points = np.concatenate([rng.uniform(-110.0, 110.0, size=(2000, 3)),
+                             [[400.0, 0.0, 0.0], [0.0, -350.0, 90.0]]])
+    every_pair = np.sqrt(((points[:, None, :] - samples[None, :, :]) ** 2).sum(axis=-1).min(axis=1))
+    found = _nearest_cm(points, samples, reach=5.0)
+    assert float(every_pair[-2:].min()) > 200.0          # the two far points took the fallback
+    np.testing.assert_array_equal(found, every_pair)
 
 
 @pytest.mark.parametrize(("species", "height", "radius"), [
