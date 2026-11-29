@@ -114,6 +114,11 @@
     "state": "OPEN",
     "title": "3D render tier: run correctness tests in parallel on a GPU, keep the measuring tests alone"
   },
+  "1053": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "3D render tier: start fewer driver processes and find the slow modules"
+  },
   "1054": {
     "is_pr": false,
     "state": "OPEN",
