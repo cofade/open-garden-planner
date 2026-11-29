@@ -392,7 +392,7 @@ access to GitHub's runners and is unproven until its first run** — the smoke t
 particular, which no workflow ran before, and the supervising process of the self-test inside
 a GitHub job.
 
-**The 3D render tier (`render3d`, Phase 17 L1.2).** The `test` job cannot render 3D: under the
+**The 3D render tier (`render3d`, Phase 17 L1.2).** The `test-shards` partitions cannot render 3D: under the
 offscreen platform Qt Quick uses the software scene graph. The `render3d` job runs
 `tests/integration/test_quick3d_render.py`, `test_quick3d_engine.py`,
 `test_quick3d_selftest.py`, `test_quick3d_lifecycle.py`, — the baked ground, L1.5 —

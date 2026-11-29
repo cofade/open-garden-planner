@@ -168,8 +168,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Require every partition
         shell: bash
@@ -201,15 +199,22 @@ jobs:
 
       # Report only. A missing baseline (the first run, an expired artifact, a token
       # without `actions: read`) is tolerated here, and the script always exits 0.
+      # `--event push`: only a push to this repository's master is a baseline. A pull
+      # request from a fork whose branch is named `master` also matches `--branch master`,
+      # and its artifact is untrusted (the script escapes every node ID it prints).
+      # On a red run this job stops at its first step, so the joined artifact and this
+      # report exist for green runs only; a red partition's own report is still uploaded.
       - name: Report test durations against master
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p baseline
-          run_id="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow CI --branch master --status success --limit 1 --json databaseId --jq '.[0].databaseId' || true)"
+          run_id="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow CI --branch master --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId' || true)"
           if [ -n "$run_id" ]; then
             gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name test-durations-linux --dir baseline || echo "no baseline artifact in run $run_id"
           fi
-          python scripts/compare_test_durations.py --current test-durations.txt --baseline baseline/test-durations.txt >> "$GITHUB_STEP_SUMMARY"
+          python scripts/compare_test_durations.py --current test-durations.txt --baseline baseline/test-durations.txt --baseline-label "CI run ${run_id:-none} on master" >> "$GITHUB_STEP_SUMMARY"
 
   security:
     name: Security
@@ -376,13 +381,13 @@ jobs:
     needs: [coverage, coverage-perf]
     if: always()
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup-locked-env
       - name: Require every measurement
         shell: bash
         run: |
           test "${{ needs.coverage.result }}" = success
           test "${{ needs.coverage-perf.result }}" = success
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-locked-env
       - name: Download every coverage input
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

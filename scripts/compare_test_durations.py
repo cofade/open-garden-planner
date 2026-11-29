@@ -15,13 +15,21 @@ than twice its baseline time.
 **It always exits 0.** This is the report half of the growth brake in #1049; the gate
 half is #1059. A missing, empty or unreadable baseline (the first run after the
 artifact name changed, an expired artifact, a fork without `actions: read`) gives the
-report without the comparison and a line that says why. The line parser is the one
-``scripts/measure_test_suite_latency.py`` uses, so both read a report the same way.
+report without the comparison and a line that says why. The line pattern is the one
+``scripts/measure_test_suite_latency.py`` uses, so both read a report the same way; this
+script keeps its own totals because it needs every test, not that script's top 20.
+
+**The baseline is untrusted input.** It is an artifact of an earlier run, and the CI step
+only accepts a push to master, but the script does not rely on that: a line that does not
+parse is ignored, and every node ID, file name and label is escaped before it is written
+into Markdown (`|` cannot split a table cell, a backtick or `<` cannot open a code span or
+an HTML tag, a line break cannot start a new block).
 """
 
 from __future__ import annotations
 
 import argparse
+import html
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -49,13 +57,24 @@ class Durations:
     files: dict[str, float] = field(default_factory=dict)
 
 
+def md(text: object) -> str:
+    """`text` as inert inline Markdown inside a table cell: an escaped HTML code element."""
+    flat = " ".join(str(text).split())
+    escaped = html.escape(flat, quote=True).replace("|", "&#124;").replace("`", "&#96;")
+    return f"<code>{escaped}</code>"
+
+
 def parse(lines: list[str]) -> Durations:
+    """Sum the duration lines; anything else, or a line that does not parse, is skipped."""
     result = Durations()
     for raw in lines:
         match = DURATION_LINE.match(raw.strip())
         if match is None:
             continue
-        seconds = float(match.group("secs"))
+        try:
+            seconds = float(match.group("secs"))
+        except ValueError:
+            continue
         phase = match.group("phase")
         node = match.group("node")
         result.phases[phase] = result.phases.get(phase, 0.0) + seconds
@@ -74,10 +93,10 @@ def load(path: Path | None) -> tuple[Durations | None, str]:
     try:
         lines = read_report(path)
     except OSError as exc:
-        return None, f"the baseline `{path}` could not be read ({exc.__class__.__name__})"
+        return None, f"the baseline {md(path)} could not be read ({exc.__class__.__name__})"
     parsed = parse(lines)
     if not parsed.calls:
-        return None, f"the baseline `{path}` holds no duration lines"
+        return None, f"the baseline {md(path)} holds no duration lines"
     return parsed, ""
 
 
@@ -101,7 +120,8 @@ def _totals_table(current: Durations, baseline: Durations | None) -> list[str]:
     return rows
 
 
-def render(current: Durations, baseline: Durations | None, why_not: str = "") -> str:
+def render(current: Durations, baseline: Durations | None, why_not: str = "",
+           label: str = "") -> str:
     out = ["## Test durations (report only)", ""]
     if not current.calls:
         out.append("No duration lines were found in the current report.")
@@ -110,13 +130,14 @@ def render(current: Durations, baseline: Durations | None, why_not: str = "") ->
     if baseline is None:
         out.append(f"No comparison: {why_not or 'no baseline'}.")
     else:
-        out.append(f"Compared with a baseline of {len(baseline.calls)} timed tests.")
+        source = f" ({md(label)})" if label else ""
+        out.append(f"Compared with a baseline of {len(baseline.calls)} timed tests{source}.")
     out += ["", *_totals_table(current, baseline), ""]
 
     out += [f"### The {TOP} slowest files (call time)", "", "| Seconds | File |", "|---:|---|"]
-    out += [f"| {secs:.1f} | `{name}` |" for name, secs in _ranked(current.files)[:TOP]]
+    out += [f"| {secs:.1f} | {md(name)} |" for name, secs in _ranked(current.files)[:TOP]]
     out += ["", f"### The {TOP} slowest tests (call time)", "", "| Seconds | Test |", "|---:|---|"]
-    out += [f"| {secs:.2f} | `{name}` |" for name, secs in _ranked(current.calls)[:TOP]]
+    out += [f"| {secs:.2f} | {md(name)} |" for name, secs in _ranked(current.calls)[:TOP]]
 
     if baseline is not None:
         new = [(name, secs) for name, secs in _ranked(current.calls)
@@ -130,7 +151,7 @@ def render(current: Durations, baseline: Durations | None, why_not: str = "") ->
         out += ["", f"### New tests slower than {NEW_TEST_SECONDS:.0f} s", ""]
         if new:
             out += ["| Seconds | Test |", "|---:|---|"]
-            out += [f"| {secs:.2f} | `{name}` |" for name, secs in new]
+            out += [f"| {secs:.2f} | {md(name)} |" for name, secs in new]
         else:
             out.append("None.")
         out += ["", f"### Tests slower than {SLOWER_FLOOR_SECONDS:.0f} s that take more than "
@@ -139,7 +160,7 @@ def render(current: Durations, baseline: Durations | None, why_not: str = "") ->
             out += ["| Seconds | Baseline | Factor | Test |", "|---:|---:|---:|---|"]
             out += [
                 f"| {secs:.2f} | {before:.2f} | "
-                f"{(secs / before) if before else float('inf'):.1f}x | `{name}` |"
+                f"{(secs / before) if before else float('inf'):.1f}x | {md(name)} |"
                 for name, secs, before in slower
             ]
         else:
@@ -154,15 +175,17 @@ def main(argv: list[str] | None = None) -> int:
                         help="this run's pytest --durations=0 report")
     parser.add_argument("--baseline", type=Path,
                         help="an earlier run's report; optional, and never required to exist")
+    parser.add_argument("--baseline-label", default="",
+                        help="where the baseline came from, printed (escaped) in the report")
     args = parser.parse_args(argv)
     try:
         current = parse(read_report(args.current))
     except OSError as exc:
-        print(f"## Test durations (report only)\n\nThe current report `{args.current}` "
+        print(f"## Test durations (report only)\n\nThe current report {md(args.current)} "
               f"could not be read ({exc.__class__.__name__}).")
         return 0
     baseline, why_not = load(args.baseline)
-    print(render(current, baseline, why_not), end="")
+    print(render(current, baseline, why_not, args.baseline_label), end="")
     return 0
 
 

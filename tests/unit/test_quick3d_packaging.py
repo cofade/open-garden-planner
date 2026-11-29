@@ -451,6 +451,10 @@ class TestRenderJob:
         budget = [s for s in job["steps"]
                   if "::test_real_engine_scrubs_300_models_within_frame_budget" in str(s.get("run", ""))]
         assert len(workspace) == len(budget) == 2
+        pytest_steps = [s for s in job["steps"] if "pytest" in str(s.get("run", ""))]
+        assert len(pytest_steps) == len(engine) + len(workspace) + len(budget), (
+            "a pytest step that is none of engine / workspace / budget would run in every "
+            "group unchecked")
         for step in engine:
             command = step["run"]
             assert " -k " not in command and "-k=" not in command, command

@@ -413,6 +413,12 @@ the Coverage partitions took 15 and 17 minutes, Render 3D 24.5 (Linux) and 32.5 
 - `Test` joins the four duration reports into the `test-durations-linux` artifact this ADR
   already names and writes a report-only comparison with the last successful master run into
   the job summary (`scripts/compare_test_durations.py`, exit code always 0). The gate is #1059.
+  The baseline is the last successful **push** run on master (a fork's pull request from a
+  branch named `master` would otherwise match), and the script escapes every node ID it
+  prints. On a red run `Test` stops at its first step, so the joined artifact and the
+  comparison exist for green runs; each partition still uploads its own report. The report
+  steps can fail `Test` only through an artifact-service or `gh` outage, not through a test;
+  a re-run of `Test` alone is cheap, and the issue placed the report in `Test` on purpose.
 
 **Alternatives.** More than four partitions: each runner pays 60-90 s of set-up, and GitHub
 Free runs 20 jobs at a time; the run now has 27 jobs. `xdist_group` stays rejected (above). A
@@ -421,8 +427,9 @@ hand-kept file list per partition would drift; the hash needs no maintenance.
 **Pins.** `tests/unit/test_gate_commands.py::_assert_test_topology` (matrix exactly
 `[0, 1, 2, 3]`, the `--shard` total equal to the matrix length, no `if`/`continue-on-error` on
 the partition or perf jobs, `Test` with `if: always()`, exact `needs` and the two exact result
-lines) with nine mutations; the same total-equals-matrix check and mutation for Coverage;
-`scripts/replay_gate_mutations.py` (20 mutations, two pins);
+lines, the exact partition command as argv, the report chain and `--event push` for the
+baseline) with 19 mutations; the same total-equals-matrix and exact-command checks for
+Coverage; `scripts/replay_gate_mutations.py` (24 mutations, two pins);
 `tests/unit/test_quick3d_packaging.py::TestRenderJob` (the union of the groups is the old file
 list, no file in two groups, the extra steps in exactly one group per system).
 

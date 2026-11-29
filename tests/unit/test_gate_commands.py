@@ -1437,6 +1437,24 @@ PARTITIONS = 4
 _SHARD_OPTION = re.compile(r"--shard=\$\{\{ matrix\.shard \}\}/(?P<total>\d+)(?!\S)")
 
 
+#: The partition commands, as argv, EXACTLY (#1051 review). The whole default suite now
+#: runs in these two commands, so they get the #513 treatment by equality rather than by
+#: a list of refused shapes: `|| true`, `; exit 0`, `--co`, `tests/unit`, `-k`, a second
+#: `--shard=0/4` override (the last one wins, so every runner would run partition 0) and a
+#: dropped `pipefail` all change the argv list and fail here.
+TEST_PARTITION_COMMANDS = [
+    ["set", "-o", "pipefail"],
+    ["pytest", "tests/", "-v", "--durations=0", "-p", "scripts.ci_shard",
+     "--shard=${{", "matrix.shard", f"}}}}/{PARTITIONS}", "2>&1"],
+    ["tee", "test-durations.txt"],
+]
+COVERAGE_PARTITION_COMMANDS = [
+    ["python", "-m", "pytest", "tests/", "-v", "-m", "not perf", "--durations=0",
+     "-p", "scripts.ci_shard", "--shard=${{", "matrix.shard", f"}}}}/{PARTITIONS}",
+     "--cov=open_garden_planner", "--cov-branch", "--cov-report="],
+]
+
+
 def _assert_partitioned(job: dict, command: str) -> None:
     """The matrix is exactly 0..N-1 and the command's `--shard` total is that same N.
 
@@ -1464,8 +1482,11 @@ def _assert_coverage_topology(workflow: dict) -> None:
         step = commands[0]
         assert "if" not in step and not step.get("continue-on-error")
         assert "--cov-branch" in step["run"]
-    measure = next(step["run"] for step in parallel["steps"] if "--cov=" in str(step.get("run", "")))
+    measure_step = next(step for step in parallel["steps"] if "--cov=" in str(step.get("run", "")))
+    measure = measure_step["run"]
     _assert_partitioned(parallel, measure)
+    assert _commands_of(measure) == COVERAGE_PARTITION_COMMANDS, _commands_of(measure)
+    assert not _pytest_addopts_env(measure_step, parallel), "PYTEST_ADDOPTS reaches the partition"
     for job, data_file, artifact_name in (
         (parallel, "coverage-data/nonperf-${{ matrix.shard }}.coverage", "coverage-data-${{ matrix.shard }}"),
         (perf, "coverage-data/perf.coverage", "coverage-data-perf"),
@@ -1484,6 +1505,7 @@ def _assert_coverage_topology(workflow: dict) -> None:
                                     "path": "coverage-data/"}
     propagate = [step for step in floor["steps"] if step.get("name") == "Require every measurement"]
     assert len(propagate) == 1
+    assert floor["steps"][0] is propagate[0], "the result check must be the first step"
     assert "if" not in propagate[0] and not propagate[0].get("continue-on-error")
     assert propagate[0]["run"].strip().splitlines() == [
         'test "${{ needs.coverage.result }}" = success',
@@ -1512,7 +1534,8 @@ def test_coverage_shards_and_merge_are_pinned() -> None:
 
 @pytest.mark.parametrize("mutation", ["missing_shard", "missing_perf", "advisory",
                                       "skipped_measurement", "lost_branch", "lost_merge_input",
-                                      "total_differs_from_matrix"])
+                                      "total_differs_from_matrix", "second_shard_override",
+                                      "k_filter", "require_not_first"])
 def test_coverage_topology_pin_rejects_incomplete_measurements(mutation: str) -> None:
     import yaml
 
@@ -1537,6 +1560,15 @@ def test_coverage_topology_pin_rejects_incomplete_measurements(mutation: str) ->
     elif mutation == "total_differs_from_matrix":
         step = next(s for s in jobs["coverage"]["steps"] if "--cov=" in str(s.get("run", "")))
         step["run"] = step["run"].replace(f"/{PARTITIONS}", f"/{PARTITIONS + 1}")
+    elif mutation == "second_shard_override":
+        step = next(s for s in jobs["coverage"]["steps"] if "--cov=" in str(s.get("run", "")))
+        step["run"] = step["run"].replace("--cov-branch", f"--cov-branch --shard=0/{PARTITIONS}")
+    elif mutation == "k_filter":
+        step = next(s for s in jobs["coverage"]["steps"] if "--cov=" in str(s.get("run", "")))
+        step["run"] = step["run"].replace("--cov-branch", "--cov-branch -k nothing_matches")
+    elif mutation == "require_not_first":
+        steps = jobs["coverage-floor"]["steps"]
+        steps.append(steps.pop(0))
     with pytest.raises(AssertionError):
         _assert_coverage_topology(workflow)
 
@@ -1555,6 +1587,10 @@ def _assert_test_topology(workflow: dict) -> None:
     run_steps = [step for step in shards["steps"] if "pytest" in str(step.get("run", ""))]
     assert len(run_steps) == 1, "test-shards must run the suite in exactly one step"
     _assert_partitioned(shards, run_steps[0]["run"])
+    assert run_steps[0].get("shell") == "bash", "without `shell: bash`, `tee` can mask a red suite"
+    assert _commands_of(run_steps[0]["run"]) == TEST_PARTITION_COMMANDS, (
+        _commands_of(run_steps[0]["run"]))
+    assert not _pytest_addopts_env(run_steps[0], shards), "PYTEST_ADDOPTS reaches the partition"
     assert "scripts.ci_shard" not in str(perf), "the serial perf run must not be partitioned"
     for name, job in (("test-shards", shards), ("test-perf", perf)):
         assert "if" not in job, f"`{name}` is conditional"
@@ -1579,6 +1615,29 @@ def _assert_test_topology(workflow: dict) -> None:
     for step in aggregate["steps"]:
         assert not step.get("continue-on-error"), step.get("name")
         assert "if" not in step, f"`{step.get('name')}` in `Test` is conditional"
+    # The duration report chain: the artifact name is the one ADR-058 refers to, all four
+    # partitions are joined, and the baseline is a PUSH to master - a fork's pull request
+    # from a branch named `master` matches `--branch master` too, and is untrusted.
+    downloads = [step for step in aggregate["steps"] if "download-artifact@" in str(step.get("uses", ""))]
+    assert [step["with"] for step in downloads] == [
+        {"pattern": "test-durations-linux-*", "path": "durations/"}]
+    joins = [step for step in aggregate["steps"] if step.get("name") == "Join the four reports"]
+    assert len(joins) == 1
+    assert _commands_of(joins[0]["run"]) == [
+        ["cat", "durations/*/test-durations.txt", ">", "test-durations.txt"]]
+    uploads = [step for step in aggregate["steps"] if "upload-artifact@" in str(step.get("uses", ""))]
+    assert [step["with"] for step in uploads] == [
+        {"name": "test-durations-linux", "path": "test-durations.txt"}]
+    reports = [step for step in aggregate["steps"] if "compare_test_durations.py" in str(step.get("run", ""))]
+    assert len(reports) == 1
+    # The lookup sits inside `run_id="$(…)"`, so it is read from the command substitution.
+    lookups = [shlex.split(found) for found in re.findall(r"\$\((gh run list[^)]*)\)", reports[0]["run"])]
+    assert len(lookups) == 1, lookups
+    lookup = lookups[0]
+    assert _flag_value(lookup, "--event") == "push", lookup
+    assert _flag_value(lookup, "--branch") == "master", lookup
+    assert _flag_value(lookup, "--status") == "success", lookup
+    assert "GH_TOKEN" not in aggregate.get("env", {}), "scope the token to the report step"
 
 
 def test_the_test_partitions_and_their_aggregate_are_pinned() -> None:
@@ -1594,6 +1653,8 @@ def test_the_test_partitions_and_their_aggregate_are_pinned() -> None:
     "missing_partition", "total_differs_from_matrix", "partition_continue_on_error",
     "partition_if_false", "perf_missing_from_needs", "changed_require_line",
     "aggregate_not_always", "perf_job_if_false", "aggregate_renamed",
+    "or_true", "exit_0", "collect_only", "subdirectory", "k_filter", "addopts_env",
+    "no_pipefail", "second_shard_override", "baseline_from_any_event", "one_report_joined",
 ])
 def test_test_topology_pin_rejects_a_partition_that_cannot_fail_test(mutation: str) -> None:
     import yaml
@@ -1625,6 +1686,29 @@ def test_test_topology_pin_rejects_a_partition_that_cannot_fail_test(mutation: s
         jobs["test-perf"]["if"] = "false"
     elif mutation == "aggregate_renamed":
         jobs["test"]["name"] = "Tests"
+    elif mutation == "or_true":
+        run_step["run"] = run_step["run"].replace("tee test-durations.txt", "tee test-durations.txt || true")
+    elif mutation == "exit_0":
+        run_step["run"] = run_step["run"].rstrip("\n") + "; exit 0\n"
+    elif mutation == "collect_only":
+        run_step["run"] = run_step["run"].replace("--durations=0", "--durations=0 --co")
+    elif mutation == "subdirectory":
+        run_step["run"] = run_step["run"].replace("pytest tests/ ", "pytest tests/unit ")
+    elif mutation == "k_filter":
+        run_step["run"] = run_step["run"].replace("--durations=0", "--durations=0 -k nothing_matches")
+    elif mutation == "addopts_env":
+        run_step["env"]["PYTEST_ADDOPTS"] = "--co"
+    elif mutation == "no_pipefail":
+        run_step["run"] = run_step["run"].replace("set -o pipefail\n", "")
+        del run_step["shell"]
+    elif mutation == "second_shard_override":
+        run_step["run"] = run_step["run"].replace(" 2>&1", f" --shard=0/{PARTITIONS} 2>&1")
+    elif mutation == "baseline_from_any_event":
+        report = next(s for s in jobs["test"]["steps"] if "compare_test_durations" in str(s.get("run", "")))
+        report["run"] = report["run"].replace(" --event push", "")
+    elif mutation == "one_report_joined":
+        join = next(s for s in jobs["test"]["steps"] if s.get("name") == "Join the four reports")
+        join["run"] = join["run"].replace("durations/*/", "durations/test-durations-linux-0/")
     with pytest.raises(AssertionError):
         _assert_test_topology(workflow)
 

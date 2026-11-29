@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Replay twenty in-tree perturbations of ``ci.yml`` and assert the gate pins notice.
+"""Replay twenty-four in-tree perturbations of ``ci.yml`` and assert the gate pins notice.
 
 ``tests/unit/test_gate_commands.py::test_ci_runs_the_whole_perf_set_serially`` is the
 pin that keeps the perf gate honest: the ``Test performance`` job (``test-perf``) must run
@@ -8,7 +8,7 @@ them, and the serial coverage job must measure them separately.
 ``test_the_test_partitions_and_their_aggregate_are_pinned`` keeps the required ``Test``
 check honest since #1051: it aggregates the four ``test-shards`` partitions and
 ``test-perf``, and a failed partition must fail it rather than skip it. This harness
-verifies that the two pins catch regressions across 18 perturbations (and continue to
+verifies that the two pins catch regressions across 22 perturbations (and continue to
 pass 2 benign controls).
 
 Each case edits ``ci.yml``, runs the pin, and records whether the pin failed. A case
@@ -60,6 +60,10 @@ _FAILED_IN_PIN = re.compile(
 )
 
 QUIET_STEP = "Run performance budgets on a quiet runner"
+SHARD_RUN = (
+    "          pytest tests/ -v --durations=0 -p scripts.ci_shard --shard=${{ matrix.shard }}/4"
+    " 2>&1 | tee test-durations.txt"
+)
 SERIAL_STEP = "Measure the perf tests serially"
 
 
@@ -207,6 +211,32 @@ MUTATIONS: tuple[Mutation, ...] = (
             '          test "${{ needs.test-perf.result }}" != failure\n',
         ),
         lambda p: _assert_true("!= failure" in _step(p, "test", "Require every partition")["run"]),
+    ),
+    Mutation(
+        "|| true on a test partition",
+        "caught",
+        lambda t: _replace(t, f"{SHARD_RUN}\n", f"{SHARD_RUN} || true\n"),
+        lambda p: _assert_true("|| true" in _step(p, "test-shards", "Run tests")["run"]),
+    ),
+    Mutation(
+        "a second --shard override on a test partition",
+        "caught",
+        lambda t: _replace(t, f"{SHARD_RUN}\n", SHARD_RUN.replace(" 2>&1", " --shard=0/4 2>&1") + "\n"),
+        lambda p: _assert_true("--shard=0/4" in _step(p, "test-shards", "Run tests")["run"]),
+    ),
+    Mutation(
+        "-k on a test partition",
+        "caught",
+        lambda t: _replace(t, f"{SHARD_RUN}\n", SHARD_RUN.replace(" 2>&1", " -k nothing 2>&1") + "\n"),
+        lambda p: _assert_true("-k nothing" in _step(p, "test-shards", "Run tests")["run"]),
+    ),
+    Mutation(
+        "baseline from any event, not a push",
+        "caught",
+        lambda t: _replace(t, " --branch master --event push ", " --branch master "),
+        lambda p: _assert_true(
+            "--event" not in _step(p, "test", "Report test durations against master")["run"]
+        ),
     ),
     Mutation(
         "coverage job continue-on-error",

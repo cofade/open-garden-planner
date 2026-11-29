@@ -67,3 +67,49 @@ def test_a_missing_baseline_gives_the_report_and_exit_code_zero(tmp_path: Path) 
 def test_an_unreadable_current_report_still_exits_zero(tmp_path: Path, capsys) -> None:
     assert main(["--current", str(tmp_path / "absent.txt")]) == 0
     assert "could not be read" in capsys.readouterr().out
+
+
+def test_node_ids_from_an_untrusted_baseline_are_escaped(tmp_path: Path, capsys) -> None:
+    """A node ID cannot split a table cell, open a code span or inject an HTML tag."""
+    hostile = "tests/unit/test_x.py::test_y[a|b`c<img_src=x>]"
+    baseline = _report(tmp_path / "base.txt", [(1.0, "call", hostile)])
+    current = _report(tmp_path / "now.txt", [(9.0, "call", hostile)])
+    assert main(["--current", str(current), "--baseline", str(baseline),
+                 "--baseline-label", "run `1` | <b>x</b>"]) == 0
+    out = capsys.readouterr().out
+    assert "a&#124;b&#96;c&lt;img_src=x&gt;" in out
+    assert "<img" not in out and "<b>" not in out and "`" not in out
+    for line in out.splitlines():
+        if line.startswith("|"):
+            # A table row has exactly its own column separators.
+            assert line.count("|") in (3, 5), line
+
+
+def test_unparsable_and_foreign_lines_are_ignored(tmp_path: Path, capsys) -> None:
+    baseline = tmp_path / "base.txt"
+    baseline.write_bytes(b"\xff\xfe\x00garbage\n1.2.3s call tests/a.py::t\nnot a line\n"
+                         b"1.00s call tests/unit/test_a.py::test_steady\n")
+    current = _report(tmp_path / "now.txt", BASE)
+    assert main(["--current", str(current), "--baseline", str(baseline)]) == 0
+    assert "| " in capsys.readouterr().out
+
+
+def test_four_joined_xdist_sections_are_one_report(tmp_path: Path, capsys) -> None:
+    """The `Test` job's input is four partitions' outputs, concatenated."""
+    sections = []
+    for index in range(4):
+        sections.append(
+            "============================= test session starts ==============================\n"
+            f"tests/unit/test_{index}.py::test_case PASSED [100%]\n"
+            "============================= slowest durations ================================\n"
+            f"{index + 1}.00s call     tests/unit/test_{index}.py::test_case\n"
+            f"0.10s setup    tests/unit/test_{index}.py::test_case\n"
+            "(12 durations < 0.005s hidden.  Use -vv to show these durations.)\n"
+            "======================== 1 passed in 3.00s =====================================\n"
+        )
+    report = tmp_path / "joined.txt"
+    report.write_text("".join(sections), encoding="utf-8")
+    assert main(["--current", str(report)]) == 0
+    out = capsys.readouterr().out
+    assert "4 timed tests." in out
+    assert "| call | 10.0 |" in out and "| setup | 0.4 |" in out
