@@ -10,6 +10,8 @@ surface shares. Each write is one undo step.
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, cast
 
 from open_garden_planner.core.operations import operation
@@ -442,71 +444,167 @@ def reconcile_bed_membership_command(
     return True, str(new_parent_id) if new_parent_id is not None else None, cmd
 
 
-@operation(domain="objects", effect="plan_write", gate="write_token")
-def delete_object(ctx: OpContext, *, item_id: str) -> dict[str, Any]:
-    """Main-thread body of ``delete_object``.
+@dataclass(frozen=True)
+class DeleteOutcome:
+    """What :func:`delete_items` removed, in its ONE undo step.
 
-    Mirrors ``CanvasView._delete_selected_items``, not just
-    ``DeleteItemsCommand`` in isolation: that method also (a) removes any
-    constraint referencing the deleted item — left alone, the constraint
-    graph would keep a dangling reference to a UUID no longer in the
-    scene — and (b) deletes a HOUSE's linked roof ridge (a
-    metadata-``ridge_item_id`` association, not a Qt-child or bed
-    relationship), which would otherwise be orphaned. Contained plants are
-    detached (not deleted) by ``DeleteItemsCommand`` itself, matching the
-    GUI's "Keep plants" choice — the only sensible default for a
-    single-object programmatic delete, which can't prompt.
+    Attributes:
+        command: The one command that ran: the bare ``DeleteItemsCommand`` when
+            nothing else rides with it, else a ``CompoundCommand`` named after the
+            delete. ``None`` when there was nothing to delete.
+        deleted: The items ``DeleteItemsCommand`` removed (the selection, the plants
+            it took along, the linked roof ridges; top-level journal pins go through
+            their note command instead).
+        ridges: The linked roof ridges it added to the selection.
+        constraints: Every constraint it removed (each item's subtree is walked).
+        pins: The journal pins whose notes it pruned.
+    """
+
+    command: Command | None
+    deleted: list[Any]
+    ridges: list[Any]
+    constraints: list[Any]
+    pins: list[Any]
+
+
+def delete_items(
+    ctx: OpContext,
+    items: list[Any],
+    *,
+    delete_contained_plants: bool = False,
+    note_commands: Callable[[list[Any]], list[Command]] | None = None,
+) -> DeleteOutcome:
+    """Delete ``items`` as ONE undo step: the body the GUI delete and ``delete_object`` share.
+
+    One Ctrl+Z restores every item, its contained plants' links, its linked roof
+    ridges, every constraint that referenced any of them (with their original ids)
+    and every journal note it pruned (ADR-084, the owner's decision of 2026-11-09:
+    before #813 each constraint removal was an undo step of its own).
+
+    The caller decides who may be deleted (the agent refuses a locked layer, a group
+    member and a journal pin; the GUI deletes its selection). This decides what goes
+    WITH them:
+
+    * ``delete_contained_plants``: the answer to the GUI's question "The selected
+      bed(s) contain plants" - ``True`` is "Delete bed and plants", ``False`` is
+      "Keep plants" (``DeleteItemsCommand`` detaches them and re-links them on undo);
+    * a HOUSE's (or greenhouse's) linked roof ridge, walking a group's subtree, so a
+      grouped house does not leave its ridge behind; the validated lookup never
+      takes another house's ridge;
+    * every constraint on any item of the deleted subtrees, removed first inside the
+      same step, so the graph keeps no anchor to a UUID no longer in the scene;
+    * the note record of every journal pin in the subtrees (issue #740). The commands
+      come from ``note_commands`` (the view passes the app's factory) or, without
+      one, are built from ``ctx.project_manager``.
+
+    Commands copy state when they are constructed, so they are built here in the
+    order they run, immediately before the one ``execute``.
     """
     from open_garden_planner.core.commands import (
         CompoundCommand,
         DeleteItemsCommand,
         DeleteJournalNoteCommand,
         RemoveConstraintCommand,
+        iter_plant_parents,
     )
     from open_garden_planner.ui.canvas.items.group_item import selection_tree
     from open_garden_planner.ui.canvas.items.journal_pin_item import JournalPinItem
+    from open_garden_planner.ui.canvas.roof_ridge_link import linked_ridges_under
 
-    item = resolve_item(ctx, item_id)
-    linked_ridge = linked_roof_ridge(item)
-    targets = [item, *linked_ridge]
-    require_unique_items(ctx, targets)
-    target_ids = {
-        item_uuid(candidate) for candidate in targets
-    }
+    scene = ctx.scene
+    selected = list(items)
+    selected_ids = {item_uuid(item) for item in selected} - {None}
 
-    all_members = selection_tree([item, *linked_ridge])
-    # A group's children can own constraints too; the GUI delete walks the
-    # same subtree, so the two receipts cannot disagree (round-7 review P1).
+    if delete_contained_plants:
+        for parent in iter_plant_parents(list(selected)):
+            if not parent.has_children:
+                continue
+            for child_id in parent.child_item_ids:
+                if child_id in selected_ids:
+                    continue
+                child = scene.find_item_by_id(child_id)
+                if child is not None:
+                    selected.append(child)
+                    selected_ids.add(child_id)
+
+    ridges: list[Any] = []
+    for root in list(selected):
+        # A group's HOUSE is a child, not a selected sibling: walk the tree or
+        # deleting the group leaves the ridge behind.
+        for ridge in linked_ridges_under(root):
+            if ridge.item_id not in selected_ids:
+                selected.append(ridge)
+                ridges.append(ridge)
+                selected_ids.add(ridge.item_id)
+
+    # A group's child can own a constraint the top-level selection no longer
+    # names (round-7 review P1): walk every subtree.
+    tree = selection_tree(selected)
     constraints: list[Any] = []
-    for member in all_members:
+    for member in tree:
         if getattr(member, "item_id", None) is None:
             continue
         for constraint in item_constraints(ctx, member):
             if constraint not in constraints:
                 constraints.append(constraint)
-    for constraint in constraints:
-        ctx.command_manager.execute(
-            RemoveConstraintCommand(ctx.scene.constraint_graph, constraint)
-        )
 
-    # A group containing journal pins must prune their note records in the same
-    # undo step as the items themselves (issue #740), matching CanvasView.
-    note_commands: list[Any] = []
-    for member in all_members:
-        if isinstance(member, JournalPinItem):
-            note_commands.append(
+    pins = [member for member in tree if isinstance(member, JournalPinItem)]
+    deleted = [item for item in selected if not isinstance(item, JournalPinItem)]
+
+    # Built in the order they run: constraints first (their items must still be
+    # in the scene), then the delete, then the notes. The graph is read from the
+    # scene now: opening a plan replaces it.
+    graph = scene.constraint_graph
+    commands: list[Command] = [RemoveConstraintCommand(graph, c) for c in constraints]
+    delete_command: Command | None = DeleteItemsCommand(scene, deleted) if deleted else None
+    if delete_command is not None:
+        commands.append(delete_command)
+    if pins:
+        if note_commands is not None:
+            commands.extend(note_commands(pins))
+        else:
+            commands.extend(
                 DeleteJournalNoteCommand(
-                    ctx.project_manager,
-                    ctx.scene,
-                    member,
-                    remove_pin=member.parentItem() is None,
+                    ctx.project_manager, scene, pin, remove_pin=pin.parentItem() is None
                 )
+                for pin in pins
             )
 
-    cmd: Any = DeleteItemsCommand(ctx.scene, targets)
-    if note_commands:
-        cmd = CompoundCommand([cmd, *note_commands])
-    ctx.command_manager.execute(cmd)
+    command: Command | None
+    if not commands:
+        command = None
+    elif len(commands) == 1:
+        command = commands[0]
+    else:
+        command = CompoundCommand(
+            commands,
+            delete_command.description if delete_command is not None else None,
+        )
+    if command is not None:
+        ctx.command_manager.execute(command)
+    return DeleteOutcome(command=command, deleted=deleted, ridges=ridges,
+                         constraints=constraints, pins=pins)
+
+
+@operation(domain="objects", effect="plan_write", gate="write_token")
+def delete_object(
+    ctx: OpContext, *, item_id: str, delete_contained_plants: bool = False
+) -> dict[str, Any]:
+    """Delete one object, its linked roof ridge and its constraints, as ONE undo step.
+
+    The body is :func:`delete_items`, the same one the GUI's Delete key runs, so the
+    two cannot drift. Before it: the agent's refusals (``resolve_item``: a group
+    member, a journal pin, a locked layer) and the duplicate-UUID guard over the
+    object and its ridge. ``delete_contained_plants`` is the answer the GUI asks in a
+    dialog; the default is "Keep plants" (contained plants are detached, not
+    deleted), the only sensible default for a programmatic delete that cannot ask.
+    """
+    item = resolve_item(ctx, item_id)
+    targets = [item, *linked_roof_ridge(item)]
+    require_unique_items(ctx, targets)
+    target_ids = {item_uuid(candidate) for candidate in targets}
+
+    outcome = delete_items(ctx, [item], delete_contained_plants=delete_contained_plants)
     # The response is a completion receipt, not merely a command queued on
     # the main thread.  Check every serialized UUID, not just the Python
     # wrappers we passed to DeleteItemsCommand: a cross-class duplicate
@@ -516,7 +614,7 @@ def delete_object(ctx: OpContext, *, item_id: str) -> dict[str, Any]:
         for candidate in document_items(ctx)
         if item_uuid(candidate) in target_ids
     ]
-    if remaining:
+    if remaining or outcome.command is None:
         raise RuntimeError(
             "delete_object left a live document object with a target UUID; "
             "the operation was not reported as successful."
@@ -524,9 +622,9 @@ def delete_object(ctx: OpContext, *, item_id: str) -> dict[str, Any]:
     return {
         "item_id": item_id,
         "action": "delete",
-        "undo_description": cmd.description,
-        "linked_items_deleted": len(linked_ridge),
-        "constraints_removed": len(constraints),
+        "undo_description": outcome.command.description,
+        "linked_items_deleted": len(outcome.ridges),
+        "constraints_removed": len(outcome.constraints),
     }
 
 

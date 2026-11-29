@@ -12,6 +12,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
@@ -64,9 +65,7 @@ from open_garden_planner.core import (
     AlignItemsCommand,
     CommandManager,
     CreateItemCommand,
-    DeleteItemsCommand,
     MoveItemsCommand,
-    RemoveConstraintCommand,
 )
 from open_garden_planner.core.alignment import (
     AlignMode,
@@ -188,6 +187,8 @@ from open_garden_planner.ui.canvas.sun_legend import (
     sun_legend_picture,
     sun_legend_size,
 )
+from open_garden_planner.ui.operations.context import OpContext
+from open_garden_planner.ui.operations.objects import delete_items
 from open_garden_planner.ui.theme import theme_qcolor
 from open_garden_planner.ui.units_notifier import units_notifier
 
@@ -300,6 +301,10 @@ class CanvasView(QGraphicsView):
     #: commands. The view wraps them with the item delete in ONE compound so a
     #: grouped pin's note and pin survive the first undo together.
     journal_note_command_factory: Callable[[list[str]], list[Any]] | None = None
+
+    #: Set by ``GardenPlannerApp``: the app's one operation context (#813). A bare
+    #: view (tests) builds one over itself (``operation_context``).
+    op_context: OpContext | None = None
 
     # Zoom limits
     min_zoom: float = 0.01  # 1% - very zoomed out
@@ -3974,10 +3979,13 @@ class CanvasView(QGraphicsView):
         )
 
     def _delete_selected_items(self) -> None:
-        """Delete all selected items from the scene with undo support.
+        """Delete the selection as ONE undo step (``ui.operations.objects.delete_items``).
 
-        Also removes any distance constraints involving the deleted items.
-        If a bed with children is selected, prompts the user.
+        The view collects the input and asks the question; the shared operation body
+        does the delete, so the Delete key and the agent's ``delete_object`` cannot
+        drift (#813). It also removes every constraint referencing the deleted items,
+        their linked roof ridges and their journal notes, all in that one step. If a
+        bed with children is selected, the user is asked whether the plants go too.
         """
         from open_garden_planner.ui.canvas.items.group_item import top_level_selection
 
@@ -3993,12 +4001,6 @@ class CanvasView(QGraphicsView):
         if not selected:
             return
 
-        from open_garden_planner.ui.canvas.items import GardenItemMixin
-        from open_garden_planner.ui.canvas.items.construction_item import (
-            ConstructionCircleItem,
-            ConstructionLineItem,
-        )
-
         # Check for plant-parents (beds/containers/trellises) with children
         beds_with_children = [
             item
@@ -4006,6 +4008,7 @@ class CanvasView(QGraphicsView):
             if item.has_children
         ]
 
+        delete_contained_plants = False
         if beds_with_children:
             from PyQt6.QtWidgets import QMessageBox
 
@@ -4030,104 +4033,44 @@ class CanvasView(QGraphicsView):
             clicked = msg.clickedButton()
             if clicked == cancel_btn:
                 return
+            # "Keep plants": DeleteItemsCommand detaches the children on execute
+            # and reattaches them on undo.
+            delete_contained_plants = clicked == delete_all_btn
 
-            if clicked == delete_all_btn:
-                # Add child plants to the deletion set
-                selected_ids = {
-                    item.item_id
-                    for item in selected
-                    if isinstance(item, GardenItemMixin)
-                }
-                for bed in beds_with_children:
-                    for child_id in bed.child_item_ids:
-                        if child_id not in selected_ids:
-                            child = self._canvas_scene.find_item_by_id(child_id)
-                            if child is not None:
-                                selected.append(child)
-                                selected_ids.add(child_id)
-            else:
-                # Keep plants: DeleteItemsCommand will handle detaching
-                # children on execute and reattaching on undo.
-                pass
-
-        # Expand deletion to include associated roof ridges (metadata-linked, not
-        # Qt children). The validated lookup refuses a copied/stale link, so
-        # deleting a mirrored house never deletes its source's ridge.
-        from open_garden_planner.ui.canvas.roof_ridge_link import (
-            linked_ridges_under,
+        delete_items(
+            self.operation_context,
+            selected,
+            delete_contained_plants=delete_contained_plants,
+            note_commands=self._journal_note_commands,
         )
 
-        _sel_ids = {item.item_id for item in selected if isinstance(item, GardenItemMixin)}
+    def _journal_note_commands(self, pins: list[Any]) -> list[Any]:
+        """The ProjectData-linked note commands for deleted journal pins.
 
-        for _root in list(selected):
-            # A group's HOUSE is a child, not a selected sibling: walk the tree
-            # or deleting the group leaves the ridge behind.
-            for ridge in linked_ridges_under(_root):
-                if ridge.item_id not in _sel_ids:
-                    selected.append(ridge)
-                    _sel_ids.add(ridge.item_id)
+        Each pin goes through ``DeleteJournalNoteCommand``, which also prunes the
+        matching note dict from ProjectData; a bare item delete would orphan the
+        note. The app provides the commands through ``journal_note_command_factory``
+        and the delete wraps them in its ONE compound (a separate command left a
+        zombie: one undo restored the group and pin but not the note, round-8
+        review P1). A bare view without the factory falls back to the signal.
+        """
+        note_ids = [pin.note_id for pin in pins]
+        factory = self.journal_note_command_factory
+        if callable(factory):
+            return list(factory(note_ids))
+        self.journal_notes_batch_delete_requested.emit(note_ids)
+        return []
 
-        # Collect constraints to remove for deleted items (garden + construction).
-        # Walk each selected item's subtree: a group's child can own a constraint
-        # that the top-level selection no longer names (round-7 review P1).
-        from open_garden_planner.ui.canvas.items.group_item import selection_tree
+    @property
+    def operation_context(self) -> OpContext:
+        """The context the view's operations run with (#813).
 
-        graph = self._canvas_scene.constraint_graph
-        constraints_to_remove = []
-        for item in selection_tree(selected):
-            if isinstance(
-                item, (GardenItemMixin, ConstructionLineItem, ConstructionCircleItem)
-            ):
-                for constraint in graph.get_item_constraints(item.item_id):
-                    if constraint not in constraints_to_remove:
-                        constraints_to_remove.append(constraint)
-
-        # Remove constraints first (before items are removed from scene)
-        for constraint in constraints_to_remove:
-            cmd = RemoveConstraintCommand(graph, constraint)
-            self._command_manager.execute(cmd)
-
-        # Split journal pins off so each goes through DeleteJournalNoteCommand,
-        # which also prunes the matching note dict from ProjectData. Otherwise
-        # the keyboard-Delete path would orphan the note (the right-click
-        # "Delete" menu already routes correctly via the view signal).
-        from open_garden_planner.ui.canvas.items.journal_pin_item import (
-            JournalPinItem,
-        )
-
-        # A group hides its pins from the top-level selection too: walk the
-        # same tree, or deleting the group removes the pins but keeps their notes.
-        journal_pins = [
-            item
-            for item in selection_tree(selected)
-            if isinstance(item, JournalPinItem)
-        ]
-        journal_pin_ids = [pin.note_id for pin in journal_pins]
-        regular_items = [i for i in selected if not isinstance(i, JournalPinItem)]
-
-        commands: list[Any] = []
-        if regular_items:
-            commands.append(DeleteItemsCommand(self.scene(), regular_items))
-
-        # The note commands join the item delete in ONE compound. Emitting a
-        # separate command left a zombie: one undo restored the group and pin
-        # but not the note (round-8 review P1). The app provides the commands
-        # through the factory; a bare view falls back to the signal.
-        note_commands: list[Any] = []
-        if journal_pin_ids:
-            factory = self.journal_note_command_factory
-            if callable(factory):
-                note_commands = list(factory(journal_pin_ids))
-                commands.extend(note_commands)
-            else:
-                self.journal_notes_batch_delete_requested.emit(journal_pin_ids)
-
-        if len(commands) == 1:
-            self._command_manager.execute(commands[0])
-        elif commands:
-            from open_garden_planner.core.commands import CompoundCommand
-
-            self._command_manager.execute(CompoundCommand(commands))
+        The app's own context (``op_context``, set by ``GardenPlannerApp``), or, for
+        a bare view, one over this view and its scene alone.
+        """
+        if self.op_context is not None:
+            return self.op_context
+        return OpContext(SimpleNamespace(canvas_scene=self._canvas_scene, canvas_view=self))
 
     def _move_selected_items(self, event: QKeyEvent) -> None:
         """Move selected items based on arrow key with undo support.

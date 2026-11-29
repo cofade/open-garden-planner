@@ -2059,6 +2059,8 @@ class GardenPlannerApp(QMainWindow):
         # it needs the ProjectData-linked commands, not a signal that executes
         # them separately (round-8 review P1).
         self.canvas_view.journal_note_command_factory = self._journal_note_commands_for
+        # The ONE operation context (#813): the view's operations run with it.
+        self.canvas_view.op_context = self._agent_host.op_context
 
         # Status-bar typed coordinate input (Package A US-A1/A2). Created
         # here so it can attach to the canvas_view's shared input buffer.
