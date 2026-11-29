@@ -88,6 +88,7 @@ def test_known_old_links_resolve_to_their_stub() -> None:
         assert f'<a id="{anchor}">' in index, anchor
 
 
+@pytest.mark.guard
 def test_no_tracked_file_links_an_anchor_of_the_old_single_file() -> None:
     """After the split, ``…/README.md#…`` may only name an index stub.
 
@@ -448,6 +449,7 @@ def test_the_split_refuses_to_overwrite_an_edited_adr_file(
     assert renamed.exists()
 
 
+@pytest.mark.guard
 def test_every_link_into_an_adr_file_names_an_existing_anchor() -> None:
     """The rewritten addendum links (and any later one) break when a heading is renamed."""
     import re

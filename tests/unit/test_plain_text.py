@@ -307,6 +307,7 @@ def _hidden_characters(text: str) -> list[tuple[int, int, str]]:
     return found
 
 
+@pytest.mark.guard
 def test_no_source_file_of_the_product_or_its_tests_hides_a_character() -> None:
     """Found while this module was written: an editing tool had turned three
     backslash-u escapes into the characters themselves, so the file that defines the

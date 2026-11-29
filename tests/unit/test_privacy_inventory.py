@@ -15,6 +15,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = ROOT / "src" / "open_garden_planner"
 PRIVACY = ROOT / "PRIVACY.md"
@@ -68,6 +70,7 @@ def _network_modules() -> set[str]:
     return found
 
 
+@pytest.mark.guard
 def test_every_network_module_is_disclosed_and_the_list_is_not_stale() -> None:
     found = _network_modules()
     undisclosed = sorted(found - DISCLOSED.keys())
@@ -95,6 +98,7 @@ def test_privacy_statement_covers_the_ai_assistant_channel_and_the_store_uninsta
     assert "nothing leaves your computer" not in text
 
 
+@pytest.mark.guard
 def test_plant_thumbnail_download_is_disclosed_and_has_expected_caller() -> None:
     """``fetch_thumbnail`` loads images from the hosts a plant provider returns, which
     PRIVACY.md discloses in its plant thumbnail download row (US-G2, issue #765)."""

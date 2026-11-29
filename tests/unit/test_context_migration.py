@@ -5,6 +5,8 @@ import json
 import subprocess
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -23,6 +25,7 @@ def test_all_migrated_fragments_remain_present_and_indexed():
             assert text.strip(), path
 
 
+@pytest.mark.guard
 def test_the_clone_receives_every_migrated_reference():
     """A working-copy parity pass must not hide files excluded by gitignore."""
     tracked = set(subprocess.check_output(

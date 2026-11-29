@@ -102,7 +102,8 @@ Command anatomy only — what counts as acceptable results/evidence is
 
 | What | Command (swap `venv/Scripts/python.exe` → `venv/bin/python` on Linux) | Expected outcome |
 |---|---|---|
-| Correctness battery | `venv/Scripts/python.exe -m pytest tests/ -v` | All pass. Parallel by default (`addopts`), and **excludes the `perf`-marked timing tests** - the next row |
+| Before a push | `venv/Scripts/python.exe scripts/affected_tests.py`, then the two commands it prints (the selection, then `-m "guard and not perf"`) | Both pass. `FULL` means: run the next row. The rule is below the table (#1054, ADR-085) |
+| Correctness battery | `venv/Scripts/python.exe -m pytest tests/ -v` | All pass. CI's full run, and locally when the tool prints `FULL`. Parallel by default (`addopts`), and **excludes the `perf`-marked timing tests** - the next row |
 | Wall-clock budgets | `venv/Scripts/python.exe -m pytest tests/ -m perf -n 0` | All pass, on a quiet runner. `pyproject.toml` sets `addopts = "-v --tb=short -n auto --dist worksteal -m 'not perf'"`, `qt_api = "pyqt6"`, `testpaths = ["tests"]`. `-n 0` because running the timing tests across workers is the thing the split exists to prevent (§8.10.4) |
 | 3D render tier on a GPU | `venv/Scripts/python.exe scripts/run_render_tier.py --tier ci` (`--tier full`, `--workers N`, `--dry-run`) | Every phase passes: A parallel (`--dist loadfile`), B `render_alone`, C `perf`, D `soak` (full only), one at a time after A; each phase needs exit 0 and a test that ran. Exit 2: another render run holds the GPU lock. §8.10.8, `ogp-3d-renderer` reference 031 |
 | Unit layer only | `venv/Scripts/python.exe -m pytest tests/unit -v` | ~106 files (Qt-free-ish fast tests) |
@@ -112,6 +113,8 @@ Command anatomy only — what counts as acceptable results/evidence is
 | Lint | `venv/Scripts/python.exe -m ruff check src/ tests/ scripts/` | Zero findings. Config in `pyproject.toml` (`[tool.ruff]`, py311, line-length 100, E/W/F/I/B/C4/UP/ARG/SIM) |
 | Security scan | `venv/Scripts/python.exe -m bandit -r src/ --severity-level high` | Zero HIGH findings (CI fails on HIGH). Bandit is in the `[dev]` extra |
 | Types | `venv/Scripts/python.exe scripts/check_mypy_baseline.py` | Strict production-source mypy with Linux/Windows per-file allowances; CI rejects increases |
+
+The rule: Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`, then the two commands it prints. Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the translation gate. Then push and open the draft pull request. CI runs the full suite, the perf set and the coverage floors. A pull request is not ready while a required check is red or has not reported. When the tool prints `FULL`, run `pytest tests/ -v` before the push. A change that is visible in 3D also needs the render tier on a GPU.
 
 Notes:
 - pytest-qt provides `qtbot`; PyQt6 tests need the fixture even when unused

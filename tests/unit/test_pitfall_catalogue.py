@@ -18,6 +18,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 DOC = ROOT / "docs" / "11-risks-and-technical-debt"
 README = DOC / "README.md"
@@ -473,6 +475,7 @@ def scanned_text() -> list[tuple[Path, int, str]]:
     return lines
 
 
+@pytest.mark.guard
 def test_every_pitfall_citation_resolves_to_the_index() -> None:
     known = {row["id"] for row in index_rows()}
     unknown = []
@@ -483,6 +486,7 @@ def test_every_pitfall_citation_resolves_to_the_index() -> None:
     assert not unknown, "pitfall IDs with no index row:\n" + "\n".join(unknown[:20])
 
 
+@pytest.mark.guard
 def test_no_legacy_numbered_citation_survives_outside_the_archive() -> None:
     stale = [f"{path.relative_to(ROOT)}:{number}"
              for path, number, line in scanned_text() if LEGACY_TOKEN.search(line)]

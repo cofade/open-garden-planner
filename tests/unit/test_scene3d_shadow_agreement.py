@@ -407,6 +407,7 @@ def test_the_twin_skills_are_identical() -> None:
     assert SKILLS[0].read_bytes() == SKILLS[1].read_bytes()
 
 
+@pytest.mark.guard
 def test_no_document_says_that_tips_always_agree() -> None:
     """The sentence round 1 wrote next to the gate — "shadow length and tip always
     agree (the height is exact)" — is false for every gabled building and every

@@ -66,6 +66,7 @@ def test_the_readme_shows_every_bundled_example_and_links_to_its_plan():
     assert "resources/examples/PROVENANCE.md" in README, "the attribution is one click away"
 
 
+@pytest.mark.guard
 def test_the_readme_pictures_are_the_capture_scripts_and_none_is_left_over():
     """Every picture comes out of ``scripts/capture_readme_media.py`` and is used: a
     picture nobody re-shoots goes stale, and one nobody shows is weight in every clone."""

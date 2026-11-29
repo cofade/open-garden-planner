@@ -581,6 +581,7 @@ def _core_module_file(name: str) -> Path | None:
     return None
 
 
+@pytest.mark.guard
 def test_the_scan_covers_the_whole_package() -> None:
     assert {p.name for p in MODULES} >= {
         "__init__.py", "color.py", "record.py", "scene_diff.py", "frame.py",
@@ -593,6 +594,7 @@ def test_the_scan_covers_the_whole_package() -> None:
     assert _package_of(PACKAGE / "record.py") == ["open_garden_planner", "core", "scene3d"]
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize("path", MODULES, ids=lambda p: p.relative_to(PACKAGE).as_posix())
 def test_package_is_qt_free(path: Path) -> None:
     """Epic #383 / ADR-048 NO-GO insurance: nothing under ``core/scene3d/`` imports
@@ -631,6 +633,7 @@ def test_the_scan_resolves_relative_imports(tmp_path: Path) -> None:
     assert "open_garden_planner.core.ui" in nested
 
 
+@pytest.mark.guard
 def test_core_modules_the_package_reaches_are_qt_free() -> None:
     """The scan of the package cannot see a ``core`` sibling that imports Qt
     itself, so every ``core`` module the package reaches — directly or through

@@ -65,9 +65,15 @@ The diff stat tells you which areas were touched. Use it for the "Risk surface" 
 
 Commands come from `CLAUDE.md` Quick Reference. Run the four fast layers in parallel as **background** tasks (`run_in_background: true`), then the PyInstaller smoke test once they finish:
 
+The test rule (#1054, ADR-085): Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`, then the two commands it prints. Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the translation gate. Then push and open the draft pull request. CI runs the full suite, the perf set and the coverage floors. A pull request is not ready while a required check is red or has not reported. When the tool prints `FULL`, run `pytest tests/ -v` before the push. A change that is visible in 3D also needs the render tier on a GPU.
+
+Read the PR's CI result first (`gh pr checks <PR#>`): CI is the full-suite gate. Locally, run
+the selection for the PR's changed files (`scripts/affected_tests.py --base origin/master` on
+the checked-out branch) and the guard set:
+
 ```powershell
-venv/Scripts/python.exe -m pytest tests/unit/ tests/integration/ tests/ui/ -q
-venv/Scripts/python.exe -m ruff check src/
+venv/Scripts/python.exe scripts/affected_tests.py   # then the two commands it prints
+venv/Scripts/python.exe -m ruff check src/ tests/ scripts/
 venv/Scripts/python.exe -m bandit -r src/ --severity-level high
 venv/Scripts/python.exe -m pytest tests/unit/test_i18n.py -v
 ```
@@ -82,7 +88,7 @@ deliberately not copied here.
 
 | Layer | Command | Coverage | Skip if… |
 |---|---|---|---|
-| pytest (unit + integration + ui) | `pytest tests/unit/ tests/integration/ tests/ui/ -q` | All Python correctness incl. Qt UI tests via pytest-qt | Never. Always run — this is the project's only test surface. |
+| pytest (selected + guard set) | `scripts/affected_tests.py`, then the two commands it prints; `pytest tests/ -v` when it prints `FULL` | The tests the PR's files can reach, plus every `guard` test; CI's `Test` and `Coverage` checks are the full run | Never. Always run. Report the PR's CI result beside it. |
 | Ruff | `ruff check src/` | Lint, style, common bugs | Never. ~1 s. |
 | Bandit | `bandit -r src/ --severity-level high` | High-severity SAST | Never. ~10 s. CLAUDE.md § 8.11. |
 | Translation gate | `pytest tests/unit/test_i18n.py -v` | `test_german_ts_has_no_unfinished` catches missed `.qm` compiles; `test_no_hardcoded_english_in_src` catches `tr()`-less English strings | Never. Redundant with the full pytest run but explicit — call it out separately in the report if UI strings were added. |
@@ -91,7 +97,7 @@ deliberately not copied here.
 
 Also pull the GitHub CI rollup from the PR view — `statusCheckRollup[].conclusion` (Lint / Test / Security). If CI is green and the local layers above are green, the PR's automated story is complete.
 
-> **Time budget**: full pytest can take a few minutes (≈2700 tests on this project). Launch all four fast layers `run_in_background: true` and continue with the rest of the analysis; do not poll — the harness re-invokes when each finishes.
+> **Time budget**: a `FULL` run takes minutes (about 27 000 tests on this project); a selection is usually shorter. Launch all four fast layers `run_in_background: true` and continue with the rest of the analysis; do not poll — the harness re-invokes when each finishes.
 
 For each layer, report:
 

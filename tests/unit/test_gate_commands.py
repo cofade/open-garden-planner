@@ -316,6 +316,7 @@ _LINES = _selftest_lines()
 _IDS = [f"{name}#{index}" for index, (name, _) in enumerate(_LINES)]
 
 
+@pytest.mark.guard
 def test_only_sanctioned_homes_carry_the_command() -> None:
     """Rule 1. Everything else cites ``ogp-change-control`` §2.8 by name."""
     found = _files_with_runnable_invocations()
@@ -332,6 +333,7 @@ def test_only_sanctioned_homes_carry_the_command() -> None:
     )
 
 
+@pytest.mark.guard
 def test_every_sanctioned_home_still_carries_it() -> None:
     """The other direction: a home that quietly loses the gate is the original
     failure mode (#291 hid for six releases behind a weaker check)."""
@@ -461,12 +463,14 @@ def test_the_pull_request_gate_also_runs_the_smoke_test() -> None:
     assert smoke < next(i for i, ln in enumerate(lines) if "Start-Process" in ln)
 
 
+@pytest.mark.guard
 def test_discovery_is_not_vacuous() -> None:
     """Guard the guard: a changed marker would make the rules pass over nothing."""
     assert _LINES, "no --selftest invocations discovered at all"
     assert set(_files_with_runnable_invocations()) == SANCTIONED_HOMES
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize("doc,line", _LINES, ids=_IDS)
 def test_selftest_survives_the_shell(doc: str, line: str) -> None:
     """Rule 2a. No ``$``/backtick construct may be eaten or run by bash first."""
@@ -478,6 +482,7 @@ def test_selftest_survives_the_shell(doc: str, line: str) -> None:
     )
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize("doc,line", _LINES, ids=_IDS)
 def test_selftest_actually_reports_the_childs_exit_code(doc: str, line: str) -> None:
     """Rule 2b. The shape must make the gate *capable of failing*.

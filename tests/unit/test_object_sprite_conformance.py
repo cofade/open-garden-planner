@@ -182,6 +182,7 @@ class TestObjectArtPackage:
     """L3.0 (#387): ``core/object_art/materials.py`` is stdlib-only and is the single
     home of ``MATERIALS``, ``EMBER``, ``FLAME`` and ``mat``."""
 
+    @pytest.mark.guard
     def test_package_is_stdlib_only(self) -> None:
         import sys
 

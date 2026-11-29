@@ -418,6 +418,7 @@ def _catalogue_sources() -> set[str]:
 
 
 class TestNoUntranslatableStringReachesTheStatusBar:
+    @pytest.mark.guard
     def test_no_status_sink_is_fed_an_untranslatable_literal(self) -> None:
         findings = [
             f"{path.relative_to(REPO_ROOT)}:{node.lineno} passes an untranslatable "
@@ -437,6 +438,7 @@ class TestNoUntranslatableStringReachesTheStatusBar:
             + "\n  ".join(findings)
         )
 
+    @pytest.mark.guard
     def test_the_scan_actually_finds_sinks(self) -> None:
         """A guard that finds nothing is indistinguishable from a broken one."""
         calls = _status_arguments()
@@ -452,6 +454,7 @@ class TestNoUntranslatableStringReachesTheStatusBar:
             v in ("ok", "clear", "unknown", "bad", "unregistered") for _, _, v in calls
         ), sorted({v for _, _, v in calls})
 
+    @pytest.mark.guard
     def test_the_undecidable_call_sites_are_known(self) -> None:
         """Name the blind spot instead of leaving it implicit.
 
@@ -503,6 +506,7 @@ class TestNoUntranslatableStringReachesTheStatusBar:
                 f"{literal!r} is not registered in the German catalogue"
             )
 
+    @pytest.mark.guard
     def test_each_calibration_string_is_not_also_a_bare_status_argument(self) -> None:
         """Wrapping one occurrence must not leave a second, unwrapped one."""
         offenders = [
@@ -880,6 +884,7 @@ class TestTheContextBoundaryIsStatedByTests:
             "        self.set_status_message(self._view.tr('NOT REGISTERED'))\n"
         ) == "unregistered"
 
+    @pytest.mark.guard
     def test_the_real_tree_has_no_false_positives(self) -> None:
         """The context check must not flag correct code.
 

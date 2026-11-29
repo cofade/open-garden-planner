@@ -291,6 +291,7 @@ class TestTranslatedDisplayNames:
         assert name == "House"
 
 
+@pytest.mark.guard
 class TestNoHardcodedEnglish:
     """Catch user-visible English strings that bypass tr() / QT_TR_NOOP.
 

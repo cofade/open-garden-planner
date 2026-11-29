@@ -261,6 +261,7 @@ def _direct_clock_connects(source: str) -> list[int]:
     ]
 
 
+@pytest.mark.guard
 def test_no_module_of_the_product_connects_to_a_clock_channel_directly() -> None:
     """ADR-053 decision 4 as a mechanism: a subscription written as
     ``clock.instant_changed.connect(self._slot)`` works — until Qt destroys the
@@ -312,6 +313,7 @@ def _destroyed_connects(source: str) -> list[int]:
 _KNOWN_DESTROYED_HOOKS: dict[str, int] = {}
 
 
+@pytest.mark.guard
 def test_nothing_new_hangs_clean_up_on_a_destroyed_signal() -> None:
     """Measured in bare PyQt 6.11 (PF-E3D-07, item 1 of archive/05-l1-3-workspace.md): a closure
     on an object's own ``destroyed`` signal runs 0 times when the cyclic collector

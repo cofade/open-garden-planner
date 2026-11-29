@@ -127,10 +127,12 @@ GOLDEN_ROWS: list[tuple[str, str, str | None, str | None]] = [
 MODULES = sorted(PACKAGE.rglob("*.py"))
 
 
+@pytest.mark.guard
 def test_the_scan_covers_the_package() -> None:
     assert {p.name for p in MODULES} >= {"__init__.py", "recipes.py", "resolve.py", "traits3d.py"}
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize("path", MODULES, ids=lambda p: p.relative_to(PACKAGE).as_posix())
 def test_package_is_stdlib_only(path: Path) -> None:
     """No Qt, no numpy, no other part of the app: the sprite generator (a plain

@@ -554,6 +554,7 @@ class TestNoPrivateRotationAppliers:
         src = Path(__file__).resolve().parents[2] / "src" / "open_garden_planner"
         return sorted(src.rglob("*.py"))
 
+    @pytest.mark.guard
     def test_apply_rotation_is_defined_once(self) -> None:
         src = Path(__file__).resolve().parents[2] / "src" / "open_garden_planner"
         definitions = sorted(
@@ -566,6 +567,7 @@ class TestNoPrivateRotationAppliers:
             f"apply_rotation must be defined exactly once. Found: {definitions}"
         )
 
+    @pytest.mark.guard
     def test_no_private_rotation_applier_reaches_rotateitemcommand(self) -> None:
         """Every ``RotateItemCommand`` must be handed the SHARED applier.
 

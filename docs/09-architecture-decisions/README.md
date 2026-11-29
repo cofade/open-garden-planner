@@ -97,3 +97,4 @@ a link to `README.md#adr-069-…` lands on ADR-069's row.
 | <a id="adr-082-a-tools-multi-press-draft-is-painted-by-the-view-through-one-basetool-hook-1002"></a>[ADR-082](ADR-082-a-tools-multi-press-draft-is-painted-by-the-view-through-one.md) | A tool's multi-press draft is painted by the view through one `BaseTool` hook | Shipped in v1.42.0 after owner acceptance … |
 | [ADR-083](ADR-083-documentation-structure-one-file-per-adr-and-a-generated.md) | Documentation structure: one file per ADR and a generated index | Accepted (2026-11-27) |
 | [ADR-084](ADR-084-agent-parity-every-user-action-is-one-operation-reachable-as.md) | Agent parity: every user action is one operation, reachable as an MCP tool | Accepted and shipped in v1.43.5 after owner acceptance … |
+| [ADR-085](ADR-085-ci-is-the-full-suite-gate-local-runs-are-selected.md) | CI is the full-suite gate; local runs are selected | Accepted (issue #1054, epic #1049) |

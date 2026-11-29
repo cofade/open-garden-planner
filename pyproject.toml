@@ -183,6 +183,7 @@ markers = [
     "render_alone(reason): a render-tier test that must not run beside another render-tier test (measures time or memory, needs the desktop, or needs much GPU memory; #1052)",
     "real_weather_worker: tests exercising the real _WeatherFetchWorker lifecycle",
     "style_gaps_allowed(reason): an integration test that leaves an item's style attributes out of step with its brush and pen on purpose (tests/integration/conftest.py)",
+    "guard: reads repository files and checks a rule; runs before every push",
 ]
 # `addopts` carries two #509 decisions, both measured rather than assumed.
 #

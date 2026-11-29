@@ -1,0 +1,328 @@
+"""``scripts/affected_tests.py`` selects the tests a change can affect (#1054, ADR-085).
+
+Each test builds a small repository in ``tmp_path`` and calls the tool's functions
+on it: one test per rule of the module docstring, and one per import form the
+graph must follow.
+"""
+
+from __future__ import annotations
+
+import json
+import tomllib
+from pathlib import Path
+
+import pytest
+from scripts import affected_tests as at
+
+#: A small repository. The source package: core/a imports core/b (relatively),
+#: core/b reads data.json, ui/c imports core/a inside a function; core/d and
+#: core/e import each other (a cycle).
+TREE = {
+    "src/open_garden_planner/__init__.py": "",
+    "src/open_garden_planner/core/__init__.py": "",
+    "src/open_garden_planner/core/a.py": "from . import b\n",
+    "src/open_garden_planner/core/b.py": "DATA = 'data.json'\n",
+    "src/open_garden_planner/core/d.py": "from open_garden_planner.core import e\n",
+    "src/open_garden_planner/core/e.py": "import open_garden_planner.core.d\n",
+    "src/open_garden_planner/core/lonely.py": "",
+    "src/open_garden_planner/ui/__init__.py": "",
+    "src/open_garden_planner/ui/c.py": (
+        "def late():\n    from open_garden_planner.core.a import b\n    return b\n"),
+    "src/open_garden_planner/resources/data.json": "{}",
+    "src/open_garden_planner/resources/unused.svg": "<svg/>",
+    "tests/__init__.py": "",
+    "tests/helper.py": "VALUE = 1\n",
+    "tests/conftest.py": "",
+    "tests/unit/__init__.py": "",
+    "tests/unit/test_a.py": "from open_garden_planner.core import a\n",
+    "tests/unit/test_c.py": "from open_garden_planner.ui import c\nfrom tests import helper\n",
+    "tests/unit/test_cycle.py": "import open_garden_planner.core.e\n",
+    "tests/unit/test_tool.py": (
+        "import subprocess\n\ndef test_run():\n"
+        "    subprocess.run(['python', 'scripts/tool.py'])\n"),
+    "scripts/__init__.py": "",
+    "scripts/tool.py": "import open_garden_planner.core.lonely\n",
+}
+
+
+def make_tree(root: Path, files: dict[str, str]) -> Path:
+    for rel, text in files.items():
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    return root
+
+
+@pytest.fixture()
+def repo(tmp_path: Path) -> at.Repository:
+    return at.Repository.scan(make_tree(tmp_path, TREE))
+
+
+def selected(repo: at.Repository, *files: str) -> at.Selection:
+    return at.select(repo, files)
+
+
+# ── one test per rule ────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("file", [
+    "tests/conftest.py", "tests/integration/conftest.py", "tests/perf/conftest.py",
+    "pyproject.toml", "uv.lock", "pylock.toml",
+])
+def test_rule_1_a_conftest_or_the_lock_is_full(repo: at.Repository, file: str) -> None:
+    result = selected(repo, file)
+    assert result.full and result.commands == [at.FULL_COMMAND]
+    assert result.changes[0].rules == [1]
+
+
+def test_rule_2_a_changed_test_file_selects_itself(repo: at.Repository) -> None:
+    result = selected(repo, "tests/unit/test_a.py")
+    assert not result.full
+    assert result.selected == ["tests/unit/test_a.py"]
+    assert result.changes[0].rules == [2]
+
+
+def test_rule_3_a_helper_selects_the_tests_that_import_it(repo: at.Repository) -> None:
+    result = selected(repo, "tests/helper.py")
+    assert result.selected == ["tests/unit/test_c.py"]
+    assert result.changes[0].rules == [3]
+
+
+def test_rule_4_a_module_selects_every_test_that_reaches_it(repo: at.Repository) -> None:
+    result = selected(repo, "src/open_garden_planner/core/b.py")
+    # test_a imports core.a, which imports b; test_c imports ui.c, which imports core.a.
+    assert result.selected == ["tests/unit/test_a.py", "tests/unit/test_c.py"]
+    assert result.changes[0].rules == [4]
+
+
+def test_rule_4_a_module_no_test_reaches_is_full_never_empty(tmp_path: Path) -> None:
+    files = {**TREE, "src/open_garden_planner/core/orphan.py": ""}
+    result = selected(at.Repository.scan(make_tree(tmp_path, files)),
+                      "src/open_garden_planner/core/orphan.py")
+    assert result.full == ["no test file reaches src/open_garden_planner/core/orphan.py"]
+
+
+def test_rule_5_a_script_selects_the_tests_that_import_it_or_name_it(
+        repo: at.Repository) -> None:
+    result = selected(repo, "scripts/tool.py")
+    assert result.selected == ["tests/unit/test_tool.py"]
+    assert result.changes[0].rules == [5]
+    # through the script, its test also reaches what the script imports
+    assert selected(repo, "src/open_garden_planner/core/lonely.py").selected == [
+        "tests/unit/test_tool.py"]
+
+
+def test_rule_6_a_data_file_selects_through_the_module_that_names_it(
+        repo: at.Repository) -> None:
+    result = selected(repo, "src/open_garden_planner/resources/data.json")
+    assert result.selected == ["tests/unit/test_a.py", "tests/unit/test_c.py"]
+    assert result.changes[0].rules == [6]
+
+
+def test_rule_6_falls_back_to_the_folder_then_to_full(tmp_path: Path) -> None:
+    files = {**TREE, "tests/unit/test_res.py": "FOLDER = 'resources'\n"}
+    repo = at.Repository.scan(make_tree(tmp_path, files))
+    assert selected(repo, "src/open_garden_planner/resources/unused.svg").selected == [
+        "tests/unit/test_res.py"]
+    repo = at.Repository.scan(make_tree(tmp_path / "bare", TREE))
+    result = selected(repo, "src/open_garden_planner/resources/unused.svg")
+    assert result.full and result.changes[0].rules == [6]
+
+
+@pytest.mark.parametrize("file", [
+    "docs/roadmap.md", "README.md", ".claude/skills/x/SKILL.md", ".agents/skills/x/SKILL.md",
+    ".codex/agents/a.toml", ".github/workflows/ci.yml", "quality/x.json", "installer/ogp.spec",
+])
+def test_rule_7_documents_and_workflows_select_no_test(repo: at.Repository, file: str) -> None:
+    result = selected(repo, file)
+    assert not result.full and result.selected == []
+    assert 7 in result.changes[0].rules
+    assert result.commands == [at.GUARD_COMMAND]
+
+
+def test_rule_7_a_test_that_names_the_file_is_selected(tmp_path: Path) -> None:
+    files = {**TREE, "tests/unit/test_ci.py": "CI = '.github/workflows/ci.yml'\n"}
+    repo = at.Repository.scan(make_tree(tmp_path, files))
+    assert selected(repo, ".github/workflows/ci.yml").selected == ["tests/unit/test_ci.py"]
+
+
+@pytest.mark.parametrize("file", ["Makefile", "setup.cfg", "assets/icon.png"])
+def test_rule_8_anything_else_is_full(repo: at.Repository, file: str) -> None:
+    result = selected(repo, file)
+    assert result.full == [f"no rule decides for {file}"]
+    assert result.changes[0].rules == [8]
+
+
+def test_a_test_data_file_selects_the_tests_that_name_it(tmp_path: Path) -> None:
+    files = {**TREE, "tests/data/registry.json": "{}",
+             "tests/unit/test_reg.py": "PATH = 'registry.json'\n"}
+    repo = at.Repository.scan(make_tree(tmp_path, files))
+    assert selected(repo, "tests/data/registry.json").selected == ["tests/unit/test_reg.py"]
+
+
+# ── import forms ─────────────────────────────────────────────────────────────
+
+
+def test_an_import_inside_a_function_is_an_edge(repo: at.Repository) -> None:
+    assert "src/open_garden_planner/core/a.py" in repo.edges["src/open_garden_planner/ui/c.py"]
+
+
+def test_a_relative_import_resolves_against_the_package(repo: at.Repository) -> None:
+    assert "src/open_garden_planner/core/b.py" in repo.edges["src/open_garden_planner/core/a.py"]
+
+
+def test_from_package_import_module_reaches_the_package_and_the_module(
+        repo: at.Repository) -> None:
+    edges = repo.edges["tests/unit/test_a.py"]
+    assert {"src/open_garden_planner/core/__init__.py",
+            "src/open_garden_planner/core/a.py"} <= edges
+
+
+def test_a_changed_init_counts_as_every_module_of_its_package(repo: at.Repository) -> None:
+    result = selected(repo, "src/open_garden_planner/ui/__init__.py")
+    assert result.selected == ["tests/unit/test_c.py"]
+    result = selected(repo, "src/open_garden_planner/core/__init__.py")
+    assert result.selected == [
+        "tests/unit/test_a.py", "tests/unit/test_c.py", "tests/unit/test_cycle.py",
+        "tests/unit/test_tool.py"]
+
+
+def test_a_cycle_in_the_import_graph_terminates(repo: at.Repository) -> None:
+    assert selected(repo, "src/open_garden_planner/core/d.py").selected == [
+        "tests/unit/test_cycle.py"]
+
+
+def test_a_string_naming_a_module_is_an_edge(tmp_path: Path) -> None:
+    files = {**TREE, "tests/unit/test_patch.py": (
+        "def test_p(monkeypatch):\n"
+        "    monkeypatch.setattr('open_garden_planner.core.lonely.X', 1, raising=False)\n")}
+    repo = at.Repository.scan(make_tree(tmp_path, files))
+    assert "tests/unit/test_patch.py" in selected(
+        repo, "src/open_garden_planner/core/lonely.py").selected
+
+
+# ── conftest.py ──────────────────────────────────────────────────────────────
+
+
+def test_a_module_a_conftest_imports_itself_selects_every_test_under_it(
+        tmp_path: Path) -> None:
+    files = {**TREE,
+             "tests/unit/conftest.py": (
+                 "import pytest\nfrom open_garden_planner.core import lonely\n\n"
+                 "@pytest.fixture(autouse=True)\ndef _auto():\n"
+                 "    from open_garden_planner.ui import c\n    yield\n")}
+    repo = at.Repository.scan(make_tree(tmp_path, files))
+    every = [t for t in repo.tests if t.startswith("tests/unit/")]
+    assert selected(repo, "src/open_garden_planner/core/lonely.py").full  # every test file
+    assert set(selected(repo, "src/open_garden_planner/ui/c.py").selected) == set(every)
+    # what that module imports in turn counts only for tests that reach it
+    assert selected(repo, "src/open_garden_planner/core/b.py").selected == [
+        "tests/unit/test_a.py", "tests/unit/test_c.py"]
+
+
+def test_a_requested_fixture_brings_the_modules_it_uses(tmp_path: Path) -> None:
+    files = {**TREE,
+             "tests/unit/conftest.py": (
+                 "import pytest\nfrom open_garden_planner.core.d import X\n\n"
+                 "@pytest.fixture()\ndef base():\n    return X\n\n"
+                 "@pytest.fixture()\ndef thing(base):\n    return base\n"),
+             "tests/unit/test_uses.py": "def test_u(thing):\n    assert thing\n"}
+    repo = at.Repository.scan(make_tree(tmp_path, files))
+    # the conftest's own import of core.d selects every test under it ...
+    assert selected(repo, "src/open_garden_planner/core/d.py").full
+    # ... and what core.d imports counts for the test that requests the fixture
+    assert selected(repo, "src/open_garden_planner/core/e.py").selected == [
+        "tests/unit/test_cycle.py", "tests/unit/test_uses.py"]
+
+
+# ── output ───────────────────────────────────────────────────────────────────
+
+
+def test_a_small_selection_runs_serially_and_the_guard_set_follows(
+        repo: at.Repository) -> None:
+    result = selected(repo, "src/open_garden_planner/core/b.py")
+    assert result.commands == [
+        f'{at.PYTHON} -m pytest tests/unit/test_a.py tests/unit/test_c.py -m "not perf" -n 0',
+        at.GUARD_COMMAND]
+
+
+def test_a_large_selection_runs_on_workers(tmp_path: Path) -> None:
+    files = dict(TREE)
+    for index in range(at.SERIAL_LIMIT + 1):
+        files[f"tests/unit/test_many_{index}.py"] = "from open_garden_planner.core import b\n"
+    repo = at.Repository.scan(make_tree(tmp_path, files))
+    command = selected(repo, "src/open_garden_planner/core/b.py").commands[0]
+    assert command.endswith('-m "not perf"')
+
+
+def test_a_module_marked_guard_runs_only_in_the_guard_command(tmp_path: Path) -> None:
+    files = {**TREE, "tests/unit/test_a.py": (
+        "import pytest\nfrom open_garden_planner.core import a\n"
+        "pytestmark = pytest.mark.guard\n")}
+    repo = at.Repository.scan(make_tree(tmp_path, files))
+    result = selected(repo, "src/open_garden_planner/core/a.py")
+    assert "tests/unit/test_a.py" in result.selected
+    assert result.commands[0] == (
+        f'{at.PYTHON} -m pytest tests/unit/test_c.py -m "not perf" -n 0')
+
+
+def test_the_cli_prints_json_and_exits_zero_also_for_full(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    root = make_tree(tmp_path, TREE)
+    assert at.main(["--root", str(root), "--json", "--files", "uv.lock"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data["full"] is True and data["commands"] == [at.FULL_COMMAND]
+    assert at.main(["--root", str(root), "--files", "tests/unit/test_a.py"]) == 0
+    out = capsys.readouterr().out
+    assert out.splitlines()[0].endswith('test_a.py -m "not perf" -n 0')
+    assert "| tests/unit/test_a.py | 2 | 1 |" in out
+
+
+def test_a_usage_error_exits_non_zero(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit) as raised:
+        at.main(["--root", str(tmp_path), "--files", "x"])
+    assert raised.value.code == 2
+
+
+def test_a_deleted_module_is_full(repo: at.Repository) -> None:
+    result = selected(repo, "src/open_garden_planner/core/gone.py")
+    assert result.full and "deleted" in result.full[0]
+
+
+# ── the rule text (#1054 step 6) ─────────────────────────────────────────────
+
+ROOT = Path(__file__).resolve().parents[2]
+RULE = (
+    "Before a push, run the selected tests and the guard tests: "
+    "`venv/Scripts/python.exe scripts/affected_tests.py`, then the two commands it prints. "
+    "Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, "
+    "after a change of a user-visible string, the translation gate. Then push and open the "
+    "draft pull request. CI runs the full suite, the perf set and the coverage floors. A pull "
+    "request is not ready while a required check is red or has not reported. When the tool "
+    "prints `FULL`, run `pytest tests/ -v` before the push. A change that is visible in 3D "
+    "also needs the render tier on a GPU.")
+SKILLS = ("deliver-package", "analyze-pr", "finalize-us", "ogp-validation-and-qa",
+          "ogp-change-control", "ogp-build-and-run", "ogp-diagnostics-and-tooling")
+RULE_HOMES = (
+    "CLAUDE.md", "AGENTS.md", "CONTRIBUTING.md", "docs/08-crosscutting-concepts/README.md",
+    ".claude/agents/senior-reviewer.md", ".codex/agents/senior-reviewer.toml",
+    *(f"{tree}/skills/{skill}/SKILL.md" for tree in (".claude", ".agents") for skill in SKILLS),
+)
+#: Sentences of the old rule, in which the full local run was the gate before a PR.
+RETIRED = ("which is exactly why the full run stays the gate",
+           "the full correctness battery plus the perf step is the gate before a PR")
+
+
+def _flat(rel: str) -> str:
+    text = (ROOT / rel).read_text(encoding="utf-8")
+    if rel.endswith(".toml"):
+        text = tomllib.loads(text)["developer_instructions"]
+    return " ".join(text.split())
+
+
+@pytest.mark.guard
+@pytest.mark.parametrize("rel", RULE_HOMES)
+def test_every_home_of_the_rule_states_it_word_for_word(rel: str) -> None:
+    text = _flat(rel)
+    assert RULE in text, f"{rel} must carry the rule of #1054 word for word"
+    assert not [phrase for phrase in RETIRED if phrase in text]

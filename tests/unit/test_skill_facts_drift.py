@@ -227,6 +227,7 @@ class TestDependencyPinsMatchPyproject:
         """``mcp>=1.23, <2.0`` -> ``mcp>=1.23,<2.0`` (whitespace-insensitive)."""
         return re.sub(r"\s+", "", spec)
 
+    @pytest.mark.guard
     def test_no_skill_quotes_a_stale_floor(self) -> None:
         """Any **floor** a skill quotes must match pyproject.
 
@@ -258,6 +259,7 @@ class TestDependencyPinsMatchPyproject:
                             )
         assert not stale, "stale dependency floors in the skill library:\n  " + "\n  ".join(stale)
 
+    @pytest.mark.guard
     def test_the_scan_actually_matches_pins_in_the_skills(self) -> None:
         """A sanity floor, so a regex change cannot make the guard vacuous.
 

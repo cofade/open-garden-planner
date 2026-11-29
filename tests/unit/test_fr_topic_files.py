@@ -103,6 +103,7 @@ _HISTORY = {
 }
 
 
+@pytest.mark.guard
 def test_no_tracked_file_names_the_retired_single_file() -> None:
     """A permalink to a fixed commit (``blob/<sha>/…#L39``) still resolves there and is exempt,
     together with the link text that names it."""
@@ -119,6 +120,7 @@ def test_no_tracked_file_names_the_retired_single_file() -> None:
     assert bad == []
 
 
+@pytest.mark.guard
 def test_no_tracked_file_cites_an_old_chapter_number() -> None:
     """``FR-27`` or ``FR-1.2`` named a chapter of the single file; no chapter exists now."""
     chapter = re.compile(r"\bFR-\d+(?:\.\d+)?\b")

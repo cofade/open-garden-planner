@@ -153,6 +153,7 @@ def test_the_hook_is_imported_before_the_app_and_imports_nothing_of_it() -> None
     assert "QSettings(" not in HOOK.read_text(encoding="utf-8")
 
 
+@pytest.mark.guard
 def test_nothing_in_the_test_tree_imports_the_hook_into_the_test_process() -> None:
     """Importing the hook rebinds the importer's settings names. Only the child runner
     may — and the measuring scenarios, which exist inside that child alone; a test

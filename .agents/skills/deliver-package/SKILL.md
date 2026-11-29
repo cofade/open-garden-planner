@@ -171,11 +171,14 @@ Beyond that, four habits that repeatedly find real defects here:
 
 The gate battery is `ogp-change-control` §2.5/§2.8 plus its §4 step-4 checks (pytest / ruff /
 bandit), and `ogp-build-and-run` for the mechanics; run **all** of it
-after every review-driven fix, not the subset near the fix. On the Windows dev machine that is:
+after every review-driven fix, not the subset near the fix. The test rule (#1054, ADR-085):
+Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`, then the two commands it prints. Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the translation gate. Then push and open the draft pull request. CI runs the full suite, the perf set and the coverage floors. A pull request is not ready while a required check is red or has not reported. When the tool prints `FULL`, run `pytest tests/ -v` before the push. A change that is visible in 3D also needs the render tier on a GPU.
+
+On the Windows dev machine that is:
 
 ```bash
-venv/Scripts/python.exe -m pytest tests/ -v
-venv/Scripts/python.exe -m ruff check src/
+venv/Scripts/python.exe scripts/affected_tests.py   # then the two commands it prints
+venv/Scripts/python.exe -m ruff check src/ tests/ scripts/
 venv/Scripts/python.exe -m bandit -r src/ --severity-level high
 PYTHONUTF8=1 venv/Scripts/python.exe scripts/update_translations.py
 # Complete every registered target; the fill helper assists German only.

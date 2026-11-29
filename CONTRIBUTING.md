@@ -51,11 +51,15 @@ The release workflow skips chore squash commits. CI owns release tags. Never cre
 
 ## Quality checks
 
+CI is the only full run of the test suite (ADR-085). The rule:
+
+Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`, then the two commands it prints. Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the translation gate. Then push and open the draft pull request. CI runs the full suite, the perf set and the coverage floors. A pull request is not ready while a required check is red or has not reported. When the tool prints `FULL`, run `pytest tests/ -v` before the push. A change that is visible in 3D also needs the render tier on a GPU.
+
+The tool prints commands for `venv/`; with a `.venv/` environment, use that interpreter.
 Run commands from the repository root with the locked interpreter:
 
 ```text
-.venv/Scripts/python.exe -m pytest tests/ -v
-.venv/Scripts/python.exe -m pytest tests/ -m perf -n 0
+.venv/Scripts/python.exe scripts/affected_tests.py   # then the two commands it prints
 .venv/Scripts/python.exe -m ruff check src/ tests/ scripts/
 .venv/Scripts/python.exe -m bandit -r src/ --severity-level high
 .venv/Scripts/python.exe scripts/check_no_secrets.py
@@ -70,12 +74,13 @@ CI also measures coverage and enforces package line floors. Type allowances are 
 Do not raise allowances or lower coverage floors to hide regressions.
 See [quality requirements](docs/10-quality-requirements/README.md) and the CI workflow for the exact gates.
 
-### The two pytest lines are both required
+### A full run needs both pytest lines
 
 `addopts` runs the suite in parallel (`-n auto --dist worksteal`) and **deselects** the
 `perf` marker, so wall-clock-sensitive tests never share a runner with the workers -
 they fail intermittently when they do. (`-n auto` is 4 on a CI runner and 20 on a dev
 box; eight is the measurement configuration those numbers were taken in, not a constant.)
+CI runs both; run them locally when `scripts/affected_tests.py` prints `FULL`.
 
 - `pytest tests/` — everything except the `perf`-marked tests.
 - `pytest tests/ -m perf -n 0` — exactly those, on a quiet runner. CI runs it as its own step.

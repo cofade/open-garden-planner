@@ -181,6 +181,7 @@ def test_workspace_quality_changes_rebuild_only_the_lawns_that_gain_or_lose_blad
     assert not controller.sync.failures
 
 
+@pytest.mark.guard
 def test_the_workspace_is_always_there_and_no_switch_is_read(qtbot, monkeypatch) -> None:
     """L1.9: ONE code path. The canvas area IS the workspace whatever the environment
     says — the old internal switch is read nowhere (its value changes nothing) — and
