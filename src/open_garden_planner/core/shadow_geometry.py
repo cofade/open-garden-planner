@@ -1311,6 +1311,7 @@ def _convex_shell_path_int(
     # are kept per shell (the sweep runs per tree per sample, and a timeline scrub
     # step pays it, #846)
     shared, lowest = _shell_corners(tuple(triangles))
+    corners: frozenset[tuple[float, float, float]] | set[tuple[float, float, float]]
     if receiver_elev_cm <= 0.0 and lowest + base_cm >= 0.0:
         corners = shared
         lift = base_cm
