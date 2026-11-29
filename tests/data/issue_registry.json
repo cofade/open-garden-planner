@@ -111,12 +111,12 @@
   },
   "1052": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "3D render tier: run correctness tests in parallel on a GPU, keep the measuring tests alone"
   },
   "1053": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "3D render tier: start fewer driver processes and find the slow modules"
   },
   "1054": {
@@ -126,8 +126,13 @@
   },
   "1055": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Guard tests: one shared, cached source index"
+  },
+  "1059": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Per-test duration budget on CI, and repair the slowest tests"
   },
   "1061": {
     "is_pr": false,

@@ -586,3 +586,57 @@ decision to run part of the lifecycle matrix beside other work.
 
 **Pins.** `tests/unit/test_run_render_tier.py` (the cache folder per run, the link per worker
 that outlives the profile (Windows)), `tests/unit/test_render_tier_declarations.py` (the new lists).
+
+## ADR-058 addendum: a per-test duration budget on CI (#1059, 29 November 2026)
+
+**Status.** Chore, package 4 of #1049, item e. No product code.
+
+**Context.** The Test job on master grew from 10 minutes (2026-10-29) to 24 (2026-11-28), and
+nothing reported a pull request that added a slow test: `tests/slow_test_warning.py` named a
+test only past half of its 180 s hang guard. A gate on the total cannot work (runner speed
+varies by 37 to 63 % with no code change); one test's time against a wide budget is a stable
+signal.
+
+**Decision.**
+
+- **A budget of 20 s per test, on the Test partitions only.** `--duration-budget 20` makes a
+  test whose setup, call and teardown together take longer, and that has no
+  `slow_ok(reason=...)` marker, fail its partition. The Coverage partitions (tracing) and the
+  perf runs do not carry it. Off by default, so no local run fails on time.
+- **The marker names the cause.** A `slow_ok` without a reason of at least four words is a
+  collection error. Under xdist the worker sends the marker with each report
+  (`user_properties`, beside the hang guard) and the controller decides.
+- **Repair before marking**, by four permitted repairs only (§8.10.4); a test is never deleted
+  or weakened to meet the budget.
+- **The total only warns**: more than 10 % above the last green master run's total gives one
+  `::warning` line with the 10 tests that added the most (`scripts/compare_test_durations.py`).
+
+**Choosing the budget.** For each test, the largest setup + call + teardown over the
+`test-durations-linux` artifacts of the last five green master runs (46298347987, 46282960889,
+46266947882, 46220140723, 46093485109): 13 tests above 20 s before the repairs. After them, 10
+of those 13 stay above 20 s, under the issue's limit of 25, so the budget stays 20 s. The
+partition reports of the latest master run (46313507832, red only from the intermittent #1071)
+put two more tests above it (`test_settings_chokepoint.py`: 25.6 s and 20.6 s); they carry the
+marker too. **12 tests carry `slow_ok` on the day of the change**: guards that parse the whole
+tree (`test_guard_marker.py` twice, `test_affected_tests.py` twice, `test_settings_chokepoint.py`
+twice, `test_scene3d_base_stacking.py`, the translation gate in `test_i18n.py`), the two
+task-window sweeps of `test_retracted_figures.py`, the 32-path edit matrix of
+`test_view3d_plan_revision.py`, the sun-map export of `test_svg_export_fidelity.py` and the
+painted 20,000-point line of `test_string_lights_line.py`.
+
+**Repaired** (median of three runs alone, `-n 0`, dev box): the broken-QML control of
+`test_quick3d_host.py` 29.0 s → 5.1 s (its child pytest runs `TestSceneFile`, 39 host errors,
+instead of the whole file); the four precocious-bloomer cases of `test_plant_forge_bloom.py`
+70.4 s → 21.8 s (the nearest-wood distances by one matrix product, bit for bit the old ones).
+Examined and kept: the fixed 2 s wait of `scripts/benchmark_audit_performance.py` (no condition
+for the view to read; the test is under the budget) and the 4.3 s timer of
+`test_plan_sun_controls.py` (the time past `QProgressDialog`'s 4 s force-show timer is what the
+test proves).
+
+**Pins.** `tests/integration/test_slow_test_warning_run.py` (a test over the budget fails a real
+run, `slow_ok` lets it pass, a bare `slow_ok` is an error, `-n 2` decides like `-n 0`),
+`tests/unit/test_slow_test_warning.py`,
+`test_only_the_test_partitions_carry_the_duration_budget` in `tests/unit/test_gate_commands.py` and the exact partition command,
+`scripts/replay_gate_mutations.py` (29 mutations, four pins: the option removed from a Test
+partition and added to a Coverage partition are both caught),
+`tests/unit/test_compare_test_durations.py` (the warning).
