@@ -30,7 +30,9 @@ registrar's decorators instead of ``@mcp.tool()``:
     ``redo`` (each reverses or re-applies an arbitrary earlier change).
   - ``idempotent``: a second call with the SAME arguments, made right after the
     first, leaves the plan, the files on disk, the app-wide data and the session
-    view state exactly as the first call left them. A repeat that is refused
+    view state as the first call left them (a file rewritten at the same path
+    with the same content counts as unchanged, even if it embeds the time it was
+    written; fresh ids for the same objects do not). A repeat that is refused
     ("already on that layer", "unknown id") or that pushes another undo step
     holding no change still counts as idempotent: the undo history's depth is not
     part of that state. The hint is per tool, not per argument, so a tool that

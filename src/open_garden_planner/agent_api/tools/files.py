@@ -136,7 +136,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             return PlanLifecycleResult(**result)
 
         @r.tool(effect="plan_write", gate="write_token", toolset="files",
-                additive=False, idempotent=True)
+                additive=False, idempotent=False)
         async def open_plan(file_path: str, force: bool = False) -> PlanLifecycleResult:
             """Load an existing ``.ogp`` garden plan from disk.
 

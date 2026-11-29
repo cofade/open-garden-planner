@@ -300,7 +300,8 @@ ADDITIVE = frozenset({"create_object", "add_manual_task", "record_soil_test"})
 #: ``rotate_object`` (``relative=True`` accumulates), ``arrange_object``
 #: (``bring_forward`` steps again), ``delete_vertex`` (the index then names the next
 #: vertex), ``add_vertex``, the three additive tools, ``create_layer``, ``undo``,
-#: ``redo``, ``new_plan`` (a fresh plan has fresh layer ids) and
+#: ``redo``, ``new_plan`` (a fresh plan has fresh layer ids), ``open_plan`` (a file
+#: without layers gets fresh default layers, a duplicate item id is re-minted) and
 #: ``set_succession_plan`` (each write gives the slots fresh ids).
 IDEMPOTENT_WRITES = frozenset(
     {
@@ -308,7 +309,6 @@ IDEMPOTENT_WRITES = frozenset(
         "export_pdf",
         "export_dxf",
         "export_csv",
-        "open_plan",
         "edit_manual_task",
         "delete_manual_task",
         "set_species",
