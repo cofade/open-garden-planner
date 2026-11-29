@@ -2004,10 +2004,12 @@ succeeded and accepts a skipped job only for `docs`; `Coverage` then prints "doc
 change: coverage is not measured" and skips its later steps. There is no `paths:` filter: a
 required check that never starts never reports. A documents-only change cannot change product
 behaviour, but it can break a guard test (a figure, a link, a citation), which is why the
-guard set runs; a test that reads a document carries the `guard` marker
-(`tests/unit/test_guard_marker.py`). The scan missed nine such tests (a script helper that
-walks a `root` parameter, `.stat()`/`.exists()`, a local `root`); #1060 marks them by hand
-and #1096 closes the scan's gaps. The groups in the `Require …` lines use `;`, not `&&`:
+guard set runs. The guard set is only as complete as the marker: `tests/unit/test_guard_marker.py`
+finds walking tests by their shape and has known gaps (#1080, #1090, #1096), so
+`tests/unit/test_guard_documents_backstop.py` adds a blunt second sweep: an unmarked test that
+reaches the repository root and a string naming `docs/` or a root `*.md` fails, unless it is
+listed with its reason. #1060 marked fourteen tests and the wiki-publication module that the sweeps and its review found;
+#1096 tracks the scan's gaps. The groups in the `Require …` lines use `;`, not `&&`:
 under `bash -e` the left side of `&&` runs with errexit ignored, so
 `{ test scope = docs && test result = skipped; }` on a line that is not the last returns 1
 and the step still passes (bash 5.2, measured; `test_the_require_lines_hold_under_bash` runs

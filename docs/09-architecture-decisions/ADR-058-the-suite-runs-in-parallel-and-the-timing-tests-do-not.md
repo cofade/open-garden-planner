@@ -644,7 +644,12 @@ the permitted condition in `_assert_test_topology`, `_assert_coverage_topology`,
 `test_ci_runs_the_whole_perf_set_serially` and `TestRenderJob`; `tests/unit/test_ci_change_scope.py`
 for the rule; `scripts/replay_gate_mutations.py` (34 mutations, five pins).
 
-**Measured.** The mixed pull request (this change: the workflow and documents) ran with
-`scope=full`: see the table on the pull request. The documents-only path is proved on a separate
-draft pull request after this one merges (the issue's Step 4); its run time is recorded there and
-added here.
+**Guard completeness.** The documents-only path is only as safe as the `guard` marker. Two
+sweeps back it: `tests/unit/test_guard_marker.py` (walking shapes, #1054) and
+`tests/unit/test_guard_documents_backstop.py` (any unmarked test that reaches the repository
+root and names `docs/` or a root `*.md`, with an exact list of exemptions). The change marked
+fourteen tests and `tests/integration/test_wiki_publication.py` that read documents and were not guards; #1096 tracks the shape scan's gaps.
+
+**Measured.** Not yet. The mixed pull request (this change) runs with `scope=full`; the
+documents-only run time and the planted-figure proof come from the issue's Step 4, a separate
+draft pull request after this one merges, and are owed to this addendum and to #1060.

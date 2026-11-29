@@ -1936,6 +1936,15 @@ def test_the_change_scope_is_pinned() -> None:
     _assert_change_scope_topology(workflow)
 
 
+#: The mutations #1060's Step 3.4 names; `_assert_change_scope_topology` alone rejects them.
+ISSUE_MUTATIONS = frozenset({
+    "partition_if_docs", "changes_missing_from_partition_needs", "changes_missing_from_test_needs",
+    "changes_missing_from_coverage_needs", "changes_missing_from_floor_needs",
+    "changes_missing_from_render_needs", "changes_continue_on_error", "marker_exchanged",
+    "require_accepts_skipped_for_full",
+})
+
+
 @pytest.mark.guard
 @pytest.mark.parametrize("mutation", [
     "partition_if_docs", "partition_if_full", "changes_missing_from_partition_needs",
@@ -2027,6 +2036,11 @@ def test_change_scope_pin_rejects_a_docs_path_that_leaks(mutation: str) -> None:
         step = next(s for s in jobs["coverage-floor"]["steps"]
                     if s.get("name") == "Combine all coverage data")
         step["if"] = "needs.changes.outputs.scope == 'docs'"
+    if mutation in ISSUE_MUTATIONS:
+        # The issue's five (Step 3.4): the new pin alone must reject each one.
+        with pytest.raises(AssertionError):
+            _assert_change_scope_topology(workflow)
+        return
     with pytest.raises(AssertionError):
         _assert_change_scope_topology(workflow)
         _assert_test_topology(workflow)
