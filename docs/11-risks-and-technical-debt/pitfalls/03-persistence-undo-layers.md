@@ -502,10 +502,6 @@ the named entry without resolving symlink targets. See ADR-003 for the policy.
 - **Status:** standing
 - **Legacy:** none (new entry)
 
-This was user-facing data loss, not only a test flake. Items loaded from a file have
-no create command on the undo stack, so after Group, Undo and any new action (which
-clears the redo stack) the discarded `GroupCommand` held the members' only Python
-reference; the next cyclic collection deleted them and the next save wrote the plan
-without them. A script, the agent or a test that runs a command and drops it lost
-members the same way. The evidence and the rejected fix are in the `debug-verbose`
-case study 300.
+This was user-facing data loss: a loaded plan lost its members after Group, Undo and
+any new action. The evidence, the user flow and the rejected fix are in the
+`debug-verbose` case study 300.
