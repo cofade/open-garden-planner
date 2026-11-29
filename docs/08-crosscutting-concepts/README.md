@@ -2121,6 +2121,19 @@ passes beside a red CI run, §11.4 records the precedent for the fix: request th
 test actually needs rather than inheriting it from a neighbour; and if no rule selected the
 failed test, add a rule (ADR-085 holds the replay).
 
+**A guard reads the repository through the shared source index (#1055).** `tests/source_index.py`
+lists, reads and parses each repository file once per process: `files(root, pattern)` (sorted,
+without `__pycache__`, `venv` and `.venv`), `tracked_files()` (`git ls-files`), `text(path)` and
+`tree(path)`. Every caller gets the same object, so a guard only reads a returned tree (copy it with
+`copy.deepcopy` before a change). The cache lives in memory, one per xdist worker, and is never
+stored on disk. `text` and `tree` refuse a path outside the repository: a planted file under
+`tmp_path` is parsed by the guard itself, so a control never reads a cached copy. No test writes
+into the repository's own tree, so a cached text cannot go stale within a run; a guard that must
+see a changed file plants it under `tmp_path`. A guard that asks several tests the same question
+caches its own answer (`functools.cache` on `_status_arguments`, `scanned_text`,
+`walking_helpers(ROOT)`). `tests/unit/test_guard_marker.py` counts a call of any public function of
+the index as a walk.
+
 One consequence of parallelism is worth expecting: **a hang presents as a crashed
 worker**, not as a clean abort. The `pytest-timeout` guard still applies per test (#448
 and the 2026-08-17 stall earn it); xdist kills and restarts the one worker and

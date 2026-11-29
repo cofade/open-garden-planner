@@ -119,6 +119,11 @@
     "state": "OPEN",
     "title": "CI is the full-suite gate: select local tests by changed files"
   },
+  "1055": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Guard tests: one shared, cached source index"
+  },
   "1061": {
     "is_pr": false,
     "state": "OPEN",
