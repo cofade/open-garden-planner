@@ -84,6 +84,11 @@ def test_every_configuration_is_recorded(committed: dict[str, Any]) -> None:
     for key in ("tools", "resources", "resource_templates", "prompts"):
         names = [e["name"] for e in cfgs["writes_on"][key]]
         assert names == sorted(names), f"{key} are not sorted by name"
+    # The listing order is recorded as well, as a permutation of the sorted tools.
+    for name, cfg in cfgs.items():
+        order = cfg["tool_order"]
+        assert sorted(order) == [t["name"] for t in cfg["tools"]], name
+    assert cfgs["writes_on"]["tool_order"] != sorted(cfgs["writes_on"]["tool_order"])
 
 
 def _mutations() -> list[tuple[str, Any]]:
@@ -124,6 +129,10 @@ def _mutations() -> list[tuple[str, Any]]:
     def instructions(c: dict[str, Any]) -> None:
         c["writes_on"]["server"]["instructions"] += " Extra."
 
+    def tool_order(c: dict[str, Any]) -> None:
+        order = c["writes_on"]["tool_order"]
+        order[0], order[1] = order[1], order[0]
+
     return [
         ("tool description", tool_description),
         ("write tool schema", write_tool_schema),
@@ -136,6 +145,7 @@ def _mutations() -> list[tuple[str, Any]]:
         ("resource title", resource_title),
         ("server name", server_name),
         ("write tool without token", no_token_gains_a_write_tool),
+        ("tool order", tool_order),
     ]
 
 

@@ -92,8 +92,9 @@ Issue #812 implements the "Tool metadata" row and the "File-writing tools" decis
   `garden`, `files`, `render`, `resources`, `prompts`) with `register(r, providers)`, called by
   `build_server()` in that fixed order through the Qt-free `Registrar`
   (`agent_api/registry.py`). The order clients see in `list_tools` follows the modules (each
-  module's reads, then its writes) instead of the old "all reads, then all writes"; the golden
-  snapshot sorts by name and is unaffected.
+  module's reads, then its writes) instead of the old "all reads, then all writes". The golden
+  snapshot keeps its entries sorted by name and, since the review of #812, also records that
+  listing order per configuration (`tool_order`), so a reordering is a visible change too.
 - **One decorator, three required fields.** `@r.tool(effect=..., gate=..., toolset=...)`
   rather than separate read and write decorators: the gate is then stated, not implied, and the
   same three words reach the operation registry of #813. A tool that changes something also
