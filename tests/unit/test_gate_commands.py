@@ -1446,6 +1446,10 @@ def test_ci_runs_the_whole_perf_set_serially() -> None:
 #: purpose: the pins below fail if either job's matrix or its `--shard=…/N` drifts.
 PARTITIONS = 4
 
+#: The per-test duration budget of the Test partitions, in seconds (#1059). The Coverage
+#: partitions and the perf runs never carry it (pinned by the test below that says so).
+DURATION_BUDGET = "20"
+
 _SHARD_OPTION = re.compile(r"--shard=\$\{\{ matrix\.shard \}\}/(?P<total>\d+)(?!\S)")
 
 
@@ -1458,7 +1462,8 @@ TEST_PARTITION_COMMANDS = [
     ["set", "-o", "pipefail"],
     # `python -m pytest`, not `pytest`: only `-m` puts the checkout on sys.path, and without
     # it `-p scripts.ci_shard` exits 4 ("No module named 'scripts'"), measured on PR #1064.
-    ["python", "-m", "pytest", "tests/", "-v", "--durations=0", "-p", "scripts.ci_shard",
+    ["python", "-m", "pytest", "tests/", "-v", "--durations=0",
+     "--duration-budget", DURATION_BUDGET, "-p", "scripts.ci_shard",
      "--shard=${{", "matrix.shard", f"}}}}/{PARTITIONS}", "2>&1"],
     ["tee", "test-durations.txt"],
 ]
@@ -1476,7 +1481,8 @@ TEST_REPORT_ONLY_STEPS = {
 #: commands, so `pytest … || tee …` and `pytest … & tee …` (a red suite reported green) give
 #: the same argv list as the real pipe; this list keeps the `|` (#1051 review round 2).
 TEST_PARTITION_SCRIPT = (
-    "set -o pipefail python -m pytest tests/ -v --durations=0 -p scripts.ci_shard "
+    f"set -o pipefail python -m pytest tests/ -v --durations=0 --duration-budget {DURATION_BUDGET} "
+    "-p scripts.ci_shard "
     f"--shard=${{{{ matrix.shard }}}}/{PARTITIONS} 2>&1 | tee test-durations.txt"
 ).split()
 COVERAGE_PARTITION_COMMANDS = [
@@ -1720,6 +1726,32 @@ def test_the_test_partitions_and_their_aggregate_are_pinned() -> None:
         (_REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     )
     _assert_test_topology(workflow)
+
+
+@pytest.mark.guard
+def test_only_the_test_partitions_carry_the_duration_budget() -> None:
+    """#1059: every Test partition command gives ``--duration-budget`` a positive number;
+    no Coverage command and no perf run gives it (tracing slows a test by a factor of its
+    own, and the perf tests have their own bounds)."""
+    import yaml
+
+    workflow = yaml.safe_load(
+        (_REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    )
+    jobs = workflow["jobs"]
+    budgets = []
+    for step in jobs["test-shards"]["steps"]:
+        for argv in _commands_of(step.get("run", "")):
+            if _is_pytest_run(argv):
+                budgets.append(_flag_value(argv, "--duration-budget"))
+    assert budgets, "no pytest run in the Test partitions"
+    for value in budgets:
+        assert value is not None and re.fullmatch(r"\d+(\.\d+)?", value) and float(value) > 0, (
+            f"a Test partition runs pytest without a numeric --duration-budget: {budgets}")
+    for name in ("coverage", "coverage-perf", "test-perf"):
+        for step in jobs[name]["steps"]:
+            assert "--duration-budget" not in str(step.get("run", "")), (
+                f"{name} carries the duration budget: {step.get('name')}")
 
 
 @pytest.mark.guard

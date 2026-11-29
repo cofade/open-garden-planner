@@ -100,13 +100,20 @@ jobs:
       #
       # `python -m pytest`, not `pytest`: only `-m` puts the checkout on sys.path, which
       # `-p scripts.ci_shard` needs (the console script exits 4, "No module named 'scripts'").
+      #
+      # `--duration-budget 20` (#1059, tests/slow_test_warning.py): a test whose setup, call
+      # and teardown take more than 20 s and that has no `slow_ok(reason=...)` marker fails
+      # this partition. 20 s is the issue's budget: after the repairs, the largest value of
+      # each test over the recent master runs put 12 tests above it, and those carry the
+      # marker (the data: ADR-058's #1059 addendum). Only here: the Coverage partitions trace every test (slower by a factor
+      # of the test's own) and the perf tests have their own bounds.
       - name: Run tests
         shell: bash
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
           set -o pipefail
-          python -m pytest tests/ -v --durations=0 -p scripts.ci_shard --shard=${{ matrix.shard }}/4 2>&1 | tee test-durations.txt
+          python -m pytest tests/ -v --durations=0 --duration-budget 20 -p scripts.ci_shard --shard=${{ matrix.shard }}/4 2>&1 | tee test-durations.txt
 
       - name: Upload the partition's duration report
         if: always()
@@ -161,7 +168,8 @@ jobs:
   # first step then turns a failed, cancelled or skipped dependency into a failure.
   # tests/unit/test_gate_commands.py::_assert_test_topology pins both halves.
   #
-  # The duration report (#1051) is report only; the gate is #1059. The four partitions'
+  # The duration report (#1051) is report only; the per-test gate is the partitions'
+  # `--duration-budget` (#1059). The four partitions'
   # reports are joined into the `test-durations-linux` artifact that ADR-058 names, and
   # compared with the copy of the last successful master run in the job summary.
   test:
