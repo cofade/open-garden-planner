@@ -45,9 +45,10 @@ import urllib.parse
 from typing import TYPE_CHECKING, Any
 
 from mcp.server.fastmcp import FastMCP
+from mcp.types import Tool as MCPTool
 
 from open_garden_planner.agent_api.providers import AgentProviders
-from open_garden_planner.agent_api.registry import Registrar, Registration
+from open_garden_planner.agent_api.registry import TOOLSETS, Registrar, Registration
 from open_garden_planner.agent_api.tools import files as files_tools
 from open_garden_planner.agent_api.tools import garden as garden_tools
 from open_garden_planner.agent_api.tools import geometry as geometry_tools
@@ -80,6 +81,13 @@ logger = logging.getLogger(__name__)
 # ``stateless_http=True``.
 _presented_token: contextvars.ContextVar[str | None] = contextvars.ContextVar(
     "agent_api_presented_token", default=None
+)
+
+# The toolsets a request asked for with ``?toolsets=core,garden`` (#812), set by the
+# same middleware, read by ``AgentMCP.list_tools``. ``None``: no such parameter, so
+# every tool is listed. A visibility filter only, never an access check.
+_requested_toolsets: contextvars.ContextVar[frozenset[str] | None] = contextvars.ContextVar(
+    "agent_api_requested_toolsets", default=None
 )
 
 
@@ -156,6 +164,12 @@ def _bearer_token_middleware(app: Any) -> Any:
     (whether or not a header is also present) so no downstream ASGI handler or
     access log can observe the secret (defense-in-depth; the MCP app routes on
     the path, not the query, so nothing after us needs the ``token`` param).
+
+    The same middleware reads ``?toolsets=core,garden`` (#812): the comma-separated
+    names (several ``toolsets`` parameters are joined) land in
+    ``_requested_toolsets`` for ``AgentMCP.list_tools``, and the parameter is
+    stripped from the query string exactly like ``token``. It only narrows what
+    the tool list shows; it is not part of the write gate.
     """
 
     async def wrapped(scope: dict[str, Any], receive: Any, send: Any) -> None:
@@ -168,6 +182,7 @@ def _bearer_token_middleware(app: Any) -> Any:
                         header_token = raw[7:].strip()
                     break
             query_token: str | None = None
+            toolsets: frozenset[str] | None = None
             qs = scope.get("query_string") or b""
             if qs:
                 params = urllib.parse.parse_qsl(qs.decode("latin-1"))
@@ -175,11 +190,16 @@ def _bearer_token_middleware(app: Any) -> Any:
                     if key == "token":
                         query_token = value
                         break
-                if query_token is not None:
+                for key, value in params:
+                    if key == "toolsets":
+                        names = {name.strip() for name in value.split(",") if name.strip()}
+                        toolsets = (toolsets or frozenset()) | names
+                if query_token is not None or toolsets is not None:
                     scope["query_string"] = urllib.parse.urlencode(
-                        [(k, v) for k, v in params if k != "token"]
+                        [(k, v) for k, v in params if k not in ("token", "toolsets")]
                     ).encode("latin-1")
             _presented_token.set(query_token if query_token is not None else header_token)
+            _requested_toolsets.set(toolsets)
         await app(scope, receive, send)
 
     return wrapped
@@ -219,7 +239,8 @@ class PortInUseError(RuntimeError):
 
 
 class AgentMCP(FastMCP):
-    """The Agent API's ``FastMCP`` server, which also keeps its registrations (#812).
+    """The Agent API's ``FastMCP`` server: it keeps its registrations and filters the
+    tool list by toolset (#812).
 
     ``registrations`` is the registrar's record (``agent_api/registry.py``): every
     tool, resource and prompt ``build_server()`` declared, in order, each tool with
@@ -227,6 +248,27 @@ class AgentMCP(FastMCP):
     """
 
     registrations: tuple[Registration, ...] = ()
+
+    async def list_tools(self) -> list[MCPTool]:
+        """The tools of the toolsets this request asked for, or every tool.
+
+        A client asks with ``?toolsets=core,garden`` in its connect URL (read by
+        ``_bearer_token_middleware``). No parameter lists every tool; unknown names
+        are ignored; when no name is known, every tool is listed rather than none.
+
+        **A visibility filter only, not a permission system** (ADR-084): a tool that
+        is not listed can still be called by name, and the write-token check is the
+        same with or without the parameter. A call to an unlisted tool skips only
+        the SDK's JSON-schema pre-check, because the SDK looks the tool up in what
+        this listing returned; the tool's own argument validation still runs.
+        """
+        tools = await super().list_tools()
+        requested = _requested_toolsets.get()
+        known = (requested or frozenset()) & TOOLSETS
+        if not known:
+            return tools
+        toolset_of = {x.name: x.toolset for x in self.registrations if x.kind == "tool"}
+        return [tool for tool in tools if toolset_of.get(tool.name) in known]
 
 
 def build_server(

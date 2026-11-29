@@ -4327,6 +4327,21 @@ they were inside `build_server()`), and the four file tools, open before #812,
 keep their shallower indentation and rely on the registrar's own gate. The golden
 snapshot `tests/data/agent_api_surface.json` catches any slip.
 
+**Toolsets in the connect URL — a visibility filter, not a permission (#812, ADR-084).**
+A client may append `toolsets=core,garden` to its URL (`?toolsets=...`, combinable with
+`&token=...`). `_bearer_token_middleware` reads the comma-separated names into a second
+`ContextVar` (`_requested_toolsets`) and strips the parameter from the query string exactly as
+it strips `token`; `AgentMCP.list_tools` then lists only the tools of the named toolsets. No
+parameter lists every tool (the default, and what the golden snapshot records); unknown names
+are ignored; when no name is known every tool is listed rather than none. **A tool that is not
+listed can still be called**, and the write-token check is exactly the same with or without
+the parameter: it exists to keep a small client's tool list short, never to restrict anyone.
+Read in `mcp` 1.30's `lowlevel/server.py` (`_get_cached_tool_definition`): the SDK looks a called tool up in what the last listing returned,
+so a call to an unlisted tool skips only the SDK's JSON-schema pre-check (it logs "not listed,
+no validation will be performed"); the tool's own argument validation still refuses a malformed
+call. Pinned by `tests/unit/test_agent_api_toolsets.py` and, through a real client,
+`tests/integration/test_agent_api_toolsets.py`.
+
 **Lifecycle.** `AgentApiServer` builds a `FastMCP`, takes its
 `streamable_http_app()` ASGI app, and runs a `uvicorn.Server` we own on a
 **daemon `threading.Thread`** with its own asyncio loop. `start()` pre-binds the

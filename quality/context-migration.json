@@ -393,7 +393,7 @@
         {
           "path": ".agents/skills/debug-verbose/references/077-case-study-10-second-shutdown-that-only-happened-with-a-client-attached-issue-373-fix.md",
           "sha256": "1d43b45766d4feaf86a6c338b4ae329ee3c677eae5f047d1e96f6d23d0bc8886",
-          "current_sha256": "a9583f6c1d839a22a2cc47216133a5f4cbd835e2ccf1ca3a95b50d09b81aba0b"
+          "current_sha256": "f6103f2485d8bd433214d81c2fdf508fe011495a5278f6b003cb92ac597eced8"
         },
         {
           "path": ".agents/skills/debug-verbose/references/078-case-study-six-defects-where-a-plausible-value-was-not-the-value-the-engine-means-iss.md",
@@ -1793,7 +1793,7 @@
         {
           "path": ".claude/skills/debug-verbose/references/077-case-study-10-second-shutdown-that-only-happened-with-a-client-attached-issue-373-fix.md",
           "sha256": "1d43b45766d4feaf86a6c338b4ae329ee3c677eae5f047d1e96f6d23d0bc8886",
-          "current_sha256": "a9583f6c1d839a22a2cc47216133a5f4cbd835e2ccf1ca3a95b50d09b81aba0b"
+          "current_sha256": "f6103f2485d8bd433214d81c2fdf508fe011495a5278f6b003cb92ac597eced8"
         },
         {
           "path": ".claude/skills/debug-verbose/references/078-case-study-six-defects-where-a-plausible-value-was-not-the-value-the-engine-means-iss.md",
@@ -2902,7 +2902,7 @@
     },
     {
       "issue": 812,
-      "reason": "The Agent API tools moved out of server.py into agent_api/tools/; re-anchor the shifted _STOP_TIMEOUT_S citation in both libraries. Refresh current fragment checksums; preserve original migration hashes.",
+      "reason": "The Agent API tools moved out of server.py into agent_api/tools/; re-anchor the shifted _STOP_TIMEOUT_S citation (twice: the toolset filter added code above it) in both libraries. Refresh current fragment checksums; preserve original migration hashes.",
       "fragments": [
         ".agents/skills/debug-verbose/references/077-case-study-10-second-shutdown-that-only-happened-with-a-client-attached-issue-373-fix.md",
         ".claude/skills/debug-verbose/references/077-case-study-10-second-shutdown-that-only-happened-with-a-client-attached-issue-373-fix.md"
