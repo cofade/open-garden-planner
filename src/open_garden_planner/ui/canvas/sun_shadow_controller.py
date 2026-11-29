@@ -1491,8 +1491,8 @@ class SunShadowController(QObject):
                 else []
             )
             enriched_key = tuple(
-                (c.roof_triangles, c.fence_style, c.fence_points, c.fence_width_cm,
-                 c.transmittance, c.frame)
+                (c.roof_triangles, c.roof_convex, c.fence_style, c.fence_points,
+                 c.fence_width_cm, c.transmittance, c.frame)
                 for c in identified
             )
             caster_key_part = (

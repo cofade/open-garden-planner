@@ -96,7 +96,7 @@ def test_a_tree_in_a_raised_bed_spares_nothing_in_the_map() -> None:
     tree = IdentifiedCaster(
         "tree", (tuple(circle_footprint(1100.0, 460.0, 200.0)),), 600.0, 38.0,
         roof_triangles=tuple(tuple((x + 1100.0, y + 460.0, z) for x, y, z in t) for t in shell),
-        is_plant=True, is_tree=True)
+        is_plant=True, is_tree=True, roof_convex=True)
     grid = HeatmapGrid.for_rect(700.0, 100.0, 800.0, 800.0, cell_cm=20.0)
 
     def minutes(casters: list) -> np.ndarray:
@@ -171,3 +171,63 @@ def test_a_raised_receiver_at_a_crowns_rounded_top_is_not_under_a_prism() -> Non
     assert result is not None
     open_sky = float(result.minutes.max())
     assert dict(result.receiver_minutes)["raised"] == pytest.approx(open_sky)
+
+
+def test_the_weighted_path_casts_a_convex_shell_as_its_triangles_united() -> None:
+    """``compute_weighted_shadows`` reads ``roof_convex`` too (the overlay's path), also
+    beside a porous caster: the same shade as the shell's triangles, one ring."""
+    import pyclipper
+
+    from open_garden_planner.core.shade_aggregation import IdentifiedCaster
+    from open_garden_planner.core.shadow_geometry import (
+        circle_footprint,
+        compute_weighted_shadows,
+    )
+
+    shell = crown_shadow_shell("TREE", "Apple Tree", None, 200.0, 600.0)
+    footprint = (tuple(circle_footprint(0.0, 0.0, 200.0)),)
+    hedge = IdentifiedCaster("hedge", (((400.0, -50.0), (900.0, -50.0), (900.0, 50.0),
+                                        (400.0, 50.0)),), 150.0, transmittance=0.5)
+    areas = []
+    for convex in (True, False):
+        tree = IdentifiedCaster("tree", footprint, 600.0, roof_triangles=shell,
+                                is_plant=True, is_tree=True, roof_convex=convex)
+        result = compute_weighted_shadows([tree, hedge], 35.0, 150.0)
+        assert result is not None
+        owned, _through = result.owned_shadows[0]
+        assert owned
+        areas.append(sum(abs(pyclipper.Area([(round(x * 1000), round(y * 1000)) for x, y in ring]))
+                         for ring in owned))
+    assert areas[0] == pytest.approx(areas[1], rel=1e-6)
+
+
+def test_a_flat_shell_casts_nothing_rather_than_a_sliver() -> None:
+    """Degenerate input to the hull: collinear corners have no area, so no ring."""
+    from open_garden_planner.core.shadow_geometry import (
+        _roof_caster_paths_int,
+        shadow_direction_scene,
+    )
+
+    flat = (((0.0, 0.0, 100.0), (100.0, 0.0, 100.0), (200.0, 0.0, 100.0)),)
+    assert _roof_caster_paths_int(flat, 35.0, shadow_direction_scene(180.0), convex=True) == []
+
+
+def test_a_tree_that_is_no_circle_keeps_its_prism_and_the_plant_rule(qtbot) -> None:
+    """A TREE drawn as a rectangle has no crown shell (3D builds it as a prism too):
+    no roof triangles, and it is no ``is_tree`` - #830's sparing applies to it."""
+    from datetime import date
+
+    from open_garden_planner.core.object_height import METADATA_KEY
+    from open_garden_planner.core.object_types import ObjectType
+    from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
+    from open_garden_planner.ui.canvas.items.rectangle_item import RectangleItem
+    from open_garden_planner.ui.canvas.sun_shadow_controller import collect_identified_casters
+
+    scene = CanvasScene(2000.0, 2000.0)
+    tree = RectangleItem(500.0, 500.0, 300.0, 300.0, object_type=ObjectType.TREE)
+    tree.metadata[METADATA_KEY] = 600.0
+    scene.addItem(tree)
+    (caster,) = [c for c in collect_identified_casters(scene, date(2026, 6, 21))
+                 if c.item_id == str(tree.item_id)]
+    assert caster.roof_triangles == () and not caster.is_tree and not caster.roof_convex
+    assert caster.is_plant
