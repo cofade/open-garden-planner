@@ -40,7 +40,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             item_id: Stable UUID of a top-level object.
         """
         result = await anyio.to_thread.run_sync(
-            lambda: providers.get_geometry(item_id=item_id)  # type: ignore[call-arg]  # keyword call kept from server.py; AgentProviders types it positionally (#813 replaces it)
+            lambda: providers.call("get_geometry", item_id=item_id)
         )
         return GeometryResult(**result)
 
@@ -92,7 +92,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             # transposition anywhere along this chain would be type-identical
             # and silently resize the wrong axis (the create_object precedent).
             result = await anyio.to_thread.run_sync(
-                lambda: providers.resize_object(
+                lambda: providers.call(
+                    "resize_object",
                     item_id=item_id, width=width, height=height, radius=radius
                 )
             )
@@ -137,7 +138,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                     the object's current rotation.
             """
             result = await anyio.to_thread.run_sync(
-                lambda: providers.rotate_object(item_id, angle, relative)
+                lambda: providers.call("rotate_object", item_id, angle, relative)
             )
             return WriteResult(**result)
 
@@ -165,7 +166,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 y: Requested vertex Y in scene cm.
             """
             result = await anyio.to_thread.run_sync(
-                lambda: providers.set_vertex(  # type: ignore[call-arg]  # keyword call kept from server.py; AgentProviders types it positionally (#813 replaces it)
+                lambda: providers.call(
+                    "set_vertex",
                     item_id=item_id, index=index, x=x, y=y
                 )
             )
@@ -191,7 +193,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 y: New vertex Y in scene cm.
             """
             result = await anyio.to_thread.run_sync(
-                lambda: providers.add_vertex(  # type: ignore[call-arg]  # keyword call kept from server.py; AgentProviders types it positionally (#813 replaces it)
+                lambda: providers.call(
+                    "add_vertex",
                     item_id=item_id, index=index, x=x, y=y
                 )
             )
@@ -211,6 +214,6 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 index: Existing zero-based vertex index to remove.
             """
             result = await anyio.to_thread.run_sync(
-                lambda: providers.delete_vertex(item_id=item_id, index=index)  # type: ignore[call-arg]  # keyword call kept from server.py; AgentProviders types it positionally (#813 replaces it)
+                lambda: providers.call("delete_vertex", item_id=item_id, index=index)
             )
             return WriteResult(**result)

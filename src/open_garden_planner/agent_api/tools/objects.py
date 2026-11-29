@@ -253,7 +253,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             # name/species) transposition anywhere along this chain would be
             # type-identical and silently produce the wrong object.
             result = await anyio.to_thread.run_sync(
-                lambda: providers.create_object(
+                lambda: providers.call(
+                    "create_object",
                     object_type=object_type,
                     x=x,
                     y=y,
@@ -310,7 +311,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                     flipping any axis. To move an object SOUTH, pass a NEGATIVE dy.
             """
             result = await anyio.to_thread.run_sync(
-                lambda: providers.move_object(item_id, dx, dy)
+                lambda: providers.call("move_object", item_id, dx, dy)
             )
             return WriteResult(**result)
 
@@ -341,7 +342,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 y: Absolute centre Y in scene cm; larger is further north.
             """
             result = await anyio.to_thread.run_sync(
-                lambda: providers.set_object_position(  # type: ignore[call-arg]  # keyword call kept from server.py; AgentProviders types it positionally (#813 replaces it)
+                lambda: providers.call(
+                    "set_object_position",
                     item_id=item_id, x=x, y=y
                 )
             )
@@ -362,7 +364,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 item_id: The object's stable UUID (from list_objects/get_object).
             """
             result = await anyio.to_thread.run_sync(
-                lambda: providers.delete_object(item_id)
+                lambda: providers.call("delete_object", item_id)
             )
             return WriteResult(**result)
 
@@ -410,6 +412,6 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                     'send_backward', 'send_to_back'.
             """
             result = await anyio.to_thread.run_sync(
-                lambda: providers.arrange_object(item_id, action)
+                lambda: providers.call("arrange_object", item_id, action)
             )
             return WriteResult(**result)
