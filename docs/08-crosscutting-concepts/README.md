@@ -2114,13 +2114,27 @@ test's own check becomes a numpy operation with the same tolerance; a child proc
 repeats another test's work runs once in a module-scoped fixture. Keep the repair when the
 median falls by 30 % or more and every assertion stays. Never delete a test or a case, or
 shrink a hostile input below what proves the bound, to meet the budget. When no repair fits,
-or the cost is product code, mark the test `slow_ok` and name the cost. A per-process cache
-shared between two tests does not lower the slower one under xdist: whichever test runs
-first in its worker pays it, so the budget sees the full cost (`test_guard_marker.py`'s
-`walking_helpers` is the example). Measured on the day of the change: the broken-QML control
-of `test_quick3d_host.py` 29.0 s → 5.1 s (its child runs `TestSceneFile`, not the whole file),
-the four precocious-bloomer cases of `test_plant_forge_bloom.py` 70.4 s → 21.8 s (one matrix
-product for the nearest-wood distances, bit for bit the old values); 12 tests carry `slow_ok`.
+or the cost is product code, mark the test `slow_ok` and name the cost.
+
+A cost that several tests of a process share (the source index of #1055, a module's
+`functools.cache`) is paid by whichever test reaches it first in its worker, and under
+`--dist worksteal` that test changes from run to run: a budget on it would measure the
+schedule (on master one guard read 21.8 s in one run and 6.7 s in the next). So a budgeted
+run fills these caches once per process, before the first test: `pytest_collection_finish`
+in `tests/conftest.py` calls `warm_shared_caches` of `tests/slow_test_warning.py`, which fills
+the source index when a guard test is selected and calls the `warm_shared_caches()` function
+of every selected test's module that defines one (`test_guard_marker.py`,
+`test_pitfall_catalogue.py`, `test_status_literals_are_translated.py`). A module that adds a
+process cache used by several of its tests defines that function too. A costly module or
+session fixture still lands on its first test. The warm-up is in the job's wall time and in
+no test's duration, so the duration report's totals leave it out. A test over the budget
+still reads `passed` in pytest's summary line: the budget's section and the exit code are the
+verdict.
+
+Measured on the day of the change: the broken-QML control of `test_quick3d_host.py` 29.0 s →
+5.1 s (its child runs `TestSceneFile`, not the whole file), the four precocious-bloomer cases
+of `test_plant_forge_bloom.py` 70.4 s → 21.8 s (one matrix product for the nearest-wood
+distances, bit for bit the old values); 9 tests carry `slow_ok`.
 
 **Which run is the gate (#1054, ADR-085).** CI is the only full run. The rule:
 

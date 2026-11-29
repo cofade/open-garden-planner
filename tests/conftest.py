@@ -762,6 +762,15 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     slow_test_warning.add_option(parser)
 
 
+def pytest_collection_finish(session: pytest.Session) -> None:
+    """A budgeted run (#1059) fills the caches tests share before the first test, so that
+    the budget charges each test its own work and not the schedule's."""
+    from tests import slow_test_warning
+
+    if slow_test_warning.budget_seconds(session.config) is not None:
+        slow_test_warning.warm_shared_caches(session.items)
+
+
 def pytest_configure(config: pytest.Config) -> None:
     """Global test configuration hook.
 

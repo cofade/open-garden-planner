@@ -1445,8 +1445,8 @@ class TestTheParentShapeIsBuiltOncePerWalk:
         assert _bases(garden, loner) == (38.0, 38.0)                  # both walks make their own
 
     @pytest.mark.slow_ok(reason=(
-        "reads and parses every module of the application to hold the census, the walks and "
-        "the takers of ItemLookup: an AST scan of src/"
+        "walks the parsed tree of every module of the application node by node to hold the "
+        "census, the walks and the takers of ItemLookup (about 5 s warm on the dev box)"
     ))
     @pytest.mark.guard
     def test_a_lookup_lives_for_one_walk_and_is_never_kept(self) -> None:

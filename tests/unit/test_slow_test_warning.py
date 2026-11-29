@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 
 import pytest
 
@@ -260,3 +260,31 @@ def test_the_budget_summary_is_a_github_error_under_github_actions(monkeypatch) 
     monkeypatch.delenv("GITHUB_ACTIONS")
     line = over_budget_line("t.py::x", 21.04, 20.0, github=False)
     assert line.startswith("OVER BUDGET: t.py::x took 21.0 s, over the 20 s") and "slow_ok" in line
+
+
+def _item(module=None, *, guard: bool = False):
+    marker = SimpleNamespace() if guard else None
+    return SimpleNamespace(
+        module=module,
+        get_closest_marker=lambda name: marker if name == "guard" else None)
+
+
+@pytest.mark.guard  # it calls the warm-up, which fills the source index for a guard item
+def test_the_warm_up_calls_each_modules_hook_once_and_fills_the_index_for_a_guard(
+        monkeypatch) -> None:
+    from tests import source_index
+
+    filled, called = [], []
+    monkeypatch.setattr(source_index, "warm", lambda: filled.append(True))
+    hooked, failing, plain = (ModuleType(name) for name in ("hooked", "failing", "plain"))
+    hooked.warm_shared_caches = lambda: called.append("hooked")  # type: ignore[attr-defined]
+
+    def broken():
+        raise RuntimeError("left to the test that needs the cache")
+
+    failing.warm_shared_caches = broken  # type: ignore[attr-defined]
+    slow_test_warning.warm_shared_caches(
+        [_item(hooked), _item(hooked), _item(failing), _item(plain), _item(None)])
+    assert called == ["hooked"] and filled == [], "no guard selected: the index stays cold"
+    slow_test_warning.warm_shared_caches([_item(plain, guard=True)])
+    assert filled == [True]

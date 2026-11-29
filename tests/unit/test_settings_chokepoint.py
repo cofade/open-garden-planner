@@ -322,10 +322,6 @@ class TestSingleConstructionSite:
             "would pass no matter what other modules do"
         )
 
-    @pytest.mark.slow_ok(reason=(
-        "runs an AST detector over every module of src/, tests/ and scripts/ (the "
-        "_all_sources scan)"
-    ))
     @pytest.mark.guard
     def test_nothing_else_names_the_store_class(self) -> None:
         offenders = _scan(
@@ -372,10 +368,6 @@ class TestNoProcessGlobalQSettingsStatics:
 
 @pytest.mark.guard
 class TestNoStoreIsBuiltAtImportTime:
-    @pytest.mark.slow_ok(reason=(
-        "runs an AST detector over every module of src/, tests/ and scripts/ (the "
-        "_all_sources scan)"
-    ))
     def test_nothing_builds_a_store_at_import_time(self) -> None:
         """Belt-and-braces, not the load-bearing guarantee — see the module
         docstring's rule 3 and ``test_the_redirection_is_at_conftest_module_scope``

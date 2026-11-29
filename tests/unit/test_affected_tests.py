@@ -286,7 +286,7 @@ def test_a_computed_import_with_no_literal_prefix_makes_a_source_change_full(
 
 
 @pytest.mark.slow_ok(reason=(
-    "scans the real repository with Repository.scan of scripts/affected_tests.py: parses "
+    "scans the real repository with the selection tool's Repository.scan: it parses "
     "every module and builds each test's import closure"
 ))
 def test_the_real_unit_dialog_test_reaches_the_location_dialog() -> None:
@@ -532,7 +532,7 @@ def test_a_test_ci_never_runs_joins_the_direct_set(tmp_path: Path) -> None:
 
 
 @pytest.mark.slow_ok(reason=(
-    "scans the real repository with Repository.scan of scripts/affected_tests.py: parses "
+    "scans the real repository with the selection tool's Repository.scan: it parses "
     "every module and builds each test's import closure"
 ))
 def test_the_native_pixel_test_is_direct_for_a_text_item_change() -> None:

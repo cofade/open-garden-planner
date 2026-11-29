@@ -613,16 +613,24 @@ signal.
 
 **Choosing the budget.** For each test, the largest setup + call + teardown over the
 `test-durations-linux` artifacts of the last five green master runs (46298347987, 46282960889,
-46266947882, 46220140723, 46093485109): 13 tests above 20 s before the repairs. After them, 10
-of those 13 stay above 20 s, under the issue's limit of 25, so the budget stays 20 s. The
-partition reports of the latest master run (46313507832, red only from the intermittent #1071)
-put two more tests above it (`test_settings_chokepoint.py`: 25.6 s and 20.6 s); they carry the
-marker too. **12 tests carry `slow_ok` on the day of the change**: guards that parse the whole
-tree (`test_guard_marker.py` twice, `test_affected_tests.py` twice, `test_settings_chokepoint.py`
-twice, `test_scene3d_base_stacking.py`, the translation gate in `test_i18n.py`), the two
-task-window sweeps of `test_retracted_figures.py`, the 32-path edit matrix of
-`test_view3d_plan_revision.py`, the sun-map export of `test_svg_export_fidelity.py` and the
-painted 20,000-point line of `test_string_lights_line.py`.
+46266947882, 46220140723, 46093485109): 13 tests above 20 s before the repairs, 10 after them
+(the issue's limit is 25), so the budget stays 20 s.
+
+- **A shared cost is charged before the first test.** Several of the 13 were guards whose time
+  was mostly the cold source index (#1055) or a module's own process cache, paid by whichever
+  test reached it first in its worker: `test_the_exemptions_are_exact` read 21.8 s in one run
+  and 6.7 s in the next, and a `test_settings_chokepoint.py` guard 12.6-17.2 s in five runs and
+  25.6 s in a sixth. A budget there measures the schedule, which the issue's stop rule forbids.
+  A budgeted run therefore fills those caches once per process before the first test
+  (`warm_shared_caches`, §8.10.4); warm, those guards take 1-4 s on the dev box and carry no
+  marker.
+- **9 tests carry `slow_ok` on the day of the change**, each for its own work: the two
+  task-window sweeps of `test_retracted_figures.py`, the translation gate of `test_i18n.py`
+  (its own AST inventory), the 32-path edit matrix of `test_view3d_plan_revision.py`, the
+  guard scan of `test_guard_marker.py`, the two repository scans of `test_affected_tests.py`,
+  the `ItemLookup` census of `test_scene3d_base_stacking.py`, the sun-map export of
+  `test_svg_export_fidelity.py` and the painted 20,000-point line of
+  `test_string_lights_line.py`.
 
 **Repaired** (median of three runs alone, `-n 0`, dev box): the broken-QML control of
 `test_quick3d_host.py` 29.0 s → 5.1 s (its child pytest runs `TestSceneFile`, 39 host errors,

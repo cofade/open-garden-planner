@@ -589,8 +589,8 @@ def unmarked_walkers(root: Path = ROOT) -> dict[str, list[str]]:
 
 
 @pytest.mark.slow_ok(reason=(
-    "parses every test module and resolves its walks through a fixed point over every "
-    "helper module: a pure-Python AST analysis of tests/, scripts/ and installer/"
+    "resolves the walks of every test module of the repository against the walking "
+    "helpers: a pure-Python AST analysis of each test file (about 5 s warm on the dev box)"
 ))
 def test_every_walking_test_carries_the_guard_marker() -> None:
     assert unmarked_walkers() == {}, (
@@ -598,10 +598,6 @@ def test_every_walking_test_carries_the_guard_marker() -> None:
         "or @pytest.mark.guard to the test or its class, or a reason in NOT_A_GUARD")
 
 
-@pytest.mark.slow_ok(reason=(
-    "pays the per-process fixed point over every helper module (walking_helpers) when it is "
-    "the first test of its worker to ask for it"
-))
 def test_the_exemptions_are_exact() -> None:
     helpers, scripts = walking_helpers()
     stale = []
@@ -739,3 +735,10 @@ def test_a_whole_file_exemption_is_not_accepted(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setitem(NOT_A_GUARD, rel, "a whole file")
     with pytest.raises(AssertionError, match="no longer walk"):
         test_the_exemptions_are_exact()
+
+
+def warm_shared_caches() -> None:
+    """Fill this module's per-process cache (the fixed point over every helper module)
+    before the first test of a budgeted run: no test of the module pays it for the
+    others (#1059)."""
+    walking_helpers()

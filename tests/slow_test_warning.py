@@ -28,11 +28,18 @@ collection, budget or not: the reason must say why the test cannot be faster.
 Under xdist the worker, the only place that sees the marker, sends it to the
 controller in ``user_properties`` with each report, beside the hang guard; the
 controller sums the three phase durations of the reports it receives, so ``-n 2``
-and ``-n 0`` decide alike.
+and ``-n 0`` decide alike for a test's own work. A cost that several tests of a
+process share is not a test's own: a per-process cache, or a module or session
+fixture, lands on whichever test reaches it first in its worker, and that test
+changes with the worker count and with work stealing. So a budgeted run fills the
+shared caches before the first test (:func:`warm_shared_caches`); a costly module or
+session fixture still lands on its first test, and the summary line still says
+"passed" for a test over the budget - the budget's own section is the verdict.
 """
 
 from __future__ import annotations
 
+import contextlib
 import os
 from collections.abc import Generator
 from typing import Any
@@ -52,6 +59,34 @@ BUDGET_OPTION = "--duration-budget"
 OK_PROPERTY = "slow_ok_reason"
 #: A reason shorter than this ("slow") does not say why the test cannot be faster.
 MIN_REASON_WORDS = 4
+#: A test module's function that fills the per-process caches its tests share.
+WARM_HOOK = "warm_shared_caches"
+
+
+def warm_shared_caches(items: list[pytest.Item]) -> None:
+    """Fill the caches that several tests of a process share, before the first test.
+
+    A per-process cache (the source index of ``tests/source_index.py``, a module's own
+    ``functools.cache``) is paid by whichever test reaches it first in its worker, and
+    under ``--dist worksteal`` that test changes from run to run: a budget would measure
+    the schedule. A budgeted run therefore fills the source index when a ``guard`` test
+    is selected, and calls ``warm_shared_caches()`` of every selected test's module that
+    defines one. An error is left to the test that meets it. ``tests/conftest.py`` calls
+    this from ``pytest_collection_finish``, where tests run (an xdist worker, or a ``-n 0``
+    run), once and before the first test.
+    """
+    if any(item.get_closest_marker("guard") for item in items):
+        from tests import source_index
+
+        # The guard that reads a broken file reports it; the warm-up never does.
+        with contextlib.suppress(Exception):
+            source_index.warm()
+    modules = dict.fromkeys(getattr(item, "module", None) for item in items)
+    for module in modules:
+        warm = getattr(module, WARM_HOOK, None)
+        if callable(warm):
+            with contextlib.suppress(Exception):  # the test that needs the cache reports it
+                warm()
 
 
 def _seconds(value: object) -> float | None:
@@ -245,6 +280,12 @@ def register(config: pytest.Config) -> None:
 def pytest_addoption(parser: pytest.Parser) -> None:
     """Lets ``-p tests.slow_test_warning`` add the option without this conftest."""
     add_option(parser)
+
+
+def pytest_collection_finish(session: pytest.Session) -> None:
+    """Lets ``-p tests.slow_test_warning`` warm a budgeted run without this conftest."""
+    if budget_seconds(session.config) is not None:
+        warm_shared_caches(session.items)
 
 
 def pytest_configure(config: pytest.Config) -> None:
