@@ -40,6 +40,11 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import script_isolation  # scripts/ is on sys.path when a script runs
+
+if __name__ == "__main__":  # run as a script: before the app is imported
+    script_isolation.isolate_profile()
+
 from open_garden_planner.agent_api.providers import AgentProviders
 from open_garden_planner.agent_api.server import build_server
 
@@ -178,6 +183,7 @@ def update(path: Path = SNAPSHOT_PATH) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    script_isolation.isolate()  # the first line: no user store is touched
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--check", action="store_true", help="exit 1 if the surface drifted")

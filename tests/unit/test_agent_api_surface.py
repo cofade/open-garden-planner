@@ -26,6 +26,9 @@ REPO = Path(__file__).resolve().parents[2]
 
 
 def _load(name: str) -> ModuleType:
+    scripts = str(REPO / "scripts")
+    if scripts not in sys.path:  # the script imports its sibling script_isolation
+        sys.path.insert(0, scripts)
     spec = importlib.util.spec_from_file_location(name, REPO / "scripts" / f"{name}.py")
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
