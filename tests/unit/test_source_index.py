@@ -80,8 +80,7 @@ def test_tree_raises_for_a_file_that_does_not_parse(
     """The error is raised on every call (functools.cache stores no exception), and the
     planted text is dropped again so nothing planted outlives the test."""
     broken = tmp_path / "broken.py"
-    broken.write_text("def f(:
-", encoding="utf-8")
+    broken.write_text("def f(:\n", encoding="utf-8")
     with pytest.raises(SyntaxError):
         source_index.parse(broken)
     monkeypatch.setattr(source_index, "REPO", tmp_path)
