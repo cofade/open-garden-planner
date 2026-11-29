@@ -1,9 +1,19 @@
 """Agent API tools: files (save, the PDF/DXF/CSV exports, and the document lifecycle).
 
-``new_plan`` and ``open_plan`` REPLACE the open document and can discard unsaved
-work, which is strictly more destructive than ``delete_object``, so they take the
-same double gate as the scene writes (registered only when writes are on, plus a
-token on every call; issue #365).
+Every tool here is behind the write gate: registered only when writes are on, plus
+a token on every call (ADR-036).
+
+* ``save_plan``, ``export_pdf``, ``export_dxf`` and ``export_csv`` write a file at a
+  path the caller may choose and overwrite an existing file there without asking.
+  Without the token any local program could make the app do that, so they moved
+  behind the gate (the owner's decision of 2026-11-09, ADR-084, #812). They are
+  declared one level shallower than ``new_plan``/``open_plan``, outside the
+  ``if r.writes_active:`` block: they were open tools before, and keeping their
+  indentation keeps their docstrings, and so their published descriptions,
+  byte-identical. The registrar's own gate leaves them out while writes are off.
+* ``new_plan`` and ``open_plan`` REPLACE the open document and can discard unsaved
+  work, which is strictly more destructive than ``delete_object``, so they take the
+  same double gate as the scene writes (issue #365).
 """
 
 from __future__ import annotations
@@ -22,7 +32,7 @@ if TYPE_CHECKING:
 def register(r: Registrar, providers: AgentProviders) -> None:
     """Register the file tools on ``r``."""
 
-    @r.tool(gate="open")
+    @r.tool(effect="file", gate="write_token", toolset="files", destructive=True)
     async def save_plan(file_path: str | None = None) -> ExportResult:
         """Save the live plan to its ``.ogp`` file (Save), or to a new path (Save As).
 
@@ -37,7 +47,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         result = await anyio.to_thread.run_sync(lambda: providers.save_plan(file_path))
         return ExportResult(**result)
 
-    @r.tool(gate="open")
+    @r.tool(effect="file", gate="write_token", toolset="files", destructive=True)
     async def export_pdf(
         file_path: str | None = None,
         paper_size: Literal["A4", "A3", "Letter", "Legal"] = "A4",
@@ -56,7 +66,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         )
         return ExportResult(**result)
 
-    @r.tool(gate="open")
+    @r.tool(effect="file", gate="write_token", toolset="files", destructive=True)
     async def export_dxf(file_path: str | None = None) -> ExportResult:
         """Export the plan to a DXF drawing (visible, non-construction items only).
 
@@ -67,7 +77,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         result = await anyio.to_thread.run_sync(lambda: providers.export_dxf(file_path))
         return ExportResult(**result)
 
-    @r.tool(gate="open")
+    @r.tool(effect="file", gate="write_token", toolset="files", destructive=True)
     async def export_csv(
         kind: Literal["shopping_list", "harvest"] = "shopping_list",
         file_path: str | None = None,
@@ -87,7 +97,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
 
     if r.writes_active:
 
-        @r.tool(gate="write_token")
+        @r.tool(effect="plan_write", gate="write_token", toolset="files", destructive=True)
         async def new_plan(
             width_cm: float | None = None,
             height_cm: float | None = None,
@@ -124,7 +134,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             )
             return PlanLifecycleResult(**result)
 
-        @r.tool(gate="write_token")
+        @r.tool(effect="plan_write", gate="write_token", toolset="files", destructive=True)
         async def open_plan(file_path: str, force: bool = False) -> PlanLifecycleResult:
             """Load an existing ``.ogp`` garden plan from disk.
 

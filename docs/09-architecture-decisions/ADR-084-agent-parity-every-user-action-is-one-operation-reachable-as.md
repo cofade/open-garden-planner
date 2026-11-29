@@ -82,3 +82,38 @@ object that has constraints becomes a single undo step in the GUI and the agent 
 - Invariant 13 of the architecture contract gains the non-undoable-operation clause above.
 - Gates G1, G2 and G7 start from committed baselines of old sites; the epic is done only when
   each count is zero (only listed live-preview exceptions remain).
+
+## ADR-084 addendum: the tool registrar and the tool metadata (#812)
+
+Issue #812 implements the "Tool metadata" row and the "File-writing tools" decision.
+
+- **Structure.** `agent_api/server.py` defines no tool, resource or prompt. Each domain is a
+  module under `agent_api/tools/` (`plan`, `objects`, `geometry`, `layers`, `history`,
+  `garden`, `files`, `render`, `resources`, `prompts`) with `register(r, providers)`, called by
+  `build_server()` in that fixed order through the Qt-free `Registrar`
+  (`agent_api/registry.py`). The order clients see in `list_tools` follows the modules (each
+  module's reads, then its writes) instead of the old "all reads, then all writes"; the golden
+  snapshot sorts by name and is unaffected.
+- **One decorator, three required fields.** `@r.tool(effect=..., gate=..., toolset=...)`, with
+  `destructive=True` where it applies, rather than separate read and write decorators: the gate
+  is then stated, not implied, and the same three words reach the operation registry of #813.
+- **Annotations, all four hints stated.** `readOnlyHint` = `effect == "read"`;
+  `destructiveHint` = `destructive`; `idempotentHint` = a read or a `set_...` tool;
+  `openWorldHint` = `effect == "network"`. Absent hints would read as "destructive" and "open
+  world" (the MCP defaults), so every tool states every hint.
+- **Destructive set.** The tools that remove something, replace the open document or a whole
+  stored record, or can overwrite a file: `delete_object`, `delete_layer`,
+  `delete_manual_task`, `delete_vertex`, `new_plan`, `open_plan`, `set_succession_plan` (it
+  replaces a bed's plan and deletes it with no entries) and the four file tools (an existing file
+  at the given path is overwritten without asking). This extends the issue's list of five by
+  `delete_vertex`, `set_succession_plan` and the file tools, for those reasons.
+- **Effects and toolsets of today's tools.** Reads are `read`; plan edits, `undo`/`redo`,
+  `new_plan` and `open_plan` are `plan_write`; `set_active_layer` is `view` (session state, no
+  undo step); the four file tools are `file`. Toolsets: plan, object, layer and history tools
+  `core`; `get_geometry`, resize, rotate and vertex tools `cad`; companion, succession, task,
+  soil, species and parent-bed tools `garden`; save, exports, `new_plan`, `open_plan` `files`;
+  the two renders `view`. `library` and `settings` have no tool yet.
+- **File tools behind the token.** Done as decided; with writes off the server lists 27 tools,
+  with writes on 58. They keep their pre-#812 indentation (outside the `if r.writes_active:`
+  block) so their descriptions stay byte-identical, and the registrar's own gate hides them.
+

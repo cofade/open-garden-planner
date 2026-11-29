@@ -15,11 +15,12 @@ tools are open (loopback trust, ADR-033); a write tool exists only when writes a
 allowed AND a token is configured, and every call checks the token (ADR-036). The
 file-producing tools (``save_plan``, ``export_pdf``, ``export_dxf``,
 ``export_csv``, US-D1.4) write a file through the same services as the GUI's
-File menu and are open today (ADR-033); the resources (``garden://...``, US-D1.5)
+File menu; since #812 they are write tools too, because they can overwrite a file
+at a path the caller chooses (ADR-084). The resources (``garden://...``, US-D1.5)
 and the read-analysis prompts are registered from ``tools/resources.py`` and
 ``tools/prompts.py``.
 
-``FastMCP``/``uvicorn`` are imported inside functions; what keeps importing the
+``uvicorn`` is imported inside a function; what keeps importing the
 ``agent_api`` package cheap is ``agent_api/__init__.py``'s lazy ``__getattr__``,
 which defers importing *this* module (and with it the tool modules and the SDK)
 until the server is built. A tool's parameter and return types must be real
@@ -43,8 +44,10 @@ import time
 import urllib.parse
 from typing import TYPE_CHECKING, Any
 
+from mcp.server.fastmcp import FastMCP
+
 from open_garden_planner.agent_api.providers import AgentProviders
-from open_garden_planner.agent_api.registry import Registrar
+from open_garden_planner.agent_api.registry import Registrar, Registration
 from open_garden_planner.agent_api.tools import files as files_tools
 from open_garden_planner.agent_api.tools import garden as garden_tools
 from open_garden_planner.agent_api.tools import geometry as geometry_tools
@@ -58,7 +61,6 @@ from open_garden_planner.agent_api.tools import resources as resources_tools
 
 if TYPE_CHECKING:
     import uvicorn
-    from mcp.server.fastmcp import FastMCP
 
 logger = logging.getLogger(__name__)
 
@@ -216,6 +218,17 @@ class PortInUseError(RuntimeError):
         self.port = port
 
 
+class AgentMCP(FastMCP):
+    """The Agent API's ``FastMCP`` server, which also keeps its registrations (#812).
+
+    ``registrations`` is the registrar's record (``agent_api/registry.py``): every
+    tool, resource and prompt ``build_server()`` declared, in order, each tool with
+    its effect, gate and toolset. Tests and the parity gates of epic #810 read it.
+    """
+
+    registrations: tuple[Registration, ...] = ()
+
+
 def build_server(
     providers: AgentProviders,
     *,
@@ -224,7 +237,7 @@ def build_server(
     writes_enabled: bool = False,
     host: str = "127.0.0.1",
     port: int = 8765,
-) -> FastMCP:
+) -> AgentMCP:
     """Create a configured ``FastMCP`` instance with every tool, resource and prompt.
 
     Decoupled from the GUI: the only dependency is ``providers``, a bundle of
@@ -260,7 +273,6 @@ def build_server(
             Host/Origin allow-lists below (#396).
         port: The port the server binds. Same purpose.
     """
-    from mcp.server.fastmcp import FastMCP
     from mcp.server.transport_security import TransportSecuritySettings
 
     writes_active = bool(writes_enabled and write_token)
@@ -269,7 +281,11 @@ def build_server(
         "undo/redo) edit the live plan (the history is the same global LIFO "
         "stack used by the GUI) and require the write token, delivered in the "
         "server URL as '?token=<token>' "
-        "(the 'Connect AI Assistant' dialog sets this up for a client)."
+        "(the 'Connect AI Assistant' dialog sets this up for a client). "
+        "save_plan/export_pdf/export_dxf/export_csv write a file to disk (the "
+        "project's own .ogp, or a PDF/DXF/CSV deliverable) without otherwise "
+        "modifying the plan; they need the write token as well, because they can "
+        "overwrite a file at the path given."
         if writes_active
         else ""
     )
@@ -310,7 +326,7 @@ def build_server(
         allowed_hosts=list(loopback_hosts),
         allowed_origins=list(loopback_origins),
     )
-    mcp = FastMCP(
+    mcp = AgentMCP(
         "Open Garden Planner",
         transport_security=transport_security,
         instructions=(
@@ -319,10 +335,8 @@ def build_server(
             "located in centimetres on the canvas. Use list_objects/get_object to "
             "inspect structure, get_geometry for stable low-level vertices, curves, "
             "extents and constraints, the spatial tools to locate and measure, and "
-            "get_diagnostics for the plan's current warnings. save_plan/"
-            "export_pdf/export_dxf/export_csv write a file to disk (the "
-            "project's own .ogp, or a PDF/DXF/CSV deliverable) but do not "
-            "otherwise modify the plan. All lengths are in centimetres and all areas "
+            "get_diagnostics for the plan's current warnings. All lengths are in "
+            "centimetres and all areas "
             "in square centimetres, whatever unit system the user has chosen for display." + write_note
         ),
         stateless_http=stateless_http,
@@ -347,6 +361,7 @@ def build_server(
     render_tools.register(r, providers)
     resources_tools.register(r, providers)
     prompts_tools.register(r, providers)
+    mcp.registrations = r.registrations
     return mcp
 
 

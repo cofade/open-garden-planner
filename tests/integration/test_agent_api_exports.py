@@ -6,6 +6,11 @@ real MCP client, and verifies the file each tool writes is genuinely valid —
 not just "no exception raised" — by round-tripping it through the same
 libraries the GUI's own export tests use (``ezdxf.readfile``, the PDF magic
 header, ``csv.DictReader``).
+
+Since #812 the four tools are write tools (ADR-084): they exist only with writes
+on and need the token, so every server here is started with writes enabled and
+the client connects with the token in the URL, the way the Connect AI Assistant
+dialog registers it. The last tests pin the gate itself through a real client.
 """
 
 from __future__ import annotations
@@ -118,8 +123,33 @@ def _unused(name: str) -> dict[str, Any]:
     raise AssertionError(f"{name} should not be called in an export test")
 
 
-def _drive(server: AgentApiServer, body: Callable[[Any], Any], result: dict[str, Any]) -> None:
-    """Run an MCP client session against ``server`` and call ``body(session)``."""
+#: The write token every server in this file is started with (#812).
+_TOKEN = "export-test-token"
+
+
+def _start(
+    scene: Any, project_manager: ProjectManager, soil_service: SoilService
+) -> AgentApiServer:
+    """A server with writes on, so the file tools exist (#812)."""
+    server, _ = start_server(
+        _providers(scene, project_manager, soil_service),
+        write_token=_TOKEN,
+        writes_enabled=True,
+    )
+    return server
+
+
+def _drive(
+    server: AgentApiServer,
+    body: Callable[[Any], Any],
+    result: dict[str, Any],
+    token: str | None = _TOKEN,
+) -> None:
+    """Run an MCP client session against ``server`` and call ``body(session)``.
+
+    ``token`` goes into the connect URL as ``?token=`` (``None``: no token).
+    """
+    url = server.url if token is None else f"{server.url}?token={token}"
 
     async def run() -> None:
         from mcp import ClientSession
@@ -134,7 +164,7 @@ def _drive(server: AgentApiServer, body: Callable[[Any], Any], result: dict[str,
             )
 
         async with (
-            http_client(server.url) as (read, write, _),
+            http_client(url) as (read, write, _),
             ClientSession(read, write) as session,
         ):
             await session.initialize()
@@ -161,7 +191,11 @@ def _add_plant(scene: Any, common_name: str, source_id: str) -> CircleItem:
 
 
 def _run(
-    server: AgentApiServer, qtbot: Any, result: dict[str, Any], body: Callable[[Any], Any]
+    server: AgentApiServer,
+    qtbot: Any,
+    result: dict[str, Any],
+    body: Callable[[Any], Any],
+    token: str | None = _TOKEN,
 ) -> None:
     """Drive ``body`` against ``server`` and block until done, writing into ``result``.
 
@@ -170,7 +204,7 @@ def _run(
     bookkeeping land on one shared object.
     """
     threading.Thread(
-        target=_drive, args=(server, body, result), name="mcp-test-client"
+        target=_drive, args=(server, body, result, token), name="mcp-test-client"
     ).start()
     qtbot.waitUntil(lambda: result.get("done", False), timeout=15000)
     assert result.get("error") is None, result.get("error")
@@ -185,7 +219,7 @@ def test_save_plan_no_file_open_errors(canvas: Any, qtbot: Any) -> None:
     scene = canvas.scene()
     project_manager = ProjectManager()
     soil_service = SoilService(project_manager)
-    server, _ = start_server(_providers(scene, project_manager, soil_service))
+    server = _start(scene, project_manager, soil_service)
 
     result: dict[str, Any] = {}
 
@@ -206,7 +240,7 @@ def test_save_plan_saves_to_current_file(canvas: Any, qtbot: Any, tmp_path: Path
     existing = tmp_path / "existing.ogp"
     project_manager.save(scene, existing)
     soil_service = SoilService(project_manager)
-    server, _ = start_server(_providers(scene, project_manager, soil_service))
+    server = _start(scene, project_manager, soil_service)
 
     result: dict[str, Any] = {}
 
@@ -232,7 +266,7 @@ def test_save_plan_save_as_new_path_reports_previous(
     original = tmp_path / "original.ogp"
     project_manager.save(scene, original)
     soil_service = SoilService(project_manager)
-    server, _ = start_server(_providers(scene, project_manager, soil_service))
+    server = _start(scene, project_manager, soil_service)
 
     new_path = tmp_path / "renamed.ogp"
 
@@ -263,7 +297,7 @@ def test_save_plan_first_save_reports_null_previous_file(
     project_manager = ProjectManager()
     assert project_manager.current_file is None
     soil_service = SoilService(project_manager)
-    server, _ = start_server(_providers(scene, project_manager, soil_service))
+    server = _start(scene, project_manager, soil_service)
 
     new_path = tmp_path / "first_save.ogp"
 
@@ -291,7 +325,7 @@ def test_export_pdf_default_and_explicit_path(canvas: Any, qtbot: Any, tmp_path:
     scene.addItem(RectangleItem(0, 0, 100, 80))
     project_manager = ProjectManager()
     soil_service = SoilService(project_manager)
-    server, _ = start_server(_providers(scene, project_manager, soil_service))
+    server = _start(scene, project_manager, soil_service)
 
     explicit_path = tmp_path / "custom_report.pdf"
 
@@ -337,7 +371,7 @@ def test_export_dxf_round_trips(canvas: Any, qtbot: Any, tmp_path: Path) -> None
     scene.addItem(RectangleItem(0, 0, 200, 100))
     project_manager = ProjectManager()
     soil_service = SoilService(project_manager)
-    server, _ = start_server(_providers(scene, project_manager, soil_service))
+    server = _start(scene, project_manager, soil_service)
 
     explicit_path = tmp_path / "custom.dxf"
     result: dict[str, Any] = {}
@@ -371,7 +405,7 @@ def test_export_csv_shopping_list(canvas: Any, qtbot: Any) -> None:
     _add_plant(scene, "Tomato", "solanum_lycopersicum")
     project_manager = ProjectManager()
     soil_service = SoilService(project_manager)
-    server, _ = start_server(_providers(scene, project_manager, soil_service))
+    server = _start(scene, project_manager, soil_service)
 
     result: dict[str, Any] = {}
 
@@ -409,7 +443,7 @@ def test_export_csv_harvest(canvas: Any, qtbot: Any) -> None:
         ),
     )
     soil_service = SoilService(project_manager)
-    server, _ = start_server(_providers(scene, project_manager, soil_service))
+    server = _start(scene, project_manager, soil_service)
 
     result: dict[str, Any] = {}
 
@@ -426,5 +460,66 @@ def test_export_csv_harvest(canvas: Any, qtbot: Any) -> None:
             rows = list(csv.DictReader(f))
         assert len(rows) == 1
         assert rows[0]["species"] == "Tomato"
+    finally:
+        server.stop()
+
+
+# ---------------------------------------------------------------------------
+# The write gate (#812): absent with writes off, refused without the token
+# ---------------------------------------------------------------------------
+
+_FILE_TOOLS = ("save_plan", "export_pdf", "export_dxf", "export_csv")
+
+
+def test_file_tools_absent_when_writes_off(canvas: Any, qtbot: Any) -> None:
+    scene = canvas.scene()
+    project_manager = ProjectManager()
+    soil_service = SoilService(project_manager)
+    server, _ = start_server(_providers(scene, project_manager, soil_service))
+
+    result: dict[str, Any] = {}
+
+    async def body(session: Any) -> None:
+        result["tools"] = {t.name for t in (await session.list_tools()).tools}
+        result["calls"] = {name: await session.call_tool(name, {}) for name in _FILE_TOOLS}
+
+    try:
+        _run(server, qtbot, result, body, token=None)
+        assert "get_plan_summary" in result["tools"]
+        for name in _FILE_TOOLS:
+            assert name not in result["tools"], name
+            # Not registered at all, so a call is an unknown tool, not a refusal.
+            assert result["calls"][name].isError is True, name
+    finally:
+        server.stop()
+
+
+@pytest.mark.parametrize("name", _FILE_TOOLS)
+def test_file_tool_refused_with_a_wrong_token(
+    name: str, canvas: Any, qtbot: Any, tmp_path: Path
+) -> None:
+    scene = canvas.scene()
+    scene.addItem(RectangleItem(0, 0, 100, 80))
+    project_manager = ProjectManager()
+    project_manager.save(scene, tmp_path / "existing.ogp")
+    soil_service = SoilService(project_manager)
+    server = _start(scene, project_manager, soil_service)
+    suffix = {"save_plan": "ogp", "export_pdf": "pdf", "export_dxf": "dxf", "export_csv": "csv"}
+    target = tmp_path / f"must-not-exist.{suffix[name]}"
+
+    result: dict[str, Any] = {}
+
+    async def body(session: Any) -> None:
+        result["tools"] = {t.name for t in (await session.list_tools()).tools}
+        result["call"] = await session.call_tool(name, {"file_path": str(target)})
+
+    try:
+        _run(server, qtbot, result, body, token="wrong-token")
+        # Listed (writes are on), but the call is refused before anything is written.
+        assert name in result["tools"]
+        call = result["call"]
+        assert call.isError is True
+        assert "write token" in str(call.content)
+        assert not target.exists()
     finally:
         server.stop()

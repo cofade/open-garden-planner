@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 def register(r: Registrar, providers: AgentProviders) -> None:
     """Register the geometry tools on ``r``."""
 
-    @r.tool(gate="open")
+    @r.tool(effect="read", gate="open", toolset="cad")
     async def get_geometry(item_id: str) -> GeometryResult:
         """Return live low-level geometry and constraints for one object.
 
@@ -46,7 +46,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
 
     if r.writes_active:
 
-        @r.tool(gate="write_token")
+        @r.tool(effect="plan_write", gate="write_token", toolset="cad")
         async def resize_object(
             item_id: str,
             width: float | None = None,
@@ -98,7 +98,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             )
             return WriteResult(**result)
 
-        @r.tool(gate="write_token")
+        @r.tool(effect="plan_write", gate="write_token", toolset="cad")
         async def rotate_object(
             item_id: str, angle: float, relative: bool = False
         ) -> WriteResult:
@@ -141,7 +141,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             )
             return WriteResult(**result)
 
-        @r.tool(gate="write_token")
+        @r.tool(effect="plan_write", gate="write_token", toolset="cad")
         async def set_vertex(
             item_id: str, index: int, x: float, y: float
         ) -> WriteResult:
@@ -171,7 +171,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             )
             return WriteResult(**result)
 
-        @r.tool(gate="write_token")
+        @r.tool(effect="plan_write", gate="write_token", toolset="cad")
         async def add_vertex(
             item_id: str, index: int, x: float, y: float
         ) -> WriteResult:
@@ -197,7 +197,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             )
             return WriteResult(**result)
 
-        @r.tool(gate="write_token")
+        @r.tool(effect="plan_write", gate="write_token", toolset="cad", destructive=True)
         async def delete_vertex(item_id: str, index: int) -> WriteResult:
             """Delete one polygon/polyline vertex (exactly one undo step).
 

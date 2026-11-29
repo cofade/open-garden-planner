@@ -2934,17 +2934,19 @@ _D20_TRANSLATIONS: dict[str, dict[str, str]] = {
             "einen Client noch nicht.",
     },
     "ConnectAiAssistantDialog": {
-        "AI editing is ON — clients added here can modify your plan. "
-        "Each edit is a single undo step. Turn it off in "
-        "Preferences → Agent API.":
+        "AI editing is ON — clients added here can modify your plan "
+        "and save or export it to files. Each edit is a single undo "
+        "step. Turn it off in Preferences → Agent API.":
             "KI-Bearbeitung ist AN – hier hinzugefügte Clients können Ihren Plan "
-            "ändern. Jede Änderung ist ein einzelner Rückgängig-Schritt. "
-            "Schalten Sie sie unter Einstellungen → Agent-API aus.",
-        "Clients added here can read your plan but not edit it. To allow "
-        "editing, enable it in Preferences → Agent API.":
+            "ändern sowie speichern und in Dateien exportieren. Jede Änderung "
+            "ist ein einzelner Rückgängig-Schritt. Schalten Sie sie unter "
+            "Einstellungen → Agent-API aus.",
+        "Clients added here can read your plan but not edit, save or "
+        "export it. To allow that, enable editing in Preferences → "
+        "Agent API.":
             "Hier hinzugefügte Clients können Ihren Plan lesen, aber nicht "
-            "bearbeiten. Um die Bearbeitung zu erlauben, aktivieren Sie sie "
-            "unter Einstellungen → Agent-API.",
+            "bearbeiten, speichern oder exportieren. Um das zu erlauben, "
+            "aktivieren Sie die Bearbeitung unter Einstellungen → Agent-API.",
     },
 }
 

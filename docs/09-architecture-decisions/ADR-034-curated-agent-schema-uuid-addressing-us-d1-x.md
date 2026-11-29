@@ -342,3 +342,21 @@ agent eyes), `tests/unit/test_forge_agent_eyes.py` (upgrade only), and the rende
 ADR-084 (epic #810) records the owner's decision of 2026-11-09 that `save_plan`,
 `export_pdf`, `export_dxf` and `export_csv` move behind the write token. Issue #812
 implements it; until it merges they stay open as described in this ADR's D1.4 addendum.
+
+## ADR-034 addendum: the file-writing tools are behind the write token (#812)
+
+Implemented in #812 as ADR-084 records. `save_plan`, `export_pdf`, `export_dxf` and
+`export_csv` are now `effect=file`, `gate=write_token` tools: registered only when "Allow AI
+assistants to edit the plan" is on and a token is set, and every call must carry the token,
+exactly like the D2 writes (ADR-036). The D1.4 addendum's "No token auth needed here" is
+superseded; its other points (the shared services, the path resolution, overwriting without
+confirmation) stand, and overwriting at a caller-chosen path is the reason for the change: without
+the token any local program could make the app overwrite a file. The server's `instructions`
+mention the four tools only in the part added when writes are active. **Breaking for read-only
+clients:** a client connected without the token can no longer save or export. No tool's name,
+parameters or description changed; the golden surface snapshot records the move.
+
+Pinned by `tests/unit/test_agent_api_auth.py` (`WRITE_TOOL_NAMES`, now 31 names; each file tool
+absent with writes off and refused without the token) and
+`tests/integration/test_agent_api_exports.py` (the same through a real MCP client).
+

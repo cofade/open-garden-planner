@@ -12,5 +12,9 @@ there for the docstrings: Python 3.11 keeps a docstring's indentation in
 ``__doc__``, the SDK publishes ``__doc__`` as the tool description, and the golden
 surface snapshot (``tests/data/agent_api_surface.json``) pins those descriptions
 byte for byte. The registrar enforces the write gate on its own as well: a
-``write_token`` tool declared while writes are off is not registered.
+``write_token`` tool declared while writes are off is not registered. The four file
+tools of ``files.py`` rely on that: they were open tools and keep their old
+indentation (see that module).
+
+Every tool states ``effect``, ``gate`` and ``toolset`` (see ``agent_api/registry.py``).
 """

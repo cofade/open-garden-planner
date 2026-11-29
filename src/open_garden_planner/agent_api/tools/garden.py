@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 def register(r: Registrar, providers: AgentProviders) -> None:
     """Register the garden tools on ``r``."""
 
-    @r.tool(gate="open")
+    @r.tool(effect="read", gate="open", toolset="garden")
     async def suggest_companions(
         species_key: str,
         exclude_antagonists_of: list[str] | None = None,
@@ -61,7 +61,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         )
         return [CompanionSuggestion(**item) for item in result]
 
-    @r.tool(gate="open")
+    @r.tool(effect="read", gate="open", toolset="garden")
     async def find_compatible_sets(
         candidates: list[str],
         size: int = 3,
@@ -90,7 +90,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         )
         return [CompatibleSet(**item) for item in result]
 
-    @r.tool(gate="open")
+    @r.tool(effect="read", gate="open", toolset="garden")
     async def find_sets_for_bed(bed_plants: list[str], size: int = 3) -> dict[str, Any]:
         """Compatible planting sets for the plants ALREADY in a bed, ranked.
 
@@ -128,7 +128,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             "searched_size": result["searched_size"],
         }
 
-    @r.tool(gate="open")
+    @r.tool(effect="read", gate="open", toolset="garden")
     async def check_placement(
         species_key: str,
         bed_id: str,
@@ -158,7 +158,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         )
         return PlacementCheck(**result)
 
-    @r.tool(gate="open")
+    @r.tool(effect="read", gate="open", toolset="garden")
     async def get_succession_plan(
         bed_id: str,
         year: int | None = None,
@@ -198,7 +198,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         )
         return SuccessionPlanView(**result)
 
-    @r.tool(gate="open")
+    @r.tool(effect="read", gate="open", toolset="garden")
     async def find_succession_gaps(
         bed_id: str,
         year: int | None = None,
@@ -231,7 +231,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         )
         return [SuccessionGap(**item) for item in result]
 
-    @r.tool(gate="open")
+    @r.tool(effect="read", gate="open", toolset="garden")
     async def suggest_succession(
         bed_id: str,
         gap_start: str,
@@ -291,7 +291,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         )
         return [SuccessionSuggestion(**item) for item in result]
 
-    @r.tool(gate="open")
+    @r.tool(effect="read", gate="open", toolset="garden")
     async def get_tasks(
         from_date: str | None = None,
         to_date: str | None = None,
@@ -368,7 +368,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         )
         return TaskListView(**result)
 
-    @r.tool(gate="open")
+    @r.tool(effect="read", gate="open", toolset="garden")
     async def get_task_calendar(year: int | None = None, today: str | None = None) -> TaskCalendarView:
         """Month-by-month overview of the task load (US-D3.3).
 
@@ -405,7 +405,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         )
         return TaskCalendarView(**result)
 
-    @r.tool(gate="open")
+    @r.tool(effect="read", gate="open", toolset="garden")
     async def get_soil_status(bed_id: str | None = None, today: str | None = None) -> SoilStatusListView:
         """One bed's soil readings and what they mean (US-D3.4).
 
@@ -454,7 +454,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         )
         return SoilStatusListView(**result)
 
-    @r.tool(gate="open")
+    @r.tool(effect="read", gate="open", toolset="garden")
     async def recommend_amendments(bed_id: str, today: str | None = None) -> AmendmentPlanView:
         """What to add to this bed's soil, and how much (US-D3.4).
 
@@ -492,7 +492,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         )
         return AmendmentPlanView(**result)
 
-    @r.tool(gate="open")
+    @r.tool(effect="read", gate="open", toolset="garden")
     async def get_soil_mismatches(bed_id: str | None = None, today: str | None = None) -> SoilMismatchBedsView:
         """Which plants in a bed disagree with its soil, and on what (US-D3.4).
 
@@ -541,7 +541,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
 
     if r.writes_active:
 
-        @r.tool(gate="write_token")
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden", destructive=True)
         async def set_succession_plan(
             bed_id: str,
             entries: list[dict[str, Any]] | None = None,
@@ -585,7 +585,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             )
             return WriteResult(**result)
 
-        @r.tool(gate="write_token")
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden")
         async def add_manual_task(
             title: str,
             date: str | None = None,
@@ -622,7 +622,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             )
             return ManualTaskResult(**result)
 
-        @r.tool(gate="write_token")
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden")
         async def edit_manual_task(
             task_id: str,
             title: str,
@@ -659,7 +659,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             )
             return ManualTaskResult(**result)
 
-        @r.tool(gate="write_token")
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden", destructive=True)
         async def delete_manual_task(task_id: str) -> ManualTaskResult:
             """Delete one manual task (US-D3.3). ONE undo step.
 
@@ -684,7 +684,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             )
             return ManualTaskResult(**result)
 
-        @r.tool(gate="write_token")
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden")
         async def record_soil_test(
             bed_id: str | None = None,
             ph: StrictFloat | None = None,
@@ -762,7 +762,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             )
             return WriteResult(**result)
 
-        @r.tool(gate="write_token")
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden")
         async def set_species(
             item_id: str,
             species: str | None = None,
@@ -815,7 +815,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             )
             return WriteResult(**result)
 
-        @r.tool(gate="write_token")
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden")
         async def set_parent_bed(
             item_id: str, bed_id: str | None = None
         ) -> WriteResult:

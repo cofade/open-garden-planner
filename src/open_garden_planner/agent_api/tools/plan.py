@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 def register(r: Registrar, providers: AgentProviders) -> None:
     """Register the plan-wide read tools on ``r``."""
 
-    @r.tool(gate="open")
+    @r.tool(effect="read", gate="open", toolset="core")
     async def get_plan_summary() -> PlanSummary:
         """Summarise the garden plan currently open in the app.
 
@@ -29,7 +29,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         snapshot = await anyio.to_thread.run_sync(providers.snapshot)
         return plan_summary_from_snapshot(snapshot)
 
-    @r.tool(gate="open")
+    @r.tool(effect="read", gate="open", toolset="core")
     async def list_creatable_types() -> list[dict[str, Any]]:
         """List every object type the create_object tool accepts or refuses.
 
@@ -41,7 +41,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         """
         return agent_creates.list_creatable_types()
 
-    @r.tool(gate="open")
+    @r.tool(effect="read", gate="open", toolset="core")
     async def get_diagnostics(kind: str | None = None) -> list[Diagnostic]:
         """Report the plan's current warnings (the same ones shown as canvas badges).
 

@@ -37,7 +37,7 @@ def _hide_schema_default(schema: dict[str, Any]) -> None:
 def register(r: Registrar, providers: AgentProviders) -> None:
     """Register the object tools on ``r``."""
 
-    @r.tool(gate="open")
+    @r.tool(effect="read", gate="open", toolset="core")
     async def list_objects(
         type: str | None = None,
         layer: str | None = None,
@@ -67,7 +67,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             snapshot, type=type, layer=layer, parent=parent, raw=raw
         )
 
-    @r.tool(gate="open")
+    @r.tool(effect="read", gate="open", toolset="core")
     async def get_object(
         item_id: str, raw: bool = False
     ) -> dict[str, Any] | ObjectDetail | None:
@@ -85,7 +85,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         snapshot = await anyio.to_thread.run_sync(providers.snapshot)
         return queries.get_object(snapshot, item_id, raw=raw)
 
-    @r.tool(gate="open")
+    @r.tool(effect="read", gate="open", toolset="core")
     async def objects_in_region(
         x: float, y: float, width: float, height: float, raw: bool = False
     ) -> list[dict[str, Any]] | list[ObjectRef]:
@@ -105,7 +105,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         snapshot = await anyio.to_thread.run_sync(providers.snapshot)
         return queries.objects_in_region(snapshot, x, y, width, height, raw=raw)
 
-    @r.tool(gate="open")
+    @r.tool(effect="read", gate="open", toolset="core")
     async def objects_in(
         parent_id: str, raw: bool = False
     ) -> list[dict[str, Any]] | list[ObjectRef]:
@@ -118,7 +118,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         snapshot = await anyio.to_thread.run_sync(providers.snapshot)
         return queries.objects_in(snapshot, parent_id, raw=raw)
 
-    @r.tool(gate="open")
+    @r.tool(effect="read", gate="open", toolset="core")
     async def plants_in_bed(
         bed_id: str, raw: bool = False
     ) -> list[dict[str, Any]] | list[ObjectRef]:
@@ -131,7 +131,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         snapshot = await anyio.to_thread.run_sync(providers.snapshot)
         return queries.plants_in_bed(snapshot, bed_id, raw=raw)
 
-    @r.tool(gate="open")
+    @r.tool(effect="read", gate="open", toolset="core")
     async def nearest_objects(
         x: float,
         y: float,
@@ -151,7 +151,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         snapshot = await anyio.to_thread.run_sync(providers.snapshot)
         return queries.nearest_objects(snapshot, x, y, k=k, type=type, raw=raw)
 
-    @r.tool(gate="open")
+    @r.tool(effect="read", gate="open", toolset="core")
     async def measure_distance(id_a: str, id_b: str) -> Measurement | None:
         """Centre-to-centre distance between two objects, or null if either is unknown.
 
@@ -164,7 +164,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
 
     if r.writes_active:
 
-        @r.tool(gate="write_token")
+        @r.tool(effect="plan_write", gate="write_token", toolset="core")
         async def create_object(
             object_type: str,
             x: float | None = None,
@@ -270,7 +270,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             )
             return WriteResult(**result)
 
-        @r.tool(gate="write_token")
+        @r.tool(effect="plan_write", gate="write_token", toolset="core")
         async def move_object(item_id: str, dx: float, dy: float) -> WriteResult:
             """Move one object by a relative offset.
 
@@ -314,7 +314,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             )
             return WriteResult(**result)
 
-        @r.tool(gate="write_token")
+        @r.tool(effect="plan_write", gate="write_token", toolset="core")
         async def set_object_position(
             item_id: str, x: float, y: float
         ) -> WriteResult:
@@ -347,7 +347,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             )
             return WriteResult(**result)
 
-        @r.tool(gate="write_token")
+        @r.tool(effect="plan_write", gate="write_token", toolset="core", destructive=True)
         async def delete_object(item_id: str) -> WriteResult:
             """Delete one object from the plan (one undoable step).
 
@@ -366,7 +366,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             )
             return WriteResult(**result)
 
-        @r.tool(gate="write_token")
+        @r.tool(effect="plan_write", gate="write_token", toolset="core")
         async def arrange_object(
             item_id: str,
             action: Literal[

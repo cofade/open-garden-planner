@@ -5,12 +5,32 @@
 ``agent_api/tools/`` in a fixed order. A module declares its handlers with the
 registrar's decorators instead of ``@mcp.tool()``:
 
-* ``r.tool(gate="open")``: a tool every client sees.
-* ``r.tool(gate="write_token")``: a tool that exists only while writes are active
-  (allowed in Preferences AND a token configured, ADR-036). It is **not registered at
-  all** otherwise, and every call runs the write-token check first, in the request's
-  own task, before the handler body and so before any thread hop.
+* ``r.tool(effect=..., gate=..., toolset=...)`` registers a tool. Every tool states
+  all three (ADR-084):
+
+  - ``effect``, what a call changes: ``read`` (nothing), ``plan_write`` (the open
+    plan), ``app_data`` (app-wide libraries), ``view`` (session state such as the
+    active layer), ``file`` (a file on disk), ``network`` (something outside this
+    computer).
+  - ``gate``: ``open`` (every client sees it) or ``write_token``: the tool exists
+    only while writes are active (allowed in Preferences AND a token configured,
+    ADR-036). It is **not registered at all** otherwise, and every call runs the
+    write-token check first, in the request's own task, before the handler body
+    and so before any thread hop.
+  - ``toolset``: the named group a client may ask for (``core``, ``cad``,
+    ``garden``, ``library``, ``files``, ``view``, ``settings``).
+
+  ``destructive=True`` marks a tool that removes something, replaces the open
+  document or a whole stored record, or can overwrite a file.
 * ``r.resource(uri, mime_type=...)`` and ``r.prompt(name=...)``.
+
+From ``effect``, ``destructive`` and the tool's name the registrar derives the MCP
+``ToolAnnotations`` every tool carries, with all four hints stated (an absent
+``destructiveHint`` or ``openWorldHint`` means *true* in the MCP specification):
+``readOnlyHint`` for a ``read`` tool, ``destructiveHint`` for a destructive one,
+``idempotentHint`` for a read and for a ``set_...`` tool (the naming rule of
+ADR-084), ``openWorldHint`` for a ``network`` tool. Hints are hints: a client may
+use them to ask the user before a risky call; they are not a permission system.
 
 What the registrar keeps exactly as ``@mcp.tool()`` had it, because the SDK reads it
 off the function: the handler stays an explicit, typed ``async def`` with its own
@@ -23,9 +43,10 @@ through it (``inspect.signature`` follows ``__wrapped__``).
 
 What it adds: a duplicate name is refused with :class:`RegistrationError` (the SDK
 itself only logs a warning and keeps the first), a handler that is not ``async def``
-is refused (the SDK would run it inline and block the server's event loop), and
-every registration is recorded in :attr:`Registrar.registrations` for tests and the
-later parity gates (epic #810, ADR-084).
+is refused (the SDK would run it inline and block the server's event loop), an
+unknown effect, gate or toolset is refused, and every registration is recorded in
+:attr:`Registrar.registrations` for tests and the later parity gates (epic #810).
+Our metadata stays in that record; the SDK's ``meta=`` argument is not used.
 
 Qt-free: this module imports nothing from PyQt6, ``ui`` or ``app``.
 """
@@ -38,6 +59,8 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
+from mcp.types import ToolAnnotations
+
 if TYPE_CHECKING:
     from mcp.server.fastmcp import FastMCP
 
@@ -45,6 +68,18 @@ if TYPE_CHECKING:
 #: while writes are active, and every call must present the write token.
 Gate = Literal["open", "write_token"]
 GATES: frozenset[str] = frozenset({"open", "write_token"})
+
+#: What a tool call changes (ADR-084). Separate from the gate: the effect does not
+#: decide who may call the tool.
+Effect = Literal["read", "plan_write", "app_data", "view", "file", "network"]
+EFFECTS: frozenset[str] = frozenset({"read", "plan_write", "app_data", "view", "file", "network"})
+
+#: The named tool groups a client may ask for (names confirmed by the owner,
+#: 2026-11-09, ADR-084). A visibility convenience, not a security boundary.
+Toolset = Literal["core", "cad", "garden", "library", "files", "view", "settings"]
+TOOLSETS: frozenset[str] = frozenset(
+    {"core", "cad", "garden", "library", "files", "view", "settings"}
+)
 
 #: What a registration registers. Each kind is its own namespace: a tool and a
 #: prompt may share a name, two tools may not. A resource is keyed by its URI.
@@ -54,7 +89,7 @@ Handler = TypeVar("Handler", bound=Callable[..., Awaitable[Any]])
 
 
 class RegistrationError(ValueError):
-    """A registration the registrar refuses (duplicate name, sync handler, bad gate)."""
+    """A registration the registrar refuses (duplicate name, sync handler, bad metadata)."""
 
 
 @dataclass(frozen=True)
@@ -68,6 +103,9 @@ class Registration:
         registered: Whether it was added to the server. ``False`` only for a
             ``write_token`` tool declared while writes are off.
         module: The module that defines the handler.
+        effect: The tool's effect; ``None`` for a resource or prompt.
+        toolset: The tool's toolset; ``None`` for a resource or prompt.
+        destructive: Whether the tool is marked destructive.
     """
 
     kind: Kind
@@ -75,6 +113,20 @@ class Registration:
     gate: Gate
     registered: bool
     module: str
+    effect: Effect | None = None
+    toolset: Toolset | None = None
+    destructive: bool = False
+
+
+def tool_annotations(name: str, effect: Effect, *, destructive: bool) -> ToolAnnotations:
+    """The MCP hints for a tool, every one stated (see the module docstring)."""
+    read_only = effect == "read"
+    return ToolAnnotations(
+        readOnlyHint=read_only,
+        destructiveHint=destructive,
+        idempotentHint=read_only or name.startswith("set_"),
+        openWorldHint=effect == "network",
+    )
 
 
 class Registrar:
@@ -112,17 +164,36 @@ class Registrar:
         return tuple(self._records)
 
     def tool(
-        self, *, gate: Gate, structured_output: bool | None = None
+        self,
+        *,
+        effect: Effect,
+        gate: Gate,
+        toolset: Toolset,
+        destructive: bool = False,
+        structured_output: bool | None = None,
     ) -> Callable[[Handler], Handler]:
         """Register the decorated ``async def`` as an MCP tool named after it.
 
         Args:
-            gate: ``open`` or ``write_token`` (see the module docstring).
+            effect: What a call changes (see the module docstring).
+            gate: ``open`` or ``write_token``.
+            toolset: The named group the tool belongs to.
+            destructive: The tool removes something, replaces the open document or
+                a whole stored record, or can overwrite a file. Not allowed with
+                ``effect="read"``.
             structured_output: Passed to ``FastMCP.add_tool`` unchanged. ``False``
                 for a tool that returns an ``Image``, which has no output schema.
         """
+        if effect not in EFFECTS:
+            raise RegistrationError(f"Unknown effect {effect!r}; expected one of {sorted(EFFECTS)}.")
         if gate not in GATES:
             raise RegistrationError(f"Unknown gate {gate!r}; expected one of {sorted(GATES)}.")
+        if toolset not in TOOLSETS:
+            raise RegistrationError(
+                f"Unknown toolset {toolset!r}; expected one of {sorted(TOOLSETS)}."
+            )
+        if destructive and effect == "read":
+            raise RegistrationError("A read tool cannot be destructive.")
 
         def decorator(fn: Handler) -> Handler:
             self._require_async(fn)
@@ -131,8 +202,16 @@ class Registrar:
             registered = gate == "open" or self._writes_active
             if registered:
                 handler = fn if gate == "open" else self._token_checked(fn)
-                self._mcp.add_tool(handler, structured_output=structured_output)
-            self._record("tool", name, gate, registered, fn)
+                self._mcp.add_tool(
+                    handler,
+                    annotations=tool_annotations(name, effect, destructive=destructive),
+                    structured_output=structured_output,
+                )
+            self._records.append(
+                Registration(kind="tool", name=name, gate=gate, registered=registered,
+                             module=fn.__module__, effect=effect, toolset=toolset,
+                             destructive=destructive)
+            )
             return fn
 
         return decorator
@@ -146,7 +225,10 @@ class Registrar:
             self._require_async(fn)
             self._claim("resource", uri)
             self._mcp.resource(uri, mime_type=mime_type)(fn)
-            self._record("resource", uri, "open", True, fn)
+            self._records.append(
+                Registration(kind="resource", name=uri, gate="open", registered=True,
+                             module=fn.__module__)
+            )
             return fn
 
         return decorator
@@ -158,7 +240,10 @@ class Registrar:
             self._require_async(fn)
             self._claim("prompt", name)
             self._mcp.prompt(name=name)(fn)
-            self._record("prompt", name, "open", True, fn)
+            self._records.append(
+                Registration(kind="prompt", name=name, gate="open", registered=True,
+                             module=fn.__module__)
+            )
             return fn
 
         return decorator
@@ -189,11 +274,3 @@ class Registrar:
         if (kind, name) in self._claimed:
             raise RegistrationError(f"The {kind} {name!r} is registered twice.")
         self._claimed.add((kind, name))
-
-    def _record(
-        self, kind: Kind, name: str, gate: Gate, registered: bool, fn: Callable[..., Any]
-    ) -> None:
-        self._records.append(
-            Registration(kind=kind, name=name, gate=gate, registered=registered,
-                         module=fn.__module__)
-        )

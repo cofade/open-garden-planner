@@ -2458,56 +2458,64 @@
         <name>ConnectAiAssistantDialog</name>
         <message>
             <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="159" />
-            <source>AI editing is ON — clients added here can modify your plan. Each edit is a single undo step. Turn it off in Preferences → Agent API.</source>
-            <translation>Редактирование с помощью ИИ включено — подключённые здесь клиенты могут изменять ваш план. Каждое изменение считается одним шагом для отмены. Отключить можно в Настройки → Agent API.</translation>
+            <source>AI editing is ON — clients added here can modify your plan and save or export it to files. Each edit is a single undo step. Turn it off in Preferences → Agent API.</source>
+            <translation>Редактирование с помощью ИИ включено — подключённые здесь клиенты могут изменять ваш план, а также сохранять и экспортировать его в файлы. Каждое изменение считается одним шагом для отмены. Отключить можно в Настройки → Agent API.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="302" />
+            <source>AI editing is ON — clients added here can modify your plan. Each edit is a single undo step. Turn it off in Preferences → Agent API.</source>
+            <translation type="vanished">Редактирование с помощью ИИ включено — подключённые здесь клиенты могут изменять ваш план. Каждое изменение считается одним шагом для отмены. Отключить можно в Настройки → Agent API.</translation>
+        </message>
+        <message>
+            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="303" />
             <source>Add this to your client's "mcpServers" config:</source>
             <translation>Добавьте это в конфигурацию «mcpServers» вашего клиента:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="364" />
+            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="365" />
             <source>Add this to your global Cursor MCP config file:</source>
             <translation>Добавьте это в ваш глобальный файл конфигурации Cursor MCP:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="370" />
+            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="371" />
             <source>Add this to your ~/.gemini/config/mcp_config.json file:</source>
             <translation>Добавьте это в ваш файл ~/.gemini/config/mcp_config.json:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="228" />
+            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="229" />
             <source>Add to {client}</source>
             <translation>Добавить в {client}</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="459" />
+            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="460" />
             <source>Added to {client}.</source>
             <translation>Добавлено в {client}.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="452" />
+            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="453" />
             <source>Added to {client}. Start a new {client} session (or restart it) to pick up the change.</source>
             <translation>Добавлено в {client}. Чтобы изменения применились, начните новую сессию {client} или перезапустите его.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="369" />
+            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="370" />
             <source>Append this to your ~/.codex/config.toml file:</source>
             <translation>Добавьте это в конец вашего файла ~/.codex/config.toml:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="373" />
+            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="374" />
             <source>Claude Desktop can't connect to a local server like this one — its connectors are reached from Anthropic's cloud and reject localhost URLs. Use Claude Code or Cursor for this local Agent API instead.</source>
             <translation>Claude Desktop не может подключиться к локальному серверу вроде этого: его коннекторы работают через облако Anthropic и отклоняют URL с localhost. Для этого локального Agent API используйте Claude Code или Cursor.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="165" />
             <source>Clients added here can read your plan but not edit it. To allow editing, enable it in Preferences → Agent API.</source>
-            <translation>Клиенты, добавленные здесь, могут читать ваш план, но не могут его редактировать. Чтобы разрешить редактирование, включите эту опцию в Настройки → Agent API.</translation>
+            <translation type="vanished">Клиенты, добавленные здесь, могут читать ваш план, но не могут его редактировать. Чтобы разрешить редактирование, включите эту опцию в Настройки → Agent API.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="198" />
+            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="165" />
+            <source>Clients added here can read your plan but not edit, save or export it. To allow that, enable editing in Preferences → Agent API.</source>
+            <translation>Клиенты, добавленные здесь, могут читать ваш план, но не могут его редактировать, сохранять или экспортировать. Чтобы разрешить это, включите редактирование в Настройки → Agent API.</translation>
+        </message>
+        <message>
+            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="199" />
             <source>Close</source>
             <translation>Закрыть</translation>
         </message>
@@ -2532,78 +2540,78 @@
             <translation>Скопировать URL только для чтения</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="426" />
-            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="479" />
+            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="427" />
+            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="480" />
             <source>Could not add to {client}: {detail}</source>
             <translation>Не удалось добавить в {client}: {detail}</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="342" />
+            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="343" />
             <source>Detected — not registered yet</source>
             <translation>Обнаружено — ещё не зарегистрировано</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="351" />
+            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="352" />
             <source>Detected — registered and up to date</source>
             <translation>Обнаружено — зарегистрировано и актуально</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="352" />
+            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="353" />
             <source>Detected — registered with a different address; add again to update</source>
             <translation>Обнаружено — зарегистрировано по другому адресу; добавьте повторно для обновления</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="365" />
+            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="366" />
             <source>Merge this into your ~/.claude.json file:</source>
             <translation>Объедините это с вашим файлом ~/.claude.json:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="366" />
+            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="367" />
             <source>Merge this into your ~/.config/opencode/opencode.jsonc file:</source>
             <translation>Объедините это с вашим файлом ~/.config/opencode/opencode.jsonc:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="288" />
+            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="289" />
             <source>No button for your client? Use these with any MCP client that reads a JSON config.</source>
             <translation>Нет кнопки для вашего клиента? Используйте эти данные с любым MCP‑клиентом, который читает JSON-конфигурацию.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="340" />
+            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="341" />
             <source>Not detected</source>
             <translation>Не обнаружено</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="314" />
+            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="315" />
             <source>Or paste this read-only URL into your client:</source>
             <translation>Или вставьте этот URL только для чтения в ваш клиент:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="308" />
+            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="309" />
             <source>Or run this command:</source>
             <translation>Или выполните эту команду:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="284" />
+            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="285" />
             <source>Other AI clients</source>
             <translation>Другие ИИ‑клиенты</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="389" />
+            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="390" />
             <source>Read-only URL copied to clipboard.</source>
             <translation>URL только для чтения скопирован в буфер обмена.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="237" />
+            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="238" />
             <source>Show manual snippet</source>
             <translation>Показать ручной фрагмент кода</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="185" />
+            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="186" />
             <source>The Agent API is currently disabled, so no AI assistant can connect yet. Enable it in Preferences → Agent API first.</source>
             <translation>Agent API сейчас отключён, поэтому ни один ИИ-ассистент пока не может подключиться. Сначала включите его в Настройки → Agent API.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="178" />
+            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="179" />
             <source>The Agent API is enabled, but its server is not running — it failed to start. The port may be in use by another program or a second copy of this app. Try a different port in Preferences → Agent API, then restart the application.</source>
             <translation>Agent API включён, но его сервер не запущен — не удалось стартовать. Возможно, порт занят другой программой или второй копией этого приложения. Попробуйте указать другой порт в Настройки → Agent API, затем перезапустите приложение.</translation>
         </message>
@@ -2618,12 +2626,12 @@
             <translation>Транспорт: Streamable HTTP</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="397" />
+            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="398" />
             <source>URL with the edit token copied. Anyone holding it can change your plan — do not share it in a chat or a public document.</source>
             <translation>URL с токеном редактирования скопирован. Любой, у кого он есть, сможет изменить ваш план — не передавайте его в чате или в публичном документе.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="473" />
+            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="474" />
             <source>{summary} {detail}</source>
             <translation>{summary} {detail}</translation>
         </message>
@@ -16930,7 +16938,7 @@ Use File › Set Garden Location to configure GPS coordinates.</source>
             <translation>&amp;Разделение</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace.py" line="1951" />
+            <location filename="../../ui/view3d/workspace.py" line="1953" />
             <source>&amp;Walk</source>
             <translation>&amp;Прогулка</translation>
         </message>
@@ -16955,12 +16963,12 @@ Use File › Set Garden Location to configure GPS coordinates.</source>
             <translation>+3 года</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace.py" line="1572" />
+            <location filename="../../ui/view3d/workspace.py" line="1574" />
             <source>1 object is not shown in 3D</source>
             <translation>1 объект не отображается в 3D</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace.py" line="1570" />
+            <location filename="../../ui/view3d/workspace.py" line="1572" />
             <source>1 object is not shown in 3D; the 3D ground does not show all of the plan</source>
             <translation>1 объект не отображается в 3D; 3D-поверхность отображает не весь план</translation>
         </message>
@@ -16985,12 +16993,12 @@ Use File › Set Garden Location to configure GPS coordinates.</source>
             <translation>2D-тени на грунте</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace.py" line="1731" />
+            <location filename="../../ui/view3d/workspace.py" line="1733" />
             <source>3D is running in compatibility mode (software rendering) because it did not start properly last time.</source>
             <translation>3D работает в режиме совместимости (программный рендеринг), так как в прошлый раз запуск не удался.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace.py" line="1733" />
+            <location filename="../../ui/view3d/workspace.py" line="1735" />
             <source>3D is running in compatibility mode (software rendering).</source>
             <translation>3D работает в режиме совместимости (программный рендеринг).</translation>
         </message>
@@ -17000,12 +17008,12 @@ Use File › Set Garden Location to configure GPS coordinates.</source>
             <translation>3D отключено на этом компьютере: запуск не удался даже в режиме совместимости (программный рендеринг). На остальную часть приложения это не влияет.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace.py" line="1737" />
+            <location filename="../../ui/view3d/workspace.py" line="1739" />
             <source>3D is switched off: it did not start in compatibility mode (software rendering) either.</source>
             <translation>3D отключено: запуск в режиме совместимости (программный рендеринг) также не удался.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace.py" line="1710" />
+            <location filename="../../ui/view3d/workspace.py" line="1712" />
             <source>3D is unavailable on this graphics device. The rest of the application is not affected.
 
 Details: {error}</source>
@@ -17014,7 +17022,7 @@ Details: {error}</source>
 Подробности: {error}</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="162" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="165" />
             <source>4K (3840 x 2160)</source>
             <translation>4K (3840 x 2160)</translation>
         </message>
@@ -17024,7 +17032,7 @@ Details: {error}</source>
             <translation>Ясное небо: солнце и тени соответствуют анализу инсоляции плана</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="364" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="367" />
             <source>A colour grade for the whole picture</source>
             <translation>Цветокоррекция для всего изображения</translation>
         </message>
@@ -17034,8 +17042,8 @@ Details: {error}</source>
             <translation>Серое небо: мягкие слабые тени; положение солнца остаётся прежним</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace.py" line="2257" />
-            <location filename="../../ui/view3d/workspace.py" line="2276" />
+            <location filename="../../ui/view3d/workspace.py" line="2268" />
+            <location filename="../../ui/view3d/workspace.py" line="2287" />
             <source>Adult</source>
             <translation>Взрослый</translation>
         </message>
@@ -17045,7 +17053,7 @@ Details: {error}</source>
             <translation>После: {date}</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace.py" line="2036" />
+            <location filename="../../ui/view3d/workspace.py" line="2038" />
             <source>An AI assistant is preparing a 3D picture…</source>
             <translation>ИИ‑ассистент готовит 3D‑изображение…</translation>
         </message>
@@ -17071,17 +17079,17 @@ Details: {error}</source>
             <translation>До: {date}</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="157" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="160" />
             <source>Black and White</source>
             <translation>Чёрно-белый</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="357" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="360" />
             <source>Blur</source>
             <translation>Размытие</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="354" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="357" />
             <source>Brighter or darker, in photographers' stops</source>
             <translation>Светлее или темнее, в ступенях экспозиции</translation>
         </message>
@@ -17091,25 +17099,25 @@ Details: {error}</source>
             <translation>Построение 3D-вида…</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="304" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="307" />
             <source>Camera &amp;Tour...</source>
             <translation>Облёт &amp;камеры...</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="986" />
-            <location filename="../../ui/view3d/workspace_capture.py" line="994" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="989" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="997" />
             <source>Camera Tour</source>
             <translation>Облёт камеры</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="316" />
-            <location filename="../../ui/view3d/workspace_capture.py" line="698" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="319" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="701" />
             <source>Capture</source>
             <translation>Съёмка</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace.py" line="2257" />
-            <location filename="../../ui/view3d/workspace.py" line="2276" />
+            <location filename="../../ui/view3d/workspace.py" line="2268" />
+            <location filename="../../ui/view3d/workspace.py" line="2287" />
             <source>Child</source>
             <translation>Ребёнок</translation>
         </message>
@@ -17129,28 +17137,28 @@ Details: {error}</source>
             <translation>Нажмите на грунт, чтобы узнать часы инсоляции.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="368" />
-            <location filename="../../ui/view3d/workspace_capture.py" line="568" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="371" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="571" />
             <source>Click the view to set the focus</source>
             <translation>Щёлкните по виду, чтобы задать фокус</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace.py" line="1735" />
+            <location filename="../../ui/view3d/workspace.py" line="1737" />
             <source>Compatibility mode (software rendering) is switched on.</source>
             <translation>Режим совместимости (программный рендеринг) включён.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace.py" line="1740" />
+            <location filename="../../ui/view3d/workspace.py" line="1742" />
             <source>Compatibility mode will be used the next time the application starts.</source>
             <translation>При следующем запуске приложения будет использоваться режим совместимости.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="157" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="160" />
             <source>Cool Morning</source>
             <translation>Прохладное утро</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="156" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="159" />
             <source>Crisp Day</source>
             <translation>Ясный день</translation>
         </message>
@@ -17160,7 +17168,7 @@ Details: {error}</source>
             <translation>Разрез (Cutaway)</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="356" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="359" />
             <source>Darken the corners of the picture</source>
             <translation>Затемнить углы изображения</translation>
         </message>
@@ -17170,27 +17178,27 @@ Details: {error}</source>
             <translation>День</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="299" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="302" />
             <source>Develop the view like a photo and save it, up to 4K</source>
             <translation>Обработать вид как фотографию и сохранить, вплоть до 4K</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="352" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="355" />
             <source>Exposure</source>
             <translation>Экспозиция</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="300" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="303" />
             <source>Exposure, colour grade, vignette and a click to set the focus. Changes how the picture looks, never what stands in the garden.</source>
             <translation>Экспозиция, цветокоррекция, виньетка и щелчок для задания фокуса. Меняет то, как выглядит изображение, но никогда не то, что стоит в саду.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace.py" line="2273" />
+            <location filename="../../ui/view3d/workspace.py" line="2284" />
             <source>Eye height while walking</source>
             <translation>Высота глаз при прогулке</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="306" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="309" />
             <source>Fly a camera through the garden and save it as a video or a PNG sequence</source>
             <translation>Провести камеру по саду и сохранить как видео или последовательность PNG</translation>
         </message>
@@ -17199,17 +17207,17 @@ Details: {error}</source>
             <translation type="vanished">Фокус на расстоянии {distance:.1f} м</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="571" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="574" />
             <source>Focus {distance} away</source>
             <translation>Фокус на расстоянии {distance}</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="161" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="164" />
             <source>Full HD (1920 x 1080)</source>
             <translation>Full HD (1920 x 1080)</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="156" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="159" />
             <source>Golden Hour</source>
             <translation>Золотой час</translation>
         </message>
@@ -17229,7 +17237,7 @@ Details: {error}</source>
             <translation>Рост</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace.py" line="1759" />
+            <location filename="../../ui/view3d/workspace.py" line="1761" />
             <source>Hardware rendering will be tried the next time the application starts.</source>
             <translation>При следующем запуске приложения будет предпринята попытка аппаратного рендеринга.</translation>
         </message>
@@ -17239,7 +17247,7 @@ Details: {error}</source>
             <translation>Часы солнца на грунте</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="358" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="361" />
             <source>How far out of focus everything else goes. Click the view to choose what stays sharp.</source>
             <translation>Насколько размывается всё остальное. Щёлкните по виду, чтобы выбрать, что останется резким.</translation>
         </message>
@@ -17274,7 +17282,7 @@ Details: {error}</source>
             <translation>Ночь</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="156" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="159" />
             <source>No Grade</source>
             <translation>Без цветокоррекции</translation>
         </message>
@@ -17295,12 +17303,12 @@ Details: {error}</source>
             <translation>Пасмурно</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="296" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="299" />
             <source>P&amp;hoto Mode</source>
             <translation>&amp;Фоторежим</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="617" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="620" />
             <source>PNG image (*.png);;JPEG image (*.jpg)</source>
             <translation>Изображение PNG (*.png);;Изображение JPEG (*.jpg)</translation>
         </message>
@@ -17320,7 +17328,7 @@ Details: {error}</source>
             <translation>Воспроизведите дату плана от восхода до заката и наблюдайте накопление солнечных часов</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="162" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="165" />
             <source>QHD (2560 x 1440)</source>
             <translation>QHD (2560 x 1440)</translation>
         </message>
@@ -17336,12 +17344,12 @@ Details: {error}</source>
             <translation>Дождь: серое небо, влажные листья и земля, падающие капли</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="616" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="619" />
             <source>Save Photo</source>
             <translation>Сохранить фото</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="382" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="385" />
             <source>Save Photo...</source>
             <translation>Сохранить фото...</translation>
         </message>
@@ -17401,8 +17409,8 @@ Details: {error}</source>
             <translation>Показать, какие объекты отсутствуют в 3D-виде</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace.py" line="2257" />
-            <location filename="../../ui/view3d/workspace.py" line="2276" />
+            <location filename="../../ui/view3d/workspace.py" line="2268" />
+            <location filename="../../ui/view3d/workspace.py" line="2287" />
             <source>Smaller adult</source>
             <translation>Невысокий взрослый</translation>
         </message>
@@ -17418,7 +17426,7 @@ Details: {error}</source>
             <translation>Снег на земле и листьях, снегопад</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="157" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="160" />
             <source>Soft Film</source>
             <translation>Мягкая плёнка</translation>
         </message>
@@ -17453,7 +17461,7 @@ Details: {error}</source>
             <translation>Эта точка находится за пределами карты часов солнца.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace.py" line="1568" />
+            <location filename="../../ui/view3d/workspace.py" line="1570" />
             <source>The 3D ground does not show all of the plan</source>
             <translation>3D-поверхность отображает не весь план</translation>
         </message>
@@ -17467,18 +17475,18 @@ Details: {error}</source>
 Подробности: {error}</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace.py" line="1557" />
+            <location filename="../../ui/view3d/workspace.py" line="1559" />
             <source>The 3D view could not be updated. It will try again with the next change.</source>
             <translation>Не удалось обновить 3D-вид. Повторная попытка будет выполнена при следующем изменении.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="630" />
-            <location filename="../../ui/view3d/workspace_capture.py" line="634" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="633" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="637" />
             <source>The 3D view is not visible right now. Bring it back and try again.</source>
             <translation>3D-вид сейчас не виден. Верните его и повторите попытку.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace.py" line="1686" />
+            <location filename="../../ui/view3d/workspace.py" line="1688" />
             <source>The 3D view reported a problem. Details are in the log file.</source>
             <translation>3D-вид сообщил об ошибке. Подробности записаны в файл журнала.</translation>
         </message>
@@ -17488,7 +17496,7 @@ Details: {error}</source>
             <translation>Анализ на поверхности использует цвета ясного солнца; погода вернётся, когда анализ отключится.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="564" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="567" />
             <source>The focus moves to the new plan when it is shown</source>
             <translation>Фокус перейдёт на новый план, когда он будет показан</translation>
         </message>
@@ -17503,12 +17511,12 @@ Details: {error}</source>
             <translation>Погода из прогноза, если выбрана сегодняшняя дата; на любую другую дату — ясное небо</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="638" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="641" />
             <source>The graphics device was lost while the photo was taken, so it could miss parts of the garden. Nothing was saved; try again.</source>
             <translation>Во время съёмки графическое устройство было потеряно, поэтому на снимке могут отсутствовать части сада. Ничего не сохранено; попробуйте ещё раз.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace.py" line="1680" />
+            <location filename="../../ui/view3d/workspace.py" line="1682" />
             <source>The graphics device was reset. A picture taken at that moment was not saved.</source>
             <translation>Графическое устройство было сброшено. Снимок, сделанный в этот момент, не сохранён.</translation>
         </message>
@@ -17532,27 +17540,27 @@ Details: {error}</source>
             <translation>Не удалось рассчитать часы солнца для изменённого плана.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="644" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="647" />
             <source>The picture could not be made: {error}</source>
             <translation>Не удалось создать изображение: {error}</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="649" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="652" />
             <source>The picture could not be saved to {path}.</source>
             <translation>Не удалось сохранить изображение в {path}.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="995" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="998" />
             <source>The recording could not be closed before the window went. Its unfinished output may stay at {path}.</source>
             <translation>Не удалось закрыть запись до закрытия окна. Незавершённый файл может остаться по пути {path}.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace.py" line="1769" />
+            <location filename="../../ui/view3d/workspace.py" line="1771" />
             <source>The setting could not be changed. Details are in the log file.</source>
             <translation>Не удалось изменить настройку. Подробности записаны в файл журнала.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="378" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="381" />
             <source>The size of the saved picture. The other sizes keep the view's height in the picture and show more or less at the sides.</source>
             <translation>Размер сохраняемого изображения. Другие размеры сохраняют высоту вида на изображении и показывают больше или меньше по бокам.</translation>
         </message>
@@ -17567,12 +17575,12 @@ Details: {error}</source>
             <translation>Нет свободного участка земли для ходьбы.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="626" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="629" />
             <source>There is not enough graphics memory for a photo right now. Close other programs that use the graphics card, or choose a smaller size. Nothing was saved.</source>
             <translation>Сейчас недостаточно видеопамяти для снимка. Закройте другие программы, использующие видеокарту, или выберите меньший размер. Ничего не сохранено.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="654" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="657" />
             <source>There was not enough graphics memory for {asked}, so the photo was saved at {used}.</source>
             <translation>Видеопамяти для {asked} не хватило, поэтому снимок сохранён в {used}.</translation>
         </message>
@@ -17597,7 +17605,7 @@ Details: {error}</source>
             <translation>Повторить попытку</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace.py" line="1746" />
+            <location filename="../../ui/view3d/workspace.py" line="1748" />
             <source>Try Hardware Next Time</source>
             <translation>Попробовать аппаратное ускорение в следующий раз</translation>
         </message>
@@ -17612,32 +17620,32 @@ Details: {error}</source>
             <translation>Обновление 3D-вида…</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace.py" line="1712" />
+            <location filename="../../ui/view3d/workspace.py" line="1714" />
             <source>Use Compatibility Mode Next Time</source>
             <translation>Использовать режим совместимости в следующий раз</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="987" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="990" />
             <source>Video delivery is still finishing. Its destination is {path}; if it cannot be delivered, the render is kept as {part}. Check the application log for the result.</source>
             <translation>Сохранение готового видео ещё продолжается. Целевой путь: {path}; если сохранить файл там не удастся, результат рендеринга останется в {part}. Результат операции указан в журнале приложения.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="161" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="164" />
             <source>View Size</source>
             <translation>Размер вида</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_capture.py" line="355" />
+            <location filename="../../ui/view3d/workspace_capture.py" line="358" />
             <source>Vignette</source>
             <translation>Виньетка</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace.py" line="1953" />
+            <location filename="../../ui/view3d/workspace.py" line="1955" />
             <source>Walk through the garden at eye height</source>
             <translation>Прогулка по саду на уровне глаз</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace.py" line="1954" />
+            <location filename="../../ui/view3d/workspace.py" line="1956" />
             <source>Walk through the garden at eye height (W A S D or the arrow keys walk, drag to look around, Shift runs, Esc leaves)</source>
             <translation>Прогулка по саду на уровне глаз (W A S D или стрелки — ходьба, перетаскивание — обзор, Shift — бег, Esc — выход)</translation>
         </message>
@@ -17662,12 +17670,12 @@ Details: {error}</source>
             <translation>Живая природа и листопад</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace.py" line="1577" />
+            <location filename="../../ui/view3d/workspace.py" line="1579" />
             <source>{count} objects are not shown in 3D</source>
             <translation>{count} объектов не отображаются в 3D</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace.py" line="1574" />
+            <location filename="../../ui/view3d/workspace.py" line="1576" />
             <source>{count} objects are not shown in 3D; the 3D ground does not show all of the plan</source>
             <translation>{count} объектов не отображаются в 3D; 3D-поверхность отображает не весь план</translation>
         </message>
@@ -17692,8 +17700,8 @@ Details: {error}</source>
             <translation>{weather} (пауза на время анализа)</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace.py" line="2259" />
-            <location filename="../../ui/view3d/workspace.py" line="2279" />
+            <location filename="../../ui/view3d/workspace.py" line="2270" />
+            <location filename="../../ui/view3d/workspace.py" line="2290" />
             <source>{who} – {height}</source>
             <translation>{who} – {height}</translation>
         </message>

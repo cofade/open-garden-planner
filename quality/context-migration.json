@@ -1058,7 +1058,7 @@
         {
           "path": ".agents/skills/ogp-architecture-contract/references/003-1-invariants-the-heart-of-this-skill.md",
           "sha256": "e465ebd6f8c9ad9470cff566901ec5795418fac90aeac5373e7d72d6034c8944",
-          "current_sha256": "09737b3b160f88cff71352a8f10456a04b4e8057fef5bb40d7e63b6992780ece"
+          "current_sha256": "010c2f306cdd79f5511d93ee7c34a3ba33173263e24782bd04dce9bc1c57c791"
         },
         {
           "path": ".agents/skills/ogp-architecture-contract/references/004-2-module-map-and-dependency-rules.md",
@@ -1073,7 +1073,7 @@
         {
           "path": ".agents/skills/ogp-architecture-contract/references/006-4-known-weak-points-stated-plainly.md",
           "sha256": "a69007a81234be0dfe30f92b9cc7b5bdb2cf82475c8138731b64f9acdcd9a08e",
-          "current_sha256": "1467b4c363d52b2c28a491097d0dc0720b6b657c397666bc0cbfd7285976ab03"
+          "current_sha256": "1dcb475bf0219e4345371340918c64d7a534337aa5b225edd8c1071e351c277d"
         },
         {
           "path": ".agents/skills/ogp-architecture-contract/references/007-5-before-you-design-anything-checklist.md",
@@ -1083,7 +1083,7 @@
         {
           "path": ".agents/skills/ogp-architecture-contract/references/008-provenance-and-maintenance.md",
           "sha256": "987e09bcffdfc6d506588d142db45ee385c16c3c84c6f59deff395ac8ac596e3",
-          "current_sha256": "987e09bcffdfc6d506588d142db45ee385c16c3c84c6f59deff395ac8ac596e3"
+          "current_sha256": "40c9a06151b5f3a99433581dd313653f99ac284a7efb4a57ded82ac29cb23b75"
         },
         {
           "path": ".agents/skills/ogp-architecture-contract/references/009-package-f1-f2-seams-adr-054-055.md",
@@ -2458,7 +2458,7 @@
         {
           "path": ".claude/skills/ogp-architecture-contract/references/003-1-invariants-the-heart-of-this-skill.md",
           "sha256": "e465ebd6f8c9ad9470cff566901ec5795418fac90aeac5373e7d72d6034c8944",
-          "current_sha256": "09737b3b160f88cff71352a8f10456a04b4e8057fef5bb40d7e63b6992780ece"
+          "current_sha256": "010c2f306cdd79f5511d93ee7c34a3ba33173263e24782bd04dce9bc1c57c791"
         },
         {
           "path": ".claude/skills/ogp-architecture-contract/references/004-2-module-map-and-dependency-rules.md",
@@ -2473,7 +2473,7 @@
         {
           "path": ".claude/skills/ogp-architecture-contract/references/006-4-known-weak-points-stated-plainly.md",
           "sha256": "a69007a81234be0dfe30f92b9cc7b5bdb2cf82475c8138731b64f9acdcd9a08e",
-          "current_sha256": "1467b4c363d52b2c28a491097d0dc0720b6b657c397666bc0cbfd7285976ab03"
+          "current_sha256": "1dcb475bf0219e4345371340918c64d7a534337aa5b225edd8c1071e351c277d"
         },
         {
           "path": ".claude/skills/ogp-architecture-contract/references/007-5-before-you-design-anything-checklist.md",
@@ -2483,7 +2483,7 @@
         {
           "path": ".claude/skills/ogp-architecture-contract/references/008-provenance-and-maintenance.md",
           "sha256": "987e09bcffdfc6d506588d142db45ee385c16c3c84c6f59deff395ac8ac596e3",
-          "current_sha256": "987e09bcffdfc6d506588d142db45ee385c16c3c84c6f59deff395ac8ac596e3"
+          "current_sha256": "40c9a06151b5f3a99433581dd313653f99ac284a7efb4a57ded82ac29cb23b75"
         },
         {
           "path": ".claude/skills/ogp-architecture-contract/references/009-package-f1-f2-seams-adr-054-055.md",
@@ -3117,12 +3117,16 @@
     },
     {
       "issue": 812,
-      "reason": "The Agent API tools moved into one module per domain under agent_api/tools/, registered through agent_api/registry.py: invariant 12 names the registrar as the write gate, and the Image import rule names the tool's own module. Both libraries; original migration hashes are preserved.",
+      "reason": "The Agent API tools moved into one module per domain under agent_api/tools/, registered through agent_api/registry.py: invariant 12 names the registrar as the write gate, and the Image import rule names the tool's own module. Both libraries; original migration hashes are preserved. Since the file tools moved behind the write token, invariant 12 and the weak-points table say saving and exporting are gated too, and the provenance check lists the open tools.",
       "fragments": [
         ".agents/skills/ogp-architecture-contract/references/003-1-invariants-the-heart-of-this-skill.md",
         ".claude/skills/ogp-architecture-contract/references/003-1-invariants-the-heart-of-this-skill.md",
         ".agents/skills/ogp-failure-archaeology/references/013-12-agent-api-render-tool-d1-3-pr-242-layers-fix-two-empirical-mcp-facts.md",
-        ".claude/skills/ogp-failure-archaeology/references/013-12-agent-api-render-tool-d1-3-pr-242-layers-fix-two-empirical-mcp-facts.md"
+        ".claude/skills/ogp-failure-archaeology/references/013-12-agent-api-render-tool-d1-3-pr-242-layers-fix-two-empirical-mcp-facts.md",
+        ".agents/skills/ogp-architecture-contract/references/006-4-known-weak-points-stated-plainly.md",
+        ".agents/skills/ogp-architecture-contract/references/008-provenance-and-maintenance.md",
+        ".claude/skills/ogp-architecture-contract/references/006-4-known-weak-points-stated-plainly.md",
+        ".claude/skills/ogp-architecture-contract/references/008-provenance-and-maintenance.md"
       ]
     }
   ]

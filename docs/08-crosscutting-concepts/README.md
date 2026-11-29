@@ -3737,7 +3737,7 @@ the positive control — the old splitter — fails),
 `tests/integration/test_view3d_sync_controller.py::test_an_engine_error_that_quotes_the_plan_is_one_log_line_per_event`
 and `tests/integration/test_plan_label_text_bound.py` (the canvas's labels, with the suite's real font).
 
-**Agent API exposure (US-D1.1, §8.19):** the embedded MCP server is a network listener. It is **on by default but read-only** and **bound to `127.0.0.1` only** (never `0.0.0.0`/LAN — so Bandit's B104 does not apply); a Preferences toggle disables it. Default-on is acceptable while read-only (a garden layout isn't sensitive) and removes the discovery friction for AI clients. Reads have no auth (loopback trust). **Writes (US-D2.0 through D2.6, including `undo`/`redo`) are token-gated**: the scene-mutating tools ship only when the user enables editing (off by default) AND require the token — presented in the connect URL as a `?token=` query param (the reliable route; some clients don't transmit auth headers on tool calls) or as an `Authorization: Bearer <token>` header — checked with constant-time comparison. A default-on, unauthenticated *mutate* surface reachable by any local process is exactly what this prevents (ADR-036, §8.19); delivering the token in the URL keeps that protection (a caller still needs the secret) at the cost of a URL-borne secret — mitigated by disabling the uvicorn access log and stripping the `token` param from the request scope right after extraction, so the residual exposure is the client's own config. The gate is per-tool so read-only clients are unaffected. The pre-bind port check uses a plain `socket.bind` and is not a high-severity finding.
+**Agent API exposure (US-D1.1, §8.19):** the embedded MCP server is a network listener. It is **on by default but read-only** and **bound to `127.0.0.1` only** (never `0.0.0.0`/LAN — so Bandit's B104 does not apply); a Preferences toggle disables it. Default-on is acceptable while read-only (a garden layout isn't sensitive) and removes the discovery friction for AI clients. Reads have no auth (loopback trust). **Writes (US-D2.0 through D2.6, including `undo`/`redo`), and since #812 saving and exporting (`save_plan`, `export_pdf`, `export_dxf`, `export_csv`, which can overwrite a file at a caller-chosen path), are token-gated**: the scene-mutating tools ship only when the user enables editing (off by default) AND require the token — presented in the connect URL as a `?token=` query param (the reliable route; some clients don't transmit auth headers on tool calls) or as an `Authorization: Bearer <token>` header — checked with constant-time comparison. A default-on, unauthenticated *mutate* surface reachable by any local process is exactly what this prevents (ADR-036, §8.19); delivering the token in the URL keeps that protection (a caller still needs the secret) at the cost of a URL-borne secret — mitigated by disabling the uvicorn access log and stripping the `token` param from the request scope right after extraction, so the residual exposure is the client's own config. The gate is per-tool so read-only clients are unaffected. The pre-bind port check uses a plain `socket.bind` and is not a high-severity finding.
 
 **Browser reachability (DNS rebinding) — #396, ADR-033 addendum.** Loopback binding and token gating reason about a *local process* (an MCP client the user launched). They do not cover a **browser**, which is a local process acting for a remote page: a page on `evil.example` can reach `http://127.0.0.1:8765/mcp`, and loopback binding does not stop it because the request originates on this machine. The only barrier is the transport's `Host`/`Origin` validation, so that guard is now **explicitly configured by OGP** rather than inherited from the mcp SDK:
 
@@ -4287,9 +4287,45 @@ Smart-Symbol API.
 The app can host an **MCP server over streamable-HTTP** so AI agents read the
 plan currently open in the GUI and, behind the D2 write gate, edit it (epic
 #237). Package: `agent_api/`
-(`bridge.py`, `server.py`, `schema.py`, `mapping.py`, `queries.py`,
-`diagnostics.py`, `prompts.py`, `creates.py`, `edits.py`, `render.py`, `exports.py`,
-`domain.py`, `history.py`, `providers.py`, `__init__.py`).
+(`bridge.py`, `server.py`, `registry.py`, `tools/`, `schema.py`, `mapping.py`,
+`queries.py`, `diagnostics.py`, `prompts.py`, `creates.py`, `edits.py`, `render.py`,
+`exports.py`, `domain.py`, `history.py`, `providers.py`, `__init__.py`).
+
+**Registrar, tool modules and tool metadata (#812, ADR-084).** `server.py` defines
+no tool, resource or prompt. `build_server()` creates the `FastMCP` server (an
+`AgentMCP` subclass that keeps the registration record), wraps it in a
+`Registrar` (`agent_api/registry.py`, Qt-free) and calls `register(r, providers)`
+of each module under `agent_api/tools/` (`plan`, `objects`, `geometry`, `layers`,
+`history`, `garden`, `files`, `render`, `resources`, `prompts`) in that fixed order,
+imported with plain `import` statements so PyInstaller bundles them. Every tool is
+declared with `@r.tool(effect=..., gate=..., toolset=...)`:
+
+- `effect` says what a call changes: `read`, `plan_write`, `app_data`, `view`
+  (session state such as the active layer), `file` or `network`.
+- `gate` says who may call it: `open`, or `write_token` — registered **only**
+  when writes are enabled and a token is set, and every call runs
+  `_require_write_auth` first (the registrar wraps the handler with
+  `functools.wraps`, so the SDK still reads the handler's own signature and
+  docstring). The effect does not decide the gate.
+- `toolset` names its group: `core`, `cad`, `garden`, `library`, `files`, `view`,
+  `settings`.
+- `destructive=True` marks a tool that removes something, replaces the open
+  document or a whole stored record, or can overwrite a file.
+
+From these the registrar derives the MCP `ToolAnnotations` every tool carries, with
+all four hints stated (the MCP specification reads an absent `destructiveHint` or
+`openWorldHint` as true): `readOnlyHint` for `read`, `destructiveHint` for the
+destructive tools, `idempotentHint` for reads and `set_...` tools, `openWorldHint`
+for `network`. They are hints a client may use to ask the user first, not a
+permission system. The registrar refuses a duplicate name, a non-`async` handler
+and an unknown effect, gate or toolset; the hand-written `WRITE_TOOL_NAMES` in
+`tests/unit/test_agent_api_auth.py` is deliberately not derived from it. **Pitfall
+— docstring indentation is part of the published surface.** Python 3.11 keeps a
+docstring's indentation in `__doc__`, which the SDK publishes as the description,
+so the write tools sit in an `if r.writes_active:` block one level deeper (where
+they were inside `build_server()`), and the four file tools, open before #812,
+keep their shallower indentation and rely on the registrar's own gate. The golden
+snapshot `tests/data/agent_api_surface.json` catches any slip.
 
 **Lifecycle.** `AgentApiServer` builds a `FastMCP`, takes its
 `streamable_http_app()` ASGI app, and runs a `uvicorn.Server` we own on a
@@ -4429,14 +4465,17 @@ going forward (Save As semantics), and `ExportResult.previous_file_path` reports
 the prior file so a caller can tell whether the call redirected the project.
 None of these tools return `Image`, so D1.3's `structured_output=False`
 workaround doesn't apply — all four register normally and share one
-`ExportResult` schema. **No token auth needed:** these tools don't mutate the
-in-memory plan (`save_plan` persists what's already on screen, mirroring
-`application._save_to_file` including its issue-#178 stale-price prune); the
-token-auth gate stays reserved for D2's scene-mutating write tools (ADR-033).
-None of the four are overwrite-safe the way a `QFileDialog` prompt is — an
-explicit path pointing at an unrelated file is overwritten without
-confirmation, accepted under the loopback-trust model. See ADR-034 addendum
-(US-D1.4) for the full reasoning.
+`ExportResult` schema. They don't mutate the in-memory plan (`save_plan` persists
+what's already on screen, mirroring `application._save_to_file` including its
+issue-#178 stale-price prune). None of the four are overwrite-safe the way a
+`QFileDialog` prompt is — an explicit path pointing at an unrelated file is
+overwritten without confirmation. **Behind the write token since #812** (the
+owner's decision of 2026-11-09, ADR-084; ADR-034 and ADR-036 addenda): US-D1.4
+shipped them open under the loopback-trust model, but that let any local program
+make the app overwrite a file at a path of its choosing. They are now `effect=file`,
+`gate=write_token` and `destructive`: registered only when writes are enabled and
+a token is set, and every call must carry the token. **Breaking for read-only
+clients:** a client connected without the token can no longer save or export.
 
 **Resources & prompts (US-D1.5).** Seven read-only resources today (US-D1.5 shipped
 the first five below; `garden://examples` and `garden://plant-lists` came later) — `garden://plan`
@@ -4537,9 +4576,11 @@ right after extraction, so nothing downstream logs it). Reads stay open (loopbac
 trust, unchanged), so the gate is **per-tool, not a server-wide middleware**
 that would break read-only D1 clients: a pure-ASGI wrapper
 (`_bearer_token_middleware`) reads each request's token from the header or the
-`?token=` query string into a `contextvars.ContextVar`, and each write handler
-calls `_require_write_auth` (constant-time `secrets.compare_digest`) in the same
-request task, **before** the `anyio.to_thread.run_sync` main-thread hop. Verified end-to-end against
+`?token=` query string into a `contextvars.ContextVar`, and the registrar runs
+`_require_write_auth` (constant-time `secrets.compare_digest`) first in every
+write call, in the same request task, **before** the handler body and its
+`anyio.to_thread.run_sync` main-thread hop (#812; before that each handler called
+it itself). Since #812 the gated set also holds the four file tools. Verified end-to-end against
 `mcp==1.28.1` with `stateless_http=True` that the ContextVar set in middleware
 is visible in the tool handler for the same request (chosen over a `ctx:
 Context` header read so the gate doesn't depend on FastMCP internals). The

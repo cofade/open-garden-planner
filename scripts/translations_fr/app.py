@@ -3,6 +3,18 @@
 from __future__ import annotations
 
 TRANSLATIONS: dict[str, dict[str, str]] = {
+    "ConnectAiAssistantDialog": {
+        "AI editing is ON — clients added here can modify your plan and save or export it to files. Each edit is a single undo step. Turn it off in Preferences → Agent API.": (
+            "La modification par IA est ACTIVÉE : les clients ajoutés ici peuvent modifier le "
+            "plan, l’enregistrer et l’exporter vers des fichiers. Chaque modification peut être "
+            "annulée en une étape. Désactiver dans Préférences → API pour agents."
+        ),
+        "Clients added here can read your plan but not edit, save or export it. To allow that, enable editing in Preferences → Agent API.": (
+            "Les clients ajoutés ici peuvent lire le plan, sans le modifier, l’enregistrer ni "
+            "l’exporter. Pour l’autoriser, activer les modifications dans Préférences → API "
+            "pour agents."
+        ),
+    },
     "GardenPlannerApp": {
         "The plan uses an unsupported group transform at {field}.": (
             "Le plan utilise une transformation de groupe non prise en charge dans {field}."

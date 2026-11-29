@@ -37,7 +37,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
     # (verified against mcp 1.28.1). This skips schema/model creation and lets
     # _convert_to_content() flatten the list into [ImageContent, TextContent]
     # directly — unlike most tools, this one has no structuredContent.
-    @r.tool(gate="open", structured_output=False)
+    @r.tool(effect="read", gate="open", toolset="view", structured_output=False)
     async def render_canvas_image(
         x: float | None = None,
         y: float | None = None,
@@ -91,7 +91,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         ]
 
     # structured_output=False for the same reason as render_canvas_image above.
-    @r.tool(gate="open", structured_output=False)
+    @r.tool(effect="read", gate="open", toolset="view", structured_output=False)
     async def render_3d_view(
         eye_x: float | None = None,
         eye_y: float | None = None,

@@ -164,8 +164,8 @@ def test_get_plan_summary_end_to_end(canvas: Any, qtbot: Any) -> None:
         qtbot.waitUntil(lambda: result.get("done", False), timeout=15000)
         assert result.get("error") is None, result.get("error")
         assert "get_plan_summary" in result["tools"]
-        # All US-D1.2/D1.3/D1.4 read/query/vision/export tools are registered
-        # alongside the summary.
+        # All US-D1.2/D1.3 read/query/vision tools are registered alongside the
+        # summary.
         for name in (
             "list_objects",
             "get_object",
@@ -178,12 +178,12 @@ def test_get_plan_summary_end_to_end(canvas: Any, qtbot: Any) -> None:
             "list_layers",
             "list_creatable_types",
             "render_canvas_image",
-            "save_plan",
-            "export_pdf",
-            "export_dxf",
-            "export_csv",
         ):
             assert name in result["tools"], name
+        # The US-D1.4 file tools are write tools since #812 (ADR-084): this server
+        # has writes off, so a client without the token cannot save or export.
+        for name in ("save_plan", "export_pdf", "export_dxf", "export_csv"):
+            assert name not in result["tools"], name
         summary = result["summary"]
         assert summary["bed_count"] == 1
         assert summary["plant_count"] == 1

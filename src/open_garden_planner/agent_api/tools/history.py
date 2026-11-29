@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 def register(r: Registrar, providers: AgentProviders) -> None:
     """Register the history tools on ``r``."""
 
-    @r.tool(gate="open")
+    @r.tool(effect="read", gate="open", toolset="core")
     async def get_history() -> HistoryState:
         """Report the current undo/redo stack state (US-D2.7, read-only).
 
@@ -38,7 +38,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
 
     if r.writes_active:
 
-        @r.tool(gate="write_token")
+        @r.tool(effect="plan_write", gate="write_token", toolset="core")
         async def undo() -> HistoryResult:
             """Undo exactly one command on the global GUI-shared history stack.
 
@@ -52,7 +52,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             result = await anyio.to_thread.run_sync(providers.undo)
             return HistoryResult(**result)
 
-        @r.tool(gate="write_token")
+        @r.tool(effect="plan_write", gate="write_token", toolset="core")
         async def redo() -> HistoryResult:
             """Redo exactly one command on the global GUI-shared history stack.
 

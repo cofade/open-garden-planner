@@ -99,7 +99,7 @@ TRANSLATIONS = {
         "{plant} is not part of any of these sets.": "{plant} no forma parte de ninguno de estos conjuntos.",
     },
     "ConnectAiAssistantDialog": {
-        "AI editing is ON — clients added here can modify your plan. Each edit is a single undo step. Turn it off in Preferences → Agent API.": "La edición por IA está ACTIVADA — los clientes añadidos aquí pueden modificar su plano. Cada edición es un paso individual de deshacer. Desactívela en Preferencias → API del agente.",
+        "AI editing is ON — clients added here can modify your plan and save or export it to files. Each edit is a single undo step. Turn it off in Preferences → Agent API.": "La edición por IA está ACTIVADA — los clientes añadidos aquí pueden modificar su plano y guardarlo o exportarlo a archivos. Cada edición es un paso individual de deshacer. Desactívela en Preferencias → API del agente.",
         "Add this to your client's \"mcpServers\" config:": "Añada esto a la configuración \"mcpServers\" de su cliente:",
         "Add this to your global Cursor MCP config file:": "Añada esto a su archivo de configuración global MCP de Cursor:",
         "Add this to your ~/.gemini/config/mcp_config.json file:": "Añada esto a su archivo ~/.gemini/config/mcp_config.json:",
@@ -108,7 +108,7 @@ TRANSLATIONS = {
         "Added to {client}. Start a new {client} session (or restart it) to pick up the change.": "Añadido a {client}. Inicie una nueva sesión de {client} (o reinícielo) para aplicar el cambio.",
         "Append this to your ~/.codex/config.toml file:": "Añada esto al final de su archivo ~/.codex/config.toml:",
         "Claude Desktop can't connect to a local server like this one — its connectors are reached from Anthropic's cloud and reject localhost URLs. Use Claude Code or Cursor for this local Agent API instead.": "Claude Desktop no puede conectarse a un servidor local como este — sus conectores se comunican desde la nube de Anthropic y rechazan URLs de localhost. Use Claude Code o Cursor en su lugar para esta API local de agente.",
-        "Clients added here can read your plan but not edit it. To allow editing, enable it in Preferences → Agent API.": "Los clientes añadidos aquí pueden leer su plano pero no editarlo. Para permitir la edición, actívela en Preferencias → API del agente.",
+        "Clients added here can read your plan but not edit, save or export it. To allow that, enable editing in Preferences → Agent API.": "Los clientes añadidos aquí pueden leer su plano pero no editarlo, guardarlo ni exportarlo. Para permitirlo, active la edición en Preferencias → API del agente.",
         "Close": "Cerrar",
         "Connect URL": "URL de conexión",
         "Connect Your AI Assistant": "Conectar su asistente de IA",
