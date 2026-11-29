@@ -3,3 +3,5 @@ uv.lock text eol=lf
 pylock.toml text eol=lf
 # Shell scripts run on Linux runners: a CRLF checkout would break them.
 *.sh text eol=lf
+# The golden Agent API surface snapshot is compared byte-for-byte by its canonical-form test (#811).
+tests/data/agent_api_surface.json text eol=lf
