@@ -24,7 +24,10 @@ pass. Each phase's child gets ``OGP_RENDER3D_PHASE`` (``a-parallel`` ...), so re
 
 The lock is an OS-held lock (``msvcrt.locking`` / ``fcntl.flock``) on one file in the user's
 home (``lock_path``): a second ``run_render_tier.py`` exits with code 2, and the operating
-system releases the lock when the holder dies, so no stale lock can be left. A bare
+system releases the lock when the holder dies, so no stale lock can be left. The scope is one
+user profile: two accounts on one machine do not see each other's lock. Killing the runner
+alone (SIGKILL, ``taskkill /F`` without ``/T``) releases the lock while its pytest children
+and their drivers still render: stop the whole process tree. A bare
 ``OGP_RENDER3D=1 pytest`` does not look at it. A software rasteriser
 (``QSG_RHI_PREFER_SOFTWARE_RENDERER=1``, or ``LIBGL_ALWAYS_SOFTWARE=1``, which the render
 helper sets by default on Linux) gets one worker: it shares the CPU with the workers, and
@@ -184,12 +187,22 @@ def release_lock(path: Path) -> None:
 
 
 def executed(report: Path) -> int:
-    """Tests that ran (passed or failed) in a JUnit report; 0 when there is none."""
+    """Tests that ran in a JUnit report: each suite's ``tests`` minus its ``skipped`` (pytest's
+    ``tests`` already counts failures and errors, which ran and failed); 0 when there is
+    none. From the totals, not from ``<testcase>`` elements: ``--setup-only`` exits 0 with
+    ``tests="0"`` and still writes a teardown case."""
     try:
         root = ElementTree.parse(report).getroot()  # our own pytest JUnit report
     except (OSError, ElementTree.ParseError):
         return 0
-    return sum(1 for case in root.iter("testcase") if case.find("skipped") is None)
+    suites = [root] if root.tag == "testsuite" else list(root.iter("testsuite"))
+    ran = 0
+    for suite in suites:
+        try:
+            ran += int(suite.get("tests", "0")) - int(suite.get("skipped", "0"))
+        except ValueError:
+            return 0
+    return max(ran, 0)
 
 
 Row = tuple[str, float, int, int]
@@ -247,7 +260,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     planned = phases(files, workers, arguments.tier)
     if arguments.dry_run:
         for name, command in planned:
-            print(f"{name}: OGP_RENDER3D=1 {subprocess.list2cmdline(command)}")
+            print(f"{name}: OGP_RENDER3D=1 OGP_RENDER3D_PHASE={phase_slug(name)} "
+                  f"{subprocess.list2cmdline(command)}")
         return 0
     path = lock_path()
     holder = acquire_lock(path)

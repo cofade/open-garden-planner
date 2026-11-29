@@ -88,6 +88,8 @@ def test_a_dry_run_prints_the_phases_and_takes_no_lock(tmp_path: Path, capsys: p
     lines = capsys.readouterr().out.splitlines()
     assert [line.split(":", 1)[0] for line in lines] == ["A parallel", "B alone", "C perf", "D soak"]
     assert all("OGP_RENDER3D=1 " in line for line in lines)
+    slugs = ["a-parallel", "b-alone", "c-perf", "d-soak"]
+    assert all(f" OGP_RENDER3D_PHASE={slug} " in line for line, slug in zip(lines, slugs, strict=True))
     assert "-n 3 --dist loadfile" in lines[0]
     assert not (tmp_path / "never.lock").exists()
 
@@ -176,9 +178,11 @@ def _junit(folder: Path, name: str, cases: list[str]) -> Path:
         inner = {"passed": "", "failed": "<failure message='x'/>",
                  "skipped": "<skipped message='y'/>"}[outcome]
         body.append(f"<testcase classname='t' name='t{index}'>{inner}</testcase>")
+    failures, skipped = cases.count("failed"), cases.count("skipped")
+    totals = f"tests='{len(cases)}' failures='{failures}' errors='0' skipped='{skipped}'"
     path = folder / name
-    path.write_text(f"<testsuites><testsuite name='pytest'>{''.join(body)}</testsuite></testsuites>",
-                    encoding="utf-8")
+    path.write_text(f"<testsuites><testsuite name='pytest' {totals}>{''.join(body)}</testsuite>"
+                    "</testsuites>", encoding="utf-8")
     return path
 
 
@@ -188,6 +192,23 @@ def test_tests_that_ran_are_read_from_the_junit_report(tmp_path: Path) -> None:
     assert runner.executed(tmp_path / "missing.xml") == 0
     (tmp_path / "broken.xml").write_text("<testsuites", encoding="utf-8")
     assert runner.executed(tmp_path / "broken.xml") == 0
+    # an error counts as a test that ran and failed (pytest's ``tests`` includes it)
+    (tmp_path / "error.xml").write_text(
+        "<testsuites><testsuite name='pytest' tests='1' errors='1' failures='0' skipped='0'>"
+        "<testcase classname='t' name='t0'><error message='boom'/></testcase></testsuite>"
+        "</testsuites>", encoding="utf-8")
+    assert runner.executed(tmp_path / "error.xml") == 1
+
+
+def test_a_setup_only_run_counts_no_test(tmp_path: Path) -> None:
+    """``PYTEST_ADDOPTS=--setup-only`` exits 0 with ``tests="0"`` and still writes a teardown
+    ``testcase``: counting elements would have passed a phase that ran nothing."""
+    report = tmp_path / "setup-only.xml"
+    report.write_text(
+        "<testsuites><testsuite name='pytest' tests='0' errors='0' failures='0' skipped='0'>"
+        "<testcase classname='tests.t' name='test_a'/></testsuite></testsuites>", encoding="utf-8")
+    assert runner.executed(report) == 0
+    assert not runner.passed(0, runner.executed(report))
 
 
 def test_a_phase_passes_only_with_exit_0_and_a_test_that_ran() -> None:

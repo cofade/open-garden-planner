@@ -2563,7 +2563,9 @@ OGP_RENDER3D=1 QSG_RHI_BACKEND=opengl LIBGL_ALWAYS_SOFTWARE=1 \
 command runs CI's list plus the default workspace file, or with `--tier full` every render
 file, in phases under an OS-held lock (`msvcrt.locking` / `fcntl.flock` on
 `~/.ogp-render-tier.lock`; a second start exits with code 2, and the lock dies with its
-holder):
+holder). Its scope is one user profile: two accounts on one machine do not see each other's
+lock. Killing the runner alone (SIGKILL, `taskkill /F` without `/T`) releases the lock while
+its pytest children and their drivers still render, so stop the whole process tree:
 
 ```bash
 venv/Scripts/python.exe scripts/run_render_tier.py --tier ci --workers 3   # --dry-run prints the commands

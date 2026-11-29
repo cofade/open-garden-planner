@@ -18,7 +18,9 @@ Measured on the dev box (NVIDIA GeForce RTX 4070, 12 GB, Direct3D 11; PyQt6 / Py
 - **The lock.** An OS-held lock (`msvcrt.locking` on a byte past the process ID the file
   holds, `fcntl.flock` elsewhere) on `~/.ogp-render-tier.lock`: one path whatever `TEMP` is. A
   second start exits with code 2 and names the holder; the OS drops the lock when the holder
-  dies, so there is no stale-lock logic, and the file stays. Two render runs on one GPU gave
+  dies, so there is no stale-lock logic, and the file stays. One lock per user profile, not
+  across accounts; killing the runner alone (`taskkill /F` without `/T`) frees the lock while
+  its children still render: stop the tree. Two render runs on one GPU gave
   20 errors (#1049).
 - **A software rasteriser gets one worker** (`QSG_RHI_PREFER_SOFTWARE_RENDERER=1` or
   `LIBGL_ALWAYS_SOFTWARE=1`; on Linux the runner applies `render_env`'s default

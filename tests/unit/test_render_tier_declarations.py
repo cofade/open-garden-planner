@@ -395,25 +395,45 @@ PARALLEL: dict[str, set[str]] = {
 }
 
 #: A PARALLEL test whose comparison matches ``TIMING`` but measures no time, rate or
-#: memory: ``path::test name`` -> (the exact tokens that are structural, why). Only those
-#: tokens are exempt: any other timing token in the same test is still a finding.
+#: memory: ``path::test name`` -> (the exact comparisons that are structural, as their
+#: ``ast.unparse`` text, why). Only those comparisons are exempt: another comparison in the
+#: same test, also one that reuses the token, is still a finding.
 STRUCTURAL_OK: dict[str, tuple[frozenset[str], str]] = {
     "tests/integration/test_built_materials_render.py::test_the_pond_s_morning_glint_does_not_clip":
-        (frozenset({"median"}), "the median luma of the water"),
+        (frozenset({
+            'peak >= 1.6 * float(np.median(water_luma))',
+        }), "the median luma of the water"),
     "tests/integration/test_directors_cut_render.py::test_a_day_lapse_does_not_flicker_at_dawn_or_dusk":
-        (frozenset({"median"}), "the median step of the sun's elevation between frames, in degrees"),
+        (frozenset({
+            '0.3 < float(np.median(steps)) < 0.7',
+        }), "the median step of the sun's elevation between frames, in degrees"),
     "tests/integration/test_directors_cut_render.py::test_a_tour_writes_every_frame_and_leaves_the_view_where_it_was":
-        (frozenset({"duration_ms", "mbit_s"}), "the video's own duration (frames at 30 fps) and its bitrate, read from the file"),
+        (frozenset({
+            "stream['mbit_s'] > 0.0",
+            "video['duration_ms'] == 2000",
+        }), "the video's own duration (frames at 30 fps) and its bitrate, read from the file"),
     "tests/integration/test_quick3d_render.py::test_an_engine_call_that_fails_mid_transaction_is_recovered_by_reset":
-        (frozenset({"items", "sink_items"}), "items are dictionary views and the sink's item list"),
+        (frozenset({
+            "reset['sink_items'] == []",
+            "{name: pick['hit'] for name, pick in after['picks'].items()} == {'a': 'a', 'b': 'b', 'c': 'c', 'd': 'd'}",
+        }), "items are dictionary views and the sink's item list"),
     "tests/integration/test_quick3d_render.py::test_every_material_kind_renders_with_its_tint":
-        (frozenset({"items"}), "items counts the scenario's items"),
+        (frozenset({
+            "info['items'] == 6",
+        }), "items counts the scenario's items"),
     "tests/integration/test_view3d_foliage_render.py::test_at_rest_nothing_moves_and_the_woods_shader_shows_nothing":
-        (frozenset({"fps30"}), "fps30 names the 30 fps frame-index series: the driver steps a clock, no rate"),
+        (frozenset({
+            "max(still_data[subject]['fps30']['change']) == 0.0",
+        }), "fps30 names the 30 fps frame-index series: the driver steps a clock, no rate"),
     "tests/integration/test_view3d_foliage_render.py::test_the_motion_is_smooth_and_a_frame_index_is_a_picture":
-        (frozenset({"fps"}), "fps is the frame-index rate the driver steps, not a measured frame rate"),
+        (frozenset({
+            'freqs > fps / 3.0',
+            'power[freqs > fps / 3.0].sum() <= 0.01 * power.sum()',
+        }), "fps is the frame-index rate the driver steps, not a measured frame rate"),
     "tests/integration/test_view3d_selection_render.py::test_a_real_click_in_the_3d_window_selects_on_the_canvas_what_the_ray_meets":
-        (frozenset({"items"}), "items is the set of picked plan items"),
+        (frozenset({
+            'len(items) >= 10',
+        }), "items is the set of picked plan items"),
 }
 
 
@@ -519,6 +539,21 @@ def timing_tokens(test: ast.FunctionDef) -> list[str]:
     return hits
 
 
+def timing_comparisons(test: ast.FunctionDef) -> dict[str, set[str]]:
+    """Each comparison inside an ``assert`` of the test that has a ``TIMING`` token, as its
+    source text (``ast.unparse``) -> those tokens. An exemption names the comparison, so a
+    second comparison that reuses the token is still a finding."""
+    found: dict[str, set[str]] = {}
+    for node in ast.walk(test):
+        if isinstance(node, ast.Assert):
+            for compare in ast.walk(node.test):
+                if isinstance(compare, ast.Compare):
+                    tokens = {token for token in _tokens(compare) if TIMING.search(token)}
+                    if tokens:
+                        found.setdefault(ast.unparse(compare), set()).update(tokens)
+    return found
+
+
 def problems(sources: Mapping[str, str], alone: Mapping[str, set[str]],
              parallel: Mapping[str, set[str]],
              structural_ok: Mapping[str, tuple[frozenset[str], str]]) -> list[str]:
@@ -555,12 +590,13 @@ def problems(sources: Mapping[str, str], alone: Mapping[str, set[str]],
             if marks & {"perf", "soak"} and test.name not in alone[path]:
                 found.append(f"3: {where} has {sorted(marks & {'perf', 'soak'})} and is not ALONE")
             if test.name in parallel[path]:
-                hits = set(timing_tokens(test))
+                comparisons = timing_comparisons(test)
                 allowed = structural_ok.get(where, (frozenset(), ""))[0]
-                if hits - allowed:
-                    found.append(f"4: {where} is PARALLEL and compares {sorted(hits - allowed)}")
-                if allowed - hits:
-                    found.append(f"4: STRUCTURAL_OK allows {sorted(allowed - hits)} for {where}, "
+                for text in sorted(set(comparisons) - allowed):
+                    found.append(f"4: {where} is PARALLEL and compares "
+                                 f"{sorted(comparisons[text])} in `{text}`")
+                for text in sorted(allowed - set(comparisons)):
+                    found.append(f"4: STRUCTURAL_OK allows `{text}` for {where}, "
                                  "which it no longer compares")
     for name in structural_ok:
         path, _, test_name = name.partition("::")
@@ -661,6 +697,17 @@ def test_control_3_a_perf_or_soak_test_outside_alone_fails() -> None:
     assert any(line.startswith("3:") for line in _check(in_param, set(), {"test_bound"}))
 
 
+def test_control_4_an_exemption_covers_its_comparison_not_its_token() -> None:
+    """A tour's ``video['duration_ms'] == 2000`` is the file's own length; a bound on the same
+    key of another dictionary beside it is a time, and the exemption must not cover it."""
+    source = _HEAD + "def test_tour(run):\n    video = run['video']\n    assert video['duration_ms'] == 2000\n"
+    allowed = {f"{_FILE}::test_tour": (frozenset({"video['duration_ms'] == 2000"}), "its length")}
+    assert _check(source, set(), {"test_tour"}, allowed) == []
+    planted = source + "    assert result['duration_ms'] < 50\n"
+    found = _check(planted, set(), {"test_tour"}, allowed)
+    assert any(line.startswith("4:") and "result['duration_ms'] < 50" in line for line in found), found
+
+
 def test_control_4_a_timing_assert_in_a_parallel_test_fails() -> None:
     for body in ("assert run['edit_ms'] < 50", "assert timing['p95'] <= 50.0",
                  "assert data['mb_per_cycle'] < 1", "assert out[f'wait_{key}_s'] < 1.0",
@@ -668,8 +715,8 @@ def test_control_4_a_timing_assert_in_a_parallel_test_fails() -> None:
         source = _HEAD + f"def test_quick(run):\n    {body}\n"
         found = _check(source, set(), {"test_quick"})
         assert any(line.startswith("4:") for line in found), (body, found)
-        tokens = frozenset(timing_tokens(next(_tests(ast.parse(source)))[0]))
-        allowed = {f"{_FILE}::test_quick": (tokens, "a planted reason")}
+        texts = frozenset(timing_comparisons(next(_tests(ast.parse(source)))[0]))
+        allowed = {f"{_FILE}::test_quick": (texts, "a planted reason")}
         assert _check(source, set(), {"test_quick"}, allowed) == []
         # the exemption covers those tokens only: a second, real time bound is still caught
         planted = source + "    assert result['elapsed_ms'] < 50\n"
@@ -680,5 +727,5 @@ def test_control_4_a_timing_assert_in_a_parallel_test_fails() -> None:
                  "assert run['settled']"):
         source = _HEAD + f"def test_plain(run):\n    {body}\n"
         assert _check(source, set(), {"test_plain"}) == [], body
-    stale = _check(_CLEAN, {"test_fast"}, {"test_draws"}, {f"{_FILE}::test_elsewhere": (frozenset({"x_ms"}), "gone")})
+    stale = _check(_CLEAN, {"test_fast"}, {"test_draws"}, {f"{_FILE}::test_elsewhere": (frozenset({"x['a_ms'] < 1"}), "gone")})
     assert any(line.startswith("4:") and "test_elsewhere" in line for line in stale), stale
