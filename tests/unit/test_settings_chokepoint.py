@@ -53,6 +53,7 @@ from pathlib import Path
 import pytest
 
 import open_garden_planner.app.settings as settings_module
+from tests import source_index
 
 SRC_ROOT = Path(settings_module.__file__).resolve().parents[1]
 REPO_ROOT = SRC_ROOT.parents[1]
@@ -247,6 +248,13 @@ def _builds_a_store_at_import_time(tree: ast.AST) -> list[int]:
 
 
 def _python_sources(root: Path) -> list[Path]:
+    """The ``.py`` files under ``root``, from the shared source index (#1055).
+
+    ``SRC_ROOT`` comes from the imported package; an install from another checkout
+    is scanned directly, outside the index, which caches only this repository.
+    """
+    if root.is_relative_to(source_index.REPO):
+        return list(source_index.files(root.relative_to(source_index.REPO).as_posix()))
     return sorted(p for p in root.rglob("*.py") if "__pycache__" not in p.parts)
 
 
@@ -270,6 +278,9 @@ def _rel(path: Path) -> str:
 
 
 def _parse(path: Path) -> ast.Module:
+    """The module's tree; shared through the source index, so a detector only reads it."""
+    if path.is_relative_to(source_index.REPO):
+        return source_index.tree(path)
     return ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
 
 
@@ -305,6 +316,7 @@ class TestSingleConstructionSite:
             p.is_relative_to(SCRIPTS_ROOT) for p in sources
         )
 
+    @pytest.mark.guard
     def test_the_chokepoint_itself_still_names_the_store_class(self) -> None:
         """Anti-vacuity: the detector must see the one legitimate site."""
         assert _names_the_store_class(_parse(CHOKEPOINT)), (
@@ -324,6 +336,7 @@ class TestSingleConstructionSite:
             "(issue #285):\n" + "\n".join(offenders)
         )
 
+    @pytest.mark.guard
     def test_no_exemption_is_dead(self) -> None:
         """An exemption that no longer needs to exist is an unwatched open door."""
         for rel in sorted(STORE_CLASS_EXEMPT_TESTS):
@@ -335,6 +348,7 @@ class TestSingleConstructionSite:
 
 
 class TestNoProcessGlobalQSettingsStatics:
+    @pytest.mark.guard
     def test_the_conftest_tripwire_still_exists(self) -> None:
         """Guards the exemption below against pointing at a file that stopped
         needing it — which would silently retire the §11.4 six-broken-tests
@@ -398,6 +412,7 @@ class TestTheRedirectionMechanismItself:
             and target.attr in {"ORGANIZATION_NAME", "APPLICATION_NAME"}
         }
 
+    @pytest.mark.guard
     def test_the_redirection_is_at_conftest_module_scope(self) -> None:
         assert self._module_scope_rebindings() == {
             "ORGANIZATION_NAME",
