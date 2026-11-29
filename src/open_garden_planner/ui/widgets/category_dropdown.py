@@ -379,6 +379,16 @@ class CategoryDropdown(QWidget):
             if bar is not None:
                 bar.setValue(0)
 
+    def render_thumbnails(self) -> None:
+        """Render the deferred pictures of this category's items (#1057).
+
+        Called when the pointer enters the category button, before the click.
+        It only renders; the tiles pull the pictures on their first show.
+        """
+        for item in self._category.items:
+            if not item.thumbnail_rendered:
+                _ = item.thumbnail
+
     def refresh_thumbnails(self) -> None:
         """Re-pull each button's pixmap after a theme switch (see §8.21)."""
         for btn in self._buttons:

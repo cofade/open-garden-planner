@@ -5428,6 +5428,12 @@ one warm-up, `GardenPlannerApp()` on one machine, read the ratio):
 |---|---|---|---|
 | Eager (before) | 0.729 s | 1 to 16 ms | 1 to 35 ms |
 | Deferred | 0.133 s | 1 to 140 ms (Flowers, 29 tiles) | 1 to 5 ms |
+| Deferred, pointer entered the button first | 0.133 s | 2 to 15 ms after the hover | 1 to 5 ms |
+
+The pointer entering a category button renders that category's deferred
+pictures (`CategoryDropdown.render_thumbnails`, 0 to 183 ms for one category,
+once per session), so the click that follows does not wait for them. A
+keyboard user who opens a dropdown without hovering pays the first-open cost.
 
 A process-wide cache of the rendered sprites was measured as well and not
 added: after the deferral a window build renders no sprite at all, and the

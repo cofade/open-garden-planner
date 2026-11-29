@@ -266,3 +266,28 @@ class TestLanguageSwitch:
             assert 0 < len(svg_renders) < 20
         finally:
             load_translator(qapp, "en")
+
+
+class TestHoverRendersBeforeTheClick:
+    def test_hovering_a_category_button_renders_only_its_items(
+        self, qtbot, qapp, light_theme
+    ) -> None:
+        from PyQt6.QtCore import QPointF
+        from PyQt6.QtGui import QEnterEvent
+
+        toolbar = _toolbar(qtbot)
+        index, dropdown = _dropdown(toolbar, "tree")
+        point = QPointF(5, 5)
+        qapp.sendEvent(toolbar._category_buttons[index], QEnterEvent(point, point, point))
+
+        trees = toolbar._categories[index].items
+        assert all(item.thumbnail_rendered for item in trees)
+        others = [item for i, c in enumerate(toolbar._categories) if i != index
+                  for item in c.items]
+        assert not all(item.thumbnail_rendered for item in others)
+        # Rendering is not showing: the tiles still pull the pictures on first show.
+        assert not any(b.thumbnail_loaded for b in dropdown._buttons)
+        _open(qtbot, toolbar, "tree")
+        for button in dropdown._buttons:
+            assert _image(button._thumb_label.pixmap()) == _tile_scaled(
+                _expected_sprite(button.item)), button.item.name

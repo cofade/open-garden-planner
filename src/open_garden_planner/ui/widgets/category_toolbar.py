@@ -5,7 +5,7 @@ access to every placeable object, organised by category. Mirrors the click
 flow that used to live in the sidebar's `GalleryPanel`.
 """
 
-from PyQt6.QtCore import QSize, Qt, pyqtSignal
+from PyQt6.QtCore import QEvent, QObject, QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QIcon, QKeySequence, QShortcut
 from PyQt6.QtWidgets import QSizePolicy, QToolBar, QToolButton, QWidget
 
@@ -91,10 +91,23 @@ class CategoryToolbar(QToolBar):
         dropdown.item_selected.connect(self.item_selected)
 
         button.clicked.connect(lambda _checked, b=button, d=dropdown: d.show_below(b))
+        # Hovering the button renders the dropdown's deferred thumbnails (#1057),
+        # so the click that follows opens it without the first-use render.
+        button.installEventFilter(self)
 
         self.addWidget(button)
         self._category_buttons.append(button)
         self._category_dropdowns.append(dropdown)
+
+    def eventFilter(self, watched: QObject | None, event: QEvent | None) -> bool:
+        if event is not None and event.type() == QEvent.Type.Enter:
+            for button, dropdown in zip(
+                self._category_buttons, self._category_dropdowns, strict=True
+            ):
+                if watched is button:
+                    dropdown.render_thumbnails()
+                    break
+        return super().eventFilter(watched, event)
 
     def _focus_search(self) -> None:
         if self._search_field is not None:
