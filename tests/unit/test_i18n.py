@@ -332,13 +332,15 @@ class TestNoHardcodedEnglish:
     def test_no_hardcoded_english_in_src(self, qtbot) -> None:
         from pathlib import Path
 
+        from tests import source_index
+
         root = Path(__file__).resolve().parents[2] / "src"
         offenders: list[str] = []
-        for path in root.rglob("*.py"):
+        for path in source_index.files("src"):
             if path.name in self.ALLOWED_FILES:
                 continue
             for lineno, raw_line in enumerate(
-                path.read_text(encoding="utf-8").splitlines(), start=1
+                source_index.text(path).splitlines(), start=1
             ):
                 # Skip pure comment lines (false positives like "# Check overlaps").
                 stripped = raw_line.lstrip()
