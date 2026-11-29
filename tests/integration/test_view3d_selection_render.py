@@ -631,6 +631,7 @@ def _engine(point: tuple[float, float, float]) -> list[float]:
     return [point[0], point[2], -point[1]]
 
 
+@render_alone("asserts a walking pace: distance over wall time")
 def test_walk_mode_in_the_real_workspace_borrows_the_camera_and_gives_it_back(run: Run, ws) -> None:
     """Gate G7's render row: real key events on the ``QQuickView``. Enter → the engine's
     camera is at the walker's eye; hold W → it walks at walking pace, straight ahead;

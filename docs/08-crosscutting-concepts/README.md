@@ -2561,8 +2561,9 @@ OGP_RENDER3D=1 QSG_RHI_BACKEND=opengl LIBGL_ALWAYS_SOFTWARE=1 \
 
 **Running it in parallel on a GPU (#1052).** On a developer machine with a hardware GPU one
 command runs CI's list plus the default workspace file, or with `--tier full` every render
-file, in phases under a lock (`ogp-render-tier.lock` in the temp directory; a second start
-exits with code 2):
+file, in phases under an OS-held lock (`msvcrt.locking` / `fcntl.flock` on
+`~/.ogp-render-tier.lock`; a second start exits with code 2, and the lock dies with its
+holder):
 
 ```bash
 venv/Scripts/python.exe scripts/run_render_tier.py --tier ci --workers 3   # --dry-run prints the commands
@@ -2571,8 +2572,11 @@ venv/Scripts/python.exe scripts/run_render_tier.py --tier ci --workers 3   # --d
 Phase A runs the tests without the `render_alone` mark on N workers with `--dist loadfile`
 (one module per worker, so its module-scoped driver starts once; `worksteal` would start it
 on every worker that gets one of its tests). Phases B (`render_alone`), C (`perf`) and D
-(`soak`, full only) run one test at a time. A software rasteriser gets one worker, and CI's
-Render 3D job stays at `-n 0`. **The classification rule:** a render-tier test runs ALONE when
+(`soak`, full only) run one test at a time. A phase passes only with exit code 0 and at least
+one test that ran (from its JUnit report): an empty or all-skipped phase fails the run. Each
+phase's child gets `OGP_RENDER3D_PHASE`, so reports land in `<dir>/<phase>/<worker>/`. A
+software rasteriser gets one worker (on Linux the render helper's `LIBGL_ALWAYS_SOFTWARE=1`
+default counts), and CI's Render 3D job stays at `-n 0`. **The classification rule:** a render-tier test runs ALONE when
 it asserts a time, a frame rate, a memory value or a growth rate; has `perf` or `soak`; needs
 the keyboard focus, a front window, full screen, a maximised or minimised window or the screen
 geometry; renders above 1920 x 1080, a Beauty Board or the Ultra preset; or fails when a
@@ -2747,9 +2751,10 @@ and must report failures and not one skip (measured: 9 failed, 43 errors, 12 pas
   identical frames. The session edits the two largest solids.
 - **A failing run must leave its pictures.** `OGP_RENDER3D_ARTIFACTS` makes every driver run
   copy its frames, `result.json` and log there; CI uploads the directory even when the job fails.
-  Each test process writes into a folder of its own (`<dir>/<xdist worker or main>/`, #1052),
-  and a report with a fixed name goes through `quick3d_render_support.artifact_path`, so two
-  workers of a parallel run never write the same file.
+  Each test process writes into a folder of its own (`<dir>/<xdist worker or main>/`, under
+  `<dir>/<phase>/` when `scripts/run_render_tier.py` ran it; #1052), and a report with a fixed
+  name goes through `quick3d_render_support.artifact_path`, so two workers or two phases never
+  write the same file. A plain pytest run, as on CI, writes `<dir>/main/`.
 
 ### 8.10.9 Patterns from the 3D workspace (Phase 17 L1.3)
 
@@ -7747,7 +7752,8 @@ A STILL PICTURE of a live view goes that way too, never through repeated `host.g
     several times on a hardware adapter with the display awake:
     `OGP_RENDER3D=1 OGP_RENDER3D_ARTIFACTS=<dir> venv/Scripts/python.exe -m pytest tests/integration/test_view3d_workspace_render.py -m soak -n 0 -s`.
     Every G7 gate passes with or without the leak (the allowance), so judge the numbers: in
-    `<dir>/main/workspace-render-measured.json` (a folder per test process since #1052), `G7["rebuild_on/ground=on"]["gpu_slope_second_half_mb_per_reload"]`
+    `<dir>/main/workspace-render-measured.json` (a folder per test process since #1052;
+    `<dir>/d-soak/main/` when the runner ran the soaks), `G7["rebuild_on/ground=on"]["gpu_slope_second_half_mb_per_reload"]`
     must fall into the range of the `ground=off` entries (0.0 to +0.8 MB per rebuild). The
     tripwire alone proves nothing: it passes with the leak in most runs (§8.10.9). (4) Remove
     `KNOWN_532_SHARE`, the allowance and the tripwire, set TD-040 to `fixed`, and update every

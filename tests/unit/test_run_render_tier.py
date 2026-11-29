@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
+import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -78,6 +81,7 @@ def test_a_dry_run_prints_the_phases_and_takes_no_lock(tmp_path: Path, capsys: p
                                                        monkeypatch: pytest.MonkeyPatch) -> None:
     for variable in runner.SOFTWARE_VARIABLES:
         monkeypatch.delenv(variable, raising=False)
+    monkeypatch.setattr(runner, "child_env", lambda environ: dict(environ, OGP_RENDER3D="1"))
     monkeypatch.setattr(runner, "lock_path", lambda: tmp_path / "never.lock")
     monkeypatch.setattr(runner, "run_phases", lambda *_a: pytest.fail("a dry run ran a phase"))
     assert runner.main(["--tier", "full", "--dry-run"]) == 0
@@ -88,95 +92,188 @@ def test_a_dry_run_prints_the_phases_and_takes_no_lock(tmp_path: Path, capsys: p
     assert not (tmp_path / "never.lock").exists()
 
 
-def test_a_stale_lock_is_removed_and_taken(tmp_path: Path) -> None:
-    lock = tmp_path / runner.LOCK_NAME
-    finished = subprocess.run([sys.executable, "-c", "import os; print(os.getpid())"],
-                              capture_output=True, text=True, check=True)
-    gone = int(finished.stdout)
-    assert not runner.pid_alive(gone)
-    lock.write_text(str(gone), encoding="utf-8")
-    assert runner.acquire_lock(lock) is None
-    assert lock.read_text(encoding="utf-8") == str(os.getpid())
-    runner.release_lock(lock)
-    assert not lock.exists()
+#: A child that takes the runner's lock, says so, and holds it until killed.
+_HOLDER = (
+    "import os, sys, time\n"
+    "from pathlib import Path\n"
+    "sys.path.insert(0, sys.argv[2])\n"
+    "import scripts.run_render_tier as runner\n"
+    "assert runner.acquire_lock(Path(sys.argv[1])) is None\n"
+    "print('held', os.getpid(), flush=True)\n"
+    "time.sleep(120)\n"
+)
 
 
-def test_a_lock_without_an_id_is_young_or_stale(tmp_path: Path) -> None:
-    lock = tmp_path / runner.LOCK_NAME
-    lock.write_text("", encoding="utf-8")
-    assert runner.acquire_lock(lock) == 0, "a run that is still writing its ID holds it"
-    old = lock.stat().st_mtime - 2 * runner.YOUNG_LOCK_S
-    os.utime(lock, (old, old))
-    assert runner.acquire_lock(lock) is None
-    runner.release_lock(lock)
+def _hold(lock: Path) -> tuple[subprocess.Popen[str], int]:
+    """The holder and the process ID it wrote (a venv's launcher may sit between the two)."""
+    holder = subprocess.Popen([sys.executable, "-c", _HOLDER, str(lock), str(REPO)],
+                              stdout=subprocess.PIPE, text=True)
+    assert holder.stdout is not None
+    said, pid = holder.stdout.readline().split()
+    assert said == "held"
+    return holder, int(pid)
+
+
+def test_the_lock_is_one_file_in_the_users_home() -> None:
+    """Not under the temp directory: two shells with different ``TEMP`` see one lock."""
+    assert runner.lock_path() == Path.home() / runner.LOCK_NAME
 
 
 def test_a_live_lock_exits_with_code_2(tmp_path: Path, capsys: pytest.CaptureFixture[str],
                                        monkeypatch: pytest.MonkeyPatch) -> None:
     lock = tmp_path / runner.LOCK_NAME
-    holder = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    holder, pid = _hold(lock)
     try:
-        lock.write_text(str(holder.pid), encoding="utf-8")
         monkeypatch.setattr(runner, "lock_path", lambda: lock)
         monkeypatch.setattr(runner, "run_phases", lambda *_a: pytest.fail("ran beside a live run"))
         assert runner.main([]) == runner.LOCKED == 2
-        assert f"render tier already runs (pid {holder.pid})" in capsys.readouterr().out
-        assert lock.read_text(encoding="utf-8") == str(holder.pid), "the other run's lock stays"
+        assert f"render tier already runs (pid {pid}); lock file {lock}" in capsys.readouterr().out
+        assert runner.acquire_lock(lock) == pid, "still held, by the same run"
     finally:
         holder.kill()
         holder.wait()
+        with contextlib.suppress(OSError):
+            os.kill(pid, signal.SIGTERM)
 
 
-def test_release_leaves_another_runs_lock(tmp_path: Path) -> None:
+def test_the_os_releases_the_lock_of_a_run_that_died(tmp_path: Path) -> None:
+    """No stale-lock logic: the file stays, and the dead holder's lock is gone with it."""
     lock = tmp_path / runner.LOCK_NAME
-    lock.write_text("999999", encoding="utf-8")
-    runner.release_lock(lock)
+    holder, pid = _hold(lock)
+    holder.kill()
+    holder.wait()
+    with contextlib.suppress(OSError):   # the interpreter behind a venv launcher, too
+        os.kill(pid, signal.SIGTERM)
     assert lock.exists()
+    for _attempt in range(100):   # the OS drops the lock as the process is torn down
+        if runner.acquire_lock(lock) is None:
+            break
+        time.sleep(0.1)
+    else:
+        pytest.fail("the dead run's lock was never released")
+    try:
+        assert lock.read_text(encoding="ascii") == str(os.getpid())
+    finally:
+        runner.release_lock(lock)
+    assert lock.exists(), "release leaves the file in place"
+    assert runner.acquire_lock(lock) is None, "and a released lock can be taken again"
+    runner.release_lock(lock)
 
 
-def test_exit_code_5_counts_as_passed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
-                                      capsys: pytest.CaptureFixture[str]) -> None:
-    monkeypatch.setattr(runner, "lock_path", lambda: tmp_path / "run.lock")
-    codes = {"A parallel": 0, "B alone": 5, "C perf": 5}
-    monkeypatch.setattr(runner, "run_phases", lambda planned, _env: [
-        (name, 1.5, codes[name]) for name, _command in planned])
-    assert runner.main(["--workers", "2"]) == 0
-    table = capsys.readouterr().out
-    assert "B alone" in table and "FAILED" not in table
-    assert not (tmp_path / "run.lock").exists(), "the lock goes with the run"
-    codes["C perf"] = 1
-    assert runner.main(["--workers", "2"]) == 1
-    assert "C perf" in capsys.readouterr().out
-    codes["C perf"] = 2   # pytest's "interrupted" is a failure, not "no tests"
-    assert runner.main(["--workers", "2"]) == 1
+def test_two_takes_in_one_process_do_not_both_win(tmp_path: Path) -> None:
+    lock = tmp_path / runner.LOCK_NAME
+    assert runner.acquire_lock(lock) is None
+    try:
+        assert runner.acquire_lock(lock) == os.getpid()
+    finally:
+        runner.release_lock(lock)
 
 
-def test_a_phase_runs_with_the_render_tier_switched_on(monkeypatch: pytest.MonkeyPatch,
-                                                       tmp_path: Path) -> None:
+def _junit(folder: Path, name: str, cases: list[str]) -> Path:
+    """A JUnit report with one ``testcase`` per entry: "passed", "failed" or "skipped"."""
+    body = []
+    for index, outcome in enumerate(cases):
+        inner = {"passed": "", "failed": "<failure message='x'/>",
+                 "skipped": "<skipped message='y'/>"}[outcome]
+        body.append(f"<testcase classname='t' name='t{index}'>{inner}</testcase>")
+    path = folder / name
+    path.write_text(f"<testsuites><testsuite name='pytest'>{''.join(body)}</testsuite></testsuites>",
+                    encoding="utf-8")
+    return path
+
+
+def test_tests_that_ran_are_read_from_the_junit_report(tmp_path: Path) -> None:
+    assert runner.executed(_junit(tmp_path, "a.xml", ["passed", "failed", "skipped"])) == 2
+    assert runner.executed(_junit(tmp_path, "b.xml", ["skipped", "skipped"])) == 0
+    assert runner.executed(tmp_path / "missing.xml") == 0
+    (tmp_path / "broken.xml").write_text("<testsuites", encoding="utf-8")
+    assert runner.executed(tmp_path / "broken.xml") == 0
+
+
+def test_a_phase_passes_only_with_exit_0_and_a_test_that_ran() -> None:
+    assert runner.passed(0, 1)
+    assert not runner.passed(5, 0), "no test collected is a failure"
+    assert not runner.passed(0, 0), "every test skipped is a failure"
+    assert not runner.passed(1, 10)
+    assert not runner.passed(2, 3), "interrupted"
+
+
+def _fake_phases(monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+                 outcomes: dict[str, tuple[int, list[str]]]) -> list[dict[str, str]]:
+    """``subprocess.run`` answers each phase with an exit code and a JUnit report."""
     seen: list[dict[str, str]] = []
 
     def fake_run(command: list[str], **options: object) -> subprocess.CompletedProcess[str]:
-        seen.append(dict(options["env"]))  # type: ignore[arg-type]
-        return subprocess.CompletedProcess(command, 0)
+        env = dict(options["env"])  # type: ignore[call-overload]
+        seen.append(env)
+        junit = Path(next(arg for arg in command if arg.startswith("--junitxml=")).split("=", 1)[1])
+        code, cases = outcomes[env["OGP_RENDER3D_PHASE"]]
+        if cases:
+            _junit(junit.parent, junit.name, cases)
+        return subprocess.CompletedProcess(command, code)
 
-    monkeypatch.delenv("OGP_RENDER3D", raising=False)
     monkeypatch.setattr(runner.subprocess, "run", fake_run)
-    rows = runner.run_phases(runner.phases(["a.py"], 2, "full"), dict(os.environ, OGP_RENDER3D="1"))
-    assert [code for _n, _s, code in rows] == [0, 0, 0, 0]
-    assert all(env["OGP_RENDER3D"] == "1" for env in seen) and len(seen) == 4
     monkeypatch.setattr(runner, "lock_path", lambda: tmp_path / "run.lock")
-    seen.clear()
+    monkeypatch.setattr(runner, "child_env", lambda environ: dict(environ, OGP_RENDER3D="1"))
+    return seen
+
+
+def test_an_empty_or_all_skipped_phase_fails_the_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                     capsys: pytest.CaptureFixture[str]) -> None:
+    outcomes = {"a-parallel": (0, ["passed"]), "b-alone": (0, ["passed"]), "c-perf": (0, ["passed"])}
+    _fake_phases(monkeypatch, tmp_path, outcomes)
     assert runner.main(["--workers", "2"]) == 0
-    assert len(seen) == 3 and all(env["OGP_RENDER3D"] == "1" for env in seen)
+    assert "FAILED" not in capsys.readouterr().out
+    outcomes["b-alone"] = (5, [])
+    assert runner.main(["--workers", "2"]) == 1
+    assert "B alone" in capsys.readouterr().out
+    outcomes["b-alone"] = (0, ["skipped", "skipped"])
+    assert runner.main(["--workers", "2"]) == 1, "a tier that skipped itself must not pass"
+    outcomes["b-alone"] = (0, ["passed"])
+    outcomes["c-perf"] = (1, ["failed"])
+    assert runner.main(["--workers", "2"]) == 1
 
 
-def test_a_stale_lock_another_run_already_replaced_is_left_alone(tmp_path: Path) -> None:
-    """Two runs read the same dead process ID; the first replaced the lock with its own. The
-    second must not delete that fresh lock (review round 1)."""
-    lock = tmp_path / runner.LOCK_NAME
-    lock.write_text("123456", encoding="utf-8")   # what a run finds now
-    runner._remove_if_still(lock, "999999")       # what it read before: stale, but gone
-    assert lock.read_text(encoding="utf-8") == "123456"
-    runner._remove_if_still(lock, "123456")
-    assert not lock.exists()
-    assert not list(tmp_path.iterdir()), "no moved-aside file is left"
+def test_each_phase_has_its_own_environment_and_report(tmp_path: Path,
+                                                      monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("OGP_RENDER3D", raising=False)
+    outcomes = {slug: (0, ["passed"]) for slug in ("a-parallel", "b-alone", "c-perf", "d-soak")}
+    seen = _fake_phases(monkeypatch, tmp_path, outcomes)
+    assert runner.main(["--workers", "2"]) == 0
+    assert [env["OGP_RENDER3D_PHASE"] for env in seen] == ["a-parallel", "b-alone", "c-perf"]
+    assert all(env["OGP_RENDER3D"] == "1" for env in seen)
+    seen.clear()
+    assert runner.main(["--tier", "full", "--workers", "2"]) == 0
+    assert [env["OGP_RENDER3D_PHASE"] for env in seen][-1] == "d-soak", "only the full tier soaks"
+
+
+@pytest.mark.parametrize(("platform", "environ", "workers"), [
+    ("linux", {}, 1),                                  # the render helper's own default
+    ("linux", {"LIBGL_ALWAYS_SOFTWARE": "0"}, 3),      # a Linux box with a real GPU says so
+    ("win32", {}, 3),
+    ("win32", {"QSG_RHI_PREFER_SOFTWARE_RENDERER": "1"}, 1),
+])
+def test_the_worker_count_follows_the_rasteriser_the_drivers_use(
+        platform: str, environ: dict[str, str], workers: int) -> None:
+    env = runner.child_env(environ, platform)
+    assert env["OGP_RENDER3D"] == "1"
+    chosen = 1 if runner.software_reason(env) else runner.DEFAULT_WORKERS
+    assert chosen == workers, (platform, environ, env)
+
+
+def test_an_artifact_report_lands_in_its_phase_folder(tmp_path: Path,
+                                                      monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.integration import quick3d_render_support as support
+
+    monkeypatch.setenv("OGP_RENDER3D_ARTIFACTS", str(tmp_path))
+    monkeypatch.delenv("PYTEST_XDIST_WORKER", raising=False)
+    monkeypatch.delenv("OGP_RENDER3D_PHASE", raising=False)
+    assert support.artifact_path("r.json") == tmp_path / "main" / "r.json", "CI's serial layout"
+    paths = set()
+    for phase in ("b-alone", "c-perf", "d-soak"):
+        monkeypatch.setenv("OGP_RENDER3D_PHASE", phase)
+        paths.add(support.artifact_path("workspace-render-measured.json"))
+    assert len(paths) == 3, "three phases, three files"
+    monkeypatch.setenv("PYTEST_XDIST_WORKER", "gw1")
+    monkeypatch.setenv("OGP_RENDER3D_PHASE", "a-parallel")
+    assert support.artifact_path("r.json") == tmp_path / "a-parallel" / "gw1" / "r.json"

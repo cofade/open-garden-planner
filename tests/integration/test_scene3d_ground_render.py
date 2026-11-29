@@ -65,7 +65,10 @@ from tests.integration.quick3d_render_support import (
     render_tier,
 )
 
-pytestmark = render_tier
+pytestmark = [
+    *render_tier,
+    render_alone("the module fixture runs the keep-alive scenarios, which sample memory"),
+]
 
 DRIVER = Path(driver.__file__).resolve()
 Run = tuple[dict[str, Any], Path]
@@ -179,7 +182,6 @@ def test_one_small_edit_uploads_only_the_tiles_it_re_baked(run: Run) -> None:
           f"{edits['median_apply_ms']} ms, to a finished frame +{edits['median_grab_ms']} ms (medians of 20)")
 
 
-@render_alone("perf: asserts a median bake time")
 @pytest.mark.perf
 def test_one_small_edit_re_bakes_within_the_time_budget(run: Run) -> None:
     """The wall-clock half of the test above (review 3, P2-1; ADR-058): the median of
@@ -627,7 +629,6 @@ def _judge_memory(kept: dict[str, Any], adapter: str) -> None:
     assert slope < SLOPE_BOUND_MB, said
 
 
-@render_alone("asserts a memory growth slope")
 def test_twenty_full_re_bakes_do_not_grow_the_process(soak: dict[str, Any]) -> None:
     """Gate G6, in memory: the end of the curve is flat (the median of the last ten
     cycles' growth, Ruling R41) on a renderer whose textures the instrument can see
@@ -637,7 +638,6 @@ def test_twenty_full_re_bakes_do_not_grow_the_process(soak: dict[str, Any]) -> N
     _judge_memory(kept, "a software rasteriser" if SOFTWARE else "the tier's default")
 
 
-@render_alone("asserts a memory growth slope")
 def test_the_leak_gate_sees_a_texture_list_that_only_grows(soak: dict[str, Any]) -> None:
     """Control: the L0 spike's keep-alive list — a replaced texture is never let go.
     The same instrument on the same renderer must read it as growth (measured:
@@ -649,7 +649,6 @@ def test_the_leak_gate_sees_a_texture_list_that_only_grows(soak: dict[str, Any])
     assert slope > CONTROL_SLOPE_MB, leak["curve_mb"]
 
 
-@render_alone("asserts a memory growth slope")
 def test_the_process_does_not_grow_on_the_default_adapter_either(run: Run) -> None:
     """The same twenty re-bakes on the machine's own adapter — whether its window
     presents or not (``_judge_memory``).
@@ -669,7 +668,6 @@ def test_the_process_does_not_grow_on_the_default_adapter_either(run: Run) -> No
         "NO frame presented: nothing is rendered here, the graphics side is not measured"))
 
 
-@render_alone("asserts a memory growth slope")
 def test_a_grab_after_every_re_bake_does_not_grow_a_software_rasteriser(soak: dict[str, Any]) -> None:
     """The grabbing twin of the soak, where frames are presented and released
     textures are freed: flat (measured on WARP: all three variants)."""
@@ -680,7 +678,6 @@ def test_a_grab_after_every_re_bake_does_not_grow_a_software_rasteriser(soak: di
     assert slope < SLOPE_BOUND_MB, said
 
 
-@render_alone("asserts a memory growth slope")
 def test_a_grab_a_cycle_is_what_grows_a_direct3d_window_that_presents_nothing(run: Run) -> None:
     """THE CONTROL of the rule "no repeated ``grab()`` on a live host that is not
     presenting" (PF-L3D-04, the grab() paragraph of archive/07-l1-5-ground-bake.md). Direct3D 11 frees what was released when a frame

@@ -68,7 +68,9 @@ ALONE: dict[str, set[str]] = {
         "test_a_garden_in_flower_costs_the_engine_little_more_than_out_of_flower",
     },
     "tests/integration/test_plant_forge_workspace.py": {
+        "test_a_forged_tree_regrown_in_place_draws_what_a_fresh_build_draws",
         "test_real_engine_scrubs_300_models_within_frame_budget",
+        "test_real_engine_scrubs_the_same_forged_models",
     },
     "tests/integration/test_quick3d_engine.py": {
         "test_an_edit_is_on_screen_within_the_frame_budget",
@@ -112,10 +114,26 @@ ALONE: dict[str, set[str]] = {
     "tests/integration/test_scene3d_ground_render.py": {
         "test_a_grab_a_cycle_is_what_grows_a_direct3d_window_that_presents_nothing",
         "test_a_grab_after_every_re_bake_does_not_grow_a_software_rasteriser",
+        "test_a_ground_that_arrives_over_several_passes_ends_as_the_same_ground",
+        "test_a_re_textured_tile_keeps_its_picture",
+        "test_a_real_plan_shows_its_baked_ground_in_the_engine",
+        "test_bare_ground_in_tiles_is_the_bare_rectangles_colour",
+        "test_clearing_the_scene_takes_the_tiles_with_it",
+        "test_low_along_a_border_the_lawn_has_no_line",
+        "test_no_line_along_a_tile_border",
         "test_one_small_edit_re_bakes_within_the_time_budget",
+        "test_one_small_edit_uploads_only_the_tiles_it_re_baked",
+        "test_qt_said_nothing_wrong_while_the_ground_was_shown",
+        "test_the_edit_is_seen_where_the_item_moved",
+        "test_the_engine_shows_the_bake_north_up",
         "test_the_leak_gate_sees_a_texture_list_that_only_grows",
+        "test_the_meadow_never_shows_through_the_plan",
+        "test_the_offscreen_path_shows_the_baked_ground",
         "test_the_process_does_not_grow_on_the_default_adapter_either",
+        "test_the_seam_gate_sees_a_gap_between_two_tiles",
+        "test_the_seam_gate_sees_a_texture_that_repeats",
         "test_twenty_full_re_bakes_do_not_grow_the_process",
+        "test_twenty_full_re_bakes_hold_two_generations_of_textures_at_most",
     },
     "tests/integration/test_view3d_analysis_render.py": set(),
     "tests/integration/test_view3d_default_render.py": {
@@ -176,6 +194,7 @@ ALONE: dict[str, set[str]] = {
         "test_a_selection_reaches_the_real_engine_within_the_edit_budget",
         "test_every_judgeable_seeded_position_agrees",
         "test_in_the_full_main_window_every_walkers_key_walks_and_no_shortcut_fires",
+        "test_walk_mode_in_the_real_workspace_borrows_the_camera_and_gives_it_back",
     },
     "tests/integration/test_view3d_workspace_render.py": {
         "test_a_pan_step_beside_the_live_3d_view_costs_at_most_1_3_times",
@@ -247,14 +266,12 @@ PARALLEL: dict[str, set[str]] = {
     },
     "tests/integration/test_plant_forge_workspace.py": {
         "test_a_far_crop_and_a_dormant_bulb_render",
-        "test_a_forged_tree_regrown_in_place_draws_what_a_fresh_build_draws",
         "test_a_half_open_bloom_draws_about_half_the_flowers_and_their_shadow",
         "test_a_support_move_rejects_an_inflight_result_with_unchanged_plant_geometry",
         "test_background_forge_does_not_hold_the_gui_and_rejects_replaced_document",
         "test_cached_support_keeps_new_height_and_seed",
         "test_date_only_snapshot_reuses_support_discovery",
         "test_live_regrowth_never_downgrades_forged_tree_to_v0_silhouette",
-        "test_real_engine_scrubs_the_same_forged_models",
         "test_season_only_scrub_updates_uniforms_without_rebuilding_or_uploading",
         "test_support_discovery_runs_on_the_background_thread",
         "test_toolbar_playback_holds_preset_defers_cache_release_and_skips_hidden_2d_shadows",
@@ -321,24 +338,7 @@ PARALLEL: dict[str, set[str]] = {
         "test_the_3d_selftest_passes_without_a_gpu",
         "test_the_whole_selftest_command_passes",
     },
-    "tests/integration/test_scene3d_ground_render.py": {
-        "test_a_ground_that_arrives_over_several_passes_ends_as_the_same_ground",
-        "test_a_re_textured_tile_keeps_its_picture",
-        "test_a_real_plan_shows_its_baked_ground_in_the_engine",
-        "test_bare_ground_in_tiles_is_the_bare_rectangles_colour",
-        "test_clearing_the_scene_takes_the_tiles_with_it",
-        "test_low_along_a_border_the_lawn_has_no_line",
-        "test_no_line_along_a_tile_border",
-        "test_one_small_edit_uploads_only_the_tiles_it_re_baked",
-        "test_qt_said_nothing_wrong_while_the_ground_was_shown",
-        "test_the_edit_is_seen_where_the_item_moved",
-        "test_the_engine_shows_the_bake_north_up",
-        "test_the_meadow_never_shows_through_the_plan",
-        "test_the_offscreen_path_shows_the_baked_ground",
-        "test_the_seam_gate_sees_a_gap_between_two_tiles",
-        "test_the_seam_gate_sees_a_texture_that_repeats",
-        "test_twenty_full_re_bakes_hold_two_generations_of_textures_at_most",
-    },
+    "tests/integration/test_scene3d_ground_render.py": set(),
     "tests/integration/test_view3d_analysis_render.py": {
         "test_a_faded_occluder_keeps_its_shadow",
         "test_a_faded_occluder_lets_the_ground_through",
@@ -388,7 +388,6 @@ PARALLEL: dict[str, set[str]] = {
         "test_the_run_drew_with_no_qt_error_and_names_its_device",
         "test_the_walk_core_stops_the_walker_a_radius_from_the_masonry",
         "test_twenty_of_twenty_picks_agree_with_the_cpu_oracle",
-        "test_walk_mode_in_the_real_workspace_borrows_the_camera_and_gives_it_back",
         "test_what_lies_behind_a_hit_is_in_the_oracles_order",
         "test_with_nothing_selected_there_is_no_ring",
     },
@@ -396,30 +395,25 @@ PARALLEL: dict[str, set[str]] = {
 }
 
 #: A PARALLEL test whose comparison matches ``TIMING`` but measures no time, rate or
-#: memory: ``path::test name`` -> why.
-STRUCTURAL_OK: dict[str, str] = {
-    "tests/integration/test_directors_cut_render.py::test_a_day_lapse_does_not_flicker_at_dawn_or_dusk":
-        "the median step of the sun's elevation between frames, in degrees",
-    "tests/integration/test_view3d_selection_render.py::test_a_real_click_in_the_3d_window_selects_on_the_canvas_what_the_ray_meets":
-        "items is the set of picked plan items",
-    "tests/integration/test_directors_cut_render.py::test_a_tour_writes_every_frame_and_leaves_the_view_where_it_was":
-        "the video's own duration (frames at 30 fps) and its bitrate, read from the file",
-    "tests/integration/test_quick3d_render.py::test_an_engine_call_that_fails_mid_transaction_is_recovered_by_reset":
-        "items are dictionary views and the sink's item list",
-    "tests/integration/test_view3d_foliage_render.py::test_at_rest_nothing_moves_and_the_woods_shader_shows_nothing":
-        "fps30 names the 30 fps frame-index series: the driver steps a clock, no rate",
-    "tests/integration/test_scene3d_ground_render.py::test_bare_ground_in_tiles_is_the_bare_rectangles_colour":
-        "seams is a scenario name",
-    "tests/integration/test_quick3d_render.py::test_every_material_kind_renders_with_its_tint":
-        "items counts the scenario's items",
-    "tests/integration/test_scene3d_ground_render.py::test_low_along_a_border_the_lawn_has_no_line":
-        "ground_seams is a scenario name",
-    "tests/integration/test_view3d_foliage_render.py::test_the_motion_is_smooth_and_a_frame_index_is_a_picture":
-        "fps is the frame-index rate the driver steps, not a measured frame rate",
-    "tests/integration/test_scene3d_ground_render.py::test_the_offscreen_path_shows_the_baked_ground":
-        "items counts the plan's items",
+#: memory: ``path::test name`` -> (the exact tokens that are structural, why). Only those
+#: tokens are exempt: any other timing token in the same test is still a finding.
+STRUCTURAL_OK: dict[str, tuple[frozenset[str], str]] = {
     "tests/integration/test_built_materials_render.py::test_the_pond_s_morning_glint_does_not_clip":
-        "the median luma of the water",
+        (frozenset({"median"}), "the median luma of the water"),
+    "tests/integration/test_directors_cut_render.py::test_a_day_lapse_does_not_flicker_at_dawn_or_dusk":
+        (frozenset({"median"}), "the median step of the sun's elevation between frames, in degrees"),
+    "tests/integration/test_directors_cut_render.py::test_a_tour_writes_every_frame_and_leaves_the_view_where_it_was":
+        (frozenset({"duration_ms", "mbit_s"}), "the video's own duration (frames at 30 fps) and its bitrate, read from the file"),
+    "tests/integration/test_quick3d_render.py::test_an_engine_call_that_fails_mid_transaction_is_recovered_by_reset":
+        (frozenset({"items", "sink_items"}), "items are dictionary views and the sink's item list"),
+    "tests/integration/test_quick3d_render.py::test_every_material_kind_renders_with_its_tint":
+        (frozenset({"items"}), "items counts the scenario's items"),
+    "tests/integration/test_view3d_foliage_render.py::test_at_rest_nothing_moves_and_the_woods_shader_shows_nothing":
+        (frozenset({"fps30"}), "fps30 names the 30 fps frame-index series: the driver steps a clock, no rate"),
+    "tests/integration/test_view3d_foliage_render.py::test_the_motion_is_smooth_and_a_frame_index_is_a_picture":
+        (frozenset({"fps"}), "fps is the frame-index rate the driver steps, not a measured frame rate"),
+    "tests/integration/test_view3d_selection_render.py::test_a_real_click_in_the_3d_window_selects_on_the_canvas_what_the_ray_meets":
+        (frozenset({"items"}), "items is the set of picked plan items"),
 }
 
 
@@ -526,7 +520,8 @@ def timing_tokens(test: ast.FunctionDef) -> list[str]:
 
 
 def problems(sources: Mapping[str, str], alone: Mapping[str, set[str]],
-             parallel: Mapping[str, set[str]], structural_ok: Mapping[str, str]) -> list[str]:
+             parallel: Mapping[str, set[str]],
+             structural_ok: Mapping[str, tuple[frozenset[str], str]]) -> list[str]:
     """Everything that disagrees between the files, the two lists and the marks."""
     found = []
     for name in sorted((set(alone) | set(parallel)) - set(sources)):
@@ -559,10 +554,14 @@ def problems(sources: Mapping[str, str], alone: Mapping[str, set[str]],
                 found.append(f"2: {where} is PARALLEL but has the render_alone mark")
             if marks & {"perf", "soak"} and test.name not in alone[path]:
                 found.append(f"3: {where} has {sorted(marks & {'perf', 'soak'})} and is not ALONE")
-            if test.name in parallel[path] and f"{path}::{test.name}" not in structural_ok:
-                hits = timing_tokens(test)
-                if hits:
-                    found.append(f"4: {where} is PARALLEL and compares {sorted(set(hits))}")
+            if test.name in parallel[path]:
+                hits = set(timing_tokens(test))
+                allowed = structural_ok.get(where, (frozenset(), ""))[0]
+                if hits - allowed:
+                    found.append(f"4: {where} is PARALLEL and compares {sorted(hits - allowed)}")
+                if allowed - hits:
+                    found.append(f"4: STRUCTURAL_OK allows {sorted(allowed - hits)} for {where}, "
+                                 "which it no longer compares")
     for name in structural_ok:
         path, _, test_name = name.partition("::")
         if test_name not in parallel.get(path, set()):
@@ -589,7 +588,7 @@ def test_the_lists_say_how_much_runs_alone() -> None:
     assert (alone, parallel) == (ALONE_COUNT, PARALLEL_COUNT), (alone, parallel)
 
 
-ALONE_COUNT, PARALLEL_COUNT = 136, 149
+ALONE_COUNT, PARALLEL_COUNT = 155, 130
 
 
 # ── controls: each check fires on a planted violation ───────────────────────
@@ -608,7 +607,7 @@ _FILE = "tests/integration/test_planted_render.py"
 
 
 def _check(source: str, alone: set[str], parallel: set[str],
-           structural_ok: Mapping[str, str] | None = None) -> list[str]:
+           structural_ok: Mapping[str, tuple[frozenset[str], str]] | None = None) -> list[str]:
     return problems({_FILE: source}, {_FILE: alone}, {_FILE: parallel}, structural_ok or {})
 
 
@@ -669,11 +668,17 @@ def test_control_4_a_timing_assert_in_a_parallel_test_fails() -> None:
         source = _HEAD + f"def test_quick(run):\n    {body}\n"
         found = _check(source, set(), {"test_quick"})
         assert any(line.startswith("4:") for line in found), (body, found)
-        assert _check(source, set(), {"test_quick"}, {f"{_FILE}::test_quick": "a planted reason"}) == []
+        tokens = frozenset(timing_tokens(next(_tests(ast.parse(source)))[0]))
+        allowed = {f"{_FILE}::test_quick": (tokens, "a planted reason")}
+        assert _check(source, set(), {"test_quick"}, allowed) == []
+        # the exemption covers those tokens only: a second, real time bound is still caught
+        planted = source + "    assert result['elapsed_ms'] < 50\n"
+        found = _check(planted, set(), {"test_quick"}, allowed)
+        assert any(line.startswith("4:") and "elapsed_ms" in line for line in found), found
     # not a comparison, or not a timing word: no finding
     for body in ("assert run['taken_size'] == run['size']", "assert run['changed_share'] < 0.1",
                  "assert run['settled']"):
         source = _HEAD + f"def test_plain(run):\n    {body}\n"
         assert _check(source, set(), {"test_plain"}) == [], body
-    stale = _check(_CLEAN, {"test_fast"}, {"test_draws"}, {f"{_FILE}::test_elsewhere": "gone"})
+    stale = _check(_CLEAN, {"test_fast"}, {"test_draws"}, {f"{_FILE}::test_elsewhere": (frozenset({"x_ms"}), "gone")})
     assert any(line.startswith("4:") and "test_elsewhere" in line for line in stale), stale

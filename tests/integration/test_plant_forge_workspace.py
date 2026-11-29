@@ -422,6 +422,7 @@ def _run_forge_renderer(tmp_path, *, slow_refresh=False):
     return result
 
 
+@render_alone("its driver also times 45 scrub callbacks")
 def test_real_engine_scrubs_the_same_forged_models(tmp_path):
     result = _run_forge_renderer(tmp_path)
     assert result["summer"] == result["summer_again"] == 1.
@@ -431,6 +432,7 @@ def test_real_engine_scrubs_the_same_forged_models(tmp_path):
     assert result["uploads_unchanged"] and result["models_unchanged"]
 
 
+@render_alone("its driver also times 45 scrub callbacks")
 def test_a_forged_tree_regrown_in_place_draws_what_a_fresh_build_draws(tmp_path):
     """#531 on the engine: LOD0 -> LOD1 keeps the tree's Models (their geometry objects
     take the new buffers) and the frame equals the frame of fresh Models with the same

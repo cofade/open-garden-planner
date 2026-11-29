@@ -494,11 +494,13 @@ names and the capture driver's Agent API (port 8765) collided between processes.
   scans PARALLEL asserts for timing names (`STRUCTURAL_OK` names the exceptions). Each check has
   a planted-violation control.
 - `scripts/run_render_tier.py --tier ci|full --workers N`: phase A (unmarked, `-n N --dist
-  loadfile`), B (`render_alone`), C (`perf`), D (`soak`, full only), each B-D at `-n 0`. Exit code
-  5 passes a phase. A lock file (`ogp-render-tier.lock` in the temp directory, the runner's
-  process ID; a dead holder's lock is removed) makes a second start exit with code 2. A software
-  rasteriser gets one worker.
-- Artifacts go to `$OGP_RENDER3D_ARTIFACTS/<xdist worker or main>/`; fixed-name reports through
+  loadfile`), B (`render_alone`), C (`perf`), D (`soak`, full only), each B-D at `-n 0`. A phase
+  passes only with exit code 0 and at least one test that ran (its JUnit report): an empty or
+  all-skipped phase is a failure. The lock is OS-held (`msvcrt.locking` / `fcntl.flock`) on one
+  file in the user's home, so no temp directory splits it and no stale lock outlives its
+  process; a second start exits with code 2. A software rasteriser gets one worker, the Linux
+  default `LIBGL_ALWAYS_SOFTWARE=1` of `render_env` included.
+- Artifacts go to `$OGP_RENDER3D_ARTIFACTS/[<phase>/]<xdist worker or main>/`; fixed-name reports through
   `artifact_path`. `view3d_capture_driver.main_window_on_plan` switches the Agent API server off.
 
 `xdist_group` stays rejected (above): the split is a marker and a phase, not a schedule group.
@@ -519,8 +521,22 @@ master alone too (#1068).
 measured against 1, 2 and 4) wait for #1053. #1053 targets: the two alone files
 (`test_quick3d_lifecycle.py` 351 s and `test_view3d_workspace_render.py` 150 s serial), and the
 mixed modules that start their module driver twice, once in A for their parallel tests and
-once in B for their alone tests (`test_scene3d_ground_render.py`, `test_quick3d_engine.py`,
-`test_directors_cut_render.py`).
+once in B for their alone tests (`test_quick3d_engine.py`, `test_directors_cut_render.py`).
+
+**Independent review of the first draft (PR #1070).** Four changes after the measurement above,
+so the table is the classification of that day (135 ALONE / 150 PARALLEL):
+
+- an empty or all-skipped phase fails (it passed with exit code 5 before; a tier that skipped
+  itself would have read as green);
+- the lock moved from a create-exclusive file in the temp directory, whose stale-lock removal
+  could admit two runs and whose path changed with `TEMP`, to an OS-held lock in the home;
+- reports go to a folder per phase as well as per worker (B, C and D each overwrote
+  `main/workspace-render-measured.json`);
+- more tests run alone: all of `test_scene3d_ground_render.py` (its module fixture runs the
+  keep-alive scenarios, which sample memory), the two plant-forge correctness tests whose
+  driver also times 45 scrub callbacks, and the walk test whose pace divides a distance by
+  wall time. The keyword scan's exemptions now name the exact structural tokens. Phase B grows
+  with this: #1053's measurement starts from the new lists, not from the table above.
 
 **Pins.** `tests/unit/test_render_tier_declarations.py`, `tests/unit/test_run_render_tier.py`,
 `tests/unit/test_quick3d_packaging.py::TestRenderJob` (the workspace module is render tier and

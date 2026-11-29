@@ -17,11 +17,18 @@ for one driver at a time. This runner splits the tier by the ``render_alone`` ma
 
 ``--tier ci`` is CI's Render 3D file list (the ``render3d`` matrix in ``ci.yml``) plus the
 default workspace file. ``--tier full`` adds every ``tests/**/*_render.py`` and every other
-render-tier file. A lock file in the temp directory stops a second ``run_render_tier.py`` from
-using the GPU at the same time (exit code 2); a bare ``OGP_RENDER3D=1 pytest`` does not look at
-it. A software rasteriser (``QSG_RHI_PREFER_SOFTWARE_RENDERER=1``
-or ``LIBGL_ALWAYS_SOFTWARE=1``) gets one worker: it shares the CPU with the workers, and CI's
-Render 3D job runs it at ``-n 0`` (ADR-058).
+render-tier file. A phase passes only with exit code 0 AND at least one test that ran (passed
+or failed, read from its JUnit report): an empty or all-skipped phase is a failure, not a
+pass. Each phase's child gets ``OGP_RENDER3D_PHASE`` (``a-parallel`` ...), so report files under
+``OGP_RENDER3D_ARTIFACTS`` land in a folder per phase.
+
+The lock is an OS-held lock (``msvcrt.locking`` / ``fcntl.flock``) on one file in the user's
+home (``lock_path``): a second ``run_render_tier.py`` exits with code 2, and the operating
+system releases the lock when the holder dies, so no stale lock can be left. A bare
+``OGP_RENDER3D=1 pytest`` does not look at it. A software rasteriser
+(``QSG_RHI_PREFER_SOFTWARE_RENDERER=1``, or ``LIBGL_ALWAYS_SOFTWARE=1``, which the render
+helper sets by default on Linux) gets one worker: it shares the CPU with the workers, and
+CI's Render 3D job runs it at ``-n 0`` (ADR-058).
 """
 
 from __future__ import annotations
@@ -34,7 +41,8 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Sequence
+import xml.etree.ElementTree as ElementTree
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import yaml
@@ -43,15 +51,14 @@ REPO = Path(__file__).resolve().parents[1]
 CI_WORKFLOW = REPO / ".github" / "workflows" / "ci.yml"
 WORKSPACE_FILE = "tests/integration/test_view3d_workspace_render.py"
 SUPPORT = "tests.integration.quick3d_render_support"
-LOCK_NAME = "ogp-render-tier.lock"
+LOCK_NAME = ".ogp-render-tier.lock"
 #: The exit code when another run holds the lock.
 LOCKED = 2
-#: pytest's exit code when the selection is empty: a phase with nothing to run passed.
-NO_TESTS_COLLECTED = 5
 SOFTWARE_VARIABLES = ("QSG_RHI_PREFER_SOFTWARE_RENDERER", "LIBGL_ALWAYS_SOFTWARE")
 DEFAULT_WORKERS = 3
-#: A lock file this young with no readable process ID is a run that is still writing it.
-YOUNG_LOCK_S = 10.0
+#: The byte the lock holds on Windows: past the process ID written at the start of the file,
+#: so another run can still read who holds it.
+_LOCK_OFFSET = 1 << 20
 
 
 def ci_files(workflow: Path = CI_WORKFLOW) -> list[str]:
@@ -87,7 +94,17 @@ def full_files(repo: Path = REPO, workflow: Path = CI_WORKFLOW) -> list[str]:
     return list(dict.fromkeys(files))
 
 
-def software_reason(environ: dict[str, str]) -> str | None:
+def child_env(environ: Mapping[str, str], platform: str = sys.platform) -> dict[str, str]:
+    """The environment of every phase: the render tier on, and the software default that
+    ``quick3d_render_support.render_env`` gives every driver on Linux applied here first, so
+    the worker count is chosen for the rasteriser the drivers will really use."""
+    env = dict(environ, OGP_RENDER3D="1")
+    if platform.startswith("linux"):
+        env.setdefault("LIBGL_ALWAYS_SOFTWARE", "1")
+    return env
+
+
+def software_reason(environ: Mapping[str, str]) -> str | None:
     """Why this run gets one worker, or None."""
     for name in SOFTWARE_VARIABLES:
         if environ.get(name) == "1":
@@ -97,7 +114,7 @@ def software_reason(environ: dict[str, str]) -> str | None:
 
 def phases(files: Sequence[str], workers: int, tier: str,
            python: str = sys.executable) -> list[tuple[str, list[str]]]:
-    """(phase, command) for each phase of the tier."""
+    """(phase, command) for each phase the tier schedules."""
     base = [python, "-m", "pytest", *files, "-v"]
     spread = ["-n", str(workers), "--dist", "loadfile"] if workers > 1 else ["-n", "0"]
     planned = [
@@ -110,120 +127,103 @@ def phases(files: Sequence[str], workers: int, tier: str,
     return planned
 
 
+def phase_slug(name: str) -> str:
+    """``"A parallel"`` -> ``"a-parallel"``: the phase's folder and report name."""
+    return name.lower().replace(" ", "-")
+
+
 def lock_path() -> Path:
-    return Path(tempfile.gettempdir()) / LOCK_NAME
+    """One path per user, whatever the shell's temp directory is."""
+    return Path.home() / LOCK_NAME
 
 
-def pid_alive(pid: int) -> bool:
-    """Whether a process with this ID runs. Windows: ``os.kill(pid, 0)`` would SEND
-    ``CTRL_C_EVENT`` (signal 0) there, so the process is opened and asked instead."""
-    if pid <= 0:
-        return False
-    if sys.platform == "win32":
-        import ctypes
-
-        kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
-        kernel32.OpenProcess.restype = ctypes.c_void_p
-        kernel32.OpenProcess.argtypes = (ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong)
-        kernel32.GetExitCodeProcess.argtypes = (ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong))
-        kernel32.CloseHandle.argtypes = (ctypes.c_void_p,)
-        query_limited_information, still_active = 0x1000, 259
-        handle = kernel32.OpenProcess(query_limited_information, False, pid)
-        if not handle:
-            return False
-        try:
-            code = ctypes.c_ulong()
-            if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
-                return False
-            return code.value == still_active
-        finally:
-            kernel32.CloseHandle(handle)
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
+_HELD: dict[Path, int] = {}
 
 
 def acquire_lock(path: Path) -> int | None:
-    """Create the lock file with this process's ID. None: the lock is ours. Otherwise the
-    ID of the run that holds it (0: a run that is still writing its ID).
+    """Take the OS lock on ``path``. None: it is ours and stays held until ``release_lock``
+    or the process ends. Otherwise the process ID the holder wrote (0 when unreadable)."""
+    handle = os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
+    try:
+        if sys.platform == "win32":
+            import msvcrt
 
-    A lock left by a process that is gone is deleted, and the creation is tried once more."""
-    for _attempt in range(2):
+            os.lseek(handle, _LOCK_OFFSET, os.SEEK_SET)
+            msvcrt.locking(handle, msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
         try:
-            handle = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-        except FileExistsError:
-            try:
-                text = path.read_text(encoding="utf-8").strip()
-                age = time.time() - path.stat().st_mtime
-            except OSError:
-                continue   # gone between the two calls: try again
-            if not text.isdigit():
-                if age < YOUNG_LOCK_S:
-                    return 0
-            elif pid_alive(int(text)):
-                return int(text)
-            _remove_if_still(path, text)
-            continue
-        with os.fdopen(handle, "w", encoding="utf-8") as lock:
-            lock.write(str(os.getpid()))
-        return None
-    return 0
-
-
-def _remove_if_still(path: Path, stale: str) -> None:
-    """Delete a stale lock only if it still holds what was read: another run that found the
-    same stale lock may already have replaced it with its own. (Three runs starting in the
-    same instant can still race in the moment the file is set aside; one dev box, accepted.)"""
-    moved = path.with_name(f"{path.name}.{os.getpid()}.stale")
-    try:
-        os.replace(path, moved)
-    except OSError:
-        return
-    try:
-        held = moved.read_text(encoding="utf-8").strip()
-    except OSError:
-        held = None
-    if held == stale:
-        moved.unlink(missing_ok=True)
-    else:   # a live run's lock, or one that cannot be read: put it back
-        with contextlib.suppress(OSError):
-            os.replace(moved, path)
+            os.lseek(handle, 0, os.SEEK_SET)
+            text = os.read(handle, 32).decode("ascii", "replace").strip()
+        except OSError:
+            text = ""
+        os.close(handle)
+        return int(text) if text.isdigit() else 0
+    os.ftruncate(handle, 0)
+    os.lseek(handle, 0, os.SEEK_SET)
+    os.write(handle, str(os.getpid()).encode("ascii"))
+    _HELD[path] = handle
+    return None
 
 
 def release_lock(path: Path) -> None:
-    """Delete the lock file if it is still this process's."""
+    """Give the lock back. The file stays: it holds nothing once no process locks it."""
+    handle = _HELD.pop(path, None)
+    if handle is None:
+        return
+    if sys.platform == "win32":
+        import msvcrt
+
+        with contextlib.suppress(OSError):
+            os.lseek(handle, _LOCK_OFFSET, os.SEEK_SET)
+            msvcrt.locking(handle, msvcrt.LK_UNLCK, 1)
+    os.close(handle)   # on POSIX closing drops the flock
+
+
+def executed(report: Path) -> int:
+    """Tests that ran (passed or failed) in a JUnit report; 0 when there is none."""
     try:
-        if path.read_text(encoding="utf-8").strip() == str(os.getpid()):
-            path.unlink()
-    except OSError:
-        pass
+        root = ElementTree.parse(report).getroot()  # our own pytest JUnit report
+    except (OSError, ElementTree.ParseError):
+        return 0
+    return sum(1 for case in root.iter("testcase") if case.find("skipped") is None)
 
 
-def run_phases(planned: list[tuple[str, list[str]]], env: dict[str, str]
-               ) -> list[tuple[str, float, int]]:
-    """Run each phase (all of them, also after a failure); (phase, seconds, exit code)."""
+Row = tuple[str, float, int, int]
+
+
+def run_phases(planned: list[tuple[str, list[str]]], env: Mapping[str, str],
+               reports: Path) -> list[Row]:
+    """Run each phase (all of them, also after a failure): (phase, seconds, exit code, tests
+    that ran)."""
     rows = []
     for name, command in planned:
-        print(f"\n=== {name}: {subprocess.list2cmdline(command)}", flush=True)
+        slug = phase_slug(name)
+        junit = reports / f"{slug}.xml"
+        junit.unlink(missing_ok=True)
+        full = [*command, f"--junitxml={junit}"]
+        print(f"\n=== {name}: {subprocess.list2cmdline(full)}", flush=True)
         started = time.perf_counter()
-        code = subprocess.run(command, cwd=REPO, env=env, check=False).returncode
-        rows.append((name, time.perf_counter() - started, code))
+        code = subprocess.run(full, cwd=REPO, env=dict(env, OGP_RENDER3D_PHASE=slug),
+                              check=False).returncode
+        rows.append((name, time.perf_counter() - started, code, executed(junit)))
     return rows
 
 
-def passed(code: int) -> bool:
-    return code in (0, NO_TESTS_COLLECTED)
+def passed(code: int, ran: int) -> bool:
+    """Exit code 0 and at least one test that ran: an empty or all-skipped phase is not a
+    pass (a tier that skipped itself, a marker expression that selects nothing)."""
+    return code == 0 and ran >= 1
 
 
-def report(rows: list[tuple[str, float, int]]) -> str:
-    lines = ["", f"{'phase':<12} {'wall time':>10} {'exit':>5}"]
-    for name, seconds, code in rows:
-        verdict = "" if passed(code) else "  FAILED"
-        lines.append(f"{name:<12} {seconds:>9.1f}s {code:>5}{verdict}")
+def report(rows: list[Row]) -> str:
+    lines = ["", f"{'phase':<12} {'wall time':>10} {'exit':>5} {'ran':>5}"]
+    for name, seconds, code, ran in rows:
+        verdict = "" if passed(code, ran) else "  FAILED"
+        lines.append(f"{name:<12} {seconds:>9.1f}s {code:>5} {ran:>5}{verdict}")
     lines.append(f"{'total':<12} {sum(row[1] for row in rows):>9.1f}s")
     return "\n".join(lines)
 
@@ -237,7 +237,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     arguments = parser.parse_args(argv)
     if arguments.workers < 1:
         parser.error("--workers must be 1 or more")
-    env = dict(os.environ, OGP_RENDER3D="1")
+    env = child_env(os.environ)
     workers = arguments.workers
     reason = software_reason(env)
     if reason and workers > 1:
@@ -255,11 +255,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"render tier already runs (pid {holder}); lock file {path}")
         return LOCKED
     try:
-        rows = run_phases(planned, env)
+        with tempfile.TemporaryDirectory(prefix="ogp-render-tier-") as folder:
+            rows = run_phases(planned, env, Path(folder))
     finally:
         release_lock(path)
     print(report(rows))
-    return 0 if all(passed(code) for _name, _seconds, code in rows) else 1
+    return 0 if all(passed(code, ran) for _name, _seconds, code, ran in rows) else 1
 
 
 if __name__ == "__main__":

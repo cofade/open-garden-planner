@@ -76,7 +76,7 @@ EDIT_TO_FRAME_P95_MS = 50.0
 PAN_RATIO = 1.3
 SOFTWARE_ADAPTERS = ("Basic Render", "llvmpipe", "SwiftShader", "softpipe")
 #: Everything measured in this module, for the report (printed when the module ends;
-#: written to ``$OGP_RENDER3D_ARTIFACTS/<worker>/`` when that names a directory).
+#: written to ``$OGP_RENDER3D_ARTIFACTS/[<phase>/]<worker>/`` when that names a directory).
 MEASURED: dict[str, Any] = {}
 
 

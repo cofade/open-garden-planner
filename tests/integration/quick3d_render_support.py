@@ -315,9 +315,13 @@ def _offscreen_adapter(result: dict[str, Any]) -> str | None:
 
 def artifact_worker() -> str:
     """The folder of this test process under ``OGP_RENDER3D_ARTIFACTS``: the xdist worker
-    (``gw0`` …) or ``main`` for a run without workers. Two workers of one parallel render
-    run (``scripts/run_render_tier.py``, #1052) never write into the same folder."""
-    return os.environ.get("PYTEST_XDIST_WORKER", "main")
+    (``gw0`` …) or ``main`` for a run without workers, under the runner's phase when
+    ``scripts/run_render_tier.py`` set ``OGP_RENDER3D_PHASE`` (``b-alone/main`` …, #1052). Two
+    workers of one parallel run, and two phases of one runner, never write the same file;
+    a plain pytest run (CI) keeps ``main``."""
+    worker = os.environ.get("PYTEST_XDIST_WORKER", "main")
+    phase = os.environ.get("OGP_RENDER3D_PHASE", "")
+    return f"{phase}/{worker}" if phase else worker
 
 
 def artifact_path(name: str) -> Path | None:

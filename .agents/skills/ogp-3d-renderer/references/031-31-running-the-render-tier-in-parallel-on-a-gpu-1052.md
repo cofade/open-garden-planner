@@ -9,24 +9,27 @@ Measured on the dev box (NVIDIA GeForce RTX 4070, 12 GB, Direct3D 11; PyQt6 / Py
   hours). `--workers N` (default 3), `--dry-run` prints the phase commands. It sets
   `OGP_RENDER3D=1` for its children.
 - **Phases.** A: the unmarked tests, `-n N --dist loadfile`. B: `render_alone` tests, `-n 0`.
-  C: `perf`, `-n 0`. D (full only): `soak`, `-n 0`. Exit code 5 (nothing selected) passes a
-  phase. Never `worksteal` for the tier: it hands single tests to workers, and every worker
+  C: `perf`, `-n 0`. D (full only): `soak`, `-n 0`. A phase passes only with exit code 0 and
+  at least one test that ran (its JUnit report); empty or all skipped is a failure. Never `worksteal` for the tier: it hands single tests to workers, and every worker
   that gets a test of a module starts that module's driver again.
 - **A mixed module pays its driver twice.** Its parallel tests start the module fixture's
   driver in phase A and its alone tests start it again in phase B. That is the price of
   judging a bound on a driver that ran alone.
-- **The lock.** `ogp-render-tier.lock` in the temp directory holds the runner's process ID. A
-  second start while it lives exits with code 2; a lock of a dead process is removed. Two
-  render runs on one GPU gave 20 errors (#1049). On Windows a process is tested with
-  `OpenProcess` + `GetExitCodeProcess`: `os.kill(pid, 0)` sends `CTRL_C_EVENT` there.
+- **The lock.** An OS-held lock (`msvcrt.locking` on a byte past the process ID the file
+  holds, `fcntl.flock` elsewhere) on `~/.ogp-render-tier.lock`: one path whatever `TEMP` is. A
+  second start exits with code 2 and names the holder; the OS drops the lock when the holder
+  dies, so there is no stale-lock logic, and the file stays. Two render runs on one GPU gave
+  20 errors (#1049).
 - **A software rasteriser gets one worker** (`QSG_RHI_PREFER_SOFTWARE_RENDERER=1` or
-  `LIBGL_ALWAYS_SOFTWARE=1`). CI's Render 3D job stays at `-n 0` (ADR-058).
+  `LIBGL_ALWAYS_SOFTWARE=1`; on Linux the runner applies `render_env`'s default
+  `LIBGL_ALWAYS_SOFTWARE=1` first). CI's Render 3D job stays at `-n 0` (ADR-058).
 - **Which test runs alone** — the rule and the exact lists: `tests/unit/test_render_tier_
   declarations.py`. A time, a frame rate, memory or a growth rate; `perf` / `soak`; focus,
   a front window, full screen, maximised / minimised, the screen geometry; above 1920 x 1080,
   a Beauty Board, Ultra; a bounded wait that fails (a hang guard far above the measured time
   does not count). A new test in a render-tier file fails that guard until it is declared.
-- **Artifacts per worker.** `$OGP_RENDER3D_ARTIFACTS/<gw0|…|main>/…`; a fixed-name report goes
+- **Artifacts per phase and worker.** `$OGP_RENDER3D_ARTIFACTS/[<phase>/]<gw0|…|main>/…`
+  (the runner sets `OGP_RENDER3D_PHASE`); a fixed-name report goes
   through `quick3d_render_support.artifact_path(name)`.
 - **No Agent API in a driver.** `view3d_capture_driver.main_window_on_plan` switches the
   server off before the window is built (as the workspace gate hook and the selection driver
