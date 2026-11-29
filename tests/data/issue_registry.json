@@ -101,7 +101,7 @@
   },
   "1051": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "CI topology: split Test and Coverage into 4 partitions and Render 3D into 4 groups"
   },
   "1061": {
@@ -1468,6 +1468,11 @@
     "is_pr": false,
     "state": "OPEN",
     "title": "Agent parity: every user action available over MCP, enforced for all future work (epic)"
+  },
+  "811": {
+    "is_pr": false,
+    "state": "CLOSED",
+    "title": "Agent parity 01: decision record, golden surface snapshot, interim rule [tier A]"
   },
   "812": {
     "is_pr": false,
