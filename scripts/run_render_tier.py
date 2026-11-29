@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import contextlib
 import os
 import subprocess
 import sys
@@ -175,19 +176,22 @@ def acquire_lock(path: Path) -> int | None:
 
 def _remove_if_still(path: Path, stale: str) -> None:
     """Delete a stale lock only if it still holds what was read: another run that found the
-    same stale lock may already have replaced it with its own."""
+    same stale lock may already have replaced it with its own. (Three runs starting in the
+    same instant can still race in the moment the file is set aside; one dev box, accepted.)"""
     moved = path.with_name(f"{path.name}.{os.getpid()}.stale")
     try:
         os.replace(path, moved)
     except OSError:
         return
     try:
-        if moved.read_text(encoding="utf-8").strip() != stale:
-            os.replace(moved, path)   # a live run's lock: put it back
+        held = moved.read_text(encoding="utf-8").strip()
     except OSError:
-        pass
-    finally:
+        held = None
+    if held == stale:
         moved.unlink(missing_ok=True)
+    else:   # a live run's lock, or one that cannot be read: put it back
+        with contextlib.suppress(OSError):
+            os.replace(moved, path)
 
 
 def release_lock(path: Path) -> None:
