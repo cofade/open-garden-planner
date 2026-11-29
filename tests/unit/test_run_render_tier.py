@@ -168,3 +168,15 @@ def test_a_phase_runs_with_the_render_tier_switched_on(monkeypatch: pytest.Monke
     seen.clear()
     assert runner.main(["--workers", "2"]) == 0
     assert len(seen) == 3 and all(env["OGP_RENDER3D"] == "1" for env in seen)
+
+
+def test_a_stale_lock_another_run_already_replaced_is_left_alone(tmp_path: Path) -> None:
+    """Two runs read the same dead process ID; the first replaced the lock with its own. The
+    second must not delete that fresh lock (review round 1)."""
+    lock = tmp_path / runner.LOCK_NAME
+    lock.write_text("123456", encoding="utf-8")   # what a run finds now
+    runner._remove_if_still(lock, "999999")       # what it read before: stale, but gone
+    assert lock.read_text(encoding="utf-8") == "123456"
+    runner._remove_if_still(lock, "123456")
+    assert not lock.exists()
+    assert not list(tmp_path.iterdir()), "no moved-aside file is left"

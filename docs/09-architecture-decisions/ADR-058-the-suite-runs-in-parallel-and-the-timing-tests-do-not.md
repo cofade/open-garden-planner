@@ -489,8 +489,8 @@ names and the capture driver's Agent API (port 8765) collided between processes.
   the keyboard focus, a front window, full screen, a maximised or minimised window or the screen
   geometry; renders above 1920 x 1080, a Beauty Board or the Ultra preset; or fails when a
   bounded wait runs out. Everything else is PARALLEL.
-- `tests/unit/test_render_tier_declarations.py` holds both lists exactly (135 ALONE, 150
-  PARALLEL), checks the mark against them, requires every `perf`/`soak` test to be ALONE, and
+- `tests/unit/test_render_tier_declarations.py` holds both lists exactly, checks the mark
+  against them, requires every `perf`/`soak` test to be ALONE, and
   scans PARALLEL asserts for timing names (`STRUCTURAL_OK` names the exceptions). Each check has
   a planted-violation control.
 - `scripts/run_render_tier.py --tier ci|full --workers N`: phase A (unmarked, `-n N --dist

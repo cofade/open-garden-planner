@@ -538,8 +538,13 @@ class TestRenderJob:
         """
         source = (REPO / WORKSPACE_RENDER).read_text(encoding="utf-8")
         # render tier, and (#1052) every test of the file runs alone in a parallel render run
-        assert re.search(r"^pytestmark = \[\n    \*render_tier,\n    render_alone\(", source,
-                         flags=re.MULTILINE), "the module is not marked render tier and alone"
+        marks = next(node.value for node in ast.parse(source).body if isinstance(node, ast.Assign)
+                     and any(getattr(target, "id", "") == "pytestmark" for target in node.targets))
+        assert isinstance(marks, ast.List), ast.dump(marks)
+        assert any(isinstance(m, ast.Starred) and getattr(m.value, "id", "") == "render_tier"
+                   for m in marks.elts), "the module is not marked render tier"
+        assert any(isinstance(m, ast.Call) and getattr(m.func, "id", "") == "render_alone"
+                   for m in marks.elts), "the module is not marked render_alone"
         marked = set(re.findall(r"^@pytest\.mark\.soak$\ndef (test_\w+)", source, flags=re.MULTILINE))
         assert marked == SOAK_TESTS, marked ^ SOAK_TESTS
         job = _code(self._job())

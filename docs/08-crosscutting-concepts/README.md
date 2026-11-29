@@ -2590,7 +2590,8 @@ on the GPU (another agent may have run short CPU-only commands):
 | serial `-n 0 -m "not perf and not soak"`, master, 3 runs | 1345 / 1326 / 1307 s (median 1326) | - | - | - | 2656 MiB |
 | runner, 3 workers, 1 run | 1182 s | 305 s | 686 s | 191 s | 2911 MiB |
 
-135 tests are ALONE and 150 PARALLEL. Phase B is 58 % of the runner's wall time (A + B, the
+135 tests were ALONE and 150 PARALLEL when this was measured (the guard's tripwire holds today's
+count). Phase B is 58 % of the runner's wall time (A + B, the
 same tests as the serial run, is 991 s: 0.75 of serial): `test_quick3d_lifecycle.py` (351 s
 serial) and the workspace file (150 s) are alone by rule, and the mixed modules start their
 driver again in B. That is #1052's stop condition, so the worker sweep (1-4 workers, three
@@ -7746,7 +7747,7 @@ A STILL PICTURE of a live view goes that way too, never through repeated `host.g
     several times on a hardware adapter with the display awake:
     `OGP_RENDER3D=1 OGP_RENDER3D_ARTIFACTS=<dir> venv/Scripts/python.exe -m pytest tests/integration/test_view3d_workspace_render.py -m soak -n 0 -s`.
     Every G7 gate passes with or without the leak (the allowance), so judge the numbers: in
-    `<dir>/workspace-render-measured.json`, `G7["rebuild_on/ground=on"]["gpu_slope_second_half_mb_per_reload"]`
+    `<dir>/main/workspace-render-measured.json` (a folder per test process since #1052), `G7["rebuild_on/ground=on"]["gpu_slope_second_half_mb_per_reload"]`
     must fall into the range of the `ground=off` entries (0.0 to +0.8 MB per rebuild). The
     tripwire alone proves nothing: it passes with the leak in most runs (§8.10.9). (4) Remove
     `KNOWN_532_SHARE`, the allowance and the tripwire, set TD-040 to `fixed`, and update every

@@ -159,6 +159,7 @@ ALONE: dict[str, set[str]] = {
         "test_the_software_fallback_builds_no_light_probe_and_still_tells_the_truth",
         "test_the_wind_running_for_two_minutes_leaves_nothing_behind",
         "test_the_wind_soak_runs_the_default_steady_state",
+        "test_the_winds_clock_on_the_real_render_loop",
         "test_toward_a_low_sun_the_haze_band_does_not_darken",
         "test_twenty_sun_changes_leave_no_sky_behind",
     },
@@ -362,7 +363,6 @@ PARALLEL: dict[str, set[str]] = {
         "test_the_atmosphere_on_a_live_host_is_the_fresh_hosts_sky",
         "test_the_look_controller_on_a_real_host_through_a_day",
         "test_the_set_sun_probe_reaches_below_the_horizon_without_measuring_grass",
-        "test_the_winds_clock_on_the_real_render_loop",
     },
     "tests/integration/test_view3d_night_render.py": set(),
     "tests/integration/test_view3d_selection_render.py": {
@@ -396,29 +396,29 @@ PARALLEL: dict[str, set[str]] = {
 }
 
 #: A PARALLEL test whose comparison matches ``TIMING`` but measures no time, rate or
-#: memory: test name -> why.
+#: memory: ``path::test name`` -> why.
 STRUCTURAL_OK: dict[str, str] = {
-    "test_a_day_lapse_does_not_flicker_at_dawn_or_dusk":
+    "tests/integration/test_directors_cut_render.py::test_a_day_lapse_does_not_flicker_at_dawn_or_dusk":
         "the median step of the sun's elevation between frames, in degrees",
-    "test_a_real_click_in_the_3d_window_selects_on_the_canvas_what_the_ray_meets":
+    "tests/integration/test_view3d_selection_render.py::test_a_real_click_in_the_3d_window_selects_on_the_canvas_what_the_ray_meets":
         "items is the set of picked plan items",
-    "test_a_tour_writes_every_frame_and_leaves_the_view_where_it_was":
+    "tests/integration/test_directors_cut_render.py::test_a_tour_writes_every_frame_and_leaves_the_view_where_it_was":
         "the video's own duration (frames at 30 fps) and its bitrate, read from the file",
-    "test_an_engine_call_that_fails_mid_transaction_is_recovered_by_reset":
+    "tests/integration/test_quick3d_render.py::test_an_engine_call_that_fails_mid_transaction_is_recovered_by_reset":
         "items are dictionary views and the sink's item list",
-    "test_at_rest_nothing_moves_and_the_woods_shader_shows_nothing":
+    "tests/integration/test_view3d_foliage_render.py::test_at_rest_nothing_moves_and_the_woods_shader_shows_nothing":
         "fps30 names the 30 fps frame-index series: the driver steps a clock, no rate",
-    "test_bare_ground_in_tiles_is_the_bare_rectangles_colour":
+    "tests/integration/test_scene3d_ground_render.py::test_bare_ground_in_tiles_is_the_bare_rectangles_colour":
         "seams is a scenario name",
-    "test_every_material_kind_renders_with_its_tint":
+    "tests/integration/test_quick3d_render.py::test_every_material_kind_renders_with_its_tint":
         "items counts the scenario's items",
-    "test_low_along_a_border_the_lawn_has_no_line":
+    "tests/integration/test_scene3d_ground_render.py::test_low_along_a_border_the_lawn_has_no_line":
         "ground_seams is a scenario name",
-    "test_the_motion_is_smooth_and_a_frame_index_is_a_picture":
+    "tests/integration/test_view3d_foliage_render.py::test_the_motion_is_smooth_and_a_frame_index_is_a_picture":
         "fps is the frame-index rate the driver steps, not a measured frame rate",
-    "test_the_offscreen_path_shows_the_baked_ground":
+    "tests/integration/test_scene3d_ground_render.py::test_the_offscreen_path_shows_the_baked_ground":
         "items counts the plan's items",
-    "test_the_pond_s_morning_glint_does_not_clip":
+    "tests/integration/test_built_materials_render.py::test_the_pond_s_morning_glint_does_not_clip":
         "the median luma of the water",
 }
 
@@ -476,9 +476,24 @@ def _tests(tree: ast.Module) -> Iterator[tuple[ast.FunctionDef, set[str]]]:
             yield node, module
         elif isinstance(node, ast.ClassDef):
             inherited = module | _marks(_pytestmark(node.body))
+            for decorator in node.decorator_list:
+                inherited |= _marks(decorator)
             for member in node.body:
                 if isinstance(member, ast.FunctionDef) and member.name.startswith("test_"):
                     yield member, inherited
+
+
+def _alone_in_a_param(test: ast.FunctionDef) -> bool:
+    """``pytest.param(..., marks=render_alone(...))``: the other cases would run in phase A
+    while the guard credited the whole function as ALONE."""
+    for decorator in test.decorator_list:
+        for node in ast.walk(decorator):
+            is_param = (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                        and node.func.attr == "param")
+            if is_param and any("render_alone" in _marks(keyword.value)
+                                for keyword in node.keywords if keyword.arg == "marks"):
+                return True
+    return False
 
 
 def _own_marks(test: ast.FunctionDef) -> set[str]:
@@ -536,18 +551,21 @@ def problems(sources: Mapping[str, str], alone: Mapping[str, set[str]],
         for test, inherited in tests:
             marks = inherited | _own_marks(test)
             where = f"{path}::{test.name}"
+            if _alone_in_a_param(test):
+                found.append(f"2: {where} marks one parametrised case render_alone; mark the test")
             if test.name in alone[path] and "render_alone" not in marks:
                 found.append(f"2: {where} is ALONE without the render_alone mark")
             if test.name in parallel[path] and "render_alone" in marks:
                 found.append(f"2: {where} is PARALLEL but has the render_alone mark")
             if marks & {"perf", "soak"} and test.name not in alone[path]:
                 found.append(f"3: {where} has {sorted(marks & {'perf', 'soak'})} and is not ALONE")
-            if test.name in parallel[path] and test.name not in structural_ok:
+            if test.name in parallel[path] and f"{path}::{test.name}" not in structural_ok:
                 hits = timing_tokens(test)
                 if hits:
                     found.append(f"4: {where} is PARALLEL and compares {sorted(set(hits))}")
     for name in structural_ok:
-        if not any(name in names for names in parallel.values()):
+        path, _, test_name = name.partition("::")
+        if test_name not in parallel.get(path, set()):
             found.append(f"4: STRUCTURAL_OK names {name}, which is not a PARALLEL test")
     return found
 
@@ -571,7 +589,7 @@ def test_the_lists_say_how_much_runs_alone() -> None:
     assert (alone, parallel) == (ALONE_COUNT, PARALLEL_COUNT), (alone, parallel)
 
 
-ALONE_COUNT, PARALLEL_COUNT = 135, 150
+ALONE_COUNT, PARALLEL_COUNT = 136, 149
 
 
 # ── controls: each check fires on a planted violation ───────────────────────
@@ -623,6 +641,15 @@ def test_control_2_a_mark_that_disagrees_fails() -> None:
     in_class = _HEAD + ("class TestA:\n    pytestmark = render_alone('x')\n"
                         "    def test_m(self, run):\n        assert run['ok']\n")
     assert _check(in_class, {"test_m"}, set()) == []
+    decorated = _HEAD + ("@render_alone('x')\nclass TestB:\n"
+                         "    def test_m(self, run):\n        assert run['ok']\n")
+    assert _check(decorated, {"test_m"}, set()) == []
+    assert any(line.startswith("2:") for line in _check(decorated, set(), {"test_m"}))
+    in_param = _HEAD + ("@pytest.mark.parametrize('x', "
+                        "[1, pytest.param(2, marks=render_alone('x'))])\n"
+                        "def test_p(run, x):\n    assert run['ok']\n")
+    found = _check(in_param, {"test_p"}, set())
+    assert any("parametrised case" in line for line in found), found
 
 
 def test_control_3_a_perf_or_soak_test_outside_alone_fails() -> None:
@@ -642,11 +669,11 @@ def test_control_4_a_timing_assert_in_a_parallel_test_fails() -> None:
         source = _HEAD + f"def test_quick(run):\n    {body}\n"
         found = _check(source, set(), {"test_quick"})
         assert any(line.startswith("4:") for line in found), (body, found)
-        assert _check(source, set(), {"test_quick"}, {"test_quick": "a planted reason"}) == []
+        assert _check(source, set(), {"test_quick"}, {f"{_FILE}::test_quick": "a planted reason"}) == []
     # not a comparison, or not a timing word: no finding
     for body in ("assert run['taken_size'] == run['size']", "assert run['changed_share'] < 0.1",
                  "assert run['settled']"):
         source = _HEAD + f"def test_plain(run):\n    {body}\n"
         assert _check(source, set(), {"test_plain"}) == [], body
-    stale = _check(_CLEAN, {"test_fast"}, {"test_draws"}, {"test_elsewhere": "gone"})
+    stale = _check(_CLEAN, {"test_fast"}, {"test_draws"}, {f"{_FILE}::test_elsewhere": "gone"})
     assert any(line.startswith("4:") and "test_elsewhere" in line for line in stale), stale

@@ -17,8 +17,9 @@ for one driver at a time. This runner splits the tier by the ``render_alone`` ma
 
 ``--tier ci`` is CI's Render 3D file list (the ``render3d`` matrix in ``ci.yml``) plus the
 default workspace file. ``--tier full`` adds every ``tests/**/*_render.py`` and every other
-render-tier file. A lock file in the temp directory stops a second run from using the GPU
-at the same time (exit code 2). A software rasteriser (``QSG_RHI_PREFER_SOFTWARE_RENDERER=1``
+render-tier file. A lock file in the temp directory stops a second ``run_render_tier.py`` from
+using the GPU at the same time (exit code 2); a bare ``OGP_RENDER3D=1 pytest`` does not look at
+it. A software rasteriser (``QSG_RHI_PREFER_SOFTWARE_RENDERER=1``
 or ``LIBGL_ALWAYS_SOFTWARE=1``) gets one worker: it shares the CPU with the workers, and CI's
 Render 3D job runs it at ``-n 0`` (ADR-058).
 """
@@ -121,6 +122,10 @@ def pid_alive(pid: int) -> bool:
         import ctypes
 
         kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+        kernel32.OpenProcess.restype = ctypes.c_void_p
+        kernel32.OpenProcess.argtypes = (ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong)
+        kernel32.GetExitCodeProcess.argtypes = (ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong))
+        kernel32.CloseHandle.argtypes = (ctypes.c_void_p,)
         query_limited_information, still_active = 0x1000, 259
         handle = kernel32.OpenProcess(query_limited_information, False, pid)
         if not handle:
@@ -160,12 +165,29 @@ def acquire_lock(path: Path) -> int | None:
                     return 0
             elif pid_alive(int(text)):
                 return int(text)
-            path.unlink(missing_ok=True)
+            _remove_if_still(path, text)
             continue
         with os.fdopen(handle, "w", encoding="utf-8") as lock:
             lock.write(str(os.getpid()))
         return None
     return 0
+
+
+def _remove_if_still(path: Path, stale: str) -> None:
+    """Delete a stale lock only if it still holds what was read: another run that found the
+    same stale lock may already have replaced it with its own."""
+    moved = path.with_name(f"{path.name}.{os.getpid()}.stale")
+    try:
+        os.replace(path, moved)
+    except OSError:
+        return
+    try:
+        if moved.read_text(encoding="utf-8").strip() != stale:
+            os.replace(moved, path)   # a live run's lock: put it back
+    except OSError:
+        pass
+    finally:
+        moved.unlink(missing_ok=True)
 
 
 def release_lock(path: Path) -> None:
@@ -226,7 +248,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     path = lock_path()
     holder = acquire_lock(path)
     if holder is not None:
-        print(f"render tier already runs (pid {holder})")
+        print(f"render tier already runs (pid {holder}); lock file {path}")
         return LOCKED
     try:
         rows = run_phases(planned, env)

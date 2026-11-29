@@ -1008,6 +1008,7 @@ def test_the_look_controller_on_a_real_host_through_a_day(tmp_path: Path, softwa
 # ── a shown window: the wind (gate G7) ───────────────────────────────────────
 
 
+@render_alone("asserts the wind clock ran past 2 s in a 2.6 s pump")
 def test_the_winds_clock_on_the_real_render_loop(tmp_path: Path) -> None:
     """Gate G7 (render half). At rest the frame is the mesh's; running, the foliage has
     moved; stopped, the clock stands where it is — and that is NOT rest; at rest again
