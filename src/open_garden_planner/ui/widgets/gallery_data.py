@@ -4,8 +4,16 @@ Single source of truth for gallery items, used by both the toolbar
 category dropdowns and the global object search. Keeps the rendering
 helpers and category-building logic out of any panel/widget class so
 multiple call sites can share them.
+
+Thumbnails of sprite art are rendered on first use, not when the categories
+are built (#1057): building them eagerly was 76 % of one main-window build
+(130 SVG renders per window). A ``GalleryItem`` built with a
+``thumbnail_factory`` renders its picture the first time ``thumbnail`` is
+read; the dropdown reads it when it is first shown, the global search when
+an item first appears in its results.
 """
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -47,8 +55,17 @@ def gallery_matches(item: Any, text: str = "", *, layers: set[str] | None = None
     return text_matches and matches_traits(record, layers=layers, functions=functions)
 
 
+ThumbnailFactory = Callable[[], QPixmap | None]
+
+
 class GalleryItem:
-    """A single placeable object in the gallery."""
+    """A single placeable object in the gallery.
+
+    ``thumbnail_factory`` defers the picture to first use (#1057): the first read
+    of ``thumbnail`` calls it once and keeps the result. Only theme-neutral art
+    may be deferred. A themed icon keeps its eager pixmap and its ``icon_name``,
+    which ``refresh_icon_thumbnails`` re-renders on a theme switch.
+    """
 
     def __init__(
         self,
@@ -59,16 +76,37 @@ class GalleryItem:
         species: str = "",
         plant_category: PlantCategory | None = None,
         icon_name: str = "",
+        thumbnail_factory: ThumbnailFactory | None = None,
     ) -> None:
         self.name = name
         self.tool_type = tool_type
         self.object_type = object_type
-        self.thumbnail = thumbnail
+        self._thumbnail = thumbnail
+        self._thumbnail_factory = thumbnail_factory if thumbnail is None else None
         self.species = species
         self.plant_category = plant_category
         # Non-empty when the thumbnail came from a themed UI icon — marks the
         # item for re-rendering on theme switch (refresh_icon_thumbnails).
         self.icon_name = icon_name
+
+    @property
+    def thumbnail(self) -> QPixmap | None:
+        """The picture, rendered on the first read when it was deferred."""
+        factory = self._thumbnail_factory
+        if factory is not None:
+            self._thumbnail_factory = None
+            self._thumbnail = factory()
+        return self._thumbnail
+
+    @thumbnail.setter
+    def thumbnail(self, pixmap: QPixmap | None) -> None:
+        self._thumbnail_factory = None
+        self._thumbnail = pixmap
+
+    @property
+    def thumbnail_rendered(self) -> bool:
+        """False while a deferred picture has not been rendered yet."""
+        return self._thumbnail_factory is None
 
 
 class GalleryCategory:
@@ -99,6 +137,16 @@ def _species_thumbnail(object_type: ObjectType, species: str) -> QPixmap | None:
     or its category's for a species that has none (Miscanthus, Windmill Palm: #940)."""
     path = _resolve_svg_path(object_type, species)
     return None if path is None else render_svg_thumbnail(path)
+
+
+def _svg_or_circle(svg_path: Path, fallback: QColor) -> QPixmap:
+    """A sprite thumbnail, or the coloured circle when the sprite is missing."""
+    thumb = render_svg_thumbnail(svg_path)
+    return render_color_circle_thumbnail(fallback) if thumb is None else thumb
+
+
+def _category_svg(category: PlantCategory) -> Path:
+    return _CATEGORIES_DIR / f"{_CATEGORY_FILES.get(category, '')}.svg"
 
 
 def render_svg_thumbnail(svg_path: Path, size: int = THUMB_SIZE) -> QPixmap | None:
@@ -265,10 +313,10 @@ def _tree_items() -> list[GalleryItem]:
         (_tr("Fruit Tree"), PlantCategory.FRUIT_TREE),
         (_tr("Palm"), PlantCategory.PALM),
     ]:
-        thumb = render_svg_thumbnail(_CATEGORIES_DIR / f"{_CATEGORY_FILES.get(cat, '')}.svg")
         items.append(GalleryItem(
             name=name, tool_type=ToolType.TREE, object_type=ObjectType.TREE,
-            thumbnail=thumb, plant_category=cat,
+            thumbnail_factory=lambda c=cat: render_svg_thumbnail(_category_svg(c)),
+            plant_category=cat,
         ))
     species = [
         ("Apple Tree", "apple_tree"), ("Cherry Tree", "cherry_tree"),
@@ -284,7 +332,8 @@ def _tree_items() -> list[GalleryItem]:
         species_text = svg_file.replace("_", " ")
         items.append(GalleryItem(
             name=_tr(species_name), tool_type=ToolType.TREE, object_type=ObjectType.TREE,
-            thumbnail=_species_thumbnail(ObjectType.TREE, species_text), species=species_text,
+            thumbnail_factory=lambda t=species_text: _species_thumbnail(ObjectType.TREE, t),
+            species=species_text,
         ))
     return items
 
@@ -295,10 +344,10 @@ def _shrub_items() -> list[GalleryItem]:
         (_tr("Spreading Shrub"), PlantCategory.SPREADING_SHRUB),
         (_tr("Compact Shrub"), PlantCategory.COMPACT_SHRUB),
     ]:
-        thumb = render_svg_thumbnail(_CATEGORIES_DIR / f"{_CATEGORY_FILES.get(cat, '')}.svg")
         items.append(GalleryItem(
             name=name, tool_type=ToolType.SHRUB, object_type=ObjectType.SHRUB,
-            thumbnail=thumb, plant_category=cat,
+            thumbnail_factory=lambda c=cat: render_svg_thumbnail(_category_svg(c)),
+            plant_category=cat,
         ))
     species = [
         ("Boxwood", "boxwood"), ("Rhododendron", "rhododendron"),
@@ -315,7 +364,8 @@ def _shrub_items() -> list[GalleryItem]:
         species_text = svg_file.replace("_", " ")
         items.append(GalleryItem(
             name=_tr(species_name), tool_type=ToolType.SHRUB, object_type=ObjectType.SHRUB,
-            thumbnail=_species_thumbnail(ObjectType.SHRUB, species_text), species=species_text,
+            thumbnail_factory=lambda t=species_text: _species_thumbnail(ObjectType.SHRUB, t),
+            species=species_text,
         ))
     hedge_style = OBJECT_STYLES[ObjectType.HEDGE_POLYGON]
     items.append(GalleryItem(
@@ -333,10 +383,10 @@ def _flower_items() -> list[GalleryItem]:
         (_tr("Ground Cover"), PlantCategory.GROUND_COVER),
         (_tr("Climbing Plant"), PlantCategory.CLIMBING_PLANT),
     ]:
-        thumb = render_svg_thumbnail(_CATEGORIES_DIR / f"{_CATEGORY_FILES.get(cat, '')}.svg")
         items.append(GalleryItem(
             name=name, tool_type=ToolType.PERENNIAL, object_type=ObjectType.PERENNIAL,
-            thumbnail=thumb, plant_category=cat,
+            thumbnail_factory=lambda c=cat: render_svg_thumbnail(_category_svg(c)),
+            plant_category=cat,
         ))
     species = [
         ("Rose", "rose"), ("Lavender", "lavender"), ("Sunflower", "sunflower"),
@@ -355,7 +405,8 @@ def _flower_items() -> list[GalleryItem]:
         species_text = svg_file.replace("_", " ")
         items.append(GalleryItem(
             name=_tr(species_name), tool_type=ToolType.PERENNIAL, object_type=ObjectType.PERENNIAL,
-            thumbnail=_species_thumbnail(ObjectType.PERENNIAL, species_text), species=species_text,
+            thumbnail_factory=lambda t=species_text: _species_thumbnail(ObjectType.PERENNIAL, t),
+            species=species_text,
         ))
     return items
 
@@ -366,10 +417,10 @@ def _veggie_items() -> list[GalleryItem]:
         (_tr("Vegetable"), PlantCategory.VEGETABLE),
         (_tr("Herb"), PlantCategory.HERB),
     ]:
-        thumb = render_svg_thumbnail(_CATEGORIES_DIR / f"{_CATEGORY_FILES.get(cat, '')}.svg")
         items.append(GalleryItem(
             name=name, tool_type=ToolType.PERENNIAL, object_type=ObjectType.PERENNIAL,
-            thumbnail=thumb, plant_category=cat,
+            thumbnail_factory=lambda c=cat: render_svg_thumbnail(_category_svg(c)),
+            plant_category=cat,
         ))
     species = [
         ("Tomato", "tomato"), ("Pepper", "pepper"), ("Eggplant", "eggplant"),
@@ -387,7 +438,8 @@ def _veggie_items() -> list[GalleryItem]:
         species_text = svg_file.replace("_", " ")
         items.append(GalleryItem(
             name=_tr(species_name), tool_type=ToolType.PERENNIAL, object_type=ObjectType.PERENNIAL,
-            thumbnail=_species_thumbnail(ObjectType.PERENNIAL, species_text), species=species_text,
+            thumbnail_factory=lambda t=species_text: _species_thumbnail(ObjectType.PERENNIAL, t),
+            species=species_text,
         ))
     return items
 
@@ -413,7 +465,7 @@ def _structure_items() -> list[GalleryItem]:
     # picture its canvas item paints, from the one layout in ``core.pergola``.
     items.append(GalleryItem(
         name=_tr("Pergola"), tool_type=ToolType.PERGOLA, object_type=ObjectType.PERGOLA,
-        thumbnail=thumbnail_for(ObjectType.PERGOLA),
+        thumbnail_factory=lambda: thumbnail_for(ObjectType.PERGOLA),
     ))
     return items
 
@@ -441,14 +493,20 @@ def _furniture_items() -> list[GalleryItem]:
         (_tr("String Lights"), ToolType.STRING_LIGHTS, ObjectType.STRING_LIGHTS),
     ]
     for name, tool, obj in furniture:
-        thumb = thumbnail_for(obj)   # a line, painted by the canvas: no sprite
-        if thumb is None:
-            svg_filename = _FURNITURE_FILES.get(obj, "")
-            thumb = render_svg_thumbnail(_FURNITURE_DIR / f"{svg_filename}.svg")
-        if thumb is None:
-            thumb = render_color_circle_thumbnail(OBJECT_STYLES[obj].fill_color)
-        items.append(GalleryItem(name=name, tool_type=tool, object_type=obj, thumbnail=thumb))
+        items.append(GalleryItem(
+            name=name, tool_type=tool, object_type=obj,
+            thumbnail_factory=lambda o=obj: _furniture_thumbnail(o),
+        ))
     return items
+
+
+def _furniture_thumbnail(obj: ObjectType) -> QPixmap:
+    # A line (string lights) is painted by the canvas: it has no sprite.
+    thumb = thumbnail_for(obj)
+    if thumb is not None:
+        return thumb
+    svg_path = _FURNITURE_DIR / f"{_FURNITURE_FILES.get(obj, '')}.svg"
+    return _svg_or_circle(svg_path, OBJECT_STYLES[obj].fill_color)
 
 
 def _bed_and_surface_items() -> list[GalleryItem]:
@@ -476,11 +534,12 @@ def _bed_and_surface_items() -> list[GalleryItem]:
         (_tr("Cold Frame"), ToolType.COLD_FRAME, ObjectType.COLD_FRAME),
     ]
     for name, tool, obj in bed_infra:
-        svg_filename = _INFRASTRUCTURE_FILES.get(obj, "")
-        thumb = render_svg_thumbnail(_INFRASTRUCTURE_DIR / f"{svg_filename}.svg")
-        if thumb is None:
-            thumb = render_color_circle_thumbnail(OBJECT_STYLES[obj].fill_color)
-        items.append(GalleryItem(name=name, tool_type=tool, object_type=obj, thumbnail=thumb))
+        svg_path = _INFRASTRUCTURE_DIR / f"{_INFRASTRUCTURE_FILES.get(obj, '')}.svg"
+        items.append(GalleryItem(
+            name=name, tool_type=tool, object_type=obj,
+            thumbnail_factory=lambda p=svg_path, o=obj: _svg_or_circle(
+                p, OBJECT_STYLES[o].fill_color),
+        ))
     return items
 
 
@@ -517,11 +576,12 @@ def _infrastructure_items() -> list[GalleryItem]:
         (_tr("Bird Bath"), ToolType.BIRD_BATH, ObjectType.BIRD_BATH, _INFRASTRUCTURE_DIR, _INFRASTRUCTURE_FILES),
     ]
     for name, tool, obj, svg_dir, files_map in objects:
-        svg_filename = files_map.get(obj, "")
-        thumb = render_svg_thumbnail(svg_dir / f"{svg_filename}.svg")
-        if thumb is None:
-            thumb = render_color_circle_thumbnail(OBJECT_STYLES[obj].fill_color)
-        items.append(GalleryItem(name=name, tool_type=tool, object_type=obj, thumbnail=thumb))
+        svg_path = svg_dir / f"{files_map.get(obj, '')}.svg"
+        items.append(GalleryItem(
+            name=name, tool_type=tool, object_type=obj,
+            thumbnail_factory=lambda p=svg_path, o=obj: _svg_or_circle(
+                p, OBJECT_STYLES[o].fill_color),
+        ))
     return items
 
 

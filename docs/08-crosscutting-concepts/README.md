@@ -5331,7 +5331,8 @@ A theme listener registered at import clears the provider cache on every
 `refresh_theme_icons()` on the three toolbars — buttons re-request icons,
 `gallery_data.refresh_icon_thumbnails` re-renders icon-derived gallery
 thumbnails (species/texture art is theme-neutral and untouched), each
-`CategoryDropdown.refresh_thumbnails()` re-pulls its labels — and on the
+`CategoryDropdown.refresh_thumbnails()` re-pulls the labels of the tiles it
+has already shown (§8.21.7) — and on the
 main window (tracked `_icon_actions` menu replay; since #310 also
 `_icon_labels` for status-bar pixmap labels, `_tab_icons` for the dashboard
 tabs and the frost badge's last state) and on every panel/widget that
@@ -5411,6 +5412,29 @@ screens and scroll independently when the work area is short. The same
 thumbnail buttons are packed into the first available rows on every filter
 edit, then the results return to the top. An empty result has a status label.
 Reopening starts a new browse session with both filter types cleared.
+
+### 8.21.7 Gallery thumbnails are rendered on first use (#1057)
+
+`build_toolbar_categories()` builds every gallery item, but a sprite picture
+(plant category, species, furniture, infrastructure, the painted pergola and
+string lights) is a `thumbnail_factory`, not a pixmap: the first read of
+`GalleryItem.thumbnail` renders it and keeps it. A dropdown tile reads it in
+its first `showEvent`; the global search reads it when the item first appears
+in its results; a drag reads it when it starts. Themed icons and the cheap
+texture and colour tiles stay eager. Measured offscreen (mean of 8 builds after
+one warm-up, `GardenPlannerApp()` on one machine, read the ratio):
+
+| | `GardenPlannerApp()` build | First open of a dropdown | Later opens |
+|---|---|---|---|
+| Eager (before) | 0.729 s | 1 to 16 ms | 1 to 35 ms |
+| Deferred | 0.133 s | 1 to 140 ms (Flowers, 29 tiles) | 1 to 5 ms |
+
+A process-wide cache of the rendered sprites was measured as well and not
+added: after the deferral a window build renders no sprite at all, and the
+product builds one window, so a cache only helps a second window in the same
+process that opens its dropdowns (opening all 11 in such a window: 0.615 s
+without, 0.038 s with). A cache key would have to name file, size, device pixel
+ratio and theme; the deferral needs no key. PF-UI-44 holds the refresh rule.
 
 ## 8.22 Plant Sprite Pipeline (#281, ADR-040)
 

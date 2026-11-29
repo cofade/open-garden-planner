@@ -276,3 +276,20 @@ Give the plant trait scroll area its popup parent before setting visibility.
 During the Windows startup trace Qt showed the unparented scroll area as a
 separate native window, then hid it as the layout adopted it. The toolbar
 construction test watches for that intermediate Show event.
+
+### PF-UI-44
+
+- **Rule:** Gallery sprite thumbnails are rendered on first use; a theme refresh re-pulls only tiles already shown, and only theme-neutral art may be deferred.
+- **Pinned by:** `tests/integration/test_gallery_lazy_thumbnails.py::test_main_window_build_renders_no_sprite_thumbnail`; `tests/integration/test_gallery_lazy_thumbnails.py::test_theme_switch_does_not_render_unopened_tiles`; `tests/integration/test_gallery_lazy_thumbnails.py::test_theme_switch_before_first_open_shows_dark_icons`
+- **Source:** #1057
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+Building the 11 toolbar categories rendered 130 SVG thumbnails per main window,
+0.57 s of a 0.73 s build offscreen. A `GalleryItem` built with a
+`thumbnail_factory` renders on the first read of `thumbnail`; a dropdown tile
+reads it in its first `showEvent`. `refresh_theme_icons` runs on every theme
+switch, so `update_thumbnail()` must return for a tile not yet shown, or the
+first theme switch renders the whole gallery again. A themed icon stays eager:
+its `icon_name` is set only when the provider returned a pixmap, and
+`refresh_icon_thumbnails` re-tints it.
