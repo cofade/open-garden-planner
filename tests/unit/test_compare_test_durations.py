@@ -6,6 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 from scripts.compare_test_durations import main
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -97,6 +98,7 @@ def test_node_ids_with_spaces_stay_distinct(tmp_path: Path, capsys) -> None:
     assert "test_x[two workers]" in out and "test_x[two runners]" in out
 
 
+@pytest.mark.perf  # a wall-clock bound: serial only (test_perf_marker_guard)
 def test_a_long_whitespace_line_parses_in_linear_time(tmp_path: Path, capsys) -> None:
     """A hostile baseline line of 100 000 spaces must not stall the parser."""
     import time
