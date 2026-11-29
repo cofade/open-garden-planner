@@ -9,6 +9,7 @@ from PyQt6.QtGui import QColor, QPen
 from open_garden_planner.core.commands import (
     ChangeObjectTypeCommand,
     ChangePropertyCommand,
+    Command,
     MoveToLayerCommand,
 )
 from open_garden_planner.core.fill_patterns import FillPattern, create_pattern_brush
@@ -16,7 +17,6 @@ from open_garden_planner.core.item_look import (
     adopt_pen,
     apply_line_look,
     capture_line_look,
-    line_look_for_preset,
     line_look_for_type,
 )
 from open_garden_planner.core.object_types import (
@@ -25,6 +25,10 @@ from open_garden_planner.core.object_types import (
 )
 from open_garden_planner.ui.canvas.items import (
     PolylineItem,
+)
+from open_garden_planner.ui.object_property_apply import (
+    fill_transform_command,
+    property_command,
 )
 
 if TYPE_CHECKING:
@@ -36,6 +40,20 @@ class PropertyEdits:
 
     def __init__(self, host: PropertiesPanel) -> None:
         self._host = host
+
+    def _run(self, command: Command | None) -> None:
+        """Execute a table property's command as one undo step (#816).
+
+        ``None`` is a value already set: no command and no undo entry. Without a
+        command manager the edit is still applied.
+        """
+        if command is None:
+            return
+        manager = self._host._command_manager
+        if manager:
+            manager.execute(command)
+        else:
+            command.execute()
 
     def _capture_item_state(self, item: Any) -> dict[str, Any]:
         """Capture the current state of an item for undo purposes.
@@ -165,27 +183,24 @@ class PropertyEdits:
 
         # One line-style restore path for both UI surfaces. Snapshot callbacks do
         # not retain this panel, which may be rebuilt before an undo is requested.
-        if isinstance(item, PolylineItem) and property_name in ('object_type', 'path_fence_style'):
-            old_value = item.object_type if property_name == 'object_type' else item.path_fence_style
-            if value == old_value:
+        if isinstance(item, PolylineItem) and property_name == 'path_fence_style':
+            self._run(property_command(item, 'path_fence_style', value))
+            return
+        if isinstance(item, PolylineItem) and property_name == 'object_type':
+            if value == item.object_type:
                 return
             before = capture_line_look(item)
-            after = (line_look_for_type(value) if property_name == 'object_type'
-                     else line_look_for_preset(item, value))
+            after = line_look_for_type(value)
             apply_line_look(item, after)
             if host._command_manager:
-                if property_name == 'object_type':
-                    command = ChangePropertyCommand(item, 'type', before, after, apply_line_look)
-                else:
-                    command = ChangePropertyCommand(item, 'path/fence style', before, after, apply_line_look)
+                command = ChangePropertyCommand(item, 'type', before, after, apply_line_look)
                 host._command_manager.register_applied(command)
-            if property_name == 'object_type':
-                refresh = QTimer(host)
-                refresh.setSingleShot(True)
-                refresh.timeout.connect(lambda: host.set_selected_items([item]))
-                refresh.timeout.connect(host.object_type_changed.emit)
-                refresh.timeout.connect(refresh.deleteLater)
-                refresh.start(0)
+            refresh = QTimer(host)
+            refresh.setSingleShot(True)
+            refresh.timeout.connect(lambda: host.set_selected_items([item]))
+            refresh.timeout.connect(host.object_type_changed.emit)
+            refresh.timeout.connect(refresh.deleteLater)
+            refresh.start(0)
             return
 
         # Apply the change to the item
@@ -247,17 +262,9 @@ class PropertyEdits:
 
 
     def _change_label_visible(self, item: Any, value: Any) -> None:
-        host = self._host
         if not (hasattr(item, 'label_visible')):
             return
-        old_visible = item.label_visible
-        item.label_visible = value
-
-        if host._command_manager:
-            def apply_label_visible(itm: Any, val: Any) -> None:
-                itm.label_visible = val
-            cmd = ChangePropertyCommand(item, "label visibility", old_visible, value, apply_label_visible)
-            host._command_manager.register_applied(cmd)
+        self._run(property_command(item, 'label_visible', value))
 
 
     def _change_layer_id(self, item: Any, value: Any) -> None:
@@ -285,89 +292,25 @@ class PropertyEdits:
 
 
     def _change_fill_pattern(self, item: Any, value: Any) -> None:
-        host = self._host
-        old_pattern = item.fill_pattern if hasattr(item, 'fill_pattern') else FillPattern.SOLID
-        if hasattr(item, 'fill_pattern'):
-            item.fill_pattern = value
-        color = item.fill_color if hasattr(item, 'fill_color') and item.fill_color else item.brush().color()
-        transform = getattr(item, 'fill_transform', None)
-        brush = create_pattern_brush(value, color, transform)
-        item.setBrush(brush)
-
-        if host._command_manager:
-            def apply_pattern(itm: Any, val: Any) -> None:
-                if hasattr(itm, 'fill_pattern'):
-                    itm.fill_pattern = val
-                c = itm.fill_color if hasattr(itm, 'fill_color') and itm.fill_color else itm.brush().color()
-                itm.setBrush(create_pattern_brush(
-                    val, c, getattr(itm, 'fill_transform', None)
-                ))
-            cmd = ChangePropertyCommand(item, "fill pattern", old_pattern, value, apply_pattern)
-            host._command_manager.register_applied(cmd)
+        self._run(property_command(item, 'fill_pattern', value))
 
 
     def _change_fill_transform(self, item: Any, value: Any) -> None:
-        """Apply a pattern angle/scale/offset edit as one undoable command (#665)."""
-        host = self._host
+        """Apply a pattern angle/scale/offset edit as one undoable command (#665).
+
+        Unchanged values create no undo entry (issue #665).
+        """
         if not hasattr(item, 'fill_transform'):
             return
-        old_transform = item.fill_transform
-        if value == old_transform:
-            return  # unchanged values create no undo entry (issue #665)
-
-        def apply_transform(itm: Any, val: Any) -> None:
-            itm.fill_transform = val
-            pattern = getattr(itm, 'fill_pattern', FillPattern.SOLID) or FillPattern.SOLID
-            color = (itm.fill_color if getattr(itm, 'fill_color', None)
-                     else itm.brush().color())
-            itm.setBrush(create_pattern_brush(pattern, color, val))
-
-        apply_transform(item, value)
-        if host._command_manager:
-            cmd = ChangePropertyCommand(
-                item, "fill pattern transform", old_transform, value, apply_transform
-            )
-            host._command_manager.register_applied(cmd)
+        self._run(fill_transform_command(item, value))
 
 
     def _change_stroke_width(self, item: Any, value: Any) -> None:
-        host = self._host
-        old_width = item.stroke_width if hasattr(item, 'stroke_width') else item.pen().widthF()
-        if hasattr(item, 'stroke_width'):
-            item.stroke_width = value
-        pen = item.pen()
-        pen.setWidthF(value)
-        item.setPen(pen)
-
-        if host._command_manager:
-            def apply_width(itm: Any, val: Any) -> None:
-                if hasattr(itm, 'stroke_width'):
-                    itm.stroke_width = val
-                p = itm.pen()
-                p.setWidthF(val)
-                itm.setPen(p)
-            cmd = ChangePropertyCommand(item, "stroke width", old_width, value, apply_width)
-            host._command_manager.register_applied(cmd)
+        self._run(property_command(item, 'stroke_width', value))
 
 
     def _change_stroke_style(self, item: Any, value: Any) -> None:
-        host = self._host
-        old_style = item.stroke_style if hasattr(item, 'stroke_style') else StrokeStyle.SOLID
-        if hasattr(item, 'stroke_style'):
-            item.stroke_style = value
-        pen = item.pen()
-        pen.setStyle(value.to_qt_pen_style())
-        item.setPen(pen)
-
-        if host._command_manager:
-            def apply_stroke_style(itm: Any, val: Any) -> None:
-                if hasattr(itm, 'stroke_style'):
-                    itm.stroke_style = val
-                p = itm.pen()
-                p.setStyle(val.to_qt_pen_style())
-                itm.setPen(p)
-            cmd = ChangePropertyCommand(item, "stroke style", old_style, value, apply_stroke_style)
-            host._command_manager.register_applied(cmd)
+        self._run(property_command(item, 'stroke_style', value))
 
 
     def _on_color_changed(self, item: Any, property_name: str, button: ColorButton) -> None:
@@ -382,56 +325,9 @@ class PropertyEdits:
         if host._updating:
             return
 
-        color = button.color
-
-        if property_name == 'fill_color':
-            # Capture old value for undo
-            old_color = QColor(item.fill_color) if hasattr(item, 'fill_color') and item.fill_color else item.brush().color()
-
-            # Store the color
-            if hasattr(item, 'fill_color'):
-                item.fill_color = color
-            # Apply to brush
-            pattern = item.fill_pattern if hasattr(item, 'fill_pattern') else FillPattern.SOLID
-            brush = create_pattern_brush(
-                pattern, color, getattr(item, 'fill_transform', None)
-            )
-            item.setBrush(brush)
-
-            # Create undo command
-            if host._command_manager:
-                def apply_fill_color(itm: Any, val: Any) -> None:
-                    if hasattr(itm, 'fill_color'):
-                        itm.fill_color = val
-                    p = itm.fill_pattern if hasattr(itm, 'fill_pattern') else FillPattern.SOLID
-                    itm.setBrush(create_pattern_brush(
-                        p, val, getattr(itm, 'fill_transform', None)
-                    ))
-                cmd = ChangePropertyCommand(item, "fill color", old_color, color, apply_fill_color)
-                host._command_manager.register_applied(cmd)
-
-        elif property_name == 'stroke_color':
-            # Capture old value for undo
-            old_color = QColor(item.stroke_color) if hasattr(item, 'stroke_color') and item.stroke_color else item.pen().color()
-
-            # Store the color
-            if hasattr(item, 'stroke_color'):
-                item.stroke_color = color
-            # Apply to pen
-            pen = item.pen()
-            pen.setColor(color)
-            item.setPen(pen)
-
-            # Create undo command
-            if host._command_manager:
-                def apply_stroke_color(itm: Any, val: Any) -> None:
-                    if hasattr(itm, 'stroke_color'):
-                        itm.stroke_color = val
-                    p = itm.pen()
-                    p.setColor(val)
-                    itm.setPen(p)
-                cmd = ChangePropertyCommand(item, "stroke color", old_color, color, apply_stroke_color)
-                host._command_manager.register_applied(cmd)
+        # A cancelled colour dialog leaves the colour as it was: no undo entry (#816).
+        if property_name in ('fill_color', 'stroke_color'):
+            self._run(property_command(item, property_name, button.color))
 
         # Mark scene as modified
         scene = item.scene()
