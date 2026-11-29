@@ -95,16 +95,14 @@ BEGIN, COMMIT = ("begin", None), ("commit", None)
 def _product_files(src: Path) -> list[Path]:
     """The product's modules: from the shared source index when ``src`` is this
     repository's package (#1055), else (an install from another checkout) walked here."""
-    if src.is_relative_to(source_index.REPO):
+    if source_index.in_repository(src):
         return list(source_index.files(src.relative_to(source_index.REPO).as_posix()))
     return sorted(src.rglob("*.py"))
 
 
 def _product_tree(path: Path) -> ast.Module:
     """The module's tree; shared through the index for a repository file, so only read it."""
-    if path.is_relative_to(source_index.REPO):
-        return source_index.tree(path)
-    return ast.parse(path.read_text(encoding="utf-8"))
+    return source_index.tree_or_parse(path)
 
 
 class Garden:

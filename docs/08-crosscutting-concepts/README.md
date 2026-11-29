@@ -2122,17 +2122,22 @@ test actually needs rather than inheriting it from a neighbour; and if no rule s
 failed test, add a rule (ADR-085 holds the replay).
 
 **A guard reads the repository through the shared source index (#1055).** `tests/source_index.py`
-lists, reads and parses each repository file once per process: `files(root, pattern)` (sorted,
-without `__pycache__`, `venv` and `.venv`), `tracked_files()` (`git ls-files`), `text(path)` and
-`tree(path)`. Every caller gets the same object, so a guard only reads a returned tree (copy it with
-`copy.deepcopy` before a change). The cache lives in memory, one per xdist worker, and is never
-stored on disk. `text` and `tree` refuse a path outside the repository: a planted file under
-`tmp_path` is parsed by the guard itself, so a control never reads a cached copy. No test writes
-into the repository's own tree, so a cached text cannot go stale within a run; a guard that must
-see a changed file plants it under `tmp_path`. A guard that asks several tests the same question
-caches its own answer (`functools.cache` on `_status_arguments`, `scanned_text`,
-`walking_helpers(ROOT)`). `tests/unit/test_guard_marker.py` counts a call of any public function of
-the index as a walk.
+lists, reads and parses each repository file once: `files(root, pattern)` (sorted; the walk does
+not enter `__pycache__`, `venv`, `.venv` or `.claude/worktrees`), `tracked_files()` (`git ls-files`),
+`text(path)` and `tree(path)`. Every caller gets the same object, so a guard only reads a returned
+tree (copy it with `copy.deepcopy` before a change); nothing enforces this but review. The cache
+lives in memory for the process, one per xdist worker, and nothing is stored on disk. Texts cost
+about 25 MB, trees about 40 times their text: a worker that runs the widest guards peaks at about
+1.6 GB instead of 1.2 GB. Dropping the trees at each module's end does not lower that peak, which
+one module (`test_settings_chokepoint.py` parses `src/`, `tests/` and `scripts/`) reaches alone. `text` and `tree` check on every call that the path is a
+repository file and refuse any other; a planted file under `tmp_path` goes through
+`tree_or_parse` / `text_or_read`, which parse or read it without the cache. No test writes into
+the repository's own tree, so a cached text cannot go stale within a run; a guard that must see a
+changed file plants it under `tmp_path`. A guard that asks several tests the same question keeps
+its own answer for the process (`_status_arguments`, `scanned_text`, `_flattened_repository_file`
+with `functools.cache`; `walking_helpers(ROOT)` in a module variable). `tests/unit/test_guard_marker.py`
+counts a call of any public function of the index as a walk. The measurements are in the
+ADR-085 addendum.
 
 One consequence of parallelism is worth expecting: **a hang presents as a crashed
 worker**, not as a clean abort. The `pytest-timeout` guard still applies per test (#448

@@ -12,22 +12,28 @@ from tests import source_index
 pytestmark = pytest.mark.guard
 
 
-def test_files_are_sorted_and_skip_byte_code_and_environments() -> None:
+def test_files_are_sorted_python_files_of_the_folder() -> None:
     found = source_index.files("tests")
     assert list(found) == sorted(found)
     assert Path(source_index.__file__).resolve() in found
-    assert all(source_index.SKIPPED_FOLDERS.isdisjoint(path.relative_to(source_index.REPO).parts)
-               for path in found)
     assert all(path.suffix == ".py" and path.is_file() for path in found)
+    assert found is source_index.files("tests")
 
 
-def test_files_of_the_whole_repository_skip_the_virtual_environment() -> None:
-    found = source_index.files("", "pyvenv.cfg")
-    assert found == ()
-
-
-def test_files_answers_the_same_tuple_twice() -> None:
-    assert source_index.files("src") is source_index.files("src")
+def test_files_skip_byte_code_environments_and_worktrees(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A planted tree through the uncached function, so it enters no cache."""
+    for rel in ("a.py", "pkg/b.py", "pkg/__pycache__/c.py", "venv/Lib/d.py",
+                ".venv/e.py", ".claude/worktrees/x/f.py", ".claude/skills/g.py", "pkg/h.txt"):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / rel).write_text("x = 1\n", encoding="utf-8")
+    monkeypatch.setattr(source_index, "REPO", tmp_path)
+    monkeypatch.setattr(source_index, "SKIPPED_PATHS",
+                        frozenset({tmp_path / ".claude" / "worktrees"}))
+    found = source_index.files.__wrapped__("")
+    assert [path.relative_to(tmp_path).as_posix() for path in found] == [
+        ".claude/skills/g.py", "a.py", "pkg/b.py"]
+    assert [p.name for p in source_index.files.__wrapped__("pkg", "*")] == ["b.py", "h.txt"]
 
 
 def test_tracked_files_are_absolute_repository_paths() -> None:
@@ -48,18 +54,29 @@ def test_a_file_outside_the_repository_is_refused(tmp_path: Path) -> None:
     """A planted file is never cached: the index serves the repository's own tree."""
     planted = tmp_path / "planted.py"
     planted.write_text("x = 1\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="not a repository file"):
-        source_index.text(planted)
-    with pytest.raises(ValueError, match="not a repository file"):
-        source_index.tree(planted)
+    for refused in (planted, source_index.REPO / ".." / planted.name):
+        with pytest.raises(ValueError, match="not a repository file"):
+            source_index.text(refused)
+        with pytest.raises(ValueError, match="not a repository file"):
+            source_index.tree(refused)
+    assert source_index.text_or_read(planted) == "x = 1\n"
+    assert isinstance(source_index.tree_or_parse(planted), ast.Module)
 
 
-def test_tree_raises_for_a_file_that_does_not_parse(
+def test_a_relative_path_is_checked_on_every_call(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Through the uncached functions, so the planted file enters no cache."""
+    """A cache hit does not skip the check: a relative path means the current folder."""
+    monkeypatch.chdir(source_index.REPO)
+    assert source_index.text(Path("pyproject.toml")) is source_index.text(
+        source_index.REPO / "pyproject.toml")
+    (tmp_path / "pyproject.toml").write_text("planted\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(ValueError, match="not a repository file"):
+        source_index.text(Path("pyproject.toml"))
+
+
+def test_tree_raises_for_a_file_that_does_not_parse(tmp_path: Path) -> None:
     broken = tmp_path / "broken.py"
     broken.write_text("def f(:\n", encoding="utf-8")
-    monkeypatch.setattr(source_index, "REPO", tmp_path)
-    monkeypatch.setattr(source_index, "text", source_index.text.__wrapped__)
     with pytest.raises(SyntaxError):
-        source_index.tree.__wrapped__(broken)
+        source_index.parse(broken)

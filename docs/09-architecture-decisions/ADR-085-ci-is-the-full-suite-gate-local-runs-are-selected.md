@@ -140,8 +140,8 @@ what the rule runs before a push: everything for `harness`, the direct set and t
 **The guard set's cost.** 350 CPU seconds on CI. The slowest files: `test_settings_chokepoint.py`
 38.9 s, `test_retracted_figures.py` 37.4 s, `test_status_literals_are_translated.py` 33.6 s,
 `test_quick3d_boundary.py` 32.3 s, `test_scene3d_base_stacking.py` 31.9 s (its three scans),
-`test_i18n.py` 25.2 s. Each walks and parses the tree for itself; #1055 (one shared, cached
-source index) is the planned reduction.
+`test_i18n.py` 25.2 s. Each walked and parsed the tree for itself; #1055 added one shared,
+cached source index (the addendum below has the measured reduction).
 
 **The replay gives no evidence of recall.** All five branches with a failed `Test` run (#1064,
 #1050, #999, #990, #989) are `FULL`, and a `FULL` selection contains every test. Taken without
@@ -185,3 +185,44 @@ every test file: the folder name `translations` is named by modules that most te
   the output and the rule text in every home), `tests/unit/test_guard_marker.py` (the marker and
   its controls). Cross-refs: ADR-058, §8.10.4, #1051, #1055 (a shared source index for the guard
   tests).
+
+## ADR-085 addendum: one shared, cached source index for the guard tests (#1055, 29 November 2026)
+
+**Context**: the guard set (1 339 tests in 97 files when #1054 merged) cost 257 s at `-n 0` on the
+developer machine. Most of it was the same work done again: each guard file walked, read and
+parsed `src/` (489 files), `tests/` (815) or `scripts/` (131) for itself, and some did it in every
+test (`_status_arguments()` five times, `_scan()` over 1 435 files three times).
+
+**Decision**: `tests/source_index.py` lists, reads and parses each repository file once per
+process and every caller shares the object (§8.10.4). A guard that asks several tests one
+question keeps its answer for the process. The marker scan counts any call into the index as a
+walk, and computes its helper table once (its fixed point no longer re-walks every definition on
+each pass; old and new scans give identical results on the base tree). No guard changes what it
+checks: each converted guard failed on a planted violation (the pull request lists them), and the
+test IDs are unchanged (one new control test and the new `test_source_index.py`).
+
+**Rejected**: dropping the trees at the end of each test module. Measured: a worker's peak working
+set was 1.54 GB with the drop and 1.57 GB without it, because one module
+(`test_settings_chokepoint.py` parses `src/`, `tests/` and `scripts/`) reaches the peak alone, while
+the cross-module reparse cost about 30 s at `-n 0` on the changed files. Also rejected, as the issue
+said: a cache on disk, and `xdist_group` (ADR-058).
+
+**Measurements** (developer machine, a GPU job running beside them; before and after interleaved,
+medians of 3):
+
+| Run | Before | After |
+|---|---|---|
+| The nine files named in #1055, `-n 0`, summed per-file seconds | 100.7 s | 46.4 s (-54 %) |
+| The 15 changed guard files, `-n 0`, wall | 161 s | 86 s (-47 %) |
+| Guard set, `-n 0`, wall | 257 s | 175 s (-32 %), with 50 more guard tests |
+| Guard set, `-n 4`, wall / summed test seconds | 94 s / 306 s | 85 s / 238 s (-10 % / -22 %) |
+| Peak working set of the four largest workers, `-n 4` | 1.13, 1.02, 0.98, 0.91 GB | 1.57, 1.47, 1.45, 1.43 GB |
+
+The two largest remaining costs of the nine files are child processes and a script, out of scope
+here: `test_retracted_figures.py` runs a measuring harness (15 s), and `test_i18n.py` runs
+`scripts/check_translations.check` (10 s).
+
+**Consequences**: a worker that runs the widest guards holds about 0.4 GB more until it exits (4
+workers on a 16 GB CI runner: about 1.6 GB in all). A guard reads shared trees and must not change
+them; nothing enforces that but review. A planted file goes through `tree_or_parse` / `text_or_read`
+and never enters the cache.

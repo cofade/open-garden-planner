@@ -46,16 +46,12 @@ ENGINE_NAMERS = {"selftest.py"}
 def _text(path: Path) -> str:
     """A repository file through the shared source index (#1055); a planted probe
     (``tmp_path``) is read directly and enters no cache."""
-    if path.is_relative_to(source_index.REPO):
-        return source_index.text(path)
-    return path.read_text(encoding="utf-8")
+    return source_index.text_or_read(path)
 
 
 def _tree(path: Path) -> ast.Module:
     """The parsed file: shared through the index for a repository file, so only read it."""
-    if path.is_relative_to(source_index.REPO):
-        return source_index.tree(path)
-    return ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    return source_index.tree_or_parse(path)
 
 
 def _is_engine(name: str) -> bool:
@@ -86,7 +82,7 @@ def engine_names(path: Path) -> set[str]:
 
 
 def _sources() -> list[Path]:
-    return list(source_index.files("src/open_garden_planner"))
+    return list(source_index.files(PRODUCT.relative_to(source_index.REPO).as_posix()))
 
 
 @pytest.mark.guard
@@ -126,7 +122,7 @@ def test_only_the_video_writer_imports_qt_multimedia() -> None:
     """L6.2 (ADR-072): one module, imported when a tour is first saved. Its FFmpeg is 20 MB
     of DLLs, and a second importer would be a second reason to load them at start."""
     importers = sorted(
-        path.relative_to(SRC).as_posix() for path in source_index.files("src")
+        path.relative_to(SRC).as_posix() for path in source_index.files(SRC.relative_to(source_index.REPO).as_posix())
         if "QtMultimedia" in _text(path) and "import" in
         "".join(line for line in _text(path).splitlines()
                 if "QtMultimedia" in line and "import" in line))
@@ -138,7 +134,7 @@ def test_the_product_never_uses_a_qquickwidget() -> None:
     """ADR-048 criterion 3: a ``QQuickWidget`` moves the whole top-level window onto RHI
     composition (2D pan x1.4–x5.7). The engine package hosts a ``QQuickView``; it does
     not even import the widgets binding."""
-    for path in source_index.files("src/open_garden_planner/ui/view3d/quick3d"):
+    for path in source_index.files(PACKAGE.relative_to(source_index.REPO).as_posix()):
         tree = _tree(path)
         used = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
         used |= {node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)}

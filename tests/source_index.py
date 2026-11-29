@@ -2,17 +2,19 @@
 
 A guard test reads the repository's files and fails when a rule is broken. Many
 guards read the same files - every ``src/**/*.py`` parsed, every tracked document
-read - and some read them several times in one file. This module reads and parses
-each file once per process and hands every caller the same object.
+read - and some read them several times in one file. This module lists and reads
+and parses each file once per process and hands every caller the same object
+(section 8.10.4, the ADR-085 addendum).
 
-Rules (ADR-085 addendum, section 8.10):
-
-* The cache lives in memory, one per process (one per xdist worker). Nothing is
-  stored on disk.
-* Only files inside the repository go through it: :func:`text` and :func:`tree`
-  refuse a path outside ``REPO`` (a ``tmp_path`` file a test wrote, for example).
-  No test writes into the repository's own tree, so a cached text cannot go stale
-  within a run; a guard that plants a file plants it under ``tmp_path``.
+* The cache lives in memory, one per process (one per xdist worker); nothing is
+  stored on disk. Texts cost about 25 MB; parsed trees cost about 40 times their
+  text (920 MB for ``src``, ``tests`` and ``scripts`` together). The measured cost is
+  in the ADR-085 addendum: a worker's peak grows from about 1.2 GB to 1.6 GB.
+* Only files inside the repository go through the cache. :func:`text` and
+  :func:`tree` refuse a path outside ``REPO`` on every call (a ``tmp_path`` file a
+  test planted, for example); :func:`parse` parses any file without the cache. No
+  test writes into the repository's own tree, so a cached text cannot go stale
+  within a run.
 * The returned trees are shared. Do not change one; copy it first with
   ``copy.deepcopy`` if a guard must.
 
@@ -23,6 +25,7 @@ from __future__ import annotations
 
 import ast
 import functools
+import os
 import subprocess
 from pathlib import Path
 
@@ -30,31 +33,45 @@ REPO = Path(__file__).resolve().parents[1]
 
 #: Folders never listed by :func:`files`: byte-code caches and virtual environments.
 SKIPPED_FOLDERS = frozenset({"__pycache__", ".venv", "venv"})
+#: Folders below ``REPO`` never listed: the agents' own worktrees (whole checkouts).
+SKIPPED_PATHS = frozenset({REPO / ".claude" / "worktrees"})
+
+
+def in_repository(path: Path) -> bool:
+    """Whether ``path`` (made absolute and resolved) lies inside ``REPO``, outside the
+    skipped folders - that is, whether the index may serve it."""
+    resolved = path.resolve()
+    if not resolved.is_relative_to(REPO):
+        return False
+    relative = resolved.relative_to(REPO)
+    return (SKIPPED_FOLDERS.isdisjoint(relative.parts)
+            and not any(resolved.is_relative_to(skipped) for skipped in SKIPPED_PATHS))
 
 
 def _inside(path: Path) -> Path:
-    """``path`` as an absolute path inside ``REPO``, or ``ValueError``."""
-    absolute = path if path.is_absolute() else path.absolute()
-    if not absolute.is_relative_to(REPO):
+    """``path`` resolved, or ``ValueError`` when the index may not serve it."""
+    if not in_repository(path):
         raise ValueError(
             f"{path} is not a repository file; the source index caches only the "
-            "repository's own files - parse a planted file yourself")
-    return absolute
+            "repository's own files - use source_index.parse for a planted file")
+    return path.resolve()
 
 
 @functools.cache
 def files(root: str, pattern: str = "*.py") -> tuple[Path, ...]:
-    """Sorted paths under ``REPO / root`` that match ``pattern`` (recursive).
+    """Sorted paths under ``REPO / root`` whose name matches ``pattern`` (recursive).
 
-    Skips every path with a folder of :data:`SKIPPED_FOLDERS` below ``REPO``.
     ``root`` is a POSIX path relative to the repository (``"src"``, ``"docs"``,
-    ``"src/open_garden_planner/ui"``); ``""`` is the whole repository.
+    ``"src/open_garden_planner/ui"``); ``""`` is the whole repository. The walk does
+    not enter :data:`SKIPPED_FOLDERS` or :data:`SKIPPED_PATHS`.
     """
     base = REPO / root if root else REPO
     found = []
-    for path in base.rglob(pattern):
-        if SKIPPED_FOLDERS.isdisjoint(path.relative_to(REPO).parts) and path.is_file():
-            found.append(path)
+    for folder, dirnames, filenames in os.walk(base):
+        here = Path(folder)
+        dirnames[:] = [name for name in dirnames if name not in SKIPPED_FOLDERS
+                       and here / name not in SKIPPED_PATHS]
+        found += [here / name for name in filenames if Path(name).match(pattern)]
     return tuple(sorted(found))
 
 
@@ -70,17 +87,41 @@ def tracked_files() -> tuple[Path, ...]:
     return tuple(REPO / rel for rel in out.split("\0") if rel)
 
 
-@functools.cache
 def text(path: Path) -> str:
-    """The file's text, read as UTF-8. Only a repository file (``ValueError`` else)."""
-    return _inside(path).read_text(encoding="utf-8")
+    """The file's text, read as UTF-8 once per process. Only a repository file
+    (``ValueError`` else; checked on every call, also on a cache hit)."""
+    return _text(_inside(path))
+
+
+def tree(path: Path) -> ast.Module:
+    """The parsed module, shared by every caller for the process. Do not change it.
+    Only a repository file (``ValueError`` else, on every call).
+
+    A file that does not parse raises ``SyntaxError``; the error is not cached.
+    """
+    return _tree(_inside(path))
+
+
+def parse(path: Path) -> ast.Module:
+    """The parsed file without the cache: for a file outside the repository."""
+    return ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+
+
+def tree_or_parse(path: Path) -> ast.Module:
+    """:func:`tree` for a repository file, :func:`parse` for any other (a planted one)."""
+    return tree(path) if in_repository(path) else parse(path)
+
+
+def text_or_read(path: Path) -> str:
+    """:func:`text` for a repository file, a plain read for any other (a planted one)."""
+    return text(path) if in_repository(path) else path.read_text(encoding="utf-8")
 
 
 @functools.cache
-def tree(path: Path) -> ast.Module:
-    """The parsed module. Do not change it: every caller gets the same object.
+def _text(path: Path) -> str:
+    return path.read_text(encoding="utf-8")
 
-    Only a repository file (``ValueError`` else). A file that does not parse raises
-    ``SyntaxError``; the error is not cached, so each call raises it again.
-    """
-    return ast.parse(text(path), filename=str(path))
+
+@functools.cache
+def _tree(path: Path) -> ast.Module:
+    return ast.parse(_text(path), filename=str(path))

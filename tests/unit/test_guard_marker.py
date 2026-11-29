@@ -220,6 +220,9 @@ HELPER_FOLDERS = ("scripts", "tests", "installer")
 #: The shared source index (#1055): each of its public functions lists, reads or
 #: parses repository files, so a call of any of them is a walk - also ``text`` and
 #: ``tree``, whose own bodies hold no ``rglob`` or rooted read the scan could see.
+#: The rule over-approximates on purpose: a control that hands a dispatching helper
+#: (``tree_or_parse``) only a ``tmp_path`` probe is marked too, so a guard's controls
+#: run beside it in the guard set.
 SOURCE_INDEX = "tests.source_index"
 
 

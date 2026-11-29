@@ -270,7 +270,7 @@ def _parsed(path: Path) -> ast.Module:
     once per importer cost the CI runner more than the whole guard's budget. The
     tree is shared with the other guards: only read it.
     """
-    if path.is_relative_to(source_index.REPO):
+    if source_index.in_repository(path):
         return source_index.tree(path)
     tree = _PARSED.get(path)
     if tree is None:

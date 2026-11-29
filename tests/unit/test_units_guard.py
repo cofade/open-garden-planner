@@ -153,4 +153,3 @@ def test_dosage_allowance_is_narrow():
     assert not DOSAGE_HIT.fullmatch("f'{length_cm:.0f} cm'")
     assert not DOSAGE_HIT.fullmatch("f'{temperature_c:.1f} °C'")
     assert not DOSAGE_HIT.fullmatch("f'{grams:.0f} g / {depth_cm:.0f} kg'")
-

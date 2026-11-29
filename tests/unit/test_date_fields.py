@@ -164,7 +164,7 @@ _HELPER_ONLY = {"setDisplayFormat", "setCalendarPopup", "setCalendarWidget", "se
 def _sources() -> list[tuple[Path, ast.Module]]:
     """The product's modules and their shared trees (source index, #1055): only read them."""
     return [(path, source_index.tree(path))
-            for path in source_index.files("src/open_garden_planner") if path != HELPER]
+            for path in source_index.files(SRC.relative_to(source_index.REPO).as_posix()) if path != HELPER]
 
 
 def _base_names(node: ast.ClassDef) -> list[str]:
@@ -284,7 +284,7 @@ def test_no_ui_text_is_formatted_with_a_bare_locale() -> None:
     """``QLocale().toString(...)`` beside the formatters is a second formatter: it
     writes group separators and the territory's numeric date."""
     found = []
-    for path in source_index.files("src/open_garden_planner"):
+    for path in source_index.files(SRC.relative_to(source_index.REPO).as_posix()):
         if path == SRC / "core" / "i18n.py":
             continue
         for number, line in enumerate(source_index.text(path).splitlines(), 1):

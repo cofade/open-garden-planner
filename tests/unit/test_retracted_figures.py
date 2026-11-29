@@ -89,7 +89,7 @@ def _flattened(path: Path) -> str:
     A repository file is read and flattened once per process (source index, #1055);
     a planted control corpus (``tmp_path``) is read directly and enters no cache.
     """
-    if path.is_relative_to(source_index.REPO):
+    if source_index.in_repository(path):
         return _flattened_repository_file(path)
     return re.sub(r"\s+", " ", path.read_text(encoding="utf-8"))
 

@@ -253,7 +253,7 @@ def _python_sources(root: Path) -> list[Path]:
     ``SRC_ROOT`` comes from the imported package; an install from another checkout
     is scanned directly, outside the index, which caches only this repository.
     """
-    if root.is_relative_to(source_index.REPO):
+    if source_index.in_repository(root):
         return list(source_index.files(root.relative_to(source_index.REPO).as_posix()))
     return sorted(p for p in root.rglob("*.py") if "__pycache__" not in p.parts)
 
@@ -279,9 +279,7 @@ def _rel(path: Path) -> str:
 
 def _parse(path: Path) -> ast.Module:
     """The module's tree; shared through the source index, so a detector only reads it."""
-    if path.is_relative_to(source_index.REPO):
-        return source_index.tree(path)
-    return ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    return source_index.tree_or_parse(path)
 
 
 def _scan(detector: Detector, *, exempt: Collection[str] = ()) -> list[str]:
