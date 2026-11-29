@@ -11,8 +11,8 @@ from typing import TYPE_CHECKING
 
 import anyio
 
-from open_garden_planner.agent_api.mapping import layers_from_snapshot
-from open_garden_planner.agent_api.schema import Layer, WriteResult
+from open_garden_planner.core.agent.mapping import layers_from_snapshot
+from open_garden_planner.core.agent.schema import Layer, WriteResult
 
 if TYPE_CHECKING:
     from open_garden_planner.agent_api.providers import AgentProviders

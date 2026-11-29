@@ -13,9 +13,9 @@ from typing import TYPE_CHECKING, Any
 import anyio
 
 from open_garden_planner.agent_api.diagnostics import diagnostics_from_records
-from open_garden_planner.agent_api.mapping import plan_summary_from_snapshot
-from open_garden_planner.agent_api.render import DEFAULT_IMAGE_PX
-from open_garden_planner.agent_api.schema import Diagnostic, PlanSummary
+from open_garden_planner.core.agent.mapping import plan_summary_from_snapshot
+from open_garden_planner.core.agent.schema import Diagnostic, PlanSummary
+from open_garden_planner.services.agent.render import DEFAULT_IMAGE_PX
 from open_garden_planner.services.bundled_species_db import get_species_db
 
 if TYPE_CHECKING:

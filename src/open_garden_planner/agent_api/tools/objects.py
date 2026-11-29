@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING, Annotated, Any, Literal
 import anyio
 from pydantic import Field
 
-from open_garden_planner.agent_api import queries
-from open_garden_planner.agent_api.schema import (
+from open_garden_planner.core.agent import queries
+from open_garden_planner.core.agent.schema import (
     Measurement,
     ObjectDetail,
     ObjectRef,

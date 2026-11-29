@@ -6,10 +6,10 @@ from typing import TYPE_CHECKING, Any
 
 import anyio
 
-from open_garden_planner.agent_api import creates as agent_creates
 from open_garden_planner.agent_api.diagnostics import diagnostics_from_records
-from open_garden_planner.agent_api.mapping import plan_summary_from_snapshot
-from open_garden_planner.agent_api.schema import Diagnostic, PlanSummary
+from open_garden_planner.core.agent import creates as agent_creates
+from open_garden_planner.core.agent.mapping import plan_summary_from_snapshot
+from open_garden_planner.core.agent.schema import Diagnostic, PlanSummary
 
 if TYPE_CHECKING:
     from open_garden_planner.agent_api.providers import AgentProviders

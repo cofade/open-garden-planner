@@ -165,7 +165,7 @@ class AgentHost:
     ) -> dict[str, Any]:
         """Render a PNG of the live plan ON the Qt main thread (for the server)."""
         host = self._host
-        from open_garden_planner.agent_api.render import render_canvas_image
+        from open_garden_planner.services.agent.render import render_canvas_image
 
         return host._sun_export_gate.run_worker(host._agent_bridge,
             lambda: render_canvas_image(host.canvas_scene, region, layers, image_width_px)
@@ -215,7 +215,7 @@ class AgentHost:
     def _agent_save_plan(self, file_path: str | None) -> dict[str, Any]:
         """Save the live plan to disk ON the Qt main thread (for the server)."""
         host = self._host
-        from open_garden_planner.agent_api.exports import save_plan_file
+        from open_garden_planner.services.agent.exports import save_plan_file
 
         def save() -> dict[str, Any]:
             result = save_plan_file(
@@ -262,7 +262,7 @@ class AgentHost:
         after its dialog, so there is exactly one new-document path.
         """
         host = self._host
-        from open_garden_planner.agent_api.exports import validate_new_plan
+        from open_garden_planner.services.agent.exports import validate_new_plan
 
         host._flush_pending_panel_edits()
         if host._project_manager.is_dirty and not force:
@@ -315,7 +315,7 @@ class AgentHost:
         must be ``.ogp``.
         """
         host = self._host
-        from open_garden_planner.agent_api.exports import validate_open_plan
+        from open_garden_planner.services.agent.exports import validate_open_plan
 
         host._flush_pending_panel_edits()
         if host._project_manager.is_dirty and not force:
@@ -356,7 +356,7 @@ class AgentHost:
     ) -> dict[str, Any]:
         """Export the PDF report ON the Qt main thread (for the server)."""
         host = self._host
-        from open_garden_planner.agent_api.exports import export_pdf_file
+        from open_garden_planner.services.agent.exports import export_pdf_file
 
         return host._sun_export_gate.run_worker(host._agent_bridge,
             lambda: export_pdf_file(
@@ -368,7 +368,7 @@ class AgentHost:
     def _agent_export_dxf(self, file_path: str | None) -> dict[str, Any]:
         """Export a DXF drawing ON the Qt main thread (for the server)."""
         host = self._host
-        from open_garden_planner.agent_api.exports import export_dxf_file
+        from open_garden_planner.services.agent.exports import export_dxf_file
 
         return host._agent_bridge.run_on_main(
             lambda: export_dxf_file(host.canvas_scene, host._project_manager, file_path)
@@ -380,7 +380,7 @@ class AgentHost:
     ) -> dict[str, Any]:
         """Export a shopping-list/harvest CSV ON the Qt main thread (for the server)."""
         host = self._host
-        from open_garden_planner.agent_api.exports import export_csv_file
+        from open_garden_planner.services.agent.exports import export_csv_file
 
         return host._agent_bridge.run_on_main(
             lambda: export_csv_file(
@@ -472,7 +472,7 @@ class AgentHost:
         """
         host = self._host
 
-        from open_garden_planner.agent_api import creates
+        from open_garden_planner.core.agent import creates
         from open_garden_planner.core.commands import CreateItemCommand, CreateItemsCommand
         from open_garden_planner.core.growth_model import stamp_default_planting_date
 
@@ -670,7 +670,7 @@ class AgentHost:
 
         from PyQt6.QtCore import QPointF
 
-        from open_garden_planner.agent_api import edits
+        from open_garden_planner.core.agent import edits
         from open_garden_planner.ui.canvas.geometry_apply import (
             GEOMETRY_ROUNDTRIP_EPS_CM,
         )
@@ -952,7 +952,7 @@ class AgentHost:
         Falls back to the bounding-rect centre only if the item can't serialise.
         """
         host = self._host
-        from open_garden_planner.agent_api import queries
+        from open_garden_planner.core.agent import queries
 
         data = host._project_manager._serialize_item(item)
         if data is not None:
@@ -1104,7 +1104,7 @@ class AgentHost:
     def _agent_get_history(self) -> dict[str, Any]:
         """Read the undo/redo stack state (US-D2.7, read-only)."""
         host = self._host
-        from open_garden_planner.agent_api.history import history_from_command_manager
+        from open_garden_planner.core.agent.history import history_from_command_manager
 
         return host._agent_bridge.run_on_main(
             lambda: history_from_command_manager(
@@ -1120,8 +1120,8 @@ class AgentHost:
     ) -> list[dict[str, Any]]:
         """Suggest companion plants for a species (US-D3.1, read-only)."""
         host = self._host
-        from open_garden_planner.agent_api.domain import suggest_companions_for_agent
         from open_garden_planner.app.settings import active_language
+        from open_garden_planner.services.agent.domain import suggest_companions_for_agent
 
         def _run() -> list[dict[str, Any]]:
             # Resolve the language on the main thread, beside the other
@@ -1148,7 +1148,7 @@ class AgentHost:
     ) -> list[dict[str, Any]]:
         """Find mutually compatible sets of plants (US-D3.1, read-only)."""
         host = self._host
-        from open_garden_planner.agent_api.domain import find_compatible_sets_for_agent
+        from open_garden_planner.services.agent.domain import find_compatible_sets_for_agent
 
         return host._agent_bridge.run_on_main(
             lambda: [
@@ -1214,8 +1214,8 @@ class AgentHost:
         existence check.
         """
         host = self._host
-        from open_garden_planner.agent_api.domain import check_placement_for_agent
         from open_garden_planner.core.object_types import is_plant_parent_type
+        from open_garden_planner.services.agent.domain import check_placement_for_agent
 
         bed_exists: bool | None = None
         try:
@@ -1360,7 +1360,7 @@ class AgentHost:
         """Main-thread body of the read-only ``get_succession_plan`` tool."""
         host = self._host
 
-        from open_garden_planner.agent_api.domain import get_succession_plan_for_agent
+        from open_garden_planner.services.agent.domain import get_succession_plan_for_agent
 
         host._agent_resolve_soil_bed(bed_id)
         reference = _parse_agent_date(today, datetime.date.today(), "today")
@@ -1396,7 +1396,7 @@ class AgentHost:
         """Main-thread body of the read-only ``find_succession_gaps`` tool."""
         host = self._host
 
-        from open_garden_planner.agent_api.domain import find_succession_gaps_for_agent
+        from open_garden_planner.services.agent.domain import find_succession_gaps_for_agent
 
         host._agent_resolve_soil_bed(bed_id)
         reference = _parse_agent_date(today, datetime.date.today(), "today")
@@ -1436,7 +1436,7 @@ class AgentHost:
     ) -> list[dict[str, Any]]:
         """Main-thread body of the read-only ``suggest_succession`` tool."""
         host = self._host
-        from open_garden_planner.agent_api.domain import suggest_succession_for_agent
+        from open_garden_planner.services.agent.domain import suggest_succession_for_agent
 
         host._agent_resolve_soil_bed(bed_id)
         plan_raw = host._agent_succession_plan_raw(bed_id)
@@ -1489,7 +1489,7 @@ class AgentHost:
         rule is computed here, from the plan itself, and the cross-YEAR rule is
         still delegated to the service by ``_agent_rotation_avoid_families``.
         """
-        from open_garden_planner.agent_api.domain import parse_iso_date
+        from open_garden_planner.services.agent.domain import parse_iso_date
 
         if not plan_raw:
             return []
@@ -1536,7 +1536,7 @@ class AgentHost:
         self, plan_raw: dict[str, Any] | None, gap_start: str, gap_end: str
     ) -> list[str]:
         """Species planted in the plan OVERLAPPING a gap — the antagonism peers."""
-        from open_garden_planner.agent_api.domain import parse_iso_date
+        from open_garden_planner.services.agent.domain import parse_iso_date
 
         if not plan_raw:
             return []
@@ -1587,12 +1587,12 @@ class AgentHost:
         """
         host = self._host
 
-        from open_garden_planner.agent_api.domain import (
+        from open_garden_planner.core.agent.schema import WriteResult
+        from open_garden_planner.core.commands import SetSuccessionPlanCommand
+        from open_garden_planner.services.agent.domain import (
             SuccessionPlanError,
             build_succession_plan_for_agent,
         )
-        from open_garden_planner.agent_api.schema import WriteResult
-        from open_garden_planner.core.commands import SetSuccessionPlanCommand
 
         host._agent_resolve_soil_bed(bed_id)
 
@@ -1706,7 +1706,7 @@ class AgentHost:
         """Main-thread body of the read-only ``get_tasks`` tool."""
         host = self._host
 
-        from open_garden_planner.agent_api.domain import (
+        from open_garden_planner.services.agent.domain import (
             TASK_SOURCES,
             get_tasks_for_agent,
         )
@@ -1774,7 +1774,7 @@ class AgentHost:
         """Main-thread body of the read-only ``get_task_calendar`` tool."""
         host = self._host
 
-        from open_garden_planner.agent_api.domain import get_task_calendar_for_agent
+        from open_garden_planner.services.agent.domain import get_task_calendar_for_agent
         from open_garden_planner.services.task_generator import generate_for_date_window
 
         reference = host._agent_reference_date(today)
@@ -1849,7 +1849,7 @@ class AgentHost:
         """
         host = self._host
 
-        from open_garden_planner.agent_api.schema import ManualTaskResult
+        from open_garden_planner.core.agent.schema import ManualTaskResult
         from open_garden_planner.core.commands import (
             AddManualTaskCommand,
             EditManualTaskCommand,
@@ -1907,7 +1907,7 @@ class AgentHost:
         read — or simply unknown. Both are refusals, and the message says which
         is which rather than pretending to know.
         """
-        from open_garden_planner.agent_api.domain import TASK_SOURCES
+        from open_garden_planner.services.agent.domain import TASK_SOURCES
 
         raise ValueError(
             f"No manual task has id {task_id!r}. Generated tasks "
@@ -1930,7 +1930,7 @@ class AgentHost:
     def _do_agent_delete_manual_task(self, task_id: str) -> dict[str, Any]:
         """Main-thread body of the token-gated ``delete_manual_task`` tool."""
         host = self._host
-        from open_garden_planner.agent_api.schema import ManualTaskResult
+        from open_garden_planner.core.agent.schema import ManualTaskResult
         from open_garden_planner.core.commands import DeleteManualTaskCommand
 
         # `manual_tasks` stores ManualTask.to_dict() values, not objects.
@@ -2001,7 +2001,7 @@ class AgentHost:
     ) -> dict[str, Any]:
         """Main-thread body of the read-only ``get_soil_status`` tool."""
         host = self._host
-        from open_garden_planner.agent_api.domain import _soil_status_from
+        from open_garden_planner.services.agent.domain import _soil_status_from
 
         reference = host._agent_reference_date(today)
         if bed_id is not None:
@@ -2067,10 +2067,10 @@ class AgentHost:
     ) -> dict[str, Any]:
         """Main-thread body of the read-only ``recommend_amendments`` tool."""
         host = self._host
-        from open_garden_planner.agent_api.domain import (
+        from open_garden_planner.app.settings import active_language
+        from open_garden_planner.services.agent.domain import (
             recommend_amendments_for_agent,
         )
-        from open_garden_planner.app.settings import active_language
 
         reference = host._agent_reference_date(today)
         target_id, _name, _is_global = host._agent_soil_target(bed_id)
@@ -2118,10 +2118,10 @@ class AgentHost:
         one set of records rather than two lookups that can drift.
         """
         host = self._host
-        from open_garden_planner.agent_api.domain import (
+        from open_garden_planner.models.plant_data import PlantSpeciesData
+        from open_garden_planner.services.agent.domain import (
             get_soil_mismatches_for_agent,
         )
-        from open_garden_planner.models.plant_data import PlantSpeciesData
 
         reference = host._agent_reference_date(today)
         wanted: set[str] | None = None
@@ -2224,12 +2224,12 @@ class AgentHost:
         """
         host = self._host
 
-        from open_garden_planner.agent_api.domain import (
+        from open_garden_planner.core.agent.schema import WriteResult
+        from open_garden_planner.core.commands import AddSoilTestCommand
+        from open_garden_planner.services.agent.domain import (
             SoilTestError,
             build_soil_record_for_agent,
         )
-        from open_garden_planner.agent_api.schema import WriteResult
-        from open_garden_planner.core.commands import AddSoilTestCommand
 
         target_id, _name, _is_global = host._agent_soil_target(bed_id)
         try:
@@ -2446,7 +2446,7 @@ class AgentHost:
         group-member / journal-pin / locked-layer refusals.
         """
         host = self._host
-        from open_garden_planner.agent_api import edits
+        from open_garden_planner.core.agent import edits
         from open_garden_planner.core.commands import ResizeItemCommand
         from open_garden_planner.ui.canvas.geometry_apply import (
             apply_rect_like_geometry,
@@ -2546,7 +2546,7 @@ class AgentHost:
         geometry tool — a constrained object.
         """
         host = self._host
-        from open_garden_planner.agent_api import edits
+        from open_garden_planner.core.agent import edits
         from open_garden_planner.core.angles import is_zero_angle, normalize_angle_deg
         from open_garden_planner.core.commands import RotateItemCommand
         from open_garden_planner.ui.canvas.geometry_apply import apply_rotation
@@ -2649,7 +2649,7 @@ class AgentHost:
         self, x: float, y: float
     ) -> tuple[float, float]:
         host = self._host
-        from open_garden_planner.agent_api import edits
+        from open_garden_planner.core.agent import edits
 
         canvas = host.canvas_scene.canvas_rect
         return edits.validate_scene_point(
@@ -2676,7 +2676,7 @@ class AgentHost:
         host = self._host
         from PyQt6.QtCore import QPointF
 
-        from open_garden_planner.agent_api import edits
+        from open_garden_planner.core.agent import edits
         from open_garden_planner.ui.canvas.geometry_apply import (
             build_move_vertex_command,
             local_vertex_for_scene,
@@ -2753,7 +2753,7 @@ class AgentHost:
         host = self._host
         from PyQt6.QtCore import QPointF
 
-        from open_garden_planner.agent_api import edits
+        from open_garden_planner.core.agent import edits
         from open_garden_planner.ui.canvas.geometry_apply import (
             build_add_vertex_command,
         )
@@ -2792,7 +2792,7 @@ class AgentHost:
 
     def _do_agent_delete_vertex(self, item_id: str, index: int) -> dict[str, Any]:
         host = self._host
-        from open_garden_planner.agent_api import edits
+        from open_garden_planner.core.agent import edits
         from open_garden_planner.ui.canvas.geometry_apply import (
             build_delete_vertex_command,
         )
@@ -3008,7 +3008,7 @@ class AgentHost:
         """
         host = self._host
 
-        from open_garden_planner.agent_api import edits
+        from open_garden_planner.core.agent import edits
         from open_garden_planner.core.commands import SetParentBedCommand
         from open_garden_planner.ui.canvas.footprints import centre_is_inside
 
@@ -3128,7 +3128,7 @@ class AgentHost:
         # independent one over the live scene -- the two could otherwise
         # silently drift apart (issue #338 review round 2, P1-3). See
         # agent_api.queries.get_object / _stack_indices.
-        from open_garden_planner.agent_api import queries
+        from open_garden_planner.core.agent import queries
 
         snapshot = host._project_manager.snapshot_dict(
             host.canvas_scene, as_of_date=self._agent_plan_date())

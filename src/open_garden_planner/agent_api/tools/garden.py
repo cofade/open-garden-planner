@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 import anyio
 from pydantic import StrictFloat, StrictInt
 
-from open_garden_planner.agent_api.schema import (
+from open_garden_planner.core.agent.schema import (
     AmendmentPlanView,
     CompanionSuggestion,
     CompatibleSet,

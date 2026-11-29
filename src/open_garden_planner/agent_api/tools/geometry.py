@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import anyio
 
-from open_garden_planner.agent_api.schema import GeometryResult, WriteResult
+from open_garden_planner.core.agent.schema import GeometryResult, WriteResult
 
 if TYPE_CHECKING:
     from open_garden_planner.agent_api.providers import AgentProviders

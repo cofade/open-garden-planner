@@ -2,8 +2,6 @@
   "environments": {
     "linux": {
       "per_file": {
-        "src/open_garden_planner/agent_api/domain.py": 14,
-        "src/open_garden_planner/agent_api/render.py": 1,
         "src/open_garden_planner/agent_api/server.py": 2,
         "src/open_garden_planner/app/application.py": 221,
         "src/open_garden_planner/app/settings.py": 22,
@@ -39,6 +37,7 @@
         "src/open_garden_planner/main.py": 1,
         "src/open_garden_planner/models/seed_inventory.py": 1,
         "src/open_garden_planner/models/smart_symbol.py": 3,
+        "src/open_garden_planner/services/agent/render.py": 1,
         "src/open_garden_planner/services/ai_client_onboarding.py": 10,
         "src/open_garden_planner/services/autosave_service.py": 5,
         "src/open_garden_planner/services/climate_service.py": 1,
@@ -135,7 +134,6 @@
     },
     "win32": {
       "per_file": {
-        "src/open_garden_planner/agent_api/domain.py": 14,
         "src/open_garden_planner/agent_api/server.py": 2,
         "src/open_garden_planner/app/application.py": 190,
         "src/open_garden_planner/core/auto_constraint.py": 7,

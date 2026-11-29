@@ -13,12 +13,12 @@ from typing import TYPE_CHECKING
 import anyio
 from mcp.server.fastmcp.utilities.types import Image
 
-from open_garden_planner.agent_api.render import (
+from open_garden_planner.core.agent.schema import Render3DMeta, RenderMeta
+from open_garden_planner.services.agent.render import (
     DEFAULT_IMAGE_PX,
     MAX_IMAGE_PX,
     MIN_IMAGE_PX,
 )
-from open_garden_planner.agent_api.schema import Render3DMeta, RenderMeta
 
 if TYPE_CHECKING:
     from open_garden_planner.agent_api.providers import AgentProviders

@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Literal
 
 import anyio
 
-from open_garden_planner.agent_api.schema import ExportResult, PlanLifecycleResult
+from open_garden_planner.core.agent.schema import ExportResult, PlanLifecycleResult
 
 if TYPE_CHECKING:
     from open_garden_planner.agent_api.providers import AgentProviders

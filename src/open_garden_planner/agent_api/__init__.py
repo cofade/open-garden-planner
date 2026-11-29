@@ -15,9 +15,9 @@ from typing import TYPE_CHECKING, Any
 
 from open_garden_planner.agent_api.bridge import MainThreadBridge
 from open_garden_planner.agent_api.diagnostics import diagnostics_from_records
-from open_garden_planner.agent_api.mapping import plan_summary_from_snapshot
 from open_garden_planner.agent_api.providers import AgentProviders
-from open_garden_planner.agent_api.schema import (
+from open_garden_planner.core.agent.mapping import plan_summary_from_snapshot
+from open_garden_planner.core.agent.schema import (
     CurveGeometry,
     Diagnostic,
     ExportResult,

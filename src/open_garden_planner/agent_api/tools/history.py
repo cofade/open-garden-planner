@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 import anyio
 
-from open_garden_planner.agent_api.schema import HistoryResult, HistoryState
+from open_garden_planner.core.agent.schema import HistoryResult, HistoryState
 
 if TYPE_CHECKING:
     from open_garden_planner.agent_api.providers import AgentProviders

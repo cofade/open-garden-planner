@@ -12,10 +12,10 @@ from typing import TYPE_CHECKING, cast
 import anyio
 
 from open_garden_planner.agent_api import prompts as agent_prompts
-from open_garden_planner.agent_api import queries
 from open_garden_planner.agent_api.diagnostics import diagnostics_from_records
-from open_garden_planner.agent_api.mapping import plan_summary_from_snapshot
-from open_garden_planner.agent_api.schema import (
+from open_garden_planner.core.agent import queries
+from open_garden_planner.core.agent.mapping import plan_summary_from_snapshot
+from open_garden_planner.core.agent.schema import (
     AmendmentPlanView,
     CompatibleSet,
     ObjectDetail,
