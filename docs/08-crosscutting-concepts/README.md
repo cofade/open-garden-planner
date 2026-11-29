@@ -2012,6 +2012,8 @@ Under coverage it uses the existing snapshot-budget tracer factor (10×) without
 the CI factor, so tracing cannot masquerade as a product frame-budget regression.
 `test_phenology.py::test_the_product_budget_stays_16ms_and_only_tracing_gets_an_allowance`
 pins both refusal thresholds. #601's audit records the reproduced traced failure.
+A ratio gate cannot take that factor (0.75 times 10 asserts nothing): the scrub-step ratio of
+`test_sun_overlay_repaint.py` keeps 0.75 untraced and asserts a 0.9 tripwire under a tracer (#1066).
 
 The timings and fourteen-case counts below are the original **#509 baseline**.
 
