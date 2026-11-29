@@ -1,13 +1,13 @@
 """Members leaving a group stay owned by the scene (#1095).
 
-PyQt6 marks ``QGraphicsItemGroup.removeFromGroup`` ``/TransferBack/``: a member
-that leaves a group for the top level of the scene becomes owned by Python,
-and its C++ item lives only while some Python reference does. In the app the
-executed command on the undo stack holds that reference; a caller that runs a
-command and drops it (a script, the agent, a test) loses the member at the
-next cyclic garbage collection. Every test here drops the command and every
-local reference to the members, forces ``gc.collect()``, and then finds the
-members again by their ids.
+PyQt6's ``QGraphicsItemGroup.removeFromGroup`` binding hands a member that
+leaves a top-level group back to Python (``sipTransferBack``): the member stays
+in the scene, but its C++ item lives only while some Python reference does.
+Without the fix a loaded plan lost items through a plain user flow (group,
+undo, any new action: the redo stack drops the only reference), and a caller
+that runs a command and drops it (a script, the agent, a test) lost them too.
+Every test here drops every command and local reference to the members,
+forces ``gc.collect()``, and then finds the members again by their ids.
 """
 
 from __future__ import annotations
@@ -17,8 +17,9 @@ import uuid
 from pathlib import Path
 
 from PyQt6 import sip
+from PyQt6.QtCore import QPointF
 
-from open_garden_planner.core.commands import GroupCommand, UngroupCommand
+from open_garden_planner.core.commands import GroupCommand, MoveItemsCommand, UngroupCommand
 from open_garden_planner.core.object_types import ObjectType
 from open_garden_planner.core.project import ProjectManager
 from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
@@ -154,3 +155,47 @@ def test_a_loaded_nested_group_keeps_its_peer_after_the_ungroup_is_dropped(
     cmd.execute()
     del cmd
     _collect_and_check(loaded, expected)
+
+
+def test_user_flow_group_undo_then_a_new_action_keeps_a_loaded_plan(
+    canvas: CanvasView, tmp_path: Path,
+) -> None:
+    """Group, undo, any new action: the redo stack drops the GroupCommand.
+
+    Loaded items have no create command on the stack, so before #1095 the
+    discarded GroupCommand held their only Python reference, and the next
+    save wrote the plan without them.
+    """
+    source = CanvasScene(width_cm=5000, height_cm=3000)
+    for x in (0.0, 200.0, 400.0):
+        _add_rect(source, x)
+    plan = tmp_path / "plan.ogp"
+    ProjectManager().save(source, plan)
+    del source
+
+    scene = canvas.scene()
+    ProjectManager().load(scene, plan)
+    expected = _centres(scene)
+    assert len(expected) == 3
+    by_x = sorted(_rects(scene).values(), key=lambda item: item.sceneBoundingRect().x())
+    scene.clearSelection()
+    for item in by_x[:2]:
+        item.setSelected(True)
+    canvas.group_selected()
+    assert any(isinstance(item, GroupItem) for item in scene.items())
+    manager = canvas.command_manager
+    manager.undo()
+    assert manager.can_redo
+    third = by_x[2]
+    manager.execute(MoveItemsCommand([third], QPointF(10.0, 0.0)))
+    assert not manager.can_redo
+    x, y = expected[third.item_id]
+    expected[third.item_id] = (x + 10.0, y)
+    del by_x, item, third
+    _collect_and_check(scene, expected)
+
+    saved = tmp_path / "saved.ogp"
+    ProjectManager().save(scene, saved)
+    reopened = CanvasScene(width_cm=5000, height_cm=3000)
+    ProjectManager().load(reopened, saved)
+    assert _centres(reopened) == expected
