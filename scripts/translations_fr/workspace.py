@@ -684,6 +684,13 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "Garder les feuilles et l’herbe immobiles au lieu de les balancer au vent. Le "
             "réglage des effets d’animation du système arrête aussi le vent."
         ),
+        "Let connected assistants edit the plan (move, add and delete objects), save the project and write export files (PDF, DXF, CSV). Each plan edit is a single undo step. Requires the token below; off by default.": (
+            "Autoriser les assistants connectés à modifier le plan (déplacer, "
+            "ajouter et supprimer des objets), à enregistrer le projet et à écrire "
+            "des fichiers d’export (PDF, DXF, CSV). Chaque modification du plan "
+            "s’annule en une étape. Nécessite le jeton ci-dessous ; désactivé par "
+            "défaut."
+        ),
         "Low": "Faible",
         "Medium": "Moyenne",
         "Metric (cm, m)": "Métrique (cm, m)",

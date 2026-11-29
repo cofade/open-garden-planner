@@ -2498,12 +2498,12 @@
             <translation>Añadir a {client}</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="460" />
+            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="465" />
             <source>Added to {client}.</source>
             <translation>Añadido a {client}.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="453" />
+            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="458" />
             <source>Added to {client}. Start a new {client} session (or restart it) to pick up the change.</source>
             <translation>Añadido a {client}. Inicie una nueva sesión de {client} (o reinícielo) para aplicar el cambio.</translation>
         </message>
@@ -2552,8 +2552,8 @@
             <translation>Copiar URL de solo lectura</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="427" />
-            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="480" />
+            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="432" />
+            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="485" />
             <source>Could not add to {client}: {detail}</source>
             <translation>No se pudo añadir a {client}: {detail}</translation>
         </message>
@@ -2643,7 +2643,7 @@
             <translation>URL con token de edición copiada. Cualquiera que la tenga puede modificar su plano — no la comparta en un chat o documento público.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="474" />
+            <location filename="../../ui/dialogs/connect_ai_assistant_dialog.py" line="479" />
             <source>{summary} {detail}</source>
             <translation>{summary} {detail}</translation>
         </message>
@@ -11657,7 +11657,7 @@ para asignar datos de especie.</translation>
         <name>PreferencesDialog</name>
         <message>
             <location filename="../../ui/dialogs/preferences_dialog.py" line="113" />
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="416" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="418" />
             <source>3D View</source>
             <translation>Vista 3D</translation>
         </message>
@@ -11673,7 +11673,7 @@ para asignar datos de especie.</translation>
             <translation>Token de API:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="401" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="403" />
             <source>Access token:</source>
             <translation>Token de acceso:</translation>
         </message>
@@ -11694,12 +11694,12 @@ para asignar datos de especie.</translation>
             <translation>Área:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="440" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="442" />
             <source>Atmosphere with clouds</source>
             <translation>Atmósfera con nubes</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="421" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="423" />
             <source>Automatic</source>
             <translation>Automática</translation>
         </message>
@@ -11718,7 +11718,7 @@ para asignar datos de especie.</translation>
             <translation type="vanished">Canadá (mixto) es provisional: longitudes en pies y pulgadas, clima y cosecha en unidades métricas. Cambie cualquier fila para hacerlo Personalizado.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="472" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="474" />
             <source>Cancel</source>
             <translation>Cancelar</translation>
         </message>
@@ -11738,17 +11738,17 @@ para asignar datos de especie.</translation>
             <translation>Conectar asistente de IA…</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="794" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="796" />
             <source>Connection to {api} is working.</source>
             <translation>La conexión con {api} funciona correctamente.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="390" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="392" />
             <source>Copy</source>
             <translation>Copiar</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="800" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="802" />
             <source>Could not connect to {api}. Please check your credentials.</source>
             <translation>No se pudo conectar con {api}. Por favor, compruebe sus credenciales.</translation>
         </message>
@@ -11758,7 +11758,7 @@ para asignar datos de especie.</translation>
             <translation>Personalizado</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="658" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="660" />
             <source>Enable AI editing to generate a token</source>
             <translation>Active la edición por IA para generar un token</translation>
         </message>
@@ -11798,7 +11798,7 @@ para asignar datos de especie.</translation>
             <translation>Introducir token de API de Trefle...</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="811" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="813" />
             <source>Error testing {api}: {error}</source>
             <translation>Error al probar {api}: {error}</translation>
         </message>
@@ -11825,12 +11825,12 @@ para asignar datos de especie.</translation>
             <translation>Masa de cosecha:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="424" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="426" />
             <source>High</source>
             <translation>Alta</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="429" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="431" />
             <source>How detailed the 3D view is drawn. Automatic picks a level from the frame rate it measures on this computer.</source>
             <translation>Con qué nivel de detalle se dibuja la vista 3D. «Automática» elige un nivel según la velocidad de fotogramas que mide en este equipo.</translation>
         </message>
@@ -11845,7 +11845,7 @@ para asignar datos de especie.</translation>
             <translation type="vanished">Mantener quietas las hojas y la hierba en lugar de mecerse con el viento.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="456" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="458" />
             <source>Keep leaves and grass still instead of swaying in the wind. The operating system's animation-effects setting also stops the wind.</source>
             <translation>Mantener quietas las hojas y la hierba en lugar de mecerse con el viento. La configuración de efectos de animación del sistema operativo también detiene el viento.</translation>
         </message>
@@ -11866,16 +11866,20 @@ para asignar datos de especie.</translation>
         </message>
         <message>
             <location filename="../../ui/dialogs/preferences_dialog.py" line="372" />
-            <source>Let connected assistants move and delete objects. Each edit is a single undo step. Requires the token below; off by default.</source>
-            <translation>Permite a los asistentes conectados mover y eliminar objetos. Cada edición es un paso individual de deshacer. Requiere el token inferior; desactivado por defecto.</translation>
+            <source>Let connected assistants edit the plan (move, add and delete objects), save the project and write export files (PDF, DXF, CSV). Each plan edit is a single undo step. Requires the token below; off by default.</source>
+            <translation>Permite a los asistentes conectados editar el plano (mover, añadir y eliminar objetos), guardar el proyecto y escribir archivos de exportación (PDF, DXF, CSV). Cada edición del plano es un paso individual de deshacer. Requiere el token inferior; desactivado por defecto.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="422" />
+            <source>Let connected assistants move and delete objects. Each edit is a single undo step. Requires the token below; off by default.</source>
+            <translation type="vanished">Permite a los asistentes conectados mover y eliminar objetos. Cada edición es un paso individual de deshacer. Requiere el token inferior; desactivado por defecto.</translation>
+        </message>
+        <message>
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="424" />
             <source>Low</source>
             <translation>Baja</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="423" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="425" />
             <source>Medium</source>
             <translation>Media</translation>
         </message>
@@ -11906,12 +11910,12 @@ para asignar datos de especie.</translation>
             <translation>Umbral de aviso naranja:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="439" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="441" />
             <source>Painted</source>
             <translation>Pintado</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="444" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="446" />
             <source>Painted: the soft painted sky. Atmosphere with clouds: a physically based sky with volumetric clouds by day, which costs more on the graphics card. The sun, the shadows and the night are the same in both.</source>
             <translation>Pintado: el cielo pintado y suave. Atmósfera con nubes: un cielo de base física con nubes volumétricas de día, que exige más a la tarjeta gráfica. El sol, las sombras y la noche son iguales en ambos.</translation>
         </message>
@@ -11926,17 +11930,17 @@ para asignar datos de especie.</translation>
             <translation>Permapeople (permapeople.org)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="768" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="770" />
             <source>Please enter a Perenual API key first.</source>
             <translation>Por favor, introduzca primero una clave API de Perenual.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="760" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="762" />
             <source>Please enter a Trefle API token first.</source>
             <translation>Por favor, introduzca primero un token de API de Trefle.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="779" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="781" />
             <source>Please enter both Permapeople Key ID and Key Secret.</source>
             <translation>Por favor, introduzca tanto el ID de clave como el secreto de clave de Permapeople.</translation>
         </message>
@@ -11961,7 +11965,7 @@ para asignar datos de especie.</translation>
             <translation>Preajuste:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="434" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="436" />
             <source>Quality:</source>
             <translation>Calidad:</translation>
         </message>
@@ -11971,17 +11975,17 @@ para asignar datos de especie.</translation>
             <translation>Umbral de alerta rojo:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="453" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="455" />
             <source>Reduce motion in the 3D view</source>
             <translation>Reducir el movimiento en la vista 3D</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="393" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="395" />
             <source>Regenerate</source>
             <translation>Regenerar</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="395" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="397" />
             <source>Replace the token; assistants using the old one must reconnect.</source>
             <translation>Reemplaza el token; los asistentes que usen el anterior deberán reconectarse.</translation>
         </message>
@@ -11991,7 +11995,7 @@ para asignar datos de especie.</translation>
             <translation>Ejecutar un servidor local MCP para que los asistentes de IA puedan leer este plano del huerto. Se vincula solo a 127.0.0.1 (este equipo). La edición permanece desactivada a menos que la active abajo.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="476" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="478" />
             <source>Save</source>
             <translation>Guardar</translation>
         </message>
@@ -12011,7 +12015,7 @@ para asignar datos de especie.</translation>
             <translation>Mostrar esta URL y facilitar su registro con un asistente de IA</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="450" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="452" />
             <source>Sky:</source>
             <translation>Cielo:</translation>
         </message>
@@ -12039,39 +12043,39 @@ para asignar datos de especie.</translation>
             <location filename="../../ui/dialogs/preferences_dialog.py" line="141" />
             <location filename="../../ui/dialogs/preferences_dialog.py" line="164" />
             <location filename="../../ui/dialogs/preferences_dialog.py" line="193" />
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="760" />
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="768" />
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="778" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="762" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="770" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="780" />
             <source>Test</source>
             <translation>Probar</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="810" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="812" />
             <source>Test Error</source>
             <translation>Error de prueba</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="799" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="801" />
             <source>Test Failed</source>
             <translation>Prueba fallida</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="793" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="795" />
             <source>Test Successful</source>
             <translation>Prueba correcta</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="383" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="385" />
             <source>The access token an assistant must present to edit the plan. "Connect AI Assistant…" hands it to the client for you.</source>
             <translation>El token de acceso que un asistente debe presentar para editar el plano. "Conectar asistente de IA…" se lo entrega al cliente automáticamente.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="404" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="406" />
             <source>The running server still uses the previous token until you click Save — copying now won't work for a client yet.</source>
             <translation>El servidor en ejecución seguirá usando el token anterior hasta que haga clic en Guardar — copiarlo ahora aún no funcionará para un cliente.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="567" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="569" />
             <source>The system used for lengths and the canvas.</source>
             <translation>El sistema usado para longitudes y el lienzo.</translation>
         </message>
@@ -12081,7 +12085,7 @@ para asignar datos de especie.</translation>
             <translation>Trefle (trefle.io)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="425" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="427" />
             <source>Ultra</source>
             <translation>Ultra</translation>
         </message>
@@ -12096,7 +12100,7 @@ para asignar datos de especie.</translation>
             <translation>Se usa para Cargar fondo satelital. La clave se guarda solo en su configuración local y nunca se incluye en planos ni en el instalador.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/preferences_dialog.py" line="595" />
+            <location filename="../../ui/dialogs/preferences_dialog.py" line="597" />
             <source>Using OGP_GOOGLE_MAPS_KEY from environment</source>
             <translation>Usando OGP_GOOGLE_MAPS_KEY del entorno</translation>
         </message>
