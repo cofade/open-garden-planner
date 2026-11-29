@@ -29,6 +29,7 @@ from typing import Any
 import pytest
 
 from open_garden_planner.app import settings as app_settings
+from tests import source_index
 from tests.conftest import PRODUCTION_STORE, TEST_ORGANIZATION
 from tests.integration.quick3d_render_support import isolated_env
 from tests.unit.test_quick3d_packaging import child_environment_problems
@@ -160,8 +161,8 @@ def test_nothing_in_the_test_tree_imports_the_hook_into_the_test_process() -> No
     may — and the measuring scenarios, which exist inside that child alone; a test
     reads the file."""
     importers = []
-    for path in sorted((REPO / "tests").rglob("*.py")):
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+    for path in source_index.files("tests"):
+        for node in ast.walk(source_index.tree(path)):
             names = ([alias.name for alias in node.names] if isinstance(node, ast.Import)
                      else [f"{node.module}.{alias.name}" for alias in node.names]
                      if isinstance(node, ast.ImportFrom) and node.module else [])
@@ -173,8 +174,8 @@ def test_nothing_in_the_test_tree_imports_the_hook_into_the_test_process() -> No
     # … and nothing imports THOSE into the test process either (the default flip's
     # scenarios, L1.9, use the workspace story's tools — inside the child)
     children = {"workspace_gate_hook.py", "workspace_default_measure.py"}
-    for path in sorted((REPO / "tests").rglob("*.py")):
-        source = path.read_text(encoding="utf-8")
+    for path in source_index.files("tests"):
+        source = source_index.text(path)
         for name in ("workspace_gate_child", "workspace_gate_measure", "workspace_default_measure"):
             assert f"import {name}" not in source or path.name in children, path
 

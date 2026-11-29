@@ -2121,6 +2121,28 @@ passes beside a red CI run, §11.4 records the precedent for the fix: request th
 test actually needs rather than inheriting it from a neighbour; and if no rule selected the
 failed test, add a rule (ADR-085 holds the replay).
 
+**A guard reads the repository through the shared source index (#1055).** `tests/source_index.py`
+lists, reads and parses each repository file once: `files(root, pattern)` (sorted; the walk does
+not enter `__pycache__` at any depth, nor `venv`, `.venv` or `.claude/worktrees` under the repository
+root; a root outside the repository raises `ValueError`), `tracked_files()` (`git ls-files`),
+`text(path)` and `tree(path)`. Every caller gets the same object, so a guard only reads a returned
+tree (copy it with `copy.deepcopy` before a change; the ADR-085 addendum says what holds this).
+The cache
+lives in memory for the process, one per xdist worker, and nothing is stored on disk. Texts cost
+about 25 MB, trees about 40 times their text: the four largest workers peak at 5.92 GB in all
+instead of 4.04 GB (1.57 GB against 1.13 GB for the highest). Dropping the trees at each module's
+end does not lower the highest worker's peak, which one module (`test_settings_chokepoint.py`
+parses `src/`, `tests/` and `scripts/`) reaches alone. `text` and `tree` check on every call that the path is a
+repository file and refuse any other; a planted file under `tmp_path` goes through
+`tree_or_parse` / `text_or_read`, which parse or read it without the cache. The caches are keyed on
+the path, the modification time and the size, so a rewritten file is read again, a deleted file
+raises `FileNotFoundError` and a repaired file parses; no test writes into the repository's own
+tree, and a guard that must see a changed file plants it under `tmp_path`. A guard that asks several tests the same question keeps
+its own answer for the process (`_status_arguments`, `scanned_text`, `_flattened_repository_file`
+with `functools.cache`; `walking_helpers(ROOT)` in a module variable). `tests/unit/test_guard_marker.py`
+counts a call of any public function of the index as a walk. The measurements are in the
+ADR-085 addendum.
+
 One consequence of parallelism is worth expecting: **a hang presents as a crashed
 worker**, not as a clean abort. The `pytest-timeout` guard still applies per test (#448
 and the 2026-08-17 stall earn it); xdist kills and restarts the one worker and

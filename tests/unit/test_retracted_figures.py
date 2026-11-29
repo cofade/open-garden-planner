@@ -27,6 +27,7 @@ is not closable by a static check at all.
 """
 from __future__ import annotations
 
+import functools
 import os
 import re
 import subprocess
@@ -34,6 +35,8 @@ import sys
 from pathlib import Path
 
 import pytest
+
+from tests import source_index
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -75,6 +78,22 @@ _RETRACTION_RECORDERS = (
 _LINT_FIXTURES = (REPO_ROOT / "tests" / "unit" / "test_retracted_figures.py",)
 
 
+@functools.cache
+def _flattened_repository_file(path: Path) -> str:
+    return re.sub(r"\s+", " ", source_index.text(path))
+
+
+def _flattened(path: Path) -> str:
+    """The file's text with each run of white space made one space.
+
+    A repository file is read and flattened once per process (source index, #1055);
+    a planted control corpus (``tmp_path``) is read directly and enters no cache.
+    """
+    if source_index.in_repository(path):
+        return _flattened_repository_file(path)
+    return re.sub(r"\s+", " ", path.read_text(encoding="utf-8"))
+
+
 def _stale_over(corpus, patterns) -> list[str]:
     """The lint's real matching, over a supplied corpus.
 
@@ -86,7 +105,7 @@ def _stale_over(corpus, patterns) -> list[str]:
     for path in corpus:
         if path in _RETRACTION_RECORDERS or path in _LINT_FIXTURES:
             continue
-        text = re.sub(r"\s+", " ", path.read_text(encoding="utf-8"))
+        text = _flattened(path)
         for pattern, allowed in patterns:
             for match in pattern.finditer(text):
                 # Groups can carry thousands separators (`1,849`); the inline
@@ -319,6 +338,7 @@ class TestDocumentsOnlyQuoteFiguresTheHarnessesProduce:
         assert not stale, "\n  ".join(stale)
 
 
+@pytest.mark.guard
 class TestEachLintPatternCanActuallyFire:
     """A pattern that cannot fire is not a guard.
 

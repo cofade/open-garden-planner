@@ -230,6 +230,8 @@ Decision rule: **a unit test suffices only when the logic is Qt-free and the US'
 
 Test-suite hygiene inherited automatically from `tests/conftest.py` (don't re-implement): offscreen Qt, isolated `QSettings` store cleared per test, weather network stubbed, agent-API server disabled.
 
+A new guard test (a test that reads the repository's files and checks a rule) carries the `guard` marker and reads the repository through `tests/source_index.py` (`files`, `tracked_files`, `text`, `tree`; #1055, §8.10.4): each file is read and parsed once per process, so do not change a returned tree, and parse a planted `tmp_path` file yourself - the index refuses it. Prove the guard on a planted violation before you trust it.
+
 ---
 
 ## Sibling cross-references
