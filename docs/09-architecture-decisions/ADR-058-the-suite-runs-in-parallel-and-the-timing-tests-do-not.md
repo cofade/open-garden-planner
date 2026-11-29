@@ -417,7 +417,8 @@ the Coverage partitions took 15 and 17 minutes, Render 3D 24.5 (Linux) and 32.5 
   branch named `master` would otherwise match), and the script escapes every node ID it
   prints. On a red run `Test` stops at its first step, so the joined artifact and the
   comparison exist for green runs; each partition still uploads its own report. The report
-  steps can fail `Test` only through an artifact-service or `gh` outage, not through a test;
+  step tolerates every `gh` failure; checkout, setup-python and the artifact download and
+  upload can still fail `Test` without a failed test (an Actions outage);
   a re-run of `Test` alone is cheap, and the issue placed the report in `Test` on purpose.
 
 **Alternatives.** More than four partitions: each runner pays 60-90 s of set-up, and GitHub
@@ -428,8 +429,9 @@ hand-kept file list per partition would drift; the hash needs no maintenance.
 `[0, 1, 2, 3]`, the `--shard` total equal to the matrix length, no `if`/`continue-on-error` on
 the partition or perf jobs, `Test` with `if: always()`, exact `needs` and the two exact result
 lines, the exact partition command as argv, the report chain and `--event push` for the
-baseline) with 19 mutations; the same total-equals-matrix and exact-command checks for
-Coverage; `scripts/replay_gate_mutations.py` (24 mutations, two pins);
+baseline, the exact script tokens with their operators and the step's whole `env`) with 22
+mutations; the same total-equals-matrix and exact-command checks for
+Coverage; `scripts/replay_gate_mutations.py` (25 mutations, two pins);
 `tests/unit/test_quick3d_packaging.py::TestRenderJob` (the union of the groups is the old file
 list, no file in two groups, the extra steps in exactly one group per system).
 

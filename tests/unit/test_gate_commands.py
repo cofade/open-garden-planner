@@ -1448,6 +1448,13 @@ TEST_PARTITION_COMMANDS = [
      "--shard=${{", "matrix.shard", f"}}}}/{PARTITIONS}", "2>&1"],
     ["tee", "test-durations.txt"],
 ]
+#: The same script as whitespace-split tokens. `_commands_of` drops the operator between two
+#: commands, so `pytest … || tee …` and `pytest … & tee …` (a red suite reported green) give
+#: the same argv list as the real pipe; this list keeps the `|` (#1051 review round 2).
+TEST_PARTITION_SCRIPT = (
+    "set -o pipefail pytest tests/ -v --durations=0 -p scripts.ci_shard "
+    f"--shard=${{{{ matrix.shard }}}}/{PARTITIONS} 2>&1 | tee test-durations.txt"
+).split()
 COVERAGE_PARTITION_COMMANDS = [
     ["python", "-m", "pytest", "tests/", "-v", "-m", "not perf", "--durations=0",
      "-p", "scripts.ci_shard", "--shard=${{", "matrix.shard", f"}}}}/{PARTITIONS}",
@@ -1590,7 +1597,11 @@ def _assert_test_topology(workflow: dict) -> None:
     assert run_steps[0].get("shell") == "bash", "without `shell: bash`, `tee` can mask a red suite"
     assert _commands_of(run_steps[0]["run"]) == TEST_PARTITION_COMMANDS, (
         _commands_of(run_steps[0]["run"]))
+    assert run_steps[0]["run"].split() == TEST_PARTITION_SCRIPT, run_steps[0]["run"]
     assert not _pytest_addopts_env(run_steps[0], shards), "PYTEST_ADDOPTS reaches the partition"
+    assert run_steps[0].get("env") == {"QT_QPA_PLATFORM": "offscreen"}, (
+        "any other variable (PYTEST_PLUGINS, PYTEST_ADDOPTS, …) can change the run unseen")
+    assert "env" not in shards, "a job-level env reaches the partition step unseen"
     assert "scripts.ci_shard" not in str(perf), "the serial perf run must not be partitioned"
     for name, job in (("test-shards", shards), ("test-perf", perf)):
         assert "if" not in job, f"`{name}` is conditional"
@@ -1655,6 +1666,7 @@ def test_the_test_partitions_and_their_aggregate_are_pinned() -> None:
     "aggregate_not_always", "perf_job_if_false", "aggregate_renamed",
     "or_true", "exit_0", "collect_only", "subdirectory", "k_filter", "addopts_env",
     "no_pipefail", "second_shard_override", "baseline_from_any_event", "one_report_joined",
+    "or_tee", "background_tee", "plugins_env",
 ])
 def test_test_topology_pin_rejects_a_partition_that_cannot_fail_test(mutation: str) -> None:
     import yaml
@@ -1706,6 +1718,12 @@ def test_test_topology_pin_rejects_a_partition_that_cannot_fail_test(mutation: s
     elif mutation == "baseline_from_any_event":
         report = next(s for s in jobs["test"]["steps"] if "compare_test_durations" in str(s.get("run", "")))
         report["run"] = report["run"].replace(" --event push", "")
+    elif mutation == "or_tee":
+        run_step["run"] = run_step["run"].replace("2>&1 | tee", "2>&1 || tee")
+    elif mutation == "background_tee":
+        run_step["run"] = run_step["run"].replace("2>&1 | tee", "2>&1 & tee")
+    elif mutation == "plugins_env":
+        run_step["env"]["PYTEST_PLUGINS"] = "no_such_plugin"
     elif mutation == "one_report_joined":
         join = next(s for s in jobs["test"]["steps"] if s.get("name") == "Join the four reports")
         join["run"] = join["run"].replace("durations/*/", "durations/test-durations-linux-0/")

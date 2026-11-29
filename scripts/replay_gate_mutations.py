@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Replay twenty-four in-tree perturbations of ``ci.yml`` and assert the gate pins notice.
+"""Replay twenty-five in-tree perturbations of ``ci.yml`` and assert the gate pins notice.
 
 ``tests/unit/test_gate_commands.py::test_ci_runs_the_whole_perf_set_serially`` is the
 pin that keeps the perf gate honest: the ``Test performance`` job (``test-perf``) must run
@@ -8,7 +8,7 @@ them, and the serial coverage job must measure them separately.
 ``test_the_test_partitions_and_their_aggregate_are_pinned`` keeps the required ``Test``
 check honest since #1051: it aggregates the four ``test-shards`` partitions and
 ``test-perf``, and a failed partition must fail it rather than skip it. This harness
-verifies that the two pins catch regressions across 22 perturbations (and continue to
+verifies that the two pins catch regressions across 23 perturbations (and continue to
 pass 2 benign controls).
 
 Each case edits ``ci.yml``, runs the pin, and records whether the pin failed. A case
@@ -217,6 +217,12 @@ MUTATIONS: tuple[Mutation, ...] = (
         "caught",
         lambda t: _replace(t, f"{SHARD_RUN}\n", f"{SHARD_RUN} || true\n"),
         lambda p: _assert_true("|| true" in _step(p, "test-shards", "Run tests")["run"]),
+    ),
+    Mutation(
+        "|| instead of | between a partition and tee",
+        "caught",
+        lambda t: _replace(t, f"{SHARD_RUN}\n", SHARD_RUN.replace("2>&1 | tee", "2>&1 || tee") + "\n"),
+        lambda p: _assert_true("2>&1 || tee" in _step(p, "test-shards", "Run tests")["run"]),
     ),
     Mutation(
         "a second --shard override on a test partition",

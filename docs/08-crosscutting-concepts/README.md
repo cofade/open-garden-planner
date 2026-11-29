@@ -2002,7 +2002,7 @@ mandatory producer inputs and their failure propagation;
 `test_the_test_partitions_and_their_aggregate_are_pinned` and
 `test_test_topology_pin_rejects_a_partition_that_cannot_fail_test` do the same for
 `Test` (#1051), including a `--shard` total that differs from the matrix length.
-`scripts/replay_gate_mutations.py` replays 24 workflow mutations against the perf
+`scripts/replay_gate_mutations.py` replays 25 workflow mutations against the perf
 and Test pins.
 The phenology 300-plant gate keeps 16 ms in uninstrumented runs, including CI.
 Under coverage it uses the existing snapshot-budget tracer factor (10×) without
