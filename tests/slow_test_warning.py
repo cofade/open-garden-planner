@@ -91,7 +91,9 @@ def warm_shared_caches(item: pytest.Item) -> None:
     such a test pays, as before #1059. ``tests/conftest.py`` calls this from a
     ``pytest_runtest_protocol`` wrapper: pytest times setup, call and teardown inside the
     protocol, so the warm-up is in no test's duration (it is in the hang guard's, which
-    times the whole protocol). An error is said on stderr and left to the test.
+    times the whole protocol). An error is said on stderr and left to the test. A module's
+    hook runs outside every fixture, so it must be pure: no Qt objects, no settings, no
+    network.
     """
     if item.get_closest_marker("guard") is not None:
         from tests import source_index

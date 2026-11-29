@@ -2130,7 +2130,8 @@ setup, call and teardown inside the protocol, so the warm-up is in no test's dur
 fall inside pytest-timeout's hang guard, which times the protocol). It is lazy: only a worker that runs
 such a test pays it, as before #1059 (the source index alone measured 12-15 s and about 1 GB on
 the dev box). A module that adds a process cache used by several of its tests defines that
-function too. A costly module or session fixture still lands on its first test. A failed
+function too, and keeps it pure: no Qt objects, no settings, no network and no fixtures, because
+it runs outside every fixture, before the session's isolation fixtures on a worker's first test. A costly module or session fixture still lands on its first test. A failed
 warm-up writes one line to stderr and leaves the error to the test. The duration report's
 totals leave the warm-up out; the job's wall time does not. A test over the budget still reads `passed` in pytest's summary line: the budget's section and the exit code are the verdict.
 
