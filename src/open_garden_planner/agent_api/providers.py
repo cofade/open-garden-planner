@@ -68,8 +68,9 @@ class SetLayerPropertyProvider(Protocol):
 
     Same reasoning as :class:`CreateObjectProvider`: ``visible``/``locked`` are
     both ``bool | None``, so a transposition would be type-identical and
-    silently toggle the wrong property (and toggling ``locked`` is refused by
-    policy — a transposed argument must not sneak past that refusal).
+    silently toggle the wrong property (``locked`` is agent-writable in both
+    directions since #365, so a transposed argument would lock or unlock a
+    layer the agent never meant to touch).
     ``server.py`` calls it by keyword.
     """
 
@@ -271,7 +272,8 @@ class AgentProviders:
         set_layer_property: **Write (D2.4).** Takes ``(layer_id, visible,
             opacity, locked)``; runs one undoable ``SetLayerPropertyCommand``
             per call, so exactly one property may change per call. ``locked``
-            is refused by policy in both directions (ADR-036 D2.4 addendum).
+            may be set in both directions: agents can lock and unlock a
+            layer since #365.
         undo: **Write (MCP history).** Reverses exactly one command on the
             global, GUI-shared LIFO history stack. Refuses an empty stack.
         redo: **Write (MCP history).** Reapplies exactly one command on the

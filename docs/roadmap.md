@@ -36,6 +36,7 @@ No roadmap phase is active. Open work is tracked in GitHub issues; the current t
 | 3D rendering quality and performance | #744, #804, #806, #809, #831, #1012, #1061 | The 3D view's trust and frame budget. #1061 collects the 3D backlog package's known smells. #804 (a smooth year lapse) waits on a recorded tour's per-date memory cost (about 11-17 MB a date, measured in #1013's work). #806's eye-level night, #809's real device-loss recovery, #831's pane-versus-capture occlusion and #1012's orbit swim (`aoBias` 1.4) each wait on an owner decision. |
 | Documentation before advertising | #939 | The user-facing documents describe today's product before it is shared. |
 | 2D canvas follow-ups | #855 | Open-frame weighted-path cost for hundreds of garden lights at a grazing sun. |
+| Agent parity (epic #810) | #811-#826, #832-#835 | Every user action reachable as an MCP tool, enforced by gates (ADR-084). #811 shipped in v1.43.5 (ADR-084, golden surface snapshot); #812 comes next. |
 | SVG export polish | #1029 | Clipped-stroke editability, halo metrics and the badge typeface after #850's size fix. |
 | Test suite latency | #1049 and its package issues | CI wait and render-tier time |
 

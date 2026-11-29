@@ -597,10 +597,14 @@ The runbook for acting on the monthly issue:
    `dev` extra, follows it) and keep `mcp` on v1; `tests/unit/test_dependency_governance.py`
    pins those caps. Any change of the Qt pair's version also triggers the QTBUG-151940 re-check (TD-040, §8.29.5 known
    limit 11) and the QTBUG-152289 re-check (TD-041, §8.29.15 "Re-check QTBUG-152289").
-3. `python scripts/check_dependency_lock.py` (lock/export agreement) and the full gates,
+3. If `mcp` or `pydantic` moved, `tests/unit/test_agent_api_surface.py` fails until you
+   regenerate `tests/data/agent_api_surface.json` with
+   `scripts/snapshot_agent_surface.py --update` and say in the PR that the change is the
+   toolchain's (ADR-084).
+4. `python scripts/check_dependency_lock.py` (lock/export agreement) and the full gates,
    including the frozen-exe smoke and `--selftest` — a dependency change is exactly what
    those checks exist for.
-4. Open a reviewed PR. No auto-merge.
+5. Open a reviewed PR. No auto-merge.
 
 **A security advisory between refreshes** (the `Dependencies` job is red on `master` with no
 code change — PF-CI-12): do NOT run the full `uv lock --upgrade` under that pressure, it
@@ -609,7 +613,8 @@ the package (the build group), then `uv lock --upgrade-package <name>` per packa
 re-export `pylock.toml` with `uv export` and exactly the arguments of
 `scripts/check_dependency_lock.py`'s `EXPORT_ARGS`, `python scripts/check_dependency_lock.py`,
 the CI `pip-audit` command over the export, and the frozen build (the bundle's inventory,
-smoke and `--selftest`) when the package is in the bundle. #571 is the worked example
+smoke and `--selftest`) when the package is in the bundle; an `mcp` or `pydantic` move may
+also need the Agent API surface snapshot regenerated (step 3 above). #571 is the worked example
 (setuptools 82.0.0 → 84.1.0, filelock 4.2.0 → 4.2.4, nothing else moved). Such a PR is a
 `fix(...)` when the shipped bundle changes — its release clears the advisory from the
 published SBOM — and a `chore(deps):` otherwise.

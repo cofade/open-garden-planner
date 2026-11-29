@@ -469,7 +469,7 @@ Black-box view of the unified Tasks tab. See ADR-029 and FR-TASK.
 
 ## 5.6 Agent API Subsystem (US-D1.1/D1.2/D1.3/D1.4/D1.5/D1.6/D2.0–D2.6/D3.1–D3.4)
 
-Black-box view of the embedded MCP server for AI agents. See ADR-033/034/035/036, FR-AGENT, §8.19. Default-on, loopback-only, toggle to disable; structural/spatial/diagnostics/vision reads plus four file-producing export/save tools (D1.4, no scene mutation except `save_plan`); five read-only resources + two read-analysis prompts (D1.5, no new business logic — reuse the same providers as the tools); an in-app "Connect your AI assistant" onboarding dialog (D1.6, detects Cursor/Claude Code/Claude Desktop and registers the connect URL where each client's own docs support it safely); and the token-gated D2 write surface, including live geometry reads, absolute positioning, vertex edits, and the global GUI/agent `undo`/`redo` bridge.
+Black-box view of the embedded MCP server for AI agents. See ADR-033/034/035/036, FR-AGENT, §8.19. Default-on, loopback-only, toggle to disable; structural/spatial/diagnostics/vision reads plus four file-producing export/save tools (D1.4, no scene mutation except `save_plan`); read-only resources (seven today; five from D1.5) and read-analysis prompts (D1.5, no new business logic — reuse the same providers as the tools); an in-app "Connect your AI assistant" onboarding dialog (D1.6, detects Cursor/Claude Code/Claude Desktop and registers the connect URL where each client's own docs support it safely); and the token-gated D2 write surface, including live geometry reads, absolute positioning, vertex edits, and the global GUI/agent `undo`/`redo` bridge.
 
 | Building block | Responsibility | Interface (in → out) |
 |----------------|----------------|----------------------|
@@ -512,8 +512,9 @@ bed-reparenting behavior. All constrained geometry writes refuse at the shared
 perimeter; `get_geometry` remains the unauthenticated explanatory read.
 
 D3 adds domain adapters over companion, succession, task and soil services. With
-editing enabled, the registered surface is **57 tools, 5 resources and 6 prompts**;
-the write tools disappear when the write gate is off. `agent_api/domain.py`
+editing enabled, the registered surface is **58 tools, 7 resources and 6 prompts**
+(31 tools with the write gate off; the write tools disappear then). The committed
+snapshot `tests/data/agent_api_surface.json` is the exact record (#811, ADR-084). `agent_api/domain.py`
 curates task lists/month buckets and soil records/recommendations/mismatches;
 `schema.py` owns the per-bed models and explicit soil aggregate envelopes.
 `prompts.py` composes the four D3 briefs from those curated views. The task/soil

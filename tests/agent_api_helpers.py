@@ -36,7 +36,7 @@ from open_garden_planner.agent_api.server import AgentApiServer, PortInUseError
 
 # The only RuntimeError `AgentApiServer.start()` raises for "the bind lost a race" is
 # this one; `start()` raises it after the server thread dies before uvicorn is
-# listening (server.py:2667). Matching the message is what keeps an unrelated
+# listening (`AgentApiServer._start_locked`). Matching the message is what keeps an unrelated
 # RuntimeError from being mistaken for a port collision.
 NOT_STARTED = "Agent API server failed to start"
 
@@ -83,7 +83,7 @@ def start_server(providers: Any, **kwargs: Any) -> tuple[AgentApiServer, int]:
             continue
         # `start()` returning normally has TWO meanings, and the difference matters:
         # either uvicorn reported itself ready, or the ready-deadline expired and it
-        # logged a warning (server.py:2671). `AgentApiServer.is_running` is only "the
+        # logged a warning (also in `AgentApiServer._start_locked`). `AgentApiServer.is_running` is only "the
         # thread is alive", which is true in both - so testing it would hand back a
         # server that is running but not listening, which is the exact defect this
         # module's docstring says it refuses to create. Use the same predicate
