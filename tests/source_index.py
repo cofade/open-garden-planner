@@ -14,7 +14,10 @@ and parses each file once per process and hands every caller the same object
 * Only files inside the repository go through the cache. :func:`text` and
   :func:`tree` refuse a path outside ``REPO`` on every call (a ``tmp_path`` file a
   test planted, for example); :func:`parse` parses any file without the cache. No
-  test writes into the repository's own tree, and the caches are keyed on the file's
+  test writes into the repository's own tree: the listing of :func:`files` and the
+  verdicts some guards cache from it are a snapshot of the tree for the process,
+  taken once (a test that must see a new file plants it under ``tmp_path``). The
+  text and tree caches are keyed on the file's
   modification time and size as well as its path: a rewritten file is read again, a
   deleted one raises ``FileNotFoundError``, and a file that did not parse and was then
   repaired parses.
