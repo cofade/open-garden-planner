@@ -744,12 +744,18 @@ the transmittance against the trimmed prism, and the turned frame) and
      (`core.scene3d.builders.plants.crown_shadow_shell`, as `roof_triangles`, the
      pitched-roof path of #440): an ellipsoid from 27 % of the height for a deciduous
      crown (the middle of the builder's rolled 21-33 % band), a cone from 10 % for a
-     conifer, an ellipsoid from 60 % for a palm; 12 x 6 facets. Measured against the
+     conifer, an ellipsoid from 58 % for a palm (the middle of its frond tips' band);
+     120 triangles for an ellipsoid, 24 for a cone, cast as the convex hull of their
+     projected corners (`roof_convex`, exact for a convex solid and for its slice above
+     a raised receiver), so a 40-tree plan's day costs about 15 % more than with
+     prisms (it cost 3x as raw triangles). Measured against the
      production meshes' analytic ground shadows at 15 / 35 / 60 degrees: IoU 0.78-0.90
      at a 3D / 2D area of 0.91-1.05 for apple, birch and cherry (the prism: 0.46-0.57),
      0.75-0.80 for a spruce (0.38-0.40), about 0.55 for a palm whatever the shape (its
      spoked fronds); the 2D shadow overlay, the map and every plant estimate share it;
-   - shrubs and perennials keep rule 3: their crown sits on the ground and hides it.
+   - shrubs and perennials keep rule 3: their crown sits on the ground and hides it, and
+     so does a `TREE` whose archetype has no crown shell (a mound or a climber) or whose
+     footprint is not a circle: it keeps its prism, as 3D builds it.
 
    Under a lone tree in midsummer a plant now keeps most of its day (a tomato a metre
    north of a 10 m apple: 13 h; under a spruce's low cone: 4-5 h); the sun-mismatch

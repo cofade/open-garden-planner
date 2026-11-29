@@ -985,7 +985,8 @@ def _glasshouse_frame(
 
 
 def _tree_crown_triangles(
-    item: Any, height: float, footprints: tuple[tuple[Point, ...], ...]
+    item: Any, height: float, footprints: tuple[tuple[Point, ...], ...],
+    at_date: date | None,
 ) -> tuple[Triangle3D, ...]:
     """A tree's shade cast from its crown on a bare trunk (PR #1050, owner's manual
     test): the crown shell of its 3D archetype (``crown_shadow_shell``), placed on
@@ -994,11 +995,15 @@ def _tree_crown_triangles(
     A prism from the ground shaded the ground under every crown all day — a dark
     disc in the hours-of-sun map; the crown lets a low sun in under it and throws
     its shade away from the trunk, as the 3D view's shadows do. ``()`` keeps the
-    prism: a tree the shell table does not list, or a footprint that is not one ring.
+    prism: a tree the shell table does not list, or one that is not a circle (3D
+    builds such a footprint as a prism too).
     """
     from open_garden_planner.core.scene3d.builders.plants import crown_shadow_shell
 
     if len(footprints) != 1 or len(footprints[0]) < 3 or not math.isfinite(height):
+        return ()
+    outline = item_outline(item, at_date)
+    if outline is None or outline.shape != OUTLINE_CIRCLE:
         return ()
     ring = footprints[0]
     xs = [x for x, _y in ring]
@@ -1140,7 +1145,7 @@ def collect_identified_casters(
                     item, kind, meta_dict, height, ridge_item, at_date
                 )
             elif kind == "TREE":
-                roof_tris = _tree_crown_triangles(item, height, footprints)
+                roof_tris = _tree_crown_triangles(item, height, footprints, at_date)
             casters.append(IdentifiedCaster(
                 str(getattr(item, "item_id", id(item))), footprints, height,
                 base_cm,
@@ -1157,7 +1162,10 @@ def collect_identified_casters(
                     else _open_frame(item, kind, height, at_date)
                 ),
                 is_plant=is_plant_type(object_type),
-                is_tree=kind == "TREE",
+                # a tree WITH a crown shell (a crown on a trunk); one whose archetype
+                # reaches the ground keeps its prism and #830's sparing, as a shrub
+                is_tree=kind == "TREE" and bool(roof_tris),
+                roof_convex=kind == "TREE" and bool(roof_tris),
             ))
     _last_identified = (id(scene), at_date, casters)
     return casters

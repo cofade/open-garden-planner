@@ -62,7 +62,14 @@ def test_the_shell_reads_the_builders_own_crown_numbers() -> None:
     constants the shell reads, so a builder change cannot leave the 2D shade behind."""
     assert "d.uf(*CANOPY_CROWN_BASE)" in inspect.getsource(plants._canopy)
     assert "CONIFER_FOOT * h" in inspect.getsource(plants._conifer)
-    assert "PALM_CROWN * h" in inspect.getsource(plants._palm)
+    assert "d.u(*PALM_FROND_TIPS, count)" in inspect.getsource(plants._palm)
+
+
+def test_a_palm_crown_is_an_ellipsoid_from_its_frond_tips() -> None:
+    shell = crown_shadow_shell("TREE", "Windmill Palm", None, 150.0, 500.0)
+    low, high = _z_span(shell)
+    assert low == pytest.approx(sum(plants.PALM_FROND_TIPS) / 2.0 * 500.0)
+    assert high == pytest.approx(500.0)
 
 
 def test_a_tree_in_a_raised_bed_spares_nothing_in_the_map() -> None:
@@ -101,3 +108,66 @@ def test_a_tree_in_a_raised_bed_spares_nothing_in_the_map() -> None:
     as_tree = minutes([bed, tree])
     as_no_plant = minutes([bed, replace(tree, is_plant=False, is_tree=False)])
     assert np.array_equal(as_tree, as_no_plant)
+
+
+@pytest.mark.parametrize("base", [0.0, 38.0])
+@pytest.mark.parametrize("plane", [0.0, 60.0, 250.0])
+@pytest.mark.parametrize(("elevation", "azimuth"), [(8.0, 70.0), (35.0, 150.0), (61.0, 180.0),
+                                                    (20.0, 290.0)])
+def test_the_convex_hull_is_the_union_of_the_projected_triangles(
+        base: float, plane: float, elevation: float, azimuth: float) -> None:
+    """``roof_convex``'s fast path (PR #1050 review: raw triangles cost a 40-tree plan
+    3x) casts the same region as every triangle projected and united — on the ground,
+    on a tree's raised soil, and on a raised receiver's plane through the crown."""
+    import pyclipper
+
+    from open_garden_planner.core.shadow_geometry import (
+        _roof_caster_paths_int,
+        _union_int,
+        shadow_direction_scene,
+    )
+
+    for species in ("Apple Tree", "Spruce"):
+        shell = crown_shadow_shell("TREE", species, None, 200.0, 600.0)
+        direction = shadow_direction_scene(azimuth)
+        exact = _union_int(_roof_caster_paths_int(shell, elevation, direction, base_cm=base,
+                                                  receiver_elev_cm=plane))
+        fast = _roof_caster_paths_int(shell, elevation, direction, base_cm=base,
+                                      receiver_elev_cm=plane, convex=True)
+        assert len(fast) == 1 and len(exact) == 1, (species, len(fast), len(exact))
+        area_exact = abs(pyclipper.Area(exact[0]))
+        clipper = pyclipper.Pyclipper()
+        clipper.AddPath(exact[0], pyclipper.PT_SUBJECT, True)
+        clipper.AddPath(fast[0], pyclipper.PT_CLIP, True)
+        xor = clipper.Execute(pyclipper.CT_XOR, pyclipper.PFT_NONZERO, pyclipper.PFT_NONZERO)
+        # the same region up to the integer grid's rounding along the outline
+        assert sum(abs(pyclipper.Area(path)) for path in xor) < 1e-4 * area_exact, species
+
+
+def test_a_raised_receiver_at_a_crowns_rounded_top_is_not_under_a_prism() -> None:
+    """PR #1050 review (P1): with nothing of the shell above a raised receiver's plane
+    (here the top rounds to the receiver's height) the tree shades nothing there; it
+    must not fall back to its footprint prism, an all-day disc."""
+    from datetime import date
+
+    from open_garden_planner.core.shade_aggregation import (
+        HeatmapGrid,
+        IdentifiedCaster,
+        SunReceiver,
+        compute_sun_exposure,
+        point_rasterizer_reference,
+    )
+    from open_garden_planner.core.shadow_geometry import circle_footprint
+
+    height = 100.0004
+    shell = crown_shadow_shell("TREE", "Apple Tree", None, 200.0, height)
+    tree = IdentifiedCaster(
+        "tree", (tuple(circle_footprint(0.0, 0.0, 200.0)),), height,
+        roof_triangles=shell, is_plant=True, is_tree=True, roof_convex=True)
+    grid = HeatmapGrid.for_rect(-300.0, -300.0, 600.0, 600.0, cell_cm=50.0)
+    receiver = SunReceiver("raised", 0.0, 100.0, elevation_cm=100.0)
+    result = compute_sun_exposure([tree], [receiver], 52.52, 13.405, date(2026, 6, 21), grid,
+                                  point_rasterizer_reference)
+    assert result is not None
+    open_sky = float(result.minutes.max())
+    assert dict(result.receiver_minutes)["raised"] == pytest.approx(open_sky)

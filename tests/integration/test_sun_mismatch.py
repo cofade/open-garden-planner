@@ -26,8 +26,9 @@ def reference_scene():
     scene = CanvasScene(2400, 2400)
     for name, y, radius, height, kind, layer in [
         # a spruce: its crown reaches nearly to the ground, so the tomato a metre
-        # north of its trunk is in deep shade (PR #1050: a tree casts from its crown,
-        # and under a crown on a bare trunk a low sun reaches every plant)
+        # north of its trunk gets about 4 h, too little for full sun (PR #1050: a tree
+        # casts from its crown, and under a crown on a bare trunk a low sun reaches
+        # every plant)
         ("Reference tree", 1200, 400, 1000, ObjectType.TREE, "canopy"),
         ("Northern tomato", 1300, 30, 180, ObjectType.PERENNIAL, "herbaceous"),
         ("Southern tomato", 400, 30, 180, ObjectType.PERENNIAL, "herbaceous"),

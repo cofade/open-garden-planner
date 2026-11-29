@@ -460,6 +460,10 @@ def test_the_ground_under_a_lone_tree_lies_in_its_shade(plot: Plot) -> None:
     near = [result.minutes_at(500.0 + dx, 500.0 + dy)
             for dx in range(-300, 301, 20) for dy in range(-300, 301, 20)]
     assert min(value for value in near if value is not None) > 0.15 * open_sky
+    # the tree's own centre cell is the ground under its crown, not the tree's
+    # estimate of its crown's open-sky sun
+    trunk = result.minutes_at(500.0, 500.0)
+    assert trunk is not None and trunk < 0.95 * open_sky, trunk
     # just south of the trunk the high sun passes under the crown's south edge
     south = result.minutes_at(500.0, 440.0)
     assert south is not None and south > 0.9 * open_sky, south

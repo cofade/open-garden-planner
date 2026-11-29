@@ -528,6 +528,9 @@ class GroupedCaster(NamedTuple):
     fence_width_cm: float = 0.0
     transmittance: float | None = None
     frame: OpenFrame | None = None
+    #: ``roof_triangles`` bound one convex solid (a tree's crown shell, PR #1050):
+    #: its shadow is the convex hull of its projected corners, one ring.
+    roof_convex: bool = False
 
 
 def _path_area_cm2(paths: Iterable[Sequence[tuple[int, int]]]) -> float:
@@ -758,8 +761,10 @@ def compute_grouped_shadows(
             base = caster.base_cm
             roof_tris = caster.roof_triangles
             frame = caster.frame
+            convex = caster.roof_convex
         elif type(caster) is tuple and len(caster) == 2:
             footprints, height, base, roof_tris, frame = caster[0], caster[1], 0.0, (), None
+            convex = False
         else:
             raise TypeError(
                 "a grouped caster is a GroupedCaster or a (footprints, height_cm) tuple, "
@@ -769,14 +774,17 @@ def compute_grouped_shadows(
         if length is not None:
             if roof_tris:
                 paths = _roof_caster_paths_int(
-                    roof_tris, elevation_deg, direction, base_cm=base
+                    roof_tris, elevation_deg, direction, base_cm=base, convex=convex
                 )
             else:
                 start = base_offset_cm(base, elevation_deg)
                 for footprint in footprints:
                     paths.extend(_caster_paths_int(footprint, length, direction, start))
         unioned = _union_int(paths)
-        all_paths.extend(paths)
+        # a triangulated caster (a roof, a tree's crown shell) joins the scene's union
+        # as its own union: re-uniting its overlapping triangles cost a 40-tree plan
+        # 12x (PR #1050 review); a swept prism keeps its paths as they were
+        all_paths.extend(unioned if roof_tris else paths)
         owned.append([_from_int(p) for p in unioned])
     return [_from_int(p) for p in _union_int(all_paths)], owned
 
@@ -814,8 +822,10 @@ def compute_weighted_shadows(
             base = float(getattr(caster, "base_cm", 0.0) or 0.0)
             roof_tris = getattr(caster, "roof_triangles", ()) or ()
             frame = getattr(caster, "frame", None)
+            convex = bool(getattr(caster, "roof_convex", False))
         elif type(caster) is tuple and len(caster) == 2:
             footprints, height, base, roof_tris, frame = caster[0], caster[1], 0.0, (), None
+            convex = False
         else:
             raise TypeError(
                 "a weighted caster must provide footprints and height_cm, "
@@ -867,6 +877,7 @@ def compute_weighted_shadows(
                 direction,
                 base_cm=base,
                 receiver_elev_cm=receiver_elev_cm,
+                convex=convex,
             )
         else:
             # #855: an open frame's prism ends at its own topmost member's shadow,
@@ -877,8 +888,8 @@ def compute_weighted_shadows(
                 for footprint in footprints:
                     paths.extend(_caster_paths_int(footprint, length, direction, start))
 
-        all_paths.extend(paths)
         unioned = _union_int(paths)
+        all_paths.extend(unioned if roof_tris else paths)  # as compute_grouped_shadows
         owner_int_paths.append(unioned)
         owner_transmittances.append(trans)
         owned_shadows.append(([_from_int(p) for p in unioned], trans))
@@ -1246,11 +1257,20 @@ def _roof_caster_paths_int(
     direction: Point,
     base_cm: float = 0.0,
     receiver_elev_cm: float = 0.0,
+    convex: bool = False,
 ) -> list[list[tuple[int, int]]]:
-    """Project 3D structural triangles (walls + pitched roof) onto ``z = receiver_elev_cm`` (#440)."""
+    """Project 3D structural triangles (walls + pitched roof) onto ``z = receiver_elev_cm`` (#440).
+
+    ``convex``: the triangles bound one convex solid (a tree's crown shell, PR #1050),
+    so its shadow is the convex hull of its projected corners: one ring, the region
+    the union of every projected triangle covers, at a fraction of the cost.
+    """
     if elevation_deg < MIN_SUN_ELEVATION_DEG or not roof_triangles:
         return []
     tan_a = math.tan(math.radians(elevation_deg))
+    if convex:
+        return _convex_shell_path_int(roof_triangles, tan_a, direction, base_cm,
+                                      receiver_elev_cm)
     dx, dy = direction
     paths: list[list[tuple[int, int]]] = []
     for tri in roof_triangles:
@@ -1271,6 +1291,59 @@ def _roof_caster_paths_int(
             poly.reverse()
         paths.append(poly)
     return paths
+
+
+def _convex_shell_path_int(
+    triangles: Sequence[Triangle3D],
+    tan_a: float,
+    direction: Point,
+    base_cm: float,
+    receiver_elev_cm: float,
+) -> list[list[tuple[int, int]]]:
+    """The shadow of a convex solid on ``z = receiver_elev_cm``: the convex hull of
+    its corners above the plane (and where its edges cross it), projected along the
+    sun ray, on the integer grid. A plane cuts a convex solid into convex parts, so
+    the hull is exact for a slice too."""
+    dx, dy = direction
+    unclipped = receiver_elev_cm <= 0.0 and all(
+        z + base_cm >= 0.0 for triangle in triangles for _x, _y, z in triangle)
+    corners: set[tuple[float, float, float]] = set()
+    for triangle in triangles:
+        if unclipped:
+            corners.update((x, y, z + base_cm) for x, y, z in triangle)
+        else:
+            corners.update(_clip_triangle_above_z(triangle, base_cm, receiver_elev_cm))
+    if len(corners) < 3:
+        return []
+    projected: set[tuple[int, int]] = set()
+    for x, y, z in corners:
+        reach = max(0.0, z - receiver_elev_cm) / tan_a
+        projected.add((round((x + reach * dx) * CLIPPER_SCALE),
+                       round((y + reach * dy) * CLIPPER_SCALE)))
+    hull = _convex_hull_int(sorted(projected))
+    return [hull] if len(hull) >= 3 else []
+
+
+def _convex_hull_int(points: Sequence[tuple[int, int]]) -> list[tuple[int, int]]:
+    """Andrew's monotone chain over sorted, unique integer points: the hull,
+    counter-clockwise, without collinear points."""
+    if len(points) < 3:
+        return []
+
+    def cross(o: tuple[int, int], a: tuple[int, int], b: tuple[int, int]) -> int:
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+    lower: list[tuple[int, int]] = []
+    for point in points:
+        while len(lower) >= 2 and cross(lower[-2], lower[-1], point) <= 0:
+            lower.pop()
+        lower.append(point)
+    upper: list[tuple[int, int]] = []
+    for point in reversed(points):
+        while len(upper) >= 2 and cross(upper[-2], upper[-1], point) <= 0:
+            upper.pop()
+        upper.append(point)
+    return lower[:-1] + upper[:-1]
 
 
 # ── one caster's ring set as simple rings (issue #444) ────────────

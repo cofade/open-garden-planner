@@ -99,10 +99,11 @@ Ints: TypeAlias = NDArray[np.int64]
 #: Where a tree's crown starts, as a fraction of its height — the builders' own
 #: numbers, which the 2D sun model reads too (``crown_shadow_shell``): a deciduous
 #: crown starts somewhere in this band (rolled per tree), a conifer's lowest whorl
-#: at its foot, a palm's fronds at its crown.
+#: at its foot, a palm's fronds at its crown and their drooping tips in a band.
 CANOPY_CROWN_BASE: Final[tuple[float, float]] = (0.21, 0.33)
 CONIFER_FOOT: Final = 0.10
 PALM_CROWN: Final = 0.78
+PALM_FROND_TIPS: Final[tuple[float, float]] = (0.50, 0.66)
 
 #: Triangles one plant may have — every archetype, every size (the story's gate).
 TRIANGLE_BUDGET: Final = 2000
@@ -1223,7 +1224,7 @@ def _palm(p: _Plan) -> _Shape:
     base = np.concatenate([radial * trunk_radius, np.full((count, 1), crown)], axis=1)
     width = 0.46 * r
     out = _tip_reach(r * d.u(_RIM_REACH, 1.0, count), 0.5 * width * float(_FROND[-1]), 0.22)
-    tip = np.concatenate([radial * out[:, None], (h * d.u(0.50, 0.66, count))[:, None]], axis=1)
+    tip = np.concatenate([radial * out[:, None], (h * d.u(*PALM_FROND_TIPS, count))[:, None]], axis=1)
     length = np.linalg.norm(tip - base, axis=1)
     bow = (h - crown) * d.u(1.25, 1.6, count) / np.maximum(length, 1e-12)
     fronds = _fronds(base, tip, np.full(count, width), bow, _FROND, d.u(0.0, 1.0, count),
@@ -1903,14 +1904,16 @@ def _plant_of(record: Record) -> tuple[SpriteRef, float] | None:
 #: projected analytically): a deciduous crown as an ellipsoid over the middle of its
 #: rolled base band, IoU 0.78-0.90 at a 3D / 2D area of 0.91-1.05 (a cylinder from
 #: the ground read 0.46-0.57); a conifer as a cone from its foot, IoU 0.75-0.80
-#: (0.38-0.40); a palm's spoked fronds as an ellipsoid from 0.6 of its height, IoU
-#: about 0.55 whatever the shape. An archetype not listed keeps its prism.
+#: (0.38-0.40); a palm's spoked fronds as an ellipsoid from the middle of their
+#: drooping tips' band, IoU about 0.55 whatever the shape. An archetype not listed
+#: keeps its prism.
 _CROWN_SHELLS: Final[Mapping[str, tuple[str, float, float]]] = MappingProxyType({
     "canopy": ("ellipsoid", sum(CANOPY_CROWN_BASE) / 2.0, 1.0),
     "conifer": ("cone", CONIFER_FOOT, 1.0),
-    "palm": ("ellipsoid", 0.6, 1.0),
+    "palm": ("ellipsoid", sum(PALM_FROND_TIPS) / 2.0, 1.0),
 })
-#: Facets of a crown shell: around, and from pole to pole of an ellipsoid.
+#: Facets of a crown shell: around (both shapes), and from pole to pole of an
+#: ellipsoid — 120 triangles for an ellipsoid, 24 for a cone.
 _SHELL_AROUND: Final = 12
 _SHELL_ROWS: Final = 6
 

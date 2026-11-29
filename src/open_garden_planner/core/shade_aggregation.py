@@ -157,6 +157,9 @@ class IdentifiedCaster:
     #: cells spare nothing (not even a soil parent: the crown overhangs it), and
     #: its own estimate is unchanged.
     is_tree: bool = False
+    #: ``roof_triangles`` bound one CONVEX solid (a tree's crown shell): its shadow
+    #: is the hull of its projected corners (``shadow_geometry``'s fast path).
+    roof_convex: bool = False
 
 
 @dataclass(frozen=True)
@@ -767,6 +770,7 @@ def _aggregate_day(
                     caster.fence_width_cm,
                     caster.transmittance,
                     caster.frame,
+                    caster.roof_convex,
                 )))
                 continue
             top_cm = caster.base_cm + caster.height_cm
@@ -776,6 +780,12 @@ def _aggregate_day(
                 sliced_roof = _slice_roof_triangles_for_elevation(
                     caster.roof_triangles, caster.base_cm, elev
                 )
+                if caster.roof_triangles and not sliced_roof:
+                    # nothing of the triangulated solid is above this plane (within
+                    # the clip's epsilon): it shades nothing here and must not fall
+                    # back to its footprint prism (PR #1050 review: a tree's crown
+                    # became an all-day disc over a raised receiver near its top)
+                    continue
                 slice_casters.append((caster, GroupedCaster(
                     caster.footprints,
                     eff_height,
@@ -786,6 +796,7 @@ def _aggregate_day(
                     caster.fence_width_cm,
                     caster.transmittance,
                     _slice_frame_for_elevation(caster.frame, caster.base_cm, elev),
+                    caster.roof_convex,   # a convex solid cut by a plane stays convex
                 )))
         exclusions = {caster.item_id: np.isin(group_indices, spared.get(caster.item_id, []))
                       for caster, _ in slice_casters}
@@ -824,6 +835,7 @@ def _aggregate_day(
             caster.fence_width_cm,
             caster.transmittance,
             caster.frame,
+            caster.roof_convex,
         )
         for caster in identified
     ]
