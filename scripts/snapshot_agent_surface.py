@@ -61,6 +61,9 @@ SNAPSHOT_PATH = ROOT / "tests" / "data" / "agent_api_surface.json"
 # The configurations an agent can meet. Write tools exist only when writes are
 # enabled AND a token is set (ADR-036), so "writes on" needs both; the third entry
 # pins that a switched-on toggle without a token still registers no write tool.
+# That guard is build_server's own: the app never reaches it, because
+# AppSettings.agent_api_token regenerates an empty token before the server is
+# built (measured live on #811: an emptied token came back, 58 tools listed).
 CONFIGURATIONS: dict[str, dict[str, Any]] = {
     "writes_off": {"writes_enabled": False},
     "writes_on": {"writes_enabled": True, "write_token": "tok"},
