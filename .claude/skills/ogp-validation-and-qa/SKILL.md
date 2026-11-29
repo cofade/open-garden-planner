@@ -46,8 +46,8 @@ Memorize this ordering. In this project, **"works in tests" ≠ done.**
 | Level | Evidence | Status |
 |---|---|---|
 | 0 | Code compiles, app launches | Not evidence |
-| 1 | Green CI (all ten workflow jobs, `ci.yml`) | **The floor, never the ceiling.** CI has stayed green while the local full suite was broken (see §4, "passes alone" mode). |
-| 2 | Full local gate battery incl. exe smoke (§2 below) | Required before every merge — `ci.yml` has ten jobs: lint, test, security, agent-context, dependencies, types, coverage, coverage-perf, coverage-floor and render3d. None builds the exe; the separate frozen-selftest workflow is path-filtered and release builds happen after merge. |
+| 1 | Green CI (all 12 workflow jobs, `ci.yml`) | **The floor, never the ceiling.** CI has stayed green while the local full suite was broken (see §4, "passes alone" mode). |
+| 2 | Full local gate battery incl. exe smoke (§2 below) | Required before every merge — `ci.yml` has 12 jobs: lint, test-shards, test-perf, test, security, agent-context, dependencies, types, coverage, coverage-perf, coverage-floor and render3d. None builds the exe; the separate frozen-selftest workflow is path-filtered and release builds happen after merge. |
 | 3 | `senior-reviewer` agent pass (`.claude/agents/senior-reviewer.md`), fresh worktree, branch diff | **Mandatory before opening any PR.** All P0/P1 findings addressed, then re-run for a clean re-review. History shows it catches real P0s (e.g. #213: rotated-plant pivot drift found in review round 2). |
 | 4 | **User-confirmed manual testing** | **Sovereign.** The PR stays a *draft* until the user confirms manual testing passed. No agent, test suite, or review substitutes for it. |
 
@@ -67,8 +67,8 @@ Run all of these locally before any PR (commands verified against CLAUDE.md Quic
 
 | Gate | Command | Pass criterion | In CI? |
 |---|---|---|---|
-| Correctness battery | `venv/Scripts/python.exe -m pytest tests/ -v` | 0 failures **in the full run**, not per-file. **Excludes the `perf`-marked timing tests** (row below) | Yes (`ci.yml` `test` job, `QT_QPA_PLATFORM=offscreen`) |
-| Wall-clock budgets | `venv/Scripts/python.exe -m pytest tests/ -m perf -n 0` | green on a quiet runner. `addopts` deselects these from the battery so they never share a runner with workers (§8.10.4) | Yes (`ci.yml`, separate step) |
+| Correctness battery | `venv/Scripts/python.exe -m pytest tests/ -v` | 0 failures **in the full run**, not per-file. **Excludes the `perf`-marked timing tests** (row below) | Yes (`ci.yml` `test-shards` partitions, aggregated by the required `Test`, `QT_QPA_PLATFORM=offscreen`) |
+| Wall-clock budgets | `venv/Scripts/python.exe -m pytest tests/ -m perf -n 0` | green on a quiet runner. `addopts` deselects these from the battery so they never share a runner with workers (§8.10.4) | Yes (`ci.yml` `test-perf` job) |
 | Lint | `venv/Scripts/python.exe -m ruff check src/ tests/ scripts/` | Clean | Yes (`lint` job) |
 | Security (SAST) | `venv/Scripts/python.exe -m bandit -r src/ --severity-level high` | No HIGH findings (MEDIUM/LOW findings are omitted at this reporting threshold — §8.11) | Yes (`security` job) |
 | i18n gate | `python scripts/check_translations.py` | Exact live keys, completed values and verified binaries in every registered locale. **Limit:** unwrapped display text remains invisible | Yes (part of full suite) |

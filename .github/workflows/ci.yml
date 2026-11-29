@@ -56,8 +56,69 @@ jobs:
       - name: Validate repository wiki sources (offline)
         run: python scripts/sync_wiki.py --check
 
-  test:
-    name: Test
+  # The default (non-perf) suite in four disjoint partitions (#1051). Each runner keeps
+  # the tests whose `sha256(nodeid) % 4` equals its index (scripts/ci_shard.py, the same
+  # plug-in the Coverage partitions load), so no hand-kept file list can drift and the
+  # union of the four is the whole suite. The required `Test` job below aggregates them.
+  test-shards:
+    name: Test partition (${{ matrix.shard }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11.9"
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libpulse0 libgl1 libxrandr2 libxext6 libdrm2 libegl1 libxkbcommon0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0
+
+      - uses: ./.github/actions/setup-locked-env
+
+      # `--durations=0` records the per-test cost (#509). Nothing in the repo
+      # captured where the wall clock went, so every speed-up was a guess; this
+      # makes the measurement a byproduct of a run that has to happen anyway.
+      # `tee` keeps the live progress and failures in the log while also writing
+      # the report for the artifact below. `set -o pipefail` keeps a failing suite from
+      # reporting green; it is redundant with the `shell: bash` line further down, which
+      # runs `bash --noprofile --norc -eo pipefail {0}`, and is kept as a visible
+      # declaration of the fail-fast contract at the point of reading rather than as the
+      # mechanism that provides it.
+      #
+      # Parallelism is NOT spelled out here. `addopts` carries `-n auto --dist
+      # worksteal`, which resolves to 4 workers on ubuntu-24.04's 4 vCPUs inside each
+      # partition. On this 20-core box the same flag gave 4.31x over serial at `-n 8`
+      # (673.6s -> 156.2s); at 4 workers the measured figure is 2.7x (245.2s), so 4.31x
+      # must not be quoted as this job's speed-up.
+      #
+      # `python -m pytest`, not `pytest`: only `-m` puts the checkout on sys.path, which
+      # `-p scripts.ci_shard` needs (the console script exits 4, "No module named 'scripts'").
+      - name: Run tests
+        shell: bash
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          set -o pipefail
+          python -m pytest tests/ -v --durations=0 -p scripts.ci_shard --shard=${{ matrix.shard }}/4 2>&1 | tee test-durations.txt
+
+      - name: Upload the partition's duration report
+        if: always()
+        continue-on-error: true  # report only: never decides the required Test (#1051)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-durations-linux-${{ matrix.shard }}
+          path: test-durations.txt
+
+  # The translation gate and the wall-clock-sensitive tests on a runner of their own (#1051).
+  test-perf:
+    name: Test performance
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -77,29 +138,6 @@ jobs:
       - name: Check all translation catalogs against current source
         run: python scripts/check_translations.py
 
-      # `--durations=0` records the per-test cost (#509). Nothing in the repo
-      # captured where the wall clock went, so every speed-up was a guess; this
-      # makes the measurement a byproduct of a run that has to happen anyway.
-      # `tee` keeps the live progress and failures in the log while also writing
-      # the report for the artifact below. `set -o pipefail` keeps a failing suite from
-      # reporting green; it is redundant with the `shell: bash` line further down, which
-      # runs `bash --noprofile --norc -eo pipefail {0}`, and is kept as a visible
-      # declaration of the fail-fast contract at the point of reading rather than as the
-      # mechanism that provides it.
-      #
-      # Parallelism is NOT spelled out here. `addopts` carries `-n auto --dist
-      # worksteal`, which resolves to 4 workers on ubuntu-24.04's 4 vCPUs. On this
-      # 20-core box the same flag gave 4.31x over serial at `-n 8` (673.6s ->
-      # 156.2s); at 4 workers the measured figure is 2.7x (245.2s), so 4.31x must not
-      # be quoted as this job's speed-up.
-      - name: Run tests
-        shell: bash
-        env:
-          QT_QPA_PLATFORM: offscreen
-        run: |
-          set -o pipefail
-          pytest tests/ -v --durations=0 2>&1 | tee test-durations.txt
-
       # The wall-clock-sensitive tests, deselected from the default run by
       # `addopts` (-m 'not perf') so they never share a runner with the parallel
       # workers. They still run on every push, here, alone and serial.
@@ -117,12 +155,84 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: pytest tests/ -m perf -v -n 0
 
+  # The required `Test` check: quality/master-protection.json names this display name.
+  # It runs no test. `if: always()` makes it report when a dependency failed - without it
+  # the job would be SKIPPED, and GitHub treats a skipped required check as passing. The
+  # first step then turns a failed, cancelled or skipped dependency into a failure.
+  # tests/unit/test_gate_commands.py::_assert_test_topology pins both halves.
+  #
+  # The duration report (#1051) is report only; the gate is #1059. The four partitions'
+  # reports are joined into the `test-durations-linux` artifact that ADR-058 names, and
+  # compared with the copy of the last successful master run in the job summary.
+  test:
+    name: Test
+    runs-on: ubuntu-24.04
+    needs: [test-shards, test-perf]
+    if: always()
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Require every partition
+        shell: bash
+        run: |
+          test "${{ needs.test-shards.result }}" = success
+          test "${{ needs.test-perf.result }}" = success
+
+      - name: Check out the report script
+        continue-on-error: true  # report only: never decides the required Test (#1051)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python 3.11
+        continue-on-error: true  # report only: never decides the required Test (#1051)
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11.9"
+
+      - name: Download the partitions' duration reports
+        continue-on-error: true  # report only: never decides the required Test (#1051)
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: test-durations-linux-*
+          path: durations/
+
+      # All four named reports or none: a partial file must never become a master baseline.
+      - name: Join the four reports
+        id: join
+        continue-on-error: true  # report only: never decides the required Test (#1051)
+        shell: bash
+        run: |
+          for i in 0 1 2 3; do test -f "durations/test-durations-linux-$i/test-durations.txt"; done
+          cat durations/test-durations-linux-{0,1,2,3}/test-durations.txt > test-durations.txt
+
       - name: Upload the per-test duration report
-        if: always()
+        if: steps.join.outcome == 'success'  # never upload or compare a partial report
+        continue-on-error: true  # report only: never decides the required Test (#1051)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-durations-linux
           path: test-durations.txt
+
+      # Report only. A missing baseline (the first run, an expired artifact, a token
+      # without `actions: read`) is tolerated here, and the script always exits 0.
+      # `--event push`: only a push to this repository's master is a baseline. A pull
+      # request from a fork whose branch is named `master` also matches `--branch master`,
+      # and its artifact is untrusted (the script escapes every node ID it prints).
+      # On a red run this job stops at its first step, so the joined artifact and this
+      # report exist for green runs only; a red partition's own report is still uploaded.
+      - name: Report test durations against master
+        if: steps.join.outcome == 'success'  # never upload or compare a partial report
+        continue-on-error: true  # report only: never decides the required Test (#1051)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p baseline
+          run_id="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow CI --branch master --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId' || true)"
+          if [ -n "$run_id" ]; then
+            gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name test-durations-linux --dir baseline || echo "no baseline artifact in run $run_id"
+          fi
+          python scripts/compare_test_durations.py --current test-durations.txt --baseline baseline/test-durations.txt --baseline-label "CI run ${run_id:-none} on master" >> "$GITHUB_STEP_SUMMARY"
 
   security:
     name: Security
@@ -218,8 +328,8 @@ jobs:
           name: types-${{ matrix.os }}
           path: type-report.json
 
-  # Two disjoint non-perf slices plus one quiet serial perf run (#601).
-  # Keep branch coverage. The required Coverage context combines ALL THREE data
+  # Four disjoint non-perf slices plus one quiet serial perf run (#601; four since #1051).
+  # Keep branch coverage. The required Coverage context combines ALL FIVE data
   # files and fails if any measurement failed, skipped, or did not upload its data.
   coverage:
     name: Coverage partition (${{ matrix.shard }})
@@ -227,7 +337,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1]
+        shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install Qt system libraries
@@ -243,7 +353,7 @@ jobs:
           COVERAGE_FILE: coverage-data/nonperf-${{ matrix.shard }}.coverage
         run: >
           python -m pytest tests/ -v -m 'not perf' --durations=0
-          -p scripts.ci_coverage_shard --coverage-shard=${{ matrix.shard }}/2
+          -p scripts.ci_shard --shard=${{ matrix.shard }}/4
           --cov=open_garden_planner --cov-branch --cov-report=
       - name: Upload partition coverage
         if: always()
@@ -289,13 +399,13 @@ jobs:
     needs: [coverage, coverage-perf]
     if: always()
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup-locked-env
       - name: Require every measurement
         shell: bash
         run: |
           test "${{ needs.coverage.result }}" = success
           test "${{ needs.coverage-perf.result }}" = success
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-locked-env
       - name: Download every coverage input
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -304,7 +414,7 @@ jobs:
           path: coverage-data/
       - name: Combine all coverage data
         run: |
-          python -m coverage combine coverage-data/nonperf-0.coverage coverage-data/nonperf-1.coverage coverage-data/perf.coverage
+          python -m coverage combine coverage-data/nonperf-0.coverage coverage-data/nonperf-1.coverage coverage-data/nonperf-2.coverage coverage-data/nonperf-3.coverage coverage-data/perf.coverage
           python -m coverage xml -o coverage.xml
       - name: Enforce package line floors
         if: always()
@@ -344,17 +454,36 @@ jobs:
   # addopts' `-n auto` would start several driver processes at once on the
   # one software rasteriser (ADR-058).
   #
+  # #1051: the modules run in four groups per operating system, one runner each, still
+  # one module after the other inside a group (`-n 0`). The groups were balanced on the
+  # per-module CI seconds of master run 46093485109 (ADR-058 addendum): a holds the
+  # capture view alone, the longest module on Windows; c holds the built materials, which
+  # skip on hosted Windows; the workspace lifecycle and the seasonal budget run in d only.
+  # tests/unit/test_quick3d_packaging.py::TestRenderJob pins that the union of the groups
+  # is the old file list, that no file is in two groups, and that d alone runs the two
+  # extra steps.
+  #
   # NOT a required check (quality/master-protection.json): a software
   # rasteriser on a shared runner proves correctness, not speed, and the
   # hardware-only budgets in these tests skip themselves on one.
   render3d:
-    name: Render 3D (${{ matrix.os }})
+    name: Render 3D (${{ matrix.os }}, ${{ matrix.group }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-latest]
+        group: [a, b, c, d]
+        include:
+          - group: a
+            files: tests/integration/test_directors_cut_render.py
+          - group: b
+            files: tests/integration/test_quick3d_lifecycle.py tests/integration/test_quick3d_engine.py tests/integration/test_living_garden_render.py::test_a_second_ambient_load_on_a_live_host_draws
+          - group: c
+            files: tests/integration/test_built_materials_render.py tests/integration/test_quick3d_selftest.py tests/integration/test_quick3d_render.py
+          - group: d
+            files: tests/integration/test_scene3d_ground_render.py tests/integration/test_plant_forge_workspace.py
     env:
       OGP_RENDER3D: "1"
       OGP_RENDER3D_ARTIFACTS: ${{ github.workspace }}/render3d-artifacts
@@ -371,32 +500,32 @@ jobs:
         env:
           QSG_RHI_BACKEND: opengl
           LIBGL_ALWAYS_SOFTWARE: "1"
-        run: xvfb-run -a -s "-screen 0 1920x1080x24" python -m pytest tests/integration/test_quick3d_render.py tests/integration/test_quick3d_engine.py tests/integration/test_quick3d_selftest.py tests/integration/test_quick3d_lifecycle.py tests/integration/test_scene3d_ground_render.py tests/integration/test_directors_cut_render.py tests/integration/test_plant_forge_workspace.py tests/integration/test_living_garden_render.py::test_a_second_ambient_load_on_a_live_host_draws tests/integration/test_built_materials_render.py -v -n 0
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" python -m pytest ${{ matrix.files }} -v -n 0
       - name: Render tier (Windows -- Direct3D 11 on WARP)
         if: runner.os == 'Windows'
-        run: python -m pytest tests/integration/test_quick3d_render.py tests/integration/test_quick3d_engine.py tests/integration/test_quick3d_selftest.py tests/integration/test_quick3d_lifecycle.py tests/integration/test_scene3d_ground_render.py tests/integration/test_directors_cut_render.py tests/integration/test_plant_forge_workspace.py tests/integration/test_living_garden_render.py::test_a_second_ambient_load_on_a_live_host_draws tests/integration/test_built_materials_render.py -v -n 0
+        run: python -m pytest ${{ matrix.files }} -v -n 0
       - name: Default workspace lifecycle (Linux -- G5 close, G6 compatibility)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && matrix.group == 'd'
         env:
           QSG_RHI_BACKEND: opengl
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: xvfb-run -a -s "-screen 0 1920x1080x24" python -m pytest tests/integration/test_view3d_workspace_render.py -m "not perf and not soak" -k "closes_clean or start_that_died or compatibility_mode or try_hardware" -v -n 0
       - name: Default workspace lifecycle (Windows -- G5 close, G6 compatibility)
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && matrix.group == 'd'
         run: python -m pytest tests/integration/test_view3d_workspace_render.py -m "not perf and not soak" -k "closes_clean or start_that_died or compatibility_mode or try_hardware" -v -n 0
       - name: Plant seasonal update budget (Linux)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && matrix.group == 'd'
         env:
           QSG_RHI_BACKEND: opengl
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: xvfb-run -a -s "-screen 0 1920x1080x24" python -m pytest tests/integration/test_plant_forge_workspace.py::test_real_engine_scrubs_300_models_within_frame_budget -m perf -n 0
       - name: Plant seasonal update budget (Windows)
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && matrix.group == 'd'
         run: python -m pytest tests/integration/test_plant_forge_workspace.py::test_real_engine_scrubs_300_models_within_frame_budget -m perf -n 0
       - name: Upload frames, results and logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: render3d-${{ matrix.os }}
+          name: render3d-${{ matrix.os }}-${{ matrix.group }}
           path: render3d-artifacts/
           if-no-files-found: ignore

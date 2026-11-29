@@ -68,8 +68,9 @@ explicitly until a change adds tested compiler support and locale-form validatio
 must never silently fall back to English. The gate does not judge linguistic quality,
 visual fit, or arbitrary text that was never wrapped for translation.
 
-The existing required CI `Test` job runs the checker before pytest, and pytest includes
-the same source/binary gate. Menu mnemonic tests enumerate `SUPPORTED_LANGUAGES`.
+The required CI `Test` check decides it: since #1051 the checker runs in its `test-perf`
+dependency (before the serial perf run), and the default suite, which runs in the four
+`test-shards` partitions, includes the same source/binary gate. Menu mnemonic tests enumerate `SUPPORTED_LANGUAGES`.
 Keep the PR draft until maintainer manual acceptance: View > Language > select locale,
 restart, inspect menus/dialogs in both themes, and check translated data fallbacks.
 See arc42 section 8.3, ADR-008's #496 addendum, and the translation gate tests.

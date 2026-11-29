@@ -1149,7 +1149,7 @@ def test_ci_runs_the_whole_perf_set_serially() -> None:
 
     **Why this parses the YAML rather than grepping the file.** Substring grepping
     for `"tests/ -m perf"` and `"-m perf -n 0"` in the whole text is satisfied by the
-    Coverage job's copy of the command alone, so mutating the Test job's step ("Run
+    Coverage job's copy of the command alone, so mutating the Test performance job's step ("Run
     performance budgets on a quiet runner") would leave a whole-file grep silently green.
     Each job and step must be looked up by key in the parsed structure so that each
     runner's configuration is validated independently.
@@ -1229,28 +1229,28 @@ def test_ci_runs_the_whole_perf_set_serially() -> None:
         )
         return argv
 
-    test_steps = perf_steps("test")
+    test_steps = perf_steps("test-perf")
     # ONE assertion, not two: an `assert test_steps` after this could never fire, because
     # `len(test_steps) == 1` is already false at zero and this message would never print.
     # A dead assertion reads as coverage.
     assert len(test_steps) == 1, (
-        f"expected exactly one step carrying the perf marker in the `test` job, found "
+        f"expected exactly one step carrying the perf marker in the `test-perf` job, found "
         f"{len(test_steps)}. A renamed or moved step is a failure here rather than an empty "
         "result"
     )
     quiet_step, quiet_commands, quiet_gate = test_steps[0]
-    quiet = gated_command("test", quiet_step, quiet_commands, quiet_gate)
+    quiet = gated_command("test-perf", quiet_step, quiet_commands, quiet_gate)
     assert _covers_the_perf_marker(quiet, want_marker=True), (
-        f"the test job's perf command is `{' '.join(quiet)}`. Its `-m` must SELECT `perf`, "
+        f"the test-perf job's perf command is `{' '.join(quiet)}`. Its `-m` must SELECT `perf`, "
         "not deselect it"
     )
     assert _targets_tests_dir(quiet), (
-        f"the test job's perf command is `{' '.join(quiet)}`. It must name `tests/`, not "
+        f"the test-perf job's perf command is `{' '.join(quiet)}`. It must name `tests/`, not "
         "`tests/perf`: the marker means 'wall-clock sensitive', 7 of the 14 marked tests "
         "live outside tests/perf/, and the directory form collects those 7 and PASSES"
     )
     assert _flag_value(quiet, "-n") == "0", (
-        f"the test job's perf command is `{' '.join(quiet)}`; `-n` must be `0`. Without it "
+        f"the test-perf job's perf command is `{' '.join(quiet)}`; `-n` must be `0`. Without it "
         "the timing tests run across workers, which is the condition the split exists to "
         "prevent"
     )
@@ -1288,7 +1288,7 @@ def test_ci_runs_the_whole_perf_set_serially() -> None:
     # count is what stops this pin from silently looking at nothing after a rename.
     found = len(test_steps) + len(coverage_steps)
     assert found >= 3, (
-        f"expected the perf step in `test` plus parallel and serial coverage, found {found} - if a "
+        f"expected the perf step in `test-perf` plus parallel and serial coverage, found {found} - if a "
         "step was renamed or moved, this check has silently stopped looking at it"
     )
 
@@ -1296,7 +1296,12 @@ def test_ci_runs_the_whole_perf_set_serially() -> None:
     # Measured: a job with `if: false`, plus `needs: [that-job]` on `test`, leaves both
     # pins green while the perf step never executes. Plain YAML, no shell involved, and the
     # same "a skipped check is not a passing check" failure as an `if:` on the job itself.
-    for gate_job in ("test", "coverage", "coverage-perf"):
+    #
+    # `test-shards` carries no perf marker, but it is in both loops because the rule is
+    # about the job: the required `Test` aggregates it, and a skipped partition must not
+    # be able to look like a passing one (#1051). `test` itself is NOT here: it carries
+    # `if: always()` on purpose, and `_assert_test_topology` pins that shape instead.
+    for gate_job in ("test-perf", "test-shards", "coverage", "coverage-perf"):
         _seen: set[str] = set()
         _queue = list(_needs_of(jobs[gate_job]))
         while _queue:
@@ -1324,7 +1329,7 @@ def test_ci_runs_the_whole_perf_set_serially() -> None:
 
     # The step-level and job-level neutralisations. They belong here because the pin
     # that finds the steps is the pin that must insist they can fail.
-    for _job_name in ("test", "coverage", "coverage-perf"):
+    for _job_name in ("test-perf", "test-shards", "coverage", "coverage-perf"):
         _gate = jobs[_job_name]
         assert not _gate.get("continue-on-error"), (
             f"the `{_job_name}` job has continue-on-error: every gate inside it - including "
@@ -1386,8 +1391,8 @@ def test_ci_runs_the_whole_perf_set_serially() -> None:
     #         -> `any(token == "--cov-append" for token in serial[0])`.
     #   * `continue-on-error` / `if:` on a perf STEP
     #         -> the `for _step in _gate.get("steps", [])` loop above.
-    #   * `continue-on-error` / `if:` on `test` / `coverage` themselves
-    #         -> the `for _job_name in ("test", "coverage")` loop above.
+    #   * `continue-on-error` / `if:` on `test-perf` / `test-shards` / `coverage` themselves
+    #         -> the `for _job_name in ("test-perf", "test-shards", ...)` loop above.
     #   * a `needs:` dependency that can never run
     #         -> the `needs` walk above. A skipped job is reported differently from a pass.
     #   * an earlier line naming the perf command, a here-doc body supplying the flags, and
@@ -1425,11 +1430,70 @@ def test_ci_runs_the_whole_perf_set_serially() -> None:
     #   * a perf step moved into a reusable workflow is caught by the `found >= 3` guard.
 
 
+#: The partition count of both partitioned suites (#1051). One number for both jobs on
+#: purpose: the pins below fail if either job's matrix or its `--shard=…/N` drifts.
+PARTITIONS = 4
+
+_SHARD_OPTION = re.compile(r"--shard=\$\{\{ matrix\.shard \}\}/(?P<total>\d+)(?!\S)")
+
+
+#: The partition commands, as argv, EXACTLY (#1051 review). The whole default suite now
+#: runs in these two commands, so they get the #513 treatment by equality rather than by
+#: a list of refused shapes: `|| true`, `; exit 0`, `--co`, `tests/unit`, `-k`, a second
+#: `--shard=0/4` override (the last one wins, so every runner would run partition 0) and a
+#: dropped `pipefail` all change the argv list and fail here.
+TEST_PARTITION_COMMANDS = [
+    ["set", "-o", "pipefail"],
+    # `python -m pytest`, not `pytest`: only `-m` puts the checkout on sys.path, and without
+    # it `-p scripts.ci_shard` exits 4 ("No module named 'scripts'"), measured on PR #1064.
+    ["python", "-m", "pytest", "tests/", "-v", "--durations=0", "-p", "scripts.ci_shard",
+     "--shard=${{", "matrix.shard", f"}}}}/{PARTITIONS}", "2>&1"],
+    ["tee", "test-durations.txt"],
+]
+#: The steps of the required `Test` job that only report, and may therefore be advisory.
+TEST_REPORT_ONLY_STEPS = {
+    "Check out the report script",
+    "Set up Python 3.11",
+    "Download the partitions' duration reports",
+    "Join the four reports",
+    "Upload the per-test duration report",
+    "Report test durations against master",
+}
+
+#: The same script as whitespace-split tokens. `_commands_of` drops the operator between two
+#: commands, so `pytest … || tee …` and `pytest … & tee …` (a red suite reported green) give
+#: the same argv list as the real pipe; this list keeps the `|` (#1051 review round 2).
+TEST_PARTITION_SCRIPT = (
+    "set -o pipefail python -m pytest tests/ -v --durations=0 -p scripts.ci_shard "
+    f"--shard=${{{{ matrix.shard }}}}/{PARTITIONS} 2>&1 | tee test-durations.txt"
+).split()
+COVERAGE_PARTITION_COMMANDS = [
+    ["python", "-m", "pytest", "tests/", "-v", "-m", "not perf", "--durations=0",
+     "-p", "scripts.ci_shard", "--shard=${{", "matrix.shard", f"}}}}/{PARTITIONS}",
+     "--cov=open_garden_planner", "--cov-branch", "--cov-report="],
+]
+
+
+def _assert_partitioned(job: dict, command: str) -> None:
+    """The matrix is exactly 0..N-1 and the command's `--shard` total is that same N.
+
+    A total larger than the matrix drops every test whose hash lands in a missing
+    partition, and a smaller one runs some tests twice and others never: both pass green.
+    """
+    matrix = job["strategy"]["matrix"]
+    assert matrix == {"shard": list(range(PARTITIONS))}, matrix
+    assert job["strategy"].get("fail-fast") is False
+    assert "-p scripts.ci_shard" in command
+    totals = [int(match.group("total")) for match in _SHARD_OPTION.finditer(command)]
+    assert totals == [len(matrix["shard"])], (
+        f"`--shard=${{{{ matrix.shard }}}}/N` must appear once with N equal to the matrix "
+        f"length {len(matrix['shard'])}; found {totals} in `{command}`"
+    )
+
+
 def _assert_coverage_topology(workflow: dict) -> None:
     jobs = workflow["jobs"]
     parallel, perf, floor = (jobs[key] for key in ("coverage", "coverage-perf", "coverage-floor"))
-    assert parallel["strategy"]["matrix"] == {"shard": [0, 1]}
-    assert parallel["strategy"].get("fail-fast") is False
     for job in (parallel, perf):
         assert "if" not in job and not job.get("continue-on-error")
         commands = [step for step in job["steps"] if "--cov=" in str(step.get("run", ""))]
@@ -1437,9 +1501,16 @@ def _assert_coverage_topology(workflow: dict) -> None:
         step = commands[0]
         assert "if" not in step and not step.get("continue-on-error")
         assert "--cov-branch" in step["run"]
-    measure = next(step["run"] for step in parallel["steps"] if "--cov=" in str(step.get("run", "")))
-    assert "-p scripts.ci_coverage_shard" in measure
-    assert "--coverage-shard=${{ matrix.shard }}/2" in measure
+    measure_step = next(step for step in parallel["steps"] if "--cov=" in str(step.get("run", "")))
+    measure = measure_step["run"]
+    _assert_partitioned(parallel, measure)
+    assert _commands_of(measure) == COVERAGE_PARTITION_COMMANDS, _commands_of(measure)
+    assert not _pytest_addopts_env(measure_step, parallel), "PYTEST_ADDOPTS reaches the partition"
+    assert measure_step.get("env") == {
+        "QT_QPA_PLATFORM": "offscreen",
+        "COVERAGE_FILE": "coverage-data/nonperf-${{ matrix.shard }}.coverage",
+    }, measure_step.get("env")
+    assert "env" not in workflow, "a workflow-level env reaches every partition unseen"
     for job, data_file, artifact_name in (
         (parallel, "coverage-data/nonperf-${{ matrix.shard }}.coverage", "coverage-data-${{ matrix.shard }}"),
         (perf, "coverage-data/perf.coverage", "coverage-data-perf"),
@@ -1458,6 +1529,9 @@ def _assert_coverage_topology(workflow: dict) -> None:
                                     "path": "coverage-data/"}
     propagate = [step for step in floor["steps"] if step.get("name") == "Require every measurement"]
     assert len(propagate) == 1
+    assert floor["steps"][0] is propagate[0], "the result check must be the first step"
+    # `bash {0}` (no -e) would let only the LAST `test` line decide the step.
+    assert propagate[0].get("shell") == "bash", propagate[0].get("shell")
     assert "if" not in propagate[0] and not propagate[0].get("continue-on-error")
     assert propagate[0]["run"].strip().splitlines() == [
         'test "${{ needs.coverage.result }}" = success',
@@ -1468,8 +1542,9 @@ def _assert_coverage_topology(workflow: dict) -> None:
     assert "if" not in combine[0] and not combine[0].get("continue-on-error")
     commands = _commands_of(combine[0]["run"])
     assert commands == [
-        ["python", "-m", "coverage", "combine", "coverage-data/nonperf-0.coverage",
-         "coverage-data/nonperf-1.coverage", "coverage-data/perf.coverage"],
+        ["python", "-m", "coverage", "combine",
+         *(f"coverage-data/nonperf-{index}.coverage" for index in range(PARTITIONS)),
+         "coverage-data/perf.coverage"],
         ["python", "-m", "coverage", "xml", "-o", "coverage.xml"],
     ]
 
@@ -1484,7 +1559,10 @@ def test_coverage_shards_and_merge_are_pinned() -> None:
 
 
 @pytest.mark.parametrize("mutation", ["missing_shard", "missing_perf", "advisory",
-                                      "skipped_measurement", "lost_branch", "lost_merge_input"])
+                                      "skipped_measurement", "lost_branch", "lost_merge_input",
+                                      "total_differs_from_matrix", "second_shard_override",
+                                      "k_filter", "require_not_first", "require_without_errexit",
+                                      "plugins_env", "workflow_env"])
 def test_coverage_topology_pin_rejects_incomplete_measurements(mutation: str) -> None:
     import yaml
 
@@ -1506,8 +1584,223 @@ def test_coverage_topology_pin_rejects_incomplete_measurements(mutation: str) ->
     elif mutation == "lost_merge_input":
         step = next(s for s in jobs["coverage-floor"]["steps"] if s.get("name") == "Combine all coverage data")
         step["run"] = step["run"].replace("coverage-data/perf.coverage", "")
+    elif mutation == "total_differs_from_matrix":
+        step = next(s for s in jobs["coverage"]["steps"] if "--cov=" in str(s.get("run", "")))
+        step["run"] = step["run"].replace(f"/{PARTITIONS}", f"/{PARTITIONS + 1}")
+    elif mutation == "second_shard_override":
+        step = next(s for s in jobs["coverage"]["steps"] if "--cov=" in str(s.get("run", "")))
+        step["run"] = step["run"].replace("--cov-branch", f"--cov-branch --shard=0/{PARTITIONS}")
+    elif mutation == "k_filter":
+        step = next(s for s in jobs["coverage"]["steps"] if "--cov=" in str(s.get("run", "")))
+        step["run"] = step["run"].replace("--cov-branch", "--cov-branch -k nothing_matches")
+    elif mutation == "require_not_first":
+        steps = jobs["coverage-floor"]["steps"]
+        steps.append(steps.pop(0))
+    elif mutation == "require_without_errexit":
+        jobs["coverage-floor"]["steps"][0]["shell"] = "bash {0}"
+    elif mutation == "plugins_env":
+        step = next(s for s in jobs["coverage"]["steps"] if "--cov=" in str(s.get("run", "")))
+        step["env"]["PYTEST_PLUGINS"] = "no_such_plugin"
+    elif mutation == "workflow_env":
+        workflow["env"] = {"PYTEST_ADDOPTS": "--co"}
     with pytest.raises(AssertionError):
         _assert_coverage_topology(workflow)
+
+
+def _assert_test_topology(workflow: dict) -> None:
+    """#1051: the required `Test` check aggregates four partitions and the perf job.
+
+    The display name `Test` is the branch-protection context. The job runs no test: it
+    must run `if: always()`, or a failed partition would SKIP it and a skipped required
+    check reports as passing; and its first step must turn every non-success of its two
+    dependencies into a failure. The partition and perf jobs themselves must not be able
+    to be skipped or to fail quietly.
+    """
+    jobs = workflow["jobs"]
+    shards, perf, aggregate = (jobs[key] for key in ("test-shards", "test-perf", "test"))
+    run_steps = [step for step in shards["steps"] if "pytest" in str(step.get("run", ""))]
+    assert len(run_steps) == 1, "test-shards must run the suite in exactly one step"
+    _assert_partitioned(shards, run_steps[0]["run"])
+    assert run_steps[0].get("shell") == "bash", "without `shell: bash`, `tee` can mask a red suite"
+    assert _commands_of(run_steps[0]["run"]) == TEST_PARTITION_COMMANDS, (
+        _commands_of(run_steps[0]["run"]))
+    assert run_steps[0]["run"].split() == TEST_PARTITION_SCRIPT, run_steps[0]["run"]
+    assert not _pytest_addopts_env(run_steps[0], shards), "PYTEST_ADDOPTS reaches the partition"
+    assert run_steps[0].get("env") == {"QT_QPA_PLATFORM": "offscreen"}, (
+        "any other variable (PYTEST_PLUGINS, PYTEST_ADDOPTS, …) can change the run unseen")
+    assert "env" not in shards, "a job-level env reaches the partition step unseen"
+    assert "scripts.ci_shard" not in str(perf), "the serial perf run must not be partitioned"
+    for name, job in (("test-shards", shards), ("test-perf", perf)):
+        assert "if" not in job, f"`{name}` is conditional"
+        assert not job.get("continue-on-error"), f"`{name}` has continue-on-error"
+        tests = [step for step in job["steps"] if "pytest" in str(step.get("run", ""))]
+        assert tests, f"`{name}` no longer runs pytest"
+        for step in tests:
+            assert "if" not in step, f"a test step of `{name}` is conditional"
+            assert not step.get("continue-on-error"), f"a test step of `{name}` is advisory"
+    assert aggregate["name"] == "Test"
+    assert aggregate.get("if") == "always()"
+    assert not aggregate.get("continue-on-error")
+    assert sorted(_needs_of(aggregate)) == ["test-perf", "test-shards"]
+    propagate = [step for step in aggregate["steps"] if step.get("name") == "Require every partition"]
+    assert len(propagate) == 1
+    assert aggregate["steps"][0] is propagate[0], "the result check must be the first step"
+    # `bash {0}` (no -e) would let only the LAST `test` line decide the step.
+    assert propagate[0].get("shell") == "bash", propagate[0].get("shell")
+    assert "env" not in workflow, "a workflow-level env reaches every partition unseen"
+    translations = [step for step in perf["steps"]
+                    if step.get("run") == "python scripts/check_translations.py"]
+    assert len(translations) == 1, "the translation gate (#496) must run in test-perf"
+    assert "if" not in translations[0] and not translations[0].get("continue-on-error")
+    assert "if" not in propagate[0] and not propagate[0].get("continue-on-error")
+    assert propagate[0]["run"].strip().splitlines() == [
+        'test "${{ needs.test-shards.result }}" = success',
+        'test "${{ needs.test-perf.result }}" = success',
+    ]
+    # The report-only steps carry `continue-on-error`, so an artifact or summary hiccup cannot
+    # turn `Test` red after every partition passed; nothing else in the job may (#1051).
+    advisory = {step.get("name") for step in aggregate["steps"] if step.get("continue-on-error")}
+    assert advisory == TEST_REPORT_ONLY_STEPS, advisory ^ TEST_REPORT_ONLY_STEPS
+    # Only the two steps that consume the joined report are conditional, and only on the join.
+    conditional = {step.get("name"): step["if"] for step in aggregate["steps"] if "if" in step}
+    assert conditional == dict.fromkeys(
+        ("Upload the per-test duration report", "Report test durations against master"),
+        "steps.join.outcome == 'success'",
+    ), conditional
+    shard_advisory = {step.get("name") for step in shards["steps"] if step.get("continue-on-error")}
+    assert shard_advisory == {"Upload the partition's duration report"}, shard_advisory
+    # The duration report chain: the artifact name is the one ADR-058 refers to, all four
+    # partitions are joined, and the baseline is a PUSH to master - a fork's pull request
+    # from a branch named `master` matches `--branch master` too, and is untrusted.
+    downloads = [step for step in aggregate["steps"] if "download-artifact@" in str(step.get("uses", ""))]
+    assert [step["with"] for step in downloads] == [
+        {"pattern": "test-durations-linux-*", "path": "durations/"}]
+    joins = [step for step in aggregate["steps"] if step.get("name") == "Join the four reports"]
+    assert len(joins) == 1
+    assert joins[0].get("id") == "join" and joins[0].get("shell") == "bash"
+    # Every named partition report must exist, or the join fails and nothing is uploaded.
+    assert " ".join(joins[0]["run"].split()) == (
+        'for i in 0 1 2 3; do test -f "durations/test-durations-linux-$i/test-durations.txt"; done '
+        "cat durations/test-durations-linux-{0,1,2,3}/test-durations.txt > test-durations.txt"
+    ), joins[0]["run"]
+    uploads = [step for step in aggregate["steps"] if "upload-artifact@" in str(step.get("uses", ""))]
+    assert [step["with"] for step in uploads] == [
+        {"name": "test-durations-linux", "path": "test-durations.txt"}]
+    reports = [step for step in aggregate["steps"] if "compare_test_durations.py" in str(step.get("run", ""))]
+    assert len(reports) == 1
+    # The lookup sits inside `run_id="$(…)"`, so it is read from the command substitution.
+    lookups = [shlex.split(found) for found in re.findall(r"\$\((gh run list[^)]*)\)", reports[0]["run"])]
+    assert len(lookups) == 1, lookups
+    lookup = lookups[0]
+    assert _flag_value(lookup, "--event") == "push", lookup
+    assert _flag_value(lookup, "--branch") == "master", lookup
+    assert _flag_value(lookup, "--status") == "success", lookup
+    assert "GH_TOKEN" not in aggregate.get("env", {}), "scope the token to the report step"
+
+
+def test_the_test_partitions_and_their_aggregate_are_pinned() -> None:
+    import yaml
+
+    workflow = yaml.safe_load(
+        (_REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    )
+    _assert_test_topology(workflow)
+
+
+@pytest.mark.parametrize("mutation", [
+    "missing_partition", "total_differs_from_matrix", "partition_continue_on_error",
+    "partition_if_false", "perf_missing_from_needs", "changed_require_line",
+    "aggregate_not_always", "perf_job_if_false", "aggregate_renamed",
+    "or_true", "exit_0", "collect_only", "subdirectory", "k_filter", "addopts_env",
+    "no_pipefail", "second_shard_override", "baseline_from_any_event", "one_report_joined",
+    "or_tee", "background_tee", "plugins_env", "require_without_errexit", "workflow_env",
+    "no_translation_gate", "advisory_translation_gate", "advisory_require_step",
+    "advisory_test_step", "advisory_aggregate_job", "partial_join_uploaded",
+    "conditional_require_step",
+])
+def test_test_topology_pin_rejects_a_partition_that_cannot_fail_test(mutation: str) -> None:
+    import yaml
+
+    workflow = yaml.safe_load(
+        (_REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    )
+    jobs = workflow["jobs"]
+    run_step = next(s for s in jobs["test-shards"]["steps"] if "pytest" in str(s.get("run", "")))
+    require = next(s for s in jobs["test"]["steps"] if s.get("name") == "Require every partition")
+    if mutation == "missing_partition":
+        jobs["test-shards"]["strategy"]["matrix"]["shard"] = [0, 1, 2]
+    elif mutation == "total_differs_from_matrix":
+        run_step["run"] = run_step["run"].replace(f"/{PARTITIONS}", f"/{PARTITIONS + 1}")
+    elif mutation == "partition_continue_on_error":
+        jobs["test-shards"]["continue-on-error"] = True
+    elif mutation == "partition_if_false":
+        jobs["test-shards"]["if"] = "false"
+    elif mutation == "perf_missing_from_needs":
+        jobs["test"]["needs"] = ["test-shards"]
+    elif mutation == "changed_require_line":
+        require["run"] = require["run"].replace(
+            'test "${{ needs.test-perf.result }}" = success',
+            'test "${{ needs.test-perf.result }}" != failure',
+        )
+    elif mutation == "aggregate_not_always":
+        del jobs["test"]["if"]
+    elif mutation == "perf_job_if_false":
+        jobs["test-perf"]["if"] = "false"
+    elif mutation == "aggregate_renamed":
+        jobs["test"]["name"] = "Tests"
+    elif mutation == "or_true":
+        run_step["run"] = run_step["run"].replace("tee test-durations.txt", "tee test-durations.txt || true")
+    elif mutation == "exit_0":
+        run_step["run"] = run_step["run"].rstrip("\n") + "; exit 0\n"
+    elif mutation == "collect_only":
+        run_step["run"] = run_step["run"].replace("--durations=0", "--durations=0 --co")
+    elif mutation == "subdirectory":
+        run_step["run"] = run_step["run"].replace("pytest tests/ ", "pytest tests/unit ")
+    elif mutation == "k_filter":
+        run_step["run"] = run_step["run"].replace("--durations=0", "--durations=0 -k nothing_matches")
+    elif mutation == "addopts_env":
+        run_step["env"]["PYTEST_ADDOPTS"] = "--co"
+    elif mutation == "no_pipefail":
+        run_step["run"] = run_step["run"].replace("set -o pipefail\n", "")
+        del run_step["shell"]
+    elif mutation == "second_shard_override":
+        run_step["run"] = run_step["run"].replace(" 2>&1", f" --shard=0/{PARTITIONS} 2>&1")
+    elif mutation == "baseline_from_any_event":
+        report = next(s for s in jobs["test"]["steps"] if "compare_test_durations" in str(s.get("run", "")))
+        report["run"] = report["run"].replace(" --event push", "")
+    elif mutation == "or_tee":
+        run_step["run"] = run_step["run"].replace("2>&1 | tee", "2>&1 || tee")
+    elif mutation == "background_tee":
+        run_step["run"] = run_step["run"].replace("2>&1 | tee", "2>&1 & tee")
+    elif mutation == "plugins_env":
+        run_step["env"]["PYTEST_PLUGINS"] = "no_such_plugin"
+    elif mutation == "require_without_errexit":
+        require["shell"] = "bash {0}"
+    elif mutation == "workflow_env":
+        workflow["env"] = {"PYTEST_ADDOPTS": "--co"}
+    elif mutation == "partial_join_uploaded":
+        upload = next(s for s in jobs["test"]["steps"] if s.get("name") == "Upload the per-test duration report")
+        del upload["if"]
+    elif mutation == "conditional_require_step":
+        require["if"] = "always()"
+    elif mutation == "advisory_require_step":
+        require["continue-on-error"] = True
+    elif mutation == "advisory_test_step":
+        run_step["continue-on-error"] = True
+    elif mutation == "advisory_aggregate_job":
+        jobs["test"]["continue-on-error"] = True
+    elif mutation in ("no_translation_gate", "advisory_translation_gate"):
+        gate = next(s for s in jobs["test-perf"]["steps"]
+                    if s.get("run") == "python scripts/check_translations.py")
+        if mutation == "no_translation_gate":
+            jobs["test-perf"]["steps"].remove(gate)
+        else:
+            gate["continue-on-error"] = True
+    elif mutation == "one_report_joined":
+        join = next(s for s in jobs["test"]["steps"] if s.get("name") == "Join the four reports")
+        join["run"] = join["run"].replace("{0,1,2,3}", "*")
+    with pytest.raises(AssertionError):
+        _assert_test_topology(workflow)
 
 
 def test_the_coverage_floor_step_is_pinned() -> None:
@@ -1546,6 +1839,13 @@ def test_the_coverage_floor_step_is_pinned() -> None:
     assert "--xml coverage.xml" in str(step.get("run")), (
         "the floor step must read the `coverage.xml` the coverage steps write"
     )
+    # The whole command, as tokens: `|| true`, `; exit 0` or a second command would leave
+    # the substring check above green while the floor no longer decides the job (#1051).
+    assert str(step.get("run")).split() == [
+        "python", "scripts/check_coverage_floors.py", "--xml", "coverage.xml",
+        "--report", "coverage-summary.json",
+    ], step.get("run")
+    assert step.get("shell") in (None, "bash"), step.get("shell")
     assert not step.get("continue-on-error"), (
         "the floor step must not set continue-on-error: it is the required status check"
     )

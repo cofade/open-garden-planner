@@ -388,3 +388,83 @@ the existing snapshot-budget tracing factor with CI slack disabled: the real
 `tests/unit/test_gate_commands.py`, `tests/unit/test_perf_marker_guard.py` and the
 existing receiver/harness guards. Measurements and all 116 original marker cases
 are in [the investigation](../11-risks-and-technical-debt/audits/2026-10/ci-latency-601.md).
+
+## ADR-058 addendum: partitioned required checks and render groups (#1051, 29 November 2026)
+
+**Status.** Chore, package 1 of #1049. No test body, no product code, no protection change.
+
+**Context.** Master run 46093485109 (28 November 2026) took 32.5 minutes. `Test` alone was
+24 minutes (the suite 1198 s on four workers, the perf step 191 s) and was the critical path;
+the Coverage partitions took 15 and 17 minutes, Render 3D 24.5 (Linux) and 32.5 (Windows).
+
+**Decision.**
+
+- `Test` keeps its display name and becomes an aggregating job. Its dependencies are
+  `test-shards` (four partitions of the non-perf suite, `scripts/ci_shard.py`, the plug-in that
+  was `scripts/ci_coverage_shard.py`, option `--shard`) and `test-perf` (the translation gate and
+  `pytest tests/ -m perf -v -n 0`, unchanged). It runs `if: always()` and its first step,
+  "Require every partition", fails unless both results are `success`: a job that GitHub skips
+  because a dependency failed reports as passing to branch protection, which is the hole this
+  shape closes (the same shape `Coverage` has since #601).
+- Coverage goes from two to four partitions; `Coverage` combines five named files.
+- Render 3D runs four module groups per operating system (eight runners). The groups were
+  balanced on the measured per-module seconds; the workspace lifecycle and the seasonal-budget
+  steps run in group d only. `-n 0` stays: one software rasteriser per runner.
+- `Test` joins the four duration reports into the `test-durations-linux` artifact this ADR
+  already names and writes a report-only comparison with the last successful master run into
+  the job summary (`scripts/compare_test_durations.py`, exit code always 0). The gate is #1059.
+  The baseline is the last successful **push** run on master (a fork's pull request from a
+  branch named `master` would otherwise match), and the script escapes every node ID it
+  prints. On a red run `Test` stops at its first step, so the joined artifact and the
+  comparison exist for green runs; each partition still uploads its own report. Every step
+  of `Test` after the result check (checkout, setup-python, download, join, upload, report)
+  and each partition's report upload carry step-level `continue-on-error: true`, so an
+  artifact or summary hiccup cannot turn `Test` red after every partition passed; the result
+  check, the test steps and the jobs never do (pinned, with a replay case). The join requires
+  all four named partition reports, and the upload and the comparison run only when it
+  succeeded (`steps.join.outcome == 'success'`), so a partial report never becomes a master
+  baseline.
+
+**Alternatives.** More than four partitions: each runner pays 60-90 s of set-up, and GitHub
+Free runs 20 jobs at a time; the run now has 27 jobs. `xdist_group` stays rejected (above). A
+hand-kept file list per partition would drift; the hash needs no maintenance.
+
+**Pins.** `tests/unit/test_gate_commands.py::_assert_test_topology` (matrix exactly
+`[0, 1, 2, 3]`, the `--shard` total equal to the matrix length, no `if`/`continue-on-error` on
+the partition or perf jobs, `Test` with `if: always()`, exact `needs` and the two exact result
+lines, the exact partition command as argv, the report chain and `--event push` for the
+baseline, the exact script tokens with their operators and the step's whole `env`) with 26
+mutations; the same total-equals-matrix and exact-command checks for
+Coverage; `scripts/replay_gate_mutations.py` (27 mutations, three pins, including `|| true` on the
+floor command, which is now pinned whole);
+`tests/unit/test_quick3d_packaging.py::TestRenderJob` (the union of the groups is the old file
+list, no file in two groups, the extra steps in exactly one group per system).
+
+**Measured (wall time from the run's first job; PR #1064).** Run 2 (run 46256877716,
+attempt 1, commit `6a70c2af`) ran alone and is the representative figure. Run 3 is attempt 2
+of the same commit, started 15 s after another branch's CI run (27 jobs plus its frozen
+self-test): the contention case on GitHub Free's 20 concurrent jobs.
+
+| Job | Before (run 46093485109) | After, run 2 (alone) | After, run 3 (contended) |
+|---|---|---|---|
+| Test (required) | 24 min | 8.1 min | 13.1 min |
+| Coverage (required) | 18 min | 10.9 min | 14.2 min |
+| Coverage partitions | 15 / 17 min (two) | 10.2 / 7.2 / 8.0 / 6.8 min | 7.2 / 10.5 / 7.2 / 7.1 min |
+| Render 3D ubuntu, longest group | 24.5 min | 10.1 min (a) | 10.7 min (c) |
+| Render 3D windows, longest group | 32.5 min | 10.3 min (a) | 12.9 min (d) |
+| Whole run | 32.5 min | 11.2 min | 15.1 min |
+| Passed + skipped over the Test partitions | 27 072 | 27 192 + 373 = 27 565 | same commit |
+| Longest wait in the queue for a job | 0 | 69 s | 329 s |
+
+Run 1 (run 46256207827) failed in all four Test partitions: the `pytest` console script does
+not put the checkout on `sys.path`, so `-p scripts.ci_shard` exited 4. `Test` failed rather than
+being skipped, which is the aggregate behaving as designed on a real runner; the partitions now
+run `python -m pytest`, as Coverage already did.
+
+**Outcome.** Keep four Test partitions, four Coverage partitions and four render groups. On a
+quiet runner the required path (`Coverage`) misses the 10-minute target by about one minute;
+the slowest Coverage partition moved between runs (partition 0 in run 2, partition 1 in run 3),
+so it is runner variance rather than one heavy partition. The whole run meets 13 minutes alone.
+Queue waits come from concurrent runs of other branches on the 20-job limit, which this
+workflow cannot control. A later change can revisit the partition and group counts from the
+duration report.

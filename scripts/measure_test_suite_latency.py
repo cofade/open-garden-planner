@@ -53,7 +53,11 @@ from typing import TypedDict
 # "0.50s setup   tests/unit/test_foo.py::test_bar"
 # "1.20s teardown tests/unit/test_foo.py::test_bar"
 DURATION_LINE = re.compile(
-    r"^(?P<secs>\d+(?:\.\d+)?)s\s+(?P<phase>call|setup|teardown)\s+(?P<node>\S+)"
+    # The node runs to the end of the line: a parametrised ID may hold spaces
+    # (`test_x[two workers]`), and `\S+` merged it with every ID sharing its prefix (#1051).
+    # Linear: no trailing `\s*` after a lazy group (quadratic on a long run of spaces);
+    # every caller strips the line first, so the node ends at the line's last non-space.
+    r"^(?P<secs>\d+(?:\.\d+)?)s\s+(?P<phase>call|setup|teardown)\s+(?P<node>\S.*)$"
 )
 # setup/teardown are reported but are per-test framework overhead, not test cost.
 CALL_ONLY = frozenset({"call"})
