@@ -179,9 +179,12 @@ jobs:
           test "${{ needs.test-shards.result }}" = success
           test "${{ needs.test-perf.result }}" = success
 
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out the report script
+        continue-on-error: true  # report only: never decides the required Test (#1051)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python 3.11
+        continue-on-error: true  # report only: never decides the required Test (#1051)
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11.9"
@@ -193,11 +196,17 @@ jobs:
           pattern: test-durations-linux-*
           path: durations/
 
+      # All four named reports or none: a partial file must never become a master baseline.
       - name: Join the four reports
+        id: join
         continue-on-error: true  # report only: never decides the required Test (#1051)
-        run: cat durations/*/test-durations.txt > test-durations.txt
+        shell: bash
+        run: |
+          for i in 0 1 2 3; do test -f "durations/test-durations-linux-$i/test-durations.txt"; done
+          cat durations/test-durations-linux-{0,1,2,3}/test-durations.txt > test-durations.txt
 
       - name: Upload the per-test duration report
+        if: steps.join.outcome == 'success'  # never upload or compare a partial report
         continue-on-error: true  # report only: never decides the required Test (#1051)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -212,6 +221,7 @@ jobs:
       # On a red run this job stops at its first step, so the joined artifact and this
       # report exist for green runs only; a red partition's own report is still uploaded.
       - name: Report test durations against master
+        if: steps.join.outcome == 'success'  # never upload or compare a partial report
         continue-on-error: true  # report only: never decides the required Test (#1051)
         shell: bash
         env:

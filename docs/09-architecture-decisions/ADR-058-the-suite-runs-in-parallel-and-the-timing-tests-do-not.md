@@ -416,12 +416,14 @@ the Coverage partitions took 15 and 17 minutes, Render 3D 24.5 (Linux) and 32.5 
   The baseline is the last successful **push** run on master (a fork's pull request from a
   branch named `master` would otherwise match), and the script escapes every node ID it
   prints. On a red run `Test` stops at its first step, so the joined artifact and the
-  comparison exist for green runs; each partition still uploads its own report. The four
-  report-only steps of `Test` (download, join, upload, report) and each partition's report
-  upload carry step-level `continue-on-error: true`, so an artifact or summary hiccup cannot
-  turn `Test` red after every partition passed; the result check, the test steps and the jobs
-  never do (pinned, with a replay case). Only checkout and setup-python can still fail `Test`
-  without a failed test (an Actions outage); a re-run of `Test` alone is cheap.
+  comparison exist for green runs; each partition still uploads its own report. Every step
+  of `Test` after the result check (checkout, setup-python, download, join, upload, report)
+  and each partition's report upload carry step-level `continue-on-error: true`, so an
+  artifact or summary hiccup cannot turn `Test` red after every partition passed; the result
+  check, the test steps and the jobs never do (pinned, with a replay case). The join requires
+  all four named partition reports, and the upload and the comparison run only when it
+  succeeded (`steps.join.outcome == 'success'`), so a partial report never becomes a master
+  baseline.
 
 **Alternatives.** More than four partitions: each runner pays 60-90 s of set-up, and GitHub
 Free runs 20 jobs at a time; the run now has 27 jobs. `xdist_group` stays rejected (above). A

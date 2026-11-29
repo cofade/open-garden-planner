@@ -363,10 +363,11 @@ class TestFrozenSelftestWorkflow:
 
 
 #: The two engine commands of `render3d`, exactly (#1051).
-ENGINE_COMMANDS = (
-    'xvfb-run -a -s "-screen 0 1920x1080x24" python -m pytest ${{ matrix.files }} -v -n 0',
-    "python -m pytest ${{ matrix.files }} -v -n 0",
-)
+ENGINE_COMMANDS = {
+    "runner.os == 'Linux'":
+        'xvfb-run -a -s "-screen 0 1920x1080x24" python -m pytest ${{ matrix.files }} -v -n 0',
+    "runner.os == 'Windows'": "python -m pytest ${{ matrix.files }} -v -n 0",
+}
 
 
 class TestRenderJob:
@@ -457,8 +458,9 @@ class TestRenderJob:
         engine = [s for s in job["steps"] if "${{ matrix.files }}" in str(s.get("run", ""))]
         assert len(engine) == 2, "one engine step per operating system"
         # In full: a prefix such as `echo` would keep every substring and suffix check green.
-        assert sorted(step["run"] for step in engine) == sorted(ENGINE_COMMANDS), [
-            step["run"] for step in engine]
+        # Each command under its own system: swapping them would run xvfb on Windows.
+        assert {step["if"]: step["run"] for step in engine} == ENGINE_COMMANDS, [
+            (step.get("if"), step["run"]) for step in engine]
         workspace = [s for s in job["steps"] if WORKSPACE_RENDER in str(s.get("run", ""))]
         budget = [s for s in job["steps"]
                   if "::test_real_engine_scrubs_300_models_within_frame_budget" in str(s.get("run", ""))]
@@ -500,12 +502,22 @@ class TestRenderJob:
          "run: echo python -m pytest ${{ matrix.files }} -v -n 0"),
         ('run: xvfb-run -a -s "-screen 0 1920x1080x24" python -m pytest ${{ matrix.files }}',
          'run: echo xvfb-run -a -s "-screen 0 1920x1080x24" python -m pytest ${{ matrix.files }}'),
-    ], ids=["exclude", "echo_windows", "echo_linux"])
+        ("SWAP", "SWAP"),
+    ], ids=["exclude", "echo_windows", "echo_linux", "swapped_os"])
     def test_the_group_pin_rejects_a_dropped_test(self, monkeypatch, old: str, new: str) -> None:
         import tests.unit.test_quick3d_packaging as module
 
-        assert CI.count(old) == 1, old
-        monkeypatch.setattr(module, "CI", CI.replace(old, new))
+        if old == "SWAP":
+            linux = ENGINE_COMMANDS["runner.os == 'Linux'"]
+            windows = ENGINE_COMMANDS["runner.os == 'Windows'"]
+            mutated = (CI.replace(f"run: {linux}\n", "run: @L@\n")
+                       .replace(f"run: {windows}\n", f"run: {linux}\n")
+                       .replace("run: @L@\n", f"run: {windows}\n"))
+            assert mutated != CI
+        else:
+            assert CI.count(old) == 1, old
+            mutated = CI.replace(old, new)
+        monkeypatch.setattr(module, "CI", mutated)
         with pytest.raises(AssertionError):
             self.test_the_groups_split_the_old_file_list_and_run_the_workspace_gates_once()
 

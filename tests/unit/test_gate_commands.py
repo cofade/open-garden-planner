@@ -1452,6 +1452,8 @@ TEST_PARTITION_COMMANDS = [
 ]
 #: The steps of the required `Test` job that only report, and may therefore be advisory.
 TEST_REPORT_ONLY_STEPS = {
+    "Check out the report script",
+    "Set up Python 3.11",
     "Download the partitions' duration reports",
     "Join the four reports",
     "Upload the per-test duration report",
@@ -1659,8 +1661,12 @@ def _assert_test_topology(workflow: dict) -> None:
     # turn `Test` red after every partition passed; nothing else in the job may (#1051).
     advisory = {step.get("name") for step in aggregate["steps"] if step.get("continue-on-error")}
     assert advisory == TEST_REPORT_ONLY_STEPS, advisory ^ TEST_REPORT_ONLY_STEPS
-    for step in aggregate["steps"]:
-        assert "if" not in step, f"`{step.get('name')}` in `Test` is conditional"
+    # Only the two steps that consume the joined report are conditional, and only on the join.
+    conditional = {step.get("name"): step["if"] for step in aggregate["steps"] if "if" in step}
+    assert conditional == dict.fromkeys(
+        ("Upload the per-test duration report", "Report test durations against master"),
+        "steps.join.outcome == 'success'",
+    ), conditional
     shard_advisory = {step.get("name") for step in shards["steps"] if step.get("continue-on-error")}
     assert shard_advisory == {"Upload the partition's duration report"}, shard_advisory
     # The duration report chain: the artifact name is the one ADR-058 refers to, all four
@@ -1671,8 +1677,12 @@ def _assert_test_topology(workflow: dict) -> None:
         {"pattern": "test-durations-linux-*", "path": "durations/"}]
     joins = [step for step in aggregate["steps"] if step.get("name") == "Join the four reports"]
     assert len(joins) == 1
-    assert _commands_of(joins[0]["run"]) == [
-        ["cat", "durations/*/test-durations.txt", ">", "test-durations.txt"]]
+    assert joins[0].get("id") == "join" and joins[0].get("shell") == "bash"
+    # Every named partition report must exist, or the join fails and nothing is uploaded.
+    assert " ".join(joins[0]["run"].split()) == (
+        'for i in 0 1 2 3; do test -f "durations/test-durations-linux-$i/test-durations.txt"; done '
+        "cat durations/test-durations-linux-{0,1,2,3}/test-durations.txt > test-durations.txt"
+    ), joins[0]["run"]
     uploads = [step for step in aggregate["steps"] if "upload-artifact@" in str(step.get("uses", ""))]
     assert [step["with"] for step in uploads] == [
         {"name": "test-durations-linux", "path": "test-durations.txt"}]
@@ -1705,7 +1715,8 @@ def test_the_test_partitions_and_their_aggregate_are_pinned() -> None:
     "no_pipefail", "second_shard_override", "baseline_from_any_event", "one_report_joined",
     "or_tee", "background_tee", "plugins_env", "require_without_errexit", "workflow_env",
     "no_translation_gate", "advisory_translation_gate", "advisory_require_step",
-    "advisory_test_step", "advisory_aggregate_job",
+    "advisory_test_step", "advisory_aggregate_job", "partial_join_uploaded",
+    "conditional_require_step",
 ])
 def test_test_topology_pin_rejects_a_partition_that_cannot_fail_test(mutation: str) -> None:
     import yaml
@@ -1767,6 +1778,11 @@ def test_test_topology_pin_rejects_a_partition_that_cannot_fail_test(mutation: s
         require["shell"] = "bash {0}"
     elif mutation == "workflow_env":
         workflow["env"] = {"PYTEST_ADDOPTS": "--co"}
+    elif mutation == "partial_join_uploaded":
+        upload = next(s for s in jobs["test"]["steps"] if s.get("name") == "Upload the per-test duration report")
+        del upload["if"]
+    elif mutation == "conditional_require_step":
+        require["if"] = "always()"
     elif mutation == "advisory_require_step":
         require["continue-on-error"] = True
     elif mutation == "advisory_test_step":
@@ -1782,7 +1798,7 @@ def test_test_topology_pin_rejects_a_partition_that_cannot_fail_test(mutation: s
             gate["continue-on-error"] = True
     elif mutation == "one_report_joined":
         join = next(s for s in jobs["test"]["steps"] if s.get("name") == "Join the four reports")
-        join["run"] = join["run"].replace("durations/*/", "durations/test-durations-linux-0/")
+        join["run"] = join["run"].replace("{0,1,2,3}", "*")
     with pytest.raises(AssertionError):
         _assert_test_topology(workflow)
 

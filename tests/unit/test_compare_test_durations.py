@@ -97,6 +97,19 @@ def test_node_ids_with_spaces_stay_distinct(tmp_path: Path, capsys) -> None:
     assert "test_x[two workers]" in out and "test_x[two runners]" in out
 
 
+def test_a_long_whitespace_line_parses_in_linear_time(tmp_path: Path, capsys) -> None:
+    """A hostile baseline line of 100 000 spaces must not stall the parser."""
+    import time
+
+    from scripts.compare_test_durations import parse
+
+    line = "1.00s call tests/unit/test_a.py::test_x" + " " * 100_000 + "y"
+    start = time.perf_counter()
+    result = parse([line, "2.00s call " + " " * 100_000])
+    assert time.perf_counter() - start < 1.0
+    assert list(result.calls) == ["tests/unit/test_a.py::test_x" + " " * 100_000 + "y"]
+
+
 def test_unparsable_and_foreign_lines_are_ignored(tmp_path: Path, capsys) -> None:
     baseline = tmp_path / "base.txt"
     baseline.write_bytes(b"\xff\xfe\x00garbage\n1.2.3s call tests/a.py::t\nnot a line\n"
