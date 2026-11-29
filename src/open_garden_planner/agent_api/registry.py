@@ -20,17 +20,35 @@ registrar's decorators instead of ``@mcp.tool()``:
   - ``toolset``: the named group a client may ask for (``core``, ``cad``,
     ``garden``, ``library``, ``files``, ``view``, ``settings``).
 
-  ``destructive=True`` marks a tool that removes something, replaces the open
-  document or a whole stored record, or can overwrite a file.
+  A tool that changes something (any effect but ``read``) also states two hints,
+  both required, both refused on a ``read`` tool (a read is idempotent and
+  destroys nothing by definition):
+
+  - ``additive``: the call only ADDS (a new object, layer, task, soil record) and
+    changes or removes nothing that already exists. ``False`` for everything that
+    edits, reorders, re-links, replaces, deletes or overwrites, and for ``undo`` /
+    ``redo`` (each reverses or re-applies an arbitrary earlier change).
+  - ``idempotent``: a second call with the SAME arguments, made right after the
+    first, leaves the plan, the files on disk, the app-wide data and the session
+    view state exactly as the first call left them. A repeat that is refused
+    ("already on that layer", "unknown id") or that pushes another undo step
+    holding no change still counts as idempotent: the undo history's depth is not
+    part of that state. The hint is per tool, not per argument, so a tool that
+    accumulates for SOME arguments (``rotate_object`` with ``relative=True``,
+    ``arrange_object`` with ``bring_forward``, ``delete_vertex`` whose index then
+    names the next vertex) is ``False``. When in doubt, ``False``: a wrong
+    ``True`` invites a client to retry a call blindly.
 * ``r.resource(uri, mime_type=...)`` and ``r.prompt(name=...)``.
 
-From ``effect``, ``destructive`` and the tool's name the registrar derives the MCP
+From ``effect``, ``additive`` and ``idempotent`` the registrar derives the MCP
 ``ToolAnnotations`` every tool carries, with all four hints stated (an absent
 ``destructiveHint`` or ``openWorldHint`` means *true* in the MCP specification):
-``readOnlyHint`` for a ``read`` tool, ``destructiveHint`` for a destructive one,
-``idempotentHint`` for a read and for a ``set_...`` tool (the naming rule of
-ADR-084), ``openWorldHint`` for a ``network`` tool. Hints are hints: a client may
-use them to ask the user before a risky call; they are not a permission system.
+``readOnlyHint`` for a ``read`` tool; ``destructiveHint`` for a tool that changes
+something and is not ``additive`` (the specification reads ``destructiveHint:
+false`` as "performs only additive updates"); ``idempotentHint`` for a read and
+for a tool declared ``idempotent``; ``openWorldHint`` for a ``network`` tool.
+Hints are hints: a client may use them to ask the user before a risky call; they
+are not a permission system.
 
 What the registrar keeps exactly as ``@mcp.tool()`` had it, because the SDK reads it
 off the function: the handler stays an explicit, typed ``async def`` with its own
@@ -44,7 +62,8 @@ through it (``inspect.signature`` follows ``__wrapped__``).
 What it adds: a duplicate name is refused with :class:`RegistrationError` (the SDK
 itself only logs a warning and keeps the first), a handler that is not ``async def``
 is refused (the SDK would run it inline and block the server's event loop), an
-unknown effect, gate or toolset is refused, and every registration is recorded in
+unknown effect, gate or toolset is refused, so is a changing tool that leaves
+``additive`` or ``idempotent`` unstated (or a read that states one), and every registration is recorded in
 :attr:`Registrar.registrations` for tests and the later parity gates (epic #810).
 Our metadata stays in that record; the SDK's ``meta=`` argument is not used.
 
@@ -105,7 +124,10 @@ class Registration:
         module: The module that defines the handler.
         effect: The tool's effect; ``None`` for a resource or prompt.
         toolset: The tool's toolset; ``None`` for a resource or prompt.
-        destructive: Whether the tool is marked destructive.
+        additive: Whether a changing tool only adds; ``None`` for a read tool,
+            a resource or a prompt.
+        idempotent: Whether a repeat of the same call changes nothing more;
+            ``True`` for a read tool, ``None`` for a resource or prompt.
     """
 
     kind: Kind
@@ -115,16 +137,28 @@ class Registration:
     module: str
     effect: Effect | None = None
     toolset: Toolset | None = None
-    destructive: bool = False
+    additive: bool | None = None
+    idempotent: bool | None = None
+
+    @property
+    def destructive(self) -> bool:
+        """A tool that changes something and is not additive (``destructiveHint``)."""
+        return self.kind == "tool" and self.effect != "read" and self.additive is False
 
 
-def tool_annotations(name: str, effect: Effect, *, destructive: bool) -> ToolAnnotations:
-    """The MCP hints for a tool, every one stated (see the module docstring)."""
+def tool_annotations(
+    effect: Effect, *, additive: bool | None, idempotent: bool | None
+) -> ToolAnnotations:
+    """The MCP hints for a tool, every one stated (see the module docstring).
+
+    ``additive`` and ``idempotent`` are ignored for a ``read`` tool, which is
+    idempotent and not destructive by definition.
+    """
     read_only = effect == "read"
     return ToolAnnotations(
         readOnlyHint=read_only,
-        destructiveHint=destructive,
-        idempotentHint=read_only or name.startswith("set_"),
+        destructiveHint=not read_only and not additive,
+        idempotentHint=read_only or bool(idempotent),
         openWorldHint=effect == "network",
     )
 
@@ -169,7 +203,8 @@ class Registrar:
         effect: Effect,
         gate: Gate,
         toolset: Toolset,
-        destructive: bool = False,
+        additive: bool | None = None,
+        idempotent: bool | None = None,
         structured_output: bool | None = None,
     ) -> Callable[[Handler], Handler]:
         """Register the decorated ``async def`` as an MCP tool named after it.
@@ -178,9 +213,12 @@ class Registrar:
             effect: What a call changes (see the module docstring).
             gate: ``open`` or ``write_token``.
             toolset: The named group the tool belongs to.
-            destructive: The tool removes something, replaces the open document or
-                a whole stored record, or can overwrite a file. Not allowed with
-                ``effect="read"``.
+            additive: Required unless ``effect="read"`` (and refused there): the
+                tool only adds and changes nothing that exists. ``False`` makes
+                the tool ``destructiveHint``.
+            idempotent: Required unless ``effect="read"`` (and refused there): a
+                repeat of the same call changes nothing more (the rule is in the
+                module docstring).
             structured_output: Passed to ``FastMCP.add_tool`` unchanged. ``False``
                 for a tool that returns an ``Image``, which has no output schema.
         """
@@ -192,8 +230,17 @@ class Registrar:
             raise RegistrationError(
                 f"Unknown toolset {toolset!r}; expected one of {sorted(TOOLSETS)}."
             )
-        if destructive and effect == "read":
-            raise RegistrationError("A read tool cannot be destructive.")
+        if effect == "read":
+            if additive is not None or idempotent is not None:
+                raise RegistrationError(
+                    "A read tool states neither 'additive' nor 'idempotent': it "
+                    "changes nothing, so both hints are derived."
+                )
+        elif additive is None or idempotent is None:
+            raise RegistrationError(
+                f"A tool with effect {effect!r} must state both 'additive' and "
+                "'idempotent' (see agent_api/registry.py)."
+            )
 
         def decorator(fn: Handler) -> Handler:
             self._require_async(fn)
@@ -204,13 +251,16 @@ class Registrar:
                 handler = fn if gate == "open" else self._token_checked(fn)
                 self._mcp.add_tool(
                     handler,
-                    annotations=tool_annotations(name, effect, destructive=destructive),
+                    annotations=tool_annotations(
+                        effect, additive=additive, idempotent=idempotent
+                    ),
                     structured_output=structured_output,
                 )
             self._records.append(
                 Registration(kind="tool", name=name, gate=gate, registered=registered,
                              module=fn.__module__, effect=effect, toolset=toolset,
-                             destructive=destructive)
+                             additive=additive,
+                             idempotent=True if effect == "read" else idempotent)
             )
             return fn
 

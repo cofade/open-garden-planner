@@ -4309,14 +4309,21 @@ declared with `@r.tool(effect=..., gate=..., toolset=...)`:
   docstring). The effect does not decide the gate.
 - `toolset` names its group: `core`, `cad`, `garden`, `library`, `files`, `view`,
   `settings`.
-- `destructive=True` marks a tool that removes something, replaces the open
-  document or a whole stored record, or can overwrite a file.
+- A tool that changes something also states `additive` (it only adds and changes
+  nothing that exists) and `idempotent` (a repeat of the same call right after the
+  first changes nothing more; a refused repeat counts as no change, the undo
+  history's depth is not counted, and a tool that accumulates for some arguments is
+  not idempotent). Both are required for every changing tool and refused on a read.
 
 From these the registrar derives the MCP `ToolAnnotations` every tool carries, with
 all four hints stated (the MCP specification reads an absent `destructiveHint` or
-`openWorldHint` as true): `readOnlyHint` for `read`, `destructiveHint` for the
-destructive tools, `idempotentHint` for reads and `set_...` tools, `openWorldHint`
-for `network`. They are hints a client may use to ask the user first, not a
+`openWorldHint` as true): `readOnlyHint` for `read`, `destructiveHint` for a
+changing tool that is not `additive` (MCP reads `false` as "only additive
+updates"), `idempotentHint` for reads and the tools declared `idempotent`,
+`openWorldHint` for `network`. No hint comes from a tool's name. Pinned by the
+hand-written sets in `tests/unit/test_agent_api_registry.py` and, for the layer
+tools, `set_object_position` and `delete_object`, by calling each twice through a
+real client in `tests/integration/test_agent_api_idempotent_hints.py`. They are hints a client may use to ask the user first, not a
 permission system. The registrar refuses a duplicate name, a non-`async` handler
 and an unknown effect, gate or toolset; the hand-written `WRITE_TOOL_NAMES` in
 `tests/unit/test_agent_api_auth.py` is deliberately not derived from it. **Pitfall

@@ -38,7 +38,7 @@ checks rather than reviewer memory to keep it that way.
 | Parity | An agent must reach the **same outcome with the same undo granularity** as a user. It does not imitate gestures: it passes ids and values where a user drags or picks. |
 | Operations layer | Every user action is an **operation**: one plain function that receives ids and values, performs the change as exactly one undo step, and returns a result. It never reads the current selection and never opens a window. The registry of operations is the Qt-free module `core/operations.py`. The bodies live in `ui/operations/<domain>.py`: they need the scene, so they cannot be in `agent_api` (which may not import `ui`), and GUI code must call them, so they cannot be in `app`. A GUI handler collects input from the selection or a dialog and calls the operation; an MCP tool checks its input and calls the same operation. Because `agent_api` may not import `ui`, a tool reaches the operation by its id in the `core/operations.py` registry, and `app/agent_host.py`, shrunk to a dispatcher, runs the registered body on the main thread. Issue #813 builds this path once; no tool gets a private route. |
 | Tool metadata | Every tool has two separate fields: **`effect`** (read / plan write / app data / view / file / network) and **`gate`** (open / write token). They are separate because the effect does not determine the gate: today some tools write files without the token. Every tool also carries MCP `ToolAnnotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), so a client can ask the user before a risky call. `tests/unit/test_agent_api_sdk_contract.py` pins that the installed SDK accepts them. |
-| Naming | `verb_noun`. A plural noun means the tool takes `item_ids` and is still one undo step. `set_...` tools are idempotent. Parameters are flat and optional; no `oneOf` unions. |
+| Naming | `verb_noun`. A plural noun means the tool takes `item_ids` and is still one undo step. `set_...` tools are idempotent (superseded by the #812 addendum below: idempotency is declared per tool, not read off the name). Parameters are flat and optional; no `oneOf` unions. |
 | Tool budget | About **110 tools** in total (confirmed by the owner, 2026-11-09). One table-driven tool (`set_object_properties`, `set_app_setting`, `set_view_state`) is preferred over many near-identical ones; elsewhere one tool per shape of parameters. |
 | Toolsets | Tools belong to named groups: **core, cad, garden, library, files, view, settings** (names confirmed by the owner, 2026-11-09). A client may ask for a subset in its connect URL; the default is all tools. This is a convenience for small clients, **not a security boundary**. |
 | Gates | Seven gates, each a test in the required "Test" check, each with a test proving it fails on a planted violation. **G1**: commands are constructed and pushed onto the undo stack only inside `ui/operations/`; old sites are counted and the count may only go down. **G2**: the same for changes that bypass the undo stack (`ProjectManager` setters, `mark_dirty`, writes to app-wide libraries and to settings). **G3**: the generic property command is used only from one shared property table. **G4**: every operation has an MCP tool or a listed exemption; every tool's operation exists; unused exemptions fail. **G5**: every tool has a scenario run through a real MCP client; for writes the harness checks one undo step, that undo restores the plan, that redo re-applies it, and which commands really ran. **G6**: operations never reference dialogs or message boxes. **G7**: new menu entries, buttons, widget connections and key handlers declare the operation they trigger, or state that they are view-only and why; old undeclared sites are counted and the count may only go down. |
@@ -94,19 +94,41 @@ Issue #812 implements the "Tool metadata" row and the "File-writing tools" decis
   (`agent_api/registry.py`). The order clients see in `list_tools` follows the modules (each
   module's reads, then its writes) instead of the old "all reads, then all writes"; the golden
   snapshot sorts by name and is unaffected.
-- **One decorator, three required fields.** `@r.tool(effect=..., gate=..., toolset=...)`, with
-  `destructive=True` where it applies, rather than separate read and write decorators: the gate
-  is then stated, not implied, and the same three words reach the operation registry of #813.
+- **One decorator, three required fields.** `@r.tool(effect=..., gate=..., toolset=...)`
+  rather than separate read and write decorators: the gate is then stated, not implied, and the
+  same three words reach the operation registry of #813. A tool that changes something also
+  states `additive=` and `idempotent=` (both required there, both refused on a read).
 - **Annotations, all four hints stated.** `readOnlyHint` = `effect == "read"`;
-  `destructiveHint` = `destructive`; `idempotentHint` = a read or a `set_...` tool;
-  `openWorldHint` = `effect == "network"`. Absent hints would read as "destructive" and "open
-  world" (the MCP defaults), so every tool states every hint.
-- **Destructive set.** The tools that remove something, replace the open document or a whole
-  stored record, or can overwrite a file: `delete_object`, `delete_layer`,
-  `delete_manual_task`, `delete_vertex`, `new_plan`, `open_plan`, `set_succession_plan` (it
-  replaces a bed's plan and deletes it with no entries) and the four file tools (an existing file
-  at the given path is overwritten without asking). This extends the issue's list of five by
-  `delete_vertex`, `set_succession_plan` and the file tools, for those reasons.
+  `destructiveHint` = a changing tool that is not `additive`; `idempotentHint` = a read or a
+  tool declared `idempotent`; `openWorldHint` = `effect == "network"`. Absent hints would read
+  as "destructive" and "open world" (the MCP defaults), so every tool states every hint.
+- **Additive, declared per tool (review of #812).** The MCP specification reads
+  `destructiveHint: false` as "performs only additive updates", so a first version that marked
+  only deletes, replacements and file writes destructive told clients that `move_object`,
+  `undo` or `rename_layer` only add. Now every changing tool is destructive unless it truly
+  only adds: `create_object`, `add_manual_task` and `record_soil_test` (it appends a record to
+  the history). Checked and not additive: `add_vertex` (on a bed the same undo step re-decides
+  which plants the reshaped bed holds, so it can unlink one), `create_layer` (it also switches
+  the active layer, the same session state `set_active_layer` overwrites), `undo`/`redo`
+  (each reverses or re-applies an arbitrary change). The issue's list of five destructive
+  tools is a subset.
+- **Idempotent, declared per tool; this supersedes the "Naming" row's "`set_...` tools are
+  idempotent".** Rule: a second call with the same arguments, right after the first, leaves
+  the plan, the files, the app data and the session view state as the first call left them; a
+  refused repeat ("already on that layer", "unknown id") counts as no change, and the undo
+  history's depth is not part of that state. The hint is per tool, so a tool that accumulates
+  for some arguments is not idempotent. Idempotent: `save_plan`, the three exports (same
+  path, same content), `open_plan`, `edit_manual_task`, `delete_manual_task`, `set_species`,
+  `set_parent_bed`, `resize_object`, `set_vertex`, `set_object_layer`, `rename_layer`,
+  `delete_layer`, `set_active_layer`, `set_layer_property`, `set_object_position`,
+  `delete_object`. Not idempotent: `move_object`, `rotate_object` (`relative=True`),
+  `arrange_object` (`bring_forward`), `add_vertex`, `delete_vertex` (the index then names the
+  next vertex), the three additive tools, `create_layer`, `undo`, `redo`, `new_plan` (a fresh
+  plan gets fresh layer ids) and `set_succession_plan` (each write gives the slots fresh ids).
+  When in doubt the answer is no: a wrong "idempotent" invites a client to retry blindly.
+  Pinned by hand-written sets in `tests/unit/test_agent_api_registry.py` and by
+  `tests/integration/test_agent_api_idempotent_hints.py`, which calls each idempotent layer
+  tool, `set_object_position` and `delete_object` twice through a real client.
 - **Effects and toolsets of today's tools.** Reads are `read`; plan edits, `undo`/`redo`,
   `new_plan` and `open_plan` are `plan_write`; `set_active_layer` is `view` (session state, no
   undo step); the four file tools are `file`. Toolsets: plan, object, layer and history tools

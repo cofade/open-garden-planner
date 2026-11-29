@@ -4477,7 +4477,7 @@
         },
         {
           "annotations": {
-            "destructiveHint": false,
+            "destructiveHint": true,
             "idempotentHint": false,
             "openWorldHint": false,
             "readOnlyHint": false
@@ -4802,7 +4802,7 @@
         },
         {
           "annotations": {
-            "destructiveHint": false,
+            "destructiveHint": true,
             "idempotentHint": false,
             "openWorldHint": false,
             "readOnlyHint": false
@@ -5235,7 +5235,7 @@
         },
         {
           "annotations": {
-            "destructiveHint": false,
+            "destructiveHint": true,
             "idempotentHint": false,
             "openWorldHint": false,
             "readOnlyHint": false
@@ -5978,7 +5978,7 @@
         {
           "annotations": {
             "destructiveHint": true,
-            "idempotentHint": false,
+            "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": false
           },
@@ -6288,7 +6288,7 @@
         {
           "annotations": {
             "destructiveHint": true,
-            "idempotentHint": false,
+            "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": false
           },
@@ -6344,7 +6344,7 @@
         {
           "annotations": {
             "destructiveHint": true,
-            "idempotentHint": false,
+            "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": false
           },
@@ -6968,8 +6968,8 @@
         },
         {
           "annotations": {
-            "destructiveHint": false,
-            "idempotentHint": false,
+            "destructiveHint": true,
+            "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": false
           },
@@ -7066,7 +7066,7 @@
         {
           "annotations": {
             "destructiveHint": true,
-            "idempotentHint": false,
+            "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": false
           },
@@ -7156,7 +7156,7 @@
         {
           "annotations": {
             "destructiveHint": true,
-            "idempotentHint": false,
+            "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": false
           },
@@ -7237,7 +7237,7 @@
         {
           "annotations": {
             "destructiveHint": true,
-            "idempotentHint": false,
+            "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": false
           },
@@ -10024,7 +10024,7 @@
         },
         {
           "annotations": {
-            "destructiveHint": false,
+            "destructiveHint": true,
             "idempotentHint": false,
             "openWorldHint": false,
             "readOnlyHint": false
@@ -11049,7 +11049,7 @@
         {
           "annotations": {
             "destructiveHint": true,
-            "idempotentHint": false,
+            "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": false
           },
@@ -11906,7 +11906,7 @@
         },
         {
           "annotations": {
-            "destructiveHint": false,
+            "destructiveHint": true,
             "idempotentHint": false,
             "openWorldHint": false,
             "readOnlyHint": false
@@ -11958,8 +11958,8 @@
         },
         {
           "annotations": {
-            "destructiveHint": false,
-            "idempotentHint": false,
+            "destructiveHint": true,
+            "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": false
           },
@@ -12460,8 +12460,8 @@
         },
         {
           "annotations": {
-            "destructiveHint": false,
-            "idempotentHint": false,
+            "destructiveHint": true,
+            "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": false
           },
@@ -12806,7 +12806,7 @@
         },
         {
           "annotations": {
-            "destructiveHint": false,
+            "destructiveHint": true,
             "idempotentHint": false,
             "openWorldHint": false,
             "readOnlyHint": false
@@ -13127,7 +13127,7 @@
         {
           "annotations": {
             "destructiveHint": true,
-            "idempotentHint": false,
+            "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": false
           },
@@ -13207,7 +13207,7 @@
         },
         {
           "annotations": {
-            "destructiveHint": false,
+            "destructiveHint": true,
             "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": false
@@ -13517,7 +13517,7 @@
         },
         {
           "annotations": {
-            "destructiveHint": false,
+            "destructiveHint": true,
             "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": false
@@ -13863,7 +13863,7 @@
         },
         {
           "annotations": {
-            "destructiveHint": false,
+            "destructiveHint": true,
             "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": false
@@ -14178,7 +14178,7 @@
         },
         {
           "annotations": {
-            "destructiveHint": false,
+            "destructiveHint": true,
             "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": false
@@ -14498,7 +14498,7 @@
         },
         {
           "annotations": {
-            "destructiveHint": false,
+            "destructiveHint": true,
             "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": false
@@ -14820,7 +14820,7 @@
         },
         {
           "annotations": {
-            "destructiveHint": false,
+            "destructiveHint": true,
             "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": false
@@ -15148,7 +15148,7 @@
         {
           "annotations": {
             "destructiveHint": true,
-            "idempotentHint": true,
+            "idempotentHint": false,
             "openWorldHint": false,
             "readOnlyHint": false
           },
@@ -15485,7 +15485,7 @@
         },
         {
           "annotations": {
-            "destructiveHint": false,
+            "destructiveHint": true,
             "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": false
@@ -16033,7 +16033,7 @@
         },
         {
           "annotations": {
-            "destructiveHint": false,
+            "destructiveHint": true,
             "idempotentHint": false,
             "openWorldHint": false,
             "readOnlyHint": false

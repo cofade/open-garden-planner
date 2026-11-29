@@ -33,6 +33,10 @@ def _registrar(*, writes_active: bool, check: Any = None) -> tuple[FastMCP, Regi
     )
 
 
+#: The two hints every changing tool must state; the values do not matter here.
+_WRITE: dict[str, Any] = {"additive": False, "idempotent": False}
+
+
 def _names(mcp: FastMCP) -> set[str]:
     return {t.name for t in asyncio.run(mcp.list_tools())}
 
@@ -56,7 +60,7 @@ def test_duplicate_tool_name_is_refused() -> None:
 
     with pytest.raises(RegistrationError, match="twice"):
 
-        @r.tool(effect="plan_write", gate="write_token", toolset="core")
+        @r.tool(effect="plan_write", gate="write_token", toolset="core", **_WRITE)
         async def probe() -> int:
             return 2
 
@@ -66,7 +70,7 @@ def test_duplicate_is_refused_even_while_the_write_tool_is_not_registered() -> N
     every configuration, not only with writes on."""
     _mcp, r = _registrar(writes_active=False)
 
-    @r.tool(effect="plan_write", gate="write_token", toolset="core")
+    @r.tool(effect="plan_write", gate="write_token", toolset="core", **_WRITE)
     async def probe() -> int:
         return 1
 
@@ -123,7 +127,7 @@ def test_write_tool_is_absent_when_writes_are_off() -> None:
     async def reader() -> int:
         return 1
 
-    @r.tool(effect="plan_write", gate="write_token", toolset="core")
+    @r.tool(effect="plan_write", gate="write_token", toolset="core", **_WRITE)
     async def writer() -> int:
         return 2
 
@@ -136,7 +140,7 @@ def test_write_tool_is_absent_when_writes_are_off() -> None:
 def test_write_tool_is_present_when_writes_are_on() -> None:
     mcp, r = _registrar(writes_active=True)
 
-    @r.tool(effect="plan_write", gate="write_token", toolset="core")
+    @r.tool(effect="plan_write", gate="write_token", toolset="core", **_WRITE)
     async def writer() -> int:
         return 2
 
@@ -152,7 +156,7 @@ def test_token_check_runs_before_the_body_and_stops_it() -> None:
 
     mcp, r = _registrar(writes_active=True, check=check)
 
-    @r.tool(effect="plan_write", gate="write_token", toolset="core")
+    @r.tool(effect="plan_write", gate="write_token", toolset="core", **_WRITE)
     async def writer(x: int) -> int:
         events.append("body")
         return x
@@ -166,7 +170,7 @@ def test_token_check_passes_then_body_runs() -> None:
     events: list[str] = []
     mcp, r = _registrar(writes_active=True, check=lambda: events.append("check"))
 
-    @r.tool(effect="plan_write", gate="write_token", toolset="core")
+    @r.tool(effect="plan_write", gate="write_token", toolset="core", **_WRITE)
     async def writer(x: int) -> int:
         events.append("body")
         return x * 2
@@ -201,7 +205,7 @@ def test_token_wrapper_keeps_the_published_schema_and_description() -> None:
     open_mcp, open_r = _registrar(writes_active=True)
     open_r.tool(effect="read", gate="open", toolset="core")(handler)
     gated_mcp, gated_r = _registrar(writes_active=True)
-    gated_r.tool(effect="plan_write", gate="write_token", toolset="core")(handler)
+    gated_r.tool(effect="plan_write", gate="write_token", toolset="core", **_WRITE)(handler)
     (bare,) = asyncio.run(open_mcp.list_tools())
     (wrapped,) = asyncio.run(gated_mcp.list_tools())
     assert wrapped.name == bare.name == "handler"
@@ -232,9 +236,22 @@ def test_sync_handler_is_refused() -> None:
         {"effect": "write", "gate": "open", "toolset": "core"},
         {"effect": "read", "gate": "token", "toolset": "core"},
         {"effect": "read", "gate": "open", "toolset": "everything"},
-        {"effect": "read", "gate": "open", "toolset": "core", "destructive": True},
+        {"effect": "read", "gate": "open", "toolset": "core", "additive": True},
+        {"effect": "read", "gate": "open", "toolset": "core", "idempotent": True},
+        {"effect": "plan_write", "gate": "write_token", "toolset": "core"},
+        {"effect": "plan_write", "gate": "write_token", "toolset": "core", "additive": True},
+        {"effect": "file", "gate": "write_token", "toolset": "files", "idempotent": True},
     ],
-    ids=["effect", "gate", "toolset", "destructive-read"],
+    ids=[
+        "effect",
+        "gate",
+        "toolset",
+        "additive-on-read",
+        "idempotent-on-read",
+        "write-states-neither",
+        "write-without-idempotent",
+        "write-without-additive",
+    ],
 )
 def test_bad_metadata_is_refused(kwargs: dict[str, Any]) -> None:
     _mcp, r = _registrar(writes_active=True)
@@ -270,22 +287,41 @@ def test_registrations_are_recorded_in_order() -> None:
 
 # --- the metadata of the real surface --------------------------------------------
 
-#: Hand-written: the tools that may remove something, replace the open document or
-#: a whole stored record, or overwrite a file. Deriving it from the registry would
-#: make the test prove nothing.
-DESTRUCTIVE = frozenset(
+#: Hand-written, like the two sets below: deriving them from the registry would make
+#: the test prove nothing. The tools that only ADD and change nothing that exists;
+#: every other changing tool is ``destructiveHint`` (MCP: ``false`` means "performs
+#: only additive updates"). Not here, on purpose: ``add_vertex`` (on a bed it
+#: re-decides which plants the reshaped bed holds, so it can unlink one),
+#: ``create_layer`` (it also switches the active layer) and ``undo``/``redo``.
+ADDITIVE = frozenset({"create_object", "add_manual_task", "record_soil_test"})
+
+#: The changing tools whose repeat with the same arguments changes nothing more
+#: (the rule is in ``agent_api/registry.py``). Not here, on purpose: ``move_object``,
+#: ``rotate_object`` (``relative=True`` accumulates), ``arrange_object``
+#: (``bring_forward`` steps again), ``delete_vertex`` (the index then names the next
+#: vertex), ``add_vertex``, the three additive tools, ``create_layer``, ``undo``,
+#: ``redo``, ``new_plan`` (a fresh plan has fresh layer ids) and
+#: ``set_succession_plan`` (each write gives the slots fresh ids).
+IDEMPOTENT_WRITES = frozenset(
     {
-        "delete_object",
-        "delete_layer",
-        "delete_manual_task",
-        "delete_vertex",
-        "new_plan",
-        "open_plan",
-        "set_succession_plan",
         "save_plan",
         "export_pdf",
         "export_dxf",
         "export_csv",
+        "open_plan",
+        "edit_manual_task",
+        "delete_manual_task",
+        "set_species",
+        "set_parent_bed",
+        "resize_object",
+        "set_vertex",
+        "set_object_layer",
+        "rename_layer",
+        "delete_layer",
+        "set_active_layer",
+        "set_layer_property",
+        "set_object_position",
+        "delete_object",
     }
 )
 
@@ -322,8 +358,8 @@ def test_every_tool_carries_all_four_hints(surface: Any) -> None:
             assert getattr(hints, field) is not None, (tool.name, field)
         read = effects[tool.name] == "read"
         assert hints.readOnlyHint is read, tool.name
-        assert hints.destructiveHint is (tool.name in DESTRUCTIVE), tool.name
-        assert hints.idempotentHint is (read or tool.name.startswith("set_")), tool.name
+        assert hints.destructiveHint is (not read and tool.name not in ADDITIVE), tool.name
+        assert hints.idempotentHint is (read or tool.name in IDEMPOTENT_WRITES), tool.name
         assert hints.openWorldHint is (effects[tool.name] == "network"), tool.name
 
 
@@ -341,3 +377,23 @@ def test_every_open_tool_is_a_read(surface: Any) -> None:
     for x in surface.registrations:
         if x.kind == "tool" and x.gate == "open":
             assert x.effect == "read", x.name
+
+
+def test_the_hand_written_sets_name_real_write_tools(surface: Any) -> None:
+    """A renamed or removed tool must not leave a stale name in the sets above."""
+    writes = {x.name for x in surface.registrations if x.kind == "tool" and x.effect != "read"}
+    assert writes >= ADDITIVE
+    assert writes >= IDEMPOTENT_WRITES
+    assert not ADDITIVE & IDEMPOTENT_WRITES  # each additive tool adds once per call
+
+
+def test_the_record_carries_the_declared_hints(surface: Any) -> None:
+    record = {x.name: x for x in surface.registrations if x.kind == "tool"}
+    assert (record["create_object"].additive, record["create_object"].idempotent) == (True, False)
+    assert record["create_object"].destructive is False
+    assert (record["delete_object"].additive, record["delete_object"].idempotent) == (False, True)
+    assert record["delete_object"].destructive is True
+    reader = record["get_plan_summary"]
+    assert (reader.additive, reader.idempotent, reader.destructive) == (None, True, False)
+    resource = next(x for x in surface.registrations if x.kind == "resource")
+    assert (resource.additive, resource.idempotent, resource.destructive) == (None, None, False)

@@ -42,7 +42,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
 
     if r.writes_active:
 
-        @r.tool(effect="plan_write", gate="write_token", toolset="core")
+        @r.tool(effect="plan_write", gate="write_token", toolset="core",
+                additive=False, idempotent=True)
         async def set_object_layer(item_id: str, layer_id: str) -> WriteResult:
             """Move one object to a different layer (one undoable step).
 
@@ -65,7 +66,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             )
             return WriteResult(**result)
 
-        @r.tool(effect="plan_write", gate="write_token", toolset="core")
+        @r.tool(effect="plan_write", gate="write_token", toolset="core",
+                additive=False, idempotent=False)
         async def create_layer(name: str) -> WriteResult:
             """Create a new layer at the TOP of the stack and activate it.
 
@@ -86,7 +88,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             )
             return WriteResult(**result)
 
-        @r.tool(effect="plan_write", gate="write_token", toolset="core")
+        @r.tool(effect="plan_write", gate="write_token", toolset="core",
+                additive=False, idempotent=True)
         async def rename_layer(layer_id: str, name: str) -> WriteResult:
             """Rename a layer (one undoable step).
 
@@ -105,7 +108,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             )
             return WriteResult(**result)
 
-        @r.tool(effect="plan_write", gate="write_token", toolset="core", destructive=True)
+        @r.tool(effect="plan_write", gate="write_token", toolset="core",
+                additive=False, idempotent=True)
         async def delete_layer(layer_id: str) -> WriteResult:
             """Delete a layer — its objects SURVIVE on a sibling layer.
 
@@ -128,7 +132,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             )
             return WriteResult(**result)
 
-        @r.tool(effect="view", gate="write_token", toolset="core")
+        @r.tool(effect="view", gate="write_token", toolset="core", additive=False, idempotent=True)
         async def set_active_layer(layer_id: str) -> WriteResult:
             """Switch which layer new objects land on.
 
@@ -149,7 +153,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             )
             return WriteResult(**result)
 
-        @r.tool(effect="plan_write", gate="write_token", toolset="core")
+        @r.tool(effect="plan_write", gate="write_token", toolset="core",
+                additive=False, idempotent=True)
         async def set_layer_property(
             layer_id: str,
             visible: bool | None = None,

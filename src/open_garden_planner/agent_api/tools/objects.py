@@ -164,7 +164,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
 
     if r.writes_active:
 
-        @r.tool(effect="plan_write", gate="write_token", toolset="core")
+        @r.tool(effect="plan_write", gate="write_token", toolset="core",
+                additive=True, idempotent=False)
         async def create_object(
             object_type: str,
             x: float | None = None,
@@ -270,7 +271,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             )
             return WriteResult(**result)
 
-        @r.tool(effect="plan_write", gate="write_token", toolset="core")
+        @r.tool(effect="plan_write", gate="write_token", toolset="core",
+                additive=False, idempotent=False)
         async def move_object(item_id: str, dx: float, dy: float) -> WriteResult:
             """Move one object by a relative offset.
 
@@ -314,7 +316,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             )
             return WriteResult(**result)
 
-        @r.tool(effect="plan_write", gate="write_token", toolset="core")
+        @r.tool(effect="plan_write", gate="write_token", toolset="core",
+                additive=False, idempotent=True)
         async def set_object_position(
             item_id: str, x: float, y: float
         ) -> WriteResult:
@@ -347,7 +350,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             )
             return WriteResult(**result)
 
-        @r.tool(effect="plan_write", gate="write_token", toolset="core", destructive=True)
+        @r.tool(effect="plan_write", gate="write_token", toolset="core",
+                additive=False, idempotent=True)
         async def delete_object(item_id: str) -> WriteResult:
             """Delete one object from the plan (one undoable step).
 
@@ -366,7 +370,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             )
             return WriteResult(**result)
 
-        @r.tool(effect="plan_write", gate="write_token", toolset="core")
+        @r.tool(effect="plan_write", gate="write_token", toolset="core",
+                additive=False, idempotent=False)
         async def arrange_object(
             item_id: str,
             action: Literal[

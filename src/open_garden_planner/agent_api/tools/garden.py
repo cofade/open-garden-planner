@@ -541,7 +541,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
 
     if r.writes_active:
 
-        @r.tool(effect="plan_write", gate="write_token", toolset="garden", destructive=True)
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=False, idempotent=False)
         async def set_succession_plan(
             bed_id: str,
             entries: list[dict[str, Any]] | None = None,
@@ -585,7 +586,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             )
             return WriteResult(**result)
 
-        @r.tool(effect="plan_write", gate="write_token", toolset="garden")
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=True, idempotent=False)
         async def add_manual_task(
             title: str,
             date: str | None = None,
@@ -622,7 +624,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             )
             return ManualTaskResult(**result)
 
-        @r.tool(effect="plan_write", gate="write_token", toolset="garden")
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=False, idempotent=True)
         async def edit_manual_task(
             task_id: str,
             title: str,
@@ -659,7 +662,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             )
             return ManualTaskResult(**result)
 
-        @r.tool(effect="plan_write", gate="write_token", toolset="garden", destructive=True)
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=False, idempotent=True)
         async def delete_manual_task(task_id: str) -> ManualTaskResult:
             """Delete one manual task (US-D3.3). ONE undo step.
 
@@ -684,7 +688,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             )
             return ManualTaskResult(**result)
 
-        @r.tool(effect="plan_write", gate="write_token", toolset="garden")
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=True, idempotent=False)
         async def record_soil_test(
             bed_id: str | None = None,
             ph: StrictFloat | None = None,
@@ -762,7 +767,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             )
             return WriteResult(**result)
 
-        @r.tool(effect="plan_write", gate="write_token", toolset="garden")
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=False, idempotent=True)
         async def set_species(
             item_id: str,
             species: str | None = None,
@@ -815,7 +821,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             )
             return WriteResult(**result)
 
-        @r.tool(effect="plan_write", gate="write_token", toolset="garden")
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=False, idempotent=True)
         async def set_parent_bed(
             item_id: str, bed_id: str | None = None
         ) -> WriteResult:
