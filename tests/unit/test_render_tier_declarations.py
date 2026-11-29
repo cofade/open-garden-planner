@@ -22,6 +22,8 @@ import re
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 
+import pytest
+
 REPO = Path(__file__).resolve().parents[2]
 SUPPORT = "tests.integration.quick3d_render_support"
 #: A render-tier file imports one of these from the support module.
@@ -608,6 +610,7 @@ def problems(sources: Mapping[str, str], alone: Mapping[str, set[str]],
 # ── the gates ────────────────────────────────────────────────────────────────
 
 
+@pytest.mark.guard
 def test_every_render_tier_test_is_declared_and_marked_as_declared() -> None:
     """Tests 1 to 4 of #1052 against the repository."""
     sources = render_tier_files()

@@ -50,7 +50,7 @@ developer machine buys little: it repeats what CI runs anyway, while the agent w
    `WORKFLOWS`), itself, through its module's helpers, fixtures and module-level names, or
    through a walking function of a `scripts/`, `installer/` or `tests/` helper module
    (`check_skill_citations.check_repo`, `check_agent_context.check_repo`) or the file name of a
-   walking script - unless it takes `tmp_path`, when the helper walks a planted tree. 68 files
+   walking script - unless it takes `tmp_path`, when the helper walks a planted tree. 70 files
    carry the marker: four on the module (`pytestmark`), the others on the walking tests
    themselves, because most of these files are product test files with a few repository scans
    in them (`test_scene3d_base_stacking.py`: 3 of 55 tests). A module-level marker there would
@@ -86,7 +86,7 @@ its own merge commit's tree, durations from the `test-durations-linux` artifact 
 
 | Measure | Value |
 |---|---|
-| Guard set: number of files, number of tests | 68 files, 841 tests (`-m "guard and not perf"`) |
+| Guard set: number of files, number of tests | 70 files, 846 tests (`-m "guard and not perf"`) |
 | Guard set: median wall time, `-n auto` / `-n 0` | 54.6 s / 206.9 s (pytest's own time, three runs each on the dev box: 56.2, 54.6, 53.3 / 209.2, 206.9, 206.0). The printed command runs on workers; serially the set is above #1054's 3-minute mark |
 | Replay, 30 pull requests: number with `FULL` | 28 |
 | Replay: median share of test files selected | 100 % (the 2 not `FULL`: 0.4 % and 2.7 %; 13 of the 30 are version syncs, `FULL` by rule 1) |
