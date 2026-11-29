@@ -1,20 +1,41 @@
-"""AgentHost: one responsibility extracted from GardenPlannerApp."""
+"""AgentHost: the Agent API's wiring in the app, and the operation dispatcher (#813).
+
+Every operation body lives in ``ui/operations/<domain>.py`` and is registered in
+``core.operations.OPERATIONS``. :meth:`AgentHost.dispatch` is the ONE path from a
+tool to its body: look the operation up by name, hop to the Qt main thread once
+(with the operation's ``timeout_s``, behind the sun-map gate or with its bounded
+retry when the spec says so) and return the body's result.
+
+The ``_agent_*`` / ``_do_agent_*`` methods below are one-line shims kept until
+issue #826: ``_agent_<x>`` dispatches (hops), ``_do_agent_<x>`` runs the body inline
+on the calling (main) thread, and a helper shim calls the shared helper in
+``ui/operations/resolve.py``. ``GardenPlannerApp`` forwards to each of them.
+"""
 from __future__ import annotations
 
 import contextlib
 import datetime
 import logging
 import math
+import time
+from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, NoReturn, cast
 from uuid import UUID
 
-from PyQt6.QtCore import QCoreApplication
+from PyQt6.QtCore import QCoreApplication, QThread
 
+# Every operation module, imported so its operations register (and PyInstaller
+# bundles them); the dispatcher finds them by name in OPERATIONS.
+import open_garden_planner.ui.operations.history
+import open_garden_planner.ui.operations.layers  # noqa: F401
+from open_garden_planner.core.operations import OPERATIONS
 from open_garden_planner.core.plant_renderer import is_plant_type
 from open_garden_planner.services.soil_service import (
     SoilService,
 )
+from open_garden_planner.ui.operations import resolve
+from open_garden_planner.ui.operations.context import OpContext
 
 if TYPE_CHECKING:
     from open_garden_planner.app.application import GardenPlannerApp
@@ -124,21 +145,56 @@ class AgentHost:
 
     def __init__(self, host: GardenPlannerApp) -> None:
         self._host = host
+        #: The ONE context every operation body receives, GUI or agent (#813).
+        self.op_context = OpContext(host)
+
+    # -- the dispatcher (#813) ----------------------------------------------------
+    def dispatch(self, operation: str, params: Mapping[str, Any]) -> Any:
+        """Run ``operation`` on the Qt main thread for the server; return its result.
+
+        One hop, with what the operation's spec states: ``timeout_s`` for the wait,
+        ``waits_for_sun_map`` to run behind the sun-map export gate (a render or the
+        PDF, ``SunExportGate.run_worker``), and ``retry_codes``: a refusal whose
+        ``code`` is listed is asked again from THIS worker thread every
+        ``AGENT_POLL_S`` for at most ``AGENT_BUILD_WAIT_S`` (the 3D view warming up,
+        #736) - short hops, so the GUI thread is never held and no nested event loop
+        runs. Called on the main thread itself (a test), the body runs inline once.
+        """
+        spec = OPERATIONS[operation]
+        context = self.op_context
+        arguments = dict(params)
+
+        def body() -> Any:
+            return spec.fn(context, **arguments)
+
+        host = self._host
+        bridge = host._agent_bridge
+        if spec.waits_for_sun_map:
+            return host._sun_export_gate.run_worker(bridge, body)
+        if not spec.retry_codes:
+            return bridge.run_on_main(body, timeout=spec.timeout_s)
+        on_main = QThread.currentThread() is bridge.thread()
+        # Module globals read at call time: tests shorten the wait.
+        deadline = time.monotonic() + AGENT_BUILD_WAIT_S
+        while True:
+            try:
+                return bridge.run_on_main(body, timeout=spec.timeout_s)
+            except Exception as refused:
+                if (on_main or getattr(refused, "code", None) not in spec.retry_codes
+                        or time.monotonic() >= deadline):
+                    raise
+            time.sleep(AGENT_POLL_S)
+
+    def call_operation(self, operation: str, /, *args: Any, **kwargs: Any) -> Any:
+        """:meth:`dispatch` with the arguments a tool handler passes (bound by name)."""
+        return self.dispatch(operation, OPERATIONS[operation].bind(*args, **kwargs))
+
+    def run_operation(self, operation: str, /, **params: Any) -> Any:
+        """Run ``operation`` inline on the calling thread (the main thread)."""
+        return OPERATIONS[operation].fn(self.op_context, **params)
 
     def _agent_plan_date(self) -> datetime.date:
-        """The plan date an agent writes and reads must see.
-
-        The canvas reads the one SimClock, but a tour that sweeps the year moves that
-        clock frame by frame (ADR-072). While it does, the owner's date is the held one:
-        a plant an agent creates then is planted on the owner's day, and ``as_of_date``
-        reports it, not the video's current frame (issue #730)."""
-        host = self._host
-        workspace = getattr(host, "_workspace", None)
-        capture = getattr(workspace, "capture", None)
-        held = capture.owner_plan_date() if capture is not None else None
-        if held is not None:
-            return cast("datetime.date", held)
-        return host._sim_clock.plan_date
+        return self.op_context.plan_date()
 
     def _agent_snapshot(self) -> dict[str, Any]:
         """Read a snapshot of the live plan ON the Qt main thread (for the server)."""
@@ -574,34 +630,7 @@ class AgentHost:
 
 
     def _agent_creation_target_layer(self) -> Any:
-        """The layer a new agent-created object must land on, or raise.
-
-        The creation-side counterpart of ``_resolve_agent_item``'s checks: a
-        write tool that *resolves* an existing item inherits that chokepoint,
-        but a tool that creates one has nothing to resolve, so the scene-level
-        guard lives here — as a seam, so the next creation-shaped tool
-        (`create_shape`, `duplicate_object`, …) inherits it instead of
-        copy-pasting the check.
-
-        Returns ``None`` when the scene has no active layer at all, matching the
-        GUI drop path (which also leaves ``layer_id`` unset in that case).
-
-        The shape/size/position half of creation's validation is the Qt-free
-        ``agent_api.creates`` module — keep the two in step.
-        """
-        host = self._host
-        active_layer = host.canvas_scene.active_layer
-        if active_layer is None:
-            return None
-        if active_layer.locked:
-            # The GUI enforces layer-lock by clearing the item interaction
-            # flags, so nothing can be drawn onto a locked layer there either.
-            raise ValueError(
-                f"The active layer {active_layer.name!r} is locked; unlock it "
-                "with set_layer_property(layer_id, locked=False) (or make "
-                "another layer active) before creating objects."
-            )
-        return active_layer
+        return resolve.creation_target_layer(self.op_context)
 
 
     def _agent_get_geometry(self, item_id: str) -> dict[str, Any]:
@@ -705,34 +734,7 @@ class AgentHost:
 
 
     def _clamp_agent_items_to_canvas(self, items: list[Any]) -> None:
-        """Shift a group of newly created items so it lies inside the canvas.
-
-        The agent counterpart of ``CanvasView._clamp_items_to_canvas`` (issue
-        #380), using the same shared math so the two cannot drift. Background
-        images are exempt, matching the GUI. A no-op when everything is already
-        inside.
-        """
-        host = self._host
-        from open_garden_planner.core.canvas_bounds import clamp_shift_within_canvas
-        from open_garden_planner.ui.canvas.items import BackgroundImageItem
-
-        clampable = [i for i in items if not isinstance(i, BackgroundImageItem)]
-        if not clampable:
-            return
-        canvas = host.canvas_scene.canvas_rect
-        rects = [
-            (
-                bounded.sceneBoundingRect().left(),
-                bounded.sceneBoundingRect().top(),
-                bounded.sceneBoundingRect().right(),
-                bounded.sceneBoundingRect().bottom(),
-            )
-            for bounded in clampable
-        ]
-        dx, dy = clamp_shift_within_canvas(rects, canvas.width(), canvas.height())
-        if dx != 0 or dy != 0:
-            for bounded in clampable:
-                bounded.moveBy(dx, dy)
+        return resolve.clamp_items_to_canvas(self.op_context, items)
 
 
     def _agent_preflight_object_move(
@@ -914,7 +916,6 @@ class AgentHost:
         """
         host = self._host
         from open_garden_planner.core.commands import SetParentBedCommand
-        from open_garden_planner.core.plant_renderer import is_plant_type
         from open_garden_planner.ui.canvas.footprints import bed_membership_point
         from open_garden_planner.ui.canvas.items import GardenItemMixin
 
@@ -942,23 +943,7 @@ class AgentHost:
 
 
     def _agent_item_center(self, item: Any) -> tuple[float, float]:
-        """The object's centre in scene cm, using the SAME source the read tools do.
-
-        ``get_object``/``list_objects`` report the serialised-geometry centre
-        (``agent_api.queries.object_center``); reusing it here keeps a moved
-        object's returned x/y identical to what a follow-up read reports —
-        ``sceneBoundingRect().center()`` would diverge for a plant showing the
-        runtime-only antagonist badge (asymmetric boundingRect, invariant #2).
-        Falls back to the bounding-rect centre only if the item can't serialise.
-        """
-        host = self._host
-        from open_garden_planner.core.agent import queries
-
-        data = host._project_manager._serialize_item(item)
-        if data is not None:
-            return queries.object_center(data)
-        c = item.sceneBoundingRect().center()
-        return c.x(), c.y()
+        return resolve.item_center(self.op_context, item)
 
 
     def _agent_delete_object(self, item_id: str) -> dict[str, Any]:
@@ -1058,59 +1043,23 @@ class AgentHost:
 
 
     def _agent_undo(self) -> dict[str, Any]:
-        """Undo one command on the GUI's global history stack."""
-        host = self._host
-        return host._agent_bridge.run_on_main(host._do_agent_undo)
+        return cast("dict[str, Any]", self.dispatch("undo", {}))
 
 
     def _do_agent_undo(self) -> dict[str, Any]:
-        """Main-thread body of the authenticated MCP ``undo`` tool."""
-        host = self._host
-        manager = host.canvas_view.command_manager
-        if not manager.can_undo:
-            raise ValueError("Nothing to undo.")
-        description = manager.undo_description or "Unknown command"
-        manager.undo()
-        return {
-            "action": "undo",
-            "command_description": description,
-            "can_undo": manager.can_undo,
-            "can_redo": manager.can_redo,
-        }
+        return cast("dict[str, Any]", self.run_operation("undo"))
 
 
     def _agent_redo(self) -> dict[str, Any]:
-        """Redo one command on the GUI's global history stack."""
-        host = self._host
-        return host._agent_bridge.run_on_main(host._do_agent_redo)
+        return cast("dict[str, Any]", self.dispatch("redo", {}))
 
 
     def _do_agent_redo(self) -> dict[str, Any]:
-        """Main-thread body of the authenticated MCP ``redo`` tool."""
-        host = self._host
-        manager = host.canvas_view.command_manager
-        if not manager.can_redo:
-            raise ValueError("Nothing to redo.")
-        description = manager.redo_description or "Unknown command"
-        manager.redo()
-        return {
-            "action": "redo",
-            "command_description": description,
-            "can_undo": manager.can_undo,
-            "can_redo": manager.can_redo,
-        }
+        return cast("dict[str, Any]", self.run_operation("redo"))
 
 
     def _agent_get_history(self) -> dict[str, Any]:
-        """Read the undo/redo stack state (US-D2.7, read-only)."""
-        host = self._host
-        from open_garden_planner.core.agent.history import history_from_command_manager
-
-        return host._agent_bridge.run_on_main(
-            lambda: history_from_command_manager(
-                host.canvas_view.command_manager
-            ).model_dump()
-        )
+        return cast("dict[str, Any]", self.dispatch("get_history", {}))
 
 
     def _agent_suggest_companions(
@@ -2349,16 +2298,7 @@ class AgentHost:
 
 
     def _agent_linked_roof_ridge(self, item: Any) -> list[Any]:
-        """Every linked ``ROOF_RIDGE`` under *item* — the same tree walk as
-        ``CanvasView._delete_selected_items``. A group's HOUSE is a child, so
-        inspecting only the resolved wrapper would orphan its ridge. The
-        validated lookup refuses a copied/stale link, so the agent's
-        delete_object never removes another house's ridge."""
-        from open_garden_planner.ui.canvas.roof_ridge_link import (
-            linked_ridges_under,
-        )
-
-        return linked_ridges_under(cast(Any, item))
+        return resolve.linked_roof_ridge(item)
 
 
     def _agent_require_unconstrained(
@@ -2367,38 +2307,7 @@ class AgentHost:
         item_id: str,
         tool_name: str,
     ) -> None:
-        """Refuse a geometry edit on a constrained object — the final D2.6 rule.
-
-        ``CanvasView`` runs a live, iterative solver that may move several
-        connected items. US-D2.6 deliberately does not expose that multi-item
-        mutation to one-shot agent calls: silently skipping it would violate the
-        user's design intent. The agent can call ``get_geometry`` to see the
-        exact constraints, then ask the user to remove or edit them in the app.
-
-        This one helper is the perimeter for every geometry-changing tool:
-        move/set-position, resize/rotate, species assignment when it resizes,
-        and vertex writes.
-        """
-        host = self._host
-        constraints = sorted(
-            host._agent_item_constraints(item),
-            key=lambda constraint: (
-                constraint.constraint_type.name,
-                str(constraint.constraint_id),
-            ),
-        )
-        if not constraints:
-            return
-        first = constraints[0]
-        extra = f" (+{len(constraints) - 1} more)" if len(constraints) > 1 else ""
-        subject = str(item_id)
-        raise ValueError(
-            f"{subject} participates in geometric constraint "
-            f"{first.constraint_type.name}/{first.constraint_id}{extra}; "
-            f"{tool_name} does not support constrained objects. Call get_geometry "
-            "to inspect the constraints, then remove them or edit the object in "
-            "the app."
-        )
+        return resolve.require_unconstrained(self.op_context, item, item_id, tool_name)
 
 
     def _agent_resize_object(
@@ -3145,244 +3054,47 @@ class AgentHost:
 
 
     def _agent_resolve_layer(self, layer_id: str) -> Any:
-        """Look up a scene layer by UUID string for a write tool, or raise.
-
-        The layer-side counterpart of ``_resolve_agent_item`` — one chokepoint
-        so every layer tool refuses a bad/unknown id with the same wording and
-        cannot drift on whether it checks at all.
-        """
-        host = self._host
-        from uuid import UUID
-
-        try:
-            uuid = UUID(layer_id)
-        except (ValueError, TypeError) as exc:
-            raise ValueError(f"Not a valid layer id: {layer_id!r}") from exc
-        layer = host.canvas_scene.get_layer_by_id(uuid)
-        if layer is None:
-            raise ValueError(
-                f"No layer with id {layer_id}. Use list_layers to see the "
-                "plan's layer ids."
-            )
-        return layer
+        return resolve.resolve_layer(self.op_context, layer_id)
 
 
     def _agent_set_object_layer(self, item_id: str, layer_id: str) -> dict[str, Any]:
-        """Move one object to another layer ON the Qt main thread (for the server)."""
-        host = self._host
-        return host._agent_bridge.run_on_main(
-            lambda: host._do_agent_set_object_layer(item_id, layer_id)
-        )
+        return cast("dict[str, Any]", self.dispatch("set_object_layer", {"item_id": item_id, "layer_id": layer_id}))
 
 
     def _do_agent_set_object_layer(self, item_id: str, layer_id: str) -> dict[str, Any]:
-        """Main-thread body of ``set_object_layer`` — one ``MoveToLayerCommand``.
-
-        Mirrors the GUI's single-selection "Move to Layer" exactly: only the
-        addressed object changes layer — a bed's contained plants keep their
-        own layer, just as they would when the user moves the bed alone (the
-        GUI's layer move works off ``selectedItems()``; plants are not
-        auto-selected with their bed). ``MoveToLayerCommand`` snapshots the
-        item's original ``layer_id`` AND ``stack_order``, so undo restores the
-        object to its exact previous layer position (issue #338 semantics).
-
-        Refuses, via the shared chokepoints: a group member, a journal pin, or
-        an item on a locked layer (``_resolve_agent_item``); an unknown layer,
-        a LOCKED target layer (the creation-side lock policy — the GUI clears
-        interaction flags on locked layers, so nothing can be placed there),
-        or a no-op move onto the layer the object already occupies
-        (``set_parent_bed``'s loud-no-op precedent — a pushed no-op command
-        would pollute the undo stack with a step that changes nothing).
-        """
-        host = self._host
-        from open_garden_planner.core.commands import MoveToLayerCommand
-
-        item = host._resolve_agent_item(item_id)
-        layer = host._agent_resolve_layer(layer_id)
-        if layer.locked:
-            raise ValueError(
-                f"The target layer {layer.name!r} is locked; objects cannot be "
-                "moved onto a locked layer. Unlock it first with "
-                "set_layer_property(layer_id, locked=False)."
-            )
-        if getattr(item, "layer_id", None) == layer.id:
-            raise ValueError(
-                f"{item_id} is already on layer {layer.name!r}; nothing to do."
-            )
-        cmd = MoveToLayerCommand([item], layer.id, host.canvas_scene, layer.name)
-        host.canvas_view.command_manager.execute(cmd)
-        cx, cy = host._agent_item_center(item)
-        return {
-            "item_id": item_id,
-            "action": "set_object_layer",
-            "undo_description": cmd.description,
-            "x": cx,
-            "y": cy,
-            "layer_id": str(layer.id),
-        }
+        return cast("dict[str, Any]", self.run_operation("set_object_layer", item_id=item_id, layer_id=layer_id))
 
 
     def _agent_create_layer(self, name: str) -> dict[str, Any]:
-        """Create a layer ON the Qt main thread (for the server)."""
-        host = self._host
-        return host._agent_bridge.run_on_main(lambda: host._do_agent_create_layer(name))
+        return cast("dict[str, Any]", self.dispatch("create_layer", {"name": name}))
 
 
     def _do_agent_create_layer(self, name: str) -> dict[str, Any]:
-        """Main-thread body of ``create_layer`` — one ``AddLayerCommand``.
-
-        Same command the Layers panel's add button runs: the new layer is
-        inserted at the TOP of the stack and becomes the ACTIVE layer, so a
-        subsequent ``create_object`` lands on it — asserted end to end in the
-        integration tests, since that interaction is the point of the tool.
-        """
-        host = self._host
-        from open_garden_planner.core.commands import AddLayerCommand
-        from open_garden_planner.models.layer import Layer
-
-        clean = host._agent_require_layer_name(name)
-        layer = Layer(name=clean)
-        cmd = AddLayerCommand(host.canvas_scene, layer)
-        host.canvas_view.command_manager.execute(cmd)
-        return {
-            "item_id": None,
-            "action": "create_layer",
-            "undo_description": cmd.description,
-            "layer_id": str(layer.id),
-        }
+        return cast("dict[str, Any]", self.run_operation("create_layer", name=name))
 
 
     def _agent_rename_layer(self, layer_id: str, name: str) -> dict[str, Any]:
-        """Rename a layer ON the Qt main thread (for the server)."""
-        host = self._host
-        return host._agent_bridge.run_on_main(
-            lambda: host._do_agent_rename_layer(layer_id, name)
-        )
+        return cast("dict[str, Any]", self.dispatch("rename_layer", {"layer_id": layer_id, "name": name}))
 
 
     def _do_agent_rename_layer(self, layer_id: str, name: str) -> dict[str, Any]:
-        """Main-thread body of ``rename_layer`` — one ``RenameLayerCommand``.
-
-        Works on a locked layer too: the lock protects the layer's OBJECTS
-        from editing, not the layer's own name — the Layers panel renames a
-        locked layer exactly the same way.
-        """
-        host = self._host
-        from open_garden_planner.core.commands import RenameLayerCommand
-
-        layer = host._agent_resolve_layer(layer_id)
-        clean = host._agent_require_layer_name(name)
-        if layer.name == clean:
-            raise ValueError(
-                f"Layer {layer.name!r} already has that name; nothing to do."
-            )
-        cmd = RenameLayerCommand(host.canvas_scene, layer, clean)
-        host.canvas_view.command_manager.execute(cmd)
-        return {
-            "item_id": None,
-            "action": "rename_layer",
-            "undo_description": cmd.description,
-            "layer_id": str(layer.id),
-        }
+        return cast("dict[str, Any]", self.run_operation("rename_layer", layer_id=layer_id, name=name))
 
 
     def _agent_delete_layer(self, layer_id: str) -> dict[str, Any]:
-        """Delete a layer ON the Qt main thread (for the server)."""
-        host = self._host
-        return host._agent_bridge.run_on_main(
-            lambda: host._do_agent_delete_layer(layer_id)
-        )
+        return cast("dict[str, Any]", self.dispatch("delete_layer", {"layer_id": layer_id}))
 
 
     def _do_agent_delete_layer(self, layer_id: str) -> dict[str, Any]:
-        """Main-thread body of ``delete_layer`` — one ``DeleteLayerCommand``.
-
-        Deleting a layer NEVER deletes its objects: ``DeleteLayerCommand``'s
-        existing policy (which this tool follows exactly, rather than inventing
-        a second one) moves them to a sibling replacement layer, and the whole
-        thing — layer removal plus every object reassignment — is ONE undo
-        step. ``objects_moved`` reports how many were reassigned.
-
-        Refuses a locked layer (ADR-036 D2.4: the lock is the user's "agent,
-        keep out" signal; deleting the layer out from under that protection
-        would defeat it — an agent-side hardening the ADR records) and refuses
-        to delete the plan's only layer (the command itself requires a
-        replacement to exist).
-        """
-        host = self._host
-        from open_garden_planner.core.commands import DeleteLayerCommand
-
-        layer = host._agent_resolve_layer(layer_id)
-        if layer.locked:
-            raise ValueError(
-                f"The layer {layer.name!r} is locked, so it cannot be deleted. "
-                "Unlock it first with set_layer_property(layer_id, "
-                "locked=False) and then delete it."
-            )
-        if len(host.canvas_scene.layers) <= 1:
-            raise ValueError(
-                f"Cannot delete {layer.name!r}: it is the plan's only layer. "
-                "A plan always keeps at least one layer."
-            )
-        objects_moved = sum(
-            1
-            for item in host.canvas_scene.items()
-            if getattr(item, "layer_id", None) == layer.id
-        )
-        cmd = DeleteLayerCommand(host.canvas_scene, layer.id)
-        host.canvas_view.command_manager.execute(cmd)
-        return {
-            "item_id": None,
-            "action": "delete_layer",
-            "undo_description": cmd.description,
-            "layer_id": str(layer.id),
-            "objects_moved": objects_moved,
-        }
+        return cast("dict[str, Any]", self.run_operation("delete_layer", layer_id=layer_id))
 
 
     def _agent_set_active_layer(self, layer_id: str) -> dict[str, Any]:
-        """Switch the active layer ON the Qt main thread (for the server)."""
-        host = self._host
-        return host._agent_bridge.run_on_main(
-            lambda: host._do_agent_set_active_layer(layer_id)
-        )
+        return cast("dict[str, Any]", self.dispatch("set_active_layer", {"layer_id": layer_id}))
 
 
     def _do_agent_set_active_layer(self, layer_id: str) -> dict[str, Any]:
-        """Main-thread body of ``set_active_layer``.
-
-        Deliberately NOT a command: the active layer is session state — it is
-        never persisted to ``.ogp`` and never marks the document dirty, and
-        the GUI switches it the same way (the Layers panel's row click calls
-        ``CanvasScene.set_active_layer`` directly, application.py's
-        ``_on_active_layer_changed``). Wrapping it in a command would push an
-        undo step that changes no document state. The result says so plainly
-        instead of pretending there is something to Ctrl+Z.
-
-        Works on a locked layer: activating changes where NEW objects would
-        land, and creating onto a locked layer is refused separately
-        (``_agent_creation_target_layer``) — the lock stays load-bearing.
-        """
-        host = self._host
-        layer = host._agent_resolve_layer(layer_id)
-        active = host.canvas_scene.active_layer
-        if active is not None and active.id == layer.id:
-            raise ValueError(
-                f"Layer {layer.name!r} is already the active layer; nothing "
-                "to do."
-            )
-        host.canvas_scene.set_active_layer(layer)
-        return {
-            "item_id": None,
-            "action": "set_active_layer",
-            # Not a command description: there is no undo step for session
-            # state. Agent-facing text is an English API contract (no tr()).
-            "undo_description": (
-                f"Set active layer '{layer.name}' (session state — not an "
-                "undo step; the active layer is not part of the document)"
-            ),
-            "layer_id": str(layer.id),
-        }
+        return cast("dict[str, Any]", self.run_operation("set_active_layer", layer_id=layer_id))
 
 
     def _agent_set_layer_property(
@@ -3392,13 +3104,7 @@ class AgentHost:
         opacity: float | None,
         locked: bool | None,
     ) -> dict[str, Any]:
-        """Set a layer property ON the Qt main thread (for the server)."""
-        host = self._host
-        return host._agent_bridge.run_on_main(
-            lambda: host._do_agent_set_layer_property(
-                layer_id=layer_id, visible=visible, opacity=opacity, locked=locked
-            )
-        )
+        return cast("dict[str, Any]", self.dispatch("set_layer_property", {"layer_id": layer_id, "visible": visible, "opacity": opacity, "locked": locked}))
 
 
     def _do_agent_set_layer_property(
@@ -3408,307 +3114,55 @@ class AgentHost:
         opacity: float | None = None,
         locked: bool | None = None,
     ) -> dict[str, Any]:
-        """Main-thread body of ``set_layer_property`` — one command, one property.
-
-        ``locked`` IS changeable in both directions (issue #365, a deliberate
-        policy reversal of ADR-036's D2.4 addendum): the project owner decided
-        agents may lock and unlock layers. It goes through the SAME
-        ``SetLayerPropertyCommand`` the Layers panel's lock toggle runs, so it
-        is one undo step like every other property and there is no second
-        write path.
-
-        What did NOT change: a locked layer's OBJECTS are still protected. The
-        item-level guard in ``_resolve_agent_item`` tests the layer's *current*
-        lock state, so an agent that wants to edit a locked layer unlocks it
-        first and edits second — two calls, two undo steps, both visible to the
-        user. The other locked-layer refusals (create onto a locked layer,
-        deleting a locked layer) stay absolute for the same reason.
-
-        Exactly one of ``visible``/``opacity``/``locked`` may be given per call:
-        each maps to one ``SetLayerPropertyCommand``, and one agent call is one
-        undo step (invariants #4/#13) — two properties would be two steps, so
-        the tool refuses rather than silently over-stepping.
-
-        Changing visibility/opacity of a LOCKED layer is allowed: the lock
-        protects the layer's objects from editing, not the layer's own display
-        properties — same as the Layers panel, which keeps both controls live
-        on a locked layer.
-        """
-        host = self._host
-        from open_garden_planner.core.commands import SetLayerPropertyCommand
-
-        given = [
-            name
-            for name, value in (
-                ("visible", visible),
-                ("opacity", opacity),
-                ("locked", locked),
-            )
-            if value is not None
-        ]
-        if not given:
-            raise ValueError(
-                "Pass 'visible' (bool), 'opacity' (0.0-1.0) and/or 'locked' "
-                "(bool) — there is nothing to change otherwise."
-            )
-        if len(given) > 1:
-            raise ValueError(
-                f"Pass exactly ONE of 'visible'/'opacity'/'locked' per call: "
-                f"each property change is one undo step, and one call is one "
-                f"undo step. Got {', '.join(given)} — make separate calls."
-            )
-        layer = host._agent_resolve_layer(layer_id)
-        if visible is not None:
-            new_visible = bool(visible)
-            if layer.visible == new_visible:
-                raise ValueError(
-                    f"Layer {layer.name!r} is already "
-                    f"{'visible' if new_visible else 'hidden'}; nothing to do."
-                )
-            cmd = SetLayerPropertyCommand(
-                host.canvas_scene, layer, "visible", layer.visible, new_visible
-            )
-        elif locked is not None:
-            new_locked = bool(locked)
-            if layer.locked == new_locked:
-                raise ValueError(
-                    f"Layer {layer.name!r} is already "
-                    f"{'locked' if new_locked else 'unlocked'}; nothing to do."
-                )
-            cmd = SetLayerPropertyCommand(
-                host.canvas_scene, layer, "locked", layer.locked, new_locked
-            )
-        else:
-
-            new_opacity = float(opacity)  # type: ignore[arg-type]
-            if not math.isfinite(new_opacity) or not (0.0 <= new_opacity <= 1.0):
-                raise ValueError(
-                    f"opacity must be a number between 0.0 and 1.0, got "
-                    f"{opacity!r}"
-                )
-            if abs(layer.opacity - new_opacity) < 1e-9:
-                raise ValueError(
-                    f"Layer {layer.name!r} already has opacity "
-                    f"{new_opacity:g}; nothing to do."
-                )
-            cmd = SetLayerPropertyCommand(
-                host.canvas_scene, layer, "opacity", layer.opacity, new_opacity
-            )
-        host.canvas_view.command_manager.execute(cmd)
-        return {
-            "item_id": None,
-            "action": "set_layer_property",
-            "undo_description": cmd.description,
-            "layer_id": str(layer.id),
-        }
+        return cast("dict[str, Any]", self.run_operation("set_layer_property", layer_id=layer_id, visible=visible, opacity=opacity, locked=locked))
 
 
     @staticmethod
     def _agent_require_layer_name(name: str) -> str:
-        """Validate a layer name for create/rename: non-empty after stripping.
-
-        Duplicate names are NOT refused — the GUI's own rename path accepts
-        them (``_on_layer_renamed``), and ids are the canonical address; this
-        must not invent a stricter policy than the surface it mirrors.
-        """
-        clean = name.strip() if isinstance(name, str) else ""
-        if not clean:
-            raise ValueError("A layer name must contain at least one character.")
-        return clean
+        return resolve.require_layer_name(name)
 
 
     def _agent_resolve_plant(self, item_id: str, tool_name: str) -> Any:
-        """``_resolve_agent_item`` plus "and it must be a plant".
-
-        Shared by ``set_species`` and ``set_parent_bed``: both are meaningless
-        on a bed or a shed, and the D2.1 precedent is to say so by name rather
-        than no-op.
-        """
-        host = self._host
-        from open_garden_planner.ui.canvas.items import GardenItemMixin
-
-        item = host._resolve_agent_item(item_id)
-        if not isinstance(item, GardenItemMixin) or not is_plant_type(
-            item.object_type
-        ):
-            raise ValueError(
-                f"{item_id} is a {self._agent_object_type_name(item)}, not a "
-                f"plant, so {tool_name} does not apply to it. Plants are "
-                "TREE, SHRUB and PERENNIAL objects."
-            )
-        return item
+        return resolve.resolve_plant(self.op_context, item_id, tool_name)
 
 
     def _agent_object_type_name(self, item: Any) -> str:
-        """``item``'s ``ObjectType`` name, or a readable stand-in."""
-        object_type = getattr(item, "object_type", None)
-        name = getattr(object_type, "name", None)
-        return str(name) if name else type(item).__name__
+        return resolve.object_type_name(item)
 
 
     def _agent_refresh_soil_mismatches(self) -> None:
-        """Recompute soil-mismatch borders after a species change.
-
-        ``apply_species_to_item`` does this itself; the clear-species branch
-        builds its command directly and so must do it explicitly, or the
-        FR-SOIL warning border outlives the species that caused it.
-        """
-        host = self._host
-        for view in host.canvas_scene.views():
-            refresh = getattr(view, "refresh_soil_mismatches", None)
-            if callable(refresh):
-                refresh()
+        return resolve.refresh_soil_mismatches(self.op_context)
 
 
     def _resolve_agent_read_item(self, item_id: str) -> Any:
-        """Resolve a top-level live item for a read that needs Qt geometry.
-
-        Read visibility intentionally differs from write protection: a locked
-        layer or journal pin remains inspectable. Group members are still not
-        independently addressable because the curated read tools expose only
-        the group's top-level id.
-        """
-        host = self._host
-        from uuid import UUID
-
-        from open_garden_planner.ui.canvas.items.group_item import GroupItem
-
-        try:
-            uuid = UUID(item_id)
-        except (ValueError, TypeError) as exc:
-            raise ValueError(f"Not a valid object id: {item_id!r}") from exc
-        item = host.canvas_scene.find_item_by_id(uuid)
-        if item is None:
-            raise ValueError(f"No object with id {item_id}")
-        if isinstance(item.parentItem(), GroupItem):
-            raise ValueError(
-                f"{item_id} is a member of a group; address the group itself "
-                "rather than an individual member."
-            )
-        return item
+        return resolve.resolve_read_item(self.op_context, item_id)
 
 
     def _resolve_agent_item(self, item_id: str) -> Any:
-        """Look up a scene item by UUID string for a write tool, or raise.
-
-        Raising here surfaces to the agent as a failed tool call (the bridge
-        propagates the exception across the main-thread hop).
-        """
-        host = self._host
-        from uuid import UUID
-
-        from open_garden_planner.ui.canvas.items.group_item import GroupItem
-        from open_garden_planner.ui.canvas.items.journal_pin_item import JournalPinItem
-
-        try:
-            uuid = UUID(item_id)
-        except (ValueError, TypeError) as exc:
-            raise ValueError(f"Not a valid object id: {item_id!r}") from exc
-        item = host.canvas_scene.find_item_by_id(uuid)
-        if item is None:
-            raise ValueError(f"No object with id {item_id}")
-        if isinstance(item.parentItem(), GroupItem):
-            # A group member isn't a top-level object (list_objects/get_object
-            # skip it; only a raw snapshot exposes its id nested in the group).
-            # The GUI never lets you select a lone member — you move/delete the
-            # whole group — and moveBy on a QGraphicsItemGroup child would
-            # displace it *within* the group. Address the group by its own id.
-            raise ValueError(
-                f"{item_id} is a member of a group; address the group itself "
-                "(its own id) rather than an individual member."
-            )
-        if isinstance(item, JournalPinItem):
-            # Journal pins have their own ProjectData-linked delete path
-            # (DeleteJournalNoteCommand prunes the note dict; a plain
-            # DeleteItemsCommand would remove the pin but silently orphan the
-            # note record). Not supported by move_object/delete_object yet.
-            raise ValueError(
-                f"{item_id} is a journal pin, not a garden object — the write "
-                "tools don't support journal pins yet."
-            )
-        if host._agent_item_is_locked(item):
-            # The GUI enforces layer-lock by clearing ItemIsSelectable/
-            # ItemIsMovable, so a locked-layer item can't be dragged, arrow-
-            # moved, or deleted at all (every GUI edit works off selectedItems()).
-            # The agent resolves by UUID, bypassing selection — so honour the
-            # lock explicitly here, the one chokepoint every write tool shares.
-            raise ValueError(
-                f"{item_id} is on a locked layer. Unlock it with "
-                "set_layer_property(layer_id, locked=False) and then retry — "
-                "each is one undo step."
-            )
-        return item
+        return resolve.resolve_item(self.op_context, item_id)
 
 
     def _agent_item_is_locked(self, item: Any) -> bool:
-        """Whether ``item`` sits on a locked layer (which the GUI makes
-        entirely non-interactive)."""
-        host = self._host
-        layer_id = getattr(item, "layer_id", None)
-        if layer_id is None:
-            return False
-        layer = host.canvas_scene.get_layer_by_id(layer_id)
-        return bool(layer is not None and layer.locked)
+        return resolve.item_is_locked(self.op_context, item)
 
 
     def _agent_item_constraints(self, item: Any) -> list[Any]:
-        """Every constraint (distance/fixed/tangent/…) referencing ``item``."""
-        host = self._host
-        return host.canvas_scene.constraint_graph.get_item_constraints(item.item_id)
+        return resolve.item_constraints(self.op_context, item)
 
 
     def _agent_document_items(self) -> list[Any]:
-        """Return every live serialized document item with a UUID.
-
-        This deliberately uses the same predicate as project loading instead
-        of a second ``GardenItemMixin``-only census: Arc/Bezier and other
-        serialized classes can collide with a UUID too, and a delete receipt
-        must not ignore them.
-        """
-        host = self._host
-        return [
-            item
-            for item in host.canvas_scene.items()
-            if host._project_manager._is_project_document_item(item)
-            and host._agent_item_uuid(item) is not None
-        ]
+        return resolve.document_items(self.op_context)
 
 
     @staticmethod
     def _agent_item_uuid(item: Any) -> Any:
-        """Return a document item's UUID, or ``None`` for non-addressables."""
-        value = getattr(item, "item_id", None)
-        return value if isinstance(value, UUID) else None
+        return resolve.item_uuid(item)
 
 
     def _agent_require_unique_items(
         self, items: list[Any], *, action: str = "delete_object"
     ) -> None:
-        """Refuse an operation if any target UUID occurs more than once live."""
-        host = self._host
-        from collections import Counter
-
-        target_ids = {host._agent_item_uuid(item) for item in items}
-        if None in target_ids:
-            raise ValueError(f"{action} requires every target to have a UUID.")
-
-        counts: Counter[Any] = Counter()
-        for candidate in host._agent_document_items():
-            candidate_id = host._agent_item_uuid(candidate)
-            if candidate_id in target_ids:
-                counts[candidate_id] += 1
-
-        duplicates = [
-            f"{candidate_id} ({count} live objects)"
-            for candidate_id, count in sorted(counts.items(), key=lambda pair: str(pair[0]))
-            if count > 1
-        ]
-        if duplicates:
-            raise ValueError(
-                f"Cannot {action} because the document contains duplicate live "
-                f"UUIDs: {', '.join(duplicates)}. Resolve the duplicate records "
-                f"before continuing; {action} will not choose one arbitrarily."
-            )
+        return resolve.require_unique_items(self.op_context, items, action=action)
 
 
     def _maybe_start_agent_api(self) -> None:
@@ -3775,8 +3229,10 @@ class AgentHost:
         """
         host = self._host
         from open_garden_planner.agent_api import AgentProviders
+        from open_garden_planner.agent_api.providers import OperationDispatcher
 
         return AgentProviders(
+            operations=OperationDispatcher(run=self.call_operation),
             snapshot=host._agent_snapshot,
             diagnostics=host._agent_diagnostics,
             render=host._agent_render,

@@ -33,7 +33,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             HistoryState with undo_depth, redo_depth, next_undo_text, and
             next_redo_text (the same strings the GUI's Edit menu shows).
         """
-        result = await anyio.to_thread.run_sync(providers.get_history)
+        result = await anyio.to_thread.run_sync(lambda: providers.call("get_history"))
         return HistoryState(**result)
 
     if r.writes_active:
@@ -49,7 +49,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             is not persisted in the project file. Calling undo when the stack is
             empty is an explicit refusal, not a successful no-op.
             """
-            result = await anyio.to_thread.run_sync(providers.undo)
+            result = await anyio.to_thread.run_sync(lambda: providers.call("undo"))
             return HistoryResult(**result)
 
         @r.tool(effect="plan_write", gate="write_token", toolset="core")
@@ -62,5 +62,5 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             redo when the stack is empty is an explicit refusal, not a
             successful no-op.
             """
-            result = await anyio.to_thread.run_sync(providers.redo)
+            result = await anyio.to_thread.run_sync(lambda: providers.call("redo"))
             return HistoryResult(**result)

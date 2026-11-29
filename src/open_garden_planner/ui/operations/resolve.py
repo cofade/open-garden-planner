@@ -1,0 +1,372 @@
+"""Helpers every operation body shares: id resolution with its refusal rules (#813).
+
+Moved verbatim from ``app/agent_host.py`` (where ``AgentHost`` keeps one-line shims
+of each until issue #826). One chokepoint per rule, so every tool refuses a bad id,
+a locked layer, a group member or a journal pin with the same wording:
+
+* :func:`resolve_item` for a write, :func:`resolve_read_item` for a read;
+* :func:`resolve_layer`, :func:`resolve_plant`, :func:`require_layer_name`;
+* :func:`require_unique_items`, :func:`require_unconstrained`;
+* :func:`item_center`, the centre the read tools report.
+
+``find_item_by_id`` needs a ``UUID``: :func:`resolve_item` parses the text id first.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any, cast
+from uuid import UUID
+
+from open_garden_planner.core.plant_renderer import is_plant_type
+
+if TYPE_CHECKING:
+    from open_garden_planner.ui.operations.context import OpContext
+
+
+def resolve_read_item(ctx: OpContext, item_id: str) -> Any:
+    """Resolve a top-level live item for a read that needs Qt geometry.
+
+    Read visibility intentionally differs from write protection: a locked
+    layer or journal pin remains inspectable. Group members are still not
+    independently addressable because the curated read tools expose only
+    the group's top-level id.
+    """
+    from uuid import UUID
+
+    from open_garden_planner.ui.canvas.items.group_item import GroupItem
+
+    try:
+        uuid = UUID(item_id)
+    except (ValueError, TypeError) as exc:
+        raise ValueError(f"Not a valid object id: {item_id!r}") from exc
+    item = ctx.scene.find_item_by_id(uuid)
+    if item is None:
+        raise ValueError(f"No object with id {item_id}")
+    if isinstance(item.parentItem(), GroupItem):
+        raise ValueError(
+            f"{item_id} is a member of a group; address the group itself "
+            "rather than an individual member."
+        )
+    return item
+
+
+def resolve_item(ctx: OpContext, item_id: str) -> Any:
+    """Look up a scene item by UUID string for a write tool, or raise.
+
+    Raising here surfaces to the agent as a failed tool call (the bridge
+    propagates the exception across the main-thread hop).
+    """
+    from uuid import UUID
+
+    from open_garden_planner.ui.canvas.items.group_item import GroupItem
+    from open_garden_planner.ui.canvas.items.journal_pin_item import JournalPinItem
+
+    try:
+        uuid = UUID(item_id)
+    except (ValueError, TypeError) as exc:
+        raise ValueError(f"Not a valid object id: {item_id!r}") from exc
+    item = ctx.scene.find_item_by_id(uuid)
+    if item is None:
+        raise ValueError(f"No object with id {item_id}")
+    if isinstance(item.parentItem(), GroupItem):
+        # A group member isn't a top-level object (list_objects/get_object
+        # skip it; only a raw snapshot exposes its id nested in the group).
+        # The GUI never lets you select a lone member — you move/delete the
+        # whole group — and moveBy on a QGraphicsItemGroup child would
+        # displace it *within* the group. Address the group by its own id.
+        raise ValueError(
+            f"{item_id} is a member of a group; address the group itself "
+            "(its own id) rather than an individual member."
+        )
+    if isinstance(item, JournalPinItem):
+        # Journal pins have their own ProjectData-linked delete path
+        # (DeleteJournalNoteCommand prunes the note dict; a plain
+        # DeleteItemsCommand would remove the pin but silently orphan the
+        # note record). Not supported by move_object/delete_object yet.
+        raise ValueError(
+            f"{item_id} is a journal pin, not a garden object — the write "
+            "tools don't support journal pins yet."
+        )
+    if item_is_locked(ctx, item):
+        # The GUI enforces layer-lock by clearing ItemIsSelectable/
+        # ItemIsMovable, so a locked-layer item can't be dragged, arrow-
+        # moved, or deleted at all (every GUI edit works off selectedItems()).
+        # The agent resolves by UUID, bypassing selection — so honour the
+        # lock explicitly here, the one chokepoint every write tool shares.
+        raise ValueError(
+            f"{item_id} is on a locked layer. Unlock it with "
+            "set_layer_property(layer_id, locked=False) and then retry — "
+            "each is one undo step."
+        )
+    return item
+
+
+def item_is_locked(ctx: OpContext, item: Any) -> bool:
+    """Whether ``item`` sits on a locked layer (which the GUI makes
+    entirely non-interactive)."""
+    layer_id = getattr(item, "layer_id", None)
+    if layer_id is None:
+        return False
+    layer = ctx.scene.get_layer_by_id(layer_id)
+    return bool(layer is not None and layer.locked)
+
+
+def item_constraints(ctx: OpContext, item: Any) -> list[Any]:
+    """Every constraint (distance/fixed/tangent/…) referencing ``item``."""
+    return ctx.scene.constraint_graph.get_item_constraints(item.item_id)
+
+
+def document_items(ctx: OpContext) -> list[Any]:
+    """Return every live serialized document item with a UUID.
+
+    This deliberately uses the same predicate as project loading instead
+    of a second ``GardenItemMixin``-only census: Arc/Bezier and other
+    serialized classes can collide with a UUID too, and a delete receipt
+    must not ignore them.
+    """
+    return [
+        item
+        for item in ctx.scene.items()
+        if ctx.project_manager._is_project_document_item(item)
+        and item_uuid(item) is not None
+    ]
+
+
+def item_uuid(item: Any) -> Any:
+    """Return a document item's UUID, or ``None`` for non-addressables."""
+    value = getattr(item, "item_id", None)
+    return value if isinstance(value, UUID) else None
+
+
+def require_unique_items(
+    ctx: OpContext,
+    items: list[Any],
+    *,
+    action: str = "delete_object",
+) -> None:
+    """Refuse an operation if any target UUID occurs more than once live."""
+    from collections import Counter
+
+    target_ids = {item_uuid(item) for item in items}
+    if None in target_ids:
+        raise ValueError(f"{action} requires every target to have a UUID.")
+
+    counts: Counter[Any] = Counter()
+    for candidate in document_items(ctx):
+        candidate_id = item_uuid(candidate)
+        if candidate_id in target_ids:
+            counts[candidate_id] += 1
+
+    duplicates = [
+        f"{candidate_id} ({count} live objects)"
+        for candidate_id, count in sorted(counts.items(), key=lambda pair: str(pair[0]))
+        if count > 1
+    ]
+    if duplicates:
+        raise ValueError(
+            f"Cannot {action} because the document contains duplicate live "
+            f"UUIDs: {', '.join(duplicates)}. Resolve the duplicate records "
+            f"before continuing; {action} will not choose one arbitrarily."
+        )
+
+
+def require_unconstrained(ctx: OpContext, item: Any, item_id: str, tool_name: str) -> None:
+    """Refuse a geometry edit on a constrained object — the final D2.6 rule.
+
+    ``CanvasView`` runs a live, iterative solver that may move several
+    connected items. US-D2.6 deliberately does not expose that multi-item
+    mutation to one-shot agent calls: silently skipping it would violate the
+    user's design intent. The agent can call ``get_geometry`` to see the
+    exact constraints, then ask the user to remove or edit them in the app.
+
+    This one helper is the perimeter for every geometry-changing tool:
+    move/set-position, resize/rotate, species assignment when it resizes,
+    and vertex writes.
+    """
+    constraints = sorted(
+        item_constraints(ctx, item),
+        key=lambda constraint: (
+            constraint.constraint_type.name,
+            str(constraint.constraint_id),
+        ),
+    )
+    if not constraints:
+        return
+    first = constraints[0]
+    extra = f" (+{len(constraints) - 1} more)" if len(constraints) > 1 else ""
+    subject = str(item_id)
+    raise ValueError(
+        f"{subject} participates in geometric constraint "
+        f"{first.constraint_type.name}/{first.constraint_id}{extra}; "
+        f"{tool_name} does not support constrained objects. Call get_geometry "
+        "to inspect the constraints, then remove them or edit the object in "
+        "the app."
+    )
+
+
+def resolve_layer(ctx: OpContext, layer_id: str) -> Any:
+    """Look up a scene layer by UUID string for a write tool, or raise.
+
+    The layer-side counterpart of ``_resolve_agent_item`` — one chokepoint
+    so every layer tool refuses a bad/unknown id with the same wording and
+    cannot drift on whether it checks at all.
+    """
+    from uuid import UUID
+
+    try:
+        uuid = UUID(layer_id)
+    except (ValueError, TypeError) as exc:
+        raise ValueError(f"Not a valid layer id: {layer_id!r}") from exc
+    layer = ctx.scene.get_layer_by_id(uuid)
+    if layer is None:
+        raise ValueError(
+            f"No layer with id {layer_id}. Use list_layers to see the "
+            "plan's layer ids."
+        )
+    return layer
+
+
+def require_layer_name(name: str) -> str:
+    """Validate a layer name for create/rename: non-empty after stripping.
+
+    Duplicate names are NOT refused — the GUI's own rename path accepts
+    them (``_on_layer_renamed``), and ids are the canonical address; this
+    must not invent a stricter policy than the surface it mirrors.
+    """
+    clean = name.strip() if isinstance(name, str) else ""
+    if not clean:
+        raise ValueError("A layer name must contain at least one character.")
+    return clean
+
+
+def resolve_plant(ctx: OpContext, item_id: str, tool_name: str) -> Any:
+    """``_resolve_agent_item`` plus "and it must be a plant".
+
+    Shared by ``set_species`` and ``set_parent_bed``: both are meaningless
+    on a bed or a shed, and the D2.1 precedent is to say so by name rather
+    than no-op.
+    """
+    from open_garden_planner.ui.canvas.items import GardenItemMixin
+
+    item = resolve_item(ctx, item_id)
+    if not isinstance(item, GardenItemMixin) or not is_plant_type(
+        item.object_type
+    ):
+        raise ValueError(
+            f"{item_id} is a {object_type_name(item)}, not a "
+            f"plant, so {tool_name} does not apply to it. Plants are "
+            "TREE, SHRUB and PERENNIAL objects."
+        )
+    return item
+
+
+def object_type_name(item: Any) -> str:
+    """``item``'s ``ObjectType`` name, or a readable stand-in."""
+    object_type = getattr(item, "object_type", None)
+    name = getattr(object_type, "name", None)
+    return str(name) if name else type(item).__name__
+
+
+def item_center(ctx: OpContext, item: Any) -> tuple[float, float]:
+    """The object's centre in scene cm, using the SAME source the read tools do.
+
+    ``get_object``/``list_objects`` report the serialised-geometry centre
+    (``agent_api.queries.object_center``); reusing it here keeps a moved
+    object's returned x/y identical to what a follow-up read reports —
+    ``sceneBoundingRect().center()`` would diverge for a plant showing the
+    runtime-only antagonist badge (asymmetric boundingRect, invariant #2).
+    Falls back to the bounding-rect centre only if the item can't serialise.
+    """
+    from open_garden_planner.core.agent import queries
+
+    data = ctx.project_manager._serialize_item(item)
+    if data is not None:
+        return queries.object_center(data)
+    c = item.sceneBoundingRect().center()
+    return c.x(), c.y()
+
+
+def linked_roof_ridge(item: Any) -> list[Any]:
+    """Every linked ``ROOF_RIDGE`` under *item* — the same tree walk as
+    ``CanvasView._delete_selected_items``. A group's HOUSE is a child, so
+    inspecting only the resolved wrapper would orphan its ridge. The
+    validated lookup refuses a copied/stale link, so the agent's
+    delete_object never removes another house's ridge."""
+    from open_garden_planner.ui.canvas.roof_ridge_link import (
+        linked_ridges_under,
+    )
+
+    return linked_ridges_under(cast(Any, item))
+
+
+def refresh_soil_mismatches(ctx: OpContext) -> None:
+    """Recompute soil-mismatch borders after a species change.
+
+    ``apply_species_to_item`` does this itself; the clear-species branch
+    builds its command directly and so must do it explicitly, or the
+    FR-SOIL warning border outlives the species that caused it.
+    """
+    for view in ctx.scene.views():
+        refresh = getattr(view, "refresh_soil_mismatches", None)
+        if callable(refresh):
+            refresh()
+
+
+def creation_target_layer(ctx: OpContext) -> Any:
+    """The layer a new agent-created object must land on, or raise.
+
+    The creation-side counterpart of ``_resolve_agent_item``'s checks: a
+    write tool that *resolves* an existing item inherits that chokepoint,
+    but a tool that creates one has nothing to resolve, so the scene-level
+    guard lives here — as a seam, so the next creation-shaped tool
+    (`create_shape`, `duplicate_object`, …) inherits it instead of
+    copy-pasting the check.
+
+    Returns ``None`` when the scene has no active layer at all, matching the
+    GUI drop path (which also leaves ``layer_id`` unset in that case).
+
+    The shape/size/position half of creation's validation is the Qt-free
+    ``agent_api.creates`` module — keep the two in step.
+    """
+    active_layer = ctx.scene.active_layer
+    if active_layer is None:
+        return None
+    if active_layer.locked:
+        # The GUI enforces layer-lock by clearing the item interaction
+        # flags, so nothing can be drawn onto a locked layer there either.
+        raise ValueError(
+            f"The active layer {active_layer.name!r} is locked; unlock it "
+            "with set_layer_property(layer_id, locked=False) (or make "
+            "another layer active) before creating objects."
+        )
+    return active_layer
+
+
+def clamp_items_to_canvas(ctx: OpContext, items: list[Any]) -> None:
+    """Shift a group of newly created items so it lies inside the canvas.
+
+    The agent counterpart of ``CanvasView._clamp_items_to_canvas`` (issue
+    #380), using the same shared math so the two cannot drift. Background
+    images are exempt, matching the GUI. A no-op when everything is already
+    inside.
+    """
+    from open_garden_planner.core.canvas_bounds import clamp_shift_within_canvas
+    from open_garden_planner.ui.canvas.items import BackgroundImageItem
+
+    clampable = [i for i in items if not isinstance(i, BackgroundImageItem)]
+    if not clampable:
+        return
+    canvas = ctx.scene.canvas_rect
+    rects = [
+        (
+            bounded.sceneBoundingRect().left(),
+            bounded.sceneBoundingRect().top(),
+            bounded.sceneBoundingRect().right(),
+            bounded.sceneBoundingRect().bottom(),
+        )
+        for bounded in clampable
+    ]
+    dx, dy = clamp_shift_within_canvas(rects, canvas.width(), canvas.height())
+    if dx != 0 or dy != 0:
+        for bounded in clampable:
+            bounded.moveBy(dx, dy)

@@ -1,0 +1,145 @@
+"""``OpContext``: what an operation body may reach (#813, ADR-084).
+
+The app builds ONE context (``AgentHost.op_context``) and hands it to every body,
+whether the GUI or the agent dispatcher calls it. The context reads each object from
+the app **when it is asked for**, never at construction:
+
+* the app builds its context before its canvas, its services and its 3D workspace
+  exist (``GardenPlannerApp.__init__`` creates ``AgentHost`` first);
+* a few objects are replaced while the app runs (the 3D workspace is built on first
+  use), and a cached reference would go stale;
+* tests drive operations through stand-in hosts that carry only the objects the
+  operation under test needs (``tests/integration/test_agent_api_group_notes.py``).
+
+``scene.constraint_graph`` is deliberately NOT a property: opening a plan replaces
+the graph object, so a body always reads it from the scene at the time it runs.
+
+This module imports nothing from ``agent_api`` or ``app``; the source is typed
+``Any`` (the app's main window, or a stand-in with the same attribute names).
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, cast
+
+if TYPE_CHECKING:
+    import datetime
+
+    from open_garden_planner.core.commands import CommandManager
+    from open_garden_planner.core.project import ProjectManager
+    from open_garden_planner.core.sim_clock import SimClock
+    from open_garden_planner.services.companion_planting_service import (
+        CompanionPlantingService,
+    )
+    from open_garden_planner.services.soil_service import SoilService
+    from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
+    from open_garden_planner.ui.canvas.canvas_view import CanvasView
+
+
+class OpContext:
+    """The scene, the view, the undo stack, the stores and the app hooks a body needs.
+
+    Args:
+        source: The object that owns them: the app's main window, whose attribute
+            names (``canvas_scene``, ``canvas_view``, ``_project_manager``, ...) this
+            class reads on every access.
+    """
+
+    def __init__(self, source: Any) -> None:
+        self._source = source
+
+    # -- the plan ---------------------------------------------------------------
+    @property
+    def scene(self) -> CanvasScene:
+        """The live canvas scene (items, layers, the constraint graph)."""
+        return cast("CanvasScene", self._source.canvas_scene)
+
+    @property
+    def view(self) -> CanvasView:
+        """The canvas view."""
+        return cast("CanvasView", self._source.canvas_view)
+
+    @property
+    def command_manager(self) -> CommandManager:
+        """The plan's ONE undo stack. Push with ``execute`` or ``register_applied`` only."""
+        return cast("CommandManager", self._source.canvas_view.command_manager)
+
+    @property
+    def project_manager(self) -> ProjectManager:
+        """The open document: its file, its dirty flag and its ``ProjectData`` stores."""
+        return cast("ProjectManager", self._source._project_manager)
+
+    # -- services and stores ----------------------------------------------------
+    @property
+    def soil_service(self) -> SoilService:
+        """The soil records of the open plan."""
+        return cast("SoilService", self._source._soil_service)
+
+    @property
+    def companion_service(self) -> CompanionPlantingService:
+        """The companion-planting rules."""
+        return cast("CompanionPlantingService", self._source._companion_service)
+
+    @property
+    def sim_clock(self) -> SimClock:
+        """The one simulation clock (the plan date, ADR-053/062)."""
+        return cast("SimClock", self._source._sim_clock)
+
+    @property
+    def workspace(self) -> Any:
+        """The 3D workspace, or ``None`` while the app has not built one."""
+        return getattr(self._source, "_workspace", None)
+
+    @property
+    def frost_alerts(self) -> list[Any] | None:
+        """The app's copy of the current frost alerts, or ``None`` when there are none."""
+        return getattr(self._source, "_agent_frost_alerts", None) or None
+
+    @property
+    def tasks_view(self) -> Any:
+        """The Tasks tab, refreshed after a task or soil write."""
+        return self._source.tasks_view
+
+    @property
+    def calendar_view(self) -> Any:
+        """The planting calendar, refreshed after a soil write."""
+        return self._source.calendar_view
+
+    # -- app hooks (the same methods the menus run) -----------------------------
+    def flush_pending_panel_edits(self) -> None:
+        """Commit a half-typed edit in a side panel before the document changes."""
+        self._source._flush_pending_panel_edits()
+
+    def new_document(self, *, width_cm: float, height_cm: float) -> None:
+        """Start a new empty plan: the method File > New runs after its dialog."""
+        self._source._new_project_document(width_cm=width_cm, height_cm=height_cm)
+
+    def load_project_file(self, path: str) -> None:
+        """Load a ``.ogp`` file, RAISING on a parse failure (no message box)."""
+        self._source._load_project_file(path)
+
+    def end_showcase_after_save(self, path: Path) -> None:
+        """End a bundled example's showcase once it is saved as the user's plan (#795)."""
+        self._source._end_showcase_after_save(path)
+
+    def lookup_bed_area_m2(self, target_id: str) -> float | None:
+        """A bed's area in square metres, as the soil panels compute it."""
+        return cast("float | None", self._source._lookup_bed_area_m2(target_id))
+
+    def companion_species_name(self, item: Any) -> str | None:
+        """The species name the companion panels use for a plant item."""
+        return cast("str | None", self._source._companion_species_name(item))
+
+    def plan_date(self) -> datetime.date:
+        """The plan date an agent writes and reads must see.
+
+        The canvas reads the one SimClock, but a tour that sweeps the year moves that
+        clock frame by frame (ADR-072). While it does, the owner's date is the held
+        one: a plant an agent creates then is planted on the owner's day, and
+        ``as_of_date`` reports it, not the video's current frame (issue #730)."""
+        capture = getattr(self.workspace, "capture", None)
+        held = capture.owner_plan_date() if capture is not None else None
+        if held is not None:
+            return cast("datetime.date", held)
+        return self.sim_clock.plan_date

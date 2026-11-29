@@ -16,6 +16,25 @@ from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
 
+@dataclass(frozen=True)
+class OperationDispatcher:
+    """The app's operation dispatcher, as the tool handlers reach it (#813, ADR-084).
+
+    ``run(operation, *args, **kwargs)`` looks ``operation`` up in
+    ``core.operations.OPERATIONS``, hops to the Qt main thread once (with the
+    operation's own ``timeout_s`` and waits) and returns the body's result. Positional
+    arguments bind to the operation's parameters in order, so a handler keeps the
+    argument shape it always had.
+
+    Its own class, not a bare callable, on purpose: tests and ``--selftest`` build
+    bundles field by field (``AgentProviders(**dict.fromkeys(fields, stub))``), which
+    fills ``operations`` with a stub as well. Only a real ``OperationDispatcher``
+    routes a call; a stub in that field is ignored and the bundle's own fields answer.
+    """
+
+    run: Callable[..., Any]
+
+
 class CreateObjectProvider(Protocol):
     """The `create_object` provider's call signature, named parameters included.
 
@@ -343,6 +362,9 @@ class AgentProviders:
             — and returns a ``WriteResult``. Raises before building the record
             on any out-of-range reading, leaving ``soil_tests`` and the undo
             stack untouched. Lab ppm values are refused by design.
+        operations: The app's :class:`OperationDispatcher` (#813). Every tool
+            handler calls :meth:`call`, which uses it when it is set; the fields
+            above are the adapter for bundles built without it.
     """
 
     snapshot: Callable[[], dict[str, Any]]
@@ -406,3 +428,24 @@ class AgentProviders:
         dict[str, Any],
     ] | None = None
     plan_date: Callable[[], str] | None = None
+    operations: OperationDispatcher | None = None
+
+    def call(self, operation: str, /, *args: Any, **kwargs: Any) -> Any:
+        """Run ``operation`` by name: what every tool handler calls (#813).
+
+        With the app's :class:`OperationDispatcher` in ``operations`` the call goes
+        straight to the operation (``app/agent_host.AgentHost.dispatch``). Without
+        one (a bundle built by hand in a test, or ``--selftest``'s), the bundle's
+        field of the same name answers, called with exactly these arguments: the
+        adapter that keeps those bundles working until issue #826 removes the
+        fields. An operation added after #813 has no field, only the dispatcher.
+        """
+        if isinstance(self.operations, OperationDispatcher):
+            return self.operations.run(operation, *args, **kwargs)
+        legacy = getattr(self, operation, None)
+        if legacy is None:
+            raise LookupError(
+                f"This provider bundle has no operation dispatcher and no {operation!r} "
+                "field; the app's own bundle has the dispatcher."
+            )
+        return legacy(*args, **kwargs)

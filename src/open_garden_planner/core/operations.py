@@ -29,6 +29,7 @@ Qt-free: this module imports nothing from PyQt6, ``ui``, ``app`` or ``agent_api`
 
 from __future__ import annotations
 
+import inspect
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal, TypeVar
@@ -149,6 +150,35 @@ class OperationSpec:
             raise OperationError(f"{self.name}: a read pushes no undo step.")
         if not self.timeout_s > 0:
             raise OperationError(f"{self.name}: timeout_s must be positive.")
+
+    @property
+    def params(self) -> tuple[str, ...]:
+        """The body's parameter names after ``ctx``, in order."""
+        names = list(inspect.signature(self.fn).parameters)
+        return tuple(names[1:])
+
+    def bind(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        """The call's arguments by name: positional ones bind to :attr:`params` in order.
+
+        A tool handler keeps the argument shape it always had (some pass positions,
+        some names); the body takes keyword-only parameters. Raises ``TypeError`` for
+        too many positions, a name given twice, or an unknown name, before anything
+        runs.
+        """
+        names = self.params
+        if len(args) > len(names):
+            raise TypeError(
+                f"{self.name} takes {len(names)} arguments ({', '.join(names)}); "
+                f"got {len(args)} positional."
+            )
+        bound = dict(zip(names, args, strict=False))
+        for key, value in kwargs.items():
+            if key in bound:
+                raise TypeError(f"{self.name}: {key!r} is given twice.")
+            if key not in names:
+                raise TypeError(f"{self.name} has no parameter {key!r}.")
+            bound[key] = value
+        return bound
 
 
 class OperationRegistry(Mapping[str, OperationSpec]):
