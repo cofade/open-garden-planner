@@ -361,6 +361,12 @@ def _restore_settings_guard_environment():
             os.environ[name] = value
 
 
+#: The attribute that marks `_reset_app_settings`' counting wrapper and holds the
+#: factory it wraps (#1056). Not `__wrapped__`: `_uncounted_store()` must step past
+#: this wrapper only, never past a redirect that a test built with `functools.wraps`.
+_COUNTED_FACTORY = "_ogp_counted_factory"
+
+
 def _uncounted_store():
     """The test store, built past `_reset_app_settings`' counting wrapper (#1056).
 
@@ -371,22 +377,26 @@ def _uncounted_store():
     import open_garden_planner.app.settings as settings_module
 
     factory = settings_module.create_qsettings
-    return getattr(factory, "__wrapped__", factory)()
+    return getattr(factory, _COUNTED_FACTORY, factory)()
 
 
 @pytest.fixture(autouse=True)
 def _reset_app_settings():
     """Give every test a pristine settings store, independent of run order.
 
-    Clears the isolated test key and resets the lazy singleton both before and
-    after each test, so values written by one test cannot leak into the next
-    (nor survive from a prior crashed session). Because the whole app shares one
-    backend, this also clears the `UiState/` geometry keys.
+    Clears the isolated test key and resets the lazy singleton before each test,
+    so values written by one test cannot leak into the next (nor survive from a
+    prior crashed session). Because the whole app shares one backend, this also
+    clears the `UiState/` geometry keys.
 
-    The reset after the test is skipped when the test built no store through
-    `create_qsettings()` and left no singleton (#1056). Each reset ends in a registry
-    `sync()` of about 5.6 ms on Windows. That was most of the fixed cost of a test that
-    never opens the store. The reset before the test always runs.
+    After the test it resets again only when the test needs it (#1056): when the
+    test built a store through `create_qsettings()`, left a singleton, or earned a
+    verdict below. Each reset ends in a registry `sync()` of about 5.6 ms on
+    Windows, and most tests never open the store. So the state BETWEEN two tests is
+    whatever the last test left. A session-, module- or class-scoped fixture must
+    not read the store and rely on what it finds there; only the reset before each
+    test is a guarantee. A test reads the number of counted builds from
+    `create_qsettings.builds` (pinned by `tests/unit/test_conftest_settings_reset.py`).
     """
     import open_garden_planner.app.settings as settings_module
     from open_garden_planner.app.settings import AppSettings
@@ -467,32 +477,25 @@ def _reset_app_settings():
     )
     _reset()
 
-    # Count the stores built while the test runs (#1056). Each `_reset()` ends in a
-    # registry `sync()` that costs about 5.6 ms on Windows, and most tests never open
-    # the store. The teardown reset is skipped only when nothing built a store and no
-    # singleton exists. The reset ABOVE stays unconditional: a store a test touched
-    # without the factory (one an earlier test left alive) is wiped before the next
-    # test, exactly as a key left by a crashed session is. The root guard fixtures read
-    # through `_uncounted_store()`, or every test would count.
-    built = 0
+    # Count the stores built from here to the end of the test (#1056). A store reached
+    # past the factory (a name bound at module scope, a store an earlier test left
+    # alive) is not counted; the unconditional reset above wipes it before the next test.
     factory = settings_module.create_qsettings
 
     def counted_create_qsettings():
-        nonlocal built
-        built += 1
+        counted_create_qsettings.builds += 1  # type: ignore[attr-defined]
         return factory()
 
-    counted_create_qsettings.__wrapped__ = factory  # type: ignore[attr-defined]
+    counted_create_qsettings.builds = 0  # type: ignore[attr-defined]
+    setattr(counted_create_qsettings, _COUNTED_FACTORY, factory)
     settings_module.create_qsettings = counted_create_qsettings
-    try:
-        yield
-    finally:
-        # Unconditional: a test that left its own patch behind is repaired here, and
-        # that counts as a use.
-        if settings_module.create_qsettings is not counted_create_qsettings:
-            built += 1
-        settings_module.create_qsettings = factory
-    verdict = _probe_black_hole()
+    yield
+    leaked_patch = settings_module.create_qsettings is not counted_create_qsettings
+    settings_module.create_qsettings = factory
+    verdict = _probe_black_hole() or (
+        "this test left app.settings.create_qsettings replaced; restore it before "
+        "the test ends (monkeypatch does)" if leaked_patch else None
+    )
     drifted = _names()
     if drifted != expected:
         # Restore first, so the rest of the session stays on this process's own
@@ -505,7 +508,9 @@ def _reset_app_settings():
             f"per-process test key {expected}; restore any rebinding before the "
             "test ends (monkeypatch does)"
         )
-    if built or settings_module._settings_instance is not None or verdict:  # type: ignore[attr-defined]
+    if (counted_create_qsettings.builds  # type: ignore[attr-defined]
+            or settings_module._settings_instance is not None  # type: ignore[attr-defined]
+            or verdict):
         _reset()
     if verdict:
         pytest.fail(verdict)

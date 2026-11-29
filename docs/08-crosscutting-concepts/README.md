@@ -2149,17 +2149,16 @@ registry `QSettings.sync()` at the end of `_reset_app_settings._reset()`, about 
 and there were two calls per test. The other root fixtures cost 0.03-0.4 ms each, so the
 widget reclaim's event pumps and the two small settings fixtures were left as they are. The
 reset after the test now runs only when the test built a store through `create_qsettings()`,
-left a singleton, or failed the black-hole probe. A wrapper that the fixture installs for the
-test's duration counts those builds. The reset before the test always runs. It also repairs
-a store that a test reached past the wrapper, for example through a name it imported at module
-scope or through a store an earlier test left alive. The root guard fixtures build their store
-through `_uncounted_store()`, because they set up after the counter in every test. Without that,
-every test would count as a settings user and the skip would never happen. Measured with
-`test_scene3d_builders.py` (2 713 tests, `-n 0`, master and branch run in alternation on a
-shared machine, 3 runs each, median): teardown per test went from 2.81 to 0.29 ms, and set-up
-plus teardown went from 6.76 to 4.24 ms (37 % less). The rest is the set-up reset's `sync()`,
-which stays. Pinned by the files that #1056 lists, which pass with no change to their
-assertions.
+left a singleton, or earned a verdict: the black-hole probe, drifted settings names, or a
+factory patch the test did not restore. A wrapper that the fixture installs for the test's
+duration counts those builds. The reset before the test always runs, and it is the only
+guarantee: it also repairs a store that a test reached past the wrapper, for example through
+a name it imported at module scope or a store an earlier test left alive. So a fixture with a
+scope wider than one test must not read the store between tests. The root guard fixtures build
+their store through `_uncounted_store()`, because they set up after the counter in every test.
+Without that, every test would count as a settings user and the skip would never happen.
+`tests/unit/test_conftest_settings_reset.py` fails when an autouse fixture starts to count.
+The measurements are on #1056.
 
 One consequence of parallelism is worth expecting: **a hang presents as a crashed
 worker**, not as a clean abort. The `pytest-timeout` guard still applies per test (#448
