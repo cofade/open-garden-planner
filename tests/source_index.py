@@ -14,8 +14,10 @@ and parses each file once per process and hands every caller the same object
 * Only files inside the repository go through the cache. :func:`text` and
   :func:`tree` refuse a path outside ``REPO`` on every call (a ``tmp_path`` file a
   test planted, for example); :func:`parse` parses any file without the cache. No
-  test writes into the repository's own tree, so a cached text cannot go stale
-  within a run.
+  test writes into the repository's own tree, and the caches are keyed on the file's
+  modification time and size as well as its path: a rewritten file is read again, a
+  deleted one raises ``FileNotFoundError``, and a file that did not parse and was then
+  repaired parses.
 * No symlink or junction may lie under a scanned root: :func:`files` returns the walked
   paths, while :func:`text` and :func:`tree` key by the ``resolve()``d path.
 * The returned trees are shared. Do not change one; copy it first with
@@ -34,8 +36,11 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 
-#: Folders never listed by :func:`files`: byte-code caches and virtual environments.
-SKIPPED_FOLDERS = frozenset({"__pycache__", ".venv", "venv"})
+#: Folders never listed by :func:`files`, at any depth: byte-code caches.
+SKIPPED_FOLDERS = frozenset({"__pycache__"})
+#: Folders never listed when they lie directly under ``REPO``: the virtual environments.
+#: A nested folder of that name (``src/pkg/venv``) is ordinary source and is listed.
+ROOT_SKIPPED_FOLDERS = frozenset({".venv", "venv"})
 #: Folders below ``REPO`` never listed: the agents' own worktrees (whole checkouts).
 SKIPPED_PATHS = frozenset({REPO / ".claude" / "worktrees"})
 
@@ -48,6 +53,7 @@ def in_repository(path: Path) -> bool:
         return False
     relative = resolved.relative_to(REPO)
     return (SKIPPED_FOLDERS.isdisjoint(relative.parts)
+            and not (relative.parts and relative.parts[0] in ROOT_SKIPPED_FOLDERS)
             and not any(resolved.is_relative_to(skipped) for skipped in SKIPPED_PATHS))
 
 
@@ -60,19 +66,32 @@ def _inside(path: Path) -> Path:
     return path.resolve()
 
 
-@functools.cache
 def files(root: str, pattern: str = "*.py") -> tuple[Path, ...]:
     """Sorted paths under ``REPO / root`` whose name matches ``pattern`` (recursive).
 
     ``root`` is a POSIX path relative to the repository (``"src"``, ``"docs"``,
-    ``"src/open_garden_planner/ui"``); ``""`` is the whole repository. The walk does
-    not enter :data:`SKIPPED_FOLDERS` or :data:`SKIPPED_PATHS`.
+    ``"src/open_garden_planner/ui"``); ``""`` is the whole repository. A root that
+    resolves outside the repository (``"../sibling"``, an absolute path) raises
+    ``ValueError`` before anything is walked or cached. The walk does not enter
+    :data:`SKIPPED_FOLDERS` at any depth, nor :data:`ROOT_SKIPPED_FOLDERS` or
+    :data:`SKIPPED_PATHS` where they lie under the repository root.
     """
-    base = REPO / root if root else REPO
+    base = (REPO / root).resolve() if root else REPO
+    if not base.is_relative_to(REPO):
+        raise ValueError(
+            f"{root!r} is outside the repository; the source index lists only the "
+            "repository's own folders")
+    return _files(base.relative_to(REPO).as_posix(), pattern)
+
+
+@functools.cache
+def _files(root: str, pattern: str) -> tuple[Path, ...]:
+    base = REPO / root if root != "." else REPO
     found = []
     for folder, dirnames, filenames in os.walk(base):
         here = Path(folder)
         dirnames[:] = [name for name in dirnames if name not in SKIPPED_FOLDERS
+                       and not (here == REPO and name in ROOT_SKIPPED_FOLDERS)
                        and here / name not in SKIPPED_PATHS]
         found += [here / name for name in filenames if Path(name).match(pattern)]
     return tuple(sorted(found))
@@ -91,18 +110,22 @@ def tracked_files() -> tuple[Path, ...]:
 
 
 def text(path: Path) -> str:
-    """The file's text, read as UTF-8 once per process. Only a repository file
-    (``ValueError`` else; checked on every call, also on a cache hit)."""
-    return _text(_inside(path))
+    """The file's text, read as UTF-8 once per process and per version of the file.
+    Only a repository file (``ValueError`` else; checked on every call, also on a
+    cache hit). A deleted file raises ``FileNotFoundError``."""
+    resolved = _inside(path)
+    return _text(resolved, *_version(resolved))
 
 
 def tree(path: Path) -> ast.Module:
     """The parsed module, shared by every caller for the process. Do not change it.
     Only a repository file (``ValueError`` else, on every call).
 
-    A file that does not parse raises ``SyntaxError``; the error is not cached.
+    A file that does not parse raises ``SyntaxError``; the error is not cached, and the
+    file parses again once it is repaired.
     """
-    return _tree(_inside(path))
+    resolved = _inside(path)
+    return _tree(resolved, *_version(resolved))
 
 
 def parse(path: Path) -> ast.Module:
@@ -120,11 +143,17 @@ def text_or_read(path: Path) -> str:
     return text(path) if in_repository(path) else path.read_text(encoding="utf-8")
 
 
+def _version(path: Path) -> tuple[int, int]:
+    """The cache key beside the path: modification time (ns) and size."""
+    stat = path.stat()
+    return stat.st_mtime_ns, stat.st_size
+
+
 @functools.cache
-def _text(path: Path) -> str:
+def _text(path: Path, mtime_ns: int, size: int) -> str:
     return path.read_text(encoding="utf-8")
 
 
 @functools.cache
-def _tree(path: Path) -> ast.Module:
-    return ast.parse(_text(path), filename=str(path))
+def _tree(path: Path, mtime_ns: int, size: int) -> ast.Module:
+    return ast.parse(_text(path, mtime_ns, size), filename=str(path))

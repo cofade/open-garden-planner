@@ -2123,7 +2123,8 @@ failed test, add a rule (ADR-085 holds the replay).
 
 **A guard reads the repository through the shared source index (#1055).** `tests/source_index.py`
 lists, reads and parses each repository file once: `files(root, pattern)` (sorted; the walk does
-not enter `__pycache__`, `venv`, `.venv` or `.claude/worktrees`), `tracked_files()` (`git ls-files`),
+not enter `__pycache__` at any depth, nor `venv`, `.venv` or `.claude/worktrees` under the repository
+root; a root outside the repository raises `ValueError`), `tracked_files()` (`git ls-files`),
 `text(path)` and `tree(path)`. Every caller gets the same object, so a guard only reads a returned
 tree (copy it with `copy.deepcopy` before a change; the ADR-085 addendum says what holds this).
 The cache
@@ -2133,9 +2134,10 @@ instead of 4.04 GB (1.57 GB against 1.13 GB for the highest). Dropping the trees
 end does not lower the highest worker's peak, which one module (`test_settings_chokepoint.py`
 parses `src/`, `tests/` and `scripts/`) reaches alone. `text` and `tree` check on every call that the path is a
 repository file and refuse any other; a planted file under `tmp_path` goes through
-`tree_or_parse` / `text_or_read`, which parse or read it without the cache. No test writes into
-the repository's own tree, so a cached text cannot go stale within a run; a guard that must see a
-changed file plants it under `tmp_path`. A guard that asks several tests the same question keeps
+`tree_or_parse` / `text_or_read`, which parse or read it without the cache. The caches are keyed on
+the path, the modification time and the size, so a rewritten file is read again, a deleted file
+raises `FileNotFoundError` and a repaired file parses; no test writes into the repository's own
+tree, and a guard that must see a changed file plants it under `tmp_path`. A guard that asks several tests the same question keeps
 its own answer for the process (`_status_arguments`, `scanned_text`, `_flattened_repository_file`
 with `functools.cache`; `walking_helpers(ROOT)` in a module variable). `tests/unit/test_guard_marker.py`
 counts a call of any public function of the index as a walk. The measurements are in the
