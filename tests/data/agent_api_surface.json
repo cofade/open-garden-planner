@@ -1568,6 +1568,152 @@
           }
         },
         {
+          "description": "Vertical height of one object (cm and m) from the same height ladder the 3D view and shadows use.\n\n        `source` is one of custom (explicit object_height_cm), container (soil\n        fill), grown (growth projected to the plan date), current (measured\n        plant height), species (mature height) or default (type default); 'none'\n        and a null height mean the object has no height. `as_of_date` is the\n        plan date the growth projection used (never the wall clock). Plants also\n        report current vs mature height when known. NOT the footprint size\n        (that is height_cm of get_object/list_objects, a 2D extent). Null if\n        the id is unknown. A plant whose source is 'none' still gets an\n        estimated height in 3D (#557): this tool reports only what the ladder\n        resolves. Example: get_object_height(\"<house id>\") -> 450 cm, source\n        default.\n\n        Args:\n            item_id: UUID of a top-level object.\n        ",
+          "inputSchema": {
+            "properties": {
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_id"
+            ],
+            "title": "get_object_heightArguments",
+            "type": "object"
+          },
+          "name": "get_object_height",
+          "outputSchema": {
+            "$defs": {
+              "ObjectHeight": {
+                "description": "Vertical height of one object, as the 3D view and shadows use it.",
+                "properties": {
+                  "as_of_date": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Plan date (ISO) the growth projection used.",
+                    "title": "As Of Date"
+                  },
+                  "current_height_cm": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Plants: measured/projected current height.",
+                    "title": "Current Height Cm"
+                  },
+                  "height_cm": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Vertical height above its base; null when the object has none.",
+                    "title": "Height Cm"
+                  },
+                  "height_m": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Height M"
+                  },
+                  "item_id": {
+                    "title": "Item Id",
+                    "type": "string"
+                  },
+                  "mature_height_cm": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Plants: species mature height.",
+                    "title": "Mature Height Cm"
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Name"
+                  },
+                  "object_type": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Object Type"
+                  },
+                  "source": {
+                    "description": "custom (explicit), container (soil fill), grown (date-projected), current (measured), species (mature), default (type default) or none.",
+                    "title": "Source",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "height_cm",
+                  "height_m",
+                  "source",
+                  "as_of_date"
+                ],
+                "title": "ObjectHeight",
+                "type": "object"
+              }
+            },
+            "properties": {
+              "result": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ObjectHeight"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "result"
+            ],
+            "title": "get_object_heightOutput",
+            "type": "object"
+          }
+        },
+        {
           "description": "Summarise the garden plan currently open in the app.\n\n        Returns object counts (beds, plants, other shapes), canvas size, layer\n        names, the file name, and whether there are unsaved changes.\n        ",
           "inputSchema": {
             "properties": {},
@@ -2766,6 +2912,110 @@
           }
         },
         {
+          "description": "Objects that have a vertical height, tallest first (cm), bounded by `limit`.\n\n        Rows carry id, name, type, height_cm and source (see get_object_height).\n        Filter by layer (id or name) and/or type (as list_objects). `limit`\n        defaults to 50, maximum 200. Example: list_object_heights(type=\"tree\",\n        limit=5) -> the five tallest trees.\n\n        Args:\n            layer: Optional layer id or name.\n            type: Optional type/category/geometry filter.\n            limit: Maximum rows, 1 to 200.\n        ",
+          "inputSchema": {
+            "properties": {
+              "layer": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Layer"
+              },
+              "limit": {
+                "default": 50,
+                "title": "Limit",
+                "type": "integer"
+              },
+              "type": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Type"
+              }
+            },
+            "title": "list_object_heightsArguments",
+            "type": "object"
+          },
+          "name": "list_object_heights",
+          "outputSchema": {
+            "$defs": {
+              "ObjectHeightRow": {
+                "properties": {
+                  "height_cm": {
+                    "title": "Height Cm",
+                    "type": "number"
+                  },
+                  "item_id": {
+                    "title": "Item Id",
+                    "type": "string"
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Name"
+                  },
+                  "object_type": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Object Type"
+                  },
+                  "source": {
+                    "title": "Source",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "height_cm",
+                  "source"
+                ],
+                "title": "ObjectHeightRow",
+                "type": "object"
+              }
+            },
+            "properties": {
+              "result": {
+                "items": {
+                  "$ref": "#/$defs/ObjectHeightRow"
+                },
+                "title": "Result",
+                "type": "array"
+              }
+            },
+            "required": [
+              "result"
+            ],
+            "title": "list_object_heightsOutput",
+            "type": "object"
+          }
+        },
+        {
           "description": "List the plan's top-level objects, newest filters applied.\n\n        Objects are listed bottom→top as drawn — the same order\n        ObjectRef.stack_index is computed from: first the ground surfaces\n        without a height (lawns, paths, terraces, driveways, ponds, in-ground\n        beds) of every layer, then everything else; each part in layer order,\n        then position within the layer. The ground surfaces lie under every\n        other object and under the sun study's shadows. (get_diagnostics is\n        NOT in this order.)\n\n        Args:\n            type: Optional filter — an ObjectType name ('TREE', 'RAISED_BED'), a\n                category ('bed', 'plant', 'shape'), or a geometry kind ('circle').\n            layer: Optional layer name or layer id to restrict to.\n            parent: Optional bed/container id — only its direct children.\n            raw: If true, return the underlying serialiser dicts instead of the\n                curated schema.\n        ",
           "inputSchema": {
             "properties": {
@@ -2981,6 +3231,223 @@
           }
         },
         {
+          "description": "Area and perimeter of one closed object (rectangle, polygon, circle, ellipse).\n\n        Units: area in cm2 (and m2), perimeter in cm (and m). Rotation is\n        applied; circle/ellipse use the same closed forms as the canvas. Null\n        if the id is unknown; an error if the object is not a single closed\n        outline. Example: measure_area(\"<driveway id>\") -> area_m2 18.9 for a\n        driveway 3 m by 6.3 m. For a line/fence/wall length use measure_length.\n        Which measure tool: gap between two objects measure_clearance; centre to\n        centre measure_distance; any two points measure_points; along a route\n        measure_path; a point to an edge measure_to_object.\n\n        Args:\n            item_id: UUID of a top-level object.\n        ",
+          "inputSchema": {
+            "properties": {
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_id"
+            ],
+            "title": "measure_areaArguments",
+            "type": "object"
+          },
+          "name": "measure_area",
+          "outputSchema": {
+            "$defs": {
+              "AreaMeasurement": {
+                "description": "Area and perimeter of one closed outline (measure_area).",
+                "properties": {
+                  "area_cm2": {
+                    "title": "Area Cm2",
+                    "type": "number"
+                  },
+                  "area_m2": {
+                    "title": "Area M2",
+                    "type": "number"
+                  },
+                  "geometry": {
+                    "description": "rectangle, polygon, circle or ellipse.",
+                    "title": "Geometry",
+                    "type": "string"
+                  },
+                  "item_id": {
+                    "title": "Item Id",
+                    "type": "string"
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Name"
+                  },
+                  "object_type": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Object Type"
+                  },
+                  "perimeter_cm": {
+                    "description": "Outer boundary length (circumference for a circle).",
+                    "title": "Perimeter Cm",
+                    "type": "number"
+                  },
+                  "perimeter_m": {
+                    "title": "Perimeter M",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "geometry",
+                  "area_cm2",
+                  "area_m2",
+                  "perimeter_cm",
+                  "perimeter_m"
+                ],
+                "title": "AreaMeasurement",
+                "type": "object"
+              }
+            },
+            "properties": {
+              "result": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/AreaMeasurement"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "result"
+            ],
+            "title": "measure_areaOutput",
+            "type": "object"
+          }
+        },
+        {
+          "description": "Minimum EDGE-TO-EDGE distance between two objects, cm (and m).\n\n        Unlike measure_distance (centre to centre), this is the real gap: 0\n        with `overlaps` true when the shapes overlap or one contains the other,\n        0 with relation 'touching' when they only share an edge. Returns the\n        two closest points (scene cm) so you can locate the gap. Either id may\n        be the literal \"boundary\" for the plan's boundary wall/property line\n        (see site_extents.boundary). Null if an id is unknown. Example:\n        measure_clearance(\"<house id>\", \"boundary\") -> distance_cm 250.\n        An error (not null) if \"boundary\" is used and the plan has no boundary\n        object. For a point instead of an object use measure_to_object.\n\n        Args:\n            id_a: UUID of the first object, or \"boundary\".\n            id_b: UUID of the second object, or \"boundary\".\n        ",
+          "inputSchema": {
+            "properties": {
+              "id_a": {
+                "title": "Id A",
+                "type": "string"
+              },
+              "id_b": {
+                "title": "Id B",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id_a",
+              "id_b"
+            ],
+            "title": "measure_clearanceArguments",
+            "type": "object"
+          },
+          "name": "measure_clearance",
+          "outputSchema": {
+            "$defs": {
+              "Clearance": {
+                "description": "Edge-to-edge distance between two objects (measure_clearance).",
+                "properties": {
+                  "distance_cm": {
+                    "description": "Minimum edge-to-edge distance; 0 when they touch or overlap.",
+                    "title": "Distance Cm",
+                    "type": "number"
+                  },
+                  "distance_m": {
+                    "title": "Distance M",
+                    "type": "number"
+                  },
+                  "id_a": {
+                    "title": "Id A",
+                    "type": "string"
+                  },
+                  "id_b": {
+                    "title": "Id B",
+                    "type": "string"
+                  },
+                  "overlaps": {
+                    "description": "True when the shapes overlap or one contains the other.",
+                    "title": "Overlaps",
+                    "type": "boolean"
+                  },
+                  "point_a": {
+                    "$ref": "#/$defs/PlanPoint",
+                    "description": "Closest point on object A, scene cm."
+                  },
+                  "point_b": {
+                    "$ref": "#/$defs/PlanPoint",
+                    "description": "Closest point on object B, scene cm."
+                  },
+                  "relation": {
+                    "description": "'disjoint', 'touching', 'overlapping' or 'contained'.",
+                    "title": "Relation",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id_a",
+                  "id_b",
+                  "distance_cm",
+                  "distance_m",
+                  "overlaps",
+                  "relation",
+                  "point_a",
+                  "point_b"
+                ],
+                "title": "Clearance",
+                "type": "object"
+              },
+              "PlanPoint": {
+                "description": "A point in scene centimetres (CAD Y-up: +x east/right, +y north/up).",
+                "properties": {
+                  "x_cm": {
+                    "title": "X Cm",
+                    "type": "number"
+                  },
+                  "y_cm": {
+                    "title": "Y Cm",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x_cm",
+                  "y_cm"
+                ],
+                "title": "PlanPoint",
+                "type": "object"
+              }
+            },
+            "properties": {
+              "result": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Clearance"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "result"
+            ],
+            "title": "measure_clearanceOutput",
+            "type": "object"
+          }
+        },
+        {
           "description": "Centre-to-centre distance between two objects, or null if either is unknown.\n\n        Args:\n            id_a: UUID of the first object.\n            id_b: UUID of the second object.\n        ",
           "inputSchema": {
             "properties": {
@@ -3047,6 +3514,550 @@
               "result"
             ],
             "title": "measure_distanceOutput",
+            "type": "object"
+          }
+        },
+        {
+          "description": "Length of a polyline/path/fence/wall/irrigation line/arc/bezier, in cm (and m).\n\n        Sums the segments (curves measured along the curve) and reports the\n        vertex count. For a closed shape the length is its perimeter and\n        `closed` is true. Null if the id is unknown. Example:\n        measure_length(\"<fence id>\") -> length_m 12.5.\n        For area use measure_area; for the gap between two objects use\n        measure_clearance.\n\n        Args:\n            item_id: UUID of a top-level object.\n        ",
+          "inputSchema": {
+            "properties": {
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_id"
+            ],
+            "title": "measure_lengthArguments",
+            "type": "object"
+          },
+          "name": "measure_length",
+          "outputSchema": {
+            "$defs": {
+              "LengthMeasurement": {
+                "description": "Length of a line, or the perimeter of a closed shape (measure_length).",
+                "properties": {
+                  "closed": {
+                    "description": "True for a closed shape: length is then its perimeter.",
+                    "title": "Closed",
+                    "type": "boolean"
+                  },
+                  "curved": {
+                    "description": "True when curved segments were measured (arc, bezier, circle, ellipse).",
+                    "title": "Curved",
+                    "type": "boolean"
+                  },
+                  "geometry": {
+                    "title": "Geometry",
+                    "type": "string"
+                  },
+                  "item_id": {
+                    "title": "Item Id",
+                    "type": "string"
+                  },
+                  "length_cm": {
+                    "title": "Length Cm",
+                    "type": "number"
+                  },
+                  "length_m": {
+                    "title": "Length M",
+                    "type": "number"
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Name"
+                  },
+                  "object_type": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Object Type"
+                  },
+                  "vertex_count": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Defining vertices/anchors; null for circle/ellipse.",
+                    "title": "Vertex Count"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "geometry",
+                  "length_cm",
+                  "length_m",
+                  "closed",
+                  "vertex_count",
+                  "curved"
+                ],
+                "title": "LengthMeasurement",
+                "type": "object"
+              }
+            },
+            "properties": {
+              "result": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/LengthMeasurement"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "result"
+            ],
+            "title": "measure_lengthOutput",
+            "type": "object"
+          }
+        },
+        {
+          "description": "Total length along a polyline of 2 to 200 points, with per-leg lengths.\n\n        Points use the same forms as measure_points. `closed` adds the leg back\n        to the first point. Units cm (and m). Example: a path round a bed,\n        measure_path([{\"x_cm\":0,\"y_cm\":0},{\"x_cm\":100,\"y_cm\":0},\n        {\"x_cm\":100,\"y_cm\":100}]) -> total_cm 200. For two points only, or the\n        bearing, use measure_points; for an existing object's own length use\n        measure_length.\n\n        Args:\n            points: 2..200 points (plan points or object ids).\n            closed: Also measure the closing leg from the last point to the first.\n        ",
+          "inputSchema": {
+            "properties": {
+              "closed": {
+                "default": false,
+                "title": "Closed",
+                "type": "boolean"
+              },
+              "points": {
+                "items": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": true,
+                      "type": "object"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ]
+                },
+                "title": "Points",
+                "type": "array"
+              }
+            },
+            "required": [
+              "points"
+            ],
+            "title": "measure_pathArguments",
+            "type": "object"
+          },
+          "name": "measure_path",
+          "outputSchema": {
+            "$defs": {
+              "ResolvedPoint": {
+                "description": "A measured point as the tool understood it.",
+                "properties": {
+                  "kind": {
+                    "description": "'plan' (x_cm/y_cm), 'geo' (lat/lon) or 'object' (an id).",
+                    "title": "Kind",
+                    "type": "string"
+                  },
+                  "object_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Set when kind is 'object'.",
+                    "title": "Object Id"
+                  },
+                  "x_cm": {
+                    "title": "X Cm",
+                    "type": "number"
+                  },
+                  "y_cm": {
+                    "title": "Y Cm",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x_cm",
+                  "y_cm",
+                  "kind"
+                ],
+                "title": "ResolvedPoint",
+                "type": "object"
+              }
+            },
+            "description": "Length along a polyline of points (measure_path).",
+            "properties": {
+              "closed": {
+                "title": "Closed",
+                "type": "boolean"
+              },
+              "leg_lengths_cm": {
+                "description": "One entry per leg, including the closing leg if closed.",
+                "items": {
+                  "type": "number"
+                },
+                "title": "Leg Lengths Cm",
+                "type": "array"
+              },
+              "points": {
+                "items": {
+                  "$ref": "#/$defs/ResolvedPoint"
+                },
+                "title": "Points",
+                "type": "array"
+              },
+              "total_cm": {
+                "title": "Total Cm",
+                "type": "number"
+              },
+              "total_m": {
+                "title": "Total M",
+                "type": "number"
+              }
+            },
+            "required": [
+              "points",
+              "leg_lengths_cm",
+              "total_cm",
+              "total_m",
+              "closed"
+            ],
+            "title": "PathMeasurement",
+            "type": "object"
+          }
+        },
+        {
+          "description": "Straight-line distance between ANY two points on the map, with bearing.\n\n        Each point is {\"x_cm\": .., \"y_cm\": ..} (plan cm, Y-up) or an object id\n        string (its bounding-box centre, as measure_distance). {\"lat\", \"lon\"}\n        points are not supported yet (a clear error).\n        Returns distance (cm and m), dx/dy in cm, the bearing a->b as the plan\n        angle (clockwise from plan-up) and the TRUE compass bearing (0 N, 90 E)\n        using the plan's north angle. Example:\n        measure_points({\"x_cm\":0,\"y_cm\":0},{\"x_cm\":300,\"y_cm\":400}) -> 500 cm.\n        Along a route use measure_path; edge-to-edge between objects use\n        measure_clearance; centre-to-centre of two objects use measure_distance.\n\n        Args:\n            a: First point (a plan point or an object id).\n            b: Second point.\n        ",
+          "inputSchema": {
+            "properties": {
+              "a": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "title": "A"
+              },
+              "b": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "title": "B"
+              }
+            },
+            "required": [
+              "a",
+              "b"
+            ],
+            "title": "measure_pointsArguments",
+            "type": "object"
+          },
+          "name": "measure_points",
+          "outputSchema": {
+            "$defs": {
+              "ResolvedPoint": {
+                "description": "A measured point as the tool understood it.",
+                "properties": {
+                  "kind": {
+                    "description": "'plan' (x_cm/y_cm), 'geo' (lat/lon) or 'object' (an id).",
+                    "title": "Kind",
+                    "type": "string"
+                  },
+                  "object_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Set when kind is 'object'.",
+                    "title": "Object Id"
+                  },
+                  "x_cm": {
+                    "title": "X Cm",
+                    "type": "number"
+                  },
+                  "y_cm": {
+                    "title": "Y Cm",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x_cm",
+                  "y_cm",
+                  "kind"
+                ],
+                "title": "ResolvedPoint",
+                "type": "object"
+              }
+            },
+            "description": "Straight-line distance between two points (measure_points).",
+            "properties": {
+              "a": {
+                "$ref": "#/$defs/ResolvedPoint"
+              },
+              "b": {
+                "$ref": "#/$defs/ResolvedPoint"
+              },
+              "compass_bearing_deg": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "True compass bearing a to b (0 N, 90 E) using the plan's north angle; null if a == b.",
+                "title": "Compass Bearing Deg"
+              },
+              "distance_cm": {
+                "title": "Distance Cm",
+                "type": "number"
+              },
+              "distance_m": {
+                "title": "Distance M",
+                "type": "number"
+              },
+              "dx_cm": {
+                "description": "b.x - a.x (east on a north-up plan).",
+                "title": "Dx Cm",
+                "type": "number"
+              },
+              "dy_cm": {
+                "description": "b.y - a.y (north on a north-up plan).",
+                "title": "Dy Cm",
+                "type": "number"
+              },
+              "north_angle_deg": {
+                "description": "True north, clockwise from plan-up (0 = north up).",
+                "title": "North Angle Deg",
+                "type": "number"
+              },
+              "plan_bearing_deg": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Direction a to b, clockwise from plan-up, [0, 360); null if a == b.",
+                "title": "Plan Bearing Deg"
+              }
+            },
+            "required": [
+              "a",
+              "b",
+              "distance_cm",
+              "distance_m",
+              "dx_cm",
+              "dy_cm",
+              "plan_bearing_deg",
+              "compass_bearing_deg",
+              "north_angle_deg"
+            ],
+            "title": "PointMeasurement",
+            "type": "object"
+          }
+        },
+        {
+          "description": "Shortest distance from a point to an object's EDGE, cm (and m).\n\n        `point` uses the measure_points forms. Returns the nearest point on the\n        edge (scene cm). Inside a closed shape the distance is 0 and `inside`\n        is true (edge_distance_cm still gives the depth to the nearest edge).\n        Accepts \"boundary\" as item_id. Null if the id is unknown. Example:\n        measure_to_object({\"x_cm\":500,\"y_cm\":500}, \"<bed id>\").\n        For object-to-object gaps use measure_clearance.\n\n        Args:\n            point: A plan point or an object id.\n            item_id: UUID of the object (or \"boundary\").\n        ",
+          "inputSchema": {
+            "properties": {
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              },
+              "point": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "title": "Point"
+              }
+            },
+            "required": [
+              "point",
+              "item_id"
+            ],
+            "title": "measure_to_objectArguments",
+            "type": "object"
+          },
+          "name": "measure_to_object",
+          "outputSchema": {
+            "$defs": {
+              "PlanPoint": {
+                "description": "A point in scene centimetres (CAD Y-up: +x east/right, +y north/up).",
+                "properties": {
+                  "x_cm": {
+                    "title": "X Cm",
+                    "type": "number"
+                  },
+                  "y_cm": {
+                    "title": "Y Cm",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x_cm",
+                  "y_cm"
+                ],
+                "title": "PlanPoint",
+                "type": "object"
+              },
+              "PointToObject": {
+                "description": "Shortest distance from a point to an object's edge (measure_to_object).",
+                "properties": {
+                  "distance_cm": {
+                    "description": "0 when the point is inside a closed shape.",
+                    "title": "Distance Cm",
+                    "type": "number"
+                  },
+                  "distance_m": {
+                    "title": "Distance M",
+                    "type": "number"
+                  },
+                  "edge_distance_cm": {
+                    "description": "Distance to the nearest edge even when inside.",
+                    "title": "Edge Distance Cm",
+                    "type": "number"
+                  },
+                  "inside": {
+                    "title": "Inside",
+                    "type": "boolean"
+                  },
+                  "item_id": {
+                    "title": "Item Id",
+                    "type": "string"
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Name"
+                  },
+                  "nearest_point": {
+                    "$ref": "#/$defs/PlanPoint",
+                    "description": "Nearest point on the object's edge, scene cm."
+                  },
+                  "point": {
+                    "$ref": "#/$defs/ResolvedPoint"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "point",
+                  "distance_cm",
+                  "distance_m",
+                  "inside",
+                  "edge_distance_cm",
+                  "nearest_point"
+                ],
+                "title": "PointToObject",
+                "type": "object"
+              },
+              "ResolvedPoint": {
+                "description": "A measured point as the tool understood it.",
+                "properties": {
+                  "kind": {
+                    "description": "'plan' (x_cm/y_cm), 'geo' (lat/lon) or 'object' (an id).",
+                    "title": "Kind",
+                    "type": "string"
+                  },
+                  "object_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Set when kind is 'object'.",
+                    "title": "Object Id"
+                  },
+                  "x_cm": {
+                    "title": "X Cm",
+                    "type": "number"
+                  },
+                  "y_cm": {
+                    "title": "Y Cm",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x_cm",
+                  "y_cm",
+                  "kind"
+                ],
+                "title": "ResolvedPoint",
+                "type": "object"
+              }
+            },
+            "properties": {
+              "result": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/PointToObject"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "result"
+            ],
+            "title": "measure_to_objectOutput",
             "type": "object"
           }
         },
@@ -4229,6 +5240,280 @@
               "format"
             ],
             "title": "ExportResult",
+            "type": "object"
+          }
+        },
+        {
+          "description": "Bounded whole-plan summary: object bounding box, canvas size, boundary, layers, tallest.\n\n        Bounding box of every object (background image excluded) in cm and m,\n        after rotation; the canvas size; the boundary wall/property line's\n        area and perimeter when the plan has one (an open boundary line is\n        closed implicitly, flagged); object counts per layer name; and the\n        tallest object (vertical height). No per-object lists. Example:\n        site_extents() -> width_m 30.0, boundary.area_m2 900.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "site_extentsArguments",
+            "type": "object"
+          },
+          "name": "site_extents",
+          "outputSchema": {
+            "$defs": {
+              "ObjectHeightSummary": {
+                "properties": {
+                  "height_cm": {
+                    "title": "Height Cm",
+                    "type": "number"
+                  },
+                  "item_id": {
+                    "title": "Item Id",
+                    "type": "string"
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Name"
+                  },
+                  "object_type": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Object Type"
+                  },
+                  "source": {
+                    "title": "Source",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "height_cm",
+                  "source"
+                ],
+                "title": "ObjectHeightSummary",
+                "type": "object"
+              },
+              "SiteBoundary": {
+                "properties": {
+                  "area_cm2": {
+                    "title": "Area Cm2",
+                    "type": "number"
+                  },
+                  "area_m2": {
+                    "title": "Area M2",
+                    "type": "number"
+                  },
+                  "closed_implicitly": {
+                    "description": "True when the boundary was an open line and its ends were joined.",
+                    "title": "Closed Implicitly",
+                    "type": "boolean"
+                  },
+                  "item_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Item Id"
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Name"
+                  },
+                  "origin": {
+                    "description": "'object': a boundary wall/line object, found by its name.",
+                    "title": "Origin",
+                    "type": "string"
+                  },
+                  "perimeter_cm": {
+                    "title": "Perimeter Cm",
+                    "type": "number"
+                  },
+                  "perimeter_m": {
+                    "title": "Perimeter M",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "origin",
+                  "area_cm2",
+                  "area_m2",
+                  "perimeter_cm",
+                  "perimeter_m",
+                  "closed_implicitly"
+                ],
+                "title": "SiteBoundary",
+                "type": "object"
+              }
+            },
+            "description": "Bounded whole-plan summary (site_extents).",
+            "properties": {
+              "boundary": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/SiteBoundary"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "canvas_height_cm": {
+                "title": "Canvas Height Cm",
+                "type": "number"
+              },
+              "canvas_width_cm": {
+                "title": "Canvas Width Cm",
+                "type": "number"
+              },
+              "height_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Height Cm"
+              },
+              "height_m": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Height M"
+              },
+              "layer_counts": {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "description": "Object count per layer name.",
+                "title": "Layer Counts",
+                "type": "object"
+              },
+              "max_x_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Max X Cm"
+              },
+              "max_y_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Max Y Cm"
+              },
+              "min_x_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Min X Cm"
+              },
+              "min_y_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Min Y Cm"
+              },
+              "object_count": {
+                "title": "Object Count",
+                "type": "integer"
+              },
+              "tallest": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ObjectHeightSummary"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Tallest object by vertical height, if any has one."
+              },
+              "width_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Width Cm"
+              },
+              "width_m": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Width M"
+              }
+            },
+            "required": [
+              "object_count",
+              "canvas_width_cm",
+              "canvas_height_cm",
+              "layer_counts",
+              "tallest"
+            ],
+            "title": "SiteExtents",
             "type": "object"
           }
         },
@@ -8521,6 +9806,152 @@
           }
         },
         {
+          "description": "Vertical height of one object (cm and m) from the same height ladder the 3D view and shadows use.\n\n        `source` is one of custom (explicit object_height_cm), container (soil\n        fill), grown (growth projected to the plan date), current (measured\n        plant height), species (mature height) or default (type default); 'none'\n        and a null height mean the object has no height. `as_of_date` is the\n        plan date the growth projection used (never the wall clock). Plants also\n        report current vs mature height when known. NOT the footprint size\n        (that is height_cm of get_object/list_objects, a 2D extent). Null if\n        the id is unknown. A plant whose source is 'none' still gets an\n        estimated height in 3D (#557): this tool reports only what the ladder\n        resolves. Example: get_object_height(\"<house id>\") -> 450 cm, source\n        default.\n\n        Args:\n            item_id: UUID of a top-level object.\n        ",
+          "inputSchema": {
+            "properties": {
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_id"
+            ],
+            "title": "get_object_heightArguments",
+            "type": "object"
+          },
+          "name": "get_object_height",
+          "outputSchema": {
+            "$defs": {
+              "ObjectHeight": {
+                "description": "Vertical height of one object, as the 3D view and shadows use it.",
+                "properties": {
+                  "as_of_date": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Plan date (ISO) the growth projection used.",
+                    "title": "As Of Date"
+                  },
+                  "current_height_cm": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Plants: measured/projected current height.",
+                    "title": "Current Height Cm"
+                  },
+                  "height_cm": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Vertical height above its base; null when the object has none.",
+                    "title": "Height Cm"
+                  },
+                  "height_m": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Height M"
+                  },
+                  "item_id": {
+                    "title": "Item Id",
+                    "type": "string"
+                  },
+                  "mature_height_cm": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Plants: species mature height.",
+                    "title": "Mature Height Cm"
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Name"
+                  },
+                  "object_type": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Object Type"
+                  },
+                  "source": {
+                    "description": "custom (explicit), container (soil fill), grown (date-projected), current (measured), species (mature), default (type default) or none.",
+                    "title": "Source",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "height_cm",
+                  "height_m",
+                  "source",
+                  "as_of_date"
+                ],
+                "title": "ObjectHeight",
+                "type": "object"
+              }
+            },
+            "properties": {
+              "result": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ObjectHeight"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "result"
+            ],
+            "title": "get_object_heightOutput",
+            "type": "object"
+          }
+        },
+        {
           "description": "Summarise the garden plan currently open in the app.\n\n        Returns object counts (beds, plants, other shapes), canvas size, layer\n        names, the file name, and whether there are unsaved changes.\n        ",
           "inputSchema": {
             "properties": {},
@@ -9719,6 +11150,110 @@
           }
         },
         {
+          "description": "Objects that have a vertical height, tallest first (cm), bounded by `limit`.\n\n        Rows carry id, name, type, height_cm and source (see get_object_height).\n        Filter by layer (id or name) and/or type (as list_objects). `limit`\n        defaults to 50, maximum 200. Example: list_object_heights(type=\"tree\",\n        limit=5) -> the five tallest trees.\n\n        Args:\n            layer: Optional layer id or name.\n            type: Optional type/category/geometry filter.\n            limit: Maximum rows, 1 to 200.\n        ",
+          "inputSchema": {
+            "properties": {
+              "layer": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Layer"
+              },
+              "limit": {
+                "default": 50,
+                "title": "Limit",
+                "type": "integer"
+              },
+              "type": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Type"
+              }
+            },
+            "title": "list_object_heightsArguments",
+            "type": "object"
+          },
+          "name": "list_object_heights",
+          "outputSchema": {
+            "$defs": {
+              "ObjectHeightRow": {
+                "properties": {
+                  "height_cm": {
+                    "title": "Height Cm",
+                    "type": "number"
+                  },
+                  "item_id": {
+                    "title": "Item Id",
+                    "type": "string"
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Name"
+                  },
+                  "object_type": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Object Type"
+                  },
+                  "source": {
+                    "title": "Source",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "height_cm",
+                  "source"
+                ],
+                "title": "ObjectHeightRow",
+                "type": "object"
+              }
+            },
+            "properties": {
+              "result": {
+                "items": {
+                  "$ref": "#/$defs/ObjectHeightRow"
+                },
+                "title": "Result",
+                "type": "array"
+              }
+            },
+            "required": [
+              "result"
+            ],
+            "title": "list_object_heightsOutput",
+            "type": "object"
+          }
+        },
+        {
           "description": "List the plan's top-level objects, newest filters applied.\n\n        Objects are listed bottom→top as drawn — the same order\n        ObjectRef.stack_index is computed from: first the ground surfaces\n        without a height (lawns, paths, terraces, driveways, ponds, in-ground\n        beds) of every layer, then everything else; each part in layer order,\n        then position within the layer. The ground surfaces lie under every\n        other object and under the sun study's shadows. (get_diagnostics is\n        NOT in this order.)\n\n        Args:\n            type: Optional filter — an ObjectType name ('TREE', 'RAISED_BED'), a\n                category ('bed', 'plant', 'shape'), or a geometry kind ('circle').\n            layer: Optional layer name or layer id to restrict to.\n            parent: Optional bed/container id — only its direct children.\n            raw: If true, return the underlying serialiser dicts instead of the\n                curated schema.\n        ",
           "inputSchema": {
             "properties": {
@@ -9934,6 +11469,223 @@
           }
         },
         {
+          "description": "Area and perimeter of one closed object (rectangle, polygon, circle, ellipse).\n\n        Units: area in cm2 (and m2), perimeter in cm (and m). Rotation is\n        applied; circle/ellipse use the same closed forms as the canvas. Null\n        if the id is unknown; an error if the object is not a single closed\n        outline. Example: measure_area(\"<driveway id>\") -> area_m2 18.9 for a\n        driveway 3 m by 6.3 m. For a line/fence/wall length use measure_length.\n        Which measure tool: gap between two objects measure_clearance; centre to\n        centre measure_distance; any two points measure_points; along a route\n        measure_path; a point to an edge measure_to_object.\n\n        Args:\n            item_id: UUID of a top-level object.\n        ",
+          "inputSchema": {
+            "properties": {
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_id"
+            ],
+            "title": "measure_areaArguments",
+            "type": "object"
+          },
+          "name": "measure_area",
+          "outputSchema": {
+            "$defs": {
+              "AreaMeasurement": {
+                "description": "Area and perimeter of one closed outline (measure_area).",
+                "properties": {
+                  "area_cm2": {
+                    "title": "Area Cm2",
+                    "type": "number"
+                  },
+                  "area_m2": {
+                    "title": "Area M2",
+                    "type": "number"
+                  },
+                  "geometry": {
+                    "description": "rectangle, polygon, circle or ellipse.",
+                    "title": "Geometry",
+                    "type": "string"
+                  },
+                  "item_id": {
+                    "title": "Item Id",
+                    "type": "string"
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Name"
+                  },
+                  "object_type": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Object Type"
+                  },
+                  "perimeter_cm": {
+                    "description": "Outer boundary length (circumference for a circle).",
+                    "title": "Perimeter Cm",
+                    "type": "number"
+                  },
+                  "perimeter_m": {
+                    "title": "Perimeter M",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "geometry",
+                  "area_cm2",
+                  "area_m2",
+                  "perimeter_cm",
+                  "perimeter_m"
+                ],
+                "title": "AreaMeasurement",
+                "type": "object"
+              }
+            },
+            "properties": {
+              "result": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/AreaMeasurement"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "result"
+            ],
+            "title": "measure_areaOutput",
+            "type": "object"
+          }
+        },
+        {
+          "description": "Minimum EDGE-TO-EDGE distance between two objects, cm (and m).\n\n        Unlike measure_distance (centre to centre), this is the real gap: 0\n        with `overlaps` true when the shapes overlap or one contains the other,\n        0 with relation 'touching' when they only share an edge. Returns the\n        two closest points (scene cm) so you can locate the gap. Either id may\n        be the literal \"boundary\" for the plan's boundary wall/property line\n        (see site_extents.boundary). Null if an id is unknown. Example:\n        measure_clearance(\"<house id>\", \"boundary\") -> distance_cm 250.\n        An error (not null) if \"boundary\" is used and the plan has no boundary\n        object. For a point instead of an object use measure_to_object.\n\n        Args:\n            id_a: UUID of the first object, or \"boundary\".\n            id_b: UUID of the second object, or \"boundary\".\n        ",
+          "inputSchema": {
+            "properties": {
+              "id_a": {
+                "title": "Id A",
+                "type": "string"
+              },
+              "id_b": {
+                "title": "Id B",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id_a",
+              "id_b"
+            ],
+            "title": "measure_clearanceArguments",
+            "type": "object"
+          },
+          "name": "measure_clearance",
+          "outputSchema": {
+            "$defs": {
+              "Clearance": {
+                "description": "Edge-to-edge distance between two objects (measure_clearance).",
+                "properties": {
+                  "distance_cm": {
+                    "description": "Minimum edge-to-edge distance; 0 when they touch or overlap.",
+                    "title": "Distance Cm",
+                    "type": "number"
+                  },
+                  "distance_m": {
+                    "title": "Distance M",
+                    "type": "number"
+                  },
+                  "id_a": {
+                    "title": "Id A",
+                    "type": "string"
+                  },
+                  "id_b": {
+                    "title": "Id B",
+                    "type": "string"
+                  },
+                  "overlaps": {
+                    "description": "True when the shapes overlap or one contains the other.",
+                    "title": "Overlaps",
+                    "type": "boolean"
+                  },
+                  "point_a": {
+                    "$ref": "#/$defs/PlanPoint",
+                    "description": "Closest point on object A, scene cm."
+                  },
+                  "point_b": {
+                    "$ref": "#/$defs/PlanPoint",
+                    "description": "Closest point on object B, scene cm."
+                  },
+                  "relation": {
+                    "description": "'disjoint', 'touching', 'overlapping' or 'contained'.",
+                    "title": "Relation",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id_a",
+                  "id_b",
+                  "distance_cm",
+                  "distance_m",
+                  "overlaps",
+                  "relation",
+                  "point_a",
+                  "point_b"
+                ],
+                "title": "Clearance",
+                "type": "object"
+              },
+              "PlanPoint": {
+                "description": "A point in scene centimetres (CAD Y-up: +x east/right, +y north/up).",
+                "properties": {
+                  "x_cm": {
+                    "title": "X Cm",
+                    "type": "number"
+                  },
+                  "y_cm": {
+                    "title": "Y Cm",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x_cm",
+                  "y_cm"
+                ],
+                "title": "PlanPoint",
+                "type": "object"
+              }
+            },
+            "properties": {
+              "result": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Clearance"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "result"
+            ],
+            "title": "measure_clearanceOutput",
+            "type": "object"
+          }
+        },
+        {
           "description": "Centre-to-centre distance between two objects, or null if either is unknown.\n\n        Args:\n            id_a: UUID of the first object.\n            id_b: UUID of the second object.\n        ",
           "inputSchema": {
             "properties": {
@@ -10000,6 +11752,550 @@
               "result"
             ],
             "title": "measure_distanceOutput",
+            "type": "object"
+          }
+        },
+        {
+          "description": "Length of a polyline/path/fence/wall/irrigation line/arc/bezier, in cm (and m).\n\n        Sums the segments (curves measured along the curve) and reports the\n        vertex count. For a closed shape the length is its perimeter and\n        `closed` is true. Null if the id is unknown. Example:\n        measure_length(\"<fence id>\") -> length_m 12.5.\n        For area use measure_area; for the gap between two objects use\n        measure_clearance.\n\n        Args:\n            item_id: UUID of a top-level object.\n        ",
+          "inputSchema": {
+            "properties": {
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_id"
+            ],
+            "title": "measure_lengthArguments",
+            "type": "object"
+          },
+          "name": "measure_length",
+          "outputSchema": {
+            "$defs": {
+              "LengthMeasurement": {
+                "description": "Length of a line, or the perimeter of a closed shape (measure_length).",
+                "properties": {
+                  "closed": {
+                    "description": "True for a closed shape: length is then its perimeter.",
+                    "title": "Closed",
+                    "type": "boolean"
+                  },
+                  "curved": {
+                    "description": "True when curved segments were measured (arc, bezier, circle, ellipse).",
+                    "title": "Curved",
+                    "type": "boolean"
+                  },
+                  "geometry": {
+                    "title": "Geometry",
+                    "type": "string"
+                  },
+                  "item_id": {
+                    "title": "Item Id",
+                    "type": "string"
+                  },
+                  "length_cm": {
+                    "title": "Length Cm",
+                    "type": "number"
+                  },
+                  "length_m": {
+                    "title": "Length M",
+                    "type": "number"
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Name"
+                  },
+                  "object_type": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Object Type"
+                  },
+                  "vertex_count": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Defining vertices/anchors; null for circle/ellipse.",
+                    "title": "Vertex Count"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "geometry",
+                  "length_cm",
+                  "length_m",
+                  "closed",
+                  "vertex_count",
+                  "curved"
+                ],
+                "title": "LengthMeasurement",
+                "type": "object"
+              }
+            },
+            "properties": {
+              "result": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/LengthMeasurement"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "result"
+            ],
+            "title": "measure_lengthOutput",
+            "type": "object"
+          }
+        },
+        {
+          "description": "Total length along a polyline of 2 to 200 points, with per-leg lengths.\n\n        Points use the same forms as measure_points. `closed` adds the leg back\n        to the first point. Units cm (and m). Example: a path round a bed,\n        measure_path([{\"x_cm\":0,\"y_cm\":0},{\"x_cm\":100,\"y_cm\":0},\n        {\"x_cm\":100,\"y_cm\":100}]) -> total_cm 200. For two points only, or the\n        bearing, use measure_points; for an existing object's own length use\n        measure_length.\n\n        Args:\n            points: 2..200 points (plan points or object ids).\n            closed: Also measure the closing leg from the last point to the first.\n        ",
+          "inputSchema": {
+            "properties": {
+              "closed": {
+                "default": false,
+                "title": "Closed",
+                "type": "boolean"
+              },
+              "points": {
+                "items": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": true,
+                      "type": "object"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ]
+                },
+                "title": "Points",
+                "type": "array"
+              }
+            },
+            "required": [
+              "points"
+            ],
+            "title": "measure_pathArguments",
+            "type": "object"
+          },
+          "name": "measure_path",
+          "outputSchema": {
+            "$defs": {
+              "ResolvedPoint": {
+                "description": "A measured point as the tool understood it.",
+                "properties": {
+                  "kind": {
+                    "description": "'plan' (x_cm/y_cm), 'geo' (lat/lon) or 'object' (an id).",
+                    "title": "Kind",
+                    "type": "string"
+                  },
+                  "object_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Set when kind is 'object'.",
+                    "title": "Object Id"
+                  },
+                  "x_cm": {
+                    "title": "X Cm",
+                    "type": "number"
+                  },
+                  "y_cm": {
+                    "title": "Y Cm",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x_cm",
+                  "y_cm",
+                  "kind"
+                ],
+                "title": "ResolvedPoint",
+                "type": "object"
+              }
+            },
+            "description": "Length along a polyline of points (measure_path).",
+            "properties": {
+              "closed": {
+                "title": "Closed",
+                "type": "boolean"
+              },
+              "leg_lengths_cm": {
+                "description": "One entry per leg, including the closing leg if closed.",
+                "items": {
+                  "type": "number"
+                },
+                "title": "Leg Lengths Cm",
+                "type": "array"
+              },
+              "points": {
+                "items": {
+                  "$ref": "#/$defs/ResolvedPoint"
+                },
+                "title": "Points",
+                "type": "array"
+              },
+              "total_cm": {
+                "title": "Total Cm",
+                "type": "number"
+              },
+              "total_m": {
+                "title": "Total M",
+                "type": "number"
+              }
+            },
+            "required": [
+              "points",
+              "leg_lengths_cm",
+              "total_cm",
+              "total_m",
+              "closed"
+            ],
+            "title": "PathMeasurement",
+            "type": "object"
+          }
+        },
+        {
+          "description": "Straight-line distance between ANY two points on the map, with bearing.\n\n        Each point is {\"x_cm\": .., \"y_cm\": ..} (plan cm, Y-up) or an object id\n        string (its bounding-box centre, as measure_distance). {\"lat\", \"lon\"}\n        points are not supported yet (a clear error).\n        Returns distance (cm and m), dx/dy in cm, the bearing a->b as the plan\n        angle (clockwise from plan-up) and the TRUE compass bearing (0 N, 90 E)\n        using the plan's north angle. Example:\n        measure_points({\"x_cm\":0,\"y_cm\":0},{\"x_cm\":300,\"y_cm\":400}) -> 500 cm.\n        Along a route use measure_path; edge-to-edge between objects use\n        measure_clearance; centre-to-centre of two objects use measure_distance.\n\n        Args:\n            a: First point (a plan point or an object id).\n            b: Second point.\n        ",
+          "inputSchema": {
+            "properties": {
+              "a": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "title": "A"
+              },
+              "b": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "title": "B"
+              }
+            },
+            "required": [
+              "a",
+              "b"
+            ],
+            "title": "measure_pointsArguments",
+            "type": "object"
+          },
+          "name": "measure_points",
+          "outputSchema": {
+            "$defs": {
+              "ResolvedPoint": {
+                "description": "A measured point as the tool understood it.",
+                "properties": {
+                  "kind": {
+                    "description": "'plan' (x_cm/y_cm), 'geo' (lat/lon) or 'object' (an id).",
+                    "title": "Kind",
+                    "type": "string"
+                  },
+                  "object_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Set when kind is 'object'.",
+                    "title": "Object Id"
+                  },
+                  "x_cm": {
+                    "title": "X Cm",
+                    "type": "number"
+                  },
+                  "y_cm": {
+                    "title": "Y Cm",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x_cm",
+                  "y_cm",
+                  "kind"
+                ],
+                "title": "ResolvedPoint",
+                "type": "object"
+              }
+            },
+            "description": "Straight-line distance between two points (measure_points).",
+            "properties": {
+              "a": {
+                "$ref": "#/$defs/ResolvedPoint"
+              },
+              "b": {
+                "$ref": "#/$defs/ResolvedPoint"
+              },
+              "compass_bearing_deg": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "True compass bearing a to b (0 N, 90 E) using the plan's north angle; null if a == b.",
+                "title": "Compass Bearing Deg"
+              },
+              "distance_cm": {
+                "title": "Distance Cm",
+                "type": "number"
+              },
+              "distance_m": {
+                "title": "Distance M",
+                "type": "number"
+              },
+              "dx_cm": {
+                "description": "b.x - a.x (east on a north-up plan).",
+                "title": "Dx Cm",
+                "type": "number"
+              },
+              "dy_cm": {
+                "description": "b.y - a.y (north on a north-up plan).",
+                "title": "Dy Cm",
+                "type": "number"
+              },
+              "north_angle_deg": {
+                "description": "True north, clockwise from plan-up (0 = north up).",
+                "title": "North Angle Deg",
+                "type": "number"
+              },
+              "plan_bearing_deg": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Direction a to b, clockwise from plan-up, [0, 360); null if a == b.",
+                "title": "Plan Bearing Deg"
+              }
+            },
+            "required": [
+              "a",
+              "b",
+              "distance_cm",
+              "distance_m",
+              "dx_cm",
+              "dy_cm",
+              "plan_bearing_deg",
+              "compass_bearing_deg",
+              "north_angle_deg"
+            ],
+            "title": "PointMeasurement",
+            "type": "object"
+          }
+        },
+        {
+          "description": "Shortest distance from a point to an object's EDGE, cm (and m).\n\n        `point` uses the measure_points forms. Returns the nearest point on the\n        edge (scene cm). Inside a closed shape the distance is 0 and `inside`\n        is true (edge_distance_cm still gives the depth to the nearest edge).\n        Accepts \"boundary\" as item_id. Null if the id is unknown. Example:\n        measure_to_object({\"x_cm\":500,\"y_cm\":500}, \"<bed id>\").\n        For object-to-object gaps use measure_clearance.\n\n        Args:\n            point: A plan point or an object id.\n            item_id: UUID of the object (or \"boundary\").\n        ",
+          "inputSchema": {
+            "properties": {
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              },
+              "point": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "title": "Point"
+              }
+            },
+            "required": [
+              "point",
+              "item_id"
+            ],
+            "title": "measure_to_objectArguments",
+            "type": "object"
+          },
+          "name": "measure_to_object",
+          "outputSchema": {
+            "$defs": {
+              "PlanPoint": {
+                "description": "A point in scene centimetres (CAD Y-up: +x east/right, +y north/up).",
+                "properties": {
+                  "x_cm": {
+                    "title": "X Cm",
+                    "type": "number"
+                  },
+                  "y_cm": {
+                    "title": "Y Cm",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x_cm",
+                  "y_cm"
+                ],
+                "title": "PlanPoint",
+                "type": "object"
+              },
+              "PointToObject": {
+                "description": "Shortest distance from a point to an object's edge (measure_to_object).",
+                "properties": {
+                  "distance_cm": {
+                    "description": "0 when the point is inside a closed shape.",
+                    "title": "Distance Cm",
+                    "type": "number"
+                  },
+                  "distance_m": {
+                    "title": "Distance M",
+                    "type": "number"
+                  },
+                  "edge_distance_cm": {
+                    "description": "Distance to the nearest edge even when inside.",
+                    "title": "Edge Distance Cm",
+                    "type": "number"
+                  },
+                  "inside": {
+                    "title": "Inside",
+                    "type": "boolean"
+                  },
+                  "item_id": {
+                    "title": "Item Id",
+                    "type": "string"
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Name"
+                  },
+                  "nearest_point": {
+                    "$ref": "#/$defs/PlanPoint",
+                    "description": "Nearest point on the object's edge, scene cm."
+                  },
+                  "point": {
+                    "$ref": "#/$defs/ResolvedPoint"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "point",
+                  "distance_cm",
+                  "distance_m",
+                  "inside",
+                  "edge_distance_cm",
+                  "nearest_point"
+                ],
+                "title": "PointToObject",
+                "type": "object"
+              },
+              "ResolvedPoint": {
+                "description": "A measured point as the tool understood it.",
+                "properties": {
+                  "kind": {
+                    "description": "'plan' (x_cm/y_cm), 'geo' (lat/lon) or 'object' (an id).",
+                    "title": "Kind",
+                    "type": "string"
+                  },
+                  "object_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Set when kind is 'object'.",
+                    "title": "Object Id"
+                  },
+                  "x_cm": {
+                    "title": "X Cm",
+                    "type": "number"
+                  },
+                  "y_cm": {
+                    "title": "Y Cm",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x_cm",
+                  "y_cm",
+                  "kind"
+                ],
+                "title": "ResolvedPoint",
+                "type": "object"
+              }
+            },
+            "properties": {
+              "result": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/PointToObject"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "result"
+            ],
+            "title": "measure_to_objectOutput",
             "type": "object"
           }
         },
@@ -13735,6 +16031,147 @@
           }
         },
         {
+          "description": "Set, or clear, an object's explicit VERTICAL height in cm.\n\n            This is the height the 3D view and the sun/shade study extrude and\n            cast from (what get_object_height reads), NOT the 2D footprint size\n            (resize_object). Pass height_cm greater than 0 and at most 5000 to\n            set it (source becomes 'custom'); pass null to clear the override so\n            the height falls back to the container fill, plant growth/measured/\n            species height or the type default. 0, negative, NaN and over-range\n            values are refused with the valid range. A boolean or a string is\n            refused as not a number. A fraction of a centimetre is kept as given;\n            the Properties panel shows whole centimetres.\n\n            One undo step, the same as editing \"Object height\" in the Properties\n            panel. Setting the value the object already has changes nothing\n            (changed=false, no undo step). The result echoes the explicit value,\n            the previous explicit value and the NEW resolved height with its\n            source and plan date, exactly as get_object_height would report.\n\n            Fails if the id is unknown, the object is a group member, a journal\n            pin, on a locked layer, or has no footprint to give a height to\n            (for example the background image). Example:\n            set_object_height(\"<house id>\", 520) -> height_cm 520, source custom.\n\n            Args:\n                item_id: The object's stable UUID (from list_objects/get_object).\n                height_cm: Vertical height in cm (0 < h <= 5000), or null to clear.\n            ",
+          "inputSchema": {
+            "properties": {
+              "height_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Height Cm"
+              },
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_id",
+              "height_cm"
+            ],
+            "title": "set_object_heightArguments",
+            "type": "object"
+          },
+          "name": "set_object_height",
+          "outputSchema": {
+            "description": "Result of ``set_object_height``: the explicit value and the height it resolves to.",
+            "properties": {
+              "action": {
+                "const": "set_object_height",
+                "default": "set_object_height",
+                "title": "Action",
+                "type": "string"
+              },
+              "as_of_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Plan date (ISO) a growth projection used.",
+                "title": "As Of Date"
+              },
+              "changed": {
+                "description": "False when the object already had exactly this explicit height (or none, for a clear): nothing was written and no undo step was created.",
+                "title": "Changed",
+                "type": "boolean"
+              },
+              "explicit_height_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The explicit height now stored on the object; null after a clear.",
+                "title": "Explicit Height Cm"
+              },
+              "height_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The NEW resolved vertical height, as get_object_height reports it (null when the object has none).",
+                "title": "Height Cm"
+              },
+              "height_m": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Height M"
+              },
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              },
+              "previous_explicit_height_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The explicit height before this call; null if it had none.",
+                "title": "Previous Explicit Height Cm"
+              },
+              "source": {
+                "description": "Where height_cm comes from now: custom after a set; after a clear container, grown, current, species, default or none.",
+                "title": "Source",
+                "type": "string"
+              },
+              "undo_description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Label of the one undo step created; null when nothing changed.",
+                "title": "Undo Description"
+              }
+            },
+            "required": [
+              "item_id",
+              "changed",
+              "undo_description",
+              "explicit_height_cm",
+              "previous_explicit_height_cm",
+              "height_cm",
+              "height_m",
+              "source",
+              "as_of_date"
+            ],
+            "title": "SetObjectHeightResult",
+            "type": "object"
+          }
+        },
+        {
           "description": "Move one object to a different layer (one undoable step).\n\n            Only the addressed object changes layer: a bed's contained plants\n            keep their own layer, exactly as when the user moves the bed alone\n            via the GUI's \"Move to Layer\" menu. Undo restores the object's\n            original layer AND its exact stacking position within it.\n\n            Layer ids come from list_layers (or any object's layer_id field).\n            Fails if the object is on a locked layer, if the TARGET layer is\n            locked, if the object is a journal pin or a group member, if\n            either id is unknown, or if the object is already on that layer.\n\n            Args:\n                item_id: The object's stable UUID (from list_objects/get_object).\n                layer_id: The target layer's stable UUID (from list_layers).\n            ",
           "inputSchema": {
             "properties": {
@@ -15646,6 +18083,280 @@
           }
         },
         {
+          "description": "Bounded whole-plan summary: object bounding box, canvas size, boundary, layers, tallest.\n\n        Bounding box of every object (background image excluded) in cm and m,\n        after rotation; the canvas size; the boundary wall/property line's\n        area and perimeter when the plan has one (an open boundary line is\n        closed implicitly, flagged); object counts per layer name; and the\n        tallest object (vertical height). No per-object lists. Example:\n        site_extents() -> width_m 30.0, boundary.area_m2 900.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "site_extentsArguments",
+            "type": "object"
+          },
+          "name": "site_extents",
+          "outputSchema": {
+            "$defs": {
+              "ObjectHeightSummary": {
+                "properties": {
+                  "height_cm": {
+                    "title": "Height Cm",
+                    "type": "number"
+                  },
+                  "item_id": {
+                    "title": "Item Id",
+                    "type": "string"
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Name"
+                  },
+                  "object_type": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Object Type"
+                  },
+                  "source": {
+                    "title": "Source",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "height_cm",
+                  "source"
+                ],
+                "title": "ObjectHeightSummary",
+                "type": "object"
+              },
+              "SiteBoundary": {
+                "properties": {
+                  "area_cm2": {
+                    "title": "Area Cm2",
+                    "type": "number"
+                  },
+                  "area_m2": {
+                    "title": "Area M2",
+                    "type": "number"
+                  },
+                  "closed_implicitly": {
+                    "description": "True when the boundary was an open line and its ends were joined.",
+                    "title": "Closed Implicitly",
+                    "type": "boolean"
+                  },
+                  "item_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Item Id"
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Name"
+                  },
+                  "origin": {
+                    "description": "'object': a boundary wall/line object, found by its name.",
+                    "title": "Origin",
+                    "type": "string"
+                  },
+                  "perimeter_cm": {
+                    "title": "Perimeter Cm",
+                    "type": "number"
+                  },
+                  "perimeter_m": {
+                    "title": "Perimeter M",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "origin",
+                  "area_cm2",
+                  "area_m2",
+                  "perimeter_cm",
+                  "perimeter_m",
+                  "closed_implicitly"
+                ],
+                "title": "SiteBoundary",
+                "type": "object"
+              }
+            },
+            "description": "Bounded whole-plan summary (site_extents).",
+            "properties": {
+              "boundary": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/SiteBoundary"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "canvas_height_cm": {
+                "title": "Canvas Height Cm",
+                "type": "number"
+              },
+              "canvas_width_cm": {
+                "title": "Canvas Width Cm",
+                "type": "number"
+              },
+              "height_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Height Cm"
+              },
+              "height_m": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Height M"
+              },
+              "layer_counts": {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "description": "Object count per layer name.",
+                "title": "Layer Counts",
+                "type": "object"
+              },
+              "max_x_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Max X Cm"
+              },
+              "max_y_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Max Y Cm"
+              },
+              "min_x_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Min X Cm"
+              },
+              "min_y_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Min Y Cm"
+              },
+              "object_count": {
+                "title": "Object Count",
+                "type": "integer"
+              },
+              "tallest": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ObjectHeightSummary"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Tallest object by vertical height, if any has one."
+              },
+              "width_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Width Cm"
+              },
+              "width_m": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Width M"
+              }
+            },
+            "required": [
+              "object_count",
+              "canvas_width_cm",
+              "canvas_height_cm",
+              "layer_counts",
+              "tallest"
+            ],
+            "title": "SiteExtents",
+            "type": "object"
+          }
+        },
+        {
           "description": "Suggest companion plants for a species, ranked by benefit (US-D3.1).\n\n        Returns a ranked list of beneficial companions with reasons and\n        source attribution. Antagonists of the excluded species are filtered\n        out. Read-only; no token required.\n\n        Each suggestion carries `species_key` (a stable machine key) and\n        `name` (a DISPLAY STRING in the user's current UI language). Branch on\n        `species_key`, never on `name`.\n\n        Args:\n            species_key: The species to find companions for (common name,\n                scientific name, or alias).\n            exclude_antagonists_of: Optional list of species keys whose\n                antagonists should be excluded (e.g. plants already in the bed).\n        ",
           "inputSchema": {
             "properties": {
@@ -17472,6 +20183,152 @@
           }
         },
         {
+          "description": "Vertical height of one object (cm and m) from the same height ladder the 3D view and shadows use.\n\n        `source` is one of custom (explicit object_height_cm), container (soil\n        fill), grown (growth projected to the plan date), current (measured\n        plant height), species (mature height) or default (type default); 'none'\n        and a null height mean the object has no height. `as_of_date` is the\n        plan date the growth projection used (never the wall clock). Plants also\n        report current vs mature height when known. NOT the footprint size\n        (that is height_cm of get_object/list_objects, a 2D extent). Null if\n        the id is unknown. A plant whose source is 'none' still gets an\n        estimated height in 3D (#557): this tool reports only what the ladder\n        resolves. Example: get_object_height(\"<house id>\") -> 450 cm, source\n        default.\n\n        Args:\n            item_id: UUID of a top-level object.\n        ",
+          "inputSchema": {
+            "properties": {
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_id"
+            ],
+            "title": "get_object_heightArguments",
+            "type": "object"
+          },
+          "name": "get_object_height",
+          "outputSchema": {
+            "$defs": {
+              "ObjectHeight": {
+                "description": "Vertical height of one object, as the 3D view and shadows use it.",
+                "properties": {
+                  "as_of_date": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Plan date (ISO) the growth projection used.",
+                    "title": "As Of Date"
+                  },
+                  "current_height_cm": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Plants: measured/projected current height.",
+                    "title": "Current Height Cm"
+                  },
+                  "height_cm": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Vertical height above its base; null when the object has none.",
+                    "title": "Height Cm"
+                  },
+                  "height_m": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Height M"
+                  },
+                  "item_id": {
+                    "title": "Item Id",
+                    "type": "string"
+                  },
+                  "mature_height_cm": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Plants: species mature height.",
+                    "title": "Mature Height Cm"
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Name"
+                  },
+                  "object_type": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Object Type"
+                  },
+                  "source": {
+                    "description": "custom (explicit), container (soil fill), grown (date-projected), current (measured), species (mature), default (type default) or none.",
+                    "title": "Source",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "height_cm",
+                  "height_m",
+                  "source",
+                  "as_of_date"
+                ],
+                "title": "ObjectHeight",
+                "type": "object"
+              }
+            },
+            "properties": {
+              "result": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ObjectHeight"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "result"
+            ],
+            "title": "get_object_heightOutput",
+            "type": "object"
+          }
+        },
+        {
           "description": "Summarise the garden plan currently open in the app.\n\n        Returns object counts (beds, plants, other shapes), canvas size, layer\n        names, the file name, and whether there are unsaved changes.\n        ",
           "inputSchema": {
             "properties": {},
@@ -18670,6 +21527,110 @@
           }
         },
         {
+          "description": "Objects that have a vertical height, tallest first (cm), bounded by `limit`.\n\n        Rows carry id, name, type, height_cm and source (see get_object_height).\n        Filter by layer (id or name) and/or type (as list_objects). `limit`\n        defaults to 50, maximum 200. Example: list_object_heights(type=\"tree\",\n        limit=5) -> the five tallest trees.\n\n        Args:\n            layer: Optional layer id or name.\n            type: Optional type/category/geometry filter.\n            limit: Maximum rows, 1 to 200.\n        ",
+          "inputSchema": {
+            "properties": {
+              "layer": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Layer"
+              },
+              "limit": {
+                "default": 50,
+                "title": "Limit",
+                "type": "integer"
+              },
+              "type": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Type"
+              }
+            },
+            "title": "list_object_heightsArguments",
+            "type": "object"
+          },
+          "name": "list_object_heights",
+          "outputSchema": {
+            "$defs": {
+              "ObjectHeightRow": {
+                "properties": {
+                  "height_cm": {
+                    "title": "Height Cm",
+                    "type": "number"
+                  },
+                  "item_id": {
+                    "title": "Item Id",
+                    "type": "string"
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Name"
+                  },
+                  "object_type": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Object Type"
+                  },
+                  "source": {
+                    "title": "Source",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "height_cm",
+                  "source"
+                ],
+                "title": "ObjectHeightRow",
+                "type": "object"
+              }
+            },
+            "properties": {
+              "result": {
+                "items": {
+                  "$ref": "#/$defs/ObjectHeightRow"
+                },
+                "title": "Result",
+                "type": "array"
+              }
+            },
+            "required": [
+              "result"
+            ],
+            "title": "list_object_heightsOutput",
+            "type": "object"
+          }
+        },
+        {
           "description": "List the plan's top-level objects, newest filters applied.\n\n        Objects are listed bottom→top as drawn — the same order\n        ObjectRef.stack_index is computed from: first the ground surfaces\n        without a height (lawns, paths, terraces, driveways, ponds, in-ground\n        beds) of every layer, then everything else; each part in layer order,\n        then position within the layer. The ground surfaces lie under every\n        other object and under the sun study's shadows. (get_diagnostics is\n        NOT in this order.)\n\n        Args:\n            type: Optional filter — an ObjectType name ('TREE', 'RAISED_BED'), a\n                category ('bed', 'plant', 'shape'), or a geometry kind ('circle').\n            layer: Optional layer name or layer id to restrict to.\n            parent: Optional bed/container id — only its direct children.\n            raw: If true, return the underlying serialiser dicts instead of the\n                curated schema.\n        ",
           "inputSchema": {
             "properties": {
@@ -18885,6 +21846,223 @@
           }
         },
         {
+          "description": "Area and perimeter of one closed object (rectangle, polygon, circle, ellipse).\n\n        Units: area in cm2 (and m2), perimeter in cm (and m). Rotation is\n        applied; circle/ellipse use the same closed forms as the canvas. Null\n        if the id is unknown; an error if the object is not a single closed\n        outline. Example: measure_area(\"<driveway id>\") -> area_m2 18.9 for a\n        driveway 3 m by 6.3 m. For a line/fence/wall length use measure_length.\n        Which measure tool: gap between two objects measure_clearance; centre to\n        centre measure_distance; any two points measure_points; along a route\n        measure_path; a point to an edge measure_to_object.\n\n        Args:\n            item_id: UUID of a top-level object.\n        ",
+          "inputSchema": {
+            "properties": {
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_id"
+            ],
+            "title": "measure_areaArguments",
+            "type": "object"
+          },
+          "name": "measure_area",
+          "outputSchema": {
+            "$defs": {
+              "AreaMeasurement": {
+                "description": "Area and perimeter of one closed outline (measure_area).",
+                "properties": {
+                  "area_cm2": {
+                    "title": "Area Cm2",
+                    "type": "number"
+                  },
+                  "area_m2": {
+                    "title": "Area M2",
+                    "type": "number"
+                  },
+                  "geometry": {
+                    "description": "rectangle, polygon, circle or ellipse.",
+                    "title": "Geometry",
+                    "type": "string"
+                  },
+                  "item_id": {
+                    "title": "Item Id",
+                    "type": "string"
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Name"
+                  },
+                  "object_type": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Object Type"
+                  },
+                  "perimeter_cm": {
+                    "description": "Outer boundary length (circumference for a circle).",
+                    "title": "Perimeter Cm",
+                    "type": "number"
+                  },
+                  "perimeter_m": {
+                    "title": "Perimeter M",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "geometry",
+                  "area_cm2",
+                  "area_m2",
+                  "perimeter_cm",
+                  "perimeter_m"
+                ],
+                "title": "AreaMeasurement",
+                "type": "object"
+              }
+            },
+            "properties": {
+              "result": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/AreaMeasurement"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "result"
+            ],
+            "title": "measure_areaOutput",
+            "type": "object"
+          }
+        },
+        {
+          "description": "Minimum EDGE-TO-EDGE distance between two objects, cm (and m).\n\n        Unlike measure_distance (centre to centre), this is the real gap: 0\n        with `overlaps` true when the shapes overlap or one contains the other,\n        0 with relation 'touching' when they only share an edge. Returns the\n        two closest points (scene cm) so you can locate the gap. Either id may\n        be the literal \"boundary\" for the plan's boundary wall/property line\n        (see site_extents.boundary). Null if an id is unknown. Example:\n        measure_clearance(\"<house id>\", \"boundary\") -> distance_cm 250.\n        An error (not null) if \"boundary\" is used and the plan has no boundary\n        object. For a point instead of an object use measure_to_object.\n\n        Args:\n            id_a: UUID of the first object, or \"boundary\".\n            id_b: UUID of the second object, or \"boundary\".\n        ",
+          "inputSchema": {
+            "properties": {
+              "id_a": {
+                "title": "Id A",
+                "type": "string"
+              },
+              "id_b": {
+                "title": "Id B",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id_a",
+              "id_b"
+            ],
+            "title": "measure_clearanceArguments",
+            "type": "object"
+          },
+          "name": "measure_clearance",
+          "outputSchema": {
+            "$defs": {
+              "Clearance": {
+                "description": "Edge-to-edge distance between two objects (measure_clearance).",
+                "properties": {
+                  "distance_cm": {
+                    "description": "Minimum edge-to-edge distance; 0 when they touch or overlap.",
+                    "title": "Distance Cm",
+                    "type": "number"
+                  },
+                  "distance_m": {
+                    "title": "Distance M",
+                    "type": "number"
+                  },
+                  "id_a": {
+                    "title": "Id A",
+                    "type": "string"
+                  },
+                  "id_b": {
+                    "title": "Id B",
+                    "type": "string"
+                  },
+                  "overlaps": {
+                    "description": "True when the shapes overlap or one contains the other.",
+                    "title": "Overlaps",
+                    "type": "boolean"
+                  },
+                  "point_a": {
+                    "$ref": "#/$defs/PlanPoint",
+                    "description": "Closest point on object A, scene cm."
+                  },
+                  "point_b": {
+                    "$ref": "#/$defs/PlanPoint",
+                    "description": "Closest point on object B, scene cm."
+                  },
+                  "relation": {
+                    "description": "'disjoint', 'touching', 'overlapping' or 'contained'.",
+                    "title": "Relation",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id_a",
+                  "id_b",
+                  "distance_cm",
+                  "distance_m",
+                  "overlaps",
+                  "relation",
+                  "point_a",
+                  "point_b"
+                ],
+                "title": "Clearance",
+                "type": "object"
+              },
+              "PlanPoint": {
+                "description": "A point in scene centimetres (CAD Y-up: +x east/right, +y north/up).",
+                "properties": {
+                  "x_cm": {
+                    "title": "X Cm",
+                    "type": "number"
+                  },
+                  "y_cm": {
+                    "title": "Y Cm",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x_cm",
+                  "y_cm"
+                ],
+                "title": "PlanPoint",
+                "type": "object"
+              }
+            },
+            "properties": {
+              "result": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Clearance"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "result"
+            ],
+            "title": "measure_clearanceOutput",
+            "type": "object"
+          }
+        },
+        {
           "description": "Centre-to-centre distance between two objects, or null if either is unknown.\n\n        Args:\n            id_a: UUID of the first object.\n            id_b: UUID of the second object.\n        ",
           "inputSchema": {
             "properties": {
@@ -18951,6 +22129,550 @@
               "result"
             ],
             "title": "measure_distanceOutput",
+            "type": "object"
+          }
+        },
+        {
+          "description": "Length of a polyline/path/fence/wall/irrigation line/arc/bezier, in cm (and m).\n\n        Sums the segments (curves measured along the curve) and reports the\n        vertex count. For a closed shape the length is its perimeter and\n        `closed` is true. Null if the id is unknown. Example:\n        measure_length(\"<fence id>\") -> length_m 12.5.\n        For area use measure_area; for the gap between two objects use\n        measure_clearance.\n\n        Args:\n            item_id: UUID of a top-level object.\n        ",
+          "inputSchema": {
+            "properties": {
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_id"
+            ],
+            "title": "measure_lengthArguments",
+            "type": "object"
+          },
+          "name": "measure_length",
+          "outputSchema": {
+            "$defs": {
+              "LengthMeasurement": {
+                "description": "Length of a line, or the perimeter of a closed shape (measure_length).",
+                "properties": {
+                  "closed": {
+                    "description": "True for a closed shape: length is then its perimeter.",
+                    "title": "Closed",
+                    "type": "boolean"
+                  },
+                  "curved": {
+                    "description": "True when curved segments were measured (arc, bezier, circle, ellipse).",
+                    "title": "Curved",
+                    "type": "boolean"
+                  },
+                  "geometry": {
+                    "title": "Geometry",
+                    "type": "string"
+                  },
+                  "item_id": {
+                    "title": "Item Id",
+                    "type": "string"
+                  },
+                  "length_cm": {
+                    "title": "Length Cm",
+                    "type": "number"
+                  },
+                  "length_m": {
+                    "title": "Length M",
+                    "type": "number"
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Name"
+                  },
+                  "object_type": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Object Type"
+                  },
+                  "vertex_count": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Defining vertices/anchors; null for circle/ellipse.",
+                    "title": "Vertex Count"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "geometry",
+                  "length_cm",
+                  "length_m",
+                  "closed",
+                  "vertex_count",
+                  "curved"
+                ],
+                "title": "LengthMeasurement",
+                "type": "object"
+              }
+            },
+            "properties": {
+              "result": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/LengthMeasurement"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "result"
+            ],
+            "title": "measure_lengthOutput",
+            "type": "object"
+          }
+        },
+        {
+          "description": "Total length along a polyline of 2 to 200 points, with per-leg lengths.\n\n        Points use the same forms as measure_points. `closed` adds the leg back\n        to the first point. Units cm (and m). Example: a path round a bed,\n        measure_path([{\"x_cm\":0,\"y_cm\":0},{\"x_cm\":100,\"y_cm\":0},\n        {\"x_cm\":100,\"y_cm\":100}]) -> total_cm 200. For two points only, or the\n        bearing, use measure_points; for an existing object's own length use\n        measure_length.\n\n        Args:\n            points: 2..200 points (plan points or object ids).\n            closed: Also measure the closing leg from the last point to the first.\n        ",
+          "inputSchema": {
+            "properties": {
+              "closed": {
+                "default": false,
+                "title": "Closed",
+                "type": "boolean"
+              },
+              "points": {
+                "items": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": true,
+                      "type": "object"
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ]
+                },
+                "title": "Points",
+                "type": "array"
+              }
+            },
+            "required": [
+              "points"
+            ],
+            "title": "measure_pathArguments",
+            "type": "object"
+          },
+          "name": "measure_path",
+          "outputSchema": {
+            "$defs": {
+              "ResolvedPoint": {
+                "description": "A measured point as the tool understood it.",
+                "properties": {
+                  "kind": {
+                    "description": "'plan' (x_cm/y_cm), 'geo' (lat/lon) or 'object' (an id).",
+                    "title": "Kind",
+                    "type": "string"
+                  },
+                  "object_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Set when kind is 'object'.",
+                    "title": "Object Id"
+                  },
+                  "x_cm": {
+                    "title": "X Cm",
+                    "type": "number"
+                  },
+                  "y_cm": {
+                    "title": "Y Cm",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x_cm",
+                  "y_cm",
+                  "kind"
+                ],
+                "title": "ResolvedPoint",
+                "type": "object"
+              }
+            },
+            "description": "Length along a polyline of points (measure_path).",
+            "properties": {
+              "closed": {
+                "title": "Closed",
+                "type": "boolean"
+              },
+              "leg_lengths_cm": {
+                "description": "One entry per leg, including the closing leg if closed.",
+                "items": {
+                  "type": "number"
+                },
+                "title": "Leg Lengths Cm",
+                "type": "array"
+              },
+              "points": {
+                "items": {
+                  "$ref": "#/$defs/ResolvedPoint"
+                },
+                "title": "Points",
+                "type": "array"
+              },
+              "total_cm": {
+                "title": "Total Cm",
+                "type": "number"
+              },
+              "total_m": {
+                "title": "Total M",
+                "type": "number"
+              }
+            },
+            "required": [
+              "points",
+              "leg_lengths_cm",
+              "total_cm",
+              "total_m",
+              "closed"
+            ],
+            "title": "PathMeasurement",
+            "type": "object"
+          }
+        },
+        {
+          "description": "Straight-line distance between ANY two points on the map, with bearing.\n\n        Each point is {\"x_cm\": .., \"y_cm\": ..} (plan cm, Y-up) or an object id\n        string (its bounding-box centre, as measure_distance). {\"lat\", \"lon\"}\n        points are not supported yet (a clear error).\n        Returns distance (cm and m), dx/dy in cm, the bearing a->b as the plan\n        angle (clockwise from plan-up) and the TRUE compass bearing (0 N, 90 E)\n        using the plan's north angle. Example:\n        measure_points({\"x_cm\":0,\"y_cm\":0},{\"x_cm\":300,\"y_cm\":400}) -> 500 cm.\n        Along a route use measure_path; edge-to-edge between objects use\n        measure_clearance; centre-to-centre of two objects use measure_distance.\n\n        Args:\n            a: First point (a plan point or an object id).\n            b: Second point.\n        ",
+          "inputSchema": {
+            "properties": {
+              "a": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "title": "A"
+              },
+              "b": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "title": "B"
+              }
+            },
+            "required": [
+              "a",
+              "b"
+            ],
+            "title": "measure_pointsArguments",
+            "type": "object"
+          },
+          "name": "measure_points",
+          "outputSchema": {
+            "$defs": {
+              "ResolvedPoint": {
+                "description": "A measured point as the tool understood it.",
+                "properties": {
+                  "kind": {
+                    "description": "'plan' (x_cm/y_cm), 'geo' (lat/lon) or 'object' (an id).",
+                    "title": "Kind",
+                    "type": "string"
+                  },
+                  "object_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Set when kind is 'object'.",
+                    "title": "Object Id"
+                  },
+                  "x_cm": {
+                    "title": "X Cm",
+                    "type": "number"
+                  },
+                  "y_cm": {
+                    "title": "Y Cm",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x_cm",
+                  "y_cm",
+                  "kind"
+                ],
+                "title": "ResolvedPoint",
+                "type": "object"
+              }
+            },
+            "description": "Straight-line distance between two points (measure_points).",
+            "properties": {
+              "a": {
+                "$ref": "#/$defs/ResolvedPoint"
+              },
+              "b": {
+                "$ref": "#/$defs/ResolvedPoint"
+              },
+              "compass_bearing_deg": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "True compass bearing a to b (0 N, 90 E) using the plan's north angle; null if a == b.",
+                "title": "Compass Bearing Deg"
+              },
+              "distance_cm": {
+                "title": "Distance Cm",
+                "type": "number"
+              },
+              "distance_m": {
+                "title": "Distance M",
+                "type": "number"
+              },
+              "dx_cm": {
+                "description": "b.x - a.x (east on a north-up plan).",
+                "title": "Dx Cm",
+                "type": "number"
+              },
+              "dy_cm": {
+                "description": "b.y - a.y (north on a north-up plan).",
+                "title": "Dy Cm",
+                "type": "number"
+              },
+              "north_angle_deg": {
+                "description": "True north, clockwise from plan-up (0 = north up).",
+                "title": "North Angle Deg",
+                "type": "number"
+              },
+              "plan_bearing_deg": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Direction a to b, clockwise from plan-up, [0, 360); null if a == b.",
+                "title": "Plan Bearing Deg"
+              }
+            },
+            "required": [
+              "a",
+              "b",
+              "distance_cm",
+              "distance_m",
+              "dx_cm",
+              "dy_cm",
+              "plan_bearing_deg",
+              "compass_bearing_deg",
+              "north_angle_deg"
+            ],
+            "title": "PointMeasurement",
+            "type": "object"
+          }
+        },
+        {
+          "description": "Shortest distance from a point to an object's EDGE, cm (and m).\n\n        `point` uses the measure_points forms. Returns the nearest point on the\n        edge (scene cm). Inside a closed shape the distance is 0 and `inside`\n        is true (edge_distance_cm still gives the depth to the nearest edge).\n        Accepts \"boundary\" as item_id. Null if the id is unknown. Example:\n        measure_to_object({\"x_cm\":500,\"y_cm\":500}, \"<bed id>\").\n        For object-to-object gaps use measure_clearance.\n\n        Args:\n            point: A plan point or an object id.\n            item_id: UUID of the object (or \"boundary\").\n        ",
+          "inputSchema": {
+            "properties": {
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              },
+              "point": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "title": "Point"
+              }
+            },
+            "required": [
+              "point",
+              "item_id"
+            ],
+            "title": "measure_to_objectArguments",
+            "type": "object"
+          },
+          "name": "measure_to_object",
+          "outputSchema": {
+            "$defs": {
+              "PlanPoint": {
+                "description": "A point in scene centimetres (CAD Y-up: +x east/right, +y north/up).",
+                "properties": {
+                  "x_cm": {
+                    "title": "X Cm",
+                    "type": "number"
+                  },
+                  "y_cm": {
+                    "title": "Y Cm",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x_cm",
+                  "y_cm"
+                ],
+                "title": "PlanPoint",
+                "type": "object"
+              },
+              "PointToObject": {
+                "description": "Shortest distance from a point to an object's edge (measure_to_object).",
+                "properties": {
+                  "distance_cm": {
+                    "description": "0 when the point is inside a closed shape.",
+                    "title": "Distance Cm",
+                    "type": "number"
+                  },
+                  "distance_m": {
+                    "title": "Distance M",
+                    "type": "number"
+                  },
+                  "edge_distance_cm": {
+                    "description": "Distance to the nearest edge even when inside.",
+                    "title": "Edge Distance Cm",
+                    "type": "number"
+                  },
+                  "inside": {
+                    "title": "Inside",
+                    "type": "boolean"
+                  },
+                  "item_id": {
+                    "title": "Item Id",
+                    "type": "string"
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Name"
+                  },
+                  "nearest_point": {
+                    "$ref": "#/$defs/PlanPoint",
+                    "description": "Nearest point on the object's edge, scene cm."
+                  },
+                  "point": {
+                    "$ref": "#/$defs/ResolvedPoint"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "point",
+                  "distance_cm",
+                  "distance_m",
+                  "inside",
+                  "edge_distance_cm",
+                  "nearest_point"
+                ],
+                "title": "PointToObject",
+                "type": "object"
+              },
+              "ResolvedPoint": {
+                "description": "A measured point as the tool understood it.",
+                "properties": {
+                  "kind": {
+                    "description": "'plan' (x_cm/y_cm), 'geo' (lat/lon) or 'object' (an id).",
+                    "title": "Kind",
+                    "type": "string"
+                  },
+                  "object_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Set when kind is 'object'.",
+                    "title": "Object Id"
+                  },
+                  "x_cm": {
+                    "title": "X Cm",
+                    "type": "number"
+                  },
+                  "y_cm": {
+                    "title": "Y Cm",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x_cm",
+                  "y_cm",
+                  "kind"
+                ],
+                "title": "ResolvedPoint",
+                "type": "object"
+              }
+            },
+            "properties": {
+              "result": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/PointToObject"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "result"
+            ],
+            "title": "measure_to_objectOutput",
             "type": "object"
           }
         },
@@ -20133,6 +23855,280 @@
               "format"
             ],
             "title": "ExportResult",
+            "type": "object"
+          }
+        },
+        {
+          "description": "Bounded whole-plan summary: object bounding box, canvas size, boundary, layers, tallest.\n\n        Bounding box of every object (background image excluded) in cm and m,\n        after rotation; the canvas size; the boundary wall/property line's\n        area and perimeter when the plan has one (an open boundary line is\n        closed implicitly, flagged); object counts per layer name; and the\n        tallest object (vertical height). No per-object lists. Example:\n        site_extents() -> width_m 30.0, boundary.area_m2 900.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "site_extentsArguments",
+            "type": "object"
+          },
+          "name": "site_extents",
+          "outputSchema": {
+            "$defs": {
+              "ObjectHeightSummary": {
+                "properties": {
+                  "height_cm": {
+                    "title": "Height Cm",
+                    "type": "number"
+                  },
+                  "item_id": {
+                    "title": "Item Id",
+                    "type": "string"
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Name"
+                  },
+                  "object_type": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Object Type"
+                  },
+                  "source": {
+                    "title": "Source",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "height_cm",
+                  "source"
+                ],
+                "title": "ObjectHeightSummary",
+                "type": "object"
+              },
+              "SiteBoundary": {
+                "properties": {
+                  "area_cm2": {
+                    "title": "Area Cm2",
+                    "type": "number"
+                  },
+                  "area_m2": {
+                    "title": "Area M2",
+                    "type": "number"
+                  },
+                  "closed_implicitly": {
+                    "description": "True when the boundary was an open line and its ends were joined.",
+                    "title": "Closed Implicitly",
+                    "type": "boolean"
+                  },
+                  "item_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Item Id"
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Name"
+                  },
+                  "origin": {
+                    "description": "'object': a boundary wall/line object, found by its name.",
+                    "title": "Origin",
+                    "type": "string"
+                  },
+                  "perimeter_cm": {
+                    "title": "Perimeter Cm",
+                    "type": "number"
+                  },
+                  "perimeter_m": {
+                    "title": "Perimeter M",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "origin",
+                  "area_cm2",
+                  "area_m2",
+                  "perimeter_cm",
+                  "perimeter_m",
+                  "closed_implicitly"
+                ],
+                "title": "SiteBoundary",
+                "type": "object"
+              }
+            },
+            "description": "Bounded whole-plan summary (site_extents).",
+            "properties": {
+              "boundary": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/SiteBoundary"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "canvas_height_cm": {
+                "title": "Canvas Height Cm",
+                "type": "number"
+              },
+              "canvas_width_cm": {
+                "title": "Canvas Width Cm",
+                "type": "number"
+              },
+              "height_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Height Cm"
+              },
+              "height_m": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Height M"
+              },
+              "layer_counts": {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "description": "Object count per layer name.",
+                "title": "Layer Counts",
+                "type": "object"
+              },
+              "max_x_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Max X Cm"
+              },
+              "max_y_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Max Y Cm"
+              },
+              "min_x_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Min X Cm"
+              },
+              "min_y_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Min Y Cm"
+              },
+              "object_count": {
+                "title": "Object Count",
+                "type": "integer"
+              },
+              "tallest": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ObjectHeightSummary"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Tallest object by vertical height, if any has one."
+              },
+              "width_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Width Cm"
+              },
+              "width_m": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Width M"
+              }
+            },
+            "required": [
+              "object_count",
+              "canvas_width_cm",
+              "canvas_height_cm",
+              "layer_counts",
+              "tallest"
+            ],
+            "title": "SiteExtents",
             "type": "object"
           }
         },
