@@ -2559,6 +2559,45 @@ OGP_RENDER3D=1 QSG_RHI_BACKEND=opengl LIBGL_ALWAYS_SOFTWARE=1 \
     xvfb-run -a -s "-screen 0 1920x1080x24" venv/bin/python -m pytest <the same files>
 ```
 
+**Running it in parallel on a GPU (#1052).** On a developer machine with a hardware GPU one
+command runs CI's list plus the default workspace file, or with `--tier full` every render
+file, in phases under a lock (`ogp-render-tier.lock` in the temp directory; a second start
+exits with code 2):
+
+```bash
+venv/Scripts/python.exe scripts/run_render_tier.py --tier ci --workers 3   # --dry-run prints the commands
+```
+
+Phase A runs the tests without the `render_alone` mark on N workers with `--dist loadfile`
+(one module per worker, so its module-scoped driver starts once; `worksteal` would start it
+on every worker that gets one of its tests). Phases B (`render_alone`), C (`perf`) and D
+(`soak`, full only) run one test at a time. A software rasteriser gets one worker, and CI's
+Render 3D job stays at `-n 0`. **The classification rule:** a render-tier test runs ALONE when
+it asserts a time, a frame rate, a memory value or a growth rate; has `perf` or `soak`; needs
+the keyboard focus, a front window, full screen, a maximised or minimised window or the screen
+geometry; renders above 1920 x 1080, a Beauty Board or the Ultra preset; or fails when a
+bounded wait runs out (a hang guard far above the measured time does not count). Everything
+else is PARALLEL. `tests/unit/test_render_tier_declarations.py` keeps both lists exact, checks
+the mark against them, and fails a PARALLEL test that compares a name like `*_ms`, `p95` or
+`slope` unless an entry says why it is no time. A mixed module pays its driver twice: once in
+A for its parallel tests and once in B for its alone tests. Measured: see the table below.
+
+Measured 2026-11-29 on the dev box (RTX 4070, 12 GB, Direct3D 11), `--tier ci`, nothing else
+on the GPU (another agent may have run short CPU-only commands):
+
+| Run | Wall time | A parallel | B alone | C perf | Peak GPU memory |
+|---|---|---|---|---|---|
+| serial `-n 0 -m "not perf and not soak"`, master, 3 runs | 1345 / 1326 / 1307 s (median 1326) | - | - | - | 2656 MiB |
+| runner, 3 workers, 1 run | 1182 s | 305 s | 686 s | 191 s | 2911 MiB |
+
+135 tests are ALONE and 150 PARALLEL. Phase B is 58 % of the runner's wall time (A + B, the
+same tests as the serial run, is 991 s: 0.75 of serial): `test_quick3d_lifecycle.py` (351 s
+serial) and the workspace file (150 s) are alone by rule, and the mixed modules start their
+driver again in B. That is #1052's stop condition: the parallel gain waits for #1053 (fewer
+driver starts), and the worker sweep (1-4) was not run. The one failure, in C,
+`test_a_pan_step_beside_the_live_3d_view_costs_at_most_1_3_times` (canvas 874 x 881 against
+874 x 921), fails on master alone too and is not caused by the split.
+
 Without `OGP_RENDER3D=1` the tier skips with a reason; on Linux it also needs `DISPLAY`. The
 helper (`quick3d_render_support.render_env`) gives the DRIVER the real platform and this
 checkout's code — the pytest process itself stays offscreen. CI runs the tier in the `render3d`
@@ -2706,6 +2745,9 @@ and must report failures and not one skip (measured: 9 failed, 43 errors, 12 pas
   identical frames. The session edits the two largest solids.
 - **A failing run must leave its pictures.** `OGP_RENDER3D_ARTIFACTS` makes every driver run
   copy its frames, `result.json` and log there; CI uploads the directory even when the job fails.
+  Each test process writes into a folder of its own (`<dir>/<xdist worker or main>/`, #1052),
+  and a report with a fixed name goes through `quick3d_render_support.artifact_path`, so two
+  workers of a parallel run never write the same file.
 
 ### 8.10.9 Patterns from the 3D workspace (Phase 17 L1.3)
 
