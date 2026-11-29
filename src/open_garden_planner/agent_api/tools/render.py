@@ -142,6 +142,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                              "given together, or all omitted.")
         else:
             numbers = tuple(float(value) for value in camera if value is not None)
+            eye = (numbers[0], numbers[1], numbers[2])
+            target = (numbers[3], numbers[4], numbers[5])
             if not all(math.isfinite(value) and abs(value) <= _MAX_CAMERA_CM for value in numbers):
                 raise ValueError(f"The camera's coordinates must be finite and within "
                                  f"{_MAX_CAMERA_CM:.0f} cm of the plan's origin.")
@@ -149,7 +151,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 raise ValueError("fov_deg must lie between 5 and 120.")
             if numbers[:3] == numbers[3:]:
                 raise ValueError("The eye and the target must not be the same point.")
-            shot = (numbers[:3], numbers[3:], float(fov_deg))
+            shot = (eye, target, float(fov_deg))
         size = (max(MIN_IMAGE_PX, min(MAX_IMAGE_PX, int(image_width_px))),
                 max(MIN_IMAGE_PX, min(MAX_IMAGE_PX, int(image_height_px))))
         result = await anyio.to_thread.run_sync(lambda: render_3d(shot, size))

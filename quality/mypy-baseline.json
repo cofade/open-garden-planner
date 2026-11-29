@@ -4,7 +4,7 @@
       "per_file": {
         "src/open_garden_planner/agent_api/domain.py": 14,
         "src/open_garden_planner/agent_api/render.py": 1,
-        "src/open_garden_planner/agent_api/server.py": 27,
+        "src/open_garden_planner/agent_api/server.py": 2,
         "src/open_garden_planner/app/application.py": 221,
         "src/open_garden_planner/app/settings.py": 22,
         "src/open_garden_planner/core/auto_constraint.py": 7,
@@ -136,7 +136,7 @@
     "win32": {
       "per_file": {
         "src/open_garden_planner/agent_api/domain.py": 14,
-        "src/open_garden_planner/agent_api/server.py": 27,
+        "src/open_garden_planner/agent_api/server.py": 2,
         "src/open_garden_planner/app/application.py": 190,
         "src/open_garden_planner/core/auto_constraint.py": 7,
         "src/open_garden_planner/core/commands.py": 8,

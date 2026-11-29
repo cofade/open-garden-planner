@@ -190,7 +190,9 @@ loopback only) exposes the open plan at **`http://127.0.0.1:8765/mcp`**
 8765; Preferences toggle disables). This is the fastest way to observe live
 state during a debugging session — no print instrumentation, no restart.
 
-**The 10 tools** (verified against `src/open_garden_planner/agent_api/server.py`, 2026-07-04):
+**The first 10 tools** (verified 2026-07-04; the tools now live one module per domain under
+`src/open_garden_planner/agent_api/tools/`, 58 with writes on, and the golden snapshot
+`tests/data/agent_api_surface.json` is the exact list):
 
 | Tool | Reading it gives you |
 |---|---|
@@ -327,7 +329,7 @@ Verified 2026-07-04 in the Codex web container (Linux, Python 3.11.15, PyQt6 abs
 
 - i18n gate + hardcoded-English test still exist: `grep -n "test_registered_languages_cover_current_source_and_binary\|class TestNoHardcodedEnglish" tests/unit/test_i18n.py`
 - ruff/mypy/pytest config: `grep -n "select\|strict\|addopts" pyproject.toml`
-- Agent API tool set + port: `grep -c '^    @mcp.tool' src/open_garden_planner/agent_api/server.py` → expect `10` (a bare `grep -c "@mcp.tool"` reads 11 — the module docstring mentions the decorator); default port: `grep -n DEFAULT_AGENT_API_PORT src/open_garden_planner/app/settings.py` → 8765
+- Agent API tool set + port: `venv/Scripts/python.exe scripts/snapshot_agent_surface.py --check` → "matches the snapshot" (the snapshot lists every tool, resource and prompt); default port: `grep -n DEFAULT_AGENT_API_PORT src/open_garden_planner/app/settings.py` → 8765
 - pixel-Y formula: `grep -n "px_y" docs/08-crosscutting-concepts/README.md`
 - scripts inventory: `ls scripts/`
 - bandit stance & known non-findings: `grep -n "8.11\|B104" docs/08-crosscutting-concepts/README.md`

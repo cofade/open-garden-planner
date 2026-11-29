@@ -40,7 +40,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             item_id: Stable UUID of a top-level object.
         """
         result = await anyio.to_thread.run_sync(
-            lambda: providers.get_geometry(item_id=item_id)
+            lambda: providers.get_geometry(item_id=item_id)  # type: ignore[call-arg]  # keyword call kept from server.py; AgentProviders types it positionally (#813 replaces it)
         )
         return GeometryResult(**result)
 
@@ -165,7 +165,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 y: Requested vertex Y in scene cm.
             """
             result = await anyio.to_thread.run_sync(
-                lambda: providers.set_vertex(
+                lambda: providers.set_vertex(  # type: ignore[call-arg]  # keyword call kept from server.py; AgentProviders types it positionally (#813 replaces it)
                     item_id=item_id, index=index, x=x, y=y
                 )
             )
@@ -191,7 +191,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 y: New vertex Y in scene cm.
             """
             result = await anyio.to_thread.run_sync(
-                lambda: providers.add_vertex(
+                lambda: providers.add_vertex(  # type: ignore[call-arg]  # keyword call kept from server.py; AgentProviders types it positionally (#813 replaces it)
                     item_id=item_id, index=index, x=x, y=y
                 )
             )
@@ -211,6 +211,6 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 index: Existing zero-based vertex index to remove.
             """
             result = await anyio.to_thread.run_sync(
-                lambda: providers.delete_vertex(item_id=item_id, index=index)
+                lambda: providers.delete_vertex(item_id=item_id, index=index)  # type: ignore[call-arg]  # keyword call kept from server.py; AgentProviders types it positionally (#813 replaces it)
             )
             return WriteResult(**result)

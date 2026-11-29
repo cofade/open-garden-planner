@@ -12,7 +12,7 @@ Source: ADR-034 addendum / FR-AGENT-09, docs §8.19, ADR-034 addendum.
   (1) `Image` is not pydantic-representable, so the tool needs
   `@mcp.tool(structured_output=False)` — a naive `list[Image | RenderMeta]` annotation
   crashes `build_server()`; and `Image` must be a genuine **top-level import** in
-  `server.py`, because `inspect.signature(func, eval_str=True)` resolves stringified
+  the tool's own module (`server.py` then; `agent_api/tools/render.py` since #812), because `inspect.signature(func, eval_str=True)` resolves stringified
   annotations via the tool's own `__globals__` (a function-local import breaks it).
   (2) `render_scene_region`'s `y_flip=True` inverts the rendered pixel Y-axis relative
   to D1.2's scene frame — the correction formula is documented on

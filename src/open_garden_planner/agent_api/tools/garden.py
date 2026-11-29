@@ -544,7 +544,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         @r.tool(gate="write_token")
         async def set_succession_plan(
             bed_id: str,
-            entries: list[dict] | None = None,
+            entries: list[dict[str, Any]] | None = None,
             year: int | None = None,
         ) -> WriteResult:
             """Write a bed's succession plan, or delete it (US-D3.2).

@@ -393,7 +393,7 @@
         {
           "path": ".agents/skills/debug-verbose/references/077-case-study-10-second-shutdown-that-only-happened-with-a-client-attached-issue-373-fix.md",
           "sha256": "1d43b45766d4feaf86a6c338b4ae329ee3c677eae5f047d1e96f6d23d0bc8886",
-          "current_sha256": "1d43b45766d4feaf86a6c338b4ae329ee3c677eae5f047d1e96f6d23d0bc8886"
+          "current_sha256": "a9583f6c1d839a22a2cc47216133a5f4cbd835e2ccf1ca3a95b50d09b81aba0b"
         },
         {
           "path": ".agents/skills/debug-verbose/references/078-case-study-six-defects-where-a-plausible-value-was-not-the-value-the-engine-means-iss.md",
@@ -1058,7 +1058,7 @@
         {
           "path": ".agents/skills/ogp-architecture-contract/references/003-1-invariants-the-heart-of-this-skill.md",
           "sha256": "e465ebd6f8c9ad9470cff566901ec5795418fac90aeac5373e7d72d6034c8944",
-          "current_sha256": "a11d1df9b62883cae4eeb10993b034d26803ef13b6f7c54edb3a78745008ba63"
+          "current_sha256": "09737b3b160f88cff71352a8f10456a04b4e8057fef5bb40d7e63b6992780ece"
         },
         {
           "path": ".agents/skills/ogp-architecture-contract/references/004-2-module-map-and-dependency-rules.md",
@@ -1223,7 +1223,7 @@
         {
           "path": ".agents/skills/ogp-failure-archaeology/references/013-12-agent-api-render-tool-d1-3-pr-242-layers-fix-two-empirical-mcp-facts.md",
           "sha256": "f9f8ec1406ac3b83d200afd66b9450a54ef09e554427f631cc3be06435418713",
-          "current_sha256": "20dc14b09f959a996e506232fe894b59d200baccd1583b2004ab256cd920d7d7"
+          "current_sha256": "4ce8ea32b58a797691d6f1cfd80b040abe9809fade3229f3548674acdec1bf6c"
         },
         {
           "path": ".agents/skills/ogp-failure-archaeology/references/014-13-retired-feature-us-b7-paper-space-dropped-in-pr-191-review.md",
@@ -1793,7 +1793,7 @@
         {
           "path": ".claude/skills/debug-verbose/references/077-case-study-10-second-shutdown-that-only-happened-with-a-client-attached-issue-373-fix.md",
           "sha256": "1d43b45766d4feaf86a6c338b4ae329ee3c677eae5f047d1e96f6d23d0bc8886",
-          "current_sha256": "1d43b45766d4feaf86a6c338b4ae329ee3c677eae5f047d1e96f6d23d0bc8886"
+          "current_sha256": "a9583f6c1d839a22a2cc47216133a5f4cbd835e2ccf1ca3a95b50d09b81aba0b"
         },
         {
           "path": ".claude/skills/debug-verbose/references/078-case-study-six-defects-where-a-plausible-value-was-not-the-value-the-engine-means-iss.md",
@@ -2458,7 +2458,7 @@
         {
           "path": ".claude/skills/ogp-architecture-contract/references/003-1-invariants-the-heart-of-this-skill.md",
           "sha256": "e465ebd6f8c9ad9470cff566901ec5795418fac90aeac5373e7d72d6034c8944",
-          "current_sha256": "a11d1df9b62883cae4eeb10993b034d26803ef13b6f7c54edb3a78745008ba63"
+          "current_sha256": "09737b3b160f88cff71352a8f10456a04b4e8057fef5bb40d7e63b6992780ece"
         },
         {
           "path": ".claude/skills/ogp-architecture-contract/references/004-2-module-map-and-dependency-rules.md",
@@ -2623,7 +2623,7 @@
         {
           "path": ".claude/skills/ogp-failure-archaeology/references/013-12-agent-api-render-tool-d1-3-pr-242-layers-fix-two-empirical-mcp-facts.md",
           "sha256": "f9f8ec1406ac3b83d200afd66b9450a54ef09e554427f631cc3be06435418713",
-          "current_sha256": "20dc14b09f959a996e506232fe894b59d200baccd1583b2004ab256cd920d7d7"
+          "current_sha256": "4ce8ea32b58a797691d6f1cfd80b040abe9809fade3229f3548674acdec1bf6c"
         },
         {
           "path": ".claude/skills/ogp-failure-archaeology/references/014-13-retired-feature-us-b7-paper-space-dropped-in-pr-191-review.md",
@@ -2899,6 +2899,14 @@
         ".agents/skills/debug-verbose/references/041-case-study-qgraphicspolygonitem-shape-is-the-stroke-envelope-not-the-outline-us-12-10.md",
         ".claude/skills/debug-verbose/references/041-case-study-qgraphicspolygonitem-shape-is-the-stroke-envelope-not-the-outline-us-12-10.md"
       ]
+    },
+    {
+      "issue": 812,
+      "reason": "The Agent API tools moved out of server.py into agent_api/tools/; re-anchor the shifted _STOP_TIMEOUT_S citation in both libraries. Refresh current fragment checksums; preserve original migration hashes.",
+      "fragments": [
+        ".agents/skills/debug-verbose/references/077-case-study-10-second-shutdown-that-only-happened-with-a-client-attached-issue-373-fix.md",
+        ".claude/skills/debug-verbose/references/077-case-study-10-second-shutdown-that-only-happened-with-a-client-attached-issue-373-fix.md"
+      ]
     }
   ],
   "post_migration_updates": [
@@ -3105,6 +3113,16 @@
       "fragments": [
         ".agents/skills/ogp-lush-cinematic/references/008-8-owner-taste-log-append-only-newest-last.md",
         ".claude/skills/ogp-lush-cinematic/references/008-8-owner-taste-log-append-only-newest-last.md"
+      ]
+    },
+    {
+      "issue": 812,
+      "reason": "The Agent API tools moved into one module per domain under agent_api/tools/, registered through agent_api/registry.py: invariant 12 names the registrar as the write gate, and the Image import rule names the tool's own module. Both libraries; original migration hashes are preserved.",
+      "fragments": [
+        ".agents/skills/ogp-architecture-contract/references/003-1-invariants-the-heart-of-this-skill.md",
+        ".claude/skills/ogp-architecture-contract/references/003-1-invariants-the-heart-of-this-skill.md",
+        ".agents/skills/ogp-failure-archaeology/references/013-12-agent-api-render-tool-d1-3-pr-242-layers-fix-two-empirical-mcp-facts.md",
+        ".claude/skills/ogp-failure-archaeology/references/013-12-agent-api-render-tool-d1-3-pr-242-layers-fix-two-empirical-mcp-facts.md"
       ]
     }
   ]

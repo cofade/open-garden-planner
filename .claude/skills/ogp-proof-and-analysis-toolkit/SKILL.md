@@ -77,7 +77,8 @@ Two facts were established by experiment, not assumption:
   decoration time**; `@mcp.tool(structured_output=False)` is the verified fix (cost:
   no `structuredContent` for that one tool).
 - With `from __future__ import annotations`, `Image` must be a genuine **module-level
-  import in `server.py`** — a function-local import raises `NameError` at server-build
+  import in the module that defines the tool** (`agent_api/tools/render.py` since
+  #812) — a function-local import raises `NameError` at server-build
   time, because FastMCP resolves stringified annotations via
   `inspect.signature(func, eval_str=True)`, which uses the function's own
   `__globals__`, not the enclosing call's locals.

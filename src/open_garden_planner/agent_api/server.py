@@ -1,55 +1,33 @@
-"""Embedded MCP server for the Agent API (US-D1.1–D1.6, US-D2.0–D2.6).
+"""Embedded MCP server for the Agent API (US-D1.1–D1.6, US-D2.0–D2.6, #812).
 
 Runs an MCP streamable-HTTP server inside the running GUI on a background daemon
-thread, bound to loopback only. Structural, spatial, diagnostics, and vision
-(render) query tools are read-only. US-D1.4 adds four file-producing tools
-(``save_plan``/``export_pdf``/``export_dxf``/``export_csv``) that write a file
-to disk via the same services the GUI's File > Export/Save menu already calls
-— they don't need the token auth D2's scene-mutating write tools use
-(ADR-033): ``save_plan`` persists exactly what's already on screen (the same
-effect as Ctrl+S), and the export tools produce a new deliverable file without
-touching the live plan. The D2 write surface and its global ``undo``/``redo``
-providers reuse the same ``MainThreadBridge`` boundary (via the injected
-``AgentProviders`` callables) for every scene edit. US-D1.5 adds read-only
-resources (``garden://plan``,
-``garden://plan/raw``, ``garden://canvas.png``, ``garden://diagnostics``,
-``garden://species``, ``garden://plant-lists``) and 2 read-analysis prompts (``audit-plan``,
-``describe-garden``) — see the resource/prompt registrations at the bottom of
-``build_server()`` below.
+thread, bound to loopback only. This module owns what is about the server rather
+than about any one tool: ``build_server()`` (the ``FastMCP`` object, its
+instructions and its Host/Origin allow-lists), the write-token gate
+(``_presented_token``, ``_bearer_token_middleware``, ``_require_write_auth``,
+``WriteAuthError``), and the lifecycle (``AgentApiServer``, its timeouts, its
+logger and every socket it opens).
 
-``FastMCP``/``uvicorn`` are imported lazily inside functions so importing the
-``agent_api`` package costs nothing until the server is actually started (see
-``agent_api/__init__.py``'s own lazy ``__getattr__`` gate, which is what keeps
-importing *this* module itself deferred). ``Image`` is imported eagerly at
-module level: with ``from __future__ import annotations`` in effect, every
-``@mcp.tool()`` registration calls ``inspect.signature(func, eval_str=True)``
-inside the SDK's ``func_metadata`` (this runs unconditionally, regardless of
-``structured_output``) to resolve each stringified annotation via the
-*function's own* ``__globals__`` — not the enclosing ``build_server()``
-call's locals — so a tool parameter/return type must be a real module-level
-name, not merely imported inside ``build_server()`` (empirically confirmed:
-the latter raises ``NameError`` at server-build time). Both names live under
-the same ``mcp.server.fastmcp`` package, so this costs nothing extra beyond
-what ``FastMCP`` already pays the moment the server actually starts.
+The tools, resources and prompts themselves live one module per domain under
+``agent_api/tools/`` and are registered through the
+:class:`~open_garden_planner.agent_api.registry.Registrar` (#812, ADR-084). Read
+tools are open (loopback trust, ADR-033); a write tool exists only when writes are
+allowed AND a token is configured, and every call checks the token (ADR-036). The
+file-producing tools (``save_plan``, ``export_pdf``, ``export_dxf``,
+``export_csv``, US-D1.4) write a file through the same services as the GUI's
+File menu and are open today (ADR-033); the resources (``garden://...``, US-D1.5)
+and the read-analysis prompts are registered from ``tools/resources.py`` and
+``tools/prompts.py``.
 
-**Resources are simpler than tools** (verified by reading ``mcp`` 1.28.1's
-``fastmcp/server.py``/``fastmcp/resources/types.py``/``lowlevel/server.py``
-source directly, US-D1.5): ``@mcp.resource(uri)`` only calls plain
-``inspect.signature(fn)`` (no ``eval_str``) to detect URI/function params, and
-every resource here is zero-argument, so the tool-only ``NameError`` gotcha
-above does not apply. ``FunctionResource.read()`` returns ``bytes`` as-is,
-``str`` as-is, and anything else (a pydantic model, a plain ``dict``/``list``)
-via ``pydantic_core.to_json(..., fallback=str)`` — no manual
-``json.dumps``/``model_dump_json()`` needed for ``garden://plan``/``garden://
-plan/raw``/``garden://diagnostics``/``garden://species``. The lowlevel
-``read_resource`` handler then pattern-matches the result: ``bytes`` ->
-``BlobResourceContents`` (base64-encoded, using the resource's declared
-``mime_type``), ``str`` -> ``TextResourceContents``. So ``garden://
-canvas.png`` just returns raw PNG ``bytes`` with ``mime_type="image/png"`` on
-the decorator — **no** ``Image``/``structured_output=False`` workaround (that
-was specifically a tool-dispatch quirk, D1.3). ``@mcp.prompt()`` is equally
-direct: a plain ``str`` return is wrapped as
-``[UserMessage(TextContent(text=result))]`` automatically.
+``FastMCP``/``uvicorn`` are imported inside functions; what keeps importing the
+``agent_api`` package cheap is ``agent_api/__init__.py``'s lazy ``__getattr__``,
+which defers importing *this* module (and with it the tool modules and the SDK)
+until the server is built. A tool's parameter and return types must be real
+module-level names of the module that defines the tool: every registration calls
+``inspect.signature(func, eval_str=True)`` inside the SDK's ``func_metadata``,
+which resolves each stringified annotation via the function's own
+``__globals__`` (empirically confirmed: a name imported only inside a function
+raises ``NameError`` at server-build time).
 """
 
 from __future__ import annotations
@@ -65,30 +43,8 @@ import time
 import urllib.parse
 from typing import TYPE_CHECKING, Any
 
-from open_garden_planner.agent_api import prompts as agent_prompts
-from open_garden_planner.agent_api import queries
-from open_garden_planner.agent_api.diagnostics import diagnostics_from_records
-from open_garden_planner.agent_api.mapping import (
-    plan_summary_from_snapshot,
-)
 from open_garden_planner.agent_api.providers import AgentProviders
 from open_garden_planner.agent_api.registry import Registrar
-from open_garden_planner.agent_api.render import (
-    DEFAULT_IMAGE_PX,
-)
-from open_garden_planner.agent_api.schema import (
-    AmendmentPlanView,
-    CompatibleSet,
-    Diagnostic,
-    PlanSummary,
-    SoilMismatchBedsView,
-    SoilStatusListView,
-    SuccessionGap,
-    SuccessionPlanView,
-    SuccessionSuggestion,
-    TaskCalendarView,
-    TaskListView,
-)
 from open_garden_planner.agent_api.tools import files as files_tools
 from open_garden_planner.agent_api.tools import garden as garden_tools
 from open_garden_planner.agent_api.tools import geometry as geometry_tools
@@ -96,8 +52,9 @@ from open_garden_planner.agent_api.tools import history as history_tools
 from open_garden_planner.agent_api.tools import layers as layers_tools
 from open_garden_planner.agent_api.tools import objects as objects_tools
 from open_garden_planner.agent_api.tools import plan as plan_tools
+from open_garden_planner.agent_api.tools import prompts as prompts_tools
 from open_garden_planner.agent_api.tools import render as render_tools
-from open_garden_planner.services.bundled_species_db import get_species_db
+from open_garden_planner.agent_api.tools import resources as resources_tools
 
 if TYPE_CHECKING:
     import uvicorn
@@ -114,10 +71,11 @@ logger = logging.getLogger(__name__)
 # ``_bearer_token_middleware`` (applied to the ASGI app in ``_start_locked``)
 # reads the token off every HTTP request (from the ``Authorization: Bearer``
 # header or a ``?token=`` URL query param) and stashes it in this ContextVar.
-# Each write tool's ``async``
-# handler then calls ``_require_write_auth`` — which runs in the SAME request
-# task as the middleware, so it sees that request's token — BEFORE any thread
-# offload. Verified end-to-end against mcp 1.28.1 with ``stateless_http=True``.
+# The registrar (``agent_api/registry.py``) then runs ``_require_write_auth``
+# first in every write tool's call — in the SAME request task as the
+# middleware, so it sees that request's token — BEFORE the handler body and any
+# thread offload. Verified end-to-end against mcp 1.28.1 with
+# ``stateless_http=True``.
 _presented_token: contextvars.ContextVar[str | None] = contextvars.ContextVar(
     "agent_api_presented_token", default=None
 )
@@ -267,7 +225,7 @@ def build_server(
     host: str = "127.0.0.1",
     port: int = 8765,
 ) -> FastMCP:
-    """Create a configured ``FastMCP`` instance with the read/query tools registered.
+    """Create a configured ``FastMCP`` instance with every tool, resource and prompt.
 
     Decoupled from the GUI: the only dependency is ``providers``, a bundle of
     callables returning plain data or applying one command to the live plan (in
@@ -302,7 +260,6 @@ def build_server(
             Host/Origin allow-lists below (#396).
         port: The port the server binds. Same purpose.
     """
-    import anyio
     from mcp.server.fastmcp import FastMCP
     from mcp.server.transport_security import TransportSecuritySettings
 
@@ -371,298 +328,15 @@ def build_server(
         stateless_http=stateless_http,
         log_level="WARNING",
     )
+    # Every tool, resource and prompt is defined in a module under agent_api/tools/
+    # and registered through this registrar, in this fixed order. A write_token
+    # tool is registered only while writes are active, and its every call runs
+    # _require_write_auth first, in the request's own task (ADR-036).
     r = Registrar(
         mcp,
         writes_active=writes_active,
         check_write_auth=lambda: _require_write_auth(write_token),
     )
-
-    # --- US-D3.1: domain-intelligence tools (read-only) ----------------------
-
-    # --- US-D1.5: resources + read-analysis prompts -------------------------
-
-    @mcp.resource("garden://plan", mime_type="application/json")
-    async def plan_resource() -> PlanSummary:
-        """The curated plan summary — same data as get_plan_summary()."""
-        snapshot = await anyio.to_thread.run_sync(providers.snapshot)
-        return plan_summary_from_snapshot(snapshot)
-
-    @mcp.resource("garden://plan/raw", mime_type="application/json")
-    async def plan_raw_resource() -> dict[str, Any]:
-        """The underlying .ogp-shaped snapshot dict, uncurated."""
-        return await anyio.to_thread.run_sync(providers.snapshot)
-
-    @mcp.resource("garden://canvas.png", mime_type="image/png")
-    async def canvas_png_resource() -> bytes:
-        """A PNG render of the full live canvas (no region/layer filtering)."""
-        result = await anyio.to_thread.run_sync(
-            lambda: providers.render(None, None, DEFAULT_IMAGE_PX)
-        )
-        return result["png_bytes"]
-
-    @mcp.resource("garden://diagnostics", mime_type="application/json")
-    async def diagnostics_resource() -> list[Diagnostic]:
-        """The plan's current warnings — same data as get_diagnostics()."""
-        records = await anyio.to_thread.run_sync(providers.diagnostics)
-        return diagnostics_from_records(records)
-
-    @mcp.resource("garden://species", mime_type="application/json")
-    async def species_resource() -> list[dict[str, Any]]:
-        """The bundled species database (static data — no main-thread hop needed).
-
-        Still offloaded to a worker thread (not called inline) so the
-        first-call JSON load/parse can never block the uvicorn event loop,
-        matching every other resource/tool handler here.
-        """
-        return await anyio.to_thread.run_sync(lambda: list(get_species_db().values()))
-
-    @mcp.resource("garden://examples", mime_type="application/json")
-    async def examples_resource() -> list[dict[str, Any]]:
-        """Bundled offline examples; opening remains a GUI action."""
-        from open_garden_planner.config.settings import active_language
-        from open_garden_planner.services.example_library import examples_resource as catalog
-
-        return catalog(active_language())
-
-    @mcp.resource("garden://plant-lists", mime_type="application/json")
-    async def plant_lists_resource() -> list[dict[str, Any]]:
-        """User-defined plant lists and favorites catalog (US-G4)."""
-        get_lists_fn = providers.get_plant_lists
-        if get_lists_fn is not None:
-            return await anyio.to_thread.run_sync(get_lists_fn)
-
-        def _get_lists() -> list[dict[str, Any]]:
-            from open_garden_planner.models.plant_lists import (
-                get_plant_list_store,
-            )
-
-            store = get_plant_list_store()
-            result: list[dict[str, Any]] = []
-            for pl in store.all_lists():
-                result.append(
-                    {
-                        "id": pl.id,
-                        "name": pl.name,
-                        "description": pl.description,
-                        "entries": [
-                            {
-                                "id": entry.id,
-                                "species_key": entry.species_key,
-                                "common_name": entry.species.common_name
-                                if entry.species
-                                else "",
-                                "scientific_name": entry.species.scientific_name
-                                if entry.species
-                                else "",
-                                "note": entry.note,
-                                "added_at": entry.added_at,
-                            }
-                            for entry in pl.entries
-                        ],
-                    }
-                )
-            return result
-
-        return await anyio.to_thread.run_sync(_get_lists)
-
-    @mcp.prompt(name="audit-plan")
-    async def audit_plan() -> str:
-        """Summarise the plan's layout + diagnostics and suggest improvements."""
-        # Two separate main-thread hops (benign TOCTOU): this is read-only
-        # advisory text, not an atomic action — unlike render's single-hop
-        # region+layers+encode, a snapshot/diagnostics pair drifting by one
-        # scene edit between hops has no correctness consequence here.
-        snapshot = await anyio.to_thread.run_sync(providers.snapshot)
-        records = await anyio.to_thread.run_sync(providers.diagnostics)
-        return agent_prompts.render_audit_plan_prompt(
-            plan_summary_from_snapshot(snapshot), diagnostics_from_records(records)
-        )
-
-    @mcp.prompt(name="describe-garden")
-    async def describe_garden() -> str:
-        """A narrative description of the garden plan for a human or agent."""
-        snapshot = await anyio.to_thread.run_sync(providers.snapshot)
-        return agent_prompts.render_describe_garden_prompt(
-            plan_summary_from_snapshot(snapshot), queries.list_objects(snapshot)
-        )
-
-    @mcp.prompt(name="plan-polyculture-bed")
-    async def plan_polyculture_bed(bed_id: str) -> str:
-        """Plan a polyculture bed using compatible sets (US-D3.1).
-
-        Finds compatible sets among the bed's current plants plus common
-        companions, then asks the agent to choose the best set.
-        """
-        snapshot = await anyio.to_thread.run_sync(providers.snapshot)
-        # Find the bed and its plants
-        bed_obj = queries.get_object(snapshot, bed_id)
-        existing_plants: list[str] = []
-        if bed_obj and hasattr(bed_obj, "child_item_ids"):
-            for child_id in bed_obj.child_item_ids:
-                child = queries.get_object(snapshot, child_id)
-                # species_NAME, not species_key: ObjectDetail.species_key is
-                # populated from the top-level `plant_species` ATTRIBUTE, which
-                # only a gallery-picked plant has — a plant assigned by species
-                # search, or by the agent's own set_species tool, stores the
-                # record in metadata and leaves the attribute unset, so
-                # species_key is None. queries._species_name covers both cases
-                # and is exactly what this needs (P1-2). Reading species_key
-                # here silently dropped every search-assigned plant, so a bed
-                # of them rendered as empty AND the corn/tomato antagonism this
-                # prompt exists to surface was never reported.
-                if child is not None:
-                    name = child.species_name or child.species_key
-                    if name:
-                        existing_plants.append(name)
-
-        # Rank sets by bed coverage and surface conflicts. NOT
-        # find_compatible_sets(must_include=existing_plants) — that returns
-        # nothing unless the bed already is a complete clique (P0-2), and then
-        # the prompt advises "add more species", which cannot help.
-        result = await anyio.to_thread.run_sync(
-            lambda: providers.find_sets_for_bed(existing_plants, 3)
-        )
-
-        return agent_prompts.render_plan_polyculture_bed_prompt(
-            bed_id,
-            [CompatibleSet(**s) for s in result["sets"]],
-            result["bed_plants"],
-            result["conflicts"],
-            result["uncovered"],
-            result["searched_size"],
-        )
-
-    @mcp.prompt(name="plan-succession")
-    async def plan_succession(bed_id: str) -> str:
-        """Compose a full-season succession brief for one bed (US-D3.2).
-
-        Gathers the bed's current plan, its uncovered windows, and ranked
-        candidates for the first open window, then asks the agent for a complete
-        slot list it can write back with set_succession_plan.
-        """
-        plan_raw = await anyio.to_thread.run_sync(
-            lambda: providers.get_succession_plan(bed_id, None, None)
-        )
-        plan = SuccessionPlanView(**plan_raw)
-        gaps = [
-            SuccessionGap(**g)
-            for g in await anyio.to_thread.run_sync(
-                lambda: providers.find_succession_gaps(bed_id, None, None)
-            )
-        ]
-
-        suggestions: list[SuccessionSuggestion] = []
-        if gaps:
-            first = gaps[0]
-            names = [record.get("common_name", "") for record in get_species_db().values()]
-            suggestions = [
-                SuccessionSuggestion(**s)
-                for s in await anyio.to_thread.run_sync(
-                    lambda: providers.suggest_succession(
-                        bed_id, first.start_date, first.end_date, names
-                    )
-                )
-            ]
-
-        return agent_prompts.render_plan_succession_prompt(
-            bed_id, plan, gaps, suggestions
-        )
-
-    @mcp.prompt(name="plan-my-week")
-    async def plan_my_week(today: str | None = None) -> str:
-        """Compose a prioritised seven-day garden brief (US-D3.3).
-
-        Gathers the current task window, the month-bucketed overview, the plan
-        summary and the open diagnostics, then asks for the coming week ranked
-        by what is time-critical.
-
-        When the plan has no geo-location there are no frost dates and no
-        calendar tasks; the brief says so explicitly rather than presenting an
-        empty week.
-
-        Args:
-            today: ISO reference date. Defaults to the plan's simulated date (or
-                the real current date if no plan date is active); pass an explicit
-                ISO date to override or render a reproducible brief (#724).
-        """
-        if today is None:
-            if getattr(providers, "plan_date", None) is not None:
-                today = await anyio.to_thread.run_sync(providers.plan_date)
-            if not today:
-                import datetime
-
-                today = datetime.date.today().isoformat()
-
-        task_raw = await anyio.to_thread.run_sync(
-            lambda: providers.get_tasks(
-                None, None, None, None, None, None, today
-            )
-        )
-        task_list = TaskListView(**task_raw)
-        calendar = TaskCalendarView(
-            **await anyio.to_thread.run_sync(
-                lambda: providers.get_task_calendar(None, today)
-            )
-        )
-        # Two separate hops (benign TOCTOU), exactly as `audit-plan` does: this is
-        # read-only advisory text, so a snapshot drifting by one scene edit
-        # between hops has no correctness consequence here.
-        snapshot = await anyio.to_thread.run_sync(providers.snapshot)
-        records = await anyio.to_thread.run_sync(providers.diagnostics)
-        return agent_prompts.render_plan_my_week_prompt(
-            task_list,
-            calendar,
-            plan_summary_from_snapshot(snapshot),
-            diagnostics_from_records(records),
-        )
-
-    @mcp.prompt(name="plan-soil-amendments")
-    async def plan_soil_amendments(bed_id: str) -> str:
-        """Compose a prioritised soil-amendment brief for one bed (US-D3.4).
-
-        Gathers the bed's effective soil record, its amendment recommendations,
-        the plants that disagree with that soil and what is growing there, then
-        asks for a prioritised amendment plan with timing.
-
-        An untested bed yields a brief that asks for a test. It is never
-        presented as healthy.
-        """
-        status = SoilStatusListView(
-            **await anyio.to_thread.run_sync(
-                lambda: providers.get_soil_status(bed_id, None)
-            )
-        ).beds[0]
-        plan = AmendmentPlanView(
-            **await anyio.to_thread.run_sync(
-                lambda: providers.recommend_amendments(bed_id, None)
-            )
-        )
-        mismatches = SoilMismatchBedsView(
-            **await anyio.to_thread.run_sync(
-                lambda: providers.get_soil_mismatches(bed_id, None)
-            )
-        ).beds[bed_id]
-        # "What is growing here" comes from the snapshot + queries, the same
-        # path `plan-polyculture-bed` uses. `child.species_name or
-        # child.species_key`, because ObjectDetail.species_key is populated only
-        # from the top-level attribute a gallery-picked plant carries — a
-        # search-assigned or agent-assigned plant keeps its record in metadata
-        # and leaves the attribute unset.
-        snapshot = await anyio.to_thread.run_sync(providers.snapshot)
-        planted: list[str] = []
-        bed_obj = queries.get_object(snapshot, bed_id)
-        if bed_obj is not None:
-            for child_id in getattr(bed_obj, "child_item_ids", ()) or ():
-                child = queries.get_object(snapshot, child_id)
-                if child is None:
-                    continue
-                name = child.species_name or child.species_key
-                if name:
-                    planted.append(name)
-        return agent_prompts.render_plan_soil_amendments_prompt(
-            status, plan, mismatches, planted
-        )
-
     plan_tools.register(r, providers)
     objects_tools.register(r, providers)
     geometry_tools.register(r, providers)
@@ -671,6 +345,8 @@ def build_server(
     garden_tools.register(r, providers)
     files_tools.register(r, providers)
     render_tools.register(r, providers)
+    resources_tools.register(r, providers)
+    prompts_tools.register(r, providers)
     return mcp
 
 

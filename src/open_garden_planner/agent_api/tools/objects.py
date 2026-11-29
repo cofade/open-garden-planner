@@ -237,12 +237,15 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                     leader tip, bounded to +/- twice the larger canvas dimension.
                     Omit for the default; null is not a valid offset.
             """
+            # The sentinel means "omitted"; the provider takes None for that.
+            offset_dx: float | None = box_dx
+            offset_dy: float | None = box_dy
             if box_dx is _UNSET_OFFSET:
-                box_dx = None
+                offset_dx = None
             elif box_dx is None:
                 raise ValueError("box_dx must be a finite number, not null")
             if box_dy is _UNSET_OFFSET:
-                box_dy = None
+                offset_dy = None
             elif box_dy is None:
                 raise ValueError("box_dy must be a finite number, not null")
             # Called by keyword: the provider takes eight positional args of
@@ -261,8 +264,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                     species=species,
                     points=points,
                     text=text,
-                    box_dx=box_dx,
-                    box_dy=box_dy,
+                    box_dx=offset_dx,
+                    box_dy=offset_dy,
                 )
             )
             return WriteResult(**result)
@@ -338,7 +341,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 y: Absolute centre Y in scene cm; larger is further north.
             """
             result = await anyio.to_thread.run_sync(
-                lambda: providers.set_object_position(
+                lambda: providers.set_object_position(  # type: ignore[call-arg]  # keyword call kept from server.py; AgentProviders types it positionally (#813 replaces it)
                     item_id=item_id, x=x, y=y
                 )
             )
