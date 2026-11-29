@@ -204,8 +204,6 @@ class Sources:
                                 ("ui/object_property_apply.py", "spec.undo_label"),
                                 ("ui/plant_traits.py", "field"),
                                 ("ui/plant_lifetime.py", "_DATE_LABELS[field]"),
-                                ("ui/panels/properties_panel.py", "label"),
-                                ("ui/panels/properties_panel.py", "f'param:{name}'"),
                             }:
                                 raise CatalogError(
                                     f"{source_file}:{call.lineno}: unresolved command property {ast.unparse(value)}"
