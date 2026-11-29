@@ -11844,3 +11844,24 @@ N times outside ui/operations/, baseline M`: move the change into an operation; 
 the number. `has no parity scenario`: add it under `tests/parity/scenarios/`. `one undo did not
 restore the plan` lists the JSON paths that differ: that is a product defect, not a test to
 loosen.
+
+## 8.39 The USDA PLANTS symbol import (#1042)
+
+- **Tool.** `scripts/import_usda_species.py` merges the PLANTS accepted-name list into
+  `plant_species.json` offline (tests: `tests/unit/test_import_usda_species.py`). A dry run
+  is the default, `--write` rewrites the file in its own LF/2-space format and `--check`
+  exits 1 when the file differs from what the import produces. Hand-curated keys are never
+  overwritten; only the `usda_*` keys are import-owned. Sources, terms and what each does
+  not provide: `resources/data/PROVENANCE.md`.
+- **Names.** A record matches the accepted row whose name, with rank and epithet, equals its
+  own (`normalize_name` keeps `var.`/`subsp.`/`f.`). A variety is never read as its species,
+  a misapplied synonym (`non Mill.`) is skipped, and a homonym or a synonym with two accepted
+  symbols stays unmatched, so a symbol is never chosen by row order.
+- **Saved plans keep what they were given.** A plan stores the species snapshot with its
+  symbol, so a wrong symbol that ships is copied into users' files: verify with `--check`
+  against a fresh checklist before a release.
+- **Adding species moves pinned numbers.** The sprite-resolution golden
+  (`scripts/make_sprite_resolution_golden.py`), the counts in `test_plant_art.py` and the
+  harness figures quoted in the ADR and pitfall docs (`test_retracted_figures.py`) all
+  derive from the species count; regenerate or update them in the same change.
+

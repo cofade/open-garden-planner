@@ -75,7 +75,8 @@
       "p_demand": "medium",
       "k_demand": "high",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "SOLY2"
     },
     {
       "scientific_name": "Capsicum annuum",
@@ -124,7 +125,8 @@
       "p_demand": "medium",
       "k_demand": "high",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "CAAN4"
     },
     {
       "scientific_name": "Capsicum chinense",
@@ -170,7 +172,8 @@
       "p_demand": "medium",
       "k_demand": "high",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "CACH30"
     },
     {
       "scientific_name": "Solanum melongena",
@@ -216,7 +219,8 @@
       "p_demand": "medium",
       "k_demand": "high",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "SOME"
     },
     {
       "scientific_name": "Cucumis sativus",
@@ -264,7 +268,8 @@
       "p_demand": "medium",
       "k_demand": "high",
       "permaculture_layer": "vine",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "CUSA4"
     },
     {
       "scientific_name": "Cucurbita pepo",
@@ -415,7 +420,8 @@
       "permaculture_layer": "herbaceous",
       "functions": [
         "nitrogen_fixer"
-      ]
+      ],
+      "usda_symbol": "PHVU"
     },
     {
       "scientific_name": "Pisum sativum",
@@ -464,7 +470,8 @@
       "permaculture_layer": "vine",
       "functions": [
         "nitrogen_fixer"
-      ]
+      ],
+      "usda_symbol": "PISA6"
     },
     {
       "scientific_name": "Daucus carota",
@@ -549,7 +556,8 @@
       "p_demand": "medium",
       "k_demand": "high",
       "permaculture_layer": "root",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "BEVU2"
     },
     {
       "scientific_name": "Raphanus sativus",
@@ -592,7 +600,8 @@
       "p_demand": "medium",
       "k_demand": "medium",
       "permaculture_layer": "root",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "RASA2"
     },
     {
       "scientific_name": "Spinacia oleracea",
@@ -634,7 +643,8 @@
       "p_demand": "medium",
       "k_demand": "medium",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "SPOL"
     },
     {
       "scientific_name": "Lactuca sativa",
@@ -682,7 +692,8 @@
       "p_demand": "medium",
       "k_demand": "medium",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "LASA3"
     },
     {
       "scientific_name": "Brassica oleracea var. capitata",
@@ -958,7 +969,8 @@
       "p_demand": "medium",
       "k_demand": "high",
       "permaculture_layer": "root",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "ALCE"
     },
     {
       "scientific_name": "Allium porrum",
@@ -1005,7 +1017,8 @@
       "p_demand": "medium",
       "k_demand": "medium",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "ALPO2"
     },
     {
       "scientific_name": "Allium sativum",
@@ -1047,7 +1060,8 @@
       "p_demand": "medium",
       "k_demand": "medium",
       "permaculture_layer": "root",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "ALSA2"
     },
     {
       "scientific_name": "Allium schoenoprasum",
@@ -1137,7 +1151,8 @@
       "p_demand": "medium",
       "k_demand": "high",
       "permaculture_layer": "root",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "SOTU"
     },
     {
       "scientific_name": "Ipomoea batatas",
@@ -1180,7 +1195,8 @@
       "p_demand": "medium",
       "k_demand": "high",
       "permaculture_layer": "root",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "IPBA2"
     },
     {
       "scientific_name": "Petroselinum crispum",
@@ -1227,7 +1243,8 @@
       "p_demand": "medium",
       "k_demand": "medium",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "PECR2"
     },
     {
       "scientific_name": "Ocimum basilicum",
@@ -1275,7 +1292,8 @@
       "p_demand": "medium",
       "k_demand": "medium",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "OCBA"
     },
     {
       "scientific_name": "Coriandrum sativum",
@@ -1321,7 +1339,8 @@
       "p_demand": "medium",
       "k_demand": "medium",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "COSA"
     },
     {
       "scientific_name": "Anethum graveolens",
@@ -1364,7 +1383,8 @@
       "p_demand": "medium",
       "k_demand": "medium",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "ANGR2"
     },
     {
       "scientific_name": "Foeniculum vulgare",
@@ -1410,7 +1430,8 @@
       "p_demand": "medium",
       "k_demand": "medium",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "FOVU"
     },
     {
       "scientific_name": "Mentha spicata",
@@ -1457,7 +1478,8 @@
       "p_demand": "medium",
       "k_demand": "medium",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "MESP3"
     },
     {
       "scientific_name": "Thymus vulgaris",
@@ -1502,7 +1524,8 @@
       "p_demand": "low",
       "k_demand": "low",
       "permaculture_layer": "ground_cover",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "THVU"
     },
     {
       "scientific_name": "Rosmarinus officinalis",
@@ -1547,7 +1570,8 @@
       "p_demand": "low",
       "k_demand": "low",
       "permaculture_layer": "shrub",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "ROOF"
     },
     {
       "scientific_name": "Salvia officinalis",
@@ -1592,7 +1616,8 @@
       "p_demand": "low",
       "k_demand": "low",
       "permaculture_layer": "shrub",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "SAOF2"
     },
     {
       "scientific_name": "Origanum vulgare",
@@ -1682,7 +1707,8 @@
       "p_demand": "low",
       "k_demand": "low",
       "permaculture_layer": "shrub",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "LAAN81"
     },
     {
       "scientific_name": "Chamaemelum nobile",
@@ -1725,7 +1751,8 @@
       "p_demand": "low",
       "k_demand": "low",
       "permaculture_layer": "ground_cover",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "CHNO3"
     },
     {
       "scientific_name": "Valeriana officinalis",
@@ -1769,7 +1796,8 @@
       "p_demand": "low",
       "k_demand": "low",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "VAOF"
     },
     {
       "scientific_name": "Echinacea purpurea",
@@ -1813,7 +1841,8 @@
       "p_demand": "low",
       "k_demand": "low",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "ECPU"
     },
     {
       "scientific_name": "Pastinaca sativa",
@@ -1946,7 +1975,8 @@
       "p_demand": "medium",
       "k_demand": "medium",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "ASOF"
     },
     {
       "scientific_name": "Rheum rhabarbarum",
@@ -1990,7 +2020,8 @@
       "p_demand": "medium",
       "k_demand": "medium",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "RHRH2"
     },
     {
       "scientific_name": "Fragaria ananassa",
@@ -2086,7 +2117,8 @@
       "p_demand": "medium",
       "k_demand": "medium",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "ZEMA"
     },
     {
       "scientific_name": "Cichorium intybus",
@@ -2129,7 +2161,8 @@
       "p_demand": "medium",
       "k_demand": "medium",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "CIIN"
     },
     {
       "scientific_name": "Cichorium endivia",
@@ -2171,7 +2204,8 @@
       "p_demand": "medium",
       "k_demand": "medium",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "CIEN"
     },
     {
       "scientific_name": "Eruca vesicaria",
@@ -2304,7 +2338,8 @@
       "p_demand": "medium",
       "k_demand": "medium",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "CYSC2"
     },
     {
       "scientific_name": "Cucumis melo",
@@ -2350,7 +2385,8 @@
       "p_demand": "medium",
       "k_demand": "high",
       "permaculture_layer": "vine",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "CUME"
     },
     {
       "scientific_name": "Citrullus lanatus",
@@ -2446,7 +2482,8 @@
       "permaculture_layer": "vine",
       "functions": [
         "nitrogen_fixer"
-      ]
+      ],
+      "usda_symbol": "PHCO6"
     },
     {
       "scientific_name": "Vicia faba",
@@ -2491,7 +2528,8 @@
       "permaculture_layer": "herbaceous",
       "functions": [
         "nitrogen_fixer"
-      ]
+      ],
+      "usda_symbol": "VIFA"
     },
     {
       "scientific_name": "Lathyrus odoratus",
@@ -2536,7 +2574,8 @@
       "p_demand": "medium",
       "k_demand": "medium",
       "permaculture_layer": "vine",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "LAOD"
     },
     {
       "scientific_name": "Helianthus annuus",
@@ -2582,7 +2621,8 @@
       "p_demand": "medium",
       "k_demand": "medium",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "HEAN3"
     },
     {
       "scientific_name": "Tropaeolum majus",
@@ -2626,7 +2666,8 @@
       "p_demand": "low",
       "k_demand": "low",
       "permaculture_layer": "ground_cover",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "TRMA7"
     },
     {
       "scientific_name": "Tagetes erecta",
@@ -2674,7 +2715,8 @@
       "p_demand": "low",
       "k_demand": "low",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "TAER"
     },
     {
       "scientific_name": "Borago officinalis",
@@ -2719,7 +2761,8 @@
       "permaculture_layer": "herbaceous",
       "functions": [
         "pollinator_attractor"
-      ]
+      ],
+      "usda_symbol": "BOOF"
     },
     {
       "scientific_name": "Melissa officinalis",
@@ -2765,7 +2808,8 @@
       "p_demand": "low",
       "k_demand": "low",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "MEOF2"
     },
     {
       "scientific_name": "Hyssopus officinalis",
@@ -2810,7 +2854,8 @@
       "p_demand": "low",
       "k_demand": "low",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "HYOF"
     },
     {
       "scientific_name": "Linum usitatissimum",
@@ -2852,7 +2897,8 @@
       "p_demand": "low",
       "k_demand": "low",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "LIUS"
     },
     {
       "scientific_name": "Calendula officinalis",
@@ -2896,7 +2942,8 @@
       "p_demand": "low",
       "k_demand": "low",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "CAOF"
     },
     {
       "scientific_name": "Brassica oleracea var. acephala",
@@ -2975,7 +3022,8 @@
       "p_demand": "medium",
       "k_demand": "high",
       "permaculture_layer": "sub_canopy",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "MAPU"
     },
     {
       "scientific_name": "Prunus avium",
@@ -3008,7 +3056,8 @@
       "p_demand": "medium",
       "k_demand": "high",
       "permaculture_layer": "sub_canopy",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "PRAV"
     },
     {
       "scientific_name": "Pyrus communis",
@@ -3041,7 +3090,8 @@
       "p_demand": "medium",
       "k_demand": "high",
       "permaculture_layer": "sub_canopy",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "PYCO"
     },
     {
       "scientific_name": "Prunus domestica",
@@ -3139,7 +3189,8 @@
       "p_demand": "low",
       "k_demand": "medium",
       "permaculture_layer": "sub_canopy",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "FICA"
     },
     {
       "scientific_name": "Olea europaea",
@@ -3204,7 +3255,8 @@
       "p_demand": "medium",
       "k_demand": "high",
       "permaculture_layer": "sub_canopy",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "CILI5"
     },
     {
       "scientific_name": "Citrus sinensis",
@@ -3236,7 +3288,8 @@
       "p_demand": "medium",
       "k_demand": "high",
       "permaculture_layer": "sub_canopy",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "CISI3"
     },
     {
       "scientific_name": "Juglans regia",
@@ -3268,7 +3321,8 @@
       "p_demand": "medium",
       "k_demand": "medium",
       "permaculture_layer": "canopy",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "JURE80"
     },
     {
       "scientific_name": "Quercus robur",
@@ -3298,7 +3352,8 @@
       "p_demand": "low",
       "k_demand": "low",
       "permaculture_layer": "canopy",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "QURO2"
     },
     {
       "scientific_name": "Acer platanoides",
@@ -3328,7 +3383,8 @@
       "p_demand": "low",
       "k_demand": "low",
       "permaculture_layer": "canopy",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "ACPL"
     },
     {
       "scientific_name": "Betula pendula",
@@ -3358,7 +3414,8 @@
       "p_demand": "low",
       "k_demand": "low",
       "permaculture_layer": "canopy",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "BEPE3"
     },
     {
       "scientific_name": "Salix alba",
@@ -3388,7 +3445,8 @@
       "p_demand": "low",
       "k_demand": "low",
       "permaculture_layer": "canopy",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "SAAL2"
     },
     {
       "scientific_name": "Magnolia x soulangeana",
@@ -3449,7 +3507,8 @@
       "p_demand": "low",
       "k_demand": "low",
       "permaculture_layer": "canopy",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "PISY"
     },
     {
       "scientific_name": "Picea abies",
@@ -3479,7 +3538,8 @@
       "p_demand": "low",
       "k_demand": "low",
       "permaculture_layer": "canopy",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "PIAB"
     },
     {
       "scientific_name": "Buxus sempervirens",
@@ -3509,7 +3569,8 @@
       "p_demand": "low",
       "k_demand": "low",
       "permaculture_layer": "shrub",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "BUSE2"
     },
     {
       "scientific_name": "Rhododendron ponticum",
@@ -3573,7 +3634,8 @@
       "p_demand": "low",
       "k_demand": "medium",
       "permaculture_layer": "shrub",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "VACO"
     },
     {
       "scientific_name": "Rubus idaeus",
@@ -3639,7 +3701,8 @@
       "p_demand": "medium",
       "k_demand": "high",
       "permaculture_layer": "shrub",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "RUFR80"
     },
     {
       "scientific_name": "Ribes uva-crispa",
@@ -3705,7 +3768,8 @@
       "p_demand": "medium",
       "k_demand": "high",
       "permaculture_layer": "shrub",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "RIRU80"
     },
     {
       "scientific_name": "Ilex aquifolium",
@@ -3735,7 +3799,8 @@
       "p_demand": "low",
       "k_demand": "low",
       "permaculture_layer": "shrub",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "ILAQ80"
     },
     {
       "scientific_name": "Juniperus communis",
@@ -3796,7 +3861,8 @@
       "p_demand": "low",
       "k_demand": "low",
       "permaculture_layer": "shrub",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "FOIN3"
     },
     {
       "scientific_name": "Syringa vulgaris",
@@ -3827,7 +3893,8 @@
       "p_demand": "low",
       "k_demand": "low",
       "permaculture_layer": "shrub",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "SYVU"
     },
     {
       "scientific_name": "Sambucus nigra",
@@ -3892,7 +3959,8 @@
       "p_demand": "low",
       "k_demand": "low",
       "permaculture_layer": "shrub",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "LIVU"
     },
     {
       "scientific_name": "Viburnum opulus",
@@ -3954,7 +4022,8 @@
       "p_demand": "low",
       "k_demand": "low",
       "permaculture_layer": "shrub",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "BEVU"
     },
     {
       "scientific_name": "Camellia japonica",
@@ -3985,7 +4054,8 @@
       "p_demand": "low",
       "k_demand": "low",
       "permaculture_layer": "shrub",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "CAJA9"
     },
     {
       "scientific_name": "Spiraea japonica",
@@ -4049,7 +4119,8 @@
       "p_demand": "medium",
       "k_demand": "high",
       "permaculture_layer": "shrub",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "RORU"
     },
     {
       "scientific_name": "Tulipa gesneriana",
@@ -4080,7 +4151,8 @@
       "p_demand": "medium",
       "k_demand": "medium",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "TUGE"
     },
     {
       "scientific_name": "Narcissus pseudonarcissus",
@@ -4111,7 +4183,8 @@
       "p_demand": "low",
       "k_demand": "low",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "NAPS"
     },
     {
       "scientific_name": "Dahlia pinnata",
@@ -4141,7 +4214,8 @@
       "p_demand": "medium",
       "k_demand": "medium",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "DAPI3"
     },
     {
       "scientific_name": "Paeonia lactiflora",
@@ -4172,7 +4246,8 @@
       "p_demand": "medium",
       "k_demand": "medium",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "PALA27"
     },
     {
       "scientific_name": "Iris germanica",
@@ -4234,7 +4309,8 @@
       "p_demand": "medium",
       "k_demand": "medium",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "LICA22"
     },
     {
       "scientific_name": "Zinnia elegans",
@@ -4264,7 +4340,8 @@
       "p_demand": "medium",
       "k_demand": "medium",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "ZIVI2"
     },
     {
       "scientific_name": "Cosmos bipinnatus",
@@ -4294,7 +4371,8 @@
       "p_demand": "low",
       "k_demand": "low",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "COBI2"
     },
     {
       "scientific_name": "Symphyotrichum novi-belgii",
@@ -4358,7 +4436,8 @@
       "p_demand": "medium",
       "k_demand": "medium",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "CHMO14"
     },
     {
       "scientific_name": "Pelargonium x hortorum",
@@ -4388,7 +4467,8 @@
       "p_demand": "medium",
       "k_demand": "medium",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "PEHO2"
     },
     {
       "scientific_name": "Petunia x atkinsiana",
@@ -4418,7 +4498,8 @@
       "p_demand": "medium",
       "k_demand": "medium",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "PEAT7"
     },
     {
       "scientific_name": "Viola x wittrockiana",
@@ -4451,7 +4532,8 @@
       "p_demand": "low",
       "k_demand": "low",
       "permaculture_layer": "ground_cover",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "VIWI"
     },
     {
       "scientific_name": "Hydrangea macrophylla",
@@ -4482,7 +4564,8 @@
       "p_demand": "medium",
       "k_demand": "medium",
       "permaculture_layer": "shrub",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "HYMA7"
     },
     {
       "scientific_name": "Clematis vitalba",
@@ -4513,7 +4596,8 @@
       "p_demand": "medium",
       "k_demand": "medium",
       "permaculture_layer": "vine",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "CLVI6"
     },
     {
       "scientific_name": "Wisteria sinensis",
@@ -4544,7 +4628,8 @@
       "p_demand": "low",
       "k_demand": "low",
       "permaculture_layer": "vine",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "WISI"
     },
     {
       "scientific_name": "Jasminum officinale",
@@ -4575,7 +4660,8 @@
       "p_demand": "low",
       "k_demand": "low",
       "permaculture_layer": "vine",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "JAOF"
     },
     {
       "scientific_name": "Hibiscus syriacus",
@@ -4606,7 +4692,8 @@
       "p_demand": "medium",
       "k_demand": "medium",
       "permaculture_layer": "shrub",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "HISY"
     },
     {
       "scientific_name": "Crocus vernus",
@@ -4637,7 +4724,8 @@
       "p_demand": "low",
       "k_demand": "low",
       "permaculture_layer": "herbaceous",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "CRVE4"
     },
     {
       "scientific_name": "Acer palmatum",
@@ -4790,7 +4878,8 @@
       "p_demand": "medium",
       "k_demand": "high",
       "permaculture_layer": "vine",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "VIVI5"
     }
   ]
 }

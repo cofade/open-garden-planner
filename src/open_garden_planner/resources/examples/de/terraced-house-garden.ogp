@@ -555,7 +555,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "shrub",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "HYMA7"
         },
         "plant_instance": {
           "planting_date": "2026-03-01",
@@ -614,7 +615,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "shrub",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "HYMA7"
         },
         "plant_instance": {
           "planting_date": "2026-03-01",
@@ -673,7 +675,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "shrub",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "HYMA7"
         },
         "plant_instance": {
           "planting_date": "2026-03-01",
@@ -805,7 +808,8 @@
           "p_demand": "low",
           "k_demand": "low",
           "permaculture_layer": "shrub",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "LAAN81"
         },
         "plant_instance": {
           "planting_date": "2026-03-01",
@@ -878,7 +882,8 @@
           "p_demand": "low",
           "k_demand": "low",
           "permaculture_layer": "shrub",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "LAAN81"
         },
         "plant_instance": {
           "planting_date": "2026-03-01",
@@ -951,7 +956,8 @@
           "p_demand": "low",
           "k_demand": "low",
           "permaculture_layer": "shrub",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "LAAN81"
         },
         "plant_instance": {
           "planting_date": "2026-03-01",
@@ -1024,7 +1030,8 @@
           "p_demand": "low",
           "k_demand": "low",
           "permaculture_layer": "shrub",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "LAAN81"
         },
         "plant_instance": {
           "planting_date": "2026-03-01",
@@ -1085,7 +1092,8 @@
           "p_demand": "medium",
           "k_demand": "high",
           "permaculture_layer": "shrub",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RORU"
         },
         "plant_instance": {
           "planting_date": "2026-03-01",
@@ -1146,7 +1154,8 @@
           "p_demand": "medium",
           "k_demand": "high",
           "permaculture_layer": "shrub",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RORU"
         },
         "plant_instance": {
           "planting_date": "2026-03-01",
@@ -1219,7 +1228,8 @@
           "p_demand": "low",
           "k_demand": "low",
           "permaculture_layer": "shrub",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "SAOF2"
         },
         "plant_instance": {
           "planting_date": "2026-03-01",
@@ -1292,7 +1302,8 @@
           "p_demand": "low",
           "k_demand": "low",
           "permaculture_layer": "shrub",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "SAOF2"
         },
         "plant_instance": {
           "planting_date": "2026-03-01",
@@ -1392,7 +1403,8 @@
           "p_demand": "medium",
           "k_demand": "high",
           "permaculture_layer": "sub_canopy",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "MAPU"
         },
         "plant_instance": {
           "planting_date": "2023-11-04",
@@ -1500,7 +1512,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "LASA3"
         },
         "plant_instance": {
           "planting_date": "2026-04-22"
@@ -1573,7 +1586,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "LASA3"
         },
         "plant_instance": {
           "planting_date": "2026-04-22"
@@ -1646,7 +1660,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "LASA3"
         },
         "plant_instance": {
           "planting_date": "2026-04-22"
@@ -1719,7 +1734,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "LASA3"
         },
         "plant_instance": {
           "planting_date": "2026-04-22"
@@ -1792,7 +1808,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "LASA3"
         },
         "plant_instance": {
           "planting_date": "2026-04-22"
@@ -1865,7 +1882,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "LASA3"
         },
         "plant_instance": {
           "planting_date": "2026-04-22"

@@ -670,7 +670,8 @@
           "p_demand": "low",
           "k_demand": "low",
           "permaculture_layer": "canopy",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "PISY"
         },
         "plant_instance": {
           "planting_date": "2025-10-25",
@@ -883,7 +884,8 @@
           "p_demand": "low",
           "k_demand": "low",
           "permaculture_layer": "canopy",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "BEPE3"
         },
         "plant_instance": {
           "planting_date": "2025-10-25",
@@ -940,7 +942,8 @@
           "p_demand": "low",
           "k_demand": "low",
           "permaculture_layer": "canopy",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "PISY"
         },
         "plant_instance": {
           "planting_date": "2025-10-25",
@@ -1627,7 +1630,8 @@
           "p_demand": "low",
           "k_demand": "low",
           "permaculture_layer": "shrub",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "BUSE2"
         },
         "plant_instance": {
           "planting_date": "2025-10-25",
@@ -1684,7 +1688,8 @@
           "p_demand": "low",
           "k_demand": "low",
           "permaculture_layer": "shrub",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "BUSE2"
         },
         "plant_instance": {
           "planting_date": "2025-10-25",
@@ -1741,7 +1746,8 @@
           "p_demand": "low",
           "k_demand": "low",
           "permaculture_layer": "shrub",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "BUSE2"
         },
         "plant_instance": {
           "planting_date": "2025-10-25",
@@ -1798,7 +1804,8 @@
           "p_demand": "low",
           "k_demand": "low",
           "permaculture_layer": "shrub",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "BUSE2"
         },
         "plant_instance": {
           "planting_date": "2025-10-25",
