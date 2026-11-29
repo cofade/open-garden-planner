@@ -8,9 +8,11 @@ tenth tool landed — which is precisely the failure this module exists to preve
 So the nine live here once, and every suite spreads ``**TASK_SOIL_STUBS`` into
 its constructor call. Two things keep that honest:
 
-* ``AgentProviders`` is a frozen dataclass with NO defaults, so a field added
-  without a stub raises ``TypeError`` at construction. That is the drift guard,
-  and it is why these fields are required rather than defaulted — a default
+* ``AgentProviders`` is a frozen dataclass whose fields are required except
+  three (``get_plant_lists``, ``render_3d`` and ``plan_date`` default to
+  ``None``), so a required field added without a stub raises ``TypeError`` at
+  construction. That is the drift guard, and it is why these nine fields are
+  required rather than defaulted — a default
   would let a suite silently pass with no wiring at all, which is the #291
   shape (a subsystem dead while the process is alive).
 * :func:`assert_stub_coverage` states the expectation outright, so the failure
@@ -65,7 +67,7 @@ TASK_SOIL_STUBS: dict[str, Any] = dict.fromkeys(("get_tasks", "get_task_calendar
 def assert_stub_coverage() -> None:
     """Fail loudly if the stub set and the dataclass disagree.
 
-    Called by the drift-guard test in ``test_agent_domain_tools.py``. Two
+    Called by the drift-guard test in ``test_agent_task_soil_tools.py``. Two
     directions matter and neither is automatic:
 
     * a stub name that is no longer a field means the module is stale;

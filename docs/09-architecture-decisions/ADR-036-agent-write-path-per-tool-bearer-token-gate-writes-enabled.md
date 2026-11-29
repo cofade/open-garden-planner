@@ -131,3 +131,10 @@ Both stories write stored document state rather than scene state, joining D3.2's
 - **`build_plan_state` grew a `today` parameter, defaulting to the wall clock.** Reproducibility was an acceptance criterion and the seam was in the wrong place: every generator and `classify_urgency` already read `PlanState.today`, and only `build_plan_state` called `date.today()` itself. One parameter; the GUI callers pass the plan's day (#859) and an agent passes its own reference day. Parsing and refusal of a malformed value stay in `application.py::_parse_agent_date`, the helper D3.2 introduced.
 
 **Cross-refs:** ADR-034 (D3.3/D3.4 addenda — the localisation convention), §8.19, §8.14/ADR-017 (`is_bed_type` gates every soil read and write, so a TRELLIS is refused), issues #332, #333, §11.4.
+
+## ADR-036 addendum: to be amended by ADR-084 (#811)
+
+ADR-084 (epic #810) has decided to replace this ADR's "geometry tools permanently refuse
+constrained objects" rule with "the agent may do what the GUI's own one-shot paths do",
+for constrained objects and group members alike. Issue #825 implements it; until it
+merges, the refusal described above stands.

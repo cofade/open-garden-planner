@@ -230,6 +230,13 @@ do). If you must overwrite it wholesale, **`Read` the plan file once first, then
 | 11 | Sync version on master | See Versioning Protocol (after merge) |
 | 12 | `/clear` context | Clear Agent context
 
+## Agent parity (MCP)
+
+> **MUST — every new user-facing action ships with its MCP tool in the same PR**
+> (epic #810, ADR-084): same outcome, same undo granularity as the GUI. Never change an
+> existing tool's name, parameters or description unless the issue names it;
+> `tests/data/agent_api_surface.json` (`scripts/snapshot_agent_surface.py`) shows every change.
+
 ## Translation (i18n)
 
 > **MUST — every feature, no exceptions.** Every user-visible string added in any file MUST be wrapped for translation. Skipping this is a bug.
@@ -259,6 +266,7 @@ Full how-to (step-by-step, `.ts` format, recompile command): see `docs/08-crossc
   sun), #1029 (SVG polish). Owner calls
   wait on #806 (eye-level night), #809, #831 (pane AO) and #1012 (`aoBias` swim).
 - Live decisions that constrain the next change:
+  - Agent parity (epic #810, ADR-084): children run in the epic's order; #812 next.
   - 3D Model reuse (#531, ADR-069 addendum): a regrown part loads new buffers into the
     geometry object its live Model already has (`BufferGeometry.reload`); never a new
     geometry object on a live Model. Cache releases count `Quick3DSink.items_retired`.

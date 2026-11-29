@@ -4214,7 +4214,7 @@ plan currently open in the GUI and, behind the D2 write gate, edit it (epic
 #237). Package: `agent_api/`
 (`bridge.py`, `server.py`, `schema.py`, `mapping.py`, `queries.py`,
 `diagnostics.py`, `prompts.py`, `creates.py`, `edits.py`, `render.py`, `exports.py`,
-`providers.py`, `__init__.py`).
+`domain.py`, `history.py`, `providers.py`, `__init__.py`).
 
 **Lifecycle.** `AgentApiServer` builds a `FastMCP`, takes its
 `streamable_http_app()` ASGI app, and runs a `uvicorn.Server` we own on a
@@ -4363,13 +4363,14 @@ explicit path pointing at an unrelated file is overwritten without
 confirmation, accepted under the loopback-trust model. See ADR-034 addendum
 (US-D1.4) for the full reasoning.
 
-**Resources & prompts (US-D1.5).** Five read-only resources — `garden://plan`
+**Resources & prompts (US-D1.5).** Seven read-only resources today (US-D1.5 shipped
+the first five below; `garden://examples` and `garden://plant-lists` came later) — `garden://plan`
 (curated `PlanSummary`), `garden://plan/raw` (uncurated snapshot dict),
 `garden://canvas.png` (full-canvas PNG, no region/layer args), `garden://
 diagnostics`, `garden://species` (bundled species DB, 123 records) — and two
 read-analysis prompts, `audit-plan` and `describe-garden` (new Qt-free
-`agent_api/prompts.py`), round out the epic's "tools + resources + prompts"
-MCP surface. Four of the five resources are one-line reuses of existing
+`agent_api/prompts.py`; D3 later added four more, six in all), round out the epic's
+"tools + resources + prompts" MCP surface. Four of the five D1.5 resources are one-line reuses of existing
 D1.2–D1.4 functions; `garden://species` calls `services/bundled_species_db
 .get_species_db()` directly with **no `AgentProviders` field and no
 main-thread hop** — that module is Qt-free static bundled data, not live-plan
