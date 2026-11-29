@@ -60,8 +60,8 @@ its own merge commit's tree, durations from the `test-durations-linux` artifact 
 
 | Measure | Value |
 |---|---|
-| Guard set: number of files, number of tests | 41 files, 270 tests |
-| Guard set: median wall time, `-n auto` / `-n 0` | see the #1054 pull request (three runs each) |
+| Guard set: number of files, number of tests | 41 files, 290 tests (`-m "guard and not perf"`) |
+| Guard set: median wall time, `-n auto` / `-n 0` | 42.9 s / 129.9 s (pytest's own time, three runs each on the dev box: 41.7, 42.9, 43.7 / 128.8, 129.9, 131.9) |
 | Replay, 30 pull requests: number with `FULL` | 25 |
 | Replay: median share of test files selected | 100 % (the 5 not `FULL`: 92.7 %; 13 of the 30 are version syncs, `FULL` by rule 1) |
 | Replay: median share of CPU seconds selected | 100 % (the 5 not `FULL`: 95.8 %) |
