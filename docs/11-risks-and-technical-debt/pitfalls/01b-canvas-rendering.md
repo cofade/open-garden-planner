@@ -402,3 +402,13 @@ shadow boundary at 80% zoom through grouping and reselection.
 - **Source:** #873, manual test of PR #1030
 - **Status:** standing
 - **Legacy:** none (new entry)
+
+### PF-CAN-81
+
+- **Rule:** A member that leaves a group must go back to a Qt owner. PyQt6 marks `QGraphicsItemGroup.removeFromGroup` `/TransferBack/`: a member that leaves for the top level of the scene comes back owned by Python, still in the scene, and its C++ item is deleted with its last Python wrapper. `GroupItem.removeFromGroup` is the one place that every ungroup and group-undo path goes through; after the Qt call it hands a Python-owned member to its new parent item, else to its scene (`sip.transferto(item, owner)`), which is what `addItem` does. Do **not** use `sip.transferto(item, None)`: the C++ item survives, but the Python subclass wrapper is freed, so the scene then returns a bare `QGraphicsRectItem` without the item's attributes. A scene item must never depend on a command, a local variable or a test fixture to stay alive.
+- **Pinned by:** `tests/integration/test_group_member_ownership.py`
+- **Source:** #1095 (intermittent CI failure of `test_group_rotation.py::test_ungrouping_a_loaded_nested_group_survives_save_and_reload` on one worker)
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+In the app the executed command sits on the undo stack and holds every member, so no user flow lost an item. The test ran `UngroupCommand(...).execute()` and dropped the command; the loaded scene's peer rectangle was then reachable only through a reference cycle, and the next cyclic collection deleted it. With `gc.disable()`, the outer ungroup, `del cmd` and `gc.collect()`, the rectangle centres went from `[70.1, 229.9, 640.0]` to `[70.1, 229.9]`. A probe of the three candidate fixes on a Python subclass showed: no fix, the item leaves the scene; `transferto(item, None)`, the item stays as a plain `QGraphicsRectItem` and loses its Python type; `transferto(item, scene)` or a fresh `addItem`, the item stays with its own wrapper. A member removed into an enclosing group already stays C++-owned (Qt reparents it to the group's parent).
