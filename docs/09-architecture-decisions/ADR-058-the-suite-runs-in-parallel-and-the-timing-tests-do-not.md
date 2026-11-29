@@ -435,12 +435,31 @@ Coverage; `scripts/replay_gate_mutations.py` (25 mutations, two pins);
 `tests/unit/test_quick3d_packaging.py::TestRenderJob` (the union of the groups is the old file
 list, no file in two groups, the extra steps in exactly one group per system).
 
-**Measured (wall time, start to finish).**
+**Measured (wall time from the run's first job; PR #1064).** Run 2 (run 46256877716,
+attempt 1, commit `6a70c2af`) ran alone and is the representative figure. Run 3 is attempt 2
+of the same commit, started 15 s after another branch's CI run (27 jobs plus its frozen
+self-test): the contention case on GitHub Free's 20 concurrent jobs.
 
-| Job | Before (run 46093485109) | After |
-|---|---|---|
-| Test (required) | 24 min | see PR #1051's body |
-| Coverage (required) | 18 min | see PR #1051's body |
-| Render 3D ubuntu, longest group | 24.5 min | see PR #1051's body |
-| Render 3D windows, longest group | 32.5 min | see PR #1051's body |
-| Whole run | 32.5 min | see PR #1051's body |
+| Job | Before (run 46093485109) | After, run 2 (alone) | After, run 3 (contended) |
+|---|---|---|---|
+| Test (required) | 24 min | 8.1 min | 13.1 min |
+| Coverage (required) | 18 min | 10.9 min | 14.2 min |
+| Coverage partitions | 15 / 17 min (two) | 10.2 / 7.2 / 8.0 / 6.8 min | 7.2 / 10.5 / 7.2 / 7.1 min |
+| Render 3D ubuntu, longest group | 24.5 min | 10.1 min (a) | 10.7 min (c) |
+| Render 3D windows, longest group | 32.5 min | 10.3 min (a) | 12.9 min (d) |
+| Whole run | 32.5 min | 11.2 min | 15.1 min |
+| Passed + skipped over the Test partitions | 27 072 | 27 192 + 373 = 27 565 | same commit |
+| Longest wait in the queue for a job | 0 | 69 s | 329 s |
+
+Run 1 (run 46256207827) failed in all four Test partitions: the `pytest` console script does
+not put the checkout on `sys.path`, so `-p scripts.ci_shard` exited 4. `Test` failed rather than
+being skipped, which is the aggregate behaving as designed on a real runner; the partitions now
+run `python -m pytest`, as Coverage already did.
+
+**Outcome.** Keep four Test partitions, four Coverage partitions and four render groups. On a
+quiet runner the required path (`Coverage`) misses the 10-minute target by about one minute;
+the slowest Coverage partition moved between runs (partition 0 in run 2, partition 1 in run 3),
+so it is runner variance rather than one heavy partition. The whole run meets 13 minutes alone.
+Queue waits come from concurrent runs of other branches on the 20-job limit, which this
+workflow cannot control. A later change can revisit the partition and group counts from the
+duration report.

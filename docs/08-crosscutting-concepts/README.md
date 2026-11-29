@@ -1984,8 +1984,10 @@ comparison with the last successful master run into the job summary
 over 5 s, tests over 2 s that doubled; it always exits 0, the gate is #1059). The
 3D render tier runs as four module groups per operating system (§8.10.8). This
 costs extra setup and collection work in exchange for a shorter critical path; it
-does not claim fewer runner minutes. Measured before and after: the ADR-058 #1051
-addendum. See the [investigation and full marker audit](../11-risks-and-technical-debt/audits/2026-10/ci-latency-601.md).
+does not claim fewer runner minutes. Measured on PR #1064, a run alone: `Test` 8.1 min,
+`Coverage` 10.9 min, the whole run 11.2 min (before: 24, 18 and 32.5 min); a run sharing
+GitHub Free's 20 concurrent jobs with another branch waited up to 329 s in the queue. Table
+and decision: the ADR-058 #1051 addendum. See the [investigation and full marker audit](../11-risks-and-technical-debt/audits/2026-10/ci-latency-601.md).
 
 The audit moves 27 deterministic cases out of the serial set (116 → 89): mark
 individual elapsed-time tests, not their entire mixed class. The AST guard reuses
