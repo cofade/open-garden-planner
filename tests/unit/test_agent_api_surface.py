@@ -64,12 +64,14 @@ def test_committed_file_is_canonical() -> None:
 
 
 def test_both_configurations_are_recorded(committed: dict[str, Any]) -> None:
-    assert set(committed) == {"writes_off", "writes_on"}
+    assert set(committed) == {"writes_off", "writes_on", "writes_on_without_token"}
     off = {t["name"] for t in committed["writes_off"]["tools"]}
     on = {t["name"] for t in committed["writes_on"]["tools"]}
+    no_token = {t["name"] for t in committed["writes_on_without_token"]["tools"]}
     # Write tools exist only with writes on AND a token (ADR-036): writes off is a
-    # strict subset, never a different surface.
+    # strict subset, never a different surface, and the toggle alone adds nothing.
     assert off < on
+    assert no_token == off
     for key in ("tools", "resources", "resource_templates", "prompts"):
         names = [e["name"] for e in committed["writes_on"][key]]
         assert names == sorted(names), f"{key} are not sorted by name"
@@ -83,7 +85,7 @@ def _mutations() -> list[tuple[str, Any]]:
 
     def write_tool_schema(d: dict[str, Any]) -> None:
         tool = next(t for t in d["writes_on"]["tools"] if t["name"] == "move_object")
-        tool["input_schema"]["properties"]["dx"]["type"] = "string"
+        tool["inputSchema"]["properties"]["dx"]["type"] = "string"
 
     def tool_removed(d: dict[str, Any]) -> None:
         d["writes_on"]["tools"].pop()
@@ -92,13 +94,26 @@ def _mutations() -> list[tuple[str, Any]]:
         d["writes_off"]["tools"][0]["annotations"] = {"readOnlyHint": True}
 
     def resource(d: dict[str, Any]) -> None:
-        d["writes_on"]["resources"][0]["mime_type"] = "text/plain"
+        d["writes_on"]["resources"][0]["mimeType"] = "text/plain"
+
+    def tool_meta(d: dict[str, Any]) -> None:
+        d["writes_on"]["tools"][0]["_meta"] = {"k": 1}
+
+    def resource_title(d: dict[str, Any]) -> None:
+        d["writes_off"]["resources"][0]["title"] = "T"
+
+    def server_name(d: dict[str, Any]) -> None:
+        d["writes_off"]["server"]["name"] = "Other"
+
+    def no_token_gains_a_write_tool(d: dict[str, Any]) -> None:
+        move = next(t for t in d["writes_on"]["tools"] if t["name"] == "move_object")
+        d["writes_on_without_token"]["tools"].append(copy.deepcopy(move))
 
     def prompt(d: dict[str, Any]) -> None:
         d["writes_off"]["prompts"][0]["description"] = "Something else."
 
     def instructions(d: dict[str, Any]) -> None:
-        d["writes_on"]["instructions"] += " Extra."
+        d["writes_on"]["server"]["instructions"] += " Extra."
 
     return [
         ("tool description", tool_description),
@@ -108,6 +123,10 @@ def _mutations() -> list[tuple[str, Any]]:
         ("resource", resource),
         ("prompt", prompt),
         ("instructions", instructions),
+        ("tool meta", tool_meta),
+        ("resource title", resource_title),
+        ("server name", server_name),
+        ("write tool without token", no_token_gains_a_write_tool),
     ]
 
 

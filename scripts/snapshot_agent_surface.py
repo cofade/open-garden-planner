@@ -1,14 +1,17 @@
 """Golden snapshot of the Agent API's agent-facing surface (#811, ADR-084).
 
-The snapshot is ``tests/data/agent_api_surface.json``. It lists, for both server
-configurations an agent can meet (writes off; writes on with a token):
+The snapshot is ``tests/data/agent_api_surface.json``. It lists, for each server
+configuration an agent can meet (writes off; writes on with a token; writes
+switched on but no token):
 
-* every tool from ``list_tools()``: name, title, description, input schema,
-  output schema and annotations;
-* every resource from ``list_resources()`` and ``list_resource_templates()``:
-  URI (or URI template), name, description and MIME type;
-* every prompt from ``list_prompts()``: name, description and arguments;
-* the server's ``instructions`` text.
+* every tool from ``list_tools()``, every resource from ``list_resources()`` and
+  ``list_resource_templates()``, and every prompt from ``list_prompts()``, each
+  whole as it goes on the wire (name, title, description, schemas, annotations,
+  MIME type, arguments, icons, meta: every field the SDK sends);
+* the server's name, ``instructions`` text, website URL and icons.
+
+Not covered, deliberately: behaviour (what a tool does when called) and the text
+a prompt renders from live plan data; tests of the tools themselves own those.
 
 Any change to that surface, intended or not, therefore shows up as a diff of the
 committed file in the pull request. Epic #810 restructures the whole Agent API;
@@ -51,11 +54,13 @@ from open_garden_planner.agent_api.server import build_server
 ROOT = Path(__file__).resolve().parents[1]
 SNAPSHOT_PATH = ROOT / "tests" / "data" / "agent_api_surface.json"
 
-# The two configurations an agent can meet. Write tools exist only when writes are
-# enabled AND a token is set (ADR-036), so "writes on" needs both.
+# The configurations an agent can meet. Write tools exist only when writes are
+# enabled AND a token is set (ADR-036), so "writes on" needs both; the third entry
+# pins that a switched-on toggle without a token still registers no write tool.
 CONFIGURATIONS: dict[str, dict[str, Any]] = {
     "writes_off": {"writes_enabled": False},
     "writes_on": {"writes_enabled": True, "write_token": "tok"},
+    "writes_on_without_token": {"writes_enabled": True, "write_token": None},
 }
 
 
@@ -72,70 +77,35 @@ def _inert_providers() -> AgentProviders:
     return AgentProviders(**{f.name: _refuse for f in dataclasses.fields(AgentProviders)})
 
 
-def _dump(model: Any) -> Any:
-    """A pydantic model (or None) as plain JSON data."""
-    if model is None:
-        return None
-    return model.model_dump(mode="json", exclude_none=True)
+def _dump(model: Any) -> dict[str, Any]:
+    """A listed MCP entry, whole, as the JSON an agent receives.
+
+    Every field the SDK puts on the wire is kept (by its wire alias, e.g.
+    ``inputSchema``, ``_meta``), not a hand-picked subset: a mutation run on #811
+    showed that a picked subset silently missed tool ``meta`` and ``icons``,
+    resource and prompt ``title``. A field that is unset (``None``) is left out.
+    """
+    data: dict[str, Any] = model.model_dump(mode="json", by_alias=True, exclude_none=True)
+    return data
+
+
+def _by(key: str, entries: list[Any]) -> list[dict[str, Any]]:
+    return sorted((_dump(e) for e in entries), key=lambda e: (e["name"], str(e.get(key, ""))))
 
 
 async def _surface(**kwargs: Any) -> dict[str, Any]:
     mcp = build_server(_inert_providers(), **kwargs)
-    tools = await mcp.list_tools()
-    resources = await mcp.list_resources()
-    templates = await mcp.list_resource_templates()
-    prompts = await mcp.list_prompts()
     return {
-        "tools": sorted(
-            (
-                {
-                    "name": t.name,
-                    "title": t.title,
-                    "description": t.description,
-                    "input_schema": t.inputSchema,
-                    "output_schema": t.outputSchema,
-                    "annotations": _dump(t.annotations),
-                }
-                for t in tools
-            ),
-            key=lambda t: t["name"],
-        ),
-        "resources": sorted(
-            (
-                {
-                    "uri": str(r.uri),
-                    "name": r.name,
-                    "description": r.description,
-                    "mime_type": r.mimeType,
-                }
-                for r in resources
-            ),
-            key=lambda r: (r["name"], r["uri"]),
-        ),
-        "resource_templates": sorted(
-            (
-                {
-                    "uri_template": r.uriTemplate,
-                    "name": r.name,
-                    "description": r.description,
-                    "mime_type": r.mimeType,
-                }
-                for r in templates
-            ),
-            key=lambda r: (r["name"], r["uri_template"]),
-        ),
-        "prompts": sorted(
-            (
-                {
-                    "name": p.name,
-                    "description": p.description,
-                    "arguments": [_dump(a) for a in (p.arguments or [])],
-                }
-                for p in prompts
-            ),
-            key=lambda p: p["name"],
-        ),
-        "instructions": mcp.instructions,
+        "server": {
+            "name": mcp.name,
+            "instructions": mcp.instructions,
+            "website_url": mcp.website_url,
+            "icons": [_dump(i) for i in (mcp.icons or [])],
+        },
+        "tools": _by("name", await mcp.list_tools()),
+        "resources": _by("uri", await mcp.list_resources()),
+        "resource_templates": _by("uriTemplate", await mcp.list_resource_templates()),
+        "prompts": _by("name", await mcp.list_prompts()),
     }
 
 
