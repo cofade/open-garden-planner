@@ -429,7 +429,7 @@ hand-kept file list per partition would drift; the hash needs no maintenance.
 `[0, 1, 2, 3]`, the `--shard` total equal to the matrix length, no `if`/`continue-on-error` on
 the partition or perf jobs, `Test` with `if: always()`, exact `needs` and the two exact result
 lines, the exact partition command as argv, the report chain and `--event push` for the
-baseline, the exact script tokens with their operators and the step's whole `env`) with 22
+baseline, the exact script tokens with their operators and the step's whole `env`) with 26
 mutations; the same total-equals-matrix and exact-command checks for
 Coverage; `scripts/replay_gate_mutations.py` (25 mutations, two pins);
 `tests/unit/test_quick3d_packaging.py::TestRenderJob` (the union of the groups is the old file

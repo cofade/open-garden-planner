@@ -69,7 +69,7 @@ def test_an_unreadable_current_report_still_exits_zero(tmp_path: Path, capsys) -
     assert "could not be read" in capsys.readouterr().out
 
 
-def test_node_ids_from_an_untrusted_baseline_are_escaped(tmp_path: Path, capsys) -> None:
+def test_printed_node_ids_and_labels_are_escaped(tmp_path: Path, capsys) -> None:
     """A node ID cannot split a table cell, open a code span or inject an HTML tag."""
     hostile = "tests/unit/test_x.py::test_y[a|b`c<img_src=x>]"
     baseline = _report(tmp_path / "base.txt", [(1.0, "call", hostile)])

@@ -1494,6 +1494,11 @@ def _assert_coverage_topology(workflow: dict) -> None:
     _assert_partitioned(parallel, measure)
     assert _commands_of(measure) == COVERAGE_PARTITION_COMMANDS, _commands_of(measure)
     assert not _pytest_addopts_env(measure_step, parallel), "PYTEST_ADDOPTS reaches the partition"
+    assert measure_step.get("env") == {
+        "QT_QPA_PLATFORM": "offscreen",
+        "COVERAGE_FILE": "coverage-data/nonperf-${{ matrix.shard }}.coverage",
+    }, measure_step.get("env")
+    assert "env" not in workflow, "a workflow-level env reaches every partition unseen"
     for job, data_file, artifact_name in (
         (parallel, "coverage-data/nonperf-${{ matrix.shard }}.coverage", "coverage-data-${{ matrix.shard }}"),
         (perf, "coverage-data/perf.coverage", "coverage-data-perf"),
@@ -1513,6 +1518,8 @@ def _assert_coverage_topology(workflow: dict) -> None:
     propagate = [step for step in floor["steps"] if step.get("name") == "Require every measurement"]
     assert len(propagate) == 1
     assert floor["steps"][0] is propagate[0], "the result check must be the first step"
+    # `bash {0}` (no -e) would let only the LAST `test` line decide the step.
+    assert propagate[0].get("shell") == "bash", propagate[0].get("shell")
     assert "if" not in propagate[0] and not propagate[0].get("continue-on-error")
     assert propagate[0]["run"].strip().splitlines() == [
         'test "${{ needs.coverage.result }}" = success',
@@ -1542,7 +1549,8 @@ def test_coverage_shards_and_merge_are_pinned() -> None:
 @pytest.mark.parametrize("mutation", ["missing_shard", "missing_perf", "advisory",
                                       "skipped_measurement", "lost_branch", "lost_merge_input",
                                       "total_differs_from_matrix", "second_shard_override",
-                                      "k_filter", "require_not_first"])
+                                      "k_filter", "require_not_first", "require_without_errexit",
+                                      "plugins_env", "workflow_env"])
 def test_coverage_topology_pin_rejects_incomplete_measurements(mutation: str) -> None:
     import yaml
 
@@ -1576,6 +1584,13 @@ def test_coverage_topology_pin_rejects_incomplete_measurements(mutation: str) ->
     elif mutation == "require_not_first":
         steps = jobs["coverage-floor"]["steps"]
         steps.append(steps.pop(0))
+    elif mutation == "require_without_errexit":
+        jobs["coverage-floor"]["steps"][0]["shell"] = "bash {0}"
+    elif mutation == "plugins_env":
+        step = next(s for s in jobs["coverage"]["steps"] if "--cov=" in str(s.get("run", "")))
+        step["env"]["PYTEST_PLUGINS"] = "no_such_plugin"
+    elif mutation == "workflow_env":
+        workflow["env"] = {"PYTEST_ADDOPTS": "--co"}
     with pytest.raises(AssertionError):
         _assert_coverage_topology(workflow)
 
@@ -1618,6 +1633,13 @@ def _assert_test_topology(workflow: dict) -> None:
     propagate = [step for step in aggregate["steps"] if step.get("name") == "Require every partition"]
     assert len(propagate) == 1
     assert aggregate["steps"][0] is propagate[0], "the result check must be the first step"
+    # `bash {0}` (no -e) would let only the LAST `test` line decide the step.
+    assert propagate[0].get("shell") == "bash", propagate[0].get("shell")
+    assert "env" not in workflow, "a workflow-level env reaches every partition unseen"
+    translations = [step for step in perf["steps"]
+                    if step.get("run") == "python scripts/check_translations.py"]
+    assert len(translations) == 1, "the translation gate (#496) must run in test-perf"
+    assert "if" not in translations[0] and not translations[0].get("continue-on-error")
     assert "if" not in propagate[0] and not propagate[0].get("continue-on-error")
     assert propagate[0]["run"].strip().splitlines() == [
         'test "${{ needs.test-shards.result }}" = success',
@@ -1666,7 +1688,8 @@ def test_the_test_partitions_and_their_aggregate_are_pinned() -> None:
     "aggregate_not_always", "perf_job_if_false", "aggregate_renamed",
     "or_true", "exit_0", "collect_only", "subdirectory", "k_filter", "addopts_env",
     "no_pipefail", "second_shard_override", "baseline_from_any_event", "one_report_joined",
-    "or_tee", "background_tee", "plugins_env",
+    "or_tee", "background_tee", "plugins_env", "require_without_errexit", "workflow_env",
+    "no_translation_gate", "advisory_translation_gate",
 ])
 def test_test_topology_pin_rejects_a_partition_that_cannot_fail_test(mutation: str) -> None:
     import yaml
@@ -1724,6 +1747,17 @@ def test_test_topology_pin_rejects_a_partition_that_cannot_fail_test(mutation: s
         run_step["run"] = run_step["run"].replace("2>&1 | tee", "2>&1 & tee")
     elif mutation == "plugins_env":
         run_step["env"]["PYTEST_PLUGINS"] = "no_such_plugin"
+    elif mutation == "require_without_errexit":
+        require["shell"] = "bash {0}"
+    elif mutation == "workflow_env":
+        workflow["env"] = {"PYTEST_ADDOPTS": "--co"}
+    elif mutation in ("no_translation_gate", "advisory_translation_gate"):
+        gate = next(s for s in jobs["test-perf"]["steps"]
+                    if s.get("run") == "python scripts/check_translations.py")
+        if mutation == "no_translation_gate":
+            jobs["test-perf"]["steps"].remove(gate)
+        else:
+            gate["continue-on-error"] = True
     elif mutation == "one_report_joined":
         join = next(s for s in jobs["test"]["steps"] if s.get("name") == "Join the four reports")
         join["run"] = join["run"].replace("durations/*/", "durations/test-durations-linux-0/")

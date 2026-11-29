@@ -21,9 +21,11 @@ script keeps its own totals because it needs every test, not that script's top 2
 
 **The baseline is untrusted input.** It is an artifact of an earlier run, and the CI step
 only accepts a push to master, but the script does not rely on that: a line that does not
-parse is ignored, and every node ID, file name and label is escaped before it is written
-into Markdown (`|` cannot split a table cell, a backtick or `<` cannot open a code span or
-an HTML tag, a line break cannot start a new block).
+parse is ignored, a baseline node ID is only ever a lookup key and is never printed, and
+every printed node ID, file name and label is escaped: `|` cannot split a table cell, a
+backtick or `<` cannot open a code span or an HTML tag, and a line break cannot start a new
+block. Markdown link or emphasis syntax inside the `<code>` element can still render; the
+printed names come from the run's own tests, which can already write to the summary.
 """
 
 from __future__ import annotations
