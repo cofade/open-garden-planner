@@ -2304,6 +2304,22 @@ independent review found missing behind a green suite.
 - **A cache makes "build twice and compare" compare one build with itself.** With the shape
   cache warm, the determinism tests passed with unseeded dice. A test that is about BUILDING
   clears the cache first (`build_cold`), and says so.
+- **Count the builds before a test file shares one, and profile before blaming the builder
+  (#1058).** A slow geometry file is not proof that it builds the same mesh again. Count
+  first: a scratch pytest plug-in (outside the repository, loaded with `-p`) wraps each
+  builder and counts calls per argument tuple. Share a build only where calls ÷ different
+  tuples is 1.5 or more. Then use a module-level `functools.cache` helper keyed on hashable
+  arguments only (recipe key, size, seed, LOD), and set `setflags(write=False)` on every
+  array it returns (a `Mesh` from `from_arrays` is read-only already). A test that checks a
+  cold build, the cache, determinism or a build count, or that changes the mesh, builds for
+  itself. Measured on 2026-11-29, no file had enough repeats to share: `test_scene3d_plants.py`
+  1.05 at `_build_shape` (the product shape cache and the file's own `clone_pairs` cache already
+  share), `test_plant_forge_bloom.py` 1.04 at `forge_plant` (each test uses its own seed),
+  `test_scene3d_builders.py` 1.44 at `BuiltBuilder.raw` (its `built` cache already shares).
+  The bloom file's time was in the test itself: 64 of its 93 s were four calls of an
+  every-pair nearest-distance check (35,000 petal vertices × 100,000 wood samples), while
+  `forge_plant` cost 0.2 s. `_nearest_cm` searches cell by cell and gives the same floats, bit
+  for bit (`test_the_cell_search_finds_what_every_pair_finds`). The file now runs in 32 s.
 - **A cache is tested at its cap, with the access pattern of its user.** Least-recently-used is
   the worst policy for a consumer that asks for the same keys in the same order every tick: at
   capacity + 1 the hit rate goes from 100 % to 0. Stand a test AT the cap, one past it and far
