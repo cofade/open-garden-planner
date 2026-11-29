@@ -58,7 +58,7 @@ class TextTool(BaseTool):
         )
         self._pending = self._view.add_cancellable_item(item, "text")
         item.editing_finished.connect(self.cancel)
-        item.start_editing()
+        item.start_editing(undoable=False)  # the placement is the one step
         return True
 
     def mouse_move(self, _event: QMouseEvent, _scene_pos: QPointF) -> bool:

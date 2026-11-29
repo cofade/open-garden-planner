@@ -94,7 +94,7 @@ class CalloutTool(BaseTool):
         item = CalloutItem(target, box_offset, content="", layer_id=layer_id)
         self._pending = self._view.add_cancellable_item(item, "callout")
         item.editing_finished.connect(self.cancel)
-        item.start_editing()
+        item.start_editing(undoable=False)  # the placement is the one step
         return True
 
     def key_press(self, event: QKeyEvent) -> bool:

@@ -1257,7 +1257,10 @@ class GardenItemMixin(PositionLockMixin):
         if scene is None:
             return False
         if action is actions.toggle_grid and actions.toggle_grid is not None:
-            self.grid_enabled = not self._grid_enabled
+            # one undo step through the property table (#816)
+            from open_garden_planner.ui.object_property_apply import run_property
+
+            run_property(self, "grid_enabled", not self._grid_enabled)
             scene.selectionChanged.emit()
             return True
         views = scene.views()
@@ -1645,6 +1648,12 @@ class GardenItemMixin(PositionLockMixin):
         self._area_label_visible = value
         self._update_area_label()
 
+    def toggle_area_label(self) -> None:
+        """The context menu's Show Area: one undo step (it is saved, #816)."""
+        from open_garden_planner.ui.object_property_apply import run_property
+
+        run_property(self, "area_label_visible", not self._area_label_visible)
+
     def _draw_soil_mismatch_border(self, painter: Any) -> None:
         """Draw 4px amber/red border when a soil-plant mismatch exists (US-12.10d).
 
@@ -1976,7 +1985,10 @@ class GardenItemMixin(PositionLockMixin):
             if self._label_item is not None:
                 self._label_item.show()
             return
-        self.name = raw_text.strip()
+        # one undo step through the property table (#816)
+        from open_garden_planner.ui.object_property_apply import run_property
+
+        run_property(self, "name", raw_text.strip())
         if self._label_item is not None:
             self._label_item.show()
 

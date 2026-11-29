@@ -241,9 +241,15 @@ class CalloutItem(RotationHandleMixin, GardenItemMixin, QGraphicsItem):
 
     # ── Editing ───────────────────────────────────────────────────
 
-    def start_editing(self) -> None:
-        """Enter inline text editing mode."""
+    def start_editing(self, *, undoable: bool = True) -> None:
+        """Enter inline text editing mode.
+
+        ``undoable``: the finished edit is one undo step ("Change text content",
+        #816); the placing tool passes ``False`` (see ``TextItem.start_editing``).
+        """
         self._editing = True
+        self._edit_undoable = undoable
+        self._edit_initial_content = self._content
         self._edit_initial_display_text = self._text_child.toPlainText()
         self._text_child.setTextInteractionFlags(Qt.TextInteractionFlag.TextEditorInteraction)
         # Restore widget focus to the canvas view so key events reach the scene
@@ -282,6 +288,10 @@ class CalloutItem(RotationHandleMixin, GardenItemMixin, QGraphicsItem):
             if len(edited) > MAX_DISPLAY_TEXT_CHARS:
                 self._text_child.setPlainText(bound_display_text(edited))
                 self._update_text_pos()
+            if getattr(self, "_edit_undoable", False):
+                from open_garden_planner.ui.object_property_apply import register_live_edit
+
+                register_live_edit(self, "text_content", edited, self._edit_initial_content)
         self._edit_initial_display_text = None
         self._text_child.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
         cursor = self._text_child.textCursor()

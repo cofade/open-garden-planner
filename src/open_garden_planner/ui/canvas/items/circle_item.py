@@ -1288,7 +1288,7 @@ class CircleItem(RotationHandleMixin, ResizeHandlesMixin, GardenItemMixin, QGrap
                 if views and hasattr(views[0], "request_harvest_log"):
                     views[0].request_harvest_log(str(self.item_id), self.name)
         elif action == show_area_action:
-            self.area_label_visible = not self._area_label_visible
+            self.toggle_area_label()
         elif action == delete_action:
             from .common_menu import dispatch_delete_selection
 

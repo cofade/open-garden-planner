@@ -86,6 +86,8 @@ __all__ = [
     "list_properties",
     "property_command",
     "read_property",
+    "register_live_edit",
+    "run_property",
 ]
 
 _UNSET: Any = object()
@@ -536,6 +538,43 @@ def fill_transform_command(item: Any, transform: FillTransform) -> Command | Non
         {key: getattr(transform, field) for key, field in _TRANSFORM_FIELDS.items()},
         item_facts(item),
     )
+
+
+def _scene_manager(item: Any) -> Any:
+    scene = item.scene()
+    getter = getattr(scene, "get_command_manager", None)
+    return getter() if callable(getter) else None
+
+
+def run_property(item: Any, key: str, value: Any) -> bool:
+    """A canvas gesture on one property: execute its command on the item's stack.
+
+    Returns ``False`` (and pushes nothing) when the value is already set. Without
+    a command manager (an item not in a plan's scene) the edit is still applied.
+    """
+    command = property_command(item, key, value)
+    if command is None:
+        return False
+    manager = _scene_manager(item)
+    if manager is not None:
+        manager.execute(command)
+    else:
+        command.execute()
+    return True
+
+
+def register_live_edit(item: Any, key: str, value: Any, old: Any) -> bool:
+    """An in-place edit has already written ``value``: register it as one undo step.
+
+    ``old`` is the value the edit started from. Returns ``False`` when nothing
+    changed or the item has no command manager.
+    """
+    command = property_command(item, key, value, old=old)
+    manager = _scene_manager(item)
+    if command is None or manager is None:
+        return False
+    manager.register_applied(command)
+    return True
 
 
 def _dedupe(items: Iterable[Any]) -> list[Any]:
