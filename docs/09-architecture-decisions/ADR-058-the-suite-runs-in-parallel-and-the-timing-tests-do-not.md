@@ -541,3 +541,41 @@ so the table is the classification of that day (135 ALONE / 150 PARALLEL):
 **Pins.** `tests/unit/test_render_tier_declarations.py`, `tests/unit/test_run_render_tier.py`,
 `tests/unit/test_quick3d_packaging.py::TestRenderJob` (the workspace module is render tier and
 alone).
+
+## ADR-058 addendum: fewer driver starts, a shared Qt cache, the measured worker default (#1053, #1052, 30 November 2026)
+
+**Status.** Chore, package 2 of #1049, second half. No product code; CI's Render 3D job is
+unchanged.
+
+**Decision.**
+
+- **Split by the costly fixture, not by its reader.** The ground's three keep-alive scenarios,
+  which sample memory, run in a driver of their own (`memory` in
+  `test_scene3d_ground_render.py`); its picture and count tests run in phase A. Qt's messages of
+  that run are judged in its fixture, with the check `test_qt_said_nothing_wrong_while_the_
+  ground_was_shown` applies to the other run.
+- **One child for two readers with the same arguments**: the default-adapter self-test and the
+  plant forge's correctness run (a perf test keeps runs of its own).
+- **A warm Qt cache across test processes.** `OGP_RENDER3D_CACHE_DIR` links each profile's Qt
+  cache location to `<dir>/<xdist worker>` (`quick3d_render_support.share_qt_cache`; a junction
+  on Windows, a symbolic link elsewhere); settings and application data stay in the temporary
+  profile. `scripts/run_render_tier.py` sets one folder per run. Unset, nothing changes.
+- **`--workers` defaults to 3**, measured.
+
+**Measured** (dev box, RTX 4070, Direct3D 11, `--tier ci`; the table and the items are in
+§8.10.8 and on #1053). The render driver's scenarios took 67 s with a cold cache and 21 s with a
+warm one (WARP: 69 s and 23 s), also in a new process linked to the first one's cache. The
+runner at 3 workers went from 1637 s (A 307, B 911, C 420) to N3_SUMMARY. Not kept, under the
+issue's 10 % rule: the director's cut's scenarios in shared drivers (-6.5 %), `flat_roof_fill`
+in the module driver, the engine driver's 30-edit loop out of phase A (0.6 s of 37 s).
+
+**Outcome for the worker sweep.** Phase B stays above half of the wall time at 3 and 4 workers:
+`test_quick3d_lifecycle.py` (one child per call order, so that a killing order kills only
+itself) and the workspace file (the whole app, maximised on a fresh store) are alone by rule,
+about 555 s together. Phase A stops gaining at three workers, because one module
+(`test_built_materials_render.py`, 205 s, 32 fresh sky light probes in the product's
+`render_records`) is its floor. Further gains need a product change there (#1053, item 5) or a
+decision to run part of the lifecycle matrix beside other work.
+
+**Pins.** `tests/unit/test_run_render_tier.py` (the cache folder per run, the link per worker
+that outlives the profile), `tests/unit/test_render_tier_declarations.py` (the new lists).

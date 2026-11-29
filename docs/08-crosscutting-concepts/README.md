@@ -2608,6 +2608,44 @@ the driver starts of the two alone files and of the mixed modules (ADR-058 adden
 The one failure, in C, `test_a_pan_step_beside_the_live_3d_view_costs_at_most_1_3_times`
 (canvas 874 x 881 against 874 x 921), fails on master alone too (#1068).
 
+**Fewer driver starts, a warm Qt cache (#1053).** Classify by the fixture or scenario that
+costs, not by the test that reads it: the ground's keep-alive scenarios, which sample memory,
+have a driver of their own (`memory`), so its 15 picture and count tests (20 IDs) run in A and
+only the six memory readers and the perf test run alone. Two tests that started the same child
+with the same arguments share a module fixture (the default-adapter self-test; the plant
+forge's correctness run). And with `OGP_RENDER3D_CACHE_DIR` set,
+`quick3d_render_support.share_qt_cache` links each profile's Qt cache location (Qt Quick 3D's
+shader cache, the pipeline cache, the QML cache) to `<dir>/<xdist worker>`; the runner sets one
+folder for the run, unset (CI, a bare `pytest`) nothing changes. A cold profile cost the
+render driver 67 s and a warm one 21 s, on the RTX 4070 and on WARP alike. Measured and not
+kept (under the issue's 10 % rule): the director's cut's scenarios in shared drivers (204.5 s
+to 191.3 s, -6.5 %), `flat_roof_fill` in the module driver (no gain), splitting the engine
+driver's 30-edit loop out of phase A (0.6 s of a 37 s driver). The built-materials module's
+cost is 32-33 fresh sky light probes in the product's `render_records`, about 6 s each on the
+GPU and 18 s on llvmpipe (#1053, comment of 2026-11-29): a change there is product code.
+
+| Runner, `--tier ci` (master `b61eba8c` = before) | Wall time | A | B | C | B share | Peak GPU memory |
+|---|---|---|---|---|---|---|
+| before, 3 workers | 1637 s | 307 s | 911 s | 420 s | 56 % | 2931 MiB |
+| after, 1 worker | 1810 s | 681 s | 784 s | 344 s | 43 % | 2947 MiB |
+| after, 2 workers | 1498 s | 417 s | 728 s | 353 s | 49 % | 3123 MiB |
+| after, 3 workers, 3 runs | N3_WALLS | N3_A | N3_B | N3_C | N3_SHARE | N3_GPU |
+| after, 4 workers | 1192 s | 272 s | 710 s | 211 s | 60 % | 2979 MiB |
+
+Phase B is still above half of the wall time at three and four workers: what remains in it
+is alone by rule, `test_quick3d_lifecycle.py` (one child per call order, about 400 s) and
+the workspace file (the whole app, maximised on a fresh store, about 155 s). Phase A stops
+gaining at three workers: one module, `test_built_materials_render.py` (205 s), is its
+floor. C varies with #1083 (the workspace edit bound read about 500 ms a frame on these
+runs, the display asleep). **The default is `--workers 3`**: as fast as four in A, one
+process less on the GPU, and no new failure in its three runs, where the one four-worker
+run lost the plant-forge driver to a `0xC000041D` exit (PF-TST-34; it had seeded its
+pipeline cache from the shared folder) and the one-worker run a lifecycle control whose
+process did not die (`unguarded_grab_show`, a file this change does not touch). Neither
+repeated: twelve more runs of the forge and engine drivers on one shared cache passed.
+Failing in every run, before and after: #1083 (three ground WARP readers, the edit bound) and
+#1068 (the pan step).
+
 Without `OGP_RENDER3D=1` the tier skips with a reason; on Linux it also needs `DISPLAY`. The
 helper (`quick3d_render_support.render_env`) gives the DRIVER the real platform and this
 checkout's code — the pytest process itself stays offscreen. CI runs the tier in the `render3d`

@@ -15,6 +15,21 @@ Measured on the dev box (NVIDIA GeForce RTX 4070, 12 GB, Direct3D 11; PyQt6 / Py
 - **A mixed module pays its driver twice.** Its parallel tests start the module fixture's
   driver in phase A and its alone tests start it again in phase B. That is the price of
   judging a bound on a driver that ran alone.
+  Split by the fixture or scenario that costs, not by its reader (#1053): the ground's
+  keep-alive scenarios, which sample memory, have a driver of their own, so the picture tests
+  run in A. Two tests that start the same child with the same arguments share a module
+  fixture.
+- **A warm Qt cache is a third of the time (#1053).** The render driver's scenarios took 67 s
+  in a cold profile and 21 s in a warm one (RTX 4070; WARP 69 / 23 s). The cache is
+  `<CacheLocation>` = `<profile>/AppData/Local/python/cache` for a driver child (Qt Quick 3D's
+  `q3dshadercache-*`, `qtpipelinecache-*`, `qmlcache`); Qt has no variable for the first, so
+  `OGP_RENDER3D_CACHE_DIR` makes that folder a junction to `<dir>/<xdist worker>`
+  (`quick3d_render_support.share_qt_cache`). The runner sets one folder per run; the
+  profile's `rmtree` removes the junction, not the cache.
+- **The worker default is 3, measured (#1053).** Phase A: 681 / 417 / 276 / 272 s at 1-4
+  workers; `test_built_materials_render.py` (205 s: 32 fresh sky light probes in
+  `render_records`, about 6 s each on the GPU) is its floor. Phase B stays above half of the
+  run: the lifecycle matrix and the workspace file are alone by rule.
 - **The lock.** An OS-held lock (`msvcrt.locking` on a byte past the process ID the file
   holds, `fcntl.flock` elsewhere) on `~/.ogp-render-tier.lock`: one path whatever `TEMP` is. A
   second start exits with code 2 and names the holder; the OS drops the lock when the holder
