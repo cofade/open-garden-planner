@@ -69,7 +69,6 @@ from typing import TYPE_CHECKING, Annotated, Any, Literal
 from mcp.server.fastmcp.utilities.types import Image
 from pydantic import Field, StrictFloat, StrictInt
 
-from open_garden_planner.agent_api import creates as agent_creates
 from open_garden_planner.agent_api import prompts as agent_prompts
 from open_garden_planner.agent_api import queries
 from open_garden_planner.agent_api.diagnostics import diagnostics_from_records
@@ -111,6 +110,7 @@ from open_garden_planner.agent_api.schema import (
     WriteResult,
 )
 from open_garden_planner.agent_api.tools import history as history_tools
+from open_garden_planner.agent_api.tools import plan as plan_tools
 from open_garden_planner.services.bundled_species_db import get_species_db
 
 if TYPE_CHECKING:
@@ -409,16 +409,6 @@ def build_server(
     )
 
     @mcp.tool()
-    async def get_plan_summary() -> PlanSummary:
-        """Summarise the garden plan currently open in the app.
-
-        Returns object counts (beds, plants, other shapes), canvas size, layer
-        names, the file name, and whether there are unsaved changes.
-        """
-        snapshot = await anyio.to_thread.run_sync(providers.snapshot)
-        return plan_summary_from_snapshot(snapshot)
-
-    @mcp.tool()
     async def list_objects(
         type: str | None = None,
         layer: str | None = None,
@@ -570,28 +560,6 @@ def build_server(
         """
         snapshot = await anyio.to_thread.run_sync(providers.snapshot)
         return queries.measure_distance(snapshot, id_a, id_b)
-
-    @mcp.tool()
-    async def get_diagnostics(kind: str | None = None) -> list[Diagnostic]:
-        """Report the plan's current warnings (the same ones shown as canvas badges).
-
-        Covers companion conflicts, spacing overlaps, soil/pH mismatches,
-        container capacity overruns, crop-rotation conflicts, and objects lying
-        entirely outside the plan canvas (invisible in the app). Unlike
-        list_objects/objects_in_region/get_object, these are NOT listed in
-        stacking order.
-
-        Args:
-            kind: Optional filter — one of 'companion_conflict', 'spacing_overlap',
-                'soil_mismatch', 'capacity_overrun', 'crop_rotation',
-                'outside_canvas', 'guild_role_missing', 'guild_data_warning',
-                'sun_mismatch', 'sun_evaluation'. Sun records are cached: this
-                read never computes exposure. Ground-level estimates exclude
-                only the receiving plant's own shadow. Unavailable evaluations
-                have info severity and must not be interpreted as a passed check.
-        """
-        records = await anyio.to_thread.run_sync(providers.diagnostics)
-        return diagnostics_from_records(records, kind=kind)
 
     # --- US-D3.1: domain-intelligence tools (read-only) ----------------------
 
@@ -1116,18 +1084,6 @@ def build_server(
         """
         snapshot = await anyio.to_thread.run_sync(providers.snapshot)
         return layers_from_snapshot(snapshot)
-
-    @mcp.tool()
-    async def list_creatable_types() -> list[dict[str, Any]]:
-        """List every object type the create_object tool accepts or refuses.
-
-        Each entry gives the semantic type, its canonical geometry family,
-        required and optional parameters, and (for deliberately excluded
-        types) the reason. Use this discovery tool instead of parsing the
-        create_object docstring or guessing whether a type wants dimensions
-        or vertices.
-        """
-        return agent_creates.list_creatable_types()
 
     # structured_output=False: Image is not pydantic-representable, so the
     # default schema-generation path crashes build_server() at decoration time
@@ -2619,6 +2575,7 @@ def build_server(
             status, plan, mismatches, planted
         )
 
+    plan_tools.register(r, providers)
     history_tools.register(r, providers)
     return mcp
 
