@@ -22,6 +22,7 @@ from PyQt6.QtCore import QDate, QDateTime, QLocale, Qt, QTime
 from PyQt6.QtWidgets import QApplication, QDateEdit, QDateTimeEdit, QTimeEdit
 
 from open_garden_planner.core import i18n
+from tests import source_index
 
 SRC = Path(__file__).resolve().parents[2] / "src" / "open_garden_planner"
 HELPER = SRC / "ui" / "date_fields.py"
@@ -161,8 +162,9 @@ _HELPER_ONLY = {"setDisplayFormat", "setCalendarPopup", "setCalendarWidget", "se
 
 
 def _sources() -> list[tuple[Path, ast.Module]]:
-    return [(path, ast.parse(path.read_text(encoding="utf-8"), filename=str(path)))
-            for path in sorted(SRC.rglob("*.py")) if path != HELPER]
+    """The product's modules and their shared trees (source index, #1055): only read them."""
+    return [(path, source_index.tree(path))
+            for path in source_index.files("src/open_garden_planner") if path != HELPER]
 
 
 def _base_names(node: ast.ClassDef) -> list[str]:
@@ -282,10 +284,10 @@ def test_no_ui_text_is_formatted_with_a_bare_locale() -> None:
     """``QLocale().toString(...)`` beside the formatters is a second formatter: it
     writes group separators and the territory's numeric date."""
     found = []
-    for path in sorted(SRC.rglob("*.py")):
+    for path in source_index.files("src/open_garden_planner"):
         if path == SRC / "core" / "i18n.py":
             continue
-        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        for number, line in enumerate(source_index.text(path).splitlines(), 1):
             if re.search(r"QLocale\(\)\s*\.toString\(|FormatType\.ShortFormat\)\s*$", line) \
                     and "dayName" not in line and "monthName" not in line:
                 found.append(f"{path.relative_to(SRC).as_posix()}:{number}: {line.strip()}")
