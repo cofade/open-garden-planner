@@ -180,6 +180,7 @@ def test_a_slow_ok_marker_without_a_reason_is_an_error_at_collection(tmp_path: P
 SHARED_COST_TESTS = """\
 import time
 
+WARM_REASON = "sleeps on purpose to stand for a shared measurement"
 _CACHE = []
 
 
@@ -221,3 +222,62 @@ def test_a_budgeted_run_fills_the_shared_caches_before_the_first_test(tmp_path: 
             if " call " in line and line.split("s ", 1)[0].replace(".", "", 1).isdigit()
             and float(line.split("s ", 1)[0]) > 1.0]
     assert len(paid) == 1, f"unwarmed, the first test pays the cache alone: {output}"
+
+
+def _warm_lines(output: str) -> dict[str, float]:
+    from scripts.measure_test_suite_latency import DURATION_LINE
+
+    found = {}
+    for line in output.splitlines():
+        match = DURATION_LINE.match(line.strip())
+        if match and match.group("node").startswith("warm::"):
+            found[match.group("node")] = float(match.group("secs"))
+    return found
+
+
+def test_a_warm_up_over_the_budget_fails_the_run_unless_its_module_gives_a_reason(
+        tmp_path: Path) -> None:
+    """Work moved out of a test's phases stays in sight: each warm-up is a duration line
+    of its own, and over the budget it fails the run, serial or on workers, unless its
+    module's WARM_REASON names the cause; a blank WARM_REASON is an error."""
+    unexplained = SHARED_COST_TESTS.replace(
+        'WARM_REASON = "sleeps on purpose to stand for a shared measurement"\n', "")
+    blank = SHARED_COST_TESTS.replace(
+        '"sleeps on purpose to stand for a shared measurement"', '"  "')
+    for workers in ("0", "2"):
+        run = _inner_run(tmp_path, unexplained, "-n", workers, "--duration-budget=1")
+        output = run.stdout + run.stderr
+        assert run.returncode == 1, (workers, output)
+        assert _over_budget(output) == {"warm::test_inner"}, (workers, output)
+        assert _warm_lines(output).get("warm::test_inner", 0.0) > 1.0, (workers, output)
+
+        run = _inner_run(tmp_path, SHARED_COST_TESTS, "-n", workers, "--duration-budget=1")
+        output = run.stdout + run.stderr
+        assert run.returncode == 0, (workers, output)
+        assert _warm_lines(output).get("warm::test_inner", 0.0) > 1.0, (workers, output)
+
+        run = _inner_run(tmp_path, blank, "-n", workers, "--duration-budget=100")
+        output = run.stdout + run.stderr
+        assert run.returncode == 1, (workers, output)
+        assert "warm::test_inner: WARM_REASON has no reason" in output, (workers, output)
+
+
+def test_every_slow_ok_marker_that_applies_needs_a_reason(tmp_path: Path) -> None:
+    """A blank class-level marker is not hidden by a good one on the method."""
+    source = (
+        "import pytest\n\n\n@pytest.mark.slow_ok(reason='  ')\nclass TestShadowed:\n"
+        "    @pytest.mark.slow_ok(reason='starts two measurement scripts as children')\n"
+        "    def test_method(self):\n        pass\n")
+    for args in (("-n", "0"), ("-n", "2")):
+        run = _inner_run(tmp_path, source, *args)
+        output = run.stdout + run.stderr
+        assert run.returncode != 0 and "passed" not in output, (args, output)
+        assert "test_inner.py::TestShadowed::test_method: @pytest.mark.slow_ok has no reason" \
+            in output, (args, output)
+
+
+def test_a_budget_that_is_not_a_finite_positive_number_is_refused(tmp_path: Path) -> None:
+    for value in ("nan", "inf", "0", "-1"):
+        run = _inner_run(tmp_path, BUDGET_TESTS, "-n", "0", f"--duration-budget={value}")
+        output = run.stdout + run.stderr
+        assert run.returncode == 4 and "--duration-budget" in output, (value, output)

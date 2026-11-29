@@ -39,8 +39,11 @@ session fixture still lands on its first test, and the summary line still says
 
 from __future__ import annotations
 
+import argparse
+import math
 import os
 import sys
+import time
 from collections.abc import Generator
 from typing import Any
 
@@ -61,22 +64,34 @@ OK_PROPERTY = "slow_ok_reason"
 MIN_REASON_WORDS = 4
 #: A test module's function that fills the per-process caches its tests share.
 WARM_HOOK = "warm_shared_caches"
+#: A module-level string that lets a warm-up exceed the budget; it names the cause.
+WARM_REASON = "WARM_REASON"
+#: The ``user_properties`` key that carries a warm-up's (label, seconds, reason).
+WARM_PROPERTY = "warm_up"
+#: A warm-up's pseudo node ID in the reports: ``warm::<module or 'source index'>``.
+WARM_PREFIX = "warm::"
 
 
 #: What this process has filled already: the source index, and each module's hook.
 _WARMED: set[object] = set()
-_INDEX = "source index"
+#: Warm-ups timed in this process and not yet sent with a report: (label, seconds, reason).
+_PENDING: list[tuple[str, float, str | None]] = []
 
 
-def _warm(key: object, fill: Any, what: str) -> None:
+def _warm(key: object, fill: Any, label: str, reason: object) -> None:
     if key in _WARMED:
         return
     _WARMED.add(key)
+    started = time.perf_counter()
     try:
         fill()
     except Exception as exc:  # the test that needs the cache reports it
         # Said, so that a test then over the budget (it paid the cold cache) is explained.
-        sys.stderr.write(f"slow-test-warning: the warm-up of {what} failed: {exc!r}\n")
+        sys.stderr.write(f"slow-test-warning: the warm-up {label} failed: {exc!r}\n")
+    # Timed and reported like a test (its own entry), and held to the same budget: work
+    # moved out of a test's phases must not leave the budget's sight (#1059 review).
+    _PENDING.append((label, time.perf_counter() - started,
+                     reason if isinstance(reason, str) else None))
 
 
 def warm_shared_caches(item: pytest.Item) -> None:
@@ -94,15 +109,22 @@ def warm_shared_caches(item: pytest.Item) -> None:
     times the whole protocol). An error is said on stderr and left to the test. A module's
     hook runs outside every fixture, so it must be pure: no Qt objects, no settings, no
     network.
+
+    Each warm-up is timed. It is reported as its own entry, ``warm::<label>``, in the
+    duration-line format (the CI duration report sums it into the total), and it is held
+    to the same budget: over it, the run fails unless the cache's module declares a
+    ``WARM_REASON`` string that names the cause (a blank one is an error).
     """
     if item.get_closest_marker("guard") is not None:
         from tests import source_index
 
-        _warm(_INDEX, source_index.warm, "the source index")
+        _warm(source_index, source_index.warm, f"{WARM_PREFIX}source index",
+              getattr(source_index, WARM_REASON, None))
     module = getattr(item, "module", None)
     hook = getattr(module, WARM_HOOK, None)
     if callable(hook):
-        _warm(module, hook, getattr(module, "__name__", "a test module"))
+        _warm(module, hook, f"{WARM_PREFIX}{getattr(module, '__name__', 'a test module')}",
+              getattr(module, WARM_REASON, None))
 
 
 def _seconds(value: object) -> float | None:
@@ -140,6 +162,17 @@ def marker_seconds(item: pytest.Item) -> float | None:
     return _seconds(marker.kwargs.get("timeout", marker.args[0] if marker.args else None))
 
 
+def budget_value(text: str) -> float:
+    """``--duration-budget``'s parser: a finite number of seconds above 0."""
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a number of seconds") from None
+    if not math.isfinite(value) or value <= 0:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a finite number of seconds above 0")
+    return value
+
+
 def budget_seconds(config: pytest.Config) -> float | None:
     """The run's duration budget (``--duration-budget``), or None when it is off."""
     try:
@@ -149,13 +182,21 @@ def budget_seconds(config: pytest.Config) -> float | None:
     return None if value is None else max(float(value), 0.0)
 
 
-def ok_reason(item: pytest.Item) -> str | None:
-    """The reason of the test's ``slow_ok`` marker; None without the marker."""
-    marker = item.get_closest_marker(OK_MARKER)
-    if marker is None:
-        return None
+def _marker_reason(marker: pytest.Mark) -> str:
     reason = marker.kwargs.get("reason", marker.args[0] if marker.args else "")
     return reason if isinstance(reason, str) else ""
+
+
+def ok_reason(item: pytest.Item) -> str | None:
+    """The reason of the test's closest ``slow_ok`` marker; None without the marker."""
+    marker = item.get_closest_marker(OK_MARKER)
+    return None if marker is None else _marker_reason(marker)
+
+
+def ok_reasons(item: pytest.Item) -> list[str]:
+    """The reasons of every ``slow_ok`` marker that applies to the test (its own, its
+    class's, its module's): each must name a cause, not only the closest one."""
+    return [_marker_reason(marker) for marker in item.iter_markers(OK_MARKER)]
 
 
 def reason_problem(reason: str) -> str | None:
@@ -168,9 +209,12 @@ def reason_problem(reason: str) -> str | None:
 
 
 def over_budget_line(node_id: str, seconds: float, budget: float, *, github: bool) -> str:
+    allow = (f"give its module a {WARM_REASON} string with the cause"
+             if node_id.startswith(WARM_PREFIX)
+             else f"mark it @pytest.mark.{OK_MARKER}(reason=...) with the cause")
     text = (
         f"{node_id} took {seconds:.1f} s, over the {budget:g} s duration budget; make it"
-        f" faster or mark it @pytest.mark.{OK_MARKER}(reason=...) with the cause (#1059)"
+        f" faster or {allow} (#1059)"
     )
     return f"::error title=Over the duration budget::{text}" if github else f"OVER BUDGET: {text}"
 
@@ -197,6 +241,8 @@ class SlowTestWarning:
         self.budget = budget
         self.slow: list[tuple[str, float, float]] = []
         self.over_budget: list[tuple[str, float]] = []
+        self.warm_ups: list[tuple[str, float]] = []
+        self.bad_warm_reasons: list[str] = []
         self._running: dict[str, tuple[float, float, bool]] = {}
 
     @pytest.hookimpl(wrapper=True)
@@ -210,10 +256,11 @@ class SlowTestWarning:
             return report
         bad = []
         for node in report.result:
-            reason = ok_reason(node) if isinstance(node, pytest.Item) else None
-            problem = None if reason is None else reason_problem(reason)
-            if problem is not None:
-                bad.append(f"{node.nodeid}: @pytest.mark.{OK_MARKER} {problem}")
+            reasons = ok_reasons(node) if isinstance(node, pytest.Item) else []
+            for reason in reasons:
+                problem = reason_problem(reason)
+                if problem is not None:
+                    bad.append(f"{node.nodeid}: @pytest.mark.{OK_MARKER} {problem}")
         if bad:
             report.outcome = "failed"
             report.longrepr = (
@@ -235,18 +282,23 @@ class SlowTestWarning:
         reason = ok_reason(item)
         if reason is not None:
             report.user_properties.append((OK_PROPERTY, reason))
+        while _PENDING:  # warm-ups timed before this test's phases ride on its first report
+            report.user_properties.append((WARM_PROPERTY, _PENDING.pop(0)))
         return report
 
     def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
         # Under xdist the controller receives every worker's reports here, so
         # the summary of the controller covers the whole run. A test's phases
-        # are summed; its teardown report, which every test gets, decides.
+        # are summed; its teardown report, which every test gets, decides. One attempt
+        # per node ID is assumed: a rerun plug-in (not a dependency here) would add up.
         seconds, guard, allowed = self._running.get(report.nodeid, (0.0, self.guard, False))
         for key, value in report.user_properties:
             if key == GUARD_PROPERTY:
                 guard = float(value)
             elif key == OK_PROPERTY:
                 allowed = True
+            elif key == WARM_PROPERTY:
+                self._warm_up(*value)
         seconds += report.duration
         if report.when != "teardown":
             self._running[report.nodeid] = (seconds, guard, allowed)
@@ -257,20 +309,40 @@ class SlowTestWarning:
         if self.budget is not None and seconds > self.budget and not allowed:
             self.over_budget.append((report.nodeid, seconds))
 
+    def _warm_up(self, label: str, seconds: float, reason: str | None) -> None:
+        self.warm_ups.append((label, float(seconds)))
+        if self.budget is None:
+            return
+        if reason is not None and reason_problem(reason) is not None:
+            self.bad_warm_reasons.append(f"{label}: {WARM_REASON} {reason_problem(reason)}")
+        elif reason is None and seconds > self.budget:
+            self.over_budget.append((label, float(seconds)))
+
     @pytest.hookimpl(trylast=True)
     def pytest_sessionfinish(self, session: pytest.Session) -> None:
         # An xdist worker sees only its own share; the controller decides the run.
-        if (self.over_budget and not hasattr(session.config, "workerinput")
+        if ((self.over_budget or self.bad_warm_reasons)
+                and not hasattr(session.config, "workerinput")
                 and session.exitstatus == pytest.ExitCode.OK):
             session.exitstatus = pytest.ExitCode.TESTS_FAILED
 
     def pytest_terminal_summary(self, terminalreporter: pytest.TerminalReporter) -> None:
         github = os.environ.get("GITHUB_ACTIONS") == "true"
-        if self.over_budget and self.budget is not None:
+        if self.warm_ups:
+            # The --durations line format, so the CI duration report reads and sums them.
+            terminalreporter.section("warm-ups of shared caches (#1059)")
+            for label, seconds in sorted(self.warm_ups, key=lambda entry: -entry[1]):
+                terminalreporter.write_line(f"{seconds:.2f}s setup    {label}")
+        if (self.over_budget or self.bad_warm_reasons) and self.budget is not None:
             terminalreporter.section("Tests over the duration budget")
             for node_id, seconds in sorted(self.over_budget, key=lambda entry: -entry[1]):
                 terminalreporter.write_line(
                     over_budget_line(node_id, seconds, self.budget, github=github))
+            for line in self.bad_warm_reasons:
+                text = f"{line} (#1059)"
+                terminalreporter.write_line(
+                    f"::error title=Over the duration budget::{text}" if github
+                    else f"OVER BUDGET: {text}")
         if not self.slow:
             return
         terminalreporter.section("tests near the hang guard (#918)")
@@ -281,7 +353,7 @@ class SlowTestWarning:
 def add_option(parser: pytest.Parser) -> None:
     """``--duration-budget``, added by ``tests/conftest.py`` or by ``-p`` of this module."""
     parser.getgroup("slow-test-warning").addoption(
-        BUDGET_OPTION, dest="duration_budget", type=float, default=None, metavar="SECONDS",
+        BUDGET_OPTION, dest="duration_budget", type=budget_value, default=None, metavar="SECONDS",
         help="fail the run when a test without a slow_ok marker takes longer than this"
              " (setup + call + teardown); off by default (#1059)")
 

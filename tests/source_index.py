@@ -148,6 +148,11 @@ def text_or_read(path: Path) -> str:
 
 #: The folders whose Python files :func:`warm` parses: what the guards parse (#1059).
 WARM_ROOTS = ("src", "tests", "scripts", "installer")
+#: Why :func:`warm` may exceed the per-test duration budget (``tests/slow_test_warning.py``).
+WARM_REASON = (
+    "parses every Python file of src, tests, scripts and installer (about 1,440) and reads "
+    "every Markdown file, once per process, for all the guard tests of that process"
+)
 
 
 def warm() -> None:

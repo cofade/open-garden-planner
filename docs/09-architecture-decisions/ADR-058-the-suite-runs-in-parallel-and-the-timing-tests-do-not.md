@@ -626,6 +626,10 @@ signal.
   is lazy, so only a worker that runs a guard pays the index (12-15 s, about 1 GB, dev box), as
   before; filling it for every worker at collection was review round 1's version and was
   dropped for that cost. Warm, those guards take 1-5 s on the dev box and carry no marker.
+  The moved work is not hidden: each warm-up is timed, printed as its own duration line
+  (`warm::<module>`, summed by the CI report) and held to the same budget unless its module
+  declares a `WARM_REASON` (the source index does), so a cache that grows to a minute fails
+  the run like a test would (independent review of #1093).
 - **7 tests carry `slow_ok` on the day of the change**, each for its own work: one test of
   `test_retracted_figures.py` that runs both task-window sweeps as child processes, the
   translation gate of `test_i18n.py` (its own AST inventory), the 32-path edit matrix of

@@ -2132,8 +2132,14 @@ such a test pays it, as before #1059 (the source index alone measured 12-15 s an
 the dev box). A module that adds a process cache used by several of its tests defines that
 function too, and keeps it pure: no Qt objects, no settings, no network and no fixtures, because
 it runs outside every fixture, before the session's isolation fixtures on a worker's first test. A costly module or session fixture still lands on its first test. A failed
-warm-up writes one line to stderr and leaves the error to the test. The duration report's
-totals leave the warm-up out; the job's wall time does not. A test over the budget still reads `passed` in pytest's summary line: the budget's section and the exit code are the verdict.
+warm-up writes one line to stderr and leaves the error to the test. Moved work stays in
+sight: each warm-up is timed and printed as a duration line of its own, `warm::<module>` or
+`warm::source index` (section "warm-ups of shared caches"), which the CI duration report
+sums into the total, and it is held to the same budget: over it, the run fails unless the
+cache's module declares a module-level `WARM_REASON` string that names the cause (a blank one
+is an error; `tests/source_index.py` declares one). Every `slow_ok` marker that applies to a
+test is checked, not only the closest: a blank class-level reason is an error even under a
+good method-level one. `--duration-budget` takes a finite number of seconds above 0 only. A test over the budget still reads `passed` in pytest's summary line: the budget's section and the exit code are the verdict.
 
 Measured on the day of the change: the broken-QML control of `test_quick3d_host.py` 29.0 s →
 5.1 s (its child runs `TestSceneFile`, not the whole file), the four precocious-bloomer cases

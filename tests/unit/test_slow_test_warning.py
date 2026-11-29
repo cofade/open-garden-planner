@@ -277,6 +277,7 @@ def test_the_warm_up_fills_each_cache_once_per_process_and_only_when_needed(
     filled, called = [], []
     monkeypatch.setattr(source_index, "warm", lambda: filled.append(True))
     monkeypatch.setattr(slow_test_warning, "_WARMED", set())
+    monkeypatch.setattr(slow_test_warning, "_PENDING", [])
     hooked, failing, plain = (ModuleType(name) for name in ("hooked", "failing", "plain"))
     hooked.warm_shared_caches = lambda: called.append("hooked")  # type: ignore[attr-defined]
 
@@ -289,7 +290,10 @@ def test_the_warm_up_fills_each_cache_once_per_process_and_only_when_needed(
         slow_test_warning.warm_shared_caches(item)
     assert called == ["hooked"] and filled == [], "no guard yet: the index stays cold"
     err = capsys.readouterr().err
-    assert err.count("the warm-up of failing failed: RuntimeError('no plan file here')") == 1
+    assert err.count("the warm-up warm::failing failed: RuntimeError('no plan file here')") == 1
+    # each warm-up is timed once, under its pseudo node ID, with its module's reason
+    assert [label for label, _, _ in slow_test_warning._PENDING] == [
+        "warm::hooked", "warm::failing"]
     slow_test_warning.warm_shared_caches(_item(plain, guard=True))
     slow_test_warning.warm_shared_caches(_item(plain, guard=True))
     assert filled == [True], "the first guard of the process fills it, once"
@@ -307,3 +311,55 @@ def test_the_repository_conftest_warms_a_budgeted_run_before_each_test_protocol(
     assert "slow_test_warning.warm_shared_caches(item)" in source
     assert "budget_seconds(item.config) is not None" in source
     assert conftest.pytest_runtest_protocol.pytest_impl["wrapper"] is True
+
+
+@pytest.mark.parametrize("text", ["nan", "inf", "-inf", "0", "-1", "twenty", ""])
+def test_the_budget_must_be_a_finite_number_of_seconds_above_zero(text: str) -> None:
+    import argparse
+
+    with pytest.raises(argparse.ArgumentTypeError):
+        slow_test_warning.budget_value(text)
+
+
+def test_a_budget_value_is_parsed() -> None:
+    assert slow_test_warning.budget_value("20") == 20.0
+    assert slow_test_warning.budget_value("0.5") == 0.5
+
+
+def _warm_report(label: str, seconds: float, reason, node: str = "a.py::first"):
+    return _report(node, 0.1, when="setup",
+                   properties=[(slow_test_warning.WARM_PROPERTY, (label, seconds, reason))])
+
+
+def test_a_warm_up_is_held_to_the_budget_unless_its_module_gives_a_reason() -> None:
+    plugin = SlowTestWarning(180.0, budget=20.0)
+    plugin.pytest_runtest_logreport(_warm_report("warm::fast", 3.0, None))
+    plugin.pytest_runtest_logreport(_warm_report("warm::slow", 25.0, None))
+    plugin.pytest_runtest_logreport(_warm_report("warm::named", 40.0, "parses every file once"))
+    plugin.pytest_runtest_logreport(_warm_report("warm::blank", 1.0, "   "))
+    assert plugin.warm_ups == [("warm::fast", 3.0), ("warm::slow", 25.0), ("warm::named", 40.0),
+                               ("warm::blank", 1.0)]
+    assert plugin.over_budget == [("warm::slow", 25.0)]
+    assert plugin.bad_warm_reasons == ["warm::blank: WARM_REASON has no reason"]
+    session = _session(pytest.ExitCode.OK)
+    plugin.pytest_sessionfinish(session)
+    assert session.exitstatus == pytest.ExitCode.TESTS_FAILED
+
+
+def test_a_warm_up_is_reported_as_a_duration_line_without_a_budget() -> None:
+    from scripts.measure_test_suite_latency import DURATION_LINE
+
+    plugin = SlowTestWarning(180.0)
+    plugin.pytest_runtest_logreport(_warm_report("warm::tests.unit.test_x", 7.25, None))
+    assert plugin.over_budget == [] and plugin.bad_warm_reasons == []
+    terminal = _Terminal()
+    plugin.pytest_terminal_summary(terminal)
+    assert terminal.sections == ["warm-ups of shared caches (#1059)"]
+    match = DURATION_LINE.match(terminal.lines[0].strip())
+    assert match and match.group("node") == "warm::tests.unit.test_x"
+    assert float(match.group("secs")) == 7.25
+
+
+def test_the_over_budget_line_of_a_warm_up_names_its_own_allowance() -> None:
+    line = over_budget_line("warm::source index", 31.0, 20.0, github=False)
+    assert "WARM_REASON" in line and "slow_ok" not in line
