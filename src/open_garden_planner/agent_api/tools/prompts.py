@@ -45,8 +45,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         # advisory text, not an atomic action — unlike render's single-hop
         # region+layers+encode, a snapshot/diagnostics pair drifting by one
         # scene edit between hops has no correctness consequence here.
-        snapshot = await anyio.to_thread.run_sync(providers.snapshot)
-        records = await anyio.to_thread.run_sync(providers.diagnostics)
+        snapshot = await anyio.to_thread.run_sync(lambda: providers.call("snapshot"))
+        records = await anyio.to_thread.run_sync(lambda: providers.call("diagnostics"))
         return agent_prompts.render_audit_plan_prompt(
             plan_summary_from_snapshot(snapshot), diagnostics_from_records(records)
         )
@@ -54,7 +54,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
     @r.prompt(name="describe-garden")
     async def describe_garden() -> str:
         """A narrative description of the garden plan for a human or agent."""
-        snapshot = await anyio.to_thread.run_sync(providers.snapshot)
+        snapshot = await anyio.to_thread.run_sync(lambda: providers.call("snapshot"))
         return agent_prompts.render_describe_garden_prompt(
             plan_summary_from_snapshot(snapshot),
             # Without raw=True the curated ObjectRef list.
@@ -68,7 +68,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         Finds compatible sets among the bed's current plants plus common
         companions, then asks the agent to choose the best set.
         """
-        snapshot = await anyio.to_thread.run_sync(providers.snapshot)
+        snapshot = await anyio.to_thread.run_sync(lambda: providers.call("snapshot"))
         # Find the bed and its plants
         bed_obj = queries.get_object(snapshot, bed_id)
         existing_plants: list[str] = []
@@ -186,8 +186,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         # Two separate hops (benign TOCTOU), exactly as `audit-plan` does: this is
         # read-only advisory text, so a snapshot drifting by one scene edit
         # between hops has no correctness consequence here.
-        snapshot = await anyio.to_thread.run_sync(providers.snapshot)
-        records = await anyio.to_thread.run_sync(providers.diagnostics)
+        snapshot = await anyio.to_thread.run_sync(lambda: providers.call("snapshot"))
+        records = await anyio.to_thread.run_sync(lambda: providers.call("diagnostics"))
         return agent_prompts.render_plan_my_week_prompt(
             task_list,
             calendar,
@@ -227,7 +227,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         # from the top-level attribute a gallery-picked plant carries — a
         # search-assigned or agent-assigned plant keeps its record in metadata
         # and leaves the attribute unset.
-        snapshot = await anyio.to_thread.run_sync(providers.snapshot)
+        snapshot = await anyio.to_thread.run_sync(lambda: providers.call("snapshot"))
         planted: list[str] = []
         bed_obj = queries.get_object(snapshot, bed_id)
         if bed_obj is not None:

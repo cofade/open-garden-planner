@@ -37,7 +37,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         (issue #365), so an agent that needs to edit a locked layer unlocks it
         first and edits second — two calls, two undo steps, both visible.
         """
-        snapshot = await anyio.to_thread.run_sync(providers.snapshot)
+        snapshot = await anyio.to_thread.run_sync(lambda: providers.call("snapshot"))
         return layers_from_snapshot(snapshot)
 
     if r.writes_active:

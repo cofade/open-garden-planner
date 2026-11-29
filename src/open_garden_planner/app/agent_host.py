@@ -17,7 +17,6 @@ import datetime
 import logging
 import time
 from collections.abc import Mapping
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, NoReturn, cast
 from uuid import UUID
 
@@ -27,9 +26,12 @@ from open_garden_planner.core.operations import OPERATIONS
 
 # Every operation module is imported here, so its operations register (and
 # PyInstaller bundles them); the dispatcher finds them by name in OPERATIONS.
+from open_garden_planner.ui.operations import files as _file_operations  # noqa: F401
 from open_garden_planner.ui.operations import garden, geometry, objects, resolve
 from open_garden_planner.ui.operations import history as _history_operations  # noqa: F401
 from open_garden_planner.ui.operations import layers as _layer_operations  # noqa: F401
+from open_garden_planner.ui.operations import plan as _plan_operations  # noqa: F401
+from open_garden_planner.ui.operations import render as _render_operations  # noqa: F401
 from open_garden_planner.ui.operations.context import OpContext
 
 # Re-exported for GardenPlannerApp's imports (moved to ui/operations/garden.py).
@@ -119,20 +121,11 @@ class AgentHost:
         return self.op_context.plan_date()
 
     def _agent_snapshot(self) -> dict[str, Any]:
-        """Read a snapshot of the live plan ON the Qt main thread (for the server)."""
-        host = self._host
-        return host._agent_bridge.run_on_main(
-            lambda: host._project_manager.snapshot_dict(
-                host.canvas_scene, as_of_date=self._agent_plan_date())
-        )
+        return cast("dict[str, Any]", self.dispatch("snapshot", {}))
 
 
     def _agent_diagnostics(self) -> list[dict[str, Any]]:
-        """Harvest the plan's current warnings ON the Qt main thread (for the server)."""
-        host = self._host
-        return host._agent_bridge.run_on_main(
-            lambda: host._project_manager.diagnostics_snapshot(host.canvas_scene)
-        )
+        return cast("list[dict[str, Any]]", self.dispatch("diagnostics", {}))
 
 
     def _agent_render(
@@ -141,13 +134,7 @@ class AgentHost:
         layers: list[str] | None,
         image_width_px: int,
     ) -> dict[str, Any]:
-        """Render a PNG of the live plan ON the Qt main thread (for the server)."""
-        host = self._host
-        from open_garden_planner.services.agent.render import render_canvas_image
-
-        return host._sun_export_gate.run_worker(host._agent_bridge,
-            lambda: render_canvas_image(host.canvas_scene, region, layers, image_width_px)
-        )
+        return cast("dict[str, Any]", self.dispatch("render", {"region": region, "layers": layers, "image_width_px": image_width_px}))
 
 
     def _agent_render_3d(
@@ -155,56 +142,10 @@ class AgentHost:
         camera: tuple[tuple[float, float, float], tuple[float, float, float], float] | None,
         size: tuple[int, int],
     ) -> dict[str, Any]:
-        """A picture of the 3D view ON the Qt main thread (L6.3, ADR-034 addendum). The
-        worker waits up to 30 s: a 2048 px frame is milliseconds on a GPU, but about a
-        second on a software adapter, and the PNG is on the same hop.
-
-        #736: while the view is "warming up" — the engine an agent's first call started
-        unseen is building, or the plants near the agent's camera are gaining detail —
-        THIS worker thread asks again every ``AGENT_POLL_S`` for at most
-        ``AGENT_BUILD_WAIT_S``, one short hop each: the GUI thread is never held, and
-        no nested event loop runs. Then the refusal goes out as it is ("call again in a
-        few seconds"). On the main thread itself (a test) it asks once."""
-        import time as _time
-
-        from PyQt6.QtCore import QThread
-
-        from open_garden_planner.ui.view3d.workspace_capture import CaptureRefused
-
-        host = self._host
-
-        def picture() -> dict[str, Any]:
-            from open_garden_planner.ui.view3d.quick3d.shots import PerspectiveShot
-
-            shot = None if camera is None else PerspectiveShot(*camera)
-            return host._workspace.capture.agent_picture(size, shot)
-
-        bridge = host._agent_bridge
-        on_main = QThread.currentThread() is bridge.thread()
-        deadline = _time.monotonic() + AGENT_BUILD_WAIT_S
-        while True:
-            try:
-                return bridge.run_on_main(picture, timeout=30.0)
-            except CaptureRefused as refused:
-                if on_main or refused.code != "warming_up" or _time.monotonic() >= deadline:
-                    raise
-            _time.sleep(AGENT_POLL_S)
+        return cast("dict[str, Any]", self.dispatch("render_3d", {"camera": camera, "size": size}))
 
     def _agent_save_plan(self, file_path: str | None) -> dict[str, Any]:
-        """Save the live plan to disk ON the Qt main thread (for the server)."""
-        host = self._host
-        from open_garden_planner.services.agent.exports import save_plan_file
-
-        def save() -> dict[str, Any]:
-            result = save_plan_file(
-                host.canvas_scene, host._project_manager, host._soil_service, file_path
-            )
-            # The same end of a showcase the menu's Save has (#795): a saved
-            # example copy is the user's plan, whoever saved it.
-            host._end_showcase_after_save(Path(result["file_path"]))
-            return result
-
-        return host._agent_bridge.run_on_main(save)
+        return cast("dict[str, Any]", self.dispatch("save_plan", {"file_path": file_path}))
 
 
     def _agent_new_plan(
@@ -213,19 +154,7 @@ class AgentHost:
         height_cm: float | None,
         force: bool,
     ) -> dict[str, Any]:
-        """Start a fresh, empty plan ON the Qt main thread (issue #365).
-
-        The unsaved-changes guard lives HERE rather than in the Qt-free
-        validation module, because only the main thread can read the live
-        ``is_dirty`` flag — and because the GUI's own equivalent is
-        ``_confirm_discard_changes``, which is likewise a main-thread
-        interaction. An agent cannot raise a modal prompt, so the choice is
-        binary: refuse, or proceed when the caller passes ``force=True``.
-        """
-        host = self._host
-        return host._agent_bridge.run_on_main(
-            lambda: host._do_agent_new_plan(width_cm, height_cm, force)
-        )
+        return cast("dict[str, Any]", self.dispatch("new_plan", {"width_cm": width_cm, "height_cm": height_cm, "force": force}))
 
 
     def _do_agent_new_plan(
@@ -234,96 +163,15 @@ class AgentHost:
         height_cm: float | None = None,
         force: bool = False,
     ) -> dict[str, Any]:
-        """Main-thread body of ``new_plan``.
-
-        Reuses ``_new_project_document`` — the same method File > New runs
-        after its dialog, so there is exactly one new-document path.
-        """
-        host = self._host
-        from open_garden_planner.services.agent.exports import validate_new_plan
-
-        host._flush_pending_panel_edits()
-        if host._project_manager.is_dirty and not force:
-            raise ValueError(
-                "The open plan has unsaved changes. Re-run with force=true to "
-                "discard them and start a new plan, or save it first with "
-                "save_plan. (The GUI asks the user at this point; an agent "
-                "cannot, so it must be told.)"
-            )
-
-        # Read BEFORE the mutation: after _new_project_document the plan is
-        # clean by construction, so reading it afterwards would always report
-        # False and the agent would never learn that it just discarded work.
-        was_dirty = bool(host._project_manager.is_dirty)
-
-        plan_width, plan_height = validate_new_plan(
-            width_cm, height_cm, host.canvas_scene.width_cm, host.canvas_scene.height_cm
-        )
-        host._new_project_document(width_cm=plan_width, height_cm=plan_height)
-        return {
-            "file_path": None,
-            "width_cm": plan_width,
-            "height_cm": plan_height,
-            "was_dirty": was_dirty,
-        }
+        return cast("dict[str, Any]", self.run_operation("new_plan", width_cm=width_cm, height_cm=height_cm, force=force))
 
 
     def _agent_open_plan(self, file_path: str, force: bool) -> dict[str, Any]:
-        """Load a ``.ogp`` file ON the Qt main thread (issue #365).
-
-        Reuses ``_open_project_file`` — the same method File > Open and the
-        Recent-files menu run — so the agent and the GUI load a plan through
-        one path rather than two that can drift.
-        """
-        host = self._host
-        return host._agent_bridge.run_on_main(
-            lambda: host._do_agent_open_plan(file_path, force)
-        )
+        return cast("dict[str, Any]", self.dispatch("open_plan", {"file_path": file_path, "force": force}))
 
 
     def _do_agent_open_plan(self, file_path: str, force: bool = False) -> dict[str, Any]:
-        """Main-thread body of ``open_plan``.
-
-        Path handling deliberately mirrors ``save_plan`` and NOT a sandbox:
-        this server is loopback-only (ADR-033), so a local MCP client already
-        has the same filesystem access as the OS user account. Inventing a
-        stricter rule here than the export tools enforce would be a policy the
-        rest of the surface does not hold. What IS enforced is the part that
-        prevents a silent surprise: the file must exist, and the extension
-        must be ``.ogp``.
-        """
-        host = self._host
-        from open_garden_planner.services.agent.exports import validate_open_plan
-
-        host._flush_pending_panel_edits()
-        if host._project_manager.is_dirty and not force:
-            raise ValueError(
-                "The open plan has unsaved changes. Re-run with force=true to "
-                "discard them and open another plan, or save it first with "
-                "save_plan. (The GUI asks the user at this point; an agent "
-                "cannot, so it must be told.)"
-            )
-
-        resolved = validate_open_plan(file_path)
-        # Read before the load, which resets the flag.
-        was_dirty = bool(host._project_manager.is_dirty)
-        # _load_project_file RAISES on a parse failure, which is what an agent
-        # needs. The GUI's _open_project_file is the same call wrapped in a
-        # modal QMessageBox, which an agent must never raise on its behalf.
-        host._load_project_file(str(resolved))
-        # #865: a bundled example is loaded as an UNTITLED COPY, so the document's
-        # identity is the manager's, never the path this call was given. Reporting
-        # `resolved` would claim a file the user cannot save over.
-        current = host._project_manager.current_file
-        return {
-            "file_path": str(current) if current is not None else None,
-            "opened_as_copy": current is None,
-            "width_cm": host.canvas_scene.width_cm,
-            "height_cm": host.canvas_scene.height_cm,
-            # A load resets the dirty flag, so read it BEFORE, for the same
-            # reason new_plan does.
-            "was_dirty": was_dirty,
-        }
+        return cast("dict[str, Any]", self.run_operation("open_plan", file_path=file_path, force=force))
 
 
     def _agent_export_pdf(
@@ -332,39 +180,17 @@ class AgentHost:
         paper_size: Literal["A4", "A3", "Letter", "Legal"],
         orientation: Literal["landscape", "portrait"],
     ) -> dict[str, Any]:
-        """Export the PDF report ON the Qt main thread (for the server)."""
-        host = self._host
-        from open_garden_planner.services.agent.exports import export_pdf_file
-
-        return host._sun_export_gate.run_worker(host._agent_bridge,
-            lambda: export_pdf_file(
-                host.canvas_scene, host._project_manager, file_path, paper_size, orientation
-            )
-        )
+        return cast("dict[str, Any]", self.dispatch("export_pdf", {"file_path": file_path, "paper_size": paper_size, "orientation": orientation}))
 
 
     def _agent_export_dxf(self, file_path: str | None) -> dict[str, Any]:
-        """Export a DXF drawing ON the Qt main thread (for the server)."""
-        host = self._host
-        from open_garden_planner.services.agent.exports import export_dxf_file
-
-        return host._agent_bridge.run_on_main(
-            lambda: export_dxf_file(host.canvas_scene, host._project_manager, file_path)
-        )
+        return cast("dict[str, Any]", self.dispatch("export_dxf", {"file_path": file_path}))
 
 
     def _agent_export_csv(
         self, kind: Literal["shopping_list", "harvest"], file_path: str | None
     ) -> dict[str, Any]:
-        """Export a shopping-list/harvest CSV ON the Qt main thread (for the server)."""
-        host = self._host
-        from open_garden_planner.services.agent.exports import export_csv_file
-
-        return host._agent_bridge.run_on_main(
-            lambda: export_csv_file(
-                host.canvas_scene, host._project_manager, host._soil_service, kind, file_path
-            )
-        )
+        return cast("dict[str, Any]", self.dispatch("export_csv", {"kind": kind, "file_path": file_path}))
 
 
     def _agent_create_object(

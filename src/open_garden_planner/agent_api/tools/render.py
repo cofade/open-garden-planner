@@ -74,7 +74,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 "x, y, width, and height must all be given together, or all omitted."
             )
         result = await anyio.to_thread.run_sync(
-            lambda: providers.render(region, layers, image_width_px)
+            lambda: providers.call("render", region, layers, image_width_px)
         )
         return [
             Image(data=result["png_bytes"], format="png"),
@@ -130,8 +130,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             image_width_px: Output width, clamped to [128, 2048]; default 1280.
             image_height_px: Output height, clamped to [128, 2048]; default 720.
         """
-        render_3d = providers.render_3d
-        if render_3d is None:
+        if providers.render_3d is None:
             raise RuntimeError("This server has no 3D view to render. Nothing was changed.")
         camera = (eye_x, eye_y, eye_z, target_x, target_y, target_z)
         shot: tuple[tuple[float, float, float], tuple[float, float, float], float] | None
@@ -154,7 +153,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             shot = (eye, target, float(fov_deg))
         size = (max(MIN_IMAGE_PX, min(MAX_IMAGE_PX, int(image_width_px))),
                 max(MIN_IMAGE_PX, min(MAX_IMAGE_PX, int(image_height_px))))
-        result = await anyio.to_thread.run_sync(lambda: render_3d(shot, size))
+        result = await anyio.to_thread.run_sync(lambda: providers.call("render_3d", shot, size))
         return [
             Image(data=result["png_bytes"], format="png"),
             Render3DMeta(**{key: value for key, value in result.items() if key != "png_bytes"}),

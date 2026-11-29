@@ -26,7 +26,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         Returns object counts (beds, plants, other shapes), canvas size, layer
         names, the file name, and whether there are unsaved changes.
         """
-        snapshot = await anyio.to_thread.run_sync(providers.snapshot)
+        snapshot = await anyio.to_thread.run_sync(lambda: providers.call("snapshot"))
         return plan_summary_from_snapshot(snapshot)
 
     @r.tool(effect="read", gate="open", toolset="core")
@@ -60,5 +60,5 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 only the receiving plant's own shadow. Unavailable evaluations
                 have info severity and must not be interpreted as a passed check.
         """
-        records = await anyio.to_thread.run_sync(providers.diagnostics)
+        records = await anyio.to_thread.run_sync(lambda: providers.call("diagnostics"))
         return diagnostics_from_records(records, kind=kind)

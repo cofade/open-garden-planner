@@ -62,7 +62,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             raw: If true, return the underlying serialiser dicts instead of the
                 curated schema.
         """
-        snapshot = await anyio.to_thread.run_sync(providers.snapshot)
+        snapshot = await anyio.to_thread.run_sync(lambda: providers.call("snapshot"))
         return queries.list_objects(
             snapshot, type=type, layer=layer, parent=parent, raw=raw
         )
@@ -82,7 +82,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             raw: If true, return the underlying serialiser dict instead of the
                 curated schema.
         """
-        snapshot = await anyio.to_thread.run_sync(providers.snapshot)
+        snapshot = await anyio.to_thread.run_sync(lambda: providers.call("snapshot"))
         return queries.get_object(snapshot, item_id, raw=raw)
 
     @r.tool(effect="read", gate="open", toolset="core")
@@ -102,7 +102,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             height: Rectangle height in cm.
             raw: If true, return serialiser dicts instead of the curated schema.
         """
-        snapshot = await anyio.to_thread.run_sync(providers.snapshot)
+        snapshot = await anyio.to_thread.run_sync(lambda: providers.call("snapshot"))
         return queries.objects_in_region(snapshot, x, y, width, height, raw=raw)
 
     @r.tool(effect="read", gate="open", toolset="core")
@@ -115,7 +115,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             parent_id: UUID of the bed/container.
             raw: If true, return serialiser dicts instead of the curated schema.
         """
-        snapshot = await anyio.to_thread.run_sync(providers.snapshot)
+        snapshot = await anyio.to_thread.run_sync(lambda: providers.call("snapshot"))
         return queries.objects_in(snapshot, parent_id, raw=raw)
 
     @r.tool(effect="read", gate="open", toolset="core")
@@ -128,7 +128,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             bed_id: UUID of the bed/container.
             raw: If true, return serialiser dicts instead of the curated schema.
         """
-        snapshot = await anyio.to_thread.run_sync(providers.snapshot)
+        snapshot = await anyio.to_thread.run_sync(lambda: providers.call("snapshot"))
         return queries.plants_in_bed(snapshot, bed_id, raw=raw)
 
     @r.tool(effect="read", gate="open", toolset="core")
@@ -148,7 +148,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             type: Optional type/category/geometry filter (see list_objects).
             raw: If true, return serialiser dicts instead of the curated schema.
         """
-        snapshot = await anyio.to_thread.run_sync(providers.snapshot)
+        snapshot = await anyio.to_thread.run_sync(lambda: providers.call("snapshot"))
         return queries.nearest_objects(snapshot, x, y, k=k, type=type, raw=raw)
 
     @r.tool(effect="read", gate="open", toolset="core")
@@ -159,7 +159,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             id_a: UUID of the first object.
             id_b: UUID of the second object.
         """
-        snapshot = await anyio.to_thread.run_sync(providers.snapshot)
+        snapshot = await anyio.to_thread.run_sync(lambda: providers.call("snapshot"))
         return queries.measure_distance(snapshot, id_a, id_b)
 
     if r.writes_active:

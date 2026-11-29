@@ -29,19 +29,19 @@ def register(r: Registrar, providers: AgentProviders) -> None:
     @r.resource("garden://plan", mime_type="application/json")
     async def plan_resource() -> PlanSummary:
         """The curated plan summary — same data as get_plan_summary()."""
-        snapshot = await anyio.to_thread.run_sync(providers.snapshot)
+        snapshot = await anyio.to_thread.run_sync(lambda: providers.call("snapshot"))
         return plan_summary_from_snapshot(snapshot)
 
     @r.resource("garden://plan/raw", mime_type="application/json")
     async def plan_raw_resource() -> dict[str, Any]:
         """The underlying .ogp-shaped snapshot dict, uncurated."""
-        return await anyio.to_thread.run_sync(providers.snapshot)
+        return await anyio.to_thread.run_sync(lambda: providers.call("snapshot"))
 
     @r.resource("garden://canvas.png", mime_type="image/png")
     async def canvas_png_resource() -> bytes:
         """A PNG render of the full live canvas (no region/layer filtering)."""
         result = await anyio.to_thread.run_sync(
-            lambda: providers.render(None, None, DEFAULT_IMAGE_PX)
+            lambda: providers.call("render", None, None, DEFAULT_IMAGE_PX)
         )
         png: bytes = result["png_bytes"]
         return png
@@ -49,7 +49,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
     @r.resource("garden://diagnostics", mime_type="application/json")
     async def diagnostics_resource() -> list[Diagnostic]:
         """The plan's current warnings — same data as get_diagnostics()."""
-        records = await anyio.to_thread.run_sync(providers.diagnostics)
+        records = await anyio.to_thread.run_sync(lambda: providers.call("diagnostics"))
         return diagnostics_from_records(records)
 
     @r.resource("garden://species", mime_type="application/json")
@@ -73,9 +73,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
     @r.resource("garden://plant-lists", mime_type="application/json")
     async def plant_lists_resource() -> list[dict[str, Any]]:
         """User-defined plant lists and favorites catalog (US-G4)."""
-        get_lists_fn = providers.get_plant_lists
-        if get_lists_fn is not None:
-            return await anyio.to_thread.run_sync(get_lists_fn)
+        if providers.get_plant_lists is not None:
+            return await anyio.to_thread.run_sync(lambda: providers.call("get_plant_lists"))
 
         def _get_lists() -> list[dict[str, Any]]:
             from open_garden_planner.models.plant_lists import (

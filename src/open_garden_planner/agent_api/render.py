@@ -7,7 +7,11 @@ identity are unchanged. New code imports the new path.
 """
 
 import sys
+from typing import TYPE_CHECKING
 
 from open_garden_planner.services.agent import render as _moved
+
+if TYPE_CHECKING:
+    from open_garden_planner.services.agent.render import *  # noqa: F403
 
 sys.modules[__name__] = _moved
