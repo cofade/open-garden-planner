@@ -252,10 +252,11 @@ Full how-to (step-by-step, `.ts` format, recompile command): see `docs/08-crossc
 
 - The issue tracker is the only work list. Read the issue and the roadmap's
   "Current work" section, then `git status` and `git log --oneline -20`.
-- Current release: **v1.43.3** (2026-11-27). No roadmap phase is active.
+- Current release: **v1.43.4** (2026-11-29). No roadmap phase is active.
   See the roadmap's Current work table and the open issues.
-- Open follow-ups: #804 (a year lapse; a recorded tour costs ~11-17 MB a date),
-  #855 (open-frame path cost at a grazing sun), #1029 (SVG polish). Owner calls
+- Open follow-ups: #1061 (3D backlog smells, `priority: high`), #804 (a year lapse;
+  a recorded tour costs ~11-17 MB a date), #855 (open-frame path cost at a grazing
+  sun), #1029 (SVG polish). Owner calls
   wait on #806 (eye-level night), #809, #831 (pane AO) and #1012 (`aoBias` swim).
 - Live decisions that constrain the next change:
   - 3D Model reuse (#531, ADR-069 addendum): a regrown part loads new buffers into the
@@ -343,6 +344,10 @@ Full how-to (step-by-step, `.ts` format, recompile command): see `docs/08-crossc
     frame alone, and a plant spares its own map cells. A weighted map takes presence
     from the union and settles seam cells by point-in-polygon; hour labels are placed
     by their box; contours are one device-cached layer.
+  - Tree shade (PR #1050, ADR-070 amendment, FR-SUN-16): a circular `TREE` with a
+    crown archetype casts from its 3D crown shell (`plants.crown_shadow_shell` as
+    convex `roof_triangles`), spares nothing in the map, and its centre cell keeps
+    the ground's value; shrubs and perennials keep #830's sparing.
   - Plan truth and reports: north reads the ADR-037 addendum and §8.20; the
     plan date reads ADR-062, §8.31 and FR-TASK-01/04; the identity of an opened
     bundled example reads the ADR-066 addendum and §8.33.
