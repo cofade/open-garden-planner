@@ -195,7 +195,7 @@ def test_the_cell_search_finds_what_every_pair_finds() -> None:
     samples = grid.reshape(-1, 3) + rng.uniform(-0.4, 0.4, size=(grid.size // 3, 3))
     points = np.concatenate([rng.uniform(0.0, 29.0, size=(2000, 3)) * [1.0, 1.0, 19.0 / 29.0],
                              [[400.0, 0.0, 0.0], [0.0, -350.0, 90.0]]])
-    every_pair = np.concatenate([   # 100 points at a time: about 43 MB, not 1.7 GB
+    every_pair = np.concatenate([   # 100 points at a time: under 100 MB, not 1.7 GB
         np.sqrt(((chunk[:, None, :] - samples[None, :, :]) ** 2).sum(axis=-1).min(axis=1))
         for chunk in np.split(points, range(100, len(points), 100))])
     found = _nearest_cm(points, samples, reach=3.0)
