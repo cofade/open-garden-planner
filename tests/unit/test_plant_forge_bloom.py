@@ -147,8 +147,8 @@ def _nearest_wood_cm(parts, bark: np.ndarray) -> np.ndarray:
 def _nearest_cm(points: np.ndarray, samples: np.ndarray, reach: float = 20.0) -> np.ndarray:
     """Per point, the exact distance to its nearest sample - searched cell by cell (#1058).
 
-    Every point against every sample cost a plum 26 s (31,560 petal and twig vertices x
-    42,386 wood samples, seed 7). The points are taken by ``reach``-sized cells; a cell's
+    Every point against every sample cost a plum 26 s (31,560 petal vertices x 42,386
+    wood and twig samples, seed 7). The points are taken by ``reach``-sized cells; a cell's
     nearest samples are looked for among the samples within ``reach`` of the cell's box,
     widened by a hair so that its rounded bounds cannot cut a sample at exactly ``reach``.
     A nearest sample at ``reach`` or closer lies in that box, so the minimum found there is
@@ -195,7 +195,9 @@ def test_the_cell_search_finds_what_every_pair_finds() -> None:
     samples = grid.reshape(-1, 3) + rng.uniform(-0.4, 0.4, size=(grid.size // 3, 3))
     points = np.concatenate([rng.uniform(0.0, 29.0, size=(2000, 3)) * [1.0, 1.0, 19.0 / 29.0],
                              [[400.0, 0.0, 0.0], [0.0, -350.0, 90.0]]])
-    every_pair = np.sqrt(((points[:, None, :] - samples[None, :, :]) ** 2).sum(axis=-1).min(axis=1))
+    every_pair = np.concatenate([   # 100 points at a time: about 43 MB, not 1.7 GB
+        np.sqrt(((chunk[:, None, :] - samples[None, :, :]) ** 2).sum(axis=-1).min(axis=1))
+        for chunk in np.split(points, range(100, len(points), 100))])
     found = _nearest_cm(points, samples, reach=3.0)
     assert float(np.mean(every_pair[:-2] <= 3.0)) == 1.0    # the cells' boxes serve them all
     assert float(every_pair[-2:].min()) > 300.0             # these two take the fallback
