@@ -7,7 +7,7 @@ stack untouched" — without reading the GUI's Edit menu.
 This module is deliberately Qt-free: it reads from any object that exposes
 the same properties as :class:`~open_garden_planner.core.commands.CommandManager`
 (``can_undo``, ``can_redo``, ``undo_description``, ``redo_description``).
-The actual manager is injected by the provider callable in ``application.py``,
+The actual manager is injected by the provider callable in ``app/agent_host.py``,
 so this module is unit-testable without a GUI.
 """
 

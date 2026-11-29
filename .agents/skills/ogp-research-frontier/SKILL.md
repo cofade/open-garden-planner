@@ -53,7 +53,8 @@ Hard rules for using this file:
 
 ## Frontier 1 — Agent-native CAD co-editing (Package D2/D3, epic #237)
 
-Status: **OPEN.** Read surface shipped (D1.1–D1.3); zero write tools exist.
+Status: **OPEN.** Read surface (D1) and token-gated write tools (D2) shipped; epic #810
+(ADR-084) is extending them to every user action.
 
 ### (a) Why the state of the art falls short
 
@@ -342,7 +343,7 @@ workaround load-bearing, is not a result.
 
 ## Frontier 5 — Agent-evaluable garden intelligence (Package D3)
 
-Status: **OPEN.** Engines shipped; zero MCP domain tools exist; no evaluation
+Status: **OPEN.** Engines and read-only MCP domain tools (D3) shipped; no evaluation
 set exists.
 
 ### (a) Why the state of the art falls short

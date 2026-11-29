@@ -1144,7 +1144,7 @@ def build_server(
     # default schema-generation path crashes build_server() at decoration time
     # (verified against mcp 1.28.1). This skips schema/model creation and lets
     # _convert_to_content() flatten the list into [ImageContent, TextContent]
-    # directly — this tool has no structuredContent, unlike the other 9.
+    # directly — unlike most tools, this one has no structuredContent.
     @mcp.tool(structured_output=False)
     async def render_canvas_image(
         x: float | None = None,

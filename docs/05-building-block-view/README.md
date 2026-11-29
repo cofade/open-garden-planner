@@ -512,8 +512,9 @@ bed-reparenting behavior. All constrained geometry writes refuse at the shared
 perimeter; `get_geometry` remains the unauthenticated explanatory read.
 
 D3 adds domain adapters over companion, succession, task and soil services. With
-editing enabled, the registered surface is **57 tools, 5 resources and 6 prompts**;
-the write tools disappear when the write gate is off. `agent_api/domain.py`
+editing enabled, the registered surface is **58 tools, 7 resources and 6 prompts**
+(31 tools with the write gate off; the write tools disappear then). The committed
+snapshot `tests/data/agent_api_surface.json` is the exact record (#811, ADR-084). `agent_api/domain.py`
 curates task lists/month buckets and soil records/recommendations/mismatches;
 `schema.py` owns the per-bed models and explicit soil aggregate envelopes.
 `prompts.py` composes the four D3 briefs from those curated views. The task/soil

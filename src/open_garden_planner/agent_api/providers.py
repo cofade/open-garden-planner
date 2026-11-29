@@ -271,7 +271,8 @@ class AgentProviders:
         set_layer_property: **Write (D2.4).** Takes ``(layer_id, visible,
             opacity, locked)``; runs one undoable ``SetLayerPropertyCommand``
             per call, so exactly one property may change per call. ``locked``
-            is refused by policy in both directions (ADR-036 D2.4 addendum).
+            may be set in both directions: agents can lock and unlock a
+            layer since #365.
         undo: **Write (MCP history).** Reverses exactly one command on the
             global, GUI-shared LIFO history stack. Refuses an empty stack.
         redo: **Write (MCP history).** Reapplies exactly one command on the
