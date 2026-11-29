@@ -308,6 +308,10 @@ class TestDocumentsOnlyQuoteFiguresTheHarnessesProduce:
         stale = self._stale(allowed, "a harvest count")
         assert not stale, "\n  ".join(stale)
 
+    @pytest.mark.slow_ok(reason=(
+        "runs the committed task-window sweep twice as a child process (the default and the "
+        "--wide sweep, 1,836 and 17,884 cases); no other test repeats that work"
+    ))
     def test_no_document_quotes_an_unmeasured_sweep_count(self) -> None:
         """The ``1,849`` / ``18,007`` class, in the shape documents use it in.
 

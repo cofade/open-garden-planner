@@ -588,12 +588,20 @@ def unmarked_walkers(root: Path = ROOT) -> dict[str, list[str]]:
     return found
 
 
+@pytest.mark.slow_ok(reason=(
+    "parses every test module and resolves its walks through a fixed point over every "
+    "helper module: a pure-Python AST analysis of tests/, scripts/ and installer/"
+))
 def test_every_walking_test_carries_the_guard_marker() -> None:
     assert unmarked_walkers() == {}, (
         "these tests walk the repository: add `pytestmark = pytest.mark.guard` to the module, "
         "or @pytest.mark.guard to the test or its class, or a reason in NOT_A_GUARD")
 
 
+@pytest.mark.slow_ok(reason=(
+    "pays the per-process fixed point over every helper module (walking_helpers) when it is "
+    "the first test of its worker to ask for it"
+))
 def test_the_exemptions_are_exact() -> None:
     helpers, scripts = walking_helpers()
     stale = []
