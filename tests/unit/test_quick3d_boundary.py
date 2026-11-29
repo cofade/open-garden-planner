@@ -91,6 +91,7 @@ def test_only_the_engine_package_imports_the_engine() -> None:
     assert offenders == []
 
 
+@pytest.mark.guard
 def test_inside_the_package_only_the_engine_modules_import_it() -> None:
     """The package's own split: ``geometry`` and ``host`` are the engine; ``adapter``,
     ``materials``, ``look``, ``shots``, ``qt_messages``, ``runlog`` hold every decision

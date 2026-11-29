@@ -8,11 +8,14 @@ would run only on CI.
 
 The scan parses each ``tests/**/test_*.py`` file. A test walks when its body, its
 decorators or a fixture it requests - followed through the module's own
-functions, methods and module-level names - calls ``rglob``, ``os.walk`` or runs
-``git ls-files``. Each walking test needs the marker: on the module
-(``pytestmark``), on its class or on the test itself. A file that only walks a
-``tmp_path`` tree, or that walks with a stated reason not to be a guard, is in
-``NOT_A_GUARD``.
+functions, methods and module-level names - calls ``rglob``, ``os.walk``, a
+``glob`` over a repository folder, or runs ``git ls-files``. It also walks when
+it calls a helper that walks (a function of a ``scripts/``, ``installer/`` or
+``tests/`` module, such as ``scripts.check_skill_citations.check_repo``) or names
+a walking script's file (a subprocess), unless it takes ``tmp_path``: then the
+helper walks a temporary tree. Each walking test needs the marker: on the
+module (``pytestmark``), on its class or on the test itself. A file that only
+walks a ``tmp_path`` tree itself is in ``NOT_A_GUARD``.
 """
 
 from __future__ import annotations
@@ -25,7 +28,6 @@ import pytest
 pytestmark = pytest.mark.guard
 
 ROOT = Path(__file__).resolve().parents[2]
-TESTS = ROOT / "tests"
 
 #: Files that walk a tree but are not guards: file -> reason. Exact: a stale key fails.
 NOT_A_GUARD: dict[str, str] = {
@@ -37,10 +39,24 @@ NOT_A_GUARD: dict[str, str] = {
     "tests/unit/test_download_stats.py": "walks tmp_path output",
     "tests/unit/test_download_stats_report.py": "walks tmp_path output",
     "tests/unit/test_frozen_inventory.py": "walks tmp_path wheels",
+    "tests/integration/test_view3d_default_render.py": (
+        "render-tier product tests; the workspace-gate helper they call reads its own run's log"),
+    "tests/integration/test_view3d_workspace_render.py": (
+        "render-tier product tests; the workspace-gate helper they call reads its own run's log"),
 }
+#: A test that takes one of these works on a temporary tree, so a walking helper
+#: it calls walks that tree and not the repository.
+TEMPORARY = frozenset({"tmp_path", "tmp_path_factory", "tmpdir"})
+#: Folders whose modules a test calls as helpers: their walks count for the test.
+HELPER_FOLDERS = ("scripts", "tests", "installer")
 
 
 def _is_walk(node: ast.AST) -> bool:
+    """``rglob``, ``os.walk``, ``git ls-files``, or a ``glob`` over a repository folder.
+
+    A ``glob`` counts when its pattern recurses (``**``) or its receiver names a
+    module constant (``ROOT``, ``DOCS``, ``WORKFLOWS``); a ``tmp_path`` glob does not.
+    """
     if isinstance(node, ast.Call):
         func = node.func
         if isinstance(func, ast.Attribute) and func.attr == "rglob":
@@ -48,6 +64,12 @@ def _is_walk(node: ast.AST) -> bool:
         if isinstance(func, ast.Attribute) and func.attr == "walk" and (
                 isinstance(func.value, ast.Name) and func.value.id == "os"):
             return True
+        if isinstance(func, ast.Attribute) and func.attr in {"glob", "iglob"}:
+            recursive = any(isinstance(arg, ast.Constant) and isinstance(arg.value, str)
+                            and "**" in arg.value for arg in node.args)
+            constant = any(isinstance(n, ast.Name) and n.id.isupper() and len(n.id) > 1
+                           for n in ast.walk(func.value))
+            return recursive or constant
     return isinstance(node, ast.Constant) and node.value == "ls-files"
 
 
@@ -71,85 +93,203 @@ def _pytestmark_guard(body: list[ast.stmt]) -> bool:
     return False
 
 
-def _references(node: ast.AST, owner: str | None) -> set[str]:
-    """Module names and same-class methods a definition uses."""
-    found = set()
-    for child in ast.walk(node):
-        if isinstance(child, ast.Name):
-            found.add(child.id)
-        elif isinstance(child, ast.arg):
-            found.add(child.arg)  # a fixture requested by name
-        elif (owner and isinstance(child, ast.Attribute) and isinstance(child.value, ast.Name)
-              and child.value.id in {"self", "cls", owner}):
-            found.add(f"{owner}.{child.attr}")
+def _module_of(rel: str) -> str:
+    parts = rel.removesuffix(".py").split("/")
+    return ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
+
+
+def _bindings(tree: ast.Module, module: str) -> tuple[dict[str, tuple[str, str]], dict[str, str]]:
+    """Names imported at any depth: ``name -> (module, attribute)`` and ``alias -> module``."""
+    names: dict[str, tuple[str, str]] = {}
+    modules: dict[str, str] = {}
+    package = module.split(".")[:-1]
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.asname:
+                    modules[alias.asname] = alias.name
+        elif isinstance(node, ast.ImportFrom):
+            base = node.module or ""
+            if node.level:
+                kept = package[: len(package) - (node.level - 1)]
+                base = ".".join([*kept, *([base] if base else [])])
+            for alias in node.names:
+                bound = alias.asname or alias.name
+                names[bound] = (base, alias.name)
+                modules.setdefault(bound, f"{base}.{alias.name}")
+    return names, modules
+
+
+def _definitions(tree: ast.Module) -> tuple[dict[str, ast.AST], list[ast.AST]]:
+    """Top-level functions, classes, methods (``Class.method``) and assigned names;
+    then the other statements of the module body."""
+    found: dict[str, ast.AST] = {}
+    loose: list[ast.AST] = []
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+            found[node.name] = node
+            if isinstance(node, ast.ClassDef):
+                for item in node.body:
+                    if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef):
+                        found[f"{node.name}.{item.name}"] = item
+        elif isinstance(node, ast.Assign | ast.AnnAssign):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            for target in targets:
+                for name in ast.walk(target):
+                    if isinstance(name, ast.Name):
+                        found[name.id] = node
+        elif not isinstance(node, ast.Import | ast.ImportFrom):
+            loose.append(node)
+    return found, loose
+
+
+def _walk_code(node: ast.AST) -> list[ast.AST]:
+    """``ast.walk`` without type annotations: naming a class in a hint runs none of it."""
+    found: list[ast.AST] = []
+    pending = [node]
+    while pending:
+        current = pending.pop()
+        found.append(current)
+        for name, value in ast.iter_fields(current):
+            if name in {"annotation", "returns"}:
+                continue
+            for child in value if isinstance(value, list) else [value]:
+                if isinstance(child, ast.AST):
+                    pending.append(child)
     return found
 
 
-def walking_tests(source: str) -> dict[str, bool]:
+def _temporary(node: ast.AST) -> bool:
+    if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+        return bool(TEMPORARY & {arg.arg for arg in node.args.args})
+    return False
+
+
+def _walking(tree: ast.Module, module: str, helpers: dict[str, set[str]],
+             scripts: set[str]) -> tuple[set[str], set[str], dict[str, ast.AST]]:
+    """(definitions that walk themselves, definitions that call a walking helper, all)."""
+    names, modules = _bindings(tree, module)
+    definitions, _ = _definitions(tree)
+
+    def helper_call(node: ast.AST) -> bool:
+        """A call of a walking helper function, or a string naming a walking script."""
+        for child in ast.walk(node):
+            if isinstance(child, ast.Call):
+                func = child.func
+                if isinstance(func, ast.Name) and func.id in names:
+                    source, attribute = names[func.id]
+                    if attribute in helpers.get(source, ()):
+                        return True
+                elif (isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name)
+                      and func.value.id in modules
+                      and func.attr in helpers.get(modules[func.value.id], ())):
+                    return True
+            elif (isinstance(child, ast.Constant) and isinstance(child.value, str)
+                  and any(script in child.value for script in scripts)):
+                return True
+        return False
+
+    refs: dict[str, set[str]] = {}
+    own: set[str] = set()
+    borrowed: set[str] = set()
+    for name, node in definitions.items():
+        owner = name.split(".")[0] if "." in name else None
+        used = set()
+        for child in _walk_code(node):
+            if isinstance(child, ast.Name):
+                used.add(child.id)
+            elif isinstance(child, ast.arg):
+                used.add(child.arg)  # a fixture requested by name
+            elif (owner and isinstance(child, ast.Attribute) and isinstance(child.value, ast.Name)
+                  and child.value.id in {"self", "cls", owner}):
+                used.add(f"{owner}.{child.attr}")
+        refs[name] = used
+        if any(_is_walk(child) for child in ast.walk(node)):
+            own.add(name)
+        elif not _temporary(node) and helper_call(node):
+            borrowed.add(name)
+    for found in (own, borrowed):
+        changed = True
+        while changed:
+            changed = False
+            for name, used in refs.items():
+                if name in found or not used & found:
+                    continue
+                if found is borrowed and _temporary(definitions[name]):
+                    continue
+                found.add(name)
+                changed = True
+    return own, borrowed, definitions
+
+
+def walking_helpers(root: Path = ROOT) -> tuple[dict[str, set[str]], set[str]]:
+    """Helper module -> its walking top-level names, and the file names of walking scripts.
+
+    A helper is a ``.py`` file under ``scripts/``, ``installer/`` or ``tests/`` that is
+    not a test file; a name walks when it walks itself or calls another walking helper.
+    """
+    trees: dict[str, ast.Module] = {}
+    for folder in HELPER_FOLDERS:
+        for path in sorted((root / folder).rglob("*.py")):
+            if "__pycache__" in path.parts or path.name.startswith("test_"):
+                continue
+            rel = path.relative_to(root).as_posix()
+            trees[_module_of(rel)] = ast.parse(path.read_text(encoding="utf-8"))
+    helpers: dict[str, set[str]] = {}
+    changed = True
+    while changed:
+        changed = False
+        for module, tree in trees.items():
+            own, borrowed, _ = _walking(tree, module, helpers, set())
+            names = {name.split(".")[0] for name in own | borrowed}
+            if names - helpers.get(module, set()):
+                helpers[module] = helpers.get(module, set()) | names
+                changed = True
+    scripts = {module.rsplit(".", 1)[-1] + ".py" for module in helpers
+               if module.startswith(("scripts.", "installer."))}
+    return helpers, scripts
+
+
+def walking_tests(source: str, helpers: dict[str, set[str]] | None = None,
+                  scripts: set[str] | None = None, module: str = "tests.probe") -> dict[str, bool]:
     """Each test that walks the tree -> whether it carries the ``guard`` marker.
 
     The key ``*`` stands for a walk at module level outside any definition.
     """
     tree = ast.parse(source)
     module_guard = _pytestmark_guard(tree.body)
-    definitions: dict[str, tuple[bool, set[str]]] = {}
-    tests: dict[str, bool] = {}  # name -> marked
-    loose_walk = False
-
-    def define(name: str, node: ast.AST, owner: str | None) -> None:
-        direct = any(_is_walk(child) for child in ast.walk(node))
-        definitions[name] = (direct, _references(node, owner))
-
-    for node in tree.body:
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-            define(node.name, node, None)
-            if node.name.startswith("test"):
-                tests[node.name] = module_guard or _has_guard(node.decorator_list)
-        elif isinstance(node, ast.ClassDef):
-            class_guard = module_guard or _has_guard(node.decorator_list) or _pytestmark_guard(
-                node.body)
-            for item in node.body:
-                if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef):
-                    name = f"{node.name}.{item.name}"
-                    define(name, item, node.name)
-                    if node.name.startswith("Test") and item.name.startswith("test"):
-                        tests[name] = class_guard or _has_guard(item.decorator_list)
-                else:
-                    define(f"{node.name}.<body>", item, node.name)
-        elif isinstance(node, ast.Assign | ast.AnnAssign):
-            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-            for target in targets:
-                for name in ast.walk(target):
-                    if isinstance(name, ast.Name):
-                        define(name.id, node, None)
-        elif any(_is_walk(child) for child in ast.walk(node)):
-            loose_walk = True
-
-    walking = {name for name, (direct, _) in definitions.items() if direct}
-    changed = True
-    while changed:
-        changed = False
-        for name, (_, references) in definitions.items():
-            owner = name.split(".")[0] if "." in name else None
-            uses = references | ({f"{owner}.<body>"} if owner else set())
-            if name not in walking and uses & walking:
-                walking.add(name)
-                changed = True
-    result = {name: marked for name, marked in tests.items() if name in walking}
-    if loose_walk:
+    own, borrowed, definitions = _walking(tree, module, helpers or {}, scripts or set())
+    _, loose = _definitions(tree)
+    result: dict[str, bool] = {}
+    for name, node in definitions.items():
+        if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            continue
+        owner, _, method = name.rpartition(".")
+        if not method.startswith("test") or (owner and not owner.startswith("Test")):
+            continue
+        if name not in own | borrowed:
+            continue
+        marked = module_guard or _has_guard(node.decorator_list)
+        if owner:
+            cls = definitions[owner]
+            assert isinstance(cls, ast.ClassDef)
+            marked = marked or _has_guard(cls.decorator_list) or _pytestmark_guard(cls.body)
+        result[name] = marked
+    if any(_is_walk(child) for node in loose for child in ast.walk(node)):
         result["*"] = module_guard
     return result
 
 
 def unmarked_walkers(root: Path = ROOT) -> dict[str, list[str]]:
     """Files under ``tests/`` with walking tests that lack the marker."""
+    helpers, scripts = walking_helpers(root)
     found: dict[str, list[str]] = {}
     for path in sorted((root / "tests").rglob("test_*.py")):
         rel = path.relative_to(root).as_posix()
         if "__pycache__" in path.parts or rel in NOT_A_GUARD:
             continue
-        missing = [name for name, marked in walking_tests(path.read_text(encoding="utf-8")).items()
-                   if not marked]
+        walks = walking_tests(path.read_text(encoding="utf-8"), helpers, scripts, _module_of(rel))
+        missing = [name for name, marked in walks.items() if not marked]
         if missing:
             found[rel] = missing
     return found
@@ -162,10 +302,12 @@ def test_every_walking_test_carries_the_guard_marker() -> None:
 
 
 def test_the_exemptions_are_exact() -> None:
+    helpers, scripts = walking_helpers()
     stale = []
     for rel in NOT_A_GUARD:
         path = ROOT / rel
-        if not path.is_file() or not walking_tests(path.read_text(encoding="utf-8")):
+        if not path.is_file() or not walking_tests(
+                path.read_text(encoding="utf-8"), helpers, scripts, _module_of(rel)):
             stale.append(rel)
     assert stale == [], f"NOT_A_GUARD names files that no longer walk: {stale}"
 
@@ -174,13 +316,15 @@ def test_the_exemptions_are_exact() -> None:
     'sorted(ROOT.rglob("*.py"))',
     'list(os.walk(ROOT))',
     'subprocess.run(["git", "ls-files", "-z"], cwd=ROOT)',
+    'sorted(DOCS.glob("*.md"))',
+    'sorted(Path(".").glob("docs/**/*.md"))',
 ])
 def test_a_planted_walk_without_the_marker_is_reported(tmp_path: Path, walk: str) -> None:
     """The control: the scan finds an unmarked walker, through a helper and a fixture."""
     (tmp_path / "tests").mkdir()
     planted = tmp_path / "tests" / "test_planted.py"
     planted.write_text(
-        "import os, subprocess\nimport pytest\n\n"
+        "import os, subprocess\nfrom pathlib import Path\nimport pytest\n\n"
         f"def _files():\n    return {walk}\n\n"
         "@pytest.fixture\ndef tree():\n    return _files()\n\n"
         "def test_direct():\n    assert _files()\n\n"
@@ -191,6 +335,27 @@ def test_a_planted_walk_without_the_marker_is_reported(tmp_path: Path, walk: str
         encoding="utf-8")
     assert unmarked_walkers(tmp_path) == {
         "tests/test_planted.py": ["test_direct", "test_by_fixture", "TestRule.test_method"]}
+
+
+def test_a_walk_inside_an_imported_helper_is_reported(tmp_path: Path) -> None:
+    """The control for helpers: a test that calls a walking script function, or runs
+    the script, walks; a test that hands the helper ``tmp_path`` does not."""
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "check_tree.py").write_text(
+        "from pathlib import Path\n\ndef _files(root):\n    return sorted(root.rglob('*.md'))\n\n"
+        "def check_repo(root):\n    return [p for p in _files(root) if not p.read_text()]\n\n"
+        "def unrelated():\n    return 1\n", encoding="utf-8")
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_uses.py").write_text(
+        "import subprocess\nfrom scripts.check_tree import check_repo, unrelated\n"
+        "from scripts import check_tree as ct\n\nREPO = None\n\n"
+        "def test_real_tree():\n    assert check_repo(REPO) == []\n\n"
+        "def test_through_the_module():\n    assert ct.check_repo(REPO) == []\n\n"
+        "def test_by_subprocess():\n    subprocess.run(['python', 'scripts/check_tree.py'])\n\n"
+        "def test_planted_tree(tmp_path):\n    assert check_repo(tmp_path) == []\n\n"
+        "def test_unrelated():\n    assert unrelated() == 1\n", encoding="utf-8")
+    assert unmarked_walkers(tmp_path) == {"tests/test_uses.py": [
+        "test_real_tree", "test_through_the_module", "test_by_subprocess"]}
 
 
 def test_the_marker_on_the_module_the_class_or_the_test_satisfies_the_scan() -> None:

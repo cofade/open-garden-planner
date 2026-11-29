@@ -789,6 +789,7 @@ def test_the_release_workflow_still_attests_build_provenance() -> None:
     )
 
 
+@pytest.mark.guard
 def test_ci_still_scans_for_committed_secrets() -> None:
     """A live Agent API write token was committed and pushed (PR #369, 2026-09-29).
 
@@ -1703,6 +1704,7 @@ def _assert_test_topology(workflow: dict) -> None:
     assert "GH_TOKEN" not in aggregate.get("env", {}), "scope the token to the report step"
 
 
+@pytest.mark.guard
 def test_the_test_partitions_and_their_aggregate_are_pinned() -> None:
     import yaml
 
@@ -1712,6 +1714,7 @@ def test_the_test_partitions_and_their_aggregate_are_pinned() -> None:
     _assert_test_topology(workflow)
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize("mutation", [
     "missing_partition", "total_differs_from_matrix", "partition_continue_on_error",
     "partition_if_false", "perf_missing_from_needs", "changed_require_line",
@@ -2030,6 +2033,7 @@ class TestCheckNoSecrets:
             "it catches nothing"
         )
 
+    @pytest.mark.guard
     def test_the_real_tree_is_clean(self) -> None:
         from scripts.check_no_secrets import check_repo
 

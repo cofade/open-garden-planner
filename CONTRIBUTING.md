@@ -80,7 +80,8 @@ See [quality requirements](docs/10-quality-requirements/README.md) and the CI wo
 `perf` marker, so wall-clock-sensitive tests never share a runner with the workers -
 they fail intermittently when they do. (`-n auto` is 4 on a CI runner and 20 on a dev
 box; eight is the measurement configuration those numbers were taken in, not a constant.)
-CI runs both; run them locally when `scripts/affected_tests.py` prints `FULL`.
+CI runs both. When `scripts/affected_tests.py` prints `FULL`, run the first before the push
+(the rule above); the perf set is CI's.
 
 - `pytest tests/` — everything except the `perf`-marked tests.
 - `pytest tests/ -m perf -n 0` — exactly those, on a quiet runner. CI runs it as its own step.

@@ -179,6 +179,7 @@ class TestZoomedOutAntiMoire:
         # Contrast guard (#503): luminance std stays well above TEXTURE_SPREAD_MIN (8.0)
         assert float(refined.mean(axis=2).std()) > 10.0
 
+    @pytest.mark.guard
     @pytest.mark.parametrize("level", COARSE_LEVELS)
     def test_coarse_tile_wraps_seamlessly(self, level: float) -> None:
         from PIL import Image
@@ -218,6 +219,7 @@ class TestDetailTile:
         assert difference.mean() < 0.6, difference.mean()
         assert np.percentile(difference, 99.0) <= 2.5, np.percentile(difference, 99.0)
 
+    @pytest.mark.guard
     @pytest.mark.parametrize("pattern", _TEXTURED, ids=lambda p: p.name)
     def test_it_tiles(self, pattern: FillPattern) -> None:
         """A seam at the tile border is a failure: the detail tile passes the

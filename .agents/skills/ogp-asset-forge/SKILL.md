@@ -156,7 +156,7 @@ workflow (validated in the #281 style lab, 2026-07-26):
    context) → run fill + compile → i18n gate green.
 5. **PROVENANCE.md entry** (same folder as the textures) — per-file register
    row (recipe, date). **No entry, no merge** (`ogp-external-positioning`).
-6. The three gates in §3 + full battery + senior review + draft PR (`ogp-change-control`).
+6. The three gates in §3 + the selected tests and the guard set (`scripts/affected_tests.py`; CI runs the full suite, ADR-085) + senior review + draft PR (`ogp-change-control`).
 
 ## 5. Regenerating an existing texture
 

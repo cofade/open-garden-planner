@@ -326,3 +326,24 @@ def test_every_home_of_the_rule_states_it_word_for_word(rel: str) -> None:
     text = _flat(rel)
     assert RULE in text, f"{rel} must carry the rule of #1054 word for word"
     assert not [phrase for phrase in RETIRED if phrase in text]
+
+
+def test_an_installer_module_selects_the_tests_that_import_it(tmp_path: Path) -> None:
+    files = {**TREE, "installer/__init__.py": "", "installer/build_environment.py": "",
+             "tests/unit/test_env.py": "from installer import build_environment\n"}
+    repo = at.Repository.scan(make_tree(tmp_path, files))
+    result = selected(repo, "installer/build_environment.py")
+    assert result.selected == ["tests/unit/test_env.py"]
+    assert result.changes[0].rules == [5, 7]
+
+
+def test_rule_6_takes_the_file_name_and_the_folder_name_together(tmp_path: Path) -> None:
+    """A loader that builds the path at run time names only the folder (the `.qm` case)."""
+    files = {**TREE,
+             "src/open_garden_planner/resources/catalog_de.qm": "",
+             "src/open_garden_planner/core/loader.py": "FOLDER = 'resources'\n",
+             "tests/unit/test_loader.py": "from open_garden_planner.core import loader\n",
+             "tests/unit/test_named.py": "NAME = 'catalog_de.qm'\n"}
+    repo = at.Repository.scan(make_tree(tmp_path, files))
+    assert selected(repo, "src/open_garden_planner/resources/catalog_de.qm").selected == [
+        "tests/unit/test_loader.py", "tests/unit/test_named.py"]

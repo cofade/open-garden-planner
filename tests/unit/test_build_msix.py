@@ -28,6 +28,7 @@ STORE_VERIFY = (ROOT / ".github/workflows/msix-store-verify.yml").read_text(enco
 
 # --------------------------------------------------------------------------- version
 
+@pytest.mark.guard
 @pytest.mark.parametrize(("semver", "expected"), [
     ("1.37.6", "1.37.6.0"),
     ("0.0.0", "0.0.0.0"),
@@ -38,6 +39,7 @@ def test_msix_version_is_four_part_with_zero_revision(semver: str, expected: str
     assert build_msix.msix_version(semver) == expected
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize("bad", ["1.37", "1.37.6.1", "1.37.6-rc1", "v1.37.6", "1.37.70000", ""])
 def test_msix_version_refuses_what_the_store_cannot_represent(bad: str) -> None:
     with pytest.raises(build_msix.MsixError):
@@ -46,6 +48,7 @@ def test_msix_version_refuses_what_the_store_cannot_represent(bad: str) -> None:
 
 # --------------------------------------------------------------------------- identity
 
+@pytest.mark.guard
 def test_identity_falls_back_to_development_placeholder() -> None:
     identity = build_msix.PackageIdentity.from_environment({})
     assert identity.placeholder is True
@@ -53,6 +56,7 @@ def test_identity_falls_back_to_development_placeholder() -> None:
     assert identity.publisher.startswith("CN=")
 
 
+@pytest.mark.guard
 def test_identity_reads_partner_center_values_from_the_environment() -> None:
     env = {
         build_msix.ENV_IDENTITY_NAME: "12345cofade.OpenGardenPlanner",
@@ -66,12 +70,14 @@ def test_identity_reads_partner_center_values_from_the_environment() -> None:
     assert identity.publisher_display_name == "cofade"
 
 
+@pytest.mark.guard
 def test_identity_name_without_publisher_is_a_configuration_error() -> None:
     """Half an identity builds a package the Store rejects AND that no longer installs locally."""
     with pytest.raises(build_msix.MsixError, match="must be set together"):
         build_msix.PackageIdentity.from_environment({build_msix.ENV_IDENTITY_NAME: "x.y"})
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize("publisher", ["0F1E2D3C", "O=cofade", ""])
 def test_publisher_must_be_a_distinguished_name(publisher: str) -> None:
     env = {build_msix.ENV_IDENTITY_NAME: "cofade.OpenGardenPlanner", build_msix.ENV_PUBLISHER: publisher}
@@ -79,6 +85,7 @@ def test_publisher_must_be_a_distinguished_name(publisher: str) -> None:
         build_msix.PackageIdentity.from_environment(env)
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize("name", ["ab", "a..b", "has space", "x" * 51, "-leading"])
 def test_identity_name_follows_the_schema(name: str) -> None:
     with pytest.raises(build_msix.MsixError):
@@ -91,6 +98,7 @@ def _dev_identity() -> build_msix.PackageIdentity:
     return build_msix.PackageIdentity.from_environment({})
 
 
+@pytest.mark.guard
 def test_manifest_round_trips_identity_version_and_executable() -> None:
     text = build_msix.render_manifest(_dev_identity(), "1.37.6")
     info = build_msix.parse_manifest(text)
@@ -104,6 +112,7 @@ def test_manifest_round_trips_identity_version_and_executable() -> None:
     }
 
 
+@pytest.mark.guard
 def test_manifest_declares_what_a_full_trust_win32_app_needs() -> None:
     """runFullTrust, the .ogp association and the execution alias are load-bearing.
 
@@ -128,6 +137,7 @@ def test_manifest_declares_what_a_full_trust_win32_app_needs() -> None:
         assert f"Assets\\{logo}.png" in text
 
 
+@pytest.mark.guard
 def test_manifest_is_well_formed_xml_with_one_resource_language() -> None:
     """One en-US resource: the PRI indexes language-neutral images only, and the
     Store rejects a manifest that declares languages the PRI does not carry."""
@@ -136,6 +146,7 @@ def test_manifest_is_well_formed_xml_with_one_resource_language() -> None:
     build_msix.parse_manifest(text)  # raises on malformed XML
 
 
+@pytest.mark.guard
 def test_manifest_escapes_a_publisher_display_name_with_markup_characters() -> None:
     """Repository variables reach XML attributes and text; `&` or `"` must not break the manifest."""
     identity = build_msix.PackageIdentity("cofade.OpenGardenPlanner", 'CN=Garden & "Co"', "Garden & <Co>", False)
@@ -190,6 +201,7 @@ def test_mapping_file_ships_one_pri_and_no_split_resource_packs(tmp_path: Path) 
     assert not [t for t in targets if t.startswith("resources.") and t != "resources.pri"], targets
 
 
+@pytest.mark.guard
 def test_pri_config_has_no_automatic_resource_packs() -> None:
     config = build_msix.render_pri_config()
     assert "autoResourcePackage" not in config
@@ -301,6 +313,7 @@ def _step(text: str, name: str) -> str:
     return "\n".join(line for line in block.splitlines() if not line.lstrip().startswith("#"))
 
 
+@pytest.mark.guard
 def test_the_release_builds_the_store_package_after_the_release_and_cannot_fail_it() -> None:
     """ADR-044's placement lesson applied to the Store channel (ADR-073, criterion 5 of #375).
 
@@ -341,6 +354,7 @@ def test_the_store_package_is_not_a_release_asset() -> None:
     assert ".msix" not in attest_step
 
 
+@pytest.mark.guard
 def test_the_store_verify_workflow_installs_and_selftests_the_package() -> None:
     """The measurement the spike exists for (ADR-073): a REAL install of the
     test-signed package, started through its execution alias with --selftest."""

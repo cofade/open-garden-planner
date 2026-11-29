@@ -19,6 +19,8 @@ import numpy as np
 import pytest
 from PIL import Image
 
+pytestmark = pytest.mark.guard
+
 _ROOT = Path(__file__).parent.parent.parent
 _TEXTURES = _ROOT / "src" / "open_garden_planner" / "resources" / "textures"
 

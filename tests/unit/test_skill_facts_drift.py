@@ -66,6 +66,7 @@ class TestCiJobCount:
         assert {"lint", "test", "security"} <= jobs, jobs
         assert "push" not in jobs, "'push:' is a trigger, not a job"
 
+    @pytest.mark.guard
     @pytest.mark.parametrize(
         "rel",
         [
@@ -100,6 +101,7 @@ class TestCiJobCount:
                 f"({sorted(_ci_job_names())})"
             )
 
+    @pytest.mark.guard
     def test_no_skill_claims_ci_has_only_three_jobs(self) -> None:
         """The exact stale sentence from the audit, as a regression guard."""
         for rel in ("ogp-change-control/SKILL.md", "ogp-validation-and-qa/SKILL.md"):
@@ -109,6 +111,7 @@ class TestCiJobCount:
             )
 
 
+@pytest.mark.guard
 class TestAgentApiAuthClaim:
     def test_failure_archaeology_marks_token_auth_as_shipped(self) -> None:
         """Reads are still loopback trust, so the correction must stay precise."""
@@ -145,6 +148,7 @@ class TestAdrRangeClaim:
             if re.search(r"^# ADR-\d{3}:", path.read_text(encoding="utf-8"), re.M)
         )
 
+    @pytest.mark.guard
     def test_architecture_contract_does_not_pin_a_closed_adr_range(self) -> None:
         """A hardcoded range is the defect; the fix is to not write one.
 

@@ -92,6 +92,7 @@ def test_example_species_names_match_the_translated_gallery(qtbot, generator, la
     ] == [translator.translate("GalleryData", name) for name in names]
 
 
+@pytest.mark.guard
 def test_the_check_mode_names_a_stale_file(qtbot, generator, monkeypatch, tmp_path):
     """``--check`` is this comparison for a person: it must not pass on a stale file."""
     for source in BUNDLED_EXAMPLES.glob("balcony.*"):

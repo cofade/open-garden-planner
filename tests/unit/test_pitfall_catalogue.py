@@ -132,6 +132,7 @@ def index_rows() -> list[dict[str, Any]]:
     return rows
 
 
+@pytest.mark.guard
 def test_entry_rows_belong_to_the_five_column_index_table() -> None:
     """Every area index file has the standard five-column header."""
     assert len(index_files()) >= 12, "expected at least 12 area index files"
@@ -189,6 +190,7 @@ def legacy_numbers(legacy: str) -> list[str]:
     return LEGACY_NUMBER.findall(legacy)
 
 
+@pytest.mark.guard
 def test_index_ids_are_unique_and_match_the_entries() -> None:
     rows = index_rows()
     ids = [row["id"] for row in rows]
@@ -203,6 +205,7 @@ def test_index_ids_are_unique_and_match_the_entries() -> None:
         assert ENTRY_ID.match(entry_id), f"malformed ID {entry_id}"
 
 
+@pytest.mark.guard
 def test_every_h3_heading_in_the_area_files_is_an_entry_heading() -> None:
     for file in sorted(PITFALLS.glob("*.md")):
         lines = file.read_text(encoding="utf-8").split("\n")
@@ -214,6 +217,7 @@ def test_every_h3_heading_in_the_area_files_is_an_entry_heading() -> None:
             )
 
 
+@pytest.mark.guard
 def test_index_rows_agree_with_their_entries() -> None:
     by_id = {str(entry["id"]): entry for entry in entries()}
     for row in index_rows():
@@ -227,6 +231,7 @@ def test_index_rows_agree_with_their_entries() -> None:
         assert "|" not in fields["Rule"], f"{row['id']}: a rule may not hold a pipe"
 
 
+@pytest.mark.guard
 def test_every_index_row_links_to_its_entry_anchor() -> None:
     for row in index_rows():
         links = LINK.findall(row["where"])
@@ -256,6 +261,7 @@ AREA_INDEX_MAP: dict[str, str] = {
 }
 
 
+@pytest.mark.guard
 def test_entries_appear_in_index_for_their_area() -> None:
     """Every PF-XXX entry appears in the index file dedicated to its area."""
     for row in index_rows():
@@ -267,6 +273,7 @@ def test_entries_appear_in_index_for_their_area() -> None:
         )
 
 
+@pytest.mark.guard
 def test_central_navigation_covers_every_area_index() -> None:
     """Section 11.4 in README.md must link to every area index file."""
     sec = section_11_4()
@@ -279,6 +286,7 @@ def test_central_navigation_covers_every_area_index() -> None:
     )
 
 
+@pytest.mark.guard
 def test_every_entry_has_the_template_fields_and_no_placeholder() -> None:
     for entry in entries():
         fields = entry["fields"]
@@ -293,12 +301,14 @@ def test_every_entry_has_the_template_fields_and_no_placeholder() -> None:
 STATUS_FORMS = re.compile(r"^(?:standing|standing; narrative in \[[^\]]+\]\([^)]+\)|pointer → \[[^\]]+\]\([^)]+\)|retired; narrative in \[[^\]]+\]\([^)]+\))$")
 
 
+@pytest.mark.guard
 def test_every_status_uses_one_of_the_four_forms() -> None:
     for entry in entries():
         status = str(entry["fields"]["Status"])  # type: ignore[index]
         assert STATUS_FORMS.match(status), f"{entry['id']}: Status is not one of the four forms: {status[:60]!r}"
 
 
+@pytest.mark.guard
 def test_pins_name_real_tests_or_say_why_there_are_none() -> None:
     for entry in entries():
         pinned = str(entry["fields"]["Pinned by"])  # type: ignore[index]
@@ -320,6 +330,7 @@ def test_pins_name_real_tests_or_say_why_there_are_none() -> None:
                 )
 
 
+@pytest.mark.guard
 def test_pointer_entries_name_a_home_that_holds_their_issues_and_pins() -> None:
     for entry in entries():
         status = str(entry["fields"]["Status"])  # type: ignore[index]
@@ -354,6 +365,7 @@ def test_pointer_entries_name_a_home_that_holds_their_issues_and_pins() -> None:
         )
 
 
+@pytest.mark.guard
 def test_archive_links_resolve_to_an_existing_anchor() -> None:
     for entry in entries():
         status = str(entry["fields"]["Status"])  # type: ignore[index]
@@ -367,6 +379,7 @@ def test_archive_links_resolve_to_an_existing_anchor() -> None:
                 )
 
 
+@pytest.mark.guard
 def test_redirect_table_resolves_every_legacy_numbered_id() -> None:
     rows = redirect_rows()
     counts: dict[str, int] = {}
@@ -378,6 +391,7 @@ def test_redirect_table_resolves_every_legacy_numbered_id() -> None:
         assert target in index_ids, f"{number} redirects to unknown {target}"
 
 
+@pytest.mark.guard
 def test_redirect_rows_match_the_legacy_field_of_their_entry() -> None:
     by_id = {str(entry["id"]): entry for entry in entries()}
     rows = set(redirect_rows())
@@ -395,6 +409,7 @@ def _stored_size(path: Path) -> int:
     return len(path.read_bytes().replace(b"\r\n", b"\n"))
 
 
+@pytest.mark.guard
 def test_size_budgets_hold() -> None:
     assert _stored_size(README) <= README_MAX_BYTES, (
         f"README §11.4 navigation index {_stored_size(README)} exceeds budget {README_MAX_BYTES}"
@@ -409,6 +424,7 @@ def test_size_budgets_hold() -> None:
         )
 
 
+@pytest.mark.guard
 def test_no_legacy_numbered_headings_remain_outside_the_archive() -> None:
     assert not LEGACY_HEADING.search(README.read_text(encoding="utf-8")), (
         "a §11.4.N heading survived in the README; the entry belongs in pitfalls/ or archive/"
@@ -423,6 +439,7 @@ def test_no_legacy_numbered_headings_remain_outside_the_archive() -> None:
         )
 
 
+@pytest.mark.guard
 def test_every_archive_file_named_by_an_entry_exists() -> None:
     named = set()
     for entry in entries():
@@ -497,6 +514,7 @@ def test_no_legacy_numbered_citation_survives_outside_the_archive() -> None:
 # Defect regression tests: verify the gate actually detects defect variants
 # ---------------------------------------------------------------------------
 
+@pytest.mark.guard
 def test_gate_detects_duplicate_index_id() -> None:
     rows = index_rows()
     ids = [r["id"] for r in rows] + [rows[0]["id"]]  # deliberate duplicate
@@ -510,6 +528,7 @@ def test_gate_detects_wrong_area_index_row() -> None:
     assert area != expected_area, "wrong area prefix must be detected"
 
 
+@pytest.mark.guard
 def test_gate_detects_missing_navigation_entry() -> None:
     index_targets = {"pitfalls/index/01-canvas-geometry.md"}  # missing other 11
     expected = {f"pitfalls/index/{f.name}" for f in index_files()}

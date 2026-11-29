@@ -287,6 +287,7 @@ class TestResolution:
                 wrong.append((species, kind, category, expected, got))
         assert wrong == []
 
+    @pytest.mark.guard
     def test_the_golden_is_what_its_generator_writes(self) -> None:
         """The fixture's provenance is in the repo: the resolver as it stood before the
         extraction, kept statement for statement in the generator script, answers
@@ -354,6 +355,7 @@ class TestResolution:
         assert answer == PLANTS / "categories" / "palm.svg"
         assert asked == [("PERENNIAL", "Tomato", "VEGETABLE", True)]   # with a file test
 
+    @pytest.mark.guard
     def test_the_renderer_skips_a_sprite_whose_file_is_missing(self, qtbot, monkeypatch) -> None:
         """The renderer's own use of the rule: a mapped sprite whose SVG is not on disk
         is skipped, and the plant gets the next sprite in line — as it always did.
@@ -447,6 +449,7 @@ class TestResolution:
         assert apart(without_file, as_category) < 0.05
         assert apart(without_file, own) > 2.0
 
+    @pytest.mark.guard
     def test_the_rule_is_the_old_one_with_files_missing(self, qtbot) -> None:
         """The differential the golden cannot make (the shipped set is complete): the
         old resolver against the extracted rule AND against the renderer, with every
@@ -458,6 +461,7 @@ class TestResolution:
         assert wrong == []
         assert compared == 2 * len(script.missing_sets()) * len(script.cases()[::5]) > 90_000
 
+    @pytest.mark.guard
     def test_the_differential_bites(self, qtbot, monkeypatch) -> None:
         """A renderer that forgets to ask whether the file exists is caught."""
         from open_garden_planner.core import plant_renderer
@@ -635,6 +639,7 @@ class TestTheNameIsMatchedAsAWholeName:
         assert resolve_sprite("TREE", "no such plant", "VEGETABLE") == SpriteRef(
             "categories", "vegetable")
 
+    @pytest.mark.guard
     def test_the_rule_changes_nothing_else_in_the_bundled_data(self) -> None:
         """The blast radius, measured rather than asserted: of the bundled
         species' 123 names, the new rule changes exactly one name — the melon,
@@ -667,6 +672,7 @@ class TestTheNameIsMatchedAsAWholeName:
             ("Windmill Palm", "TREE", "categories/round_deciduous", "categories/palm"),
         ]
 
+    @pytest.mark.guard
     def test_the_change_is_small_and_measured(self) -> None:
         """92 of the golden's 1,624 answers change, and 52 distinct (name, before,
         after) triples are involved: 80 / 41 until #940 added its five species —

@@ -55,6 +55,7 @@ _GEN = _load_generator()
 
 
 class TestFileCoverage:
+    @pytest.mark.guard
     def test_table_matches_files(self) -> None:
         assert {p.stem for p in ALL_SVGS} == set(_GEN.OBJECTS)
 
@@ -169,6 +170,7 @@ class TestDeterminism:
         ]
         assert not drift, f"object sprites drifted from generator output: {sorted(drift)}"
 
+    @pytest.mark.guard
     def test_regenerated_bytes_equal_committed_svg_bytes(self) -> None:
         """L3.0 byte gate: every generated object SVG matches the committed file byte for byte."""
         generated = _GEN.generate_all()

@@ -100,6 +100,7 @@ class TestSpec:
             "ring.frag", "ring.vert",
             "screen.frag", "screen.vert", "water.frag", "water_door.frag"]
 
+    @pytest.mark.guard
     def test_every_module_of_the_package_is_a_hidden_import(self) -> None:
         """The package is imported lazily; the spec names each module, as it does for
         every other lazily loaded part of the app."""
@@ -278,6 +279,7 @@ class TestFrozenSelftestWorkflow:
         assert used == {"actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", "./.github/actions/setup-locked-env"}
         assert used <= set(re.findall(r"uses: (\S+)", _code(CI)))
 
+    @pytest.mark.guard
     def test_it_builds_with_the_release_recipe_not_a_copy_of_it(self) -> None:
         code = _code(FROZEN)
         assert "runs-on: windows-latest" in code
@@ -311,6 +313,7 @@ class TestFrozenSelftestWorkflow:
         assert job - sum(limits) >= 5, "and leave room for the runner's own set-up and clean-up"
         assert f"({sum(limits)} minutes)" in FROZEN, "the comment beside the job's limit states the sum"
 
+    @pytest.mark.guard
     def test_the_comments_say_what_the_bundle_and_the_smoke_really_are(self) -> None:
         """Review round 2, P2-7 / P2-10. The workflow said "no ``_version.py`` is written"
         — the build script always writes one; without ``--version`` it is the version in
@@ -743,6 +746,7 @@ def child_environment_problems(source: str, name: str = "<source>") -> tuple[lis
     return problems, children
 
 
+@pytest.mark.guard
 def test_every_child_environment_of_the_engine_tests_is_built_by_the_helper() -> None:
     """…and nobody builds a child's environment by hand again (``child_environment_problems``
     states the rule). Review round 3, P2-8: this guard used to accept ANY variable that
@@ -826,6 +830,7 @@ STATE_ROW = re.compile(
 CONTRACT_PHRASES = ("G and E and R", "V and not M and A", "nine facts")
 
 
+@pytest.mark.guard
 def test_the_state_contract_is_written_down_in_one_place() -> None:
     """``lifecycle.py``'s module docstring is the contract; every other text LINKS to it.
 
@@ -851,6 +856,7 @@ def test_the_state_contract_is_written_down_in_one_place() -> None:
             assert phrase not in text, f"{where} restates the contract: {phrase!r}"
 
 
+@pytest.mark.guard
 def test_no_adr_file_carries_a_copy_of_the_state_contract() -> None:
     """The decision record was one file until #1035; every ADR file now stays copy-free."""
     adr_files = sorted((REPO / "docs" / "09-architecture-decisions").glob("ADR-*.md"))

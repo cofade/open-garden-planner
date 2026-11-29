@@ -18,12 +18,15 @@ import sys
 import tomllib
 from pathlib import Path
 
+import pytest
+
 import open_garden_planner
 
 ROOT = Path(__file__).resolve().parents[2]
 PYPROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 
 
+@pytest.mark.guard
 def test_the_generated_version_module_is_a_build_artifact() -> None:
     """The stale tracked `_version.py` 1.2.0 made a direct PyInstaller About say 1.2.0.
 
@@ -47,6 +50,7 @@ def test_the_frozen_version_falls_back_without_the_generated_module(monkeypatch)
     assert get_current_version() == open_garden_planner.__version__
 
 
+@pytest.mark.guard
 def test_the_frozen_release_reads_the_version_module_it_wrote(monkeypatch) -> None:
     """The release path still wins: ``build_installer.py`` writes the release version.
 
@@ -64,6 +68,7 @@ def test_the_frozen_release_reads_the_version_module_it_wrote(monkeypatch) -> No
     assert get_current_version() == "9.9.9"
 
 
+@pytest.mark.guard
 def test_the_frozen_spec_bundles_a_generated_version_module() -> None:
     """PyInstaller sees only STATIC imports; the dynamic read needs the spec to list it.
 

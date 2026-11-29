@@ -64,6 +64,7 @@ class TestRegistry:
     def test_registry_matches_loader_table(self) -> None:
         assert set(forge.TEXTURES) == set(_TEXTURE_FILES.values())
 
+    @pytest.mark.guard
     def test_registry_matches_files_on_disk(self) -> None:
         on_disk = {p.stem for p in _TEXTURES.glob("*.png")}
         assert on_disk == set(forge.TEXTURES), (
@@ -175,6 +176,7 @@ class TestDetailTiles:
     held to the same pixel gate. The app paints fills with them above 100 % zoom
     (``core.fill_patterns.brush_for_painter``)."""
 
+    @pytest.mark.guard
     def test_registry_matches_files(self) -> None:
         on_disk = {p.stem for p in (_TEXTURES / "x2").glob("*.png")}
         assert on_disk == set(ALL_NAMES)

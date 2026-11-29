@@ -4,6 +4,8 @@
 
 | Term | Definition |
 |------|-----------|
+| **Guard test** | A test marked `guard` that reads the repository's files (source, tests, documents, workflows) and fails when a rule is broken; it runs no product code. The guard set runs before every push (`pytest tests/ -m "guard and not perf"`, ADR-085). |
+| **Selection** | The test files `scripts/affected_tests.py` prints for the changed files: those whose import closure reaches a changed file, or `FULL` when no rule decides (ADR-085). |
 | **Unit system** | The display/input system of one quantity (length, area, volume, temperature, precipitation or mass); the profile holds one per quantity, and a preset names a set of them. Stored scene geometry and Agent API values remain centimetres/kilograms/Celsius/millimetres (ADR-078, ADR-081). |
 | **Unit profile** | The six per-quantity display systems held by `UnitPreference` and `AppSettings`; a preset names a set, and Custom may mix any rows. A plan never stores it (ADR-081). |
 | **Canada (mixed)** | The provisional unit preset with imperial length and area and metric volume, weather and harvest mass; changing any row makes the profile Custom (ADR-081). |

@@ -17,13 +17,13 @@ Each rule is applied to each changed file and the selection is the union:
 2. a ``tests/**/test_*.py`` file: that file;
 3. another ``.py`` file under ``tests/`` (a helper): every test file that reaches it;
 4. a ``src/open_garden_planner/**/*.py`` module: every test file that reaches it;
-5. a ``scripts/**/*.py`` file: every test file that reaches it;
+5. a ``scripts/**/*.py`` or ``installer/*.py`` file: every test file that reaches it;
 6. any other file under ``src/`` (and, beyond the issue's table, a data file
-   under ``tests/`` or ``scripts/``): every test file that names it, or reaches a
-   module that names it; then the same for its parent folder's name; then FULL;
+   under ``tests/`` or ``scripts/``): every test file that names it or its parent
+   folder, or reaches a module that does; FULL when there is none;
 7. ``docs/**``, ``*.md``, ``.claude/**``, ``.agents/**``, ``.codex/**``,
    ``.github/**``, ``quality/**``, ``installer/**``: the test files that name the
-   file (the guard set covers the rest);
+   file (the guard set covers the rest: ``tests/unit/test_guard_marker.py``);
 8. anything else: FULL.
 
 "Reaches" is the import closure: every ``import`` at any depth of the syntax
@@ -286,8 +286,13 @@ class Repository:
                 selected |= {test for test in self.tests if test.startswith(conftest.folder + "/")}
         return selected
 
-    def naming(self, word: str, among: Iterable[str]) -> set[str]:
-        return {rel for rel in among if word in self.texts[rel]}
+    def naming(self, word: str, among: Iterable[str], *, whole: bool = False) -> set[str]:
+        """Files whose text contains ``word``; with ``whole``, as a name of its own
+        (``data`` matches ``"data"`` and ``/data/``, not ``data.json``)."""
+        if not whole:
+            return {rel for rel in among if word in self.texts[rel]}
+        pattern = re.compile(rf"(?<![\w.-]){re.escape(word)}(?![\w.-])")
+        return {rel for rel in among if pattern.search(self.texts[rel])}
 
 
 def _names_in(node: ast.AST) -> set[str]:
@@ -379,7 +384,7 @@ def classify(repo: Repository, rel: str) -> Change:
         change.rules.append(2)
         if exists:
             change.selected.add(rel)
-    if is_py and rel.startswith(("tests/", "src/open_garden_planner/", "scripts/")):
+    if is_py and rel.startswith(("tests/", "src/open_garden_planner/", "scripts/", "installer/")):
         rule = 3 if rel.startswith("tests/") else 4 if rel.startswith("src/") else 5
         if not (rule == 3 and is_test_file(rel)):
             matched = True
@@ -396,13 +401,12 @@ def classify(repo: Repository, rel: str) -> Change:
         matched = True
         change.rules.append(6)
         everything = list(repo.texts)
-        for word in (name, _parent_name(rel)):
-            if not word:
-                continue
-            referrers = repo.naming(word, everything)
-            change.selected = repo.tests_reaching(referrers)
-            if change.selected:
-                break
+        # Both names, not the first that matches: a module that builds the path at run
+        # time (`core/i18n.py` and the `.qm` catalogs) names only the folder.
+        change.selected = repo.tests_reaching(repo.naming(name, everything))
+        if _parent_name(rel):
+            change.selected |= repo.tests_reaching(
+                repo.naming(_parent_name(rel), everything, whole=True))
         if not change.selected:
             change.full = f"no test file or module names {name} or its folder"
             return change

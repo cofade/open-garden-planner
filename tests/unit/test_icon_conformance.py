@@ -34,6 +34,7 @@ _ICON_FILES = sorted(_ICONS_DIR.glob("*.svg"))
 _PROVENANCE = (_ICONS_DIR / "PROVENANCE.md").read_text(encoding="utf-8")
 
 
+@pytest.mark.guard
 def test_icon_set_is_not_empty() -> None:
     # 72 after #279 (62 Tabler + 10 bespoke); 162 after #310 (150 Tabler + 12 bespoke)
     assert len(_ICON_FILES) >= 160, "the themed icon set must ship with the app"
@@ -43,6 +44,7 @@ def test_provenance_has_no_orphan_entries() -> None:
     assert _gate.check_provenance_orphans(_ICONS_DIR, _PROVENANCE) == []
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize("icon_path", _ICON_FILES, ids=lambda p: p.stem)
 def test_icon_conforms(icon_path: Path) -> None:
     problems = _gate.check_icon(icon_path, _PROVENANCE)

@@ -25,7 +25,7 @@ venv/Scripts/python.exe -m pytest tests/unit/test_i18n.py -v -n 0
 venv/Scripts/python.exe scripts/run_render_tier.py --tier ci
 
 # Lint
-venv/Scripts/python.exe -m ruff check src/
+venv/Scripts/python.exe -m ruff check src/ tests/ scripts/
 
 # Security scan
 venv/Scripts/python.exe -m bandit -r src/ --severity-level high

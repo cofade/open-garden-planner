@@ -37,6 +37,7 @@ def test_the_clone_receives_every_migrated_reference():
             assert fragment["path"] in tracked, fragment["path"]
 
 
+@pytest.mark.guard
 def test_routing_descriptions_have_discriminating_scope_signatures():
     """Contrast task scopes; this does not claim to simulate an agent's router."""
     descriptions = {}

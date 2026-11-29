@@ -107,6 +107,7 @@ def _hue_deg(rgb01: np.ndarray) -> float:
     return h * 360.0
 
 
+@pytest.mark.guard
 class TestPlantForgeArchitecture:
     """Verify core/plant_forge stays strictly Qt-free."""
 

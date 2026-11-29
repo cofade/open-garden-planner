@@ -45,65 +45,103 @@ developer machine buys little: it repeats what CI runs anyway, while the agent w
    a deleted module, a file no rule knows, a `src/` module no test reaches) the answer is `FULL`;
    a change under `src/` never selects nothing. The tool adds no dependency.
 4. **The `guard` marker.** A guard test reads the repository's files and checks a rule; it runs
-   no product code. The 41 files that walk the repository (`rglob`, `os.walk`, `git ls-files`)
-   carry the marker: three on the module (`pytestmark`), the others on the walking tests
-   themselves, because most of these files are product test files with one or two repository
-   scans in them (`test_scene3d_base_stacking.py`: 3 of 55 tests). A module-level marker there
-   would put their product tests into the guard set. `tests/unit/test_guard_marker.py` follows
-   each walk through the module's helpers, fixtures and module-level names and fails for a
-   walking test without the marker; eight files that walk only a `tmp_path` tree are in its
-   exact `NOT_A_GUARD` dictionary.
+   no product code. A test walks the repository when it calls `rglob`, `os.walk`, `git ls-files`
+   or a `glob` over a repository folder (a `**` pattern or a module-constant receiver such as
+   `WORKFLOWS`), itself, through its module's helpers, fixtures and module-level names, or
+   through a walking function of a `scripts/`, `installer/` or `tests/` helper module
+   (`check_skill_citations.check_repo`, `check_agent_context.check_repo`) or the file name of a
+   walking script - unless it takes `tmp_path`, when the helper walks a planted tree. 66 files
+   carry the marker: four on the module (`pytestmark`), the others on the walking tests
+   themselves, because most of these files are product test files with a few repository scans
+   in them (`test_scene3d_base_stacking.py`: 3 of 55 tests). A module-level marker there would
+   put their product tests into the guard set. `tests/unit/test_guard_marker.py` fails for a
+   walking test without the marker, with planted controls for each walk form and for a walk
+   inside an imported helper; ten files are in its exact `NOT_A_GUARD` dictionary (eight walk
+   only `tmp_path` trees, two are render-tier product tests whose helper reads its own log).
+
+**Alternatives considered**:
+
+- *Keep the full local run as the gate.* Rejected by the owner (2026-11-28, #1049): after #1051
+  CI reports the required checks in about 8 and 11 minutes, and the local full run repeats them.
+  The strongest argument for keeping it is the record that CI has been green while the local
+  full suite was red (`ogp-validation-and-qa` §4: process-global `QSettings` statics poisoned 6
+  later tests only in the local collection order). That class depends on the
+  order and the worker split, not on which machine runs: a full CI run with four partitions has
+  its own orders and can catch or miss it as a local run can. The rule keeps a full run as the
+  gate (CI's) and keeps the local full run where the tool cannot decide (`FULL`); a defect that
+  only a local order shows is still found by the developer's next `FULL` run or by the owner's
+  manual test, and is pinned by a test when found.
+- *pytest-testmon.* Rejected: a new dependency (the issue forbids one), a local coverage
+  database that each machine must build with a traced full run, and a second coverage tracer
+  beside `pytest-cov`.
+- *A map from source lines to tests that CI builds* (`--cov-context=test`). Not rejected but
+  deferred: the replay below shows that the import graph is too coarse, so this is the next
+  option, proposed on #1054 and not built here.
 
 **Measurement: the replay of the last 30 merged pull requests** (#984 to #1069, each against
 its own merge commit's tree, durations from the `test-durations-linux` artifact of master run
-46266947882, 3 773 CPU seconds over 760 test files):
+46266947882, 3 773 CPU seconds over 751 test files):
 
 | Measure | Value |
 |---|---|
-| Guard set: number of files, number of tests | 41 files, 290 tests (`-m "guard and not perf"`) |
-| Guard set: median wall time, `-n auto` / `-n 0` | 42.9 s / 129.9 s (pytest's own time, three runs each on the dev box: 41.7, 42.9, 43.7 / 128.8, 129.9, 131.9) |
-| Replay, 30 pull requests: number with `FULL` | 25 |
-| Replay: median share of test files selected | 100 % (the 5 not `FULL`: 92.7 %; 13 of the 30 are version syncs, `FULL` by rule 1) |
-| Replay: median share of CPU seconds selected | 100 % (the 5 not `FULL`: 95.8 %) |
-| Replay: failed tests on CI / of these in the selection or the guard set | 7 failures (6 tests) in 7 failed `Test` runs on 5 branches / 7 (6 in the selection, 1 in the guard set) |
+| Guard set: number of files, number of tests | 66 files, 730 tests (`-m "guard and not perf"`) |
+| Guard set: median wall time, `-n auto` / `-n 0` | 52.1 s / 200.2 s (pytest's own time, three runs each on the dev box: 50.6, 52.1, 52.1 / 199.2, 200.2, 208.9). The printed command runs on workers; serially the set is above #1054's 3-minute mark |
+| Replay, 30 pull requests: number with `FULL` | 28 |
+| Replay: median share of test files selected | 100 % (the 2 not `FULL`: 0.4 % and 2.7 %; 13 of the 30 are version syncs, `FULL` by rule 1) |
+| Replay: median share of CPU seconds selected | 100 % (the 2 not `FULL`: 1.2 % and 4.1 %) |
+| Replay: failed tests on CI / of these in the selection or the guard set | 7 failures (6 tests) in 7 failed `Test` runs on 5 branches / 7 - but see below: this is no evidence of recall |
 
 | Pull request | Changed files | `FULL` | Test files | CPU |
 |---|---|---|---|---|
-| #1067 | 2 | no | 0.4 % | 1.2 % |
-| #1047 | 134 (documents) | no | 2.7 % | 4.1 % |
-| #1027, #1024 | 38 each | no | 92.7 % | 95.8 % |
-| #1016 | 50 | no | 92.9 % | 95.8 % |
+| #1067 (a test and its budget) | 2 | no | 0.4 % | 1.2 % |
+| #1047 (documents) | 134 | no | 2.7 % | 4.1 % |
 | 13 version syncs | 9 to 12 | yes: `pyproject.toml`, `uv.lock` | 100 % | 100 % |
-| #1050, #1021, #1000, #998, #994, #990, #989, #985 | 36 to 240 | yes: the selection is every test file | 100 % | 100 % |
+| #1050, #1027, #1024, #1021, #1016, #1000, #998, #994, #990, #989, #985 | 36 to 240 | yes: the selection is every test file | 100 % | 100 % |
 | #1065, #1048 | 30, 92 | yes: `.gitattributes`, `.gitignore` (rule 8) | 100 % | 100 % |
 | #1064, #1030 | 22, 160 | yes: a deleted module | 100 % | 100 % |
 
+**The guard set's cost.** 350 CPU seconds on CI. The slowest files: `test_settings_chokepoint.py`
+38.9 s, `test_retracted_figures.py` 37.4 s, `test_status_literals_are_translated.py` 33.6 s,
+`test_quick3d_boundary.py` 32.3 s, `test_scene3d_base_stacking.py` 31.9 s (its three scans),
+`test_i18n.py` 25.2 s. Each walks and parses the tree for itself; #1055 (one shared, cached
+source index) is the planned reduction.
+
+**The replay gives no evidence of recall.** All five branches with a failed `Test` run (#1064,
+#1050, #999, #990, #989) are `FULL`, and a `FULL` selection contains every test. Taken without
+the `FULL` answers, the union of the per-file selections of each of those pull requests still
+contains all seven failed tests (one of them, in `test_perf_marker_guard.py`, is a guard), but
+the two pull requests that are not `FULL` had no CI failure to test against. Recall is measured
+when a failure outside the selection appears; then the rule is to add a selection rule.
+
 The same tool, asked about each one of the 462 `src/` modules alone: the median module selects
 90.8 % of the test files and 95.8 % of the CPU seconds; the 10th percentile still selects 49 %
-of the CPU seconds; 306 modules select more than 60 %. The cause is structural: a test that
-imports one widget runs `ui/widgets/__init__.py`, which imports the minimap, which imports the
-canvas view, which imports every tool; and 96 test files build `GardenPlannerApp`, which
-imports almost all of `src/`.
+of the CPU seconds; 306 modules select more than 60 %; 11 are `FULL`. The cause is structural:
+a test that imports one widget runs `ui/widgets/__init__.py`, which imports the minimap, which
+imports the canvas view, which imports every tool; and 96 test files build `GardenPlannerApp`,
+which imports almost all of `src/`. A translation catalog selects every test file: the folder
+name `translations` is named by modules that most tests reach.
 
 **Consequences**:
 
 - The median CPU share is above #1054's stop threshold of 60 %: the import graph is too coarse
-  to shorten a typical local run. The rule still holds - CI is the gate, a documents or
-  workflow change runs the guard set and the few tests that name the file (#1047: 4 % of the
-  CPU), and a small script or test change runs little (#1067: 1 %). The next option, a map from
-  source lines to tests that CI builds with `--cov-context=test`, is proposed on #1054 and not
-  built here.
-- A failure outside the selection is found on CI and not on the developer machine. The replay
-  found none: every failed `Test` test of the 30 branches was in the selection or the guard set.
-  When one appears, the fix is a new rule in `scripts/affected_tests.py` with its unit test.
+  to shorten a typical local run, and a typical feature pull request still runs the full suite
+  locally (`FULL`). The rule changes where it helps: CI is the gate, a documents or workflow
+  change runs the guard set and the few tests that name the file (#1047: 4 % of the CPU), and a
+  small test or script change runs little (#1067: 1 %).
+- A failure outside the selection is found on CI and not on the developer machine. When one
+  appears, the fix is a new rule in `scripts/affected_tests.py` with its unit test.
 - Cut, stated: what a conftest-imported module imports in turn counts only for the tests whose
   own closure reaches it (`tests/conftest.py` imports `GardenPlannerApp` in a session autouse
   fixture; taking its closure would make every change `FULL`). Dynamic imports by computed
   name, and files read by a path built at run time, are not seen; the guard set and CI cover them.
-- Beyond the issue's table, a data file under `tests/` or `scripts/` (`tests/data/issue_registry.json`,
-  `scripts/i18n_bindings.json`) uses rule 6's text search instead of rule 8's `FULL`, `installer/`
-  `.py` files are graph nodes like scripts, and a rule-7 file selects the tests that name it
-  (`test_gate_commands.py` pins `ci.yml`).
+  The text rules (6, 7, a script named by its file name) are substring matches: they can
+  over-select a short name.
+- Beyond the issue's table: a data file under `tests/` or `scripts/` (`tests/data/issue_registry.json`,
+  `scripts/i18n_bindings.json`) uses rule 6's text search instead of rule 8's `FULL`; rule 6
+  takes the file's name and its folder's name together (a loader that builds the path at run
+  time names only the folder); `installer/*.py` files are graph nodes and select like scripts;
+  and a rule-7 file selects the tests that name it (`test_gate_commands.py` pins `ci.yml`).
 - Tests: `tests/unit/test_affected_tests.py` (each rule, each import form, the conftest cases,
-  the output and the rule text), `tests/unit/test_guard_marker.py` (the marker and its control).
-  Cross-refs: ADR-058, §8.10.4, #1051, #1055 (a shared source index for the guard tests).
+  the output and the rule text in every home), `tests/unit/test_guard_marker.py` (the marker and
+  its controls). Cross-refs: ADR-058, §8.10.4, #1051, #1055 (a shared source index for the guard
+  tests).

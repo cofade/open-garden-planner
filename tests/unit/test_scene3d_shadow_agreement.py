@@ -351,6 +351,7 @@ def _table_cells(text: str, name: str) -> list[list[str]]:
     return rows
 
 
+@pytest.mark.guard
 def test_the_adr_s_table_is_the_documented_one() -> None:
     """ADR-059's builders addendum holds the full table: 24 rows (16, and L4's eight), each with the
     script's three number cells, character for character."""

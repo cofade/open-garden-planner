@@ -17,6 +17,8 @@ import inspect
 import pkgutil
 from pathlib import Path
 
+import pytest
+
 import open_garden_planner.core.tools as tools_package
 from open_garden_planner.core.tools.base_tool import BaseTool
 
@@ -62,6 +64,7 @@ def _named_tools() -> dict[str, tuple[tuple[str | None, str], tuple[str | None, 
     return found
 
 
+@pytest.mark.guard
 def test_every_tool_looks_up_the_name_it_declares() -> None:
     tools = _named_tools()
     assert len(tools) == EXPECTED, sorted(tools)

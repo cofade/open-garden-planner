@@ -242,7 +242,7 @@ A stylesheet's box rules beat the sizes widget code sets, silently (PF-UI-38, PF
 1. **Create feature branch**: `feature/US-X.X-short-description`
 2. **Read user story** from roadmap
 3. **Implement** with type hints
-4. **Write tests**, run lint (`pytest tests/ -v && ruff check src/`)
+4. **Write tests**, run the selected tests, the guard set and lint (`scripts/affected_tests.py`, then the two commands it prints, then `ruff check src/ tests/ scripts/`; §8.10.4, ADR-085)
 5. **Write integration test** — see section 8.10; mandatory, no exceptions
 6. **Manual testing** by user
 7. **Commit** after approval: `feat(US-X.X): Description`
@@ -2104,7 +2104,8 @@ reaches each one (the eight rules are in the module docstring of `scripts/affect
 The guard set is every test marked `guard`: a test that reads the repository's files and
 checks a rule, so it can fail for a change no import reaches (a document, a workflow, a new
 file). `tests/unit/test_guard_marker.py` fails when a test that walks the repository
-(`rglob`, `os.walk`, `git ls-files`) has no marker. The direction of the risk is the same as
+(`rglob`, `os.walk`, `git ls-files`, a `glob` over a repository folder, or a walking
+`scripts/` helper such as `check_skill_citations.check_repo`) has no marker. The direction of the risk is the same as
 before, one step later: a test outside the selection that fails is found on CI and not on the
 developer machine, and the pull request is not ready until CI is green. When a selected run
 passes beside a red CI run, §11.4 records the precedent for the fix: request the fixture the

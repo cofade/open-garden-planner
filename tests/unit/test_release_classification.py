@@ -15,6 +15,7 @@ from scripts.check_release_classification import (
 )
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize(
     "path,expected",
     [
