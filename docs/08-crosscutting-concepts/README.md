@@ -4332,7 +4332,7 @@ docstring's indentation in `__doc__`, which the SDK publishes as the description
 so the write tools sit in an `if r.writes_active:` block one level deeper (where
 they were inside `build_server()`), and the four file tools, open before #812,
 keep their shallower indentation and rely on the registrar's own gate. The golden
-snapshot `tests/data/agent_api_surface.json` catches any slip.
+snapshot `tests/data/agent_api_surface.json` catches any slip (PF-API-24).
 
 **Toolsets in the connect URL — a visibility filter, not a permission (#812, ADR-084).**
 A client may append `toolsets=core,garden` to its URL (`?toolsets=...`, combinable with
@@ -4348,7 +4348,7 @@ the parameter: it exists to keep a small client's tool list short, never to rest
 Read in `mcp` 1.30's `lowlevel/server.py` (`_get_cached_tool_definition`): the SDK looks a called tool up in what the last listing returned,
 so a call to an unlisted tool skips the SDK's own JSON-schema checks of the arguments and of the
 result (it logs "not listed, no validation will be performed"); the tool's own argument
-validation still refuses a malformed call. Pinned by `tests/unit/test_agent_api_toolsets.py` and, through a real client,
+validation still refuses a malformed call (PF-API-25). Pinned by `tests/unit/test_agent_api_toolsets.py` and, through a real client,
 `tests/integration/test_agent_api_toolsets.py`. Onboarding (`services/ai_client_onboarding.py`) respects a filter the user
 added by hand: `is_stale` compares the parsed URLs without `toolsets` (the token still counts, so a rotated one reads as
 stale), and a re-install passes `registered_toolsets(...)` back into `install_to_client(toolsets=...)`, except through a

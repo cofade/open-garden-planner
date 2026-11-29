@@ -347,3 +347,41 @@ dogfood harness found none of them.
 - **Legacy:** none (new entry)
 
 Readiness completion masked Cancel, while a bridge timeout left stateful calls queued. An export operation now synchronizes abandonment with begin/render admission and queues lease cleanup on Qt. Already-started rendering returns its actual outcome. See section 8.31 and ADR-062 for the current lifecycle contract.
+### PF-API-24
+
+- **Rule:** A tool's docstring, indentation included, is part of the published surface: the SDK publishes `fn.__doc__` as is and Python 3.13 strips docstring indentation at compile time, so moving a tool to another nesting depth or another Python changes its description.
+- **Pinned by:** `tests/unit/test_agent_api_surface.py::test_live_surface_matches_snapshot`; `tests/unit/test_agent_api_surface.py::test_toolchain_move_with_changed_surface_is_refused_not_diffed`
+- **Source:** #811, #812, ADR-084
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+FastMCP takes a tool's description from `fn.__doc__` unchanged. On Python 3.11 that string keeps
+the source indentation of every line after the first, so when #812 moved the tools out of
+`build_server()` into `agent_api/tools/*.py`, the write tools had to stay one level deeper (inside
+`if r.writes_active:`) and the four file tools, open before #812, had to keep their shallower
+indentation, or 31 descriptions would have changed by whitespace alone. Python 3.13 strips that
+indentation at compile time, so the same source publishes different descriptions there. The
+golden snapshot catches the first case as a diff; it records the toolchain (Python minor, `mcp`,
+`pydantic`) and, when the surface differs under another toolchain, says the difference may be the
+toolchain's instead of printing a diff of 58 re-indented descriptions. Never re-indent or re-wrap
+a tool's docstring as a side effect of moving it; a toolchain move that changes the surface is
+regenerated in a change of its own.
+
+### PF-API-25
+
+- **Rule:** Overriding `FastMCP.list_tools` to hide tools also switches off the SDK's JSON-schema checks of the arguments and the result of every unlisted tool, so a hidden tool is a visibility filter, never a sandbox, and its own argument validation must still refuse a malformed call.
+- **Pinned by:** `tests/integration/test_agent_api_toolsets.py::test_a_hidden_tool_is_still_callable`
+- **Source:** #812, ADR-084
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+The `?toolsets=` filter (`AgentMCP.list_tools`) returns fewer tools than are registered. The MCP
+SDK's low-level server (`mcp` 1.30, `lowlevel/server.py`, `_get_cached_tool_definition`) looks a
+called tool up in the definitions the last listing returned and validates the arguments and the
+structured result against them; for a tool it does not find it logs "not listed, no validation
+will be performed" and calls it anyway. The call still works and the write-token check still
+runs (it is in the handler, not the listing), and FastMCP's own pydantic validation of the
+arguments still refuses a malformed call, which is what the pinning test asserts. Overriding the
+public `list_tools` was chosen over rewriting the SDK's private list handler, which would keep
+those checks at the cost of depending on SDK internals. Never present a hidden tool as
+unreachable, and never rely on the SDK's schema check alone for a tool that may be hidden.
