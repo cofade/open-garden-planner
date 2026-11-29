@@ -492,10 +492,13 @@ def _reset_app_settings():
     yield
     leaked_patch = settings_module.create_qsettings is not counted_create_qsettings
     settings_module.create_qsettings = factory
-    verdict = _probe_black_hole() or (
-        "this test left app.settings.create_qsettings replaced; restore it before "
-        "the test ends (monkeypatch does)" if leaked_patch else None
-    )
+    verdicts = [_probe_black_hole()]
+    if leaked_patch:
+        verdicts.append(
+            "this test left app.settings.create_qsettings replaced; restore it before "
+            "the test ends (monkeypatch does)"
+        )
+    verdict = "; ".join(v for v in verdicts if v) or None
     drifted = _names()
     if drifted != expected:
         # Restore first, so the rest of the session stays on this process's own
