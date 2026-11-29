@@ -266,8 +266,7 @@ Full how-to (step-by-step, `.ts` format, recompile command): see `docs/08-crossc
   sun), #1029 (SVG polish). Owner calls
   wait on #806 (eye-level night), #809, #831 (pane AO) and #1012 (`aoBias` swim).
 - Live decisions that constrain the next change:
-  - Agent parity (epic #810, ADR-084): #811 shipped in v1.43.5; children run in the
-    epic's order, #812 next.
+  - Agent parity (epic #810, ADR-084): children run in the epic's order; #812 next.
   - 3D Model reuse (#531, ADR-069 addendum): a regrown part loads new buffers into the
     geometry object its live Model already has (`BufferGeometry.reload`); never a new
     geometry object on a live Model. Cache releases count `Quick3DSink.items_retired`.
