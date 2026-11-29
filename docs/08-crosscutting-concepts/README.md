@@ -2593,10 +2593,11 @@ on the GPU (another agent may have run short CPU-only commands):
 135 tests are ALONE and 150 PARALLEL. Phase B is 58 % of the runner's wall time (A + B, the
 same tests as the serial run, is 991 s: 0.75 of serial): `test_quick3d_lifecycle.py` (351 s
 serial) and the workspace file (150 s) are alone by rule, and the mixed modules start their
-driver again in B. That is #1052's stop condition: the parallel gain waits for #1053 (fewer
-driver starts), and the worker sweep (1-4) was not run. The one failure, in C,
-`test_a_pan_step_beside_the_live_3d_view_costs_at_most_1_3_times` (canvas 874 x 881 against
-874 x 921), fails on master alone too and is not caused by the split.
+driver again in B. That is #1052's stop condition, so the worker sweep (1-4 workers, three
+runs each) and the measured default for `--workers` are deferred to after #1053, which reduces
+the driver starts of the two alone files and of the mixed modules (ADR-058 addendum, #1052).
+The one failure, in C, `test_a_pan_step_beside_the_live_3d_view_costs_at_most_1_3_times`
+(canvas 874 x 881 against 874 x 921), fails on master alone too (#1068).
 
 Without `OGP_RENDER3D=1` the tier skips with a reason; on Linux it also needs `DISPLAY`. The
 helper (`quick3d_render_support.render_env`) gives the DRIVER the real platform and this
