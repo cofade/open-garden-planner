@@ -4340,7 +4340,9 @@ A client may append `toolsets=core,garden` to its URL (`?toolsets=...`, combinab
 `ContextVar` (`_requested_toolsets`) and strips the parameter from the query string exactly as
 it strips `token`; `AgentMCP.list_tools` then lists only the tools of the named toolsets. No
 parameter lists every tool (the default, and what the golden snapshot records); unknown names
-are ignored; when no name is known every tool is listed rather than none. **A tool that is not
+are ignored; when no name is known every tool is listed rather than none. A known name with no
+tool yet (`library` and `settings` today) is honoured as asked: `?toolsets=settings` alone lists
+**nothing** (pinned by `test_a_known_but_empty_toolset_lists_nothing`). **A tool that is not
 listed can still be called**, and the write-token check is exactly the same with or without
 the parameter: it exists to keep a small client's tool list short, never to restrict anyone.
 Read in `mcp` 1.30's `lowlevel/server.py` (`_get_cached_tool_definition`): the SDK looks a called tool up in what the last listing returned,
