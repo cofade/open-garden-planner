@@ -85,6 +85,18 @@ def test_printed_node_ids_and_labels_are_escaped(tmp_path: Path, capsys) -> None
             assert line.count("|") in (3, 5), line
 
 
+def test_node_ids_with_spaces_stay_distinct(tmp_path: Path, capsys) -> None:
+    """`\\S+` cut an ID at its first space, merging every parameter that shares a prefix."""
+    current = _report(tmp_path / "now.txt", [
+        (3.0, "call", "tests/unit/test_a.py::test_x[two workers]"),
+        (4.0, "call", "tests/unit/test_a.py::test_x[two runners]"),
+    ])
+    assert main(["--current", str(current)]) == 0
+    out = capsys.readouterr().out
+    assert "2 timed tests." in out
+    assert "test_x[two workers]" in out and "test_x[two runners]" in out
+
+
 def test_unparsable_and_foreign_lines_are_ignored(tmp_path: Path, capsys) -> None:
     baseline = tmp_path / "base.txt"
     baseline.write_bytes(b"\xff\xfe\x00garbage\n1.2.3s call tests/a.py::t\nnot a line\n"

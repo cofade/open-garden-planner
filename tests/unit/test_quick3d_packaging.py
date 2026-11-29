@@ -362,6 +362,13 @@ class TestFrozenSelftestWorkflow:
         assert name.group(1) not in contexts and not [c for c in contexts if "frozen" in c.lower()]
 
 
+#: The two engine commands of `render3d`, exactly (#1051).
+ENGINE_COMMANDS = (
+    'xvfb-run -a -s "-screen 0 1920x1080x24" python -m pytest ${{ matrix.files }} -v -n 0',
+    "python -m pytest ${{ matrix.files }} -v -n 0",
+)
+
+
 class TestRenderJob:
     def _job(self) -> str:
         start = CI.index("\n  render3d:\n")
@@ -429,6 +436,8 @@ class TestRenderJob:
         """
         job = self._parsed()
         matrix = job["strategy"]["matrix"]
+        # An `exclude` drops a combination - and its tests - without touching the lists below.
+        assert set(matrix) == {"os", "group", "include"}, sorted(matrix)
         assert matrix["os"] == ["ubuntu-24.04", "windows-latest"]
         assert matrix["group"] == ["a", "b", "c", "d"]
         assert job["name"] == "Render 3D (${{ matrix.os }}, ${{ matrix.group }})"
@@ -447,6 +456,9 @@ class TestRenderJob:
 
         engine = [s for s in job["steps"] if "${{ matrix.files }}" in str(s.get("run", ""))]
         assert len(engine) == 2, "one engine step per operating system"
+        # In full: a prefix such as `echo` would keep every substring and suffix check green.
+        assert sorted(step["run"] for step in engine) == sorted(ENGINE_COMMANDS), [
+            step["run"] for step in engine]
         workspace = [s for s in job["steps"] if WORKSPACE_RENDER in str(s.get("run", ""))]
         budget = [s for s in job["steps"]
                   if "::test_real_engine_scrubs_300_models_within_frame_budget" in str(s.get("run", ""))]
@@ -480,6 +492,22 @@ class TestRenderJob:
         assert "QT_QPA_PLATFORM" not in _code(self._job()), (
             "the pytest process stays offscreen; the test helper gives the DRIVER a real "
             "platform (quick3d_render_support.render_env)")
+
+    @pytest.mark.parametrize("old, new", [
+        ("        group: [a, b, c, d]\n",
+         "        group: [a, b, c, d]\n        exclude:\n          - os: windows-latest\n            group: a\n"),
+        ("run: python -m pytest ${{ matrix.files }} -v -n 0",
+         "run: echo python -m pytest ${{ matrix.files }} -v -n 0"),
+        ('run: xvfb-run -a -s "-screen 0 1920x1080x24" python -m pytest ${{ matrix.files }}',
+         'run: echo xvfb-run -a -s "-screen 0 1920x1080x24" python -m pytest ${{ matrix.files }}'),
+    ], ids=["exclude", "echo_windows", "echo_linux"])
+    def test_the_group_pin_rejects_a_dropped_test(self, monkeypatch, old: str, new: str) -> None:
+        import tests.unit.test_quick3d_packaging as module
+
+        assert CI.count(old) == 1, old
+        monkeypatch.setattr(module, "CI", CI.replace(old, new))
+        with pytest.raises(AssertionError):
+            self.test_the_groups_split_the_old_file_list_and_run_the_workspace_gates_once()
 
     def test_every_workspace_filter_term_still_names_a_test(self) -> None:
         """A renamed test would make `-k` select nothing and CI would stay green."""

@@ -1450,6 +1450,14 @@ TEST_PARTITION_COMMANDS = [
      "--shard=${{", "matrix.shard", f"}}}}/{PARTITIONS}", "2>&1"],
     ["tee", "test-durations.txt"],
 ]
+#: The steps of the required `Test` job that only report, and may therefore be advisory.
+TEST_REPORT_ONLY_STEPS = {
+    "Download the partitions' duration reports",
+    "Join the four reports",
+    "Upload the per-test duration report",
+    "Report test durations against master",
+}
+
 #: The same script as whitespace-split tokens. `_commands_of` drops the operator between two
 #: commands, so `pytest … || tee …` and `pytest … & tee …` (a red suite reported green) give
 #: the same argv list as the real pipe; this list keeps the `|` (#1051 review round 2).
@@ -1647,9 +1655,14 @@ def _assert_test_topology(workflow: dict) -> None:
         'test "${{ needs.test-shards.result }}" = success',
         'test "${{ needs.test-perf.result }}" = success',
     ]
+    # The report-only steps carry `continue-on-error`, so an artifact or summary hiccup cannot
+    # turn `Test` red after every partition passed; nothing else in the job may (#1051).
+    advisory = {step.get("name") for step in aggregate["steps"] if step.get("continue-on-error")}
+    assert advisory == TEST_REPORT_ONLY_STEPS, advisory ^ TEST_REPORT_ONLY_STEPS
     for step in aggregate["steps"]:
-        assert not step.get("continue-on-error"), step.get("name")
         assert "if" not in step, f"`{step.get('name')}` in `Test` is conditional"
+    shard_advisory = {step.get("name") for step in shards["steps"] if step.get("continue-on-error")}
+    assert shard_advisory == {"Upload the partition's duration report"}, shard_advisory
     # The duration report chain: the artifact name is the one ADR-058 refers to, all four
     # partitions are joined, and the baseline is a PUSH to master - a fork's pull request
     # from a branch named `master` matches `--branch master` too, and is untrusted.
@@ -1691,7 +1704,8 @@ def test_the_test_partitions_and_their_aggregate_are_pinned() -> None:
     "or_true", "exit_0", "collect_only", "subdirectory", "k_filter", "addopts_env",
     "no_pipefail", "second_shard_override", "baseline_from_any_event", "one_report_joined",
     "or_tee", "background_tee", "plugins_env", "require_without_errexit", "workflow_env",
-    "no_translation_gate", "advisory_translation_gate",
+    "no_translation_gate", "advisory_translation_gate", "advisory_require_step",
+    "advisory_test_step", "advisory_aggregate_job",
 ])
 def test_test_topology_pin_rejects_a_partition_that_cannot_fail_test(mutation: str) -> None:
     import yaml
@@ -1753,6 +1767,12 @@ def test_test_topology_pin_rejects_a_partition_that_cannot_fail_test(mutation: s
         require["shell"] = "bash {0}"
     elif mutation == "workflow_env":
         workflow["env"] = {"PYTEST_ADDOPTS": "--co"}
+    elif mutation == "advisory_require_step":
+        require["continue-on-error"] = True
+    elif mutation == "advisory_test_step":
+        run_step["continue-on-error"] = True
+    elif mutation == "advisory_aggregate_job":
+        jobs["test"]["continue-on-error"] = True
     elif mutation in ("no_translation_gate", "advisory_translation_gate"):
         gate = next(s for s in jobs["test-perf"]["steps"]
                     if s.get("run") == "python scripts/check_translations.py")
@@ -1803,6 +1823,13 @@ def test_the_coverage_floor_step_is_pinned() -> None:
     assert "--xml coverage.xml" in str(step.get("run")), (
         "the floor step must read the `coverage.xml` the coverage steps write"
     )
+    # The whole command, as tokens: `|| true`, `; exit 0` or a second command would leave
+    # the substring check above green while the floor no longer decides the job (#1051).
+    assert str(step.get("run")).split() == [
+        "python", "scripts/check_coverage_floors.py", "--xml", "coverage.xml",
+        "--report", "coverage-summary.json",
+    ], step.get("run")
+    assert step.get("shell") in (None, "bash"), step.get("shell")
     assert not step.get("continue-on-error"), (
         "the floor step must not set continue-on-error: it is the required status check"
     )

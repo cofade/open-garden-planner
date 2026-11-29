@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Replay twenty-five in-tree perturbations of ``ci.yml`` and assert the gate pins notice.
+"""Replay twenty-seven in-tree perturbations of ``ci.yml`` and assert the gate pins notice.
 
 ``tests/unit/test_gate_commands.py::test_ci_runs_the_whole_perf_set_serially`` is the
 pin that keeps the perf gate honest: the ``Test performance`` job (``test-perf``) must run
@@ -8,8 +8,9 @@ them, and the serial coverage job must measure them separately.
 ``test_the_test_partitions_and_their_aggregate_are_pinned`` keeps the required ``Test``
 check honest since #1051: it aggregates the four ``test-shards`` partitions and
 ``test-perf``, and a failed partition must fail it rather than skip it. This harness
-verifies that the two pins catch regressions across 23 perturbations (and continue to
-pass 2 benign controls).
+verifies that the two pins catch regressions across 25 perturbations (and continue to
+pass 2 benign controls). ``test_the_coverage_floor_step_is_pinned``
+keeps the floor command whole.
 
 Each case edits ``ci.yml``, runs the pin, and records whether the pin failed. A case
 that *should* be caught but is not, or a case that should pass but fails, is a real finding:
@@ -50,6 +51,7 @@ WORKFLOW = REPO / ".github" / "workflows" / "ci.yml"
 PINS = (
     "tests/unit/test_gate_commands.py::test_ci_runs_the_whole_perf_set_serially",
     "tests/unit/test_gate_commands.py::test_the_test_partitions_and_their_aggregate_are_pinned",
+    "tests/unit/test_gate_commands.py::test_the_coverage_floor_step_is_pinned",
 )
 BACKUP = Path(__file__).resolve().parent / ".replay_gate_mutations.backup"
 LOCK = Path(__file__).resolve().parent / ".replay_gate_mutations.lock"
@@ -217,6 +219,26 @@ MUTATIONS: tuple[Mutation, ...] = (
         "caught",
         lambda t: _replace(t, f"{SHARD_RUN}\n", f"{SHARD_RUN} || true\n"),
         lambda p: _assert_true("|| true" in _step(p, "test-shards", "Run tests")["run"]),
+    ),
+    Mutation(
+        "continue-on-error on Require every partition",
+        "caught",
+        lambda t: _replace(
+            t,
+            "      - name: Require every partition\n        shell: bash\n",
+            "      - name: Require every partition\n        continue-on-error: true\n        shell: bash\n",
+        ),
+        lambda p: _assert_true(_step(p, "test", "Require every partition").get("continue-on-error")),
+    ),
+    Mutation(
+        "|| true on the coverage floor",
+        "caught",
+        lambda t: _replace(
+            t,
+            "        run: python scripts/check_coverage_floors.py --xml coverage.xml --report coverage-summary.json\n",
+            "        run: python scripts/check_coverage_floors.py --xml coverage.xml --report coverage-summary.json || true\n",
+        ),
+        lambda p: _assert_true("|| true" in _step(p, "coverage-floor", "Enforce package line floors")["run"]),
     ),
     Mutation(
         "|| instead of | between a partition and tee",

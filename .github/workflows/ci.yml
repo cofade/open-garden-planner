@@ -110,6 +110,7 @@ jobs:
 
       - name: Upload the partition's duration report
         if: always()
+        continue-on-error: true  # report only: never decides the required Test (#1051)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-durations-linux-${{ matrix.shard }}
@@ -186,15 +187,18 @@ jobs:
           python-version: "3.11.9"
 
       - name: Download the partitions' duration reports
+        continue-on-error: true  # report only: never decides the required Test (#1051)
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: test-durations-linux-*
           path: durations/
 
       - name: Join the four reports
+        continue-on-error: true  # report only: never decides the required Test (#1051)
         run: cat durations/*/test-durations.txt > test-durations.txt
 
       - name: Upload the per-test duration report
+        continue-on-error: true  # report only: never decides the required Test (#1051)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-durations-linux
@@ -208,6 +212,7 @@ jobs:
       # On a red run this job stops at its first step, so the joined artifact and this
       # report exist for green runs only; a red partition's own report is still uploaded.
       - name: Report test durations against master
+        continue-on-error: true  # report only: never decides the required Test (#1051)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
