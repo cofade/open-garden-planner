@@ -99,6 +99,11 @@
     "state": "MERGED",
     "title": "feat(3d): the 3D backlog package (#475, #736, #808, #888, #895, #971, #972, #974, #1013)"
   },
+  "1051": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "CI topology: split Test and Coverage into 4 partitions and Render 3D into 4 groups"
+  },
   "1061": {
     "is_pr": false,
     "state": "OPEN",

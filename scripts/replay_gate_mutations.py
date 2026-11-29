@@ -1,11 +1,15 @@
 #!/usr/bin/env python
-"""Replay sixteen in-tree perturbations of ``ci.yml`` and assert the perf gate pin notices.
+"""Replay twenty in-tree perturbations of ``ci.yml`` and assert the gate pins notice.
 
 ``tests/unit/test_gate_commands.py::test_ci_runs_the_whole_perf_set_serially`` is the
-pin that keeps the perf gate honest: the ``Test`` job must run the wall-clock-sensitive
-tests alone and serially, the coverage partitions must deselect them, and the serial
-coverage job must measure them separately. This harness verifies that the gate pin assertions
-catch regressions across 14 perturbations (and continue to pass 2 benign controls).
+pin that keeps the perf gate honest: the ``Test performance`` job (``test-perf``) must run
+the wall-clock-sensitive tests alone and serially, the coverage partitions must deselect
+them, and the serial coverage job must measure them separately.
+``test_the_test_partitions_and_their_aggregate_are_pinned`` keeps the required ``Test``
+check honest since #1051: it aggregates the four ``test-shards`` partitions and
+``test-perf``, and a failed partition must fail it rather than skip it. This harness
+verifies that the two pins catch regressions across 18 perturbations (and continue to
+pass 2 benign controls).
 
 Each case edits ``ci.yml``, runs the pin, and records whether the pin failed. A case
 that *should* be caught but is not, or a case that should pass but fails, is a real finding:
@@ -43,7 +47,10 @@ import yaml
 
 REPO = Path(__file__).resolve().parent.parent
 WORKFLOW = REPO / ".github" / "workflows" / "ci.yml"
-PIN = "tests/unit/test_gate_commands.py::test_ci_runs_the_whole_perf_set_serially"
+PINS = (
+    "tests/unit/test_gate_commands.py::test_ci_runs_the_whole_perf_set_serially",
+    "tests/unit/test_gate_commands.py::test_the_test_partitions_and_their_aggregate_are_pinned",
+)
 BACKUP = Path(__file__).resolve().parent / ".replay_gate_mutations.backup"
 LOCK = Path(__file__).resolve().parent / ".replay_gate_mutations.lock"
 
@@ -92,7 +99,7 @@ class Mutation:
 
 
 def _verify_dead_gate(p: dict[str, Any]) -> None:
-    _assert_true(sorted(p["jobs"]["test"]["needs"]) == ["dead-gate"])
+    _assert_true(sorted(p["jobs"]["test-perf"]["needs"]) == ["dead-gate"])
     _assert_present(p["jobs"]["dead-gate"], "if")
 
 
@@ -108,7 +115,7 @@ MUTATIONS: tuple[Mutation, ...] = (
             f"      - name: {QUIET_STEP}\n",
             f"      - name: {QUIET_STEP}\n        continue-on-error: true\n",
         ),
-        lambda p: _assert_true(_step(p, "test", QUIET_STEP).get("continue-on-error")),
+        lambda p: _assert_true(_step(p, "test-perf", QUIET_STEP).get("continue-on-error")),
     ),
     Mutation(
         "quiet-runner step if:",
@@ -118,7 +125,7 @@ MUTATIONS: tuple[Mutation, ...] = (
             f"      - name: {QUIET_STEP}\n",
             f"      - name: {QUIET_STEP}\n        if: true\n",
         ),
-        lambda p: _assert_present(_step(p, "test", QUIET_STEP), "if"),
+        lambda p: _assert_present(_step(p, "test-perf", QUIET_STEP), "if"),
     ),
     Mutation(
         "serial step continue-on-error",
@@ -141,18 +148,65 @@ MUTATIONS: tuple[Mutation, ...] = (
         lambda p: _assert_present(_step(p, "coverage-perf", SERIAL_STEP), "if"),
     ),
     Mutation(
-        "test job continue-on-error",
+        "test-perf job continue-on-error",
         "caught",
         lambda t: _replace(
-            t, "  test:\n    name: Test\n", "  test:\n    continue-on-error: true\n    name: Test\n"
+            t,
+            "  test-perf:\n    name: Test performance\n",
+            "  test-perf:\n    continue-on-error: true\n    name: Test performance\n",
         ),
-        lambda p: _assert_true(p["jobs"]["test"].get("continue-on-error")),
+        lambda p: _assert_true(p["jobs"]["test-perf"].get("continue-on-error")),
     ),
     Mutation(
-        "test job if:",
+        "test-perf job if:",
         "caught",
-        lambda t: _replace(t, "  test:\n    name: Test\n", "  test:\n    if: true\n    name: Test\n"),
-        lambda p: _assert_present(p["jobs"]["test"], "if"),
+        lambda t: _replace(
+            t,
+            "  test-perf:\n    name: Test performance\n",
+            "  test-perf:\n    if: true\n    name: Test performance\n",
+        ),
+        lambda p: _assert_present(p["jobs"]["test-perf"], "if"),
+    ),
+    Mutation(
+        "test-shards job continue-on-error",
+        "caught",
+        lambda t: _replace(
+            t,
+            "  test-shards:\n    name: Test partition (${{ matrix.shard }})\n",
+            "  test-shards:\n    continue-on-error: true\n"
+            "    name: Test partition (${{ matrix.shard }})\n",
+        ),
+        lambda p: _assert_true(p["jobs"]["test-shards"].get("continue-on-error")),
+    ),
+    Mutation(
+        "test-shards job if:",
+        "caught",
+        lambda t: _replace(
+            t,
+            "  test-shards:\n    name: Test partition (${{ matrix.shard }})\n",
+            "  test-shards:\n    if: true\n    name: Test partition (${{ matrix.shard }})\n",
+        ),
+        lambda p: _assert_present(p["jobs"]["test-shards"], "if"),
+    ),
+    Mutation(
+        "test-shards missing a partition",
+        "caught",
+        lambda t: _replace(
+            t,
+            "        shard: [0, 1, 2, 3]\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n\n",
+            "        shard: [0, 1, 2]\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n\n",
+        ),
+        lambda p: _assert_true(p["jobs"]["test-shards"]["strategy"]["matrix"]["shard"] == [0, 1, 2]),
+    ),
+    Mutation(
+        "Test aggregate tolerates a failed perf job",
+        "caught",
+        lambda t: _replace(
+            t,
+            '          test "${{ needs.test-perf.result }}" = success\n',
+            '          test "${{ needs.test-perf.result }}" != failure\n',
+        ),
+        lambda p: _assert_true("!= failure" in _step(p, "test", "Require every partition")["run"]),
     ),
     Mutation(
         "coverage job continue-on-error",
@@ -170,8 +224,8 @@ MUTATIONS: tuple[Mutation, ...] = (
         lambda t: _replace(
             _replace(
                 t,
-                "  test:\n    name: Test\n",
-                "  test:\n    name: Test\n    needs: [dead-gate]\n",
+                "  test-perf:\n    name: Test performance\n",
+                "  test-perf:\n    name: Test performance\n    needs: [dead-gate]\n",
             ),
             "  security:\n",
             "  dead-gate:\n    if: false\n    runs-on: ubuntu-latest\n    steps:\n"
@@ -187,7 +241,7 @@ MUTATIONS: tuple[Mutation, ...] = (
             "        run: pytest tests/ -m perf -v -n 0\n",
             "        run: pytest tests/perf -m perf -v -n 0\n",
         ),
-        lambda p: _assert_true("tests/perf" in _step(p, "test", QUIET_STEP)["run"]),
+        lambda p: _assert_true("tests/perf" in _step(p, "test-perf", QUIET_STEP)["run"]),
     ),
     Mutation(
         "dropped -n 0",
@@ -197,7 +251,7 @@ MUTATIONS: tuple[Mutation, ...] = (
             "        run: pytest tests/ -m perf -v -n 0\n",
             "        run: pytest tests/ -m perf -v\n",
         ),
-        lambda p: _assert_true(_step(p, "test", QUIET_STEP)["run"].endswith("-m perf -v")),
+        lambda p: _assert_true(_step(p, "test-perf", QUIET_STEP)["run"].endswith("-m perf -v")),
     ),
     Mutation(
         "dropped serial coverage",
@@ -218,7 +272,7 @@ MUTATIONS: tuple[Mutation, ...] = (
             "        run: pytest tests/ -m perf -v -n 0\n",
             "        run: pytest tests/ -m perf -v -n 0 || true\n",
         ),
-        lambda p: _assert_true("|| true" in _step(p, "test", QUIET_STEP)["run"]),
+        lambda p: _assert_true("|| true" in _step(p, "test-perf", QUIET_STEP)["run"]),
     ),
     Mutation(
         '-o addopts="--co" on the quiet runner',
@@ -228,7 +282,7 @@ MUTATIONS: tuple[Mutation, ...] = (
             "        run: pytest tests/ -m perf -v -n 0\n",
             '        run: pytest tests/ -m perf -v -n 0 -o addopts="--co"\n',
         ),
-        lambda p: _assert_true("--co" in _step(p, "test", QUIET_STEP)["run"]),
+        lambda p: _assert_true("--co" in _step(p, "test-perf", QUIET_STEP)["run"]),
     ),
     Mutation(
         "PYTEST_ADDOPTS in the quiet runner's env",
@@ -240,7 +294,7 @@ MUTATIONS: tuple[Mutation, ...] = (
             "          QT_QPA_PLATFORM: offscreen\n          PYTEST_ADDOPTS: --co\n",
         ),
         lambda p: _assert_true(
-            _step(p, "test", QUIET_STEP)["env"].get("PYTEST_ADDOPTS") == "--co"
+            _step(p, "test-perf", QUIET_STEP)["env"].get("PYTEST_ADDOPTS") == "--co"
         ),
     ),
     Mutation(
@@ -249,14 +303,14 @@ MUTATIONS: tuple[Mutation, ...] = (
         lambda t: _replace(
             _replace(
                 t,
-                "  test:\n    name: Test\n",
-                "  test:\n    name: Test\n    needs: [lint, agent-context]\n",
+                "  test-perf:\n    name: Test performance\n",
+                "  test-perf:\n    name: Test performance\n    needs: [lint, agent-context]\n",
             ),
             "  lint:\n    name: Lint\n",
             "  lint:\n    name: Lint\n    needs: [agent-context]\n",
         ),
         lambda p: _assert_true(
-            sorted(p["jobs"]["test"]["needs"]) == ["agent-context", "lint"]
+            sorted(p["jobs"]["test-perf"]["needs"]) == ["agent-context", "lint"]
             and p["jobs"]["lint"]["needs"] == ["agent-context"]
         ),
     ),
@@ -328,7 +382,7 @@ def _verdict(returncode: int, stdout: str, expected: str) -> str:
 
 def _run_pin() -> tuple[int, str]:
     proc = subprocess.run(
-        [sys.executable, "-m", "pytest", PIN, "-q", "--no-header", "-n", "0"],
+        [sys.executable, "-m", "pytest", *PINS, "-q", "--no-header", "-n", "0"],
         cwd=REPO,
         capture_output=True,
         text=True,
@@ -437,7 +491,7 @@ def main() -> int:
         )
         return 1
     try:
-        print(f"Replaying {len(MUTATIONS)} ci.yml mutations against {PIN}\n")
+        print(f"Replaying {len(MUTATIONS)} ci.yml mutations against {', '.join(PINS)}\n")
         return _run(set(args.only), args.verbose)
     finally:
         LOCK.unlink(missing_ok=True)

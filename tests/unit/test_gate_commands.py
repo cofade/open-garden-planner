@@ -1149,7 +1149,7 @@ def test_ci_runs_the_whole_perf_set_serially() -> None:
 
     **Why this parses the YAML rather than grepping the file.** Substring grepping
     for `"tests/ -m perf"` and `"-m perf -n 0"` in the whole text is satisfied by the
-    Coverage job's copy of the command alone, so mutating the Test job's step ("Run
+    Coverage job's copy of the command alone, so mutating the Test performance job's step ("Run
     performance budgets on a quiet runner") would leave a whole-file grep silently green.
     Each job and step must be looked up by key in the parsed structure so that each
     runner's configuration is validated independently.
@@ -1229,28 +1229,28 @@ def test_ci_runs_the_whole_perf_set_serially() -> None:
         )
         return argv
 
-    test_steps = perf_steps("test")
+    test_steps = perf_steps("test-perf")
     # ONE assertion, not two: an `assert test_steps` after this could never fire, because
     # `len(test_steps) == 1` is already false at zero and this message would never print.
     # A dead assertion reads as coverage.
     assert len(test_steps) == 1, (
-        f"expected exactly one step carrying the perf marker in the `test` job, found "
+        f"expected exactly one step carrying the perf marker in the `test-perf` job, found "
         f"{len(test_steps)}. A renamed or moved step is a failure here rather than an empty "
         "result"
     )
     quiet_step, quiet_commands, quiet_gate = test_steps[0]
-    quiet = gated_command("test", quiet_step, quiet_commands, quiet_gate)
+    quiet = gated_command("test-perf", quiet_step, quiet_commands, quiet_gate)
     assert _covers_the_perf_marker(quiet, want_marker=True), (
-        f"the test job's perf command is `{' '.join(quiet)}`. Its `-m` must SELECT `perf`, "
+        f"the test-perf job's perf command is `{' '.join(quiet)}`. Its `-m` must SELECT `perf`, "
         "not deselect it"
     )
     assert _targets_tests_dir(quiet), (
-        f"the test job's perf command is `{' '.join(quiet)}`. It must name `tests/`, not "
+        f"the test-perf job's perf command is `{' '.join(quiet)}`. It must name `tests/`, not "
         "`tests/perf`: the marker means 'wall-clock sensitive', 7 of the 14 marked tests "
         "live outside tests/perf/, and the directory form collects those 7 and PASSES"
     )
     assert _flag_value(quiet, "-n") == "0", (
-        f"the test job's perf command is `{' '.join(quiet)}`; `-n` must be `0`. Without it "
+        f"the test-perf job's perf command is `{' '.join(quiet)}`; `-n` must be `0`. Without it "
         "the timing tests run across workers, which is the condition the split exists to "
         "prevent"
     )
@@ -1288,7 +1288,7 @@ def test_ci_runs_the_whole_perf_set_serially() -> None:
     # count is what stops this pin from silently looking at nothing after a rename.
     found = len(test_steps) + len(coverage_steps)
     assert found >= 3, (
-        f"expected the perf step in `test` plus parallel and serial coverage, found {found} - if a "
+        f"expected the perf step in `test-perf` plus parallel and serial coverage, found {found} - if a "
         "step was renamed or moved, this check has silently stopped looking at it"
     )
 
@@ -1296,7 +1296,12 @@ def test_ci_runs_the_whole_perf_set_serially() -> None:
     # Measured: a job with `if: false`, plus `needs: [that-job]` on `test`, leaves both
     # pins green while the perf step never executes. Plain YAML, no shell involved, and the
     # same "a skipped check is not a passing check" failure as an `if:` on the job itself.
-    for gate_job in ("test", "coverage", "coverage-perf"):
+    #
+    # `test-shards` carries no perf marker, but it is in both loops because the rule is
+    # about the job: the required `Test` aggregates it, and a skipped partition must not
+    # be able to look like a passing one (#1051). `test` itself is NOT here: it carries
+    # `if: always()` on purpose, and `_assert_test_topology` pins that shape instead.
+    for gate_job in ("test-perf", "test-shards", "coverage", "coverage-perf"):
         _seen: set[str] = set()
         _queue = list(_needs_of(jobs[gate_job]))
         while _queue:
@@ -1324,7 +1329,7 @@ def test_ci_runs_the_whole_perf_set_serially() -> None:
 
     # The step-level and job-level neutralisations. They belong here because the pin
     # that finds the steps is the pin that must insist they can fail.
-    for _job_name in ("test", "coverage", "coverage-perf"):
+    for _job_name in ("test-perf", "test-shards", "coverage", "coverage-perf"):
         _gate = jobs[_job_name]
         assert not _gate.get("continue-on-error"), (
             f"the `{_job_name}` job has continue-on-error: every gate inside it - including "
@@ -1386,8 +1391,8 @@ def test_ci_runs_the_whole_perf_set_serially() -> None:
     #         -> `any(token == "--cov-append" for token in serial[0])`.
     #   * `continue-on-error` / `if:` on a perf STEP
     #         -> the `for _step in _gate.get("steps", [])` loop above.
-    #   * `continue-on-error` / `if:` on `test` / `coverage` themselves
-    #         -> the `for _job_name in ("test", "coverage")` loop above.
+    #   * `continue-on-error` / `if:` on `test-perf` / `test-shards` / `coverage` themselves
+    #         -> the `for _job_name in ("test-perf", "test-shards", ...)` loop above.
     #   * a `needs:` dependency that can never run
     #         -> the `needs` walk above. A skipped job is reported differently from a pass.
     #   * an earlier line naming the perf command, a here-doc body supplying the flags, and
@@ -1425,11 +1430,33 @@ def test_ci_runs_the_whole_perf_set_serially() -> None:
     #   * a perf step moved into a reusable workflow is caught by the `found >= 3` guard.
 
 
+#: The partition count of both partitioned suites (#1051). One number for both jobs on
+#: purpose: the pins below fail if either job's matrix or its `--shard=…/N` drifts.
+PARTITIONS = 4
+
+_SHARD_OPTION = re.compile(r"--shard=\$\{\{ matrix\.shard \}\}/(?P<total>\d+)(?!\S)")
+
+
+def _assert_partitioned(job: dict, command: str) -> None:
+    """The matrix is exactly 0..N-1 and the command's `--shard` total is that same N.
+
+    A total larger than the matrix drops every test whose hash lands in a missing
+    partition, and a smaller one runs some tests twice and others never: both pass green.
+    """
+    matrix = job["strategy"]["matrix"]
+    assert matrix == {"shard": list(range(PARTITIONS))}, matrix
+    assert job["strategy"].get("fail-fast") is False
+    assert "-p scripts.ci_shard" in command
+    totals = [int(match.group("total")) for match in _SHARD_OPTION.finditer(command)]
+    assert totals == [len(matrix["shard"])], (
+        f"`--shard=${{{{ matrix.shard }}}}/N` must appear once with N equal to the matrix "
+        f"length {len(matrix['shard'])}; found {totals} in `{command}`"
+    )
+
+
 def _assert_coverage_topology(workflow: dict) -> None:
     jobs = workflow["jobs"]
     parallel, perf, floor = (jobs[key] for key in ("coverage", "coverage-perf", "coverage-floor"))
-    assert parallel["strategy"]["matrix"] == {"shard": [0, 1]}
-    assert parallel["strategy"].get("fail-fast") is False
     for job in (parallel, perf):
         assert "if" not in job and not job.get("continue-on-error")
         commands = [step for step in job["steps"] if "--cov=" in str(step.get("run", ""))]
@@ -1438,8 +1465,7 @@ def _assert_coverage_topology(workflow: dict) -> None:
         assert "if" not in step and not step.get("continue-on-error")
         assert "--cov-branch" in step["run"]
     measure = next(step["run"] for step in parallel["steps"] if "--cov=" in str(step.get("run", "")))
-    assert "-p scripts.ci_coverage_shard" in measure
-    assert "--coverage-shard=${{ matrix.shard }}/2" in measure
+    _assert_partitioned(parallel, measure)
     for job, data_file, artifact_name in (
         (parallel, "coverage-data/nonperf-${{ matrix.shard }}.coverage", "coverage-data-${{ matrix.shard }}"),
         (perf, "coverage-data/perf.coverage", "coverage-data-perf"),
@@ -1468,8 +1494,9 @@ def _assert_coverage_topology(workflow: dict) -> None:
     assert "if" not in combine[0] and not combine[0].get("continue-on-error")
     commands = _commands_of(combine[0]["run"])
     assert commands == [
-        ["python", "-m", "coverage", "combine", "coverage-data/nonperf-0.coverage",
-         "coverage-data/nonperf-1.coverage", "coverage-data/perf.coverage"],
+        ["python", "-m", "coverage", "combine",
+         *(f"coverage-data/nonperf-{index}.coverage" for index in range(PARTITIONS)),
+         "coverage-data/perf.coverage"],
         ["python", "-m", "coverage", "xml", "-o", "coverage.xml"],
     ]
 
@@ -1484,7 +1511,8 @@ def test_coverage_shards_and_merge_are_pinned() -> None:
 
 
 @pytest.mark.parametrize("mutation", ["missing_shard", "missing_perf", "advisory",
-                                      "skipped_measurement", "lost_branch", "lost_merge_input"])
+                                      "skipped_measurement", "lost_branch", "lost_merge_input",
+                                      "total_differs_from_matrix"])
 def test_coverage_topology_pin_rejects_incomplete_measurements(mutation: str) -> None:
     import yaml
 
@@ -1506,8 +1534,99 @@ def test_coverage_topology_pin_rejects_incomplete_measurements(mutation: str) ->
     elif mutation == "lost_merge_input":
         step = next(s for s in jobs["coverage-floor"]["steps"] if s.get("name") == "Combine all coverage data")
         step["run"] = step["run"].replace("coverage-data/perf.coverage", "")
+    elif mutation == "total_differs_from_matrix":
+        step = next(s for s in jobs["coverage"]["steps"] if "--cov=" in str(s.get("run", "")))
+        step["run"] = step["run"].replace(f"/{PARTITIONS}", f"/{PARTITIONS + 1}")
     with pytest.raises(AssertionError):
         _assert_coverage_topology(workflow)
+
+
+def _assert_test_topology(workflow: dict) -> None:
+    """#1051: the required `Test` check aggregates four partitions and the perf job.
+
+    The display name `Test` is the branch-protection context. The job runs no test: it
+    must run `if: always()`, or a failed partition would SKIP it and a skipped required
+    check reports as passing; and its first step must turn every non-success of its two
+    dependencies into a failure. The partition and perf jobs themselves must not be able
+    to be skipped or to fail quietly.
+    """
+    jobs = workflow["jobs"]
+    shards, perf, aggregate = (jobs[key] for key in ("test-shards", "test-perf", "test"))
+    run_steps = [step for step in shards["steps"] if "pytest" in str(step.get("run", ""))]
+    assert len(run_steps) == 1, "test-shards must run the suite in exactly one step"
+    _assert_partitioned(shards, run_steps[0]["run"])
+    assert "scripts.ci_shard" not in str(perf), "the serial perf run must not be partitioned"
+    for name, job in (("test-shards", shards), ("test-perf", perf)):
+        assert "if" not in job, f"`{name}` is conditional"
+        assert not job.get("continue-on-error"), f"`{name}` has continue-on-error"
+        tests = [step for step in job["steps"] if "pytest" in str(step.get("run", ""))]
+        assert tests, f"`{name}` no longer runs pytest"
+        for step in tests:
+            assert "if" not in step, f"a test step of `{name}` is conditional"
+            assert not step.get("continue-on-error"), f"a test step of `{name}` is advisory"
+    assert aggregate["name"] == "Test"
+    assert aggregate.get("if") == "always()"
+    assert not aggregate.get("continue-on-error")
+    assert sorted(_needs_of(aggregate)) == ["test-perf", "test-shards"]
+    propagate = [step for step in aggregate["steps"] if step.get("name") == "Require every partition"]
+    assert len(propagate) == 1
+    assert aggregate["steps"][0] is propagate[0], "the result check must be the first step"
+    assert "if" not in propagate[0] and not propagate[0].get("continue-on-error")
+    assert propagate[0]["run"].strip().splitlines() == [
+        'test "${{ needs.test-shards.result }}" = success',
+        'test "${{ needs.test-perf.result }}" = success',
+    ]
+    for step in aggregate["steps"]:
+        assert not step.get("continue-on-error"), step.get("name")
+        assert "if" not in step, f"`{step.get('name')}` in `Test` is conditional"
+
+
+def test_the_test_partitions_and_their_aggregate_are_pinned() -> None:
+    import yaml
+
+    workflow = yaml.safe_load(
+        (_REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    )
+    _assert_test_topology(workflow)
+
+
+@pytest.mark.parametrize("mutation", [
+    "missing_partition", "total_differs_from_matrix", "partition_continue_on_error",
+    "partition_if_false", "perf_missing_from_needs", "changed_require_line",
+    "aggregate_not_always", "perf_job_if_false", "aggregate_renamed",
+])
+def test_test_topology_pin_rejects_a_partition_that_cannot_fail_test(mutation: str) -> None:
+    import yaml
+
+    workflow = yaml.safe_load(
+        (_REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    )
+    jobs = workflow["jobs"]
+    run_step = next(s for s in jobs["test-shards"]["steps"] if "pytest" in str(s.get("run", "")))
+    require = next(s for s in jobs["test"]["steps"] if s.get("name") == "Require every partition")
+    if mutation == "missing_partition":
+        jobs["test-shards"]["strategy"]["matrix"]["shard"] = [0, 1, 2]
+    elif mutation == "total_differs_from_matrix":
+        run_step["run"] = run_step["run"].replace(f"/{PARTITIONS}", f"/{PARTITIONS + 1}")
+    elif mutation == "partition_continue_on_error":
+        jobs["test-shards"]["continue-on-error"] = True
+    elif mutation == "partition_if_false":
+        jobs["test-shards"]["if"] = "false"
+    elif mutation == "perf_missing_from_needs":
+        jobs["test"]["needs"] = ["test-shards"]
+    elif mutation == "changed_require_line":
+        require["run"] = require["run"].replace(
+            'test "${{ needs.test-perf.result }}" = success',
+            'test "${{ needs.test-perf.result }}" != failure',
+        )
+    elif mutation == "aggregate_not_always":
+        del jobs["test"]["if"]
+    elif mutation == "perf_job_if_false":
+        jobs["test-perf"]["if"] = "false"
+    elif mutation == "aggregate_renamed":
+        jobs["test"]["name"] = "Tests"
+    with pytest.raises(AssertionError):
+        _assert_test_topology(workflow)
 
 
 def test_the_coverage_floor_step_is_pinned() -> None:

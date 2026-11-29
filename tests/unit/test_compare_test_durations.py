@@ -1,0 +1,69 @@
+"""The CI duration report flags slow new tests and slowdowns, and never fails the job (#1051)."""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+from scripts.compare_test_durations import main
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def _report(path: Path, rows: list[tuple[float, str, str]]) -> Path:
+    lines = ["============================= slowest durations ============================="]
+    lines += [f"{secs:.2f}s {phase:<8} {node}" for secs, phase, node in rows]
+    lines.append("=========== 3 passed in 12.00s ===========")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
+BASE = [
+    (1.50, "call", "tests/unit/test_a.py::test_steady"),
+    (1.00, "call", "tests/unit/test_a.py::test_tripled"),
+    (0.20, "setup", "tests/unit/test_a.py::test_steady"),
+]
+
+
+def test_a_new_slow_test_is_reported(tmp_path: Path, capsys) -> None:
+    baseline = _report(tmp_path / "base.txt", BASE)
+    current = _report(tmp_path / "now.txt", [*BASE, (6.00, "call", "tests/unit/test_b.py::test_new")])
+    assert main(["--current", str(current), "--baseline", str(baseline)]) == 0
+    out = capsys.readouterr().out
+    new_section = out.split("### New tests slower than 5 s", 1)[1].split("###", 1)[0]
+    assert "tests/unit/test_b.py::test_new" in new_section
+    assert "test_steady" not in new_section
+
+
+def test_a_test_three_times_slower_is_reported(tmp_path: Path, capsys) -> None:
+    baseline = _report(tmp_path / "base.txt", BASE)
+    current = _report(tmp_path / "now.txt", [
+        (1.50, "call", "tests/unit/test_a.py::test_steady"),
+        (3.00, "call", "tests/unit/test_a.py::test_tripled"),
+    ])
+    assert main(["--current", str(current), "--baseline", str(baseline)]) == 0
+    out = capsys.readouterr().out
+    slower = out.split("more than 2 times their baseline", 1)[1]
+    assert "tests/unit/test_a.py::test_tripled" in slower and "3.0x" in slower
+    assert "test_steady" not in slower
+    # The totals compare the two runs: call went from 2.50 s to 4.50 s.
+    assert "| call | 4.5 | 2.5 | +2.0 |" in out
+
+
+def test_a_missing_baseline_gives_the_report_and_exit_code_zero(tmp_path: Path) -> None:
+    current = _report(tmp_path / "now.txt", BASE)
+    run = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "compare_test_durations.py"),
+         "--current", str(current), "--baseline", str(tmp_path / "absent.txt")],
+        capture_output=True, text=True, timeout=60, check=False,
+    )
+    assert run.returncode == 0, run.stderr
+    assert "No comparison" in run.stdout
+    assert "tests/unit/test_a.py::test_steady" in run.stdout
+    assert "New tests slower" not in run.stdout
+
+
+def test_an_unreadable_current_report_still_exits_zero(tmp_path: Path, capsys) -> None:
+    assert main(["--current", str(tmp_path / "absent.txt")]) == 0
+    assert "could not be read" in capsys.readouterr().out

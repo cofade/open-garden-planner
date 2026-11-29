@@ -55,7 +55,7 @@ a traced run cannot replace that uninstrumented evidence. Required check names
 and `quality/master-protection.json` stay unchanged.
 
 Split non-perf coverage onto two Linux runners, each with its normal four xdist
-workers. `scripts/ci_coverage_shard.py` maps each UTF-8 test node ID through SHA-256
+workers. `scripts/ci_coverage_shard.py` (renamed `scripts/ci_shard.py` in #1051, option `--shard`) maps each UTF-8 test node ID through SHA-256
 to partition 0 or 1. Membership does not depend on collection order or Python's
 hash randomization. The perf coverage run gets its own quiet serial runner.
 Each producer uploads one visible data filename. The existing required `Coverage`

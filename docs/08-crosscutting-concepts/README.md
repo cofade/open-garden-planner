@@ -1966,14 +1966,26 @@ test.
 
 ### 8.10.4 The inner loop, and which run is the gate (#509)
 
-**Current scheduling (#601, 26 October 2026).** Coverage measures two disjoint
-non-perf test-ID hash partitions on separate Linux runners and the complete perf
-set on a third, serial runner. The required `Coverage` check requires every
-producer to succeed, combines all three explicit data files, then enforces the
-unchanged floors. Branch tracing remains enabled. `Test` remains uninstrumented
-and retains its duration artifact and serial budgets. This costs extra setup and
-collection work in exchange for a shorter critical path; it does not claim fewer
-runner minutes. See the [investigation and full marker audit](../11-risks-and-technical-debt/audits/2026-10/ci-latency-601.md).
+**Current scheduling (#601, 26 October 2026; #1051, 29 November 2026).** Both
+required checks aggregate partitions. `Test` (uninstrumented) runs the non-perf
+suite in four disjoint test-ID hash partitions (`test-shards`, "Test partition
+(0..3)") and the translation gate plus the complete perf set at `-n 0` on a fifth,
+quiet runner (`test-perf`). Coverage measures four disjoint non-perf partitions
+with branch tracing and the perf set on a serial runner. Both partitioned jobs load
+the same plug-in, `scripts/ci_shard.py` (`-p scripts.ci_shard --shard=INDEX/4`: a
+test runs where `sha256(nodeid) % 4 == INDEX`). The aggregating jobs `Test` and
+`Coverage` run `if: always()` — a job skipped because a dependency failed would
+report as passing to branch protection — and their first step fails unless every
+dependency's result is `success`. `Coverage` then combines all five explicit data
+files and enforces the unchanged floors. `Test` joins the four `--durations=0`
+reports into the `test-durations-linux` artifact and writes a report-only
+comparison with the last successful master run into the job summary
+(`scripts/compare_test_durations.py`: the 20 slowest files and tests, new tests
+over 5 s, tests over 2 s that doubled; it always exits 0, the gate is #1059). The
+3D render tier runs as four module groups per operating system (§8.10.8). This
+costs extra setup and collection work in exchange for a shorter critical path; it
+does not claim fewer runner minutes. Measured before and after: the ADR-058 #1051
+addendum. See the [investigation and full marker audit](../11-risks-and-technical-debt/audits/2026-10/ci-latency-601.md).
 
 The audit moves 27 deterministic cases out of the serial set (116 → 89): mark
 individual elapsed-time tests, not their entire mixed class. The AST guard reuses
@@ -1986,7 +1998,12 @@ workflow pins reject omitted measurements and masked failures.
 `test_perf_marker_guard.py::test_mixed_budget_groups_mark_methods_instead_of_the_class`
 pins the marker scope. `test_gate_commands.py::test_coverage_shards_and_merge_are_pinned` and
 `test_coverage_topology_pin_rejects_incomplete_measurements` pin complete,
-mandatory producer inputs and their failure propagation.
+mandatory producer inputs and their failure propagation;
+`test_the_test_partitions_and_their_aggregate_are_pinned` and
+`test_test_topology_pin_rejects_a_partition_that_cannot_fail_test` do the same for
+`Test` (#1051), including a `--shard` total that differs from the matrix length.
+`scripts/replay_gate_mutations.py` replays 20 workflow mutations against the perf
+and Test pins.
 The phenology 300-plant gate keeps 16 ms in uninstrumented runs, including CI.
 Under coverage it uses the existing snapshot-budget tracer factor (10×) without
 the CI factor, so tracing cannot masquerade as a product frame-budget regression.
@@ -2464,8 +2481,13 @@ per frame gave a 7.67–8.07 second range on master (median 7.72) and 7.54–7.7
 seconds on the verification branch (median 7.63). These are host-open and
 readback timings, including a fresh isolated shader cache, for this machine.
 
-**Which files the CI job runs (#540).** The `render3d` job (`.github/workflows/ci.yml`) runs the
-engine-package files above, then — as a **separate pytest invocation**, because `-k` filters the
+**Which files the CI job runs (#540, #1051).** The `render3d` job (`.github/workflows/ci.yml`) runs the
+engine-package files above in four groups per operating system, one runner each, one module
+after the other inside a group (`-n 0`): **a** `test_directors_cut_render.py`; **b**
+`test_quick3d_lifecycle.py`, `test_quick3d_engine.py`,
+`test_living_garden_render.py::test_a_second_ambient_load_on_a_live_host_draws`; **c**
+`test_built_materials_render.py`, `test_quick3d_selftest.py`, `test_quick3d_render.py`; **d**
+`test_scene3d_ground_render.py`, `test_plant_forge_workspace.py`. Group d alone then runs — as a **separate pytest invocation**, because `-k` filters the
 whole session — **`test_view3d_workspace_render.py`**, filtered to the default workspace's G5
 close rows and its G6 crash-marker / compatibility / try-hardware rows
 (`-m "not perf and not soak" -k "closes_clean or start_that_died or compatibility_mode or

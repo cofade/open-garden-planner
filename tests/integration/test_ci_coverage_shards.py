@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 from coverage import Coverage
-from scripts.ci_coverage_shard import shard_of, shard_spec
+from scripts.ci_shard import shard_of, shard_spec
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -50,8 +50,8 @@ def test_real_shards_cover_the_whole_suite_and_merge_branch_data(tmp_path: Path)
     seen: list[set[str]] = []
     env = dict(os.environ, PYTHONPATH=str(ROOT), PYTHONUTF8="1")
     for name, args in (
-        ("part0", ["-n", "2", "-m", "not perf", "-p", "scripts.ci_coverage_shard", "--coverage-shard=0/2"]),
-        ("part1", ["-n", "2", "-m", "not perf", "-p", "scripts.ci_coverage_shard", "--coverage-shard=1/2"]),
+        ("part0", ["-n", "2", "-m", "not perf", "-p", "scripts.ci_shard", "--shard=0/2"]),
+        ("part1", ["-n", "2", "-m", "not perf", "-p", "scripts.ci_shard", "--shard=1/2"]),
         ("perf", ["-n", "0", "-m", "perf"]),
     ):
         data = tmp_path / f"{name}.coverage"
@@ -86,8 +86,8 @@ def test_real_shards_cover_the_whole_suite_and_merge_branch_data(tmp_path: Path)
 def test_an_empty_real_shard_fails_instead_of_passing(tmp_path: Path) -> None:
     (tmp_path / "test_one.py").write_text("def test_one():\n    pass\n", encoding="utf-8")
     run = subprocess.run(
-        [sys.executable, "-m", "pytest", "test_one.py", "-p", "scripts.ci_coverage_shard",
-         "--coverage-shard=1/2", "-n", "0"],
+        [sys.executable, "-m", "pytest", "test_one.py", "-p", "scripts.ci_shard",
+         "--shard=1/2", "-n", "0"],
         cwd=tmp_path, env=dict(os.environ, PYTHONPATH=str(ROOT)),
         text=True, capture_output=True, timeout=60,
     )

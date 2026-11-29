@@ -11,8 +11,8 @@ are written down:
   step of its own that always runs;
 - ``frozen-selftest.yml`` runs the same gate on pull requests, with the release
   recipe and the same step scripts, whenever shipped code changes;
-- ``ci.yml`` has the ``render3d`` job on both platforms, running files that
-  exist and are opt-in, and the job is not a required check.
+- ``ci.yml`` has the ``render3d`` job on both platforms in four groups (#1051),
+  running files that exist and are opt-in, and the job is not a required check.
 """
 
 from __future__ import annotations
@@ -383,37 +383,97 @@ class TestRenderJob:
         for package in ("xvfb", "libegl1", "libxcb-cursor0", "libgl1-mesa-dri"):
             assert f" {package}" in packages, package
 
-    def test_both_platforms_run_the_same_opt_in_files_and_the_workspace_gates(self) -> None:
-        job = _code(self._job())
-        runs = [line for line in job.splitlines() if "python -m pytest" in line]
-        budget_runs = [line for line in runs if "::test_real_engine_scrubs_300_models_within_frame_budget" in line]
-        scene_runs = [line for line in runs if line not in budget_runs]
-        assert len(budget_runs) == 2
-        assert len(scene_runs) == 4, "two engine runs AND two workspace runs, per OS"
-        engine_runs = [line for line in scene_runs if any(name in line for name in RENDER_TESTS)]
-        workspace_runs = [line for line in scene_runs if WORKSPACE_RENDER in line]
-        assert len(engine_runs) == len(workspace_runs) == 2, (engine_runs, workspace_runs)
-        for line in engine_runs:
-            # -k is a SESSION filter: on the engine command it would deselect the engine
-            # files (#540's first review found exactly that).
-            assert " -k " not in line, line
-            assert WORKSPACE_RENDER not in line, line
-            assert "tests/integration/test_plant_forge_workspace.py" in line
-            # L5: the ambient buffer reloaded into a live host, on OpenGL as well as
-            # Direct3D 11 (ADR-069's withdrawn reload drew a replaced geometry as nothing)
-            assert LIVING_RELOAD in line, line
-        for line in workspace_runs:
-            # #540: the default workspace's close/compat gates now run on a real host,
-            # with the wall-clock bounds and the multi-process soaks kept local.
-            assert '-m "not perf and not soak"' in line, line
-            assert WORKSPACE_K in line, line
-        for line in budget_runs:
-            assert "-m perf -n 0" in line
-        assert sum("xvfb-run" in line for line in budget_runs) == 1
+    @staticmethod
+    def _parsed() -> dict:
+        import yaml
+
+        return yaml.safe_load(CI)["jobs"]["render3d"]
+
+    @staticmethod
+    def _combinations(job: dict) -> list[dict[str, str]]:
+        """The matrix as GitHub expands it: os x group, with `include` adding `files`."""
+        matrix = job["strategy"]["matrix"]
+        combos = [{"os": os_name, "group": group}
+                  for os_name in matrix["os"] for group in matrix["group"]]
+        for extra in matrix.get("include", []):
+            matched = [c for c in combos if all(c.get(k) == v for k, v in extra.items() if k in c)]
+            assert matched, f"an include row matches no combination and would ADD a job: {extra}"
+            for combo in matched:
+                combo.update(extra)
+        return combos
+
+    @staticmethod
+    def _runs(step: dict, combo: dict[str, str]) -> bool:
+        """Evaluate a step's `if:` for one combination - only the `a == 'b' && …` shape."""
+        condition = step.get("if")
+        if condition is None:
+            return True
+        runner_os = "Linux" if combo["os"].startswith("ubuntu") else "Windows"
+        values = {"runner.os": runner_os, "matrix.os": combo["os"], "matrix.group": combo["group"]}
+        result = True
+        for clause in condition.split("&&"):
+            match = re.fullmatch(r"\s*([\w.]+)\s*==\s*'([^']*)'\s*", clause)
+            assert match, f"an `if:` this pin cannot evaluate: {condition!r}"
+            assert match.group(1) in values, f"unknown context in {condition!r}"
+            result = result and values[match.group(1)] == match.group(2)
+        return result
+
+    def test_the_groups_split_the_old_file_list_and_run_the_workspace_gates_once(self) -> None:
+        """#1051: four groups per operating system, together exactly the old engine command.
+
+        A file dropped from every group would leave the job green with the module unrun;
+        a file in two groups costs a runner for nothing. The engine command must stay `-n 0`
+        (one software rasteriser per runner, ADR-058) and must carry no `-k` (a session
+        filter: on the engine command it would deselect the engine files, #540). The
+        workspace lifecycle and the seasonal budget run in exactly one group per system.
+        """
+        job = self._parsed()
+        matrix = job["strategy"]["matrix"]
+        assert matrix["os"] == ["ubuntu-24.04", "windows-latest"]
+        assert matrix["group"] == ["a", "b", "c", "d"]
+        assert job["name"] == "Render 3D (${{ matrix.os }}, ${{ matrix.group }})"
+        combos = self._combinations(job)
+        assert len(combos) == 8
+        before = {*RENDER_TESTS, "tests/integration/test_plant_forge_workspace.py", LIVING_RELOAD}
+        for os_name in matrix["os"]:
+            groups = [c for c in combos if c["os"] == os_name]
+            assert all("files" in c for c in groups), groups
+            lists = [c["files"].split() for c in groups]
+            flat = [name for names in lists for name in names]
+            assert len(flat) == len(set(flat)), f"a file is in two groups on {os_name}: {flat}"
+            assert set(flat) == before, set(flat) ^ before
+            for name in flat:
+                assert (REPO / name.split("::", 1)[0]).is_file(), name
+
+        engine = [s for s in job["steps"] if "${{ matrix.files }}" in str(s.get("run", ""))]
+        assert len(engine) == 2, "one engine step per operating system"
+        workspace = [s for s in job["steps"] if WORKSPACE_RENDER in str(s.get("run", ""))]
+        budget = [s for s in job["steps"]
+                  if "::test_real_engine_scrubs_300_models_within_frame_budget" in str(s.get("run", ""))]
+        assert len(workspace) == len(budget) == 2
+        for step in engine:
+            command = step["run"]
+            assert " -k " not in command and "-k=" not in command, command
+            assert command.rstrip().endswith("-v -n 0"), command
+            assert WORKSPACE_RENDER not in command, command
+        for step in workspace:
+            # #540: the default workspace's close/compat gates run on a real host, with the
+            # wall-clock bounds and the multi-process soaks kept local.
+            assert '-m "not perf and not soak"' in step["run"] and WORKSPACE_K in step["run"]
+            assert step["run"].rstrip().endswith("-v -n 0"), step["run"]
+        for step in budget:
+            assert step["run"].rstrip().endswith("-m perf -n 0"), step["run"]
+        for os_name in matrix["os"]:
+            groups = [c for c in combos if c["os"] == os_name]
+            for steps, what in ((engine, "engine"), (workspace, "workspace"), (budget, "budget")):
+                running = [(c["group"], s["name"]) for c in groups for s in steps if self._runs(s, c)]
+                expected = len(groups) if what == "engine" else 1
+                assert len(running) == expected, (os_name, what, running)
+        assert sum("xvfb-run" in s["run"] for s in budget) == 1
         for name in RENDER_TESTS:
             source = (REPO / name).read_text(encoding="utf-8")
             assert "render_tier" in source, f"{name} is not marked as render tier"
-        assert "QT_QPA_PLATFORM" not in job, (
+        assert "QT_QPA_PLATFORM" not in _code(self._job()), (
             "the pytest process stays offscreen; the test helper gives the DRIVER a real "
             "platform (quick3d_render_support.render_env)")
 
@@ -451,6 +511,8 @@ class TestRenderJob:
         assert "OGP_RENDER3D_ARTIFACTS: ${{ github.workspace }}/render3d-artifacts" in job
         upload = job[job.index("- name: Upload frames, results and logs"):]
         assert "if: always()" in upload and "path: render3d-artifacts/" in upload
+        # One artifact per runner: two groups uploading one name would collide (#1051).
+        assert "name: render3d-${{ matrix.os }}-${{ matrix.group }}" in upload
 
 
 def test_the_render_helper_skips_cleanly_without_the_switch(monkeypatch) -> None:

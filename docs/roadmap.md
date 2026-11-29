@@ -37,6 +37,7 @@ No roadmap phase is active. Open work is tracked in GitHub issues; the current t
 | Documentation before advertising | #939 | The user-facing documents describe today's product before it is shared. |
 | 2D canvas follow-ups | #855 | Open-frame weighted-path cost for hundreds of garden lights at a grazing sun. |
 | SVG export polish | #1029 | Clipped-stroke editability, halo metrics and the badge typeface after #850's size fix. |
+| Test suite latency | #1049 and its package issues | CI wait and render-tier time |
 
 This table is a pointer, not a tracker. Each issue owns its scope and acceptance criteria.
 

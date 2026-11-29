@@ -388,3 +388,50 @@ the existing snapshot-budget tracing factor with CI slack disabled: the real
 `tests/unit/test_gate_commands.py`, `tests/unit/test_perf_marker_guard.py` and the
 existing receiver/harness guards. Measurements and all 116 original marker cases
 are in [the investigation](../11-risks-and-technical-debt/audits/2026-10/ci-latency-601.md).
+
+## ADR-058 addendum: partitioned required checks and render groups (#1051, 29 November 2026)
+
+**Status.** Chore, package 1 of #1049. No test body, no product code, no protection change.
+
+**Context.** Master run 46093485109 (28 November 2026) took 32.5 minutes. `Test` alone was
+24 minutes (the suite 1198 s on four workers, the perf step 191 s) and was the critical path;
+the Coverage partitions took 15 and 17 minutes, Render 3D 24.5 (Linux) and 32.5 (Windows).
+
+**Decision.**
+
+- `Test` keeps its display name and becomes an aggregating job. Its dependencies are
+  `test-shards` (four partitions of the non-perf suite, `scripts/ci_shard.py`, the plug-in that
+  was `scripts/ci_coverage_shard.py`, option `--shard`) and `test-perf` (the translation gate and
+  `pytest tests/ -m perf -v -n 0`, unchanged). It runs `if: always()` and its first step,
+  "Require every partition", fails unless both results are `success`: a job that GitHub skips
+  because a dependency failed reports as passing to branch protection, which is the hole this
+  shape closes (the same shape `Coverage` has since #601).
+- Coverage goes from two to four partitions; `Coverage` combines five named files.
+- Render 3D runs four module groups per operating system (eight runners). The groups were
+  balanced on the measured per-module seconds; the workspace lifecycle and the seasonal-budget
+  steps run in group d only. `-n 0` stays: one software rasteriser per runner.
+- `Test` joins the four duration reports into the `test-durations-linux` artifact this ADR
+  already names and writes a report-only comparison with the last successful master run into
+  the job summary (`scripts/compare_test_durations.py`, exit code always 0). The gate is #1059.
+
+**Alternatives.** More than four partitions: each runner pays 60-90 s of set-up, and GitHub
+Free runs 20 jobs at a time; the run now has 27 jobs. `xdist_group` stays rejected (above). A
+hand-kept file list per partition would drift; the hash needs no maintenance.
+
+**Pins.** `tests/unit/test_gate_commands.py::_assert_test_topology` (matrix exactly
+`[0, 1, 2, 3]`, the `--shard` total equal to the matrix length, no `if`/`continue-on-error` on
+the partition or perf jobs, `Test` with `if: always()`, exact `needs` and the two exact result
+lines) with nine mutations; the same total-equals-matrix check and mutation for Coverage;
+`scripts/replay_gate_mutations.py` (20 mutations, two pins);
+`tests/unit/test_quick3d_packaging.py::TestRenderJob` (the union of the groups is the old file
+list, no file in two groups, the extra steps in exactly one group per system).
+
+**Measured (wall time, start to finish).**
+
+| Job | Before (run 46093485109) | After |
+|---|---|---|
+| Test (required) | 24 min | see PR #1051's body |
+| Coverage (required) | 18 min | see PR #1051's body |
+| Render 3D ubuntu, longest group | 24.5 min | see PR #1051's body |
+| Render 3D windows, longest group | 32.5 min | see PR #1051's body |
+| Whole run | 32.5 min | see PR #1051's body |

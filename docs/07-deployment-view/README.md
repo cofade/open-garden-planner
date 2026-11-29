@@ -324,16 +324,20 @@ window system, runs under xvfb.
 |---|---|---|---|
 | `agent-context` | Agent context parity | Linux | Root instructions and mirrored agent context; external action pins |
 | `lint` | Lint | Linux | Ruff over source, tests and scripts |
-| `test` | Test | Linux | Source-derived translation gate for all registered locales, then full pytest suite with Qt offscreen |
+| `test-shards` | Test partition (0/1/2/3) | Linux matrix | The default (non-perf) pytest suite with Qt offscreen in four disjoint test-ID hash partitions (`scripts/ci_shard.py`), each with four xdist workers; each uploads its `--durations=0` report (#1051) |
+| `test-perf` | Test performance | Linux | Source-derived translation gate for all registered locales, then all perf-marked tests alone at `-n 0` (#1051) |
+| `test` | Test | Linux | The required check; runs no test. `if: always()` and `needs: [test-shards, test-perf]`; its first step fails unless both results are `success`. Joins the four duration reports into the `test-durations-linux` artifact and writes a report-only comparison with the last successful master run to the job summary (`scripts/compare_test_durations.py`) |
 | `security` | Security | Linux | Bandit HIGH findings and tracked-secret scan |
 | `dependencies` | Dependencies (ubuntu-24.04/windows-latest) | Matrix | Clean locked installation, freshness and export checks, and the lock-based `pip-audit` scan on **both** platforms (AUD-054: pip-audit evaluates markers for the running platform, so a Linux-only scan never sees the Windows-only `pywin32`) |
 | `types` | Types (ubuntu-24.04/windows-latest) | Matrix | Strict mypy against per-file platform allowances |
-| `coverage` | Coverage partition (0/1) | Linux matrix | Two disjoint non-perf test-ID hash partitions, each with four xdist workers and branch tracing |
+| `coverage` | Coverage partition (0/1/2/3) | Linux matrix | Four disjoint non-perf test-ID hash partitions (two before #1051), each with four xdist workers and branch tracing |
 | `coverage-perf` | Coverage performance | Linux | All perf-marked tests alone at `-n 0`, with branch tracing |
-| `coverage-floor` | Coverage | Linux | Require successful measurements, combine all three data files, emit XML and enforce unchanged package/file line floors |
-| `render3d` | Render 3D (ubuntu-24.04/windows-latest) | Matrix | The 3D render tier (`OGP_RENDER3D=1`) of the engine package: Linux under xvfb with xcb and OpenGL on Mesa llvmpipe, Windows with Direct3D 11 on WARP. Frames, results and logs are uploaded. Not required by protection |
+| `coverage-floor` | Coverage | Linux | Require successful measurements, combine all five data files (four partitions and perf), emit XML and enforce unchanged package/file line floors |
+| `render3d` | Render 3D (ubuntu-24.04/windows-latest, a/b/c/d) | Matrix | The 3D render tier (`OGP_RENDER3D=1`) of the engine package in four module groups per operating system (#1051): Linux under xvfb with xcb and OpenGL on Mesa llvmpipe, Windows with Direct3D 11 on WARP. Frames, results and logs are uploaded. Not required by protection |
 
-The matrix jobs each emit two concrete check names. The reviewed protection payload requires
+The `dependencies` and `types` matrix jobs each emit two concrete check names; `test-shards` and
+`coverage` emit four each and `render3d` eight. The required contexts stay `Test` and `Coverage`
+(#1051): each is an aggregating job that fails, rather than skips, when one of its partitions fails. The reviewed protection payload requires
 the existing checks plus both dependency/type matrix results and an up-to-date PR. `Coverage`
 became a required check in #514: the floor step runs `if: always()` and exits non-zero when the
 report is missing or malformed, so a floor breach blocks a merge (ADR-058 addendum). Failed CI
@@ -355,7 +359,7 @@ flowchart LR
 Local frozen-exe build, startup smoke and subsystem self-test remain mandatory before merge.
 The release job repeats its subsystem self-test after the installer build. See ADR-050.
 
-Translation completeness (#496) runs inside the already-required `Test` check. There is no advisory-only translation job and no protection-name change. Strict up-to-date protection requires locale PRs such as #495 to update after the infrastructure merges. Both a newly registered incomplete locale and a new UI source missing target translations fail this same check.
+Translation completeness (#496) is decided by the already-required `Test` check: since #1051 the gate runs in its `test-perf` dependency, and `Test` fails when that job fails. There is no advisory-only translation job and no protection-name change. Strict up-to-date protection requires locale PRs such as #495 to update after the infrastructure merges. Both a newly registered incomplete locale and a new UI source missing target translations fail this same check.
 
 **The frozen gate on pull requests (`frozen-selftest.yml`, Phase 17 L1.2).** `release.yml` runs
 `--selftest` in the frozen exe only on a push to `master`, so a change that breaks the BUNDLE —
@@ -397,6 +401,14 @@ garden, L5 — `test_living_garden_render.py::test_a_second_ambient_load_on_a_li
 (the ambient buffer reloaded into a live host: ADR-069's withdrawn reload drew a replaced
 geometry as nothing; the node id, not the file, keeps the slow board test local) with a driver
 process on a real Qt platform (§8.10.8, §8.10.10).
+Since **#1051** the modules run in four groups per operating system, one runner each and still
+one module after the other inside a group (`-n 0`): **a** `test_directors_cut_render.py`;
+**b** `test_quick3d_lifecycle.py`, `test_quick3d_engine.py` and the living-garden reload node;
+**c** `test_built_materials_render.py`, `test_quick3d_selftest.py`, `test_quick3d_render.py`;
+**d** `test_scene3d_ground_render.py`, `test_plant_forge_workspace.py`, plus the workspace
+lifecycle and the seasonal-budget steps, which run in group d only. The groups were balanced on
+the per-module seconds of master run 46093485109 (ADR-058 addendum);
+`tests/unit/test_quick3d_packaging.py::TestRenderJob` pins that their union is the old file list.
 Since **#540** it also runs the **default workspace's** real-host lifecycle gates —
 `test_view3d_workspace_render.py` in a **separate pytest invocation** (a `-k` filter applies
 to the whole session, so it must not sit on the engine command), filtered to the G5 close rows
