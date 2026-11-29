@@ -40,6 +40,7 @@ session fixture still lands on its first test, and the summary line still says
 from __future__ import annotations
 
 import argparse
+import gc
 import math
 import os
 import sys
@@ -88,6 +89,12 @@ def _warm(key: object, fill: Any, label: str, reason: object) -> None:
     except Exception as exc:  # the test that needs the cache reports it
         # Said, so that a test then over the budget (it paid the cold cache) is explained.
         sys.stderr.write(f"slow-test-warning: the warm-up {label} failed: {exc!r}\n")
+    # The filled cache lives for the process; keep the cycle collector off it. The source
+    # index alone is about 5 million tracked objects: unfrozen, every full collection
+    # then took 1.15 s (dev box), and a test that calls gc.collect() went from 4 s to
+    # 21.5 s on CI (#1093's first run). Collected first, so no garbage is frozen.
+    gc.collect()
+    gc.freeze()
     # Timed and reported like a test (its own entry), and held to the same budget: work
     # moved out of a test's phases must not leave the budget's sight (#1059 review).
     _PENDING.append((label, time.perf_counter() - started,

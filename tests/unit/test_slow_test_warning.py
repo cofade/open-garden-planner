@@ -278,6 +278,9 @@ def test_the_warm_up_fills_each_cache_once_per_process_and_only_when_needed(
     monkeypatch.setattr(source_index, "warm", lambda: filled.append(True))
     monkeypatch.setattr(slow_test_warning, "_WARMED", set())
     monkeypatch.setattr(slow_test_warning, "_PENDING", [])
+    gc_calls: list[str] = []
+    monkeypatch.setattr(slow_test_warning.gc, "collect", lambda: gc_calls.append("collect"))
+    monkeypatch.setattr(slow_test_warning.gc, "freeze", lambda: gc_calls.append("freeze"))
     hooked, failing, plain = (ModuleType(name) for name in ("hooked", "failing", "plain"))
     hooked.warm_shared_caches = lambda: called.append("hooked")  # type: ignore[attr-defined]
 
@@ -294,6 +297,9 @@ def test_the_warm_up_fills_each_cache_once_per_process_and_only_when_needed(
     # each warm-up is timed once, under its pseudo node ID, with its module's reason
     assert [label for label, _, _ in slow_test_warning._PENDING] == [
         "warm::hooked", "warm::failing"]
+    # each filled cache is collected and frozen, so later collections skip it (#1093 run 1:
+    # unfrozen, a gc.collect()-heavy test went from 4 s to 21.5 s)
+    assert gc_calls == ["collect", "freeze"] * 2
     slow_test_warning.warm_shared_caches(_item(plain, guard=True))
     slow_test_warning.warm_shared_caches(_item(plain, guard=True))
     assert filled == [True], "the first guard of the process fills it, once"
