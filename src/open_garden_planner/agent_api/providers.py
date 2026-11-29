@@ -68,8 +68,9 @@ class SetLayerPropertyProvider(Protocol):
 
     Same reasoning as :class:`CreateObjectProvider`: ``visible``/``locked`` are
     both ``bool | None``, so a transposition would be type-identical and
-    silently toggle the wrong property (and toggling ``locked`` is refused by
-    policy — a transposed argument must not sneak past that refusal).
+    silently toggle the wrong property (``locked`` is agent-writable in both
+    directions since #365, so a transposed argument would lock or unlock a
+    layer the agent never meant to touch).
     ``server.py`` calls it by keyword.
     """
 

@@ -336,3 +336,9 @@ first call, nothing changed, the picture once built, the warm time and its resta
 opening 3D, the owner's framed camera, a recording, an unavailable 3D, a minimised window, the
 agent eyes), `tests/unit/test_forge_agent_eyes.py` (upgrade only), and the render tier
 `tests/integration/test_agent_render_while_planned_render.py` (`agent_unseen`, `agent_detail`).
+
+## ADR-034 addendum: file-writing tools to move behind the write token (ADR-084, #811)
+
+ADR-084 (epic #810) records the owner's decision of 2026-11-09 that `save_plan`,
+`export_pdf`, `export_dxf` and `export_csv` move behind the write token. Issue #812
+implements it; until it merges they stay open as described in this ADR's D1.4 addendum.

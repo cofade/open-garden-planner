@@ -27,9 +27,10 @@ Run from the repository root::
 The surface is read only through the public MCP listing calls of a server built
 in-process by ``build_server``; no network server is started and no provider is
 ever called (every provider raises). The file is JSON with sorted keys, two-space
-indent, ``\\n`` line endings and a final newline, so it is byte-identical on
-Windows and Linux; ``--check`` compares parsed content, so a CRLF checkout of an
-unchanged file still passes.
+indent, ``\\n`` line endings (pinned in ``.gitattributes``) and a final newline.
+
+The file records the toolchain it was generated with (Python minor version,
+``mcp``, ``pydantic``) and is valid only for it: see ``toolchain()``.
 """
 
 from __future__ import annotations
@@ -38,6 +39,7 @@ import argparse
 import asyncio
 import dataclasses
 import difflib
+import importlib.metadata
 import json
 import sys
 from pathlib import Path
@@ -109,9 +111,30 @@ async def _surface(**kwargs: Any) -> dict[str, Any]:
     }
 
 
+def toolchain() -> dict[str, str]:
+    """What the surface text depends on besides the source.
+
+    FastMCP takes a tool's description from ``fn.__doc__`` as is, and Python 3.13
+    started stripping docstring indentation at compile time, so the same source
+    gives different descriptions on 3.11 and 3.13. The SDK and pydantic shape the
+    schemas. The snapshot records all three, and ``check`` refuses to compare
+    across a difference instead of reporting 58 changed tools.
+    """
+    return {
+        "python": f"{sys.version_info.major}.{sys.version_info.minor}",
+        "mcp": importlib.metadata.version("mcp"),
+        "pydantic": importlib.metadata.version("pydantic"),
+    }
+
+
 def build_surface() -> dict[str, Any]:
-    """The live surface for every configuration, as plain JSON data."""
-    return {name: asyncio.run(_surface(**kwargs)) for name, kwargs in CONFIGURATIONS.items()}
+    """The live surface for every configuration, with its toolchain, as JSON data."""
+    return {
+        "generated_with": toolchain(),
+        "configurations": {
+            name: asyncio.run(_surface(**kwargs)) for name, kwargs in CONFIGURATIONS.items()
+        },
+    }
 
 
 def render(surface: dict[str, Any]) -> str:
@@ -119,22 +142,29 @@ def render(surface: dict[str, Any]) -> str:
     return json.dumps(surface, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
 
 
-def check(path: Path = SNAPSHOT_PATH) -> tuple[bool, str]:
-    """Compare the live surface with the committed file.
+def check(path: Path = SNAPSHOT_PATH, live: dict[str, Any] | None = None) -> tuple[bool, str]:
+    """Compare the live surface (built now unless ``live`` is given) with a file.
 
-    Returns ``(ok, message)``. On drift the message is a unified diff of the
-    canonical text, committed file first.
+    Returns ``(ok, message)``. A different toolchain is refused with its own
+    message; on drift the message is a unified diff, committed file first.
     """
-    live = render(build_surface())
     if not path.is_file():
         return False, f"{path} does not exist; run with --update to create it."
-    committed = path.read_text(encoding="utf-8")
-    if json.loads(committed) == json.loads(live):
+    current = build_surface() if live is None else live
+    committed = json.loads(path.read_text(encoding="utf-8"))
+    recorded = committed.get("generated_with")
+    if recorded != current["generated_with"]:
+        return False, (
+            f"The snapshot was generated with {recorded}, but this interpreter is "
+            f"{current['generated_with']}. Run the check under the recorded toolchain "
+            "(CI: Python 3.11 and the packages in uv.lock). Regenerate with --update only "
+            "when the lock or the CI Python itself moved, and say so in the pull request."
+        )
+    if committed == current:
         return True, "Agent API surface matches the snapshot."
-    # Re-render the committed data so the diff shows content, not formatting.
     diff = difflib.unified_diff(
-        render(json.loads(committed)).splitlines(keepends=True),
-        live.splitlines(keepends=True),
+        render(committed).splitlines(keepends=True),
+        render(current).splitlines(keepends=True),
         fromfile=f"{path.name} (committed)",
         tofile="live surface",
     )

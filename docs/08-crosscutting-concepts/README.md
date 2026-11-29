@@ -4369,8 +4369,8 @@ the first five below; `garden://examples` and `garden://plant-lists` came later)
 `garden://canvas.png` (full-canvas PNG, no region/layer args), `garden://
 diagnostics`, `garden://species` (bundled species DB, 123 records) — and two
 read-analysis prompts, `audit-plan` and `describe-garden` (new Qt-free
-`agent_api/prompts.py`), round out the epic's "tools + resources + prompts"
-MCP surface. Four of the five resources are one-line reuses of existing
+`agent_api/prompts.py`; D3 later added four more, six in all), round out the epic's
+"tools + resources + prompts" MCP surface. Four of the five D1.5 resources are one-line reuses of existing
 D1.2–D1.4 functions; `garden://species` calls `services/bundled_species_db
 .get_species_db()` directly with **no `AgentProviders` field and no
 main-thread hop** — that module is Qt-free static bundled data, not live-plan

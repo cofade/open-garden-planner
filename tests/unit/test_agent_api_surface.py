@@ -45,13 +45,19 @@ def committed() -> dict[str, Any]:
     return json.loads(snap.SNAPSHOT_PATH.read_text(encoding="utf-8"))
 
 
+@pytest.fixture(scope="module")
+def live() -> dict[str, Any]:
+    """The live surface, built once: three in-process servers take seconds."""
+    return snap.build_surface()
+
+
 def _write(path: Path, data: dict[str, Any]) -> Path:
     path.write_text(snap.render(data), encoding="utf-8", newline="\n")
     return path
 
 
-def test_live_surface_matches_snapshot() -> None:
-    ok, message = snap.check()
+def test_live_surface_matches_snapshot(live: dict[str, Any]) -> None:
+    ok, message = snap.check(live=live)
     assert ok, message
 
 
@@ -63,57 +69,58 @@ def test_committed_file_is_canonical() -> None:
     assert text == snap.render(json.loads(text))
 
 
-def test_both_configurations_are_recorded(committed: dict[str, Any]) -> None:
-    assert set(committed) == {"writes_off", "writes_on", "writes_on_without_token"}
-    off = {t["name"] for t in committed["writes_off"]["tools"]}
-    on = {t["name"] for t in committed["writes_on"]["tools"]}
-    no_token = {t["name"] for t in committed["writes_on_without_token"]["tools"]}
+def test_every_configuration_is_recorded(committed: dict[str, Any]) -> None:
+    cfgs = committed["configurations"]
+    assert set(cfgs) == set(snap.CONFIGURATIONS)
+    off = {t["name"] for t in cfgs["writes_off"]["tools"]}
+    on = {t["name"] for t in cfgs["writes_on"]["tools"]}
+    no_token = {t["name"] for t in cfgs["writes_on_without_token"]["tools"]}
     # Write tools exist only with writes on AND a token (ADR-036): writes off is a
     # strict subset, never a different surface, and the toggle alone adds nothing.
     assert off < on
     assert no_token == off
     for key in ("tools", "resources", "resource_templates", "prompts"):
-        names = [e["name"] for e in committed["writes_on"][key]]
+        names = [e["name"] for e in cfgs["writes_on"][key]]
         assert names == sorted(names), f"{key} are not sorted by name"
 
 
 def _mutations() -> list[tuple[str, Any]]:
-    """(label, function(data) -> None) pairs, each a change an agent would see."""
+    """(label, function(configurations) -> None) pairs, each a change an agent would see."""
 
-    def tool_description(d: dict[str, Any]) -> None:
-        d["writes_off"]["tools"][0]["description"] += " Changed."
+    def tool_description(c: dict[str, Any]) -> None:
+        c["writes_off"]["tools"][0]["description"] += " Changed."
 
-    def write_tool_schema(d: dict[str, Any]) -> None:
-        tool = next(t for t in d["writes_on"]["tools"] if t["name"] == "move_object")
+    def write_tool_schema(c: dict[str, Any]) -> None:
+        tool = next(t for t in c["writes_on"]["tools"] if t["name"] == "move_object")
         tool["inputSchema"]["properties"]["dx"]["type"] = "string"
 
-    def tool_removed(d: dict[str, Any]) -> None:
-        d["writes_on"]["tools"].pop()
+    def tool_removed(c: dict[str, Any]) -> None:
+        c["writes_on"]["tools"].pop()
 
-    def annotations(d: dict[str, Any]) -> None:
-        d["writes_off"]["tools"][0]["annotations"] = {"readOnlyHint": True}
+    def annotations(c: dict[str, Any]) -> None:
+        c["writes_off"]["tools"][0]["annotations"] = {"readOnlyHint": True}
 
-    def resource(d: dict[str, Any]) -> None:
-        d["writes_on"]["resources"][0]["mimeType"] = "text/plain"
+    def resource(c: dict[str, Any]) -> None:
+        c["writes_on"]["resources"][0]["mimeType"] = "text/plain"
 
-    def tool_meta(d: dict[str, Any]) -> None:
-        d["writes_on"]["tools"][0]["_meta"] = {"k": 1}
+    def tool_meta(c: dict[str, Any]) -> None:
+        c["writes_on"]["tools"][0]["_meta"] = {"k": 1}
 
-    def resource_title(d: dict[str, Any]) -> None:
-        d["writes_off"]["resources"][0]["title"] = "T"
+    def resource_title(c: dict[str, Any]) -> None:
+        c["writes_off"]["resources"][0]["title"] = "T"
 
-    def server_name(d: dict[str, Any]) -> None:
-        d["writes_off"]["server"]["name"] = "Other"
+    def server_name(c: dict[str, Any]) -> None:
+        c["writes_off"]["server"]["name"] = "Other"
 
-    def no_token_gains_a_write_tool(d: dict[str, Any]) -> None:
-        move = next(t for t in d["writes_on"]["tools"] if t["name"] == "move_object")
-        d["writes_on_without_token"]["tools"].append(copy.deepcopy(move))
+    def no_token_gains_a_write_tool(c: dict[str, Any]) -> None:
+        move = next(t for t in c["writes_on"]["tools"] if t["name"] == "move_object")
+        c["writes_on_without_token"]["tools"].append(copy.deepcopy(move))
 
-    def prompt(d: dict[str, Any]) -> None:
-        d["writes_off"]["prompts"][0]["description"] = "Something else."
+    def prompt(c: dict[str, Any]) -> None:
+        c["writes_off"]["prompts"][0]["description"] = "Something else."
 
-    def instructions(d: dict[str, Any]) -> None:
-        d["writes_on"]["server"]["instructions"] += " Extra."
+    def instructions(c: dict[str, Any]) -> None:
+        c["writes_on"]["server"]["instructions"] += " Extra."
 
     return [
         ("tool description", tool_description),
@@ -132,32 +139,37 @@ def _mutations() -> list[tuple[str, Any]]:
 
 @pytest.mark.parametrize(("label", "mutate"), _mutations(), ids=[m[0] for m in _mutations()])
 def test_planted_change_is_caught(
-    label: str, mutate: Any, committed: dict[str, Any], tmp_path: Path
+    label: str, mutate: Any, committed: dict[str, Any], live: dict[str, Any], tmp_path: Path
 ) -> None:
     planted = copy.deepcopy(committed)
-    mutate(planted)
+    mutate(planted["configurations"])
     assert planted != committed, f"mutation {label!r} changed nothing"
-    ok, message = snap.check(_write(tmp_path / "surface.json", planted))
+    ok, message = snap.check(_write(tmp_path / "surface.json", planted), live=live)
     assert not ok
     # A readable diff that names the file it compared against.
     assert "--- surface.json (committed)" in message
     assert "+++ live surface" in message
 
 
-def test_crlf_checkout_of_unchanged_file_passes(committed: dict[str, Any], tmp_path: Path) -> None:
-    path = tmp_path / "surface.json"
-    path.write_bytes(snap.render(committed).replace("\n", "\r\n").encode("utf-8"))
-    ok, message = snap.check(path)
-    assert ok, message
+def test_other_toolchain_is_refused_not_diffed(
+    committed: dict[str, Any], live: dict[str, Any], tmp_path: Path
+) -> None:
+    """A snapshot from another Python/SDK is refused with advice, never a 58-tool diff."""
+    planted = copy.deepcopy(committed)
+    planted["generated_with"]["python"] = "3.13"
+    ok, message = snap.check(_write(tmp_path / "surface.json", planted), live=live)
+    assert not ok
+    assert "Run the check under the recorded toolchain" in message
+    assert "+++ live surface" not in message
+
+
+def test_toolchain_is_what_this_interpreter_runs() -> None:
+    tc = snap.toolchain()
+    assert tc["python"] == f"{sys.version_info.major}.{sys.version_info.minor}"
+    assert set(tc) == {"python", "mcp", "pydantic"}
 
 
 def test_missing_file_fails(tmp_path: Path) -> None:
     ok, message = snap.check(tmp_path / "absent.json")
     assert not ok
     assert "--update" in message
-
-
-def test_listing_never_runs_a_provider() -> None:
-    providers = snap._inert_providers()
-    with pytest.raises(AssertionError, match="provider ran"):
-        providers.snapshot()

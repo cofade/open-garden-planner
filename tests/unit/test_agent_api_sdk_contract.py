@@ -1,7 +1,8 @@
 """The MCP SDK features the Agent API relies on exist in the installed version (#811).
 
-``pyproject.toml`` declares ``mcp>=1.23,<2.0``, but CI only ever installs the locked
-version, so nothing else would notice a resolvable older release that lacks these.
+``pyproject.toml`` declares ``mcp>=1.23,<2.0`` and CI installs the locked version.
+This test runs against that lock, so what it pins is that the lock never moves to an
+SDK without these features; it does not prove the declared floor has them.
 Epic #810 (ADR-084) labels every tool with MCP ``ToolAnnotations`` and keeps typed
 results as structured output; both reach the SDK through ``FastMCP.add_tool``.
 """
