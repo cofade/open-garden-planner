@@ -54,10 +54,12 @@ def _tree(root: Path, count: int = 3) -> Path:
 # --- the real tree ------------------------------------------------------------------------
 
 
+@pytest.mark.guard
 def test_the_real_adr_files_and_index_pass_the_gate() -> None:
     assert gdi.check(REPO) == []
 
 
+@pytest.mark.guard
 def test_the_real_record_still_holds_every_migrated_adr() -> None:
     """Guard the guard: the gate must not pass on an empty or half-empty folder."""
     adrs, errors = gdi.load_adrs(REPO)
@@ -335,6 +337,7 @@ def test_status_from_body(lines: list[str], status: str) -> None:
     assert gdi.status_from_body(lines) == status
 
 
+@pytest.mark.guard
 def test_no_real_status_loses_a_line_of_its_paragraph() -> None:
     """An oracle with its own simple stop rule, compared for exact equality.
 

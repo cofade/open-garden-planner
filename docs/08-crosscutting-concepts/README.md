@@ -1989,6 +1989,33 @@ does not claim fewer runner minutes. Measured on PR #1064, a run alone: `Test` 8
 GitHub Free's 20 concurrent jobs with another branch waited up to 329 s in the queue. Table
 and decision: the ADR-058 #1051 addendum. See the [investigation and full marker audit](../11-risks-and-technical-debt/audits/2026-10/ci-latency-601.md).
 
+**Documents-only pull requests run the guard set (#1060, ADR-058 #1060 addendum).** A
+documents-only change is a pull request whose every changed file is under `docs/` or is a
+`*.md` file in the repository root, and nothing else; a file under `.claude/`, `.agents/`,
+`.codex/`, `.github/`, `tests/`, `scripts/`, `src/`, `quality/` or `installer/` is not one. The
+`changes` job decides it from the changed files alone (`scripts/ci_change_scope.py`,
+`git diff --name-only --no-renames origin/<base>...HEAD`) and prints `scope=docs` or
+`scope=full`; a push to `master`, an empty list and every error give `full`. For `docs` the
+four Test partitions still run, with `-m "guard and not perf"` in place of `addopts`'
+`not perf`, and `test-perf`, the Coverage partitions, `coverage-perf` and the render tier are
+skipped by the one permitted job condition `if: needs.changes.outputs.scope == 'full'`.
+`Test` and `Coverage` keep `if: always()`: their first step requires `changes` to have
+succeeded and accepts a skipped job only for `docs`; `Coverage` then prints "documents-only
+change: coverage is not measured" and skips its later steps. There is no `paths:` filter: a
+required check that never starts never reports. A documents-only change cannot change product
+behaviour, but it can break a guard test (a figure, a link, a citation), which is why the
+guard set runs; a test that reads a document carries the `guard` marker
+(`tests/unit/test_guard_marker.py`). The scan missed nine such tests (a script helper that
+walks a `root` parameter, `.stat()`/`.exists()`, a local `root`); #1060 marks them by hand
+and #1096 closes the scan's gaps. The groups in the `Require …` lines use `;`, not `&&`:
+under `bash -e` the left side of `&&` runs with errexit ignored, so
+`{ test scope = docs && test result = skipped; }` on a line that is not the last returns 1
+and the step still passes (bash 5.2, measured; `test_the_require_lines_hold_under_bash` runs
+both steps over every combination of results). Pins: `_assert_change_scope_topology` and
+`test_change_scope_pin_rejects_a_docs_path_that_leaks` (29 mutations);
+`scripts/replay_gate_mutations.py` replays the issue's five mutations and two more in the
+real file.
+
 The audit moves 27 deterministic cases out of the serial set (116 → 89): mark
 individual elapsed-time tests, not their entire mixed class. The AST guard reuses
 one parse and lexical index per module. The documented-figure guard runs each CLI
@@ -2004,8 +2031,8 @@ mandatory producer inputs and their failure propagation;
 `test_the_test_partitions_and_their_aggregate_are_pinned` and
 `test_test_topology_pin_rejects_a_partition_that_cannot_fail_test` do the same for
 `Test` (#1051), including a `--shard` total that differs from the matrix length.
-`scripts/replay_gate_mutations.py` replays 27 workflow mutations against the perf,
-Test and coverage-floor pins. The report-only steps of `Test` are the only advisory steps
+`scripts/replay_gate_mutations.py` replays 34 workflow mutations against the perf,
+Test, change-scope and coverage-floor pins. The report-only steps of `Test` are the only advisory steps
 (`continue-on-error`) in the required jobs.
 The phenology 300-plant gate keeps 16 ms in uninstrumented runs, including CI.
 Under coverage it uses the existing snapshot-budget tracer factor (10×) without

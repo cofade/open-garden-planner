@@ -224,6 +224,7 @@ class TestTheHarnessesStillProduceWhatTheDocumentsQuote:
         """A guard that reads nothing passes; make that visible."""
         assert len(_CORPUS) > 20, len(_CORPUS)
 
+    @pytest.mark.guard
     def test_the_recorders_still_record_the_retraction(self) -> None:
         """The path exemption must not rot into a blanket silence.
 
@@ -247,6 +248,7 @@ class TestTheHarnessesStillProduceWhatTheDocumentsQuote:
                 "something"
             )
 
+    @pytest.mark.guard
     def test_the_lint_fixture_exemption_is_still_justified(self) -> None:
         """The other exemption has a different reason, asserted separately.
 

@@ -586,3 +586,65 @@ decision to run part of the lifecycle matrix beside other work.
 
 **Pins.** `tests/unit/test_run_render_tier.py` (the cache folder per run, the link per worker
 that outlives the profile (Windows)), `tests/unit/test_render_tier_declarations.py` (the new lists).
+
+## ADR-058 addendum: documents-only pull requests run the guard set (#1060, 30 November 2026)
+
+**Status.** Chore, package 4 of #1049 (item f). No product code, no protection change.
+
+**Context.** On 27 November 2026 the documents-only pull request for #1035 ran the whole CI
+three times to completion (28 to 32 minutes each) and twice more until cancelled. A
+documents-only change cannot change the behaviour of product code; it can break a guard test
+(44 test files read documents, skills and workflow files).
+
+**Decision.**
+
+- **Documents-only change**: every changed file matches `docs/**` or is a `*.md` file in the
+  repository root (no `/` in its path, after `posixpath.normpath`). No other file is changed. A
+  change under `.claude/`, `.agents/`, `.codex/`, `.github/`, `tests/`, `scripts/`, `src/`,
+  `quality/` or `installer/` is not a documents-only change.
+- A new job `changes` runs `scripts/ci_change_scope.py`, which prints `scope=docs` only when the
+  event is `pull_request`, the list of changed files between the merge base and the head is not
+  empty, and every file is a documents-only file. Every other case, also a failing git command,
+  gives `scope=full`. The decision depends only on the list of changed files, never on a label, a
+  title or a commit message. `git diff` runs with `--no-renames`: with rename detection
+  `--name-only` lists only the new path, so a move from `src/` to `docs/` would read as
+  documents-only.
+- The Test partitions need `changes` and always run; their marker is
+  `${{ needs.changes.outputs.scope == 'docs' && 'guard and not perf' || 'not perf' }}`.
+- `test-perf`, the Coverage partitions, `coverage-perf` and `render3d` carry
+  `if: needs.changes.outputs.scope == 'full'`, the one job condition the pins permit.
+- `Test` and `Coverage` keep `if: always()`. Their first line is
+  `test "${{ needs.changes.result }}" = success`; a skippable dependency is accepted as
+  `success`, or as `skipped` when the scope is `docs`. `Coverage` prints "documents-only change:
+  coverage is not measured" for `docs` and skips every later step by a step condition; the floor
+  and its upload keep `always()` beside the scope.
+- A push to `master` runs every job.
+
+**Deviation from the issue's text, measured.** The issue's line was
+`test R = success || { test S = docs && test R = skipped; }`. Under GitHub's
+`bash --noprofile --norc -eo pipefail`, a failure on the left of `&&` runs with errexit ignored,
+the group returns 1 without ending the script, and only the LAST line decides the step. In
+`Coverage` the `coverage` line is not the last, so `coverage` skipped under `scope=full` passed
+(6 wrong verdicts of 192 in `test_the_require_lines_hold_under_bash`). The groups use `;`
+instead: `{ test S = docs; test R = skipped; }`, where the first failing `test` ends the script.
+The test runs both steps under bash over every combination of the dependency results and the
+scope.
+
+**Alternatives.** A `paths:`/`paths-ignore:` filter on the trigger: a required check that never
+starts never reports, and the pull request cannot merge. `if:` on `Test` or `Coverage`: a skipped
+required check reports as passing. A label or title switch: anyone could set it on a code change.
+
+**Pins.** `tests/unit/test_gate_commands.py::_assert_change_scope_topology` (no trigger filter;
+`changes` without `if`, `needs`, `env` or `continue-on-error`; its checkout with
+`fetch-depth: 0`; the one script step exactly; every job condition of the workflow exactly;
+`changes` in the `needs` of every gated job and of the partitions, `Test` and `Coverage`; the
+marker string; the `Require …` lines) with 29 mutations in
+`test_change_scope_pin_rejects_a_docs_path_that_leaks`; `test_the_require_lines_hold_under_bash`;
+the permitted condition in `_assert_test_topology`, `_assert_coverage_topology`,
+`test_ci_runs_the_whole_perf_set_serially` and `TestRenderJob`; `tests/unit/test_ci_change_scope.py`
+for the rule; `scripts/replay_gate_mutations.py` (34 mutations, five pins).
+
+**Measured.** The mixed pull request (this change: the workflow and documents) ran with
+`scope=full`: see the table on the pull request. The documents-only path is proved on a separate
+draft pull request after this one merges (the issue's Step 4); its run time is recorded there and
+added here.

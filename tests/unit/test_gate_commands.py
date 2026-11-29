@@ -1347,7 +1347,13 @@ def test_ci_runs_the_whole_perf_set_serially() -> None:
             f"the `{_job_name}` job has continue-on-error: every gate inside it - including "
             "the perf budgets - becomes advisory while the check reports pass"
         )
-        assert "if" not in _gate, (
+        # #1060: the one permitted value, on the jobs a documents-only pull request
+        # skips. The Test partitions keep no `if` at all; `_assert_change_scope_topology`
+        # pins that every permitted `if` is that exact string and that `Test` and
+        # `Coverage` accept the skip only for the scope `docs`.
+        assert "if" not in _gate or (
+            _job_name in SCOPE_GATED_JOBS and _gate["if"] == SCOPE_FULL
+        ), (
             f"the `{_job_name}` job is conditional, and it carries a perf gate: it may be "
             "skipped entirely, which is reported differently from passing"
         )
@@ -1442,6 +1448,47 @@ def test_ci_runs_the_whole_perf_set_serially() -> None:
     #   * a perf step moved into a reusable workflow is caught by the `found >= 3` guard.
 
 
+#: The one job condition a gate job may carry (#1060): a documents-only pull request skips
+#: these jobs, a push to master and every other pull request runs them.
+SCOPE_FULL = "needs.changes.outputs.scope == 'full'"
+#: The jobs that carry it, exactly. The Test partitions, `Test` and `Coverage` are not here.
+SCOPE_GATED_JOBS = ("test-perf", "coverage", "coverage-perf", "render3d")
+#: The Test partitions' marker argument (#1060): the guard set for `docs`, else `not perf`.
+SCOPE_MARKER = (
+    "${{ needs.changes.outputs.scope == 'docs' && 'guard and not perf' || 'not perf' }}"
+)
+
+
+def _skip_only_for_docs(job: str) -> str:
+    """The Require line that accepts `skipped` for `job` only when the scope is `docs`.
+
+    `;` in the group, not the issue's `&&`: under `bash -e` the left side of `&&` runs
+    with errexit ignored, so `{ test scope = docs && test result = skipped; }` returns 1
+    without ending the script, and on a line that is not the last the step passes with a
+    job skipped for the scope `full` (measured, bash 5.2; `test_the_require_lines_hold_
+    under_bash` replays it).
+    """
+    result = f'"${{{{ needs.{job}.result }}}}"'
+    return (f"test {result} = success || "
+            f'{{ test "${{{{ needs.changes.outputs.scope }}}}" = docs; test {result} = skipped; }}')
+
+
+#: The `Require …` lines of `Test` and `Coverage`, exactly (#1060).
+TEST_REQUIRE_LINES = [
+    'test "${{ needs.changes.result }}" = success',
+    'test "${{ needs.test-shards.result }}" = success',
+    _skip_only_for_docs("test-perf"),
+]
+COVERAGE_REQUIRE_LINES = [
+    'test "${{ needs.changes.result }}" = success',
+    _skip_only_for_docs("coverage"),
+    _skip_only_for_docs("coverage-perf"),
+]
+#: Every step of `Coverage` after the two first ones runs only for the scope `full`; the
+#: floor and its diagnostics keep `always()` beside it (#514).
+COVERAGE_STEP_IF = SCOPE_FULL
+COVERAGE_FLOOR_IF = f"always() && {SCOPE_FULL}"
+
 #: The partition count of both partitioned suites (#1051). One number for both jobs on
 #: purpose: the pins below fail if either job's matrix or its `--shard=…/N` drifts.
 PARTITIONS = 4
@@ -1459,7 +1506,7 @@ TEST_PARTITION_COMMANDS = [
     # `python -m pytest`, not `pytest`: only `-m` puts the checkout on sys.path, and without
     # it `-p scripts.ci_shard` exits 4 ("No module named 'scripts'"), measured on PR #1064.
     ["python", "-m", "pytest", "tests/", "-v", "--durations=0", "-p", "scripts.ci_shard",
-     "--shard=${{", "matrix.shard", f"}}}}/{PARTITIONS}", "2>&1"],
+     "--shard=${{", "matrix.shard", f"}}}}/{PARTITIONS}", "-m", SCOPE_MARKER, "2>&1"],
     ["tee", "test-durations.txt"],
 ]
 #: The steps of the required `Test` job that only report, and may therefore be advisory.
@@ -1477,7 +1524,7 @@ TEST_REPORT_ONLY_STEPS = {
 #: the same argv list as the real pipe; this list keeps the `|` (#1051 review round 2).
 TEST_PARTITION_SCRIPT = (
     "set -o pipefail python -m pytest tests/ -v --durations=0 -p scripts.ci_shard "
-    f"--shard=${{{{ matrix.shard }}}}/{PARTITIONS} 2>&1 | tee test-durations.txt"
+    f"--shard=${{{{ matrix.shard }}}}/{PARTITIONS} -m \"{SCOPE_MARKER}\" 2>&1 | tee test-durations.txt"
 ).split()
 COVERAGE_PARTITION_COMMANDS = [
     ["python", "-m", "pytest", "tests/", "-v", "-m", "not perf", "--durations=0",
@@ -1507,7 +1554,7 @@ def _assert_coverage_topology(workflow: dict) -> None:
     jobs = workflow["jobs"]
     parallel, perf, floor = (jobs[key] for key in ("coverage", "coverage-perf", "coverage-floor"))
     for job in (parallel, perf):
-        assert "if" not in job and not job.get("continue-on-error")
+        assert job.get("if", SCOPE_FULL) == SCOPE_FULL and not job.get("continue-on-error")
         commands = [step for step in job["steps"] if "--cov=" in str(step.get("run", ""))]
         assert len(commands) == 1
         step = commands[0]
@@ -1534,7 +1581,7 @@ def _assert_coverage_topology(workflow: dict) -> None:
         assert uploads[0]["with"] == {"name": artifact_name, "path": "coverage-data/",
                                      "if-no-files-found": "error"}
     assert floor["name"] == "Coverage" and floor["if"] == "always()"
-    assert sorted(_needs_of(floor)) == ["coverage", "coverage-perf"]
+    assert sorted(_needs_of(floor)) == ["changes", "coverage", "coverage-perf"]
     downloads = [step for step in floor["steps"] if "download-artifact@" in str(step.get("uses", ""))]
     assert len(downloads) == 1
     assert downloads[0]["with"] == {"pattern": "coverage-data-*", "merge-multiple": True,
@@ -1545,13 +1592,19 @@ def _assert_coverage_topology(workflow: dict) -> None:
     # `bash {0}` (no -e) would let only the LAST `test` line decide the step.
     assert propagate[0].get("shell") == "bash", propagate[0].get("shell")
     assert "if" not in propagate[0] and not propagate[0].get("continue-on-error")
-    assert propagate[0]["run"].strip().splitlines() == [
-        'test "${{ needs.coverage.result }}" = success',
-        'test "${{ needs.coverage-perf.result }}" = success',
-    ]
+    assert propagate[0]["run"].strip().splitlines() == COVERAGE_REQUIRE_LINES
+    # #1060: the second step only reports a documents-only change; every later step runs
+    # for the scope `full` alone, and the floor and its upload keep `always()` beside it.
+    assert floor["steps"][1] == {
+        "name": "Documents-only change",
+        "if": "needs.changes.outputs.scope == 'docs'",
+        "run": 'echo "documents-only change: coverage is not measured"',
+    }, floor["steps"][1]
+    later = [step.get("if") for step in floor["steps"][2:]]
+    assert later == [COVERAGE_STEP_IF] * (len(later) - 2) + [COVERAGE_FLOOR_IF] * 2, later
     combine = [step for step in floor["steps"] if step.get("name") == "Combine all coverage data"]
     assert len(combine) == 1
-    assert "if" not in combine[0] and not combine[0].get("continue-on-error")
+    assert combine[0].get("if") == COVERAGE_STEP_IF and not combine[0].get("continue-on-error")
     commands = _commands_of(combine[0]["run"])
     assert commands == [
         ["python", "-m", "coverage", "combine",
@@ -1645,7 +1698,9 @@ def _assert_test_topology(workflow: dict) -> None:
     assert "env" not in shards, "a job-level env reaches the partition step unseen"
     assert "scripts.ci_shard" not in str(perf), "the serial perf run must not be partitioned"
     for name, job in (("test-shards", shards), ("test-perf", perf)):
-        assert "if" not in job, f"`{name}` is conditional"
+        # #1060: the partitions always run; test-perf may carry the one permitted `if`.
+        permitted = SCOPE_FULL if name == "test-perf" else None
+        assert job.get("if", permitted) == permitted, f"`{name}` is conditional"
         assert not job.get("continue-on-error"), f"`{name}` has continue-on-error"
         tests = [step for step in job["steps"] if "pytest" in str(step.get("run", ""))]
         assert tests, f"`{name}` no longer runs pytest"
@@ -1655,7 +1710,7 @@ def _assert_test_topology(workflow: dict) -> None:
     assert aggregate["name"] == "Test"
     assert aggregate.get("if") == "always()"
     assert not aggregate.get("continue-on-error")
-    assert sorted(_needs_of(aggregate)) == ["test-perf", "test-shards"]
+    assert sorted(_needs_of(aggregate)) == ["changes", "test-perf", "test-shards"]
     propagate = [step for step in aggregate["steps"] if step.get("name") == "Require every partition"]
     assert len(propagate) == 1
     assert aggregate["steps"][0] is propagate[0], "the result check must be the first step"
@@ -1667,10 +1722,7 @@ def _assert_test_topology(workflow: dict) -> None:
     assert len(translations) == 1, "the translation gate (#496) must run in test-perf"
     assert "if" not in translations[0] and not translations[0].get("continue-on-error")
     assert "if" not in propagate[0] and not propagate[0].get("continue-on-error")
-    assert propagate[0]["run"].strip().splitlines() == [
-        'test "${{ needs.test-shards.result }}" = success',
-        'test "${{ needs.test-perf.result }}" = success',
-    ]
+    assert propagate[0]["run"].strip().splitlines() == TEST_REQUIRE_LINES
     # The report-only steps carry `continue-on-error`, so an artifact or summary hiccup cannot
     # turn `Test` red after every partition passed; nothing else in the job may (#1051).
     advisory = {step.get("name") for step in aggregate["steps"] if step.get("continue-on-error")}
@@ -1819,6 +1871,229 @@ def test_test_topology_pin_rejects_a_partition_that_cannot_fail_test(mutation: s
         _assert_test_topology(workflow)
 
 
+def _assert_change_scope_topology(workflow: dict) -> None:
+    """#1060: a documents-only pull request runs the guard set; every other run, everything.
+
+    The `changes` job decides the scope from the changed files alone. It must always run
+    and always be able to fail: `Test` and `Coverage` require its success first. Exactly
+    the jobs in `SCOPE_GATED_JOBS` carry the one permitted `if`, and each needs `changes`,
+    or it would read an empty output. The Test partitions always run and switch only their
+    marker. No trigger filter: a required check that never starts never reports.
+    """
+    jobs = workflow["jobs"]
+    # PyYAML reads the bare key `on` as the boolean True.
+    triggers = workflow.get("on", workflow.get(True))
+    assert isinstance(triggers, dict), triggers
+    for event, config in triggers.items():
+        for key in ("paths", "paths-ignore"):
+            assert key not in (config or {}), f"`{event}` has a `{key}` filter"
+    assert "changes" in jobs, "ci.yml no longer has the `changes` job"
+    changes = jobs["changes"]
+    assert "if" not in changes, "`changes` is conditional"
+    assert not changes.get("continue-on-error"), "`changes` has continue-on-error"
+    assert "needs" not in changes, "a dependency of `changes` can skip it"
+    assert "env" not in changes and "env" not in workflow, "an env reaches the scope unseen"
+    assert changes.get("outputs") == {"scope": "${{ steps.scope.outputs.scope }}"}, (
+        changes.get("outputs"))
+    checkout = [step for step in changes["steps"] if "actions/checkout@" in str(step.get("uses", ""))]
+    assert len(checkout) == 1 and checkout[0].get("with") == {"fetch-depth": 0}, checkout
+    scripts = [step for step in changes["steps"] if "ci_change_scope" in str(step.get("run", ""))]
+    assert len(scripts) == 1, "exactly one step runs scripts/ci_change_scope.py"
+    script = scripts[0]
+    assert set(script) == {"name", "id", "run"}, sorted(script)
+    assert script["id"] == "scope", script
+    assert script["run"].strip() == "python scripts/ci_change_scope.py", script["run"]
+    for step in changes["steps"]:
+        assert "if" not in step and not step.get("continue-on-error"), step
+    # Every job condition in the workflow, exactly: the permitted `if` on the skipped jobs,
+    # `always()` on the two required aggregates, nothing anywhere else.
+    conditional = {name: job["if"] for name, job in jobs.items() if "if" in job}
+    expected = dict.fromkeys(SCOPE_GATED_JOBS, SCOPE_FULL)
+    expected.update({"test": "always()", "coverage-floor": "always()"})
+    assert conditional == expected, conditional
+    for name in (*SCOPE_GATED_JOBS, "test-shards", "test", "coverage-floor"):
+        assert "changes" in _needs_of(jobs[name]), f"`{name}` does not need `changes`"
+    run_steps = [step for step in jobs["test-shards"]["steps"] if "pytest" in str(step.get("run", ""))]
+    assert len(run_steps) == 1
+    markers = [_marker_arg(argv) for argv in _commands_of(run_steps[0]["run"]) if _is_pytest_run(argv)]
+    assert markers == [SCOPE_MARKER], markers
+    for job, step_name, lines in (("test", "Require every partition", TEST_REQUIRE_LINES),
+                                  ("coverage-floor", "Require every measurement",
+                                   COVERAGE_REQUIRE_LINES)):
+        require = [step for step in jobs[job]["steps"] if step.get("name") == step_name]
+        assert len(require) == 1 and jobs[job]["steps"][0] is require[0], job
+        assert require[0].get("shell") == "bash", require[0].get("shell")
+        assert require[0]["run"].strip().splitlines() == lines, require[0]["run"]
+
+
+@pytest.mark.guard
+def test_the_change_scope_is_pinned() -> None:
+    import yaml
+
+    workflow = yaml.safe_load(
+        (_REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    )
+    _assert_change_scope_topology(workflow)
+
+
+@pytest.mark.guard
+@pytest.mark.parametrize("mutation", [
+    "partition_if_docs", "partition_if_full", "changes_missing_from_partition_needs",
+    "changes_missing_from_test_needs", "changes_missing_from_coverage_needs",
+    "changes_missing_from_floor_needs", "changes_missing_from_render_needs",
+    "changes_continue_on_error", "changes_if", "changes_needs", "marker_exchanged",
+    "marker_dropped", "require_accepts_skipped_for_full", "require_and_in_group",
+    "require_changes_dropped", "floor_require_accepts_skipped_for_full",
+    "permitted_if_on_test", "permitted_if_on_floor", "other_if_on_test_perf",
+    "scope_if_on_lint", "scope_step_advisory", "scope_step_conditional",
+    "scope_step_replaced", "shallow_checkout", "scope_env", "paths_filter",
+    "paths_ignore_filter", "floor_step_without_always", "combine_if_docs",
+])
+def test_change_scope_pin_rejects_a_docs_path_that_leaks(mutation: str) -> None:
+    """Each mutation lets a run skip a gate it must not skip, or decide the scope wrongly.
+
+    The three topology pins together must reject it; most are the new pin's alone.
+    """
+    import yaml
+
+    workflow = yaml.safe_load(
+        (_REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    )
+    jobs = workflow["jobs"]
+    run_step = next(s for s in jobs["test-shards"]["steps"] if "pytest" in str(s.get("run", "")))
+    require = jobs["test"]["steps"][0]
+    floor_require = jobs["coverage-floor"]["steps"][0]
+    script = next(s for s in jobs["changes"]["steps"] if s.get("id") == "scope")
+    triggers = workflow.get("on", workflow.get(True))
+    if mutation == "partition_if_docs":
+        jobs["test-shards"]["if"] = "needs.changes.outputs.scope == 'docs'"
+    elif mutation == "partition_if_full":
+        jobs["test-shards"]["if"] = SCOPE_FULL
+    elif mutation.startswith("changes_missing_from_"):
+        job = {"partition": "test-shards", "test": "test", "coverage": "coverage",
+               "floor": "coverage-floor", "render": "render3d"}[
+            mutation.removeprefix("changes_missing_from_").removesuffix("_needs")]
+        jobs[job]["needs"] = [need for need in _needs_of(jobs[job]) if need != "changes"]
+    elif mutation == "changes_continue_on_error":
+        jobs["changes"]["continue-on-error"] = True
+    elif mutation == "changes_if":
+        jobs["changes"]["if"] = "github.event_name == 'pull_request'"
+    elif mutation == "changes_needs":
+        jobs["changes"]["needs"] = ["lint"]
+    elif mutation == "marker_exchanged":
+        run_step["run"] = run_step["run"].replace(
+            "'guard and not perf' || 'not perf'", "'not perf' || 'guard and not perf'")
+    elif mutation == "marker_dropped":
+        run_step["run"] = run_step["run"].replace(f' -m "{SCOPE_MARKER}"', "")
+    elif mutation == "require_accepts_skipped_for_full":
+        require["run"] = require["run"].replace(
+            _skip_only_for_docs("test-perf"),
+            'test "${{ needs.test-perf.result }}" = success || '
+            'test "${{ needs.test-perf.result }}" = skipped')
+    elif mutation == "require_and_in_group":
+        require["run"] = require["run"].replace("= docs; test", "= docs && test")
+    elif mutation == "require_changes_dropped":
+        require["run"] = require["run"].replace('test "${{ needs.changes.result }}" = success\n', "")
+    elif mutation == "floor_require_accepts_skipped_for_full":
+        floor_require["run"] = floor_require["run"].replace(
+            'test "${{ needs.changes.outputs.scope }}" = docs; ', "")
+    elif mutation == "permitted_if_on_test":
+        jobs["test"]["if"] = SCOPE_FULL
+    elif mutation == "permitted_if_on_floor":
+        jobs["coverage-floor"]["if"] = SCOPE_FULL
+    elif mutation == "other_if_on_test_perf":
+        jobs["test-perf"]["if"] = "needs.changes.outputs.scope != 'docs'"
+    elif mutation == "scope_if_on_lint":
+        jobs["lint"]["if"] = SCOPE_FULL
+    elif mutation == "scope_step_advisory":
+        script["continue-on-error"] = True
+    elif mutation == "scope_step_conditional":
+        script["if"] = "github.event_name == 'pull_request'"
+    elif mutation == "scope_step_replaced":
+        script["run"] = "echo scope=docs >> $GITHUB_OUTPUT # python scripts/ci_change_scope.py"
+    elif mutation == "shallow_checkout":
+        next(s for s in jobs["changes"]["steps"] if "checkout@" in str(s.get("uses", "")))["with"] = {}
+    elif mutation == "scope_env":
+        script["env"] = {"GITHUB_EVENT_NAME": "pull_request"}
+    elif mutation == "paths_filter":
+        triggers["push"]["paths"] = ["src/**"]
+    elif mutation == "paths_ignore_filter":
+        triggers["pull_request"]["paths-ignore"] = ["docs/**"]
+    elif mutation == "floor_step_without_always":
+        step = next(s for s in jobs["coverage-floor"]["steps"]
+                    if s.get("name") == "Enforce package line floors")
+        step["if"] = SCOPE_FULL
+    elif mutation == "combine_if_docs":
+        step = next(s for s in jobs["coverage-floor"]["steps"]
+                    if s.get("name") == "Combine all coverage data")
+        step["if"] = "needs.changes.outputs.scope == 'docs'"
+    with pytest.raises(AssertionError):
+        _assert_change_scope_topology(workflow)
+        _assert_test_topology(workflow)
+        _assert_coverage_topology(workflow)
+
+
+def _bash() -> str | None:
+    """A POSIX bash, not the WSL launcher in System32 (which would start a Linux VM)."""
+    import shutil
+
+    found = shutil.which("bash")
+    if found is None or "system32" in found.lower() or "windowsapps" in found.lower():
+        return None
+    return found
+
+
+@pytest.mark.guard
+def test_the_require_lines_hold_under_bash() -> None:
+    """#1060: run both `Require` steps as GitHub runs them, over every combination.
+
+    `shell: bash` is `bash --noprofile --norc -eo pipefail {0}`. A string pin cannot see
+    that `{ test a && test b; }` on a line that is not the last lets the step pass
+    (errexit is ignored on the left of `&&`), so the real shell decides here. Each case
+    runs in a subshell with `set -eo pipefail`, all of them in one bash process.
+    """
+    import yaml
+
+    bash = _bash()
+    if bash is None:
+        pytest.skip("no POSIX bash on this machine")
+    jobs = yaml.safe_load(
+        (_REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    )["jobs"]
+    results = ("success", "failure", "cancelled", "skipped")
+    skippable = {"test-perf", "coverage", "coverage-perf"}
+    for job, dependencies in (("test", ("test-shards", "test-perf")),
+                              ("coverage-floor", ("coverage", "coverage-perf"))):
+        script = jobs[job]["steps"][0]["run"]
+        cases: list[tuple[str, bool]] = []
+        for changes in results:
+            for scope_value in ("docs", "full", ""):
+                for first in results:
+                    for second in results:
+                        values = {"changes": changes, dependencies[0]: first,
+                                  dependencies[1]: second}
+                        body = script.replace("${{ needs.changes.outputs.scope }}", scope_value)
+                        for name, value in values.items():
+                            body = body.replace(f"${{{{ needs.{name}.result }}}}", value)
+                        assert "${{" not in body, body
+                        passes = changes == "success" and all(
+                            values[name] == "success"
+                            or (name in skippable and scope_value == "docs"
+                                and values[name] == "skipped")
+                            for name in dependencies)
+                        cases.append((body, passes))
+        program = "".join(
+            f"( set -eo pipefail\n{body}\n) >/dev/null 2>&1; echo \"$?\"\n" for body, _ in cases)
+        # On stdin: the program is ~30 kB, beyond the Windows command-line limit.
+        done = subprocess.run([bash, "--noprofile", "--norc", "-s"], input=program,
+                              capture_output=True, text=True, check=True, timeout=120)
+        codes = done.stdout.split()
+        assert len(codes) == len(cases), done.stdout[-500:]
+        wrong = [body for (body, passes), code in zip(cases, codes, strict=True)
+                 if (code == "0") != passes]
+        assert not wrong, f"{job}: {len(wrong)} wrong verdicts, first:\n{wrong[0]}"
+
+
 @pytest.mark.guard
 def test_the_coverage_floor_step_is_pinned() -> None:
     """#514: the `Coverage` job's floor step must exist, always run, and read its report.
@@ -1848,7 +2123,8 @@ def test_the_coverage_floor_step_is_pinned() -> None:
         f"{len(floor_steps)} - the floor is the gate, not an optional report"
     )
     step = floor_steps[0]
-    assert step.get("if") == "always()", (
+    # #1060: `always()` stays; a documents-only pull request measures nothing to read.
+    assert step.get("if") == COVERAGE_FLOOR_IF, (
         "the floor step must run `if: always()`: it is the only step that decides the job, "
         "and skipping it when an earlier step failed would report success without a "
         "measurement"

@@ -129,10 +129,20 @@
     "state": "OPEN",
     "title": "Guard tests: one shared, cached source index"
   },
+  "1060": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Documents-only pull requests run the guard set on CI"
+  },
   "1061": {
     "is_pr": false,
     "state": "OPEN",
     "title": "3D backlog package follow-ups: one LOD selector, carried owner state, memory pre-flight"
+  },
+  "1096": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Guard marker scan misses tests that check documents through a root-parameter helper, stat/exists or a local root"
   },
   "114": {
     "is_pr": true,

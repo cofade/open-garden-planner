@@ -458,6 +458,10 @@ class TestRenderJob:
         assert matrix["os"] == ["ubuntu-24.04", "windows-latest"]
         assert matrix["group"] == ["a", "b", "c", "d"]
         assert job["name"] == "Render 3D (${{ matrix.os }}, ${{ matrix.group }})"
+        # #1060: the one permitted job condition - a documents-only pull request skips the
+        # render tier (not a required check); every other run renders.
+        assert job.get("if") == "needs.changes.outputs.scope == 'full'", job.get("if")
+        assert job.get("needs") == ["changes"], job.get("needs")
         combos = self._combinations(job)
         assert len(combos) == 8
         before = {*RENDER_TESTS, "tests/integration/test_plant_forge_workspace.py", LIVING_RELOAD}
