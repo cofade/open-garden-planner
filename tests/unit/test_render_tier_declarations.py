@@ -117,6 +117,7 @@ ALONE: dict[str, set[str]] = {
         "test_a_grab_a_cycle_is_what_grows_a_direct3d_window_that_presents_nothing",
         "test_a_grab_after_every_re_bake_does_not_grow_a_software_rasteriser",
         "test_one_small_edit_re_bakes_within_the_time_budget",
+        "test_qt_said_nothing_wrong_during_the_keep_alive_runs",
         "test_the_leak_gate_sees_a_texture_list_that_only_grows",
         "test_the_process_does_not_grow_on_the_default_adapter_either",
         "test_twenty_full_re_bakes_do_not_grow_the_process",
@@ -643,7 +644,7 @@ def test_the_lists_say_how_much_runs_alone() -> None:
     assert (alone, parallel) == (ALONE_COUNT, PARALLEL_COUNT), (alone, parallel)
 
 
-ALONE_COUNT, PARALLEL_COUNT = 140, 145
+ALONE_COUNT, PARALLEL_COUNT = 141, 145
 
 
 # ── controls: each check fires on a planted violation ───────────────────────

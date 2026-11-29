@@ -2669,12 +2669,14 @@ like. The selection module's 120-edit loop and timed walk (`test_view3d_selectio
 `--tier full` only) were not measured and stay in its shared fixture.
 Phase B is still above half of the wall time at three and four workers: what remains in it
 is alone by rule, `test_quick3d_lifecycle.py` (one child per call order, about 400 s) and
-the workspace file (the whole app, maximised on a fresh store, about 155 s). Phase A stops
-gaining at three workers: one module, `test_built_materials_render.py` (205 s), is its
+the workspace file (the whole app, maximised on a fresh store, about 155 s). Phase A gains
+little past three workers: one module, `test_built_materials_render.py` (205 s), is its
 floor. C varies with #1083 (the workspace edit bound read about 500 ms a frame on these
 runs; the display asleep is the suspicion). **The default stays `--workers 3`,
-provisionally**: as fast as four in A, one process less on the GPU, and no new failure in its
-two runs, where the one four-worker run lost the plant-forge driver to a `0xC000041D` exit (PF-TST-34, #1084; it had seeded its
+provisionally**: the faster of its two runs had an A of 276 s, close to the single
+four-worker run's 272 s (the other read 359 s, beside another process on the GPU), with one
+process less on the GPU and no new failure in its two runs, where the one four-worker run
+lost the plant-forge driver to a `0xC000041D` exit (PF-TST-34, #1084; it had seeded its
 pipeline cache from the shared folder) and the one-worker run a lifecycle control whose
 process did not die (`unguarded_grab_show`, a file this change does not touch). Neither
 repeated: twelve more runs of the forge and engine drivers on one shared cache passed.

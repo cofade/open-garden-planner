@@ -579,7 +579,7 @@ in the module driver, the engine driver's 30-edit loop out of phase A (0.6 s of 
 **Outcome for the worker sweep.** Phase B stays above half of the wall time at 3 and 4 workers:
 `test_quick3d_lifecycle.py` (one child per call order, so that a killing order kills only
 itself) and the workspace file (the whole app, maximised on a fresh store) are alone by rule,
-about 555 s together. Phase A stops gaining at three workers, because one module
+about 555 s together. Phase A gains little past three workers, because one module
 (`test_built_materials_render.py`, 205 s, 32 fresh sky light probes in the product's
 `render_records`) is its floor. Further gains need a product change there (#1053, item 5) or a
 decision to run part of the lifecycle matrix beside other work.

@@ -121,13 +121,20 @@ def _heard_nothing_wrong(result: dict[str, Any], scenarios: tuple[str, ...]) -> 
 @pytest.fixture(scope="module")
 def memory(tmp_path_factory: pytest.TempPathFactory) -> Run:
     """The keep-alive scenarios on the machine's own adapter, in a driver of their own.
-    Qt's messages of this run are judged here as ``test_qt_said_nothing_wrong_while_the_
-    ground_was_shown`` judges ``run``'s: every test that reads it then sees them judged."""
+    Its Qt messages are judged by ``test_qt_said_nothing_wrong_during_the_keep_alive_runs``
+    alone, so that a warning there fails that test and the memory and count gates still
+    report."""
     out = tmp_path_factory.mktemp("ground_memory")
     proc, result = run_ground_driver(out, ",".join(KEEPALIVE))
     assert proc.returncode == 0 and result.get("status") == "ok", failure_report(proc, out)
-    _heard_nothing_wrong(result, KEEPALIVE)
     return result, out
+
+
+@render_alone(SAMPLES_MEMORY)
+def test_qt_said_nothing_wrong_during_the_keep_alive_runs(memory: Run) -> None:
+    """The twin of ``test_qt_said_nothing_wrong_while_the_ground_was_shown`` for the
+    keep-alive driver (#1053: its scenarios left the module run)."""
+    _heard_nothing_wrong(memory[0], KEEPALIVE)
 
 
 def _frame(run: Run, info: dict[str, Any]) -> tuple[np.ndarray, float]:
@@ -154,7 +161,7 @@ def _spread(values: np.ndarray) -> float:
 def test_qt_said_nothing_wrong_while_the_ground_was_shown(run: Run) -> None:
     """Zero Qt errors and warnings over every scenario — a texture the engine could
     not take, a QML function that threw, a shader that did not compile would be here."""
-    _heard_nothing_wrong(run[0], SHOWN)  # the keep-alive run: the ``memory`` fixture
+    _heard_nothing_wrong(run[0], SHOWN)  # the keep-alive run: its own twin below
     offscreen = run[0]["scenarios"]["ground_offscreen"]
     for key in ("whole", "only", "bare"):
         counts = offscreen[key]["qt"]["counts"]
