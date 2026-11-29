@@ -147,12 +147,13 @@ def _nearest_wood_cm(parts, bark: np.ndarray) -> np.ndarray:
 def _nearest_cm(points: np.ndarray, samples: np.ndarray, reach: float = 20.0) -> np.ndarray:
     """Per point, the exact distance to its nearest sample - searched cell by cell (#1058).
 
-    Every pair against every pair cost a cherry 25 s (35,000 petal vertices x 100,000
-    samples). The points are taken by ``reach``-sized cells; a cell's nearest samples are
-    looked for among the samples within ``reach`` of the cell's box. A nearest sample at
-    ``reach`` or closer lies in that box, so the minimum found there is the minimum over
-    all samples, the same float; a point whose minimum there is farther (or that found no
-    sample) is searched again over all samples."""
+    Every point against every sample cost a plum 26 s (31,560 petal and twig vertices x
+    42,386 wood samples, seed 7). The points are taken by ``reach``-sized cells; a cell's
+    nearest samples are looked for among the samples within ``reach`` of the cell's box,
+    widened by a hair so that its rounded bounds cannot cut a sample at exactly ``reach``.
+    A nearest sample at ``reach`` or closer lies in that box, so the minimum found there is
+    the minimum over all samples, the same float; a point whose minimum there is farther
+    (or that found no sample) is searched again over all samples."""
     out = np.full(len(points), np.inf)
     cells = np.floor(points / reach).astype(np.int64)
     _, group = np.unique(cells, axis=0, return_inverse=True)
@@ -168,9 +169,10 @@ def _nearest_cm(points: np.ndarray, samples: np.ndarray, reach: float = 20.0) ->
             d2 = ((points[chunk, None, :] - near[None, :, :]) ** 2).sum(axis=-1)
             out[chunk] = np.sqrt(d2.min(axis=1))
 
+    margin = reach * (1.0 + 1e-9)
     for members in np.split(order, np.flatnonzero(np.diff(group[order])) + 1):
-        low = points[members].min(axis=0) - reach
-        high = points[members].max(axis=0) + reach
+        low = points[members].min(axis=0) - margin
+        high = points[members].max(axis=0) + margin
         start = int(np.searchsorted(xs, low[0], side="left"))
         stop = int(np.searchsorted(xs, high[0], side="right"))
         near = samples[by_x[start:stop]]
@@ -184,16 +186,19 @@ def _nearest_cm(points: np.ndarray, samples: np.ndarray, reach: float = 20.0) ->
 
 
 def test_the_cell_search_finds_what_every_pair_finds() -> None:
-    """``_nearest_cm`` against the every-pair search it replaced, bit for bit - with
-    points far beyond its reach, whose cells hold no sample near them and are searched
-    again over all samples."""
+    """``_nearest_cm`` against the every-pair search it replaced, bit for bit. The cloud is
+    dense (samples about 1 cm apart, a reach of 3 cm), so nearly every point is served by
+    its cell's box; two points far beyond the reach find no sample near their cells and
+    are searched again over all samples."""
     rng = np.random.default_rng(4)
-    samples = rng.uniform(-100.0, 100.0, size=(3000, 3))
-    points = np.concatenate([rng.uniform(-110.0, 110.0, size=(2000, 3)),
+    grid = np.stack(np.meshgrid(*(np.arange(30.0),) * 2, np.arange(20.0), indexing="ij"), axis=-1)
+    samples = grid.reshape(-1, 3) + rng.uniform(-0.4, 0.4, size=(grid.size // 3, 3))
+    points = np.concatenate([rng.uniform(0.0, 29.0, size=(2000, 3)) * [1.0, 1.0, 19.0 / 29.0],
                              [[400.0, 0.0, 0.0], [0.0, -350.0, 90.0]]])
     every_pair = np.sqrt(((points[:, None, :] - samples[None, :, :]) ** 2).sum(axis=-1).min(axis=1))
-    found = _nearest_cm(points, samples, reach=5.0)
-    assert float(every_pair[-2:].min()) > 200.0          # the two far points took the fallback
+    found = _nearest_cm(points, samples, reach=3.0)
+    assert float(np.mean(every_pair[:-2] <= 3.0)) == 1.0    # the cells' boxes serve them all
+    assert float(every_pair[-2:].min()) > 300.0             # these two take the fallback
     np.testing.assert_array_equal(found, every_pair)
 
 
