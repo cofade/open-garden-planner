@@ -41,7 +41,7 @@
   },
   "1013": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "3D date playback: ~13 kB committed per regrown tree remains after #531's Model reuse"
   },
   "1014": {
@@ -91,8 +91,18 @@
   },
   "1036": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Restructure functional requirements into prefix-keyed topic files (after #1035)"
+  },
+  "1050": {
+    "is_pr": true,
+    "state": "MERGED",
+    "title": "feat(3d): the 3D backlog package (#475, #736, #808, #888, #895, #971, #972, #974, #1013)"
+  },
+  "1061": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "3D backlog package follow-ups: one LOD selector, carried owner state, memory pre-flight"
   },
   "114": {
     "is_pr": true,
@@ -781,7 +791,7 @@
   },
   "475": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "3D ground: one ground tile is not bounded in time, and hairlines / dashed round outlines differ from the canvas at tile borders"
   },
   "480": {
@@ -1209,11 +1219,6 @@
     "state": "CLOSED",
     "title": "Beauty Board: a sky-facing dusk probe (the board's dusk camera hid a black sun for three reviews)"
   },
-  "698": {
-    "is_pr": false,
-    "state": "CLOSED",
-    "title": "2D shadow: give open objects (string lights, pergola, swing, hammock, trellis, garden light) a transmittance via #440's hook"
-  },
   "701": {
     "is_pr": false,
     "state": "CLOSED",
@@ -1286,7 +1291,7 @@
   },
   "736": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "render_3d_view: while the plan is shown, and an agent's camera has the view camera's plant detail"
   },
   "743": {
@@ -1446,7 +1451,7 @@
   },
   "808": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "3D polish from the promo survey: butterfly shapes, level-of-detail thresholds, sun-hours tint on decking, analysis board plants"
   },
   "809": {
@@ -1636,7 +1641,7 @@
   },
   "888": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "3D default view: the meadow fills most of the frame and the planned lawn reads neon lime"
   },
   "889": {
@@ -1666,7 +1671,7 @@
   },
   "895": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "3D weather and twilight polish: featureless overcast deck, teal twilight, falling leaves yellower than their crowns"
   },
   "896": {
@@ -1841,12 +1846,12 @@
   },
   "971": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "3D flowers after #940: a render case for a half-open bloom, and five loose ends"
   },
   "972": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "3D: cap flower triangles by archetype and measure a flowering date in the perf suite"
   },
   "973": {
@@ -1856,7 +1861,7 @@
   },
   "974": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "3D flowers from close by: forsythia spokes, faceted blossom, clusters that read as berries"
   },
   "976": {
