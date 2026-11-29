@@ -14,13 +14,13 @@ Branch 3/5 on the trio, master 0/10, one window 0/6; full-suite crashes were pre
 
 ### PF-TST-40
 
-- **Rule:** A parallel test that passes alone and fails under load is not fixed by a scheduler marker or a lock without measuring it on `master` first. `xdist_group` is inert under `--dist worksteal`; the MP4 `4_mf` flake is a Qt 6.12/Media Foundation defect that survived a cross-process lock and a pre-stop drain. Record it as a known flake and leave the product tests unmodified.
-- **Pinned by:** none — a known Qt 6.12/Media Foundation flake; the evidence is the measured runs in PR #981 and the same report in PR #980.
-- **Source:** #981 senior-review round 4
+- **Rule:** A parallel test that passes alone and fails under load is not fixed by a scheduler marker or a lock without measuring it first: `xdist_group` is inert under `--dist worksteal`. Look at the bytes of the bad output before blaming the library. The MP4 `4_mf` flake was a stale stderr handle in the test process (#1091), not a Media Foundation defect: a DLL that links its C runtime statically keeps the standard error handle it saw when it loaded, and pytest's `--capture=fd` closes that handle at the next phase.
+- **Pinned by:** `tests/unit/test_ffmpeg_stderr.py` (the conftest pinned the handle in this process; the pinned handle outlives fd-capture swaps)
+- **Source:** #981 senior-review round 4; root cause #1091
 - **Status:** standing
 - **Legacy:** none (new entry)
 
-The first fix was `pytest.mark.xdist_group("mp4-muxer")`, which is inert under the project's scheduler: a targeted `-n 4 --dist worksteal` run spread the file over every worker and reproduced the error. A cross-process file lock then serialised the encodes and the error still appeared (2/8 runs), as did a 100 ms drain before `finish()`. Running the same file from `master` without either change failed 1/4, which is the proof that the flake predates this branch. The branch therefore carries no video-test change; the flake stays visible in the parallel suite and is reported, not hidden.
+The first fix was `pytest.mark.xdist_group("mp4-muxer")`, which is inert under the project's scheduler. A cross-process file lock that serialised the encodes still failed (2/8 runs), as did a 100 ms drain before `finish()`: the cause lies inside each process, not between encoders. #1091 read the broken file. It is a whole, valid MP4 with FFmpeg's log line `[h264_mf @ …] MFT name: 'H264 Encoder MFT'` at offset 0, and the muxer's later patch of the `mdat` size sits inside that line, so the log and the video shared one handle and one file position. Qt's `avutil-61.dll` imports no C runtime DLL; its private runtime reads the standard error handle once, at load, and pytest's `dup2` onto fd 2 closes that handle. Windows later hands the same value to the MP4 that FFmpeg opens. Measured under load (dev box, `-n 4` plus eight busy processes, 12-frame H.264 encodes): 9 bad files in 3,600 with `--capture=fd`, 0 in 800 with `--capture=sys`, no `dup2` on fd 2 inside any call phase. The fix, `tests/ffmpeg_stderr.py`, called from `pytest_configure`, loads `avutil` first with the standard error handle set to a duplicate that the process never closes: 0 bad files in 2,400 under the same load. The product is not exposed: nothing in it closes the standard error handle.
 
 ### PF-TST-01
 

@@ -777,11 +777,15 @@ def pytest_configure(config: pytest.Config) -> None:
     """Global test configuration hook.
 
     Opts out of Windows power throttling (EcoQoS) on Windows when running tests,
-    preventing 1.8x timing drift on Windows dev machines (#616), and names the
-    tests that use more than half of the hang guard (#918).
+    preventing 1.8x timing drift on Windows dev machines (#616), names the
+    tests that use more than half of the hang guard (#918), and gives FFmpeg's
+    private stderr a handle that pytest's fd capture never closes (#1091).
     """
     if sys.platform == "win32":
         disable_windows_power_throttling()
+        from tests.ffmpeg_stderr import pin_ffmpeg_stderr
+
+        pin_ffmpeg_stderr()
     from tests import slow_test_warning
 
     slow_test_warning.register(config)
