@@ -23,6 +23,7 @@ from scripts.translations_3d_backlog import DE as _BACKLOG_3D_TRANSLATIONS
 from scripts.translations_examples import DE as _EXAMPLES_TRANSLATIONS
 from scripts.translations_exports import DE as _EXPORTS_TRANSLATIONS
 from scripts.translations_f4 import DE as _F4_TRANSLATIONS
+from scripts.translations_gravel import DE as _GRAVEL_TRANSLATIONS
 from scripts.translations_l2 import DE as _L2_TRANSLATIONS
 from scripts.translations_l4 import DE as _L4_TRANSLATIONS
 from scripts.translations_l5 import DE as _L5_TRANSLATIONS
@@ -3626,6 +3627,10 @@ for _ctx, _strings in _EXPORTS_TRANSLATIONS.items():
 
 # ── Examples' showcase state: status line, empty seed inventory, folded sun rows (#795) ──
 for _ctx, _strings in _EXAMPLES_TRANSLATIONS.items():
+    TRANSLATIONS.setdefault(_ctx, {}).update(_strings)
+
+# ── The gravel colour row (#1046) ──
+for _ctx, _strings in _GRAVEL_TRANSLATIONS.items():
     TRANSLATIONS.setdefault(_ctx, {}).update(_strings)
 
 # ── The key of the hours-of-sun map (#794) ──

@@ -36,7 +36,7 @@ ADR-083 addendum; `--check` runs in the test suite.
 | [plants.md](plants.md) | Plants | FR-PLANT, FR-GUILD, FR-LIB, FR-TIMELINE | 42 |
 | [precision.md](precision.md) | Precision | FR-SNAP, FR-INPUT, FR-REF, FR-MEAS | 32 |
 | [sun-shade.md](sun-shade.md) | Sun and shade | FR-SUN | 17 |
-| [ui-look.md](ui-look.md) | User interface and look | FR-UI, FR-UI-THEME, FR-UI-ICON, FR-UI-PREF, FR-UI-SIDEBAR, FR-ICON-3C, FR-VIS, FR-PLANT-ART, FR-OBJ-ART, FR-TEX, FR-I18N | 78 |
+| [ui-look.md](ui-look.md) | User interface and look | FR-UI, FR-UI-THEME, FR-UI-ICON, FR-UI-PREF, FR-UI-SIDEBAR, FR-ICON-3C, FR-VIS, FR-PLANT-ART, FR-OBJ-ART, FR-TEX, FR-I18N | 79 |
 
 ## Prefixes
 
@@ -93,7 +93,7 @@ ADR-083 addendum; `--check` runs in the test suite.
 | FR-STATS | [distribution.md](distribution.md) | 4 | FR-STATS-05 |
 | FR-SUN | [sun-shade.md](sun-shade.md) | 17 | FR-SUN-18 |
 | FR-TASK | [garden-records.md](garden-records.md) | 9 | FR-TASK-10 |
-| FR-TEX | [ui-look.md](ui-look.md) | 5 | FR-TEX-06 |
+| FR-TEX | [ui-look.md](ui-look.md) | 6 | FR-TEX-07 |
 | FR-TIMELINE | [plants.md](plants.md) | 7 | FR-TIMELINE-08 |
 | FR-TOOL-ESC | [editing.md](editing.md) | 1 | FR-TOOL-ESC-02 |
 | FR-UI | [ui-look.md](ui-look.md) | 23 | FR-UI-29 |
