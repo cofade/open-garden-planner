@@ -168,6 +168,7 @@ NOT_A_GUARD: dict[str, str] = {
     "tests/unit/test_run_render_tier.py::test_a_live_lock_exits_with_code_2": "hands the helper a tmp_path tree",
     "tests/unit/test_run_render_tier.py::test_an_empty_or_all_skipped_phase_fails_the_run": "hands the helper a tmp_path tree",
     "tests/unit/test_run_render_tier.py::test_each_phase_has_its_own_environment_and_report": "hands the helper a tmp_path tree",
+    "tests/unit/test_run_render_tier.py::test_every_phase_shares_one_qt_cache_folder_and_a_named_one_is_kept": "hands the helper a tmp_path tree",
     "tests/unit/test_skill_citations.py::test_detects_nonexistent_adr": "hands the helper a tmp_path tree",
     "tests/unit/test_skill_citations.py::test_detects_nonexistent_adr_in_the_middle_of_a_slash_list": "hands the helper a tmp_path tree",
     "tests/unit/test_skill_citations.py::test_real_adr_passes": "hands the helper a tmp_path tree",
