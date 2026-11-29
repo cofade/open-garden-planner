@@ -15,7 +15,9 @@ from __future__ import annotations
 import copy
 import importlib.util
 import json
+import re
 import sys
+import tomllib
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -177,6 +179,7 @@ def test_toolchain_move_with_changed_surface_is_refused_not_diffed(
     ok, message = snap.check(_write(tmp_path / "surface.json", planted), live=live)
     assert not ok
     assert "may be the toolchain's" in message
+    assert "writes_off/tools/" in message  # names what differs, without a full diff
     assert "+++ live surface" not in message
 
 
@@ -191,6 +194,27 @@ def test_file_without_stamp_is_refused_as_wrong_layout(
 
 def test_toolchain_names_the_three_inputs() -> None:
     assert set(snap.toolchain()) == set(TOOLCHAIN_KEYS)
+
+
+def _locked_version(package: str) -> str:
+    lock = tomllib.loads((REPO / "uv.lock").read_text(encoding="utf-8"))
+    versions = {p["version"] for p in lock["package"] if p["name"] == package}
+    assert len(versions) == 1, (package, versions)
+    return versions.pop()
+
+
+def test_stamp_moves_with_the_lock_and_the_ci_python(committed: dict[str, Any]) -> None:
+    """An identical surface passes under any toolchain, so the stamp could go stale
+    silently; then the next intended tool change would have to regenerate toolchain
+    and source in one commit, which ADR-084 forbids. Pin the stamp to what CI runs,
+    so a lock refresh that moves mcp or pydantic regenerates the snapshot itself."""
+    stamp = committed["generated_with"]
+    assert stamp["mcp"] == _locked_version("mcp")
+    assert stamp["pydantic"] == _locked_version("pydantic")
+    action = (REPO / ".github/actions/setup-locked-env/action.yml").read_text(encoding="utf-8")
+    match = re.search(r"python-version:\s*'(\d+)\.(\d+)\.\d+'", action)
+    assert match, "CI Python pin not found in setup-locked-env"
+    assert stamp["python"] == f"{match.group(1)}.{match.group(2)}"
 
 
 def test_missing_file_fails(tmp_path: Path) -> None:

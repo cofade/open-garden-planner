@@ -597,8 +597,8 @@ The runbook for acting on the monthly issue:
    `dev` extra, follows it) and keep `mcp` on v1; `tests/unit/test_dependency_governance.py`
    pins those caps. Any change of the Qt pair's version also triggers the QTBUG-151940 re-check (TD-040, §8.29.5 known
    limit 11) and the QTBUG-152289 re-check (TD-041, §8.29.15 "Re-check QTBUG-152289").
-3. If `mcp` or `pydantic` moved and `tests/unit/test_agent_api_surface.py` reports a
-   difference, regenerate `tests/data/agent_api_surface.json` with
+3. If `mcp` or `pydantic` moved, `tests/unit/test_agent_api_surface.py` fails until you
+   regenerate `tests/data/agent_api_surface.json` with
    `scripts/snapshot_agent_surface.py --update` and say in the PR that the change is the
    toolchain's (ADR-084).
 4. `python scripts/check_dependency_lock.py` (lock/export agreement) and the full gates,

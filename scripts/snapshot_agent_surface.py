@@ -30,7 +30,9 @@ ever called (every provider raises). The file is JSON with sorted keys, two-spac
 indent, ``\\n`` line endings (pinned in ``.gitattributes``) and a final newline.
 
 The file records the toolchain it was generated with (Python minor version,
-``mcp``, ``pydantic``) and is valid only for it: see ``toolchain()``.
+``mcp``, ``pydantic``); see ``toolchain()``. An identical surface passes under any
+toolchain; the stamp explains a difference, and a test ties it to ``uv.lock`` and
+the CI Python so it cannot go stale.
 """
 
 from __future__ import annotations
@@ -117,8 +119,9 @@ def toolchain() -> dict[str, str]:
     FastMCP takes a tool's description from ``fn.__doc__`` as is, and Python 3.13
     started stripping docstring indentation at compile time, so the same source
     gives different descriptions on 3.11 and 3.13. The SDK and pydantic shape the
-    schemas. The snapshot records all three, and ``check`` refuses to compare
-    across a difference instead of reporting 58 changed tools.
+    schemas. The snapshot records all three; when the surface differs under a
+    different toolchain, ``check`` names the differing entries instead of
+    printing a diff that may be 58 tools of docstring indentation.
     """
     return {
         "python": f"{sys.version_info.major}.{sys.version_info.minor}",
@@ -140,6 +143,23 @@ def build_surface() -> dict[str, Any]:
 def render(surface: dict[str, Any]) -> str:
     """The canonical text of a surface: sorted keys, two-space indent, final newline."""
     return json.dumps(surface, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+
+
+def _differing(committed: dict[str, Any], current: dict[str, Any]) -> list[str]:
+    """``config/kind/name`` of every entry that differs, for a short summary."""
+    out: list[str] = []
+    cfgs_a, cfgs_b = committed["configurations"], current["configurations"]
+    for cfg in sorted(set(cfgs_a) | set(cfgs_b)):
+        a, b = cfgs_a.get(cfg, {}), cfgs_b.get(cfg, {})
+        for kind in sorted(set(a) | set(b)):
+            if kind == "server":
+                if a.get(kind) != b.get(kind):
+                    out.append(f"{cfg}/server")
+                continue
+            ea = {e["name"]: e for e in a.get(kind, [])}
+            eb = {e["name"]: e for e in b.get(kind, [])}
+            out += [f"{cfg}/{kind}/{n}" for n in sorted(set(ea) | set(eb)) if ea.get(n) != eb.get(n)]
+    return out
 
 
 def check(path: Path = SNAPSHOT_PATH, live: dict[str, Any] | None = None) -> tuple[bool, str]:
@@ -167,7 +187,8 @@ def check(path: Path = SNAPSHOT_PATH, live: dict[str, Any] | None = None) -> tup
         return True, "Agent API surface matches the snapshot." + note
     if recorded != current["generated_with"]:
         return False, (
-            f"The surface differs, and the snapshot was generated with {recorded} while "
+            f"The surface differs ({', '.join(_differing(committed, current))}), "
+            f"and the snapshot was generated with {recorded} while "
             f"this interpreter is {current['generated_with']}: the difference may be the "
             "toolchain's, not the code's. Run the check under the recorded toolchain (CI: "
             "Python 3.11 and the packages in uv.lock) first. When the lock or the CI Python "
