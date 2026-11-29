@@ -8009,8 +8009,10 @@ rule a new object kind has to be placed under:
   plant is shaded without that plant and without a `holds_plants` soil solid whose outline
   contains it — the rule the estimate already follows — so the map's cell equals the plant's
   estimate and no dark dot sits under a plant. The cells outside its footprint keep its shade.
-  A **tree** spares only its soil parent: the ground under a crown on a trunk is in the tree's
-  shade, and its centre cell keeps the ground's value (`IdentifiedCaster.is_tree`, PR #1050).
+  A **tree** spares nothing: the ground under a crown on a trunk is in the tree's shade, and
+  its centre cell keeps the ground's value (`IdentifiedCaster.is_tree`, PR #1050). It casts
+  from its 3D archetype's crown shell (`crown_shadow_shell` as `roof_triangles`), so a low
+  sun reaches under the crown, as in the 3D view.
 - **The weight is measured, not tabulated**: `1 − A(frame) ÷ A(prism)` for the item's own size,
   height and turn and the sun of the moment (`core.shadow_geometry.open_frame_transmittance`),
   from the 3D builder's own members (`core/scene3d/builders/open_frames.py`; a pergola's from

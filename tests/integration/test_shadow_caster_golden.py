@@ -24,7 +24,10 @@ survive a squash merge — the tag will):
   a default height (``GIVEN_A_HEIGHT_IN_L4``), which had none in v1.29.10; a test
   of its own pins what they add;
 - ``overlay`` — the painter path of the real ``SunShadowController`` overlay on a
-  hand-built scene without raised plants, at a high and a low sun;
+  hand-built scene without raised plants, at a high and a low sun. This section
+  alone was regenerated in PR #1050, deliberately: its tree now casts from its
+  crown on a bare trunk (``IdentifiedCaster.roof_triangles``), not a prism from the
+  ground; every other section is still the v1.29.10 code's;
 - ``heatmap`` — ``compute_heatmap`` minutes for the campaign's wall toy case.
 
 **What each platform enforces** (review round 1, P1-2 — the gate is NOT the same

@@ -984,6 +984,42 @@ def _glasshouse_frame(
         return None
 
 
+def _tree_crown_triangles(
+    item: Any, height: float, footprints: tuple[tuple[Point, ...], ...]
+) -> tuple[Triangle3D, ...]:
+    """A tree's shade cast from its crown on a bare trunk (PR #1050, owner's manual
+    test): the crown shell of its 3D archetype (``crown_shadow_shell``), placed on
+    the centre of its one circular footprint and sized to it, in scene centimetres.
+
+    A prism from the ground shaded the ground under every crown all day — a dark
+    disc in the hours-of-sun map; the crown lets a low sun in under it and throws
+    its shade away from the trunk, as the 3D view's shadows do. ``()`` keeps the
+    prism: a tree the shell table does not list, or a footprint that is not one ring.
+    """
+    from open_garden_planner.core.scene3d.builders.plants import crown_shadow_shell
+
+    if len(footprints) != 1 or len(footprints[0]) < 3 or not math.isfinite(height):
+        return ()
+    ring = footprints[0]
+    xs = [x for x, _y in ring]
+    ys = [y for _x, y in ring]
+    cx, cy = (min(xs) + max(xs)) / 2.0, (min(ys) + max(ys)) / 2.0
+    radius = max(math.hypot(x - cx, y - cy) for x, y in ring)
+    species = getattr(item, "plant_species", None)
+    category = getattr(item, "plant_category", None)
+    shell = crown_shadow_shell(
+        "TREE",
+        species if isinstance(species, str) else "",
+        getattr(category, "name", None),
+        radius,
+        height,
+    )
+    return tuple(
+        tuple((x + cx, y + cy, z) for x, y, z in triangle)  # type: ignore[misc]
+        for triangle in shell
+    )
+
+
 def _raised_parasol(
     item: Any, height: float, base_cm: float, at_date: date | None
 ) -> tuple[float, float]:
@@ -1103,6 +1139,8 @@ def collect_identified_casters(
                 roof_tris = _building_roof_triangles(
                     item, kind, meta_dict, height, ridge_item, at_date
                 )
+            elif kind == "TREE":
+                roof_tris = _tree_crown_triangles(item, height, footprints)
             casters.append(IdentifiedCaster(
                 str(getattr(item, "item_id", id(item))), footprints, height,
                 base_cm,

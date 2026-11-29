@@ -153,8 +153,9 @@ class IdentifiedCaster:
     is_plant: bool = False
     #: A tree (PR #1050, owner's manual test): its crown stands on a trunk above
     #: the ground, so the map's cells under it are the ground in its shade, not
-    #: the crown's own sun. Sparing them drew a bright disc under every tree. A
-    #: tree still spares its soil parent there, and its own estimate is unchanged.
+    #: the crown's own sun. Sparing them drew a bright disc under every tree. Its
+    #: cells spare nothing (not even a soil parent: the crown overhangs it), and
+    #: its own estimate is unchanged.
     is_tree: bool = False
 
 
@@ -606,20 +607,22 @@ def _plant_shade_spares(
     Returns ``(flat_cell_indices, spared)`` where ``spared[row, caster]`` is true
     for the plant that owns that cell and every ``holds_plants`` caster whose
     outline contains the plant's centre; ``None`` with no plant in the plan. A tree
-    (``IdentifiedCaster.is_tree``) is not spared in its own cells: they are the
-    ground in its shade.
+    (``IdentifiedCaster.is_tree``) has no cells here: they are the ground in its
+    shade.
 
     The membership is static for a run (casters do not move between samples), so
     it is answered once, on cell centres, with the caster walk's own footprints.
     """
-    plants = [index for index, caster in enumerate(identified) if caster.is_plant]
+    # a tree is not spared at all: its cells are the ground in its shade, and its
+    # soil parent's shadow there is the ground's too (``IdentifiedCaster.is_tree``)
+    plants = [index for index, caster in enumerate(identified)
+              if caster.is_plant and not caster.is_tree]
     if not plants:
         return None
     cell_spares: dict[int, set[int]] = {}
     for index in plants:
         plant = identified[index]
-        # a tree shades the ground under its own crown (``IdentifiedCaster.is_tree``)
-        spared: set[int] = set() if plant.is_tree else {index}
+        spared: set[int] = {index}
         centre = np.asarray([_footprint_centroid(plant.footprints)], dtype=float)
         for other_index, other in enumerate(identified):
             if (
@@ -630,8 +633,6 @@ def _plant_shade_spares(
                 and points_in_polygons(other.footprints, centre)[0]
             ):
                 spared.add(other_index)
-        if not spared:
-            continue   # a tree on open ground: its cells keep the plain map's value
         xs = [x for ring in plant.footprints for x, _y in ring]
         ys = [y for ring in plant.footprints for _x, y in ring]
         if not xs:

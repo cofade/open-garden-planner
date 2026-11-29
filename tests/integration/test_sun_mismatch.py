@@ -25,16 +25,21 @@ REFERENCE = Path(__file__).parents[1] / "fixtures" / "sun_reference_berlin.ogp"
 def reference_scene():
     scene = CanvasScene(2400, 2400)
     for name, y, radius, height, kind, layer in [
-        ("Reference tree", 1200, 300, 1000, ObjectType.TREE, "canopy"),
+        # a spruce: its crown reaches nearly to the ground, so the tomato a metre
+        # north of its trunk is in deep shade (PR #1050: a tree casts from its crown,
+        # and under a crown on a bare trunk a low sun reaches every plant)
+        ("Reference tree", 1200, 400, 1000, ObjectType.TREE, "canopy"),
         ("Northern tomato", 1300, 30, 180, ObjectType.PERENNIAL, "herbaceous"),
         ("Southern tomato", 400, 30, 180, ObjectType.PERENNIAL, "herbaceous"),
     ]:
-        species = {"common_name": "Tomato" if kind != ObjectType.TREE else "Apple",
-                   "scientific_name": "Solanum lycopersicum" if kind != ObjectType.TREE else "Malus domestica",
+        species = {"common_name": "Tomato" if kind != ObjectType.TREE else "Spruce",
+                   "scientific_name": "Solanum lycopersicum" if kind != ObjectType.TREE else "Picea abies",
                    "max_spread_cm": radius * 2, "max_height_cm": height,
                    "sun_requirement": "full_sun", "permaculture_layer": layer}
-        scene.addItem(CircleItem(1200, y, radius, kind, name=name,
-                                metadata={"plant_species": species, "object_height_cm": height}))
+        item = CircleItem(1200, y, radius, kind, name=name,
+                          metadata={"plant_species": species, "object_height_cm": height})
+        item.plant_species = species["common_name"]
+        scene.addItem(item)
     return scene
 
 
@@ -80,7 +85,8 @@ def test_explicit_compute_badges_canopy_invalidation_and_requirements(sun_app, q
     win._sun_toolbar._date_edit.setDate(QDate(DAY.year, DAY.month, DAY.day))
     assert win._sim_clock.plan_date == DAY
     compute(win, qtbot)
-    assert win.sun_exposure_coordinator.evaluations[str(north.item_id)].hours == 0
+    north_hours = win.sun_exposure_coordinator.evaluations[str(north.item_id)].hours
+    assert north_hours is not None and 0.0 < north_hours < 6.0, north_hours  # partial, not full sun
     assert win.sun_exposure_coordinator.evaluations[str(south.item_id)].hours == 16.5
     assert north._sun_badge.isVisible() and not getattr(south, "_sun_badge", None)
     assert str(north.item_id) in {r.details["receiver_id"] for r in sun_records(win)}
@@ -89,7 +95,7 @@ def test_explicit_compute_badges_canopy_invalidation_and_requirements(sun_app, q
     tree.setSelected(True)
     qtbot.waitUntil(lambda: win.canopy_panel.tree.topLevelItemCount() == 1)
     row = win.canopy_panel.tree.topLevelItem(0).child(0)
-    assert row.text(0) == "Northern tomato" and QLocale().toString(0.0, "f", 1) in row.text(1) and DAY.isoformat() in row.text(1)
+    assert row.text(0) == "Northern tomato" and QLocale().toString(north_hours, "f", 1) in row.text(1) and DAY.isoformat() in row.text(1)
     win.canopy_panel.select_ids(row.data(0, Qt.ItemDataRole.UserRole))
     qtbot.waitUntil(lambda: north.isSelected())
     run_count = win._sun_heatmap.run_count
@@ -185,7 +191,8 @@ def test_cached_diagnostics_over_real_unauthenticated_mcp(sun_app, qtbot):
             await session.initialize()
             result = await session.call_tool("get_diagnostics", {"kind": "sun_mismatch"})
             assert not result.isError
-            assert any(d["details"]["hours"] == 0 and d["details"]["measurement_method"] == "ground_cell_centre_excluding_self"
+            assert any(0 < d["details"]["hours"] < 6
+                       and d["details"]["measurement_method"] == "ground_cell_centre_excluding_self"
                        for d in result.structuredContent["result"])
     try:
         _run(server, body, qtbot)

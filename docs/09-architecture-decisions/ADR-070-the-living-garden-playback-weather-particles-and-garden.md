@@ -731,15 +731,31 @@ the transmittance against the trimmed prism, and the turned frame) and
    the plant now equals the plant's estimate; there is no dark dot under each plant.
    A plan with a framed glasshouse is the exception stated above: its frame still shades.
 
-   **Amendment (PR #1050, owner's manual test, 2026-11-29): a tree shades the ground under
-   its own crown.** The owner saw a bright full-sun disc under every tree in the 3D "Sun
-   hours on the ground" drape. A tree's crown stands on a trunk, so the cells under it are
-   ground in the tree's shade, not the crown's sun. A `TREE` caster (`is_tree`) now spares
-   only its soil parent in those cells, and its centre cell keeps the ground's value instead
-   of the tree's estimate; the tree's own estimate is unchanged. Shrubs and perennials keep
-   rule 3: their crown sits on the ground and hides it. Pinned by
-   `test_the_ground_under_a_lone_tree_lies_in_its_shade` (observed failing first, at 990 of
-   990 minutes under the crown).
+   **Amendment (PR #1050, owner's manual test, 2026-11-29): a tree casts from its crown on
+   a bare trunk, and its cells are the ground.** The owner saw a bright full-sun disc under
+   every tree in the 3D "Sun hours on the ground" drape (rule 3 spared the whole crown
+   circle). Dropping the sparing alone turned it into a dark disc: the prism from the
+   ground covers its own footprint at every sun. The owner's criterion: the map should read
+   like the 3D view's visible shadow swept over the day. Decided:
+   - a `TREE` caster (`is_tree`) spares nothing in the map, not even a soil parent its crown
+     overhangs, and its centre cell keeps the ground's value instead of the tree's
+     estimate; the tree's own estimate is unchanged;
+   - a tree casts from the crown shell of its 3D archetype
+     (`core.scene3d.builders.plants.crown_shadow_shell`, as `roof_triangles`, the
+     pitched-roof path of #440): an ellipsoid from 27 % of the height for a deciduous
+     crown (the middle of the builder's rolled 21-33 % band), a cone from 10 % for a
+     conifer, an ellipsoid from 60 % for a palm; 12 x 6 facets. Measured against the
+     production meshes' analytic ground shadows at 15 / 35 / 60 degrees: IoU 0.78-0.90
+     at a 3D / 2D area of 0.91-1.05 for apple, birch and cherry (the prism: 0.46-0.57),
+     0.75-0.80 for a spruce (0.38-0.40), about 0.55 for a palm whatever the shape (its
+     spoked fronds); the 2D shadow overlay, the map and every plant estimate share it;
+   - shrubs and perennials keep rule 3: their crown sits on the ground and hides it.
+
+   Under a lone tree in midsummer a plant now keeps most of its day (a tomato a metre
+   north of a 10 m apple: 13 h; under a spruce's low cone: 4-5 h); the sun-mismatch
+   reference plan's tree became a spruce for that reason. Pinned by
+   `test_the_ground_under_a_lone_tree_lies_in_its_shade` (observed failing at 990 of 990
+   minutes, then at 0) and `tests/unit/test_tree_crown_shadow.py`.
 
 **Existing plans.** All three change hours-of-sun maps: the parasol and glasshouse rows
 of the balcony/family-garden examples read sunnier, and the dark dot under every plant is
