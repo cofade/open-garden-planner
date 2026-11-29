@@ -94,6 +94,11 @@
     "state": "CLOSED",
     "title": "Restructure functional requirements into prefix-keyed topic files (after #1035)"
   },
+  "1049": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Test suite latency: CI gate under 10 minutes, a parallel render tier, and a growth brake"
+  },
   "1050": {
     "is_pr": true,
     "state": "MERGED",
@@ -101,8 +106,13 @@
   },
   "1051": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "CI topology: split Test and Coverage into 4 partitions and Render 3D into 4 groups"
+  },
+  "1052": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "3D render tier: run correctness tests in parallel on a GPU, keep the measuring tests alone"
   },
   "1061": {
     "is_pr": false,
