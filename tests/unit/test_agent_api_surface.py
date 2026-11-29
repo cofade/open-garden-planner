@@ -151,22 +151,46 @@ def test_planted_change_is_caught(
     assert "+++ live surface" in message
 
 
-def test_other_toolchain_is_refused_not_diffed(
-    committed: dict[str, Any], live: dict[str, Any], tmp_path: Path
+TOOLCHAIN_KEYS = ("python", "mcp", "pydantic")
+
+
+@pytest.mark.parametrize("key", TOOLCHAIN_KEYS)
+def test_toolchain_move_with_identical_surface_passes(
+    key: str, committed: dict[str, Any], live: dict[str, Any], tmp_path: Path
 ) -> None:
-    """A snapshot from another Python/SDK is refused with advice, never a 58-tool diff."""
+    """A patch bump that leaves the surface alone must not turn the Test check red."""
     planted = copy.deepcopy(committed)
-    planted["generated_with"]["python"] = "3.13"
+    planted["generated_with"][key] = "0.0-other"
+    ok, message = snap.check(_write(tmp_path / "surface.json", planted), live=live)
+    assert ok, message
+    assert "0.0-other" in message  # the stale stamp is reported, not hidden
+
+
+@pytest.mark.parametrize("key", TOOLCHAIN_KEYS)
+def test_toolchain_move_with_changed_surface_is_refused_not_diffed(
+    key: str, committed: dict[str, Any], live: dict[str, Any], tmp_path: Path
+) -> None:
+    """Another Python/SDK plus a difference: say it may be the toolchain, no 58-tool diff."""
+    planted = copy.deepcopy(committed)
+    planted["generated_with"][key] = "0.0-other"
+    planted["configurations"]["writes_off"]["tools"][0]["description"] += " Changed."
     ok, message = snap.check(_write(tmp_path / "surface.json", planted), live=live)
     assert not ok
-    assert "Run the check under the recorded toolchain" in message
+    assert "may be the toolchain's" in message
     assert "+++ live surface" not in message
 
 
-def test_toolchain_is_what_this_interpreter_runs() -> None:
-    tc = snap.toolchain()
-    assert tc["python"] == f"{sys.version_info.major}.{sys.version_info.minor}"
-    assert set(tc) == {"python", "mcp", "pydantic"}
+def test_file_without_stamp_is_refused_as_wrong_layout(
+    committed: dict[str, Any], live: dict[str, Any], tmp_path: Path
+) -> None:
+    old_layout = copy.deepcopy(committed["configurations"])  # #811's first, flat layout
+    ok, message = snap.check(_write(tmp_path / "surface.json", old_layout), live=live)
+    assert not ok
+    assert "not in this script's layout" in message
+
+
+def test_toolchain_names_the_three_inputs() -> None:
+    assert set(snap.toolchain()) == set(TOOLCHAIN_KEYS)
 
 
 def test_missing_file_fails(tmp_path: Path) -> None:

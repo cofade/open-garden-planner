@@ -145,23 +145,35 @@ def render(surface: dict[str, Any]) -> str:
 def check(path: Path = SNAPSHOT_PATH, live: dict[str, Any] | None = None) -> tuple[bool, str]:
     """Compare the live surface (built now unless ``live`` is given) with a file.
 
-    Returns ``(ok, message)``. A different toolchain is refused with its own
-    message; on drift the message is a unified diff, committed file first.
+    Returns ``(ok, message)``. The surfaces are compared first, so a toolchain
+    move that leaves the surface identical passes. Only when they differ does a
+    different toolchain matter: then the difference may be the toolchain's, not
+    the code's, and the check says so instead of printing a diff.
     """
     if not path.is_file():
         return False, f"{path} does not exist; run with --update to create it."
     current = build_surface() if live is None else live
     committed = json.loads(path.read_text(encoding="utf-8"))
     recorded = committed.get("generated_with")
+    if recorded is None or "configurations" not in committed:
+        return False, (
+            f"{path.name} has no 'generated_with' stamp or no 'configurations': it is not "
+            "in this script's layout (an old branch's file?). Regenerate it with --update."
+        )
+    if committed["configurations"] == current["configurations"]:
+        note = "" if recorded == current["generated_with"] else (
+            f" (generated with {recorded}; this interpreter is {current['generated_with']})"
+        )
+        return True, "Agent API surface matches the snapshot." + note
     if recorded != current["generated_with"]:
         return False, (
-            f"The snapshot was generated with {recorded}, but this interpreter is "
-            f"{current['generated_with']}. Run the check under the recorded toolchain "
-            "(CI: Python 3.11 and the packages in uv.lock). Regenerate with --update only "
-            "when the lock or the CI Python itself moved, and say so in the pull request."
+            f"The surface differs, and the snapshot was generated with {recorded} while "
+            f"this interpreter is {current['generated_with']}: the difference may be the "
+            "toolchain's, not the code's. Run the check under the recorded toolchain (CI: "
+            "Python 3.11 and the packages in uv.lock) first. When the lock or the CI Python "
+            "itself moved, regenerate with --update in a change of its own and say so in "
+            "the pull request."
         )
-    if committed == current:
-        return True, "Agent API surface matches the snapshot."
     diff = difflib.unified_diff(
         render(committed).splitlines(keepends=True),
         render(current).splitlines(keepends=True),
