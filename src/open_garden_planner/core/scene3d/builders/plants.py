@@ -1951,10 +1951,18 @@ def crown_shadow_shell(
 
 
 @lru_cache(maxsize=512)
+def _shell_cm(value: float) -> float:
+    """A shell coordinate to a millionth of a centimetre: the C library's last-bit
+    differences in sin/cos (and a pole's 1e-14 instead of 0) must not reach the 2D
+    model, whose rings would then start at another corner on another platform."""
+    return round(value, 6) + 0.0
+
+
 def _crown_shell(shape: str, radius: float, bottom: float, top: float) -> tuple[Triangle3D, ...]:
     around = [_TAU * k / _SHELL_AROUND for k in range(_SHELL_AROUND)]
     if shape == "cone":
-        rim = [(radius * math.cos(a), radius * math.sin(a), bottom) for a in around]
+        rim = [(_shell_cm(radius * math.cos(a)), _shell_cm(radius * math.sin(a)), bottom)
+               for a in around]
         apex = (0.0, 0.0, top)
         foot = (0.0, 0.0, bottom)
         out: list[Triangle3D] = []
@@ -1967,7 +1975,8 @@ def _crown_shell(shape: str, radius: float, bottom: float, top: float) -> tuple[
     for row in range(_SHELL_ROWS + 1):
         polar = math.pi * row / _SHELL_ROWS
         reach, z = radius * math.sin(polar), mid + half * math.cos(polar)
-        rings.append([(reach * math.cos(a), reach * math.sin(a), z) for a in around])
+        rings.append([(_shell_cm(reach * math.cos(a)), _shell_cm(reach * math.sin(a)),
+                       _shell_cm(z)) for a in around])
     out = []
     for row in range(_SHELL_ROWS):
         upper, lower = rings[row], rings[row + 1]

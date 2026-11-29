@@ -1008,8 +1008,11 @@ def _tree_crown_triangles(
     ring = footprints[0]
     xs = [x for x, _y in ring]
     ys = [y for _x, y in ring]
-    cx, cy = (min(xs) + max(xs)) / 2.0, (min(ys) + max(ys)) / 2.0
-    radius = max(math.hypot(x - cx, y - cy) for x, y in ring)
+    # to a millionth of a centimetre, as the shell is: the footprint's sin/cos must not
+    # move a ring's first corner between platforms
+    cx = round((min(xs) + max(xs)) / 2.0, 6)
+    cy = round((min(ys) + max(ys)) / 2.0, 6)
+    radius = round(max(math.hypot(x - cx, y - cy) for x, y in ring), 6)
     species = getattr(item, "plant_species", None)
     category = getattr(item, "plant_category", None)
     shell = crown_shadow_shell(
@@ -1020,7 +1023,7 @@ def _tree_crown_triangles(
         height,
     )
     return tuple(
-        tuple((x + cx, y + cy, z) for x, y, z in triangle)  # type: ignore[misc]
+        tuple((round(x + cx, 6), round(y + cy, 6), z) for x, y, z in triangle)  # type: ignore[misc]
         for triangle in shell
     )
 
