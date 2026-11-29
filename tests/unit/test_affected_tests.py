@@ -310,7 +310,8 @@ def test_a_conftest_that_loads_a_script_by_path_makes_it_full(tmp_path: Path) ->
     files = {**TREE, "scripts/isolation.py": "",
              "tests/conftest.py": "SPEC = ('scripts', 'isolation.py')\n"}
     repo = at.Repository.scan(make_tree(tmp_path, files))
-    assert selected(repo, "scripts/isolation.py").full
+    result = selected(repo, "scripts/isolation.py")
+    assert result.level == at.HARNESS and result.commands == [at.FULL_COMMAND]
 
 
 def test_a_deleted_test_module_is_full(repo: at.Repository) -> None:
@@ -409,8 +410,9 @@ RULE = (
     "pull request only after a clean senior-reviewer pass. CI runs the full suite, the perf "
     "set and the coverage floors. A pull "
     "request is not ready while a required check is red or has not reported. When the tool "
-    "prints `FULL`, run `pytest tests/ -v` before the push. A change that is visible in 3D "
-    "also needs the render tier on a GPU.")
+    "prints `FULL (harness)`, run `pytest tests/ -v` before the push; when it prints "
+    "`FULL (closure)`, run the direct commands it prints and leave the rest to CI's full run. "
+    "A change that is visible in 3D also needs the render tier on a GPU.")
 SKILLS = ("deliver-package", "analyze-pr", "finalize-us", "ogp-validation-and-qa",
           "ogp-change-control", "ogp-build-and-run", "ogp-diagnostics-and-tooling")
 RULE_HOMES = (
@@ -420,6 +422,7 @@ RULE_HOMES = (
 )
 #: Sentences of the old rule, in which the full local run was the gate before a PR.
 RETIRED = ("which is exactly why the full run stays the gate",
+           "When the tool prints `FULL`, run `pytest tests/ -v` before the push.",
            "Then push and open the draft pull request.",
            "the full correctness battery plus the perf step is the gate before a PR")
 
@@ -458,3 +461,47 @@ def test_rule_6_takes_the_file_name_and_the_folder_name_together(tmp_path: Path)
     repo = at.Repository.scan(make_tree(tmp_path, files))
     assert selected(repo, "src/open_garden_planner/resources/catalog_de.qm").selected == [
         "tests/unit/test_loader.py", "tests/unit/test_named.py"]
+
+
+# ── the two kinds of FULL (owner decision on #1049) ──────────────────────────
+
+
+def test_a_source_change_whose_closure_reaches_everything_prints_closure_and_a_direct_set(
+        tmp_path: Path) -> None:
+    files = {**TREE, "tests/unit/test_dyn.py": (
+        "import importlib\n\ndef test_d(name):\n    importlib.import_module(name)\n")}
+    repo = at.Repository.scan(make_tree(tmp_path, files))
+    result = selected(repo, "src/open_garden_planner/core/b.py")
+    assert result.full and result.level == at.CLOSURE
+    # one hop: nothing imports core.b directly, but core.a does and test_a imports core.a;
+    # the direct set is the test files that import b itself or name b.py
+    result = selected(repo, "src/open_garden_planner/core/a.py")
+    assert result.level == at.CLOSURE
+    assert result.direct == ["tests/unit/test_a.py"]  # `from open_garden_planner.core import a`
+    assert result.commands[0] == f'{at.PYTHON} -m pytest tests/unit/test_a.py -m "not perf" -n 0'
+    assert result.commands[1] == at.GUARD_COMMAND
+    assert at.FULL_COMMAND not in result.commands
+
+
+def test_a_conftest_change_prints_harness_and_no_direct_command(repo: at.Repository) -> None:
+    result = selected(repo, "tests/conftest.py")
+    assert result.level == at.HARNESS
+    assert result.commands == [at.FULL_COMMAND]
+
+
+def test_harness_wins_over_closure(tmp_path: Path) -> None:
+    files = {**TREE, "tests/unit/test_dyn.py": (
+        "import importlib\n\ndef test_d(name):\n    importlib.import_module(name)\n")}
+    repo = at.Repository.scan(make_tree(tmp_path, files))
+    result = selected(repo, "src/open_garden_planner/core/a.py", "uv.lock")
+    assert result.level == at.HARNESS and result.commands == [at.FULL_COMMAND]
+
+
+def test_the_report_names_the_kind_of_full(tmp_path: Path, capsys: pytest.CaptureFixture[str]
+                                           ) -> None:
+    root = make_tree(tmp_path, {**TREE, "tests/unit/test_dyn.py": (
+        "import importlib\n\ndef test_d(name):\n    importlib.import_module(name)\n")})
+    at.main(["--root", str(root), "--files", "src/open_garden_planner/core/a.py"])
+    assert capsys.readouterr().out.startswith("FULL (closure)")
+    at.main(["--root", str(root), "--files", "uv.lock"])
+    assert capsys.readouterr().out.startswith("FULL (harness)")

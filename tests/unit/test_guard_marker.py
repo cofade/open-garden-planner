@@ -46,6 +46,7 @@ NOT_A_GUARD: dict[str, str] = {
     "tests/integration/test_msix_packaging.py::test_dry_run_stages_a_complete_package_layout": "hands the helper a tmp_path tree",
     "tests/integration/test_msix_packaging.py::test_makeappx_packs_the_stage_and_the_package_reads_back": "hands the helper a tmp_path tree",
     "tests/unit/test_affected_tests.py::test_the_cli_prints_json_and_exits_zero_also_for_full": "hands the helper a tmp_path tree",
+    "tests/unit/test_affected_tests.py::test_the_report_names_the_kind_of_full": "hands the helper a tmp_path tree",
     "tests/unit/test_affected_tests.py::test_a_usage_error_exits_non_zero": "hands the helper a tmp_path tree",
     "tests/unit/test_agent_context_sync.py::test_soft_context_budget_and_nested_reference_parity": "hands the helper a tmp_path tree",
     "tests/unit/test_agent_context_sync.py::test_the_doc_budget_counts_the_bytes_on_disk": "hands the helper a tmp_path tree",

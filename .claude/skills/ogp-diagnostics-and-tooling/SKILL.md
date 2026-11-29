@@ -67,7 +67,7 @@ Layout (counts verified 2026-07-04): `tests/unit/` (105 files), `tests/integrati
 # Windows (the project's canonical form):
 venv/Scripts/python.exe scripts/affected_tests.py               # before a push: prints the selection + guard commands
 venv/Scripts/python.exe -m pytest tests/ -m "guard and not perf"   # the guard set alone
-venv/Scripts/python.exe -m pytest tests/ -v                     # whole suite (CI's run; locally on FULL)
+venv/Scripts/python.exe -m pytest tests/ -v                     # whole suite (CI's run; locally on FULL (harness))
 venv/Scripts/python.exe -m pytest tests/integration -v          # one layer
 venv/Scripts/python.exe -m pytest tests/unit/test_geometry.py -v          # one file
 venv/Scripts/python.exe -m pytest tests/unit/test_i18n.py::TestTranslationFiles::test_german_ts_has_no_unfinished
@@ -79,7 +79,7 @@ venv/Scripts/python.exe -m pytest tests/unit/test_foo.py --tb=long        # over
 QT_QPA_PLATFORM=offscreen venv/bin/python -m pytest tests/ -v
 ```
 
-The rule before a push (#1054, ADR-085): Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`, then the commands it prints. Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the translation gate. Push and open the draft pull request only after a clean senior-reviewer pass. CI runs the full suite, the perf set and the coverage floors. A pull request is not ready while a required check is red or has not reported. When the tool prints `FULL`, run `pytest tests/ -v` before the push. A change that is visible in 3D also needs the render tier on a GPU. The tool's `--json` output names the rule
+The rule before a push (#1054, ADR-085): Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`, then the commands it prints. Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the translation gate. Push and open the draft pull request only after a clean senior-reviewer pass. CI runs the full suite, the perf set and the coverage floors. A pull request is not ready while a required check is red or has not reported. When the tool prints `FULL (harness)`, run `pytest tests/ -v` before the push; when it prints `FULL (closure)`, run the direct commands it prints and leave the rest to CI's full run. A change that is visible in 3D also needs the render tier on a GPU. The tool's `--json` output names the rule
 each changed file matched and the selected files; `--files a b` asks about any list of files.
 
 `qtbot` is required in every Qt-touching test even if unused (Qt init); ruff per-file ignores `ARG001`/`ARG002` for `tests/**` cover this (`pyproject.toml`).

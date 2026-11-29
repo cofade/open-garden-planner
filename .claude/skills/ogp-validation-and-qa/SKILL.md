@@ -63,13 +63,13 @@ Rule: never claim "done" or mark a PR ready on levels 1–3 alone. Surface a man
 
 ## 2. The quality-gate battery
 
-The rule (#1054, ADR-085): Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`, then the commands it prints. Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the translation gate. Push and open the draft pull request only after a clean senior-reviewer pass. CI runs the full suite, the perf set and the coverage floors. A pull request is not ready while a required check is red or has not reported. When the tool prints `FULL`, run `pytest tests/ -v` before the push. A change that is visible in 3D also needs the render tier on a GPU.
+The rule (#1054, ADR-085): Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`, then the commands it prints. Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the translation gate. Push and open the draft pull request only after a clean senior-reviewer pass. CI runs the full suite, the perf set and the coverage floors. A pull request is not ready while a required check is red or has not reported. When the tool prints `FULL (harness)`, run `pytest tests/ -v` before the push; when it prints `FULL (closure)`, run the direct commands it prints and leave the rest to CI's full run. A change that is visible in 3D also needs the render tier on a GPU.
 
 The table (commands verified against CLAUDE.md Quick Reference + `pyproject.toml`; paths are Windows-venv style as used in this repo):
 
 | Gate | Command | Pass criterion | In CI? |
 |---|---|---|---|
-| Selected tests + guard set | `venv/Scripts/python.exe scripts/affected_tests.py`, then the commands it prints | 0 failures in both. `FULL` means: run the correctness battery below locally | Local only; the selection never replaces CI |
+| Selected tests + guard set | `venv/Scripts/python.exe scripts/affected_tests.py`, then the commands it prints | 0 failures in each. `FULL (harness)` means: run the correctness battery below locally; `FULL (closure)` prints the direct set and leaves the rest to CI | Local only; the selection never replaces CI |
 | Correctness battery | `venv/Scripts/python.exe -m pytest tests/ -v` | 0 failures **in the full run**, not per-file — CI's run (`ci.yml` `test-shards` partitions, aggregated by the required `Test`, `QT_QPA_PLATFORM=offscreen`); locally when the tool prints `FULL`. **Excludes the `perf`-marked timing tests** (row below) | Yes — the full-suite gate |
 | Wall-clock budgets | `venv/Scripts/python.exe -m pytest tests/ -m perf -n 0` | green on a quiet runner. `addopts` deselects these from the battery so they never share a runner with workers (§8.10.4) | Yes (`ci.yml` `test-perf` job) |
 | Lint | `venv/Scripts/python.exe -m ruff check src/ tests/ scripts/` | Clean | Yes (`lint` job) |

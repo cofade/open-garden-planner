@@ -47,6 +47,16 @@ FULL. A change under ``src/`` never selects nothing: when no test file reaches i
 the answer is FULL. The rules err toward FULL: a test the selection misses is
 still run by CI's full suite.
 
+FULL comes in two kinds. ``FULL (harness)`` is a global harness change (rule 1, a
+file a conftest loads itself, a deleted or moved ``.py`` file, a file no rule
+decides): run ``pytest tests/ -v`` locally. ``FULL (closure)`` means only that the
+import closure, or a computed import with no literal prefix, reaches every test:
+the tool then prints the direct set - the changed test files, the test files that
+import a changed module directly (one hop, ``from pkg import changed`` and a
+computed-import prefix included) and the test files that name a changed file -
+with the guard set and the selected perf tests; CI's full run is the gate for
+the rest.
+
 The exit code is 0, also for FULL. Only a usage error exits non-zero.
 """
 
@@ -75,6 +85,9 @@ FULL_PREFIXES = (".github/workflows/", ".github/actions/")
 #: ``-p name`` on a pytest command line (``-p no:x`` disables a plug-in).
 _PLUGIN = re.compile(r"(?<![\w-])-p\s+([A-Za-z_][\w.]*)")
 PERF_COMMAND = f"{PYTHON} -m pytest {{files}} -m perf -n 0"
+#: The two kinds of FULL: a global harness change (run the full suite locally), and
+#: an import closure that reaches every test (run the direct set; CI runs the rest).
+HARNESS, CLOSURE = "harness", "closure"
 #: Rule 7.
 NO_TEST_PREFIXES = (
     "docs/", ".claude/", ".agents/", ".codex/", ".github/", "quality/", "installer/",
@@ -393,6 +406,26 @@ class Repository:
                 selected |= {test for test in self.tests if test.startswith(conftest.folder + "/")}
         return selected
 
+    def direct_tests(self, rel: str) -> set[str]:
+        """One hop from a changed file: the test file itself, the test files whose own
+        imports name it (a parent ``__init__.py`` counts for its package), and the test
+        files that name its file name."""
+        targets = _rule_targets(self, rel) if rel.endswith(".py") else {rel}
+        name = rel.rsplit("/", 1)[-1]
+        found = {test for test in self.tests if test == rel or self.edges[test] & targets}
+        if name not in _COMMON_NAMES:
+            found |= {test for test in self.tests if name in self.texts[test]}
+        return found
+
+    def conftest_loading(self, rel: str) -> str | None:
+        """The conftest that loads a ``tests/``/``scripts/``/``installer/`` file itself."""
+        if rel.startswith("src/"):
+            return None
+        for conftest in self.conftests:
+            if rel in conftest.direct:
+                return f"{conftest.folder}/conftest.py"
+        return None
+
     def conftest_reach(self, conftest: Conftest) -> set[str]:
         """The whole import closure of what a conftest reaches itself."""
         reach: set[str] = set()
@@ -478,6 +511,12 @@ class Change:
     rules: list[int] = field(default_factory=list)
     selected: set[str] = field(default_factory=set)
     full: str | None = None
+    #: ``harness`` (a global change: run the full suite) or ``closure`` (the closure
+    #: reaches everything: run the direct set, CI runs the rest).
+    level: str | None = None
+    #: One hop: the changed test file, test files that import the changed module
+    #: directly (also through a computed-import prefix) and test files that name it.
+    direct: set[str] = field(default_factory=set)
 
 
 def _rule_targets(repo: Repository, rel: str) -> set[str]:
@@ -507,13 +546,19 @@ def classify(repo: Repository, rel: str) -> Change:
     exists = (repo.root / rel).is_file()
     is_py = rel.endswith(".py")
     matched = False
+    change.direct = repo.direct_tests(rel) if exists else set()
     if name == "conftest.py" or rel in FULL_FILES or rel.startswith(FULL_PREFIXES):
         change.rules.append(1)
-        change.full = f"{rel} configures every test"
+        change.full, change.level = f"{rel} configures every test", HARNESS
         return change
     if rel in repo.plugins:
         change.rules.append(1)
-        change.full = f"{rel} is a pytest plug-in"
+        change.full, change.level = f"{rel} is a pytest plug-in", HARNESS
+        return change
+    loader = repo.conftest_loading(rel)
+    if loader is not None:
+        change.rules.append(1)
+        change.full, change.level = f"{rel} is loaded by {loader}", HARNESS
         return change
     if is_test_file(rel):
         matched = True
@@ -527,14 +572,16 @@ def classify(repo: Repository, rel: str) -> Change:
             change.rules.append(rule)
         if not exists:
             change.full = f"{rel} was deleted or moved; its importers are not known"
+            change.level = HARNESS
             return change
         change.selected |= repo.tests_reaching(_rule_targets(repo, rel))
         if rule == 4 and repo.dynamic:
             change.full = (f"a computed import with no literal prefix in "
                            f"{sorted(repo.dynamic)[0]} can load any module")
+            change.level = CLOSURE
             return change
         if rule == 4 and not change.selected:
-            change.full = f"no test file reaches {rel}"
+            change.full, change.level = f"no test file reaches {rel}", HARNESS
             return change
     elif rel.startswith(("src/", "tests/", "scripts/")):
         matched = True
@@ -554,6 +601,7 @@ def classify(repo: Repository, rel: str) -> Change:
                                 and "/" not in t[len(folder):] and "__file__" in repo.texts[t]}
         if not change.selected:
             change.full = f"no test file or module names {name} or its folder"
+            change.level = HARNESS
             return change
     if rel.startswith(NO_TEST_PREFIXES) or rel.endswith(".md"):
         matched = True
@@ -561,7 +609,7 @@ def classify(repo: Repository, rel: str) -> Change:
         change.selected |= {t for t in repo.tests if _names_file(repo.texts[t], rel)}
     if not matched:
         change.rules.append(8)
-        change.full = f"no rule decides for {rel}"
+        change.full, change.level = f"no rule decides for {rel}", HARNESS
     return change
 
 
@@ -572,30 +620,47 @@ class Selection:
     full: list[str]
     guard_files: list[str]
     commands: list[str]
+    #: ``harness``, ``closure`` or ``None`` (a selection).
+    level: str | None = None
+    #: The direct set, printed as the commands of a ``closure`` FULL.
+    direct: list[str] = field(default_factory=list)
+
+
+def _commands(repo: Repository, files: list[str]) -> list[str]:
+    """The selection command, the guard set and the selected perf tests."""
+    # A file whose pytestmark is `guard` runs in the guard command; a file whose every
+    # test is `perf` would collect nothing under `not perf`.
+    own = [test for test in files if test not in repo.guard_files and test not in repo.perf_only]
+    commands = []
+    if own:
+        serial = " -n 0" if len(own) <= SERIAL_LIMIT else ""
+        commands.append(f'{PYTHON} -m pytest {" ".join(own)} -m "not perf"{serial}')
+    commands.append(GUARD_COMMAND)
+    perf = [test for test in files if test in repo.perf_files]
+    if perf:
+        commands.append(PERF_COMMAND.format(files=" ".join(perf)))
+    return commands
 
 
 def select(repo: Repository, files: Iterable[str]) -> Selection:
     changes = [classify(repo, rel) for rel in sorted(set(files))]
     full = [change.full for change in changes if change.full]
     selected = sorted(set().union(*(change.selected for change in changes)))
-    if not full and selected and len(selected) == len(repo.tests):
-        full.append("the selection is every test file")
-    if full:
+    direct = sorted(set().union(*(change.direct for change in changes)))
+    level = None
+    if any(change.level == HARNESS for change in changes):
+        level = HARNESS
+    elif full or (selected and len(selected) == len(repo.tests)):
+        level = CLOSURE
+        if not full:
+            full.append("the selection is every test file")
+    if level == HARNESS:
         commands = [FULL_COMMAND]
+    elif level == CLOSURE:
+        commands = _commands(repo, direct)
     else:
-        # A file whose pytestmark is `guard` runs in the second command.
-        # A file whose every test is `perf` would collect nothing under `not perf`.
-        own = [test for test in selected
-               if test not in repo.guard_files and test not in repo.perf_only]
-        commands = []
-        if own:
-            serial = " -n 0" if len(own) <= SERIAL_LIMIT else ""
-            commands.append(f'{PYTHON} -m pytest {" ".join(own)} -m "not perf"{serial}')
-        commands.append(GUARD_COMMAND)
-        perf = [test for test in selected if test in repo.perf_files]
-        if perf:
-            commands.append(PERF_COMMAND.format(files=" ".join(perf)))
-    return Selection(changes, selected, full, sorted(repo.guard_files), commands)
+        commands = _commands(repo, selected)
+    return Selection(changes, selected, full, sorted(repo.guard_files), commands, level, direct)
 
 
 def changed_files(root: Path, base: str) -> list[str]:
@@ -616,13 +681,16 @@ def changed_files(root: Path, base: str) -> list[str]:
 def as_json(selection: Selection, repo: Repository) -> dict[str, object]:
     return {
         "full": bool(selection.full),
+        "level": selection.level,
         "reasons": selection.full,
+        "direct": selection.direct,
         "selected": selection.selected,
         "test_files": len(repo.tests),
         "guard_files": selection.guard_files,
         "commands": selection.commands,
         "changes": [
-            {"file": c.file, "rules": c.rules, "selected": len(c.selected), "full": c.full}
+            {"file": c.file, "rules": c.rules, "selected": len(c.selected), "full": c.full,
+             "level": c.level, "direct": len(c.direct)}
             for c in selection.changes
         ],
     }
@@ -631,14 +699,18 @@ def as_json(selection: Selection, repo: Repository) -> dict[str, object]:
 def report(selection: Selection) -> str:
     lines = []
     if selection.full:
-        lines.append("FULL")
+        lines.append(f"FULL ({selection.level})")
         lines += [f"  reason: {reason}" for reason in selection.full]
+        if selection.level == CLOSURE:
+            lines.append(f"  run the direct set ({len(selection.direct)} test files); "
+                         "CI's full run is the gate for the rest:")
     lines += selection.commands
     lines.append("")
     lines.append("| Changed file | Rule | Selected test files |")
     lines.append("|---|---|---|")
     for change in selection.changes:
-        count = "FULL" if change.full else str(len(change.selected))
+        count = f"FULL ({change.level}), direct {len(change.direct)}" if change.full else str(
+            len(change.selected))
         rules = ", ".join(str(rule) for rule in change.rules)
         lines.append(f"| {change.file} | {rules} | {count} |")
     return "\n".join(lines)

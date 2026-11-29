@@ -31,7 +31,7 @@ developer machine buys little: it repeats what CI runs anyway, while the agent w
    > `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the
    > translation gate. Push and open the draft pull request only after a clean senior-reviewer pass. CI runs the full suite, the
    > perf set and the coverage floors. A pull request is not ready while a required check is red
-   > or has not reported. When the tool prints `FULL`, run `pytest tests/ -v` before the push. A
+   > or has not reported. When the tool prints `FULL (harness)`, run `pytest tests/ -v` before the push; when it prints `FULL (closure)`, run the direct commands it prints and leave the rest to CI's full run. A
    > change that is visible in 3D also needs the render tier on a GPU.
 
 3. **`scripts/affected_tests.py` selects by the import graph.** Eight rules (its module
@@ -48,7 +48,16 @@ developer machine buys little: it repeats what CI runs anyway, while the agent w
    cannot decide - a lock, conftest, workflow, action or pytest plug-in change, a deleted or
    moved `.py` file, a file no rule knows, a `src/` module no test reaches, a computed import in
    the test harness with no literal prefix - the answer is `FULL`; a change under `src/` never
-   selects nothing. The tool adds no dependency. The rules err toward `FULL`; a test the
+   selects nothing. `FULL` has two kinds. `FULL (harness)` is a global harness change - a
+   conftest, `pyproject.toml`, the lock, a pytest plug-in, a workflow or action, a deleted or
+   moved `.py` file, a file a conftest loads itself, a file no rule decides - and the rule
+   asks for the full suite locally. `FULL (closure)` is a `FULL` only because the import
+   closure or an unprefixed computed import reaches every test; the tool then prints the
+   direct set - the changed test files, the test files that import a changed module directly
+   (one hop, `from pkg import changed` and a computed-import prefix included) and the test
+   files that name a changed file - with the guard set and the selected perf tests, and CI's
+   full run is the gate for the rest. The tool adds no dependency. The rules err toward
+   `FULL`; a test the
    selection misses locally is still caught by CI's full run.
 4. **The `guard` marker.** A guard test reads the repository's files and checks a rule; it runs
    no product code. A test walks the repository when it calls `rglob`, `os.walk`, `git ls-files`
@@ -79,6 +88,10 @@ developer machine buys little: it repeats what CI runs anyway, while the agent w
   gate (CI's) and keeps the local full run where the tool cannot decide (`FULL`); a defect that
   only a local order shows is still found by the developer's next `FULL` run or by the owner's
   manual test, and is pinned by a test when found.
+- *The full local suite for every `src/` change* (what the rules gave before the two kinds of
+  `FULL`: every `src/` module was `FULL`). Rejected: it contradicts the owner's decision on
+  #1049 (CI is the full-suite gate; locally an agent runs the tests the change can affect plus
+  the guard set) and saves nothing over the old rule.
 - *pytest-testmon.* Rejected: a new dependency (the issue forbids one), a local coverage
   database that each machine must build with a traced full run, and a second coverage tracer
   beside `pytest-cov`.
@@ -109,6 +122,18 @@ independent review of PR #1081):
 | #1065, #1048 | 30, 92 | yes: `.gitattributes`, `.gitignore` (rule 8) | 100 % | 100 % |
 | #1064 | 22 | yes: `.github/workflows/ci.yml` | 100 % | 100 % |
 
+**The two kinds of `FULL`, replayed** (same 30 pull requests and durations; "locally run" is
+what the rule runs before a push: everything for `harness`, the direct set and the guard set for
+`closure`, the selection and the guard set otherwise):
+
+| Measure | Value |
+|---|---|
+| Kinds over the 30 pull requests | 18 `FULL (harness)` (13 version syncs; `ci.yml`; `.gitattributes`, `.gitignore`; 2 with deleted modules), 10 `FULL (closure)`, 2 selections |
+| `FULL (closure)`: median direct set, share of test files / CPU seconds | 41.8 % / 70.2 % (from 14.3 % / 39.8 % for #1027 to 60.2 % / 85.3 % for #998) |
+| One `src/` module alone (all 462): kind | 462 `FULL (closure)` |
+| One `src/` module alone: direct set, median share of test files / CPU seconds | 0.7 % / 0.8 % (90th percentile 2.4 % / 5.9 %; no module has an empty direct set) |
+| The 7 recorded CI failures against the direct set | #1050 (3), #990, #989 are `closure`: all 5 failures are in the direct set. #999 and #1064 are `harness` (full local run): #999's failure is in the direct set too; #1064's (`test_perf_marker_guard.py`) is not, and the harness run covers it |
+
 **The guard set's cost.** 350 CPU seconds on CI. The slowest files: `test_settings_chokepoint.py`
 38.9 s, `test_retracted_figures.py` 37.4 s, `test_status_literals_are_translated.py` 33.6 s,
 `test_quick3d_boundary.py` 32.3 s, `test_scene3d_base_stacking.py` 31.9 s (its three scans),
@@ -135,8 +160,9 @@ every test file: the folder name `translations` is named by modules that most te
 **Consequences**:
 
 - The median CPU share is above #1054's stop threshold of 60 %: the import graph is too coarse
-  to shorten a typical local run, and every change under `src/` still runs the full suite
-  locally (`FULL`). The rule changes where it helps: CI is the gate, a documents or workflow
+  to shorten a typical local run by itself. Every change under `src/` is `FULL (closure)`, and
+  the direct set is what runs locally: 0.7 % of the CPU seconds for one module (median), 70 %
+  for a typical feature pull request. The rule changes where it helps: CI is the gate, a documents or workflow
   change runs the guard set and the tests that name or reach the file (#1047: 20 % of the CPU), and a
   small test or script change runs little (#1067: 2 %).
 - A failure outside the selection is found on CI and not on the developer machine: a test

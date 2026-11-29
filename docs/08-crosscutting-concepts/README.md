@@ -2096,11 +2096,18 @@ then the commands it prints. Also run `ruff check src/ tests/ scripts/`,
 `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the
 translation gate. Push and open the draft pull request only after a clean senior-reviewer pass. CI runs the full suite, the perf
 set and the coverage floors. A pull request is not ready while a required check is red or has
-not reported. When the tool prints `FULL`, run `pytest tests/ -v` before the push. A change
+not reported. When the tool prints `FULL (harness)`, run `pytest tests/ -v` before the push; when it prints `FULL (closure)`, run the direct commands it prints and leave the rest to CI's full run. A change
 that is visible in 3D also needs the render tier on a GPU.
 
 The selection is the union, over the changed files, of the test files whose import closure
 reaches each one (the eight rules are in the module docstring of `scripts/affected_tests.py`).
+`FULL` comes in two kinds. `FULL (harness)` is a global harness change (a conftest,
+`pyproject.toml`, the lock, a pytest plug-in, a workflow or action, a deleted or moved `.py`
+file, a script a conftest loads): run the full suite locally. `FULL (closure)` means only
+that the import closure, or a computed import with no literal prefix, reaches every test: the
+tool prints the direct set (the changed test files, the test files that import a changed
+module directly, the test files that name a changed file) with the guard set, and CI's full
+run is the gate for the rest (owner decision on #1049).
 A test the selection misses locally is still caught by CI's full run, and the selection errs
 toward `FULL`: a rule that cannot decide answers `FULL`.
 The guard set is every test marked `guard`: a test that reads the repository's files and

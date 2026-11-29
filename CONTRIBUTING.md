@@ -53,7 +53,7 @@ The release workflow skips chore squash commits. CI owns release tags. Never cre
 
 CI is the only full run of the test suite (ADR-085). The rule:
 
-Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`, then the commands it prints. Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the translation gate. Push and open the draft pull request only after a clean senior-reviewer pass. CI runs the full suite, the perf set and the coverage floors. A pull request is not ready while a required check is red or has not reported. When the tool prints `FULL`, run `pytest tests/ -v` before the push. A change that is visible in 3D also needs the render tier on a GPU.
+Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`, then the commands it prints. Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the translation gate. Push and open the draft pull request only after a clean senior-reviewer pass. CI runs the full suite, the perf set and the coverage floors. A pull request is not ready while a required check is red or has not reported. When the tool prints `FULL (harness)`, run `pytest tests/ -v` before the push; when it prints `FULL (closure)`, run the direct commands it prints and leave the rest to CI's full run. A change that is visible in 3D also needs the render tier on a GPU.
 
 The tool prints commands for `venv/`; with a `.venv/` environment, use that interpreter.
 Run commands from the repository root with the locked interpreter:
@@ -80,7 +80,7 @@ See [quality requirements](docs/10-quality-requirements/README.md) and the CI wo
 `perf` marker, so wall-clock-sensitive tests never share a runner with the workers -
 they fail intermittently when they do. (`-n auto` is 4 on a CI runner and 20 on a dev
 box; eight is the measurement configuration those numbers were taken in, not a constant.)
-CI runs both. When `scripts/affected_tests.py` prints `FULL`, run the first before the push
+CI runs both. When `scripts/affected_tests.py` prints `FULL (harness)`, run the first before the push
 (the rule above); the perf set is CI's.
 
 - `pytest tests/` — everything except the `perf`-marked tests.
