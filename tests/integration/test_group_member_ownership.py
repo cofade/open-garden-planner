@@ -19,7 +19,12 @@ from pathlib import Path
 from PyQt6 import sip
 from PyQt6.QtCore import QPointF
 
-from open_garden_planner.core.commands import GroupCommand, MoveItemsCommand, UngroupCommand
+from open_garden_planner.core.commands import (
+    DeleteItemsCommand,
+    GroupCommand,
+    MoveItemsCommand,
+    UngroupCommand,
+)
 from open_garden_planner.core.object_types import ObjectType
 from open_garden_planner.core.project import ProjectManager
 from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
@@ -199,3 +204,83 @@ def test_user_flow_group_undo_then_a_new_action_keeps_a_loaded_plan(
     reopened = CanvasScene(width_cm=5000, height_cm=3000)
     ProjectManager().load(reopened, saved)
     assert _centres(reopened) == expected
+
+
+def _ungrouped_pair(scene: CanvasScene) -> tuple[RectangleItem, RectangleItem]:
+    """Group two rectangles and ungroup them, dropping both commands."""
+    _add_rect(scene, 0.0)
+    _add_rect(scene, 200.0)
+    GroupCommand(scene, list(_rects(scene).values())).execute()
+    UngroupCommand(scene, _top_group(scene)).execute()
+    gc.collect()
+    first, second = sorted(
+        _rects(scene).values(), key=lambda item: item.sceneBoundingRect().x()
+    )
+    assert sip.ispyowned(first) is False
+    assert sip.ispyowned(second) is False
+    return first, second
+
+
+def test_delete_undo_then_close_while_a_command_holds_a_released_member(
+    canvas: CanvasView,
+) -> None:
+    """Ungroup, Delete a member, Undo Delete, then close the plan.
+
+    The undone DeleteItemsCommand still holds the member when the plan is
+    closed. The scene owns it again at that point, so ``clear()`` deletes the
+    C++ item once and the command's wrapper only reports it deleted: no crash
+    and no second delete when the command and the wrapper are then dropped.
+    """
+    scene = canvas.scene()
+    member, other = _ungrouped_pair(scene)
+
+    delete = DeleteItemsCommand(scene, [member])
+    delete.execute()
+    gc.collect()
+    assert member.scene() is None
+    assert sip.ispyowned(member) is True  # held by the command, as it must be
+    assert sip.isdeleted(member) is False
+    assert other.scene() is scene
+
+    delete.undo()
+    gc.collect()
+    assert member.scene() is scene
+    assert sip.ispyowned(member) is False
+    assert sip.isdeleted(member) is False
+
+    scene.clear()
+    assert sip.isdeleted(member) is True
+    assert sip.isdeleted(other) is True
+    assert not _rects(scene)
+    del delete, member, other
+    gc.collect()
+    assert not _rects(scene)
+
+
+def test_close_while_the_delete_command_holds_a_removed_member(
+    canvas: CanvasView,
+) -> None:
+    """The same sequence with the member still deleted when the plan closes.
+
+    Out of the scene, the member is Python-owned and held by the command, so
+    ``clear()`` must leave it alive; it goes when the command is dropped.
+    """
+    scene = canvas.scene()
+    member, other = _ungrouped_pair(scene)
+
+    delete = DeleteItemsCommand(scene, [member])
+    delete.execute()
+    assert member.scene() is None
+    assert sip.ispyowned(member) is True
+
+    scene.clear()
+    assert sip.isdeleted(other) is True
+    assert sip.isdeleted(member) is False
+    assert sip.ispyowned(member) is True
+    assert member.scene() is None
+    del delete, other
+    gc.collect()
+    assert sip.isdeleted(member) is False
+    del member
+    gc.collect()
+    assert not _rects(scene)
