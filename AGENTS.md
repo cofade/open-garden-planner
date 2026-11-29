@@ -8,10 +8,10 @@ PyQt6 desktop app for precision garden planning with CAD-like metric accuracy.
 # Run app
 venv/Scripts/python.exe -m open_garden_planner
 
-# Run tests. `addopts` runs these in parallel (`-n auto --dist worksteal`) and
-# deselects the `perf` marker. 673.6s serial -> 156.2s at `-n 8` (4.31x); `-n auto`
-# measured 68-90s on the dev box across this change's own runs. Compare ratios, not
-# absolute seconds - this machine drifts 37-63% with no code change (#509, #616, 8.10.4)
+# Before a push: the selected tests + the guard set (Workflow step 4, ADR-085)
+venv/Scripts/python.exe scripts/affected_tests.py   # then the commands it prints
+# The full suite: CI's run, and locally on FULL (harness). Parallel, `perf`
+# deselected (`addopts`). Compare ratios, not seconds: this machine drifts 37-63% (8.10.4)
 venv/Scripts/python.exe -m pytest tests/ -v
 # The timing-sensitive tests, which must not share a runner with workers.
 # All THREE details are load-bearing: `tests/` (marked cases span directories),
@@ -25,7 +25,7 @@ venv/Scripts/python.exe -m pytest tests/unit/test_i18n.py -v -n 0
 venv/Scripts/python.exe scripts/run_render_tier.py --tier ci
 
 # Lint
-venv/Scripts/python.exe -m ruff check src/
+venv/Scripts/python.exe -m ruff check src/ tests/ scripts/
 
 # Security scan
 venv/Scripts/python.exe -m bandit -r src/ --severity-level high
@@ -221,7 +221,7 @@ do). If you must overwrite it wholesale, **`Read` the plan file once first, then
 | 1 | Create branch: `git checkout -b feature/US-X.X-short-description` | Before any changes |
 | 2 | Read user story from `docs/roadmap.md` | Understand acceptance criteria |
 | 3 | Implement with type hints & translation | Use `self.tr()` for all UI strings |
-| 4 | Run quality checks | `pytest tests/ -v`, `ruff check src/`, `bandit -r src/ --severity-level high` |
+| 4 | Run quality checks | Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`, then the commands it prints. Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the translation gate. Push and open the draft pull request only after a clean senior-reviewer pass. CI runs the full suite, the perf set and the coverage floors. A pull request is not ready while a required check is red or has not reported. When the tool prints `FULL (harness)`, run `pytest tests/ -v` before the push; when it prints `FULL (closure)`, run the direct commands it prints and leave the rest to CI's full run. A change that is visible in 3D also needs the render tier on a GPU. |
 | 4a | Update translations | Run `scripts/update_translations.py`, complete every registered target locale, compile, then pass `scripts/check_translations.py`; new source and new locale additions use the same gate (#496) |
 | 5 | **Write integration test** in `tests/integration/test_<feature>.py` | **Mandatory** — end-to-end UI workflow. See `docs/08-crosscutting-concepts/` 8.10 |
 | 6 | Build & verify exe | See Quick Reference |

@@ -147,6 +147,7 @@ def test_every_mutant_still_matches_its_file_exactly_once() -> None:
     assert len(module.MUTANTS) >= 92
 
 
+@pytest.mark.guard
 def test_every_test_a_mutant_names_exists() -> None:
     missing = []
     for mutant in script().MUTANTS:

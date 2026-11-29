@@ -250,6 +250,7 @@ def test_case_matrix_is_complete(cases, qtbot) -> None:
     assert dated[0] < dated[1] < dated[2]
 
 
+@pytest.mark.guard
 def test_footprints_match_the_golden(cases, qtbot) -> None:
     if os.environ.get(WRITE_ENV) == "1":  # regenerating is deliberate, and never a pass
         _write_golden(cases)

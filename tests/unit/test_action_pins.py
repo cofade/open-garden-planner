@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+import pytest
 from scripts.check_action_pins import _violations_in, main
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -66,6 +67,7 @@ def test_real_repository_passes_the_gate() -> None:
     assert main(["--root", str(ROOT)]) == 0
 
 
+@pytest.mark.guard
 def test_real_workflows_contain_no_mutable_action_tags() -> None:
     text = "\n".join(
         path.read_text(encoding="utf-8")

@@ -60,12 +60,14 @@ def _ci_job_names() -> set[str]:
 
 
 class TestCiJobCount:
+    @pytest.mark.guard
     def test_ci_job_names_are_found(self) -> None:
         """Guard the parser itself: an empty parse would make every check vacuous."""
         jobs = _ci_job_names()
         assert {"lint", "test", "security"} <= jobs, jobs
         assert "push" not in jobs, "'push:' is a trigger, not a job"
 
+    @pytest.mark.guard
     @pytest.mark.parametrize(
         "rel",
         [
@@ -100,6 +102,7 @@ class TestCiJobCount:
                 f"({sorted(_ci_job_names())})"
             )
 
+    @pytest.mark.guard
     def test_no_skill_claims_ci_has_only_three_jobs(self) -> None:
         """The exact stale sentence from the audit, as a regression guard."""
         for rel in ("ogp-change-control/SKILL.md", "ogp-validation-and-qa/SKILL.md"):
@@ -109,6 +112,7 @@ class TestCiJobCount:
             )
 
 
+@pytest.mark.guard
 class TestAgentApiAuthClaim:
     def test_failure_archaeology_marks_token_auth_as_shipped(self) -> None:
         """Reads are still loopback trust, so the correction must stay precise."""
@@ -145,6 +149,7 @@ class TestAdrRangeClaim:
             if re.search(r"^# ADR-\d{3}:", path.read_text(encoding="utf-8"), re.M)
         )
 
+    @pytest.mark.guard
     def test_architecture_contract_does_not_pin_a_closed_adr_range(self) -> None:
         """A hardcoded range is the defect; the fix is to not write one.
 
@@ -174,6 +179,7 @@ class TestAdrRangeClaim:
         )
 
 
+@pytest.mark.guard
 class TestSkillTreesStayIdentical:
     @pytest.mark.parametrize(
         "rel",
@@ -212,6 +218,7 @@ class TestDependencyPinsMatchPyproject:
                 pins[name] = f"{name}{match.group(1)}"
         return pins
 
+    @pytest.mark.guard
     def test_pins_were_found(self) -> None:
         """Guard the parser: an empty result would make every check vacuous."""
         pins = self._pyproject_pins()
@@ -227,6 +234,7 @@ class TestDependencyPinsMatchPyproject:
         """``mcp>=1.23, <2.0`` -> ``mcp>=1.23,<2.0`` (whitespace-insensitive)."""
         return re.sub(r"\s+", "", spec)
 
+    @pytest.mark.guard
     def test_no_skill_quotes_a_stale_floor(self) -> None:
         """Any **floor** a skill quotes must match pyproject.
 
@@ -258,6 +266,7 @@ class TestDependencyPinsMatchPyproject:
                             )
         assert not stale, "stale dependency floors in the skill library:\n  " + "\n  ".join(stale)
 
+    @pytest.mark.guard
     def test_the_scan_actually_matches_pins_in_the_skills(self) -> None:
         """A sanity floor, so a regex change cannot make the guard vacuous.
 
@@ -277,6 +286,7 @@ class TestDependencyPinsMatchPyproject:
             "pattern is too narrow to be a real guard"
         )
 
+    @pytest.mark.guard
     def test_the_mcp_floor_is_at_least_1_23(self) -> None:
         """The DNS-rebinding guard's floor, asserted once, in one place."""
         pins = self._pyproject_pins()

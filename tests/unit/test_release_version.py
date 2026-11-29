@@ -548,6 +548,7 @@ def test_main_warns_when_write_github_output_without_env(
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.guard
 def test_release_workflow_delegates_to_resolve_release_pr() -> None:
     """release.yml must delegate version resolution directly to resolve_release_pr.py."""
     text = RELEASE_WORKFLOW.read_text(encoding="utf-8")
@@ -556,6 +557,7 @@ def test_release_workflow_delegates_to_resolve_release_pr() -> None:
     )
 
 
+@pytest.mark.guard
 def test_release_workflow_does_not_use_latest_created_merged_pr() -> None:
     """release.yml must not use `gh pr list --state merged` to determine version.
 
@@ -569,6 +571,7 @@ def test_release_workflow_does_not_use_latest_created_merged_pr() -> None:
     )
 
 
+@pytest.mark.guard
 def test_release_workflow_passes_required_env() -> None:
     """release.yml must supply GH_TOKEN, GITHUB_SHA, GITHUB_REPOSITORY, and PYTHONUTF8."""
     text = RELEASE_WORKFLOW.read_text(encoding="utf-8")

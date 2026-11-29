@@ -11,6 +11,8 @@ skills, the wiki, CI, scripts, configuration and code.
 import re
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 
 MANIFESTS = ["requirements.txt", "requirements-dev.txt"]
@@ -35,6 +37,7 @@ def _scanned_files() -> list[Path]:
     return files
 
 
+@pytest.mark.guard
 def test_the_scan_is_not_vacuous() -> None:
     files = _scanned_files()
     assert len(files) > 50, (
@@ -51,6 +54,7 @@ def test_the_stale_manifests_are_gone() -> None:
         )
 
 
+@pytest.mark.guard
 def test_nothing_current_references_the_removed_manifests() -> None:
     offenders: list[str] = []
     for path in _scanned_files():

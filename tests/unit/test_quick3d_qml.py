@@ -95,12 +95,14 @@ def user_visible_strings(text: str) -> list[str]:
     return problems
 
 
+@pytest.mark.guard
 def test_there_is_qml_to_scan() -> None:
     # Garden.qml, since L7 (#391) the atmosphere sky it creates, and photo mode's blur (#743)
     assert [path.name for path in sorted(QML_DIR.glob("*.qml"))] == [
         "AtmosphereSky.qml", "Garden.qml", "PhotoBlur.qml"]
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize("path", sorted(QML_DIR.glob("*.qml")), ids=lambda p: p.name)
 def test_qml_carries_no_user_visible_strings(path: Path) -> None:
     """G3. Any text the 3D view needs is a QWidget overlay with ``self.tr()``."""
@@ -352,6 +354,7 @@ def test_the_overlays_blend_as_their_layer_says() -> None:
     for block in (shade, lines):
         assert "property real uLegendTrue: 0.0" in block
 
+@pytest.mark.guard
 def test_shaders_named_by_the_scene_ship_beside_it_and_none_is_orphaned() -> None:
     """A shader the scene names but the bundle lacks only fails when a Model uses it —
     in front of a user. The data loop of ``installer/ogp.spec`` ships this directory."""
@@ -594,6 +597,7 @@ def test_the_light_probe_is_put_back_when_an_earlier_sky_is_destroyed() -> None:
     assert f"lightProbe = Qt.binding(function() {{ return {wanted} }})" in handler
 
 
+@pytest.mark.guard
 def test_the_atmosphere_never_builds_the_cube_that_crashed_qt_6_12_0() -> None:
     """PF-E3D-17 (#391, owner's manual test): Qt 6.12.0's SkyMaterial pre-filters its
     light cube with a freed QRhi resource — an access violation in Qt6Gui

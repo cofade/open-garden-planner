@@ -118,11 +118,13 @@ def offending_docs(tracked: list[str]) -> list[str]:
     return found
 
 
+@pytest.mark.guard
 def test_no_code_area_names_qt3d() -> None:
     found = offending_code(_tracked())
     assert found == [], "Qt 3D is gone (L1.10) — these name it:\n" + "\n".join(found[:60])
 
 
+@pytest.mark.guard
 def test_documentation_names_qt3d_only_where_its_history_lives() -> None:
     found = offending_docs(_tracked())
     assert found == [], ("Only the history may name Qt 3D (HISTORY) — these do:\n"
@@ -140,6 +142,7 @@ def test_the_names_are_seen_where_they_would_be_written() -> None:
         assert not names_qt3d(line), line
 
 
+@pytest.mark.guard
 def test_every_history_path_exists() -> None:
     """An allow-list entry for a file that is gone would hide nothing — and say nothing."""
     tracked = set(_tracked())

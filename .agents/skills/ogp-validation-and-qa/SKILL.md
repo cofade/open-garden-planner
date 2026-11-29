@@ -47,7 +47,7 @@ Memorize this ordering. In this project, **"works in tests" ≠ done.**
 |---|---|---|
 | 0 | Code compiles, app launches | Not evidence |
 | 1 | Green CI (all 12 workflow jobs, `ci.yml`) | **The floor, never the ceiling.** CI has stayed green while the local full suite was broken (see §4, "passes alone" mode). |
-| 2 | Full local gate battery incl. exe smoke (§2 below) | Required before every merge — `ci.yml` has 12 jobs: lint, test-shards, test-perf, test, security, agent-context, dependencies, types, coverage, coverage-perf, coverage-floor and render3d. None builds the exe; the separate frozen-selftest workflow is path-filtered and release builds happen after merge. |
+| 2 | Local gate battery incl. exe smoke (§2 below): the selected tests and the guard set, not the full suite (ADR-085) | Required before every push; CI's full run is level 1 — `ci.yml` has 12 jobs: lint, test-shards, test-perf, test, security, agent-context, dependencies, types, coverage, coverage-perf, coverage-floor and render3d. None builds the exe; the separate frozen-selftest workflow is path-filtered and release builds happen after merge. |
 | 3 | `senior-reviewer` agent pass (`.claude/agents/senior-reviewer.md`), fresh worktree, branch diff | **Mandatory before opening any PR.** All P0/P1 findings addressed, then re-run for a clean re-review. History shows it catches real P0s (e.g. #213: rotated-plant pivot drift found in review round 2). |
 | 4 | **User-confirmed manual testing** | **Sovereign.** The PR stays a *draft* until the user confirms manual testing passed. No agent, test suite, or review substitutes for it. |
 
@@ -63,11 +63,14 @@ Rule: never claim "done" or mark a PR ready on levels 1–3 alone. Surface a man
 
 ## 2. The quality-gate battery
 
-Run all of these locally before any PR (commands verified against CLAUDE.md Quick Reference + `pyproject.toml`; paths are Windows-venv style as used in this repo):
+The rule (#1054, ADR-085): Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`, then the commands it prints. Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the translation gate. Push and open the draft pull request only after a clean senior-reviewer pass. CI runs the full suite, the perf set and the coverage floors. A pull request is not ready while a required check is red or has not reported. When the tool prints `FULL (harness)`, run `pytest tests/ -v` before the push; when it prints `FULL (closure)`, run the direct commands it prints and leave the rest to CI's full run. A change that is visible in 3D also needs the render tier on a GPU.
+
+The table (commands verified against CLAUDE.md Quick Reference + `pyproject.toml`; paths are Windows-venv style as used in this repo):
 
 | Gate | Command | Pass criterion | In CI? |
 |---|---|---|---|
-| Correctness battery | `venv/Scripts/python.exe -m pytest tests/ -v` | 0 failures **in the full run**, not per-file. **Excludes the `perf`-marked timing tests** (row below) | Yes (`ci.yml` `test-shards` partitions, aggregated by the required `Test`, `QT_QPA_PLATFORM=offscreen`) |
+| Selected tests + guard set | `venv/Scripts/python.exe scripts/affected_tests.py`, then the commands it prints | 0 failures in each. `FULL (harness)` means: run the correctness battery below locally; `FULL (closure)` prints the direct set and leaves the rest to CI | Local only; the selection never replaces CI |
+| Correctness battery | `venv/Scripts/python.exe -m pytest tests/ -v` | 0 failures **in the full run**, not per-file — CI's run (`ci.yml` `test-shards` partitions, aggregated by the required `Test`, `QT_QPA_PLATFORM=offscreen`); locally when the tool prints `FULL (harness)`. **Excludes the `perf`-marked timing tests** (row below) | Yes — the full-suite gate |
 | Wall-clock budgets | `venv/Scripts/python.exe -m pytest tests/ -m perf -n 0` | green on a quiet runner. `addopts` deselects these from the battery so they never share a runner with workers (§8.10.4) | Yes (`ci.yml` `test-perf` job) |
 | Lint | `venv/Scripts/python.exe -m ruff check src/ tests/ scripts/` | Clean | Yes (`lint` job) |
 | Security (SAST) | `venv/Scripts/python.exe -m bandit -r src/ --severity-level high` | No HIGH findings (MEDIUM/LOW findings are omitted at this reporting threshold — §8.11) | Yes (`security` job) |
@@ -164,7 +167,7 @@ Two documented instances (§11.4):
 - `QSettings.setDefaultFormat/setPath` are process-global statics Qt never reverts — one test poisoned every later `QSettings` in the session; **6 tests failed only in the full run while CI stayed green** (different collection order). Tell: every failing getter returns exactly the coded default.
 - A slot on an app-global signal (`QApplication.focusChanged`) outlived its widget; pytest-qt fails whichever *later* test the stray exception lands in.
 
-Rules: never touch Qt global statics in tests (monkeypatch a factory instead — `tests/conftest.py`'s `isolate_qsettings` is only a tripwire, not a license); make app-global-signal slots teardown-safe; and **the pass criterion is the full run, never the changed file alone** — `pytest tests/ -v` *plus* `pytest tests/ -m perf -n 0`, because `addopts` deselects the timing tests from the first. When you hit this mode, suspect shared global/singleton state before the code under test.
+Rules: never touch Qt global statics in tests (monkeypatch a factory instead — `tests/conftest.py`'s `isolate_qsettings` is only a tripwire, not a license); make app-global-signal slots teardown-safe; and **the pass criterion is the full run, never the changed file alone** — CI's `Test` (the partitions *plus* the perf set, because `addopts` deselects the timing tests from the default run). Locally the selection and the guard set stand in for it (ADR-085); a failure CI finds outside the selection keeps the PR a draft, and a test that no rule selected earns a new rule in `scripts/affected_tests.py`. When you hit this mode, suspect shared global/singleton state before the code under test.
 
 ---
 

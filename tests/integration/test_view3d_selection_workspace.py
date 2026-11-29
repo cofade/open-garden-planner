@@ -777,6 +777,7 @@ def test_every_list_that_names_objects_selects_through_the_one_select_by_id_path
     assert bench.calls() == [BEGIN, SELECT, COMMIT], "the ring, and no model touched"
 
 
+@pytest.mark.guard
 def test_no_list_resolves_an_id_and_selects_on_its_own() -> None:
     """Structure pin of the one select-by-id path: the panels' navigator, the plant
     search, the 3D problems list and the 3D click call ``ui/canvas/select_by_id.py``,

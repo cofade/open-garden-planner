@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from scripts.check_skill_citations import (
     KNOWN_EXCEPTIONS,
     REPO_ROOT,
@@ -26,6 +27,7 @@ from scripts.check_skill_citations import (
 )
 
 
+@pytest.mark.guard
 def test_real_corpus_citations_all_resolve() -> None:
     assert check_repo(REPO_ROOT) == []
 
@@ -61,6 +63,7 @@ def test_shared_fact_requires_one_exact_ast_match(tmp_path: Path) -> None:
         assert bool(check_fact_refs(tmp_path, [corpus])) is expected
 
 
+@pytest.mark.guard
 def test_no_exemption_is_dead(monkeypatch) -> None:
     """An exemption that no longer needs to exist is an unwatched open door
     (mirrors tests/unit/test_settings_chokepoint.py's guard of the same name).

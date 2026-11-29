@@ -336,6 +336,7 @@ class TestNoEmojiInChromeSources:
                 offenders.append((lineno, literal[:80]))
         return offenders
 
+    @pytest.mark.guard
     def test_no_pseudo_icon_literal_anywhere_in_src(self) -> None:
         bad: dict[str, list[tuple[int, str]]] = {}
         for module in self._src_modules():
@@ -352,6 +353,7 @@ class TestNoEmojiInChromeSources:
         stale = [m for m in self.EXCEPTION_FILES if not self._offenders(m)]
         assert stale == [], stale
 
+    @pytest.mark.guard
     def test_prose_fragments_still_occur(self) -> None:
         """A fragment that vanished from every guarded literal is dead config."""
         modules = [m for m in self._src_modules() if m not in self.EXCEPTION_FILES]

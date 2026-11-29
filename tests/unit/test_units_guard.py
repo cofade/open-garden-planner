@@ -4,6 +4,8 @@ import ast
 import re
 from pathlib import Path
 
+import pytest
+
 ROOT = Path("src/open_garden_planner")
 ALLOWLIST = {
     "services/svg_export.py": "SVG XML width/height physical-unit syntax, independent of display preference (FR-EXP-02).",
@@ -89,6 +91,7 @@ class MeasurementGuard(ast.NodeVisitor):
             self.hits.append((node.lineno, node.value))
 
 
+@pytest.mark.guard
 def test_no_inline_measurement_formats():
     hits = []
     for path in ROOT.rglob("*.py"):
@@ -108,6 +111,7 @@ def test_no_inline_measurement_formats():
     assert not hits, "\n".join(hits)
 
 
+@pytest.mark.guard
 def test_one_definition_per_formatter():
     for name in ("format_length", "format_area"):
         locations = [

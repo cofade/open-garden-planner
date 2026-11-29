@@ -715,6 +715,7 @@ class TestTexturesAreNeverDropped:
     removed threshold (0.4) would have hidden every texture.
     """
 
+    @pytest.mark.guard
     @pytest.mark.parametrize("shape", _SHAPE_IDS)
     @pytest.mark.parametrize("zoom", [0.1, 0.25, 0.4, 0.75, 1.0])
     def test_the_canvas_keeps_the_texture_at_every_zoom(
@@ -735,6 +736,7 @@ class TestTexturesAreNeverDropped:
             "time"
         )
 
+    @pytest.mark.guard
     @pytest.mark.parametrize("shape", _SHAPE_IDS)
     def test_the_export_keeps_the_texture(
         self, qtbot: object, shape: str
@@ -772,6 +774,7 @@ class TestTexturesAreNeverDropped:
         assert spread > TEXTURE_SPREAD_MIN, (zoom, spread)
 
 
+@pytest.mark.guard
 class TestTheMaskIsTheItem:
     """The invariant every other test here silently depends on (#503, review).
 

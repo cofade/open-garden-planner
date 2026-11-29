@@ -5,9 +5,12 @@ import json
 import subprocess
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
+@pytest.mark.guard
 def test_all_migrated_fragments_remain_present_and_indexed():
     data = json.loads((ROOT / "quality/context-migration.json").read_text(encoding="utf-8"))
     for entry, record in data["skills"].items():
@@ -23,6 +26,7 @@ def test_all_migrated_fragments_remain_present_and_indexed():
             assert text.strip(), path
 
 
+@pytest.mark.guard
 def test_the_clone_receives_every_migrated_reference():
     """A working-copy parity pass must not hide files excluded by gitignore."""
     tracked = set(subprocess.check_output(
@@ -34,6 +38,7 @@ def test_the_clone_receives_every_migrated_reference():
             assert fragment["path"] in tracked, fragment["path"]
 
 
+@pytest.mark.guard
 def test_routing_descriptions_have_discriminating_scope_signatures():
     """Contrast task scopes; this does not claim to simulate an agent's router."""
     descriptions = {}

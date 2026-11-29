@@ -519,12 +519,14 @@ def test_fetch_rejects_a_repo_that_is_not_owner_slash_name() -> None:
 # ---- the workflow --------------------------------------------------------------------
 
 
+@pytest.mark.guard
 def test_workflow_runs_daily_off_the_hour_and_on_demand() -> None:
     cron = re.search(r'cron:\s*"(\d+) (\d+) \* \* \*"', WORKFLOW)
     assert cron and cron.group(1) != "0", "once a day, not on the hour (delayed runs)"
     assert "workflow_dispatch:" in WORKFLOW
 
 
+@pytest.mark.guard
 def test_workflow_keeps_no_credentials_and_writes_only_from_master() -> None:
     top = WORKFLOW.split("jobs:", 1)[0]
     assert re.search(r"^permissions:\n  contents: read$", top, re.MULTILINE)
@@ -538,6 +540,7 @@ def test_workflow_keeps_no_credentials_and_writes_only_from_master() -> None:
     assert "GIT_AUTH_TOKEN: ${{ github.token }}" in publish_step, "publish uses auth token"
 
 
+@pytest.mark.guard
 def test_workflow_fetches_with_the_job_token_and_does_not_claim_a_step_boundary() -> None:
     """Steps of one job are not isolated; the anonymous API limit (60/h) is the real risk."""
     step = WORKFLOW.split("name: Take the snapshot")[1].split("- name:")[0]
@@ -548,6 +551,7 @@ def test_workflow_fetches_with_the_job_token_and_does_not_claim_a_step_boundary(
     )
 
 
+@pytest.mark.guard
 def test_the_only_push_is_to_the_data_branch_and_nothing_tags_or_releases() -> None:
     shell = (ROOT / "scripts/download_stats_git.sh").read_text(encoding="utf-8")
     pushes = re.findall(r"^\s*remote_git push .*$", shell, re.MULTILINE)

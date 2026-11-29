@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+import pytest
 from scripts.check_agent_context import _normalise_shared_text, check_repo
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -51,6 +52,7 @@ def test_platform_specific_agent_paths_normalise_to_the_same_contract() -> None:
     assert _normalise_shared_text(claude) == _normalise_shared_text(codex)
 
 
+@pytest.mark.guard
 def test_checked_in_context_is_in_parity() -> None:
     assert check_repo(REPO_ROOT) == []
 

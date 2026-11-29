@@ -12,6 +12,8 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+import pytest
+
 REPO = Path(__file__).resolve().parents[2]
 SPEC = (REPO / "installer" / "ogp.spec").read_text(encoding="utf-8")
 GATE_SPEC = (REPO / "installer" / "workspace_gate.spec").read_text(encoding="utf-8")
@@ -28,6 +30,7 @@ WORKSPACE_MODULES = (
 )
 
 
+@pytest.mark.guard
 def test_every_module_of_the_workspace_exists_and_is_a_hidden_import() -> None:
     for name in WORKSPACE_MODULES:
         path = REPO / "src" / Path(*name.split(".")).with_suffix(".py")
@@ -35,6 +38,7 @@ def test_every_module_of_the_workspace_exists_and_is_a_hidden_import() -> None:
         assert f'"{name}"' in SPEC, f"{name} is missing from ogp.spec's hiddenimports"
 
 
+@pytest.mark.guard
 def test_no_module_beside_the_workspace_was_forgotten() -> None:
     """Every module in ``ui/view3d/`` itself is named in the spec — a new one that is
     only ever imported inside a function would otherwise be found by luck or not."""
@@ -53,6 +57,7 @@ def test_the_product_build_ships_no_runtime_hook() -> None:
     assert "workspace_gate" not in SPEC
 
 
+@pytest.mark.guard
 def test_the_gate_build_is_the_product_recipe_with_one_hook() -> None:
     assert HOOK.is_file()
     # the two anchors the gate spec rewrites are in the product spec exactly as often

@@ -76,10 +76,12 @@ def checked_project(tmp_path, qtbot):
     return project(tmp_path)
 
 
+@pytest.mark.guard
 def test_complete_third_locale_is_discovered(checked_project):
     assert check(checked_project) == []
 
 
+@pytest.mark.guard
 def test_source_audits_share_one_tree_traversal_per_file(checked_project, monkeypatch):
     """Alias and wrapper checks must not repeatedly walk the same source tree (#922)."""
     walks = {}
@@ -95,6 +97,7 @@ def test_source_audits_share_one_tree_traversal_per_file(checked_project, monkey
     assert walks and max(walks.values()) == 1, list(walks.values())
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize("change", ["missing", "wrong_context", "wrong_comment", "different_key"])
 def test_equal_counts_cannot_hide_wrong_keys(checked_project, change):
     import xml.etree.ElementTree as ET
@@ -114,6 +117,7 @@ def test_equal_counts_cannot_hide_wrong_keys(checked_project, change):
     assert any("es: missing [Dialog] 'Hello {name}'" in error for error in errors)
 
 
+@pytest.mark.guard
 def test_new_source_requires_every_language(checked_project):
     base = checked_project / "src/open_garden_planner"
     path = base / "dialog.py"
@@ -138,6 +142,7 @@ def test_new_source_requires_every_language(checked_project):
     )
 
 
+@pytest.mark.guard
 def test_deleting_key_from_every_catalog_still_fails(checked_project):
     import xml.etree.ElementTree as ET
 
@@ -149,6 +154,7 @@ def test_deleting_key_from_every_catalog_still_fails(checked_project):
     assert sum("missing [Dialog]" in error for error in errors) == 3
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize(
     "mutation",
     [
@@ -191,6 +197,7 @@ def test_catalog_and_binary_mutations_fail(checked_project, mutation):
     assert errors and any(error.startswith("es:") for error in errors)
 
 
+@pytest.mark.guard
 def test_unicode_disambiguation_and_identical_text(checked_project):
     path = checked_project / "src/open_garden_planner/dialog.py"
     path.write_text(
@@ -201,6 +208,7 @@ def test_unicode_disambiguation_and_identical_text(checked_project):
     assert check(checked_project) == []
 
 
+@pytest.mark.guard
 def test_qt_alias_and_simple_wrapper_are_extracted(checked_project):
     path = checked_project / "src/open_garden_planner/labels.py"
     path.write_text(
@@ -214,6 +222,7 @@ def test_qt_alias_and_simple_wrapper_are_extracted(checked_project):
         inventory(checked_project)
 
 
+@pytest.mark.guard
 def test_finite_table_grows_inventory_and_stale_bindings_fail(checked_project):
     import json
 
@@ -256,6 +265,7 @@ def test_finite_table_grows_inventory_and_stale_bindings_fail(checked_project):
         inventory(checked_project)
 
 
+@pytest.mark.guard
 def test_update_preserves_targets_and_marks_new_ones_unfinished(checked_project):
     from scripts.i18n_catalog import active_messages, read_catalog
     from scripts.update_translations import update
@@ -274,6 +284,7 @@ def test_update_preserves_targets_and_marks_new_ones_unfinished(checked_project)
     assert catalog_path(checked_project).read_bytes() == first
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize(
     "statement",
     [
@@ -302,6 +313,7 @@ def test_obsolete_plural_record_is_ignored(tmp_path):
     assert parse_ts_file(path) == []
 
 
+@pytest.mark.guard
 def test_wrapper_keyword_source_is_checked(checked_project):
     path = checked_project / "src/open_garden_planner/labels.py"
     path.write_text(
@@ -312,6 +324,7 @@ def test_wrapper_keyword_source_is_checked(checked_project):
     assert any("es: missing [Labels] 'Keyword label'" in e for e in check(checked_project))
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize("usage", [
     'from labels import _tr\n_tr("New label")',
     'import labels as helper\nhelper._tr("New label")',
@@ -332,6 +345,7 @@ def test_cross_module_wrappers_require_explicit_calls(checked_project, usage):
         inventory(checked_project)
 
 
+@pytest.mark.guard
 def test_annotated_qt_alias_dynamic_source_fails_closed(checked_project):
     path = checked_project / "src/open_garden_planner/labels.py"
     path.write_text(
@@ -343,6 +357,7 @@ def test_annotated_qt_alias_dynamic_source_fails_closed(checked_project):
         inventory(checked_project)
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize("file,definition,usage", [
     ("labels.py", "label = QCoreApplication.translate", 'from open_garden_planner.labels import label\nlabel("Labels", "New label")'),
     ("labels/__init__.py", 'def _tr(source):\n    return QCoreApplication.translate("Labels", source)', 'from open_garden_planner.labels import _tr\n_tr("New label")'),
@@ -359,6 +374,7 @@ def test_local_translation_binding_imports_fail_closed(checked_project, file, de
         inventory(checked_project)
 
 
+@pytest.mark.guard
 def test_other_receiver_requires_explicit_context(checked_project):
     path = checked_project / "src/open_garden_planner/labels.py"
     path.write_text(
@@ -369,6 +385,7 @@ def test_other_receiver_requires_explicit_context(checked_project):
         inventory(checked_project)
 
 
+@pytest.mark.guard
 def test_table_consumer_preserves_disambiguation(checked_project):
     import json
 
@@ -390,6 +407,7 @@ def test_table_consumer_preserves_disambiguation(checked_project):
     assert any("es: missing" in e and "different meaning" in e for e in check(checked_project))
 
 
+@pytest.mark.guard
 def test_production_trait_table_plain_member_cannot_escape(checked_project):
     import json
 

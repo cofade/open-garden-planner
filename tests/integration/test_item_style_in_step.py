@@ -937,6 +937,7 @@ def _derives_an_item(function: ast.AST) -> bool:
     return False
 
 
+@pytest.mark.guard
 def test_no_brush_or_pen_is_copied_past_the_helper() -> None:
     """The raw copy — ``a.setBrush(QBrush(b.brush()))`` — exists in ONE place:
     ``core/item_look.py``. Everywhere else it is the defect of the finding."""
@@ -963,6 +964,7 @@ def test_no_brush_or_pen_is_copied_past_the_helper() -> None:
                and any(_reads_a_look(argument) for argument in node.args)) == 2
 
 
+@pytest.mark.guard
 def test_the_map_of_item_from_item_operations_is_current() -> None:
     """Every function under ``core/`` and ``ui/canvas/`` that the scan recognises as
     building an item from an item is in ``DERIVING``, with the operation that

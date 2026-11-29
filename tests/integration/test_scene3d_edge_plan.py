@@ -120,6 +120,7 @@ def test_generator_reproduces_the_committed_fixture(qtbot, tmp_path) -> None:  #
         assert module.bench._normalised(again) == module.bench._normalised(PLAN.parent / name), name
 
 
+@pytest.mark.guard
 def test_same_plan_forgives_the_last_bit_and_nothing_else(qtbot) -> None:  # noqa: ARG001
     """The comparison the regeneration test stands on, turned against itself: a
     float moved by one bit is the same plan; a float moved by a micrometre, a

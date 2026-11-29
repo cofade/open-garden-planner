@@ -3,6 +3,8 @@
 import ast
 from pathlib import Path
 
+import pytest
+
 from open_garden_planner.config.settings import AppSettings
 from open_garden_planner.core.unit_preference import (
     Quantity,
@@ -28,6 +30,7 @@ def test_set_system_emits_once():
     assert calls == [U.IMPERIAL]
 
 
+@pytest.mark.guard
 def test_module_is_qt_free():
     tree = ast.parse(Path("src/open_garden_planner/core/unit_preference.py").read_text())
     allowed = {

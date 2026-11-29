@@ -99,6 +99,7 @@ class TestEverySpeciesRenders:
             f"({hi_name} {coverages[hi_name]:.3f} vs {lo_name} {coverages[lo_name]:.3f})"
         )
 
+    @pytest.mark.guard
     def test_every_species_file_reachable_via_alias(self) -> None:
         """Every shipped species SVG is addressable through the renderer map."""
         files_on_disk = {p.stem for p in SPECIES_DIR.glob("*.svg")}

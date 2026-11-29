@@ -85,6 +85,7 @@ def _texture_literal(function: ast.FunctionDef, what: str) -> tuple[int, int, in
     raise AssertionError(f"{function.name}: no literal for {what!r}")
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize("entry", palette.ALL, ids=lambda e: e.name)
 def test_every_mirrored_colour_equals_its_2d_source(entry: palette.PaletteColor) -> None:
     if entry.source == palette.SOURCE_OBJECT_SPRITES and entry.table == "EMBER":
@@ -98,6 +99,7 @@ def test_every_mirrored_colour_equals_its_2d_source(entry: palette.PaletteColor)
         assert _texture_literal(_texture_function(entry.table), entry.key) == entry.srgb
 
 
+@pytest.mark.guard
 def test_the_guard_reads_what_it_says_it_reads() -> None:
     """The syntax-tree reader is not vacuous: it finds known literals and refuses
     unknown ones."""

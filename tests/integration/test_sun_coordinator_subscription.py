@@ -35,6 +35,7 @@ def window(qtbot) -> GardenPlannerApp:
     apply_theme(QApplication.instance(), previous)
 
 
+@pytest.mark.guard
 def test_the_coordinator_is_on_the_clock_through_connect_qobject(window, qtbot) -> None:
     coordinator = window.sun_exposure_coordinator
     guards = sim_clock_subscription._GUARDS.get(coordinator)

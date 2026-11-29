@@ -357,6 +357,7 @@ def _first_statement_calls(function: ast.FunctionDef) -> list[str]:
     return _calls(body[0]) if body else []
 
 
+@pytest.mark.guard
 def test_every_plan_item_class_announces_through_the_one_hook() -> None:
     """Every ``itemChange`` in ``ui/canvas/items`` calls the hook FIRST
     (``handle_item_change``: the paint cache and the plan revision), and every garden

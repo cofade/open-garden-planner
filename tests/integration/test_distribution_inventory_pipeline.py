@@ -194,6 +194,7 @@ def test_frozen_hook_dependencies_are_in_the_inventory() -> None:
             assert distribution in names, f"frozen {module} has no inventory component"
 
 
+@pytest.mark.guard
 @_FROZEN_SKIP
 def test_frozen_check_rejects_manifest_archive_drift(monkeypatch) -> None:
     """Changing ownership evidence cannot make the executable acquire a module."""

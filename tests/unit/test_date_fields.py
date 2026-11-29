@@ -197,6 +197,7 @@ def _configures_itself(node: ast.ClassDef, helper: str) -> bool:
     return False
 
 
+@pytest.mark.guard
 def test_every_date_and_time_field_is_built_through_the_helper() -> None:
     trees = _sources()
     fields = _field_classes(trees)
@@ -276,6 +277,7 @@ def test_the_3d_card_and_the_legend_write_dates_and_numbers_with_the_one_formatt
     assert workspace_legend._locale_number(1234.56) == "1234,6", "no group separator"
 
 
+@pytest.mark.guard
 def test_no_ui_text_is_formatted_with_a_bare_locale() -> None:
     """``QLocale().toString(...)`` beside the formatters is a second formatter: it
     writes group separators and the territory's numeric date."""
