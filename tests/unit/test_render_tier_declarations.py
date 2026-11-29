@@ -114,24 +114,9 @@ ALONE: dict[str, set[str]] = {
     "tests/integration/test_scene3d_ground_render.py": {
         "test_a_grab_a_cycle_is_what_grows_a_direct3d_window_that_presents_nothing",
         "test_a_grab_after_every_re_bake_does_not_grow_a_software_rasteriser",
-        "test_a_ground_that_arrives_over_several_passes_ends_as_the_same_ground",
-        "test_a_re_textured_tile_keeps_its_picture",
-        "test_a_real_plan_shows_its_baked_ground_in_the_engine",
-        "test_bare_ground_in_tiles_is_the_bare_rectangles_colour",
-        "test_clearing_the_scene_takes_the_tiles_with_it",
-        "test_low_along_a_border_the_lawn_has_no_line",
-        "test_no_line_along_a_tile_border",
         "test_one_small_edit_re_bakes_within_the_time_budget",
-        "test_one_small_edit_uploads_only_the_tiles_it_re_baked",
-        "test_qt_said_nothing_wrong_while_the_ground_was_shown",
-        "test_the_edit_is_seen_where_the_item_moved",
-        "test_the_engine_shows_the_bake_north_up",
         "test_the_leak_gate_sees_a_texture_list_that_only_grows",
-        "test_the_meadow_never_shows_through_the_plan",
-        "test_the_offscreen_path_shows_the_baked_ground",
         "test_the_process_does_not_grow_on_the_default_adapter_either",
-        "test_the_seam_gate_sees_a_gap_between_two_tiles",
-        "test_the_seam_gate_sees_a_texture_that_repeats",
         "test_twenty_full_re_bakes_do_not_grow_the_process",
         "test_twenty_full_re_bakes_hold_two_generations_of_textures_at_most",
     },
@@ -338,7 +323,23 @@ PARALLEL: dict[str, set[str]] = {
         "test_the_3d_selftest_passes_without_a_gpu",
         "test_the_whole_selftest_command_passes",
     },
-    "tests/integration/test_scene3d_ground_render.py": set(),
+    "tests/integration/test_scene3d_ground_render.py": {
+        "test_a_ground_that_arrives_over_several_passes_ends_as_the_same_ground",
+        "test_a_re_textured_tile_keeps_its_picture",
+        "test_a_real_plan_shows_its_baked_ground_in_the_engine",
+        "test_bare_ground_in_tiles_is_the_bare_rectangles_colour",
+        "test_clearing_the_scene_takes_the_tiles_with_it",
+        "test_low_along_a_border_the_lawn_has_no_line",
+        "test_no_line_along_a_tile_border",
+        "test_one_small_edit_uploads_only_the_tiles_it_re_baked",
+        "test_qt_said_nothing_wrong_while_the_ground_was_shown",
+        "test_the_edit_is_seen_where_the_item_moved",
+        "test_the_engine_shows_the_bake_north_up",
+        "test_the_meadow_never_shows_through_the_plan",
+        "test_the_offscreen_path_shows_the_baked_ground",
+        "test_the_seam_gate_sees_a_gap_between_two_tiles",
+        "test_the_seam_gate_sees_a_texture_that_repeats",
+    },
     "tests/integration/test_view3d_analysis_render.py": {
         "test_a_faded_occluder_keeps_its_shadow",
         "test_a_faded_occluder_lets_the_ground_through",
@@ -421,6 +422,21 @@ STRUCTURAL_OK: dict[str, tuple[frozenset[str], str]] = {
         (frozenset({
             "info['items'] == 6",
         }), "items counts the scenario's items"),
+    "tests/integration/test_scene3d_ground_render.py::test_the_offscreen_path_shows_the_baked_ground":
+        (frozenset({
+            "whole['items'] == 98",
+        }), "items counts the plan's records in the frame"),
+    "tests/integration/test_scene3d_ground_render.py::test_low_along_a_border_the_lawn_has_no_line":
+        (frozenset({
+            "dips['ground_seams'] < 4.0",
+        }), "ground_seams names the seam scenario; the value is a luma dip"),
+    "tests/integration/test_scene3d_ground_render.py::test_bare_ground_in_tiles_is_the_bare_rectangles_colour":
+        (frozenset({
+            "seams['bare_rectangle']['ground_tiled'] is False",
+            "seams['bare_rectangle']['tiles_in_scene'] == 0",
+            "seams['bare_tiles']['ground_tiled'] is True",
+            "seams['bare_tiles']['tiles_in_scene'] == 6",
+        }), "seams is the seam scenario's answers: tile counts and flags"),
     "tests/integration/test_view3d_foliage_render.py::test_at_rest_nothing_moves_and_the_woods_shader_shows_nothing":
         (frozenset({
             "max(still_data[subject]['fps30']['change']) == 0.0",
@@ -624,7 +640,7 @@ def test_the_lists_say_how_much_runs_alone() -> None:
     assert (alone, parallel) == (ALONE_COUNT, PARALLEL_COUNT), (alone, parallel)
 
 
-ALONE_COUNT, PARALLEL_COUNT = 155, 130
+ALONE_COUNT, PARALLEL_COUNT = 140, 145
 
 
 # ── controls: each check fires on a planted violation ───────────────────────

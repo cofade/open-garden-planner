@@ -4,8 +4,9 @@ the §8.10 twin of ``test_scene3d_ground_bake.py``).
 Render tier: opt-in (``OGP_RENDER3D=1``; how to run it: ``quick3d_render_support.py``).
 The one wall-clock bound (the edit's median bake) carries ``perf`` as well (ADR-058):
 the whole file is ``OGP_RENDER3D=1 pytest <this file> -m "perf or not perf" -n 0``.
-One driver process (``ground_bake_render_driver.py``, real QPA) bakes, uploads and
-grabs; the tests here only JUDGE its frames and counts — with a projection of
+A driver process (``ground_bake_render_driver.py``, real QPA) bakes, uploads and
+grabs — one for the pictures and counts, one for the keep-alive scenarios that sample
+memory (their readers alone carry ``render_alone``, #1053); the tests here only JUDGE its frames and counts — with a projection of
 their own (``shots.top_down_pixel``), never with the engine's. Assertions are
 about MEANING (which way is north, is there a line along a tile border, does the
 process grow), so they hold on a GPU, on WARP and on llvmpipe alike.
@@ -65,18 +66,19 @@ from tests.integration.quick3d_render_support import (
     render_tier,
 )
 
-pytestmark = [
-    *render_tier,
-    render_alone("the module fixture runs the keep-alive scenarios, which sample memory"),
-]
+pytestmark = render_tier
 
 DRIVER = Path(driver.__file__).resolve()
 Run = tuple[dict[str, Any], Path]
 #: Scenarios with a SHOWN window (Qt's messages are read from the driver's stderr) …
-SHOWN = ("ground_plan", "ground_visible", "ground_retexture", "ground_seams", "ground_seams_gap",
-         "ground_keepalive", "ground_keepalive_leak", "ground_keepalive_grab")
+SHOWN = ("ground_plan", "ground_visible", "ground_retexture", "ground_seams", "ground_seams_gap")
 #: … and the one through ``render_records`` (a hidden view records its own messages).
 SCENARIOS = ("ground_offscreen", *SHOWN)
+#: The keep-alive scenarios sample the process's memory over twenty re-bakes: a driver of
+#: their own (``memory``), so that only the tests that read them run alone (#1053). The
+#: other scenarios judge pixels and counts and run beside other render-tier modules.
+KEEPALIVE = ("ground_keepalive", "ground_keepalive_leak", "ground_keepalive_grab")
+SAMPLES_MEMORY = "reads the keep-alive scenarios, which sample memory"
 
 
 def run_ground_driver(out: Path, scenarios: str, *, qml_dir: Path | None = None, **env: str
@@ -106,6 +108,28 @@ def run(tmp_path_factory: pytest.TempPathFactory) -> Run:
     return result, out
 
 
+def _heard_nothing_wrong(result: dict[str, Any], scenarios: tuple[str, ...]) -> None:
+    """Zero Qt errors and warnings in a shown driver run, and a Qt message read for each
+    of its scenarios (the judge did listen)."""
+    heard = result["qt_messages"]
+    assert heard["counts"]["error"] == 0 and heard["counts"]["warning"] == 0, heard
+    for name in scenarios:
+        counts = heard["by_scenario"].get(name)
+        assert counts is not None and counts["info"] > 0, f"no Qt message read for {name!r}"
+
+
+@pytest.fixture(scope="module")
+def memory(tmp_path_factory: pytest.TempPathFactory) -> Run:
+    """The keep-alive scenarios on the machine's own adapter, in a driver of their own.
+    Qt's messages of this run are judged here as ``test_qt_said_nothing_wrong_while_the_
+    ground_was_shown`` judges ``run``'s: every test that reads it then sees them judged."""
+    out = tmp_path_factory.mktemp("ground_memory")
+    proc, result = run_ground_driver(out, ",".join(KEEPALIVE))
+    assert proc.returncode == 0 and result.get("status") == "ok", failure_report(proc, out)
+    _heard_nothing_wrong(result, KEEPALIVE)
+    return result, out
+
+
 def _frame(run: Run, info: dict[str, Any]) -> tuple[np.ndarray, float]:
     return load_rgb(run[1] / info["file"]), float(info["dpr"])
 
@@ -130,11 +154,7 @@ def _spread(values: np.ndarray) -> float:
 def test_qt_said_nothing_wrong_while_the_ground_was_shown(run: Run) -> None:
     """Zero Qt errors and warnings over every scenario — a texture the engine could
     not take, a QML function that threw, a shader that did not compile would be here."""
-    heard = run[0]["qt_messages"]
-    assert heard["counts"]["error"] == 0 and heard["counts"]["warning"] == 0, heard
-    for name in SHOWN:
-        counts = heard["by_scenario"].get(name)
-        assert counts is not None and counts["info"] > 0, f"no Qt message read for {name!r}"
+    _heard_nothing_wrong(run[0], SHOWN)  # the keep-alive run: the ``memory`` fixture
     offscreen = run[0]["scenarios"]["ground_offscreen"]
     for key in ("whole", "only", "bare"):
         counts = offscreen[key]["qt"]["counts"]
@@ -182,6 +202,7 @@ def test_one_small_edit_uploads_only_the_tiles_it_re_baked(run: Run) -> None:
           f"{edits['median_apply_ms']} ms, to a finished frame +{edits['median_grab_ms']} ms (medians of 20)")
 
 
+@render_alone("asserts the median bake time")
 @pytest.mark.perf
 def test_one_small_edit_re_bakes_within_the_time_budget(run: Run) -> None:
     """The wall-clock half of the test above (review 3, P2-1; ADR-058): the median of
@@ -565,13 +586,13 @@ SOFTWARE = {"QSG_RHI_PREFER_SOFTWARE_RENDERER": "1"} if sys.platform == "win32" 
 
 
 @pytest.fixture(scope="module")
-def soak(run: Run, tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
+def soak(memory: Run, tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     """The three keep-alive scenarios on a software rasteriser."""
     if not SOFTWARE:
-        return dict(run[0]["scenarios"])
+        return dict(memory[0]["scenarios"])
     out = tmp_path_factory.mktemp("ground_soak")
     proc, result = run_ground_driver(
-        out, "ground_keepalive,ground_keepalive_leak,ground_keepalive_grab", **SOFTWARE)
+        out, ",".join(KEEPALIVE), **SOFTWARE)
     assert proc.returncode == 0 and result.get("status") == "ok", failure_report(proc, out)
     assert "Basic Render" in str(result["qt_messages"]["adapter"]), result["qt_messages"]["adapter"]
     for scenario in result["scenarios"].values():
@@ -579,13 +600,14 @@ def soak(run: Run, tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     return dict(result["scenarios"])
 
 
-def test_twenty_full_re_bakes_hold_two_generations_of_textures_at_most(run: Run) -> None:
+@render_alone(SAMPLES_MEMORY)
+def test_twenty_full_re_bakes_hold_two_generations_of_textures_at_most(memory: Run) -> None:
     """Gate G6, the rule itself, counted on the C++ side (``textures_alive()``: the
     textures whose C++ object sip says exists, not Python's books): twenty times every tile of a 16-tile
     ground is re-baked and handed to the scene — sixteen uploads and sixteen Models
     a cycle, and never more than the shown generation plus the one it replaced. The
     control keeps every replaced texture: the same count reads 320."""
-    kept = run[0]["scenarios"]["ground_keepalive"]
+    kept = memory[0]["scenarios"]["ground_keepalive"]
     assert kept["grab"] is False  # no frame is taken in the measured loop
     assert kept["cycles"] == 20 and kept["bytes_per_generation"] == 2048 * 2048 * 4
     assert kept["uploads_per_cycle"] == [16] * 20 and kept["tiles_per_cycle"] == [16] * 20
@@ -594,7 +616,7 @@ def test_twenty_full_re_bakes_hold_two_generations_of_textures_at_most(run: Run)
     assert kept["tiles_in_scene"] == kept["tiles_textured"] == 16
     assert max(kept["alive_per_cycle"]) <= 32 and max(kept["held_per_cycle"]) <= 32
     assert kept["alive_after_clear"] == 0 and kept["state_equals_expected"] is True
-    leak = run[0]["scenarios"]["ground_keepalive_leak"]
+    leak = memory[0]["scenarios"]["ground_keepalive_leak"]
     assert leak["alive_per_cycle"] == [16 * (cycle + 1) for cycle in range(20)]
     print(f"\nG6 (objects): alive per cycle {kept['alive_per_cycle']}; control "
           f"{leak['alive_per_cycle'][-1]} after 20")
@@ -629,6 +651,7 @@ def _judge_memory(kept: dict[str, Any], adapter: str) -> None:
     assert slope < SLOPE_BOUND_MB, said
 
 
+@render_alone(SAMPLES_MEMORY)
 def test_twenty_full_re_bakes_do_not_grow_the_process(soak: dict[str, Any]) -> None:
     """Gate G6, in memory: the end of the curve is flat (the median of the last ten
     cycles' growth, Ruling R41) on a renderer whose textures the instrument can see
@@ -638,6 +661,7 @@ def test_twenty_full_re_bakes_do_not_grow_the_process(soak: dict[str, Any]) -> N
     _judge_memory(kept, "a software rasteriser" if SOFTWARE else "the tier's default")
 
 
+@render_alone(SAMPLES_MEMORY)
 def test_the_leak_gate_sees_a_texture_list_that_only_grows(soak: dict[str, Any]) -> None:
     """Control: the L0 spike's keep-alive list — a replaced texture is never let go.
     The same instrument on the same renderer must read it as growth (measured:
@@ -649,7 +673,8 @@ def test_the_leak_gate_sees_a_texture_list_that_only_grows(soak: dict[str, Any])
     assert slope > CONTROL_SLOPE_MB, leak["curve_mb"]
 
 
-def test_the_process_does_not_grow_on_the_default_adapter_either(run: Run) -> None:
+@render_alone(SAMPLES_MEMORY)
+def test_the_process_does_not_grow_on_the_default_adapter_either(memory: Run) -> None:
     """The same twenty re-bakes on the machine's own adapter — whether its window
     presents or not (``_judge_memory``).
 
@@ -660,14 +685,15 @@ def test_the_process_does_not_grow_on_the_default_adapter_either(run: Run) -> No
     The other half is the software-rasteriser soak above (it presents) and, for a
     hardware window that presents, the owner's manual checklist: "watch Commit
     size while dragging a lawn with the display on". The cell is printed."""
-    kept = run[0]["scenarios"]["ground_keepalive"]
-    _judge_memory(kept, str(run[0]["qt_messages"]["adapter"]))
+    kept = memory[0]["scenarios"]["ground_keepalive"]
+    _judge_memory(kept, str(memory[0]["qt_messages"]["adapter"]))
     print("G6 (memory), this cell: " + (
         f"{kept['frames_presented']} frames presented: it renders, uploads and frees"
         if kept["frames_presented"] > 1 else
         "NO frame presented: nothing is rendered here, the graphics side is not measured"))
 
 
+@render_alone(SAMPLES_MEMORY)
 def test_a_grab_after_every_re_bake_does_not_grow_a_software_rasteriser(soak: dict[str, Any]) -> None:
     """The grabbing twin of the soak, where frames are presented and released
     textures are freed: flat (measured on WARP: all three variants)."""
@@ -678,7 +704,8 @@ def test_a_grab_after_every_re_bake_does_not_grow_a_software_rasteriser(soak: di
     assert slope < SLOPE_BOUND_MB, said
 
 
-def test_a_grab_a_cycle_is_what_grows_a_direct3d_window_that_presents_nothing(run: Run) -> None:
+@render_alone(SAMPLES_MEMORY)
+def test_a_grab_a_cycle_is_what_grows_a_direct3d_window_that_presents_nothing(memory: Run) -> None:
     """THE CONTROL of the rule "no repeated ``grab()`` on a live host that is not
     presenting" (PF-L3D-04, the grab() paragraph of archive/07-l1-5-ground-bake.md). Direct3D 11 frees what was released when a frame
     is PRESENTED; a frame rendered by ``grab()`` is never presented. On a hardware
@@ -688,8 +715,8 @@ def test_a_grab_a_cycle_is_what_grows_a_direct3d_window_that_presents_nothing(ru
     destroyed). Where the window presents — or on another backend — there is
     nothing to control: the grabbing soak must be flat there, and the control is
     reported as not run."""
-    adapter = str(run[0]["qt_messages"]["adapter"])
-    grabbed = run[0]["scenarios"]["ground_keepalive_grab"]
+    adapter = str(memory[0]["qt_messages"]["adapter"])
+    grabbed = memory[0]["scenarios"]["ground_keepalive_grab"]
     slope, said = _said(grabbed, adapter)
     print(f"\nG6 control (a grab a cycle): {said}")
     assert grabbed["grab"] is True and max(grabbed["alive_per_cycle"]) <= 32  # the objects DO go
@@ -699,5 +726,5 @@ def test_a_grab_a_cycle_is_what_grows_a_direct3d_window_that_presents_nothing(ru
         assert slope < SLOPE_BOUND_MB, said
         pytest.skip(f"the control needs a Direct3D 11 hardware window that presents nothing — {said}")
     assert slope > CONTROL_SLOPE_MB, said
-    plain = driver.tail_growth(run[0]["scenarios"]["ground_keepalive"]["curve_mb"])
+    plain = driver.tail_growth(memory[0]["scenarios"]["ground_keepalive"]["curve_mb"])
     assert plain < SLOPE_BOUND_MB < slope  # the same window, the same re-bakes, no grab: flat
