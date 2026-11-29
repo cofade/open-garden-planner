@@ -21,6 +21,7 @@ walks a ``tmp_path`` tree itself is in ``NOT_A_GUARD``.
 from __future__ import annotations
 
 import ast
+import re
 from pathlib import Path
 
 import pytest
@@ -29,20 +30,33 @@ pytestmark = pytest.mark.guard
 
 ROOT = Path(__file__).resolve().parents[2]
 
-#: Files that walk a tree but are not guards: file -> reason. Exact: a stale key fails.
+#: Walking tests that are not guards: ``file::test`` (or a whole ``file``) -> reason.
+#: Exact: a key whose test or file no longer walks fails ``test_the_exemptions_are_exact``.
 NOT_A_GUARD: dict[str, str] = {
-    "tests/integration/test_download_stats_report.py": "walks the tmp_path site it builds",
-    "tests/integration/test_scene3d_plants.py": "walks tmp_path profile folders",
-    "tests/integration/test_script_isolation.py": "walks the tmp_path home of a script run",
-    "tests/integration/test_translation_gate.py": "walks a tmp_path copy of the project",
-    "tests/integration/test_wiki_publication.py": "walks a tmp_path source repository",
-    "tests/unit/test_download_stats.py": "walks tmp_path output",
-    "tests/unit/test_download_stats_report.py": "walks tmp_path output",
-    "tests/unit/test_frozen_inventory.py": "walks tmp_path wheels",
+    # Whole files: render-tier product tests (skipped without OGP_RENDER3D).
     "tests/integration/test_view3d_default_render.py": (
         "render-tier product tests; the workspace-gate helper they call reads its own run's log"),
     "tests/integration/test_view3d_workspace_render.py": (
         "render-tier product tests; the workspace-gate helper they call reads its own run's log"),
+    # Single tests: each walks only a tree it planted.
+    "tests/integration/test_download_stats_report.py::test_saved_snapshot_to_static_site_and_rebuild": "walks the tmp_path site it builds",
+    "tests/integration/test_scene3d_plants.py::test_the_measuring_script_keeps_out_of_the_owner_s_stores": "walks tmp_path profile folders",
+    "tests/integration/test_translation_gate.py::test_real_cli_refuses_incomplete_third_locale_without_writes": "walks a tmp_path copy of the project",
+    "tests/integration/test_wiki_publication.py::test_check_is_offline_and_read_only": "walks a tmp_path source repository",
+    "tests/integration/test_wiki_publication.py::test_missing_canonical_section_fails_before_output": "walks a tmp_path source repository",
+    "tests/integration/test_wiki_publication.py::test_output_cannot_overwrite_source_or_directory": "walks a tmp_path source repository",
+    "tests/integration/test_wiki_publication.py::test_published_comparison_reports_changes_and_never_writes": "walks a tmp_path source repository",
+    "tests/integration/test_wiki_publication.py::test_render_is_deterministic_preserves_other_files_and_tracks_source": "walks a tmp_path source repository",
+    "tests/unit/test_download_stats.py::test_a_rerun_with_the_same_answer_changes_no_byte": "walks tmp_path output",
+    "tests/unit/test_download_stats.py::test_a_snapshot_older_than_the_latest_stored_one_is_refused": "walks tmp_path output",
+    "tests/unit/test_download_stats_report.py::test_a_same_date_rerun_freezes_seed_before_replacing_snapshot": "walks tmp_path output",
+    "tests/unit/test_frozen_inventory.py::test_hook_owner_outside_required_closure_is_included": "walks tmp_path wheels",
+    "tests/unit/test_frozen_inventory.py::test_non_pyz_inputs_also_select_their_wheel_owner": "walks tmp_path wheels",
+    "tests/unit/test_frozen_inventory.py::test_uninstalled_required_wheel_refuses_build": "walks tmp_path wheels",
+    "tests/unit/test_frozen_inventory.py::test_unowned_collected_wheel_file_refuses_build": "walks tmp_path wheels",
+    "tests/unit/test_frozen_inventory.py::test_vendored_record_precedes_container_and_preserves_both_versions": "walks tmp_path wheels",
+    "tests/integration/test_script_isolation.py::test_a_script_run_as_a_script_reaches_none_of_the_users_stores": (
+        "runs each script with a tmp_path home and walks that home"),
 }
 #: A test that takes one of these works on a temporary tree, so a walking helper
 #: it calls walks that tree and not the repository.
@@ -185,7 +199,8 @@ def _walking(tree: ast.Module, module: str, helpers: dict[str, set[str]],
                       and func.attr in helpers.get(modules[func.value.id], ())):
                     return True
             elif (isinstance(child, ast.Constant) and isinstance(child.value, str)
-                  and any(script in child.value for script in scripts)):
+                  and any(re.search(rf"(?<![\w.-]){re.escape(script)}\b", child.value)
+                          for script in scripts)):
                 return True
         return False
 
@@ -289,7 +304,8 @@ def unmarked_walkers(root: Path = ROOT) -> dict[str, list[str]]:
         if "__pycache__" in path.parts or rel in NOT_A_GUARD:
             continue
         walks = walking_tests(path.read_text(encoding="utf-8"), helpers, scripts, _module_of(rel))
-        missing = [name for name, marked in walks.items() if not marked]
+        missing = [name for name, marked in walks.items()
+                   if not marked and f"{rel}::{name}" not in NOT_A_GUARD]
         if missing:
             found[rel] = missing
     return found
@@ -304,11 +320,13 @@ def test_every_walking_test_carries_the_guard_marker() -> None:
 def test_the_exemptions_are_exact() -> None:
     helpers, scripts = walking_helpers()
     stale = []
-    for rel in NOT_A_GUARD:
+    for key in NOT_A_GUARD:
+        rel, _, name = key.partition("::")
         path = ROOT / rel
-        if not path.is_file() or not walking_tests(
-                path.read_text(encoding="utf-8"), helpers, scripts, _module_of(rel)):
-            stale.append(rel)
+        walks = walking_tests(path.read_text(encoding="utf-8"), helpers, scripts,
+                              _module_of(rel)) if path.is_file() else {}
+        if not walks or (name and name not in walks):
+            stale.append(key)
     assert stale == [], f"NOT_A_GUARD names files that no longer walk: {stale}"
 
 

@@ -2110,7 +2110,7 @@ before, one step later: a test outside the selection that fails is found on CI a
 developer machine, and the pull request is not ready until CI is green. When a selected run
 passes beside a red CI run, §11.4 records the precedent for the fix: request the fixture the
 test actually needs rather than inheriting it from a neighbour; and if no rule selected the
-failed test, add a rule (ADR-085 holds the replay that measured the selection).
+failed test, add a rule (ADR-085 holds the replay).
 
 One consequence of parallelism is worth expecting: **a hang presents as a crashed
 worker**, not as a clean abort. The `pytest-timeout` guard still applies per test (#448

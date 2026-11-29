@@ -50,14 +50,16 @@ developer machine buys little: it repeats what CI runs anyway, while the agent w
    `WORKFLOWS`), itself, through its module's helpers, fixtures and module-level names, or
    through a walking function of a `scripts/`, `installer/` or `tests/` helper module
    (`check_skill_citations.check_repo`, `check_agent_context.check_repo`) or the file name of a
-   walking script - unless it takes `tmp_path`, when the helper walks a planted tree. 66 files
+   walking script - unless it takes `tmp_path`, when the helper walks a planted tree. 68 files
    carry the marker: four on the module (`pytestmark`), the others on the walking tests
    themselves, because most of these files are product test files with a few repository scans
    in them (`test_scene3d_base_stacking.py`: 3 of 55 tests). A module-level marker there would
    put their product tests into the guard set. `tests/unit/test_guard_marker.py` fails for a
    walking test without the marker, with planted controls for each walk form and for a walk
-   inside an imported helper; ten files are in its exact `NOT_A_GUARD` dictionary (eight walk
-   only `tmp_path` trees, two are render-tier product tests whose helper reads its own log).
+   inside an imported helper. Its exact `NOT_A_GUARD` dictionary is keyed per test (each walks
+   only a `tmp_path` tree it planted), except two render-tier product files whose helper reads
+   its own run's log. The scan sees syntax, not data flow: a guard that reads files without a
+   walk (`test_import_boundaries.py` follows the import graph) is marked by hand.
 
 **Alternatives considered**:
 
@@ -84,7 +86,7 @@ its own merge commit's tree, durations from the `test-durations-linux` artifact 
 
 | Measure | Value |
 |---|---|
-| Guard set: number of files, number of tests | 66 files, 730 tests (`-m "guard and not perf"`) |
+| Guard set: number of files, number of tests | 68 files, 841 tests (`-m "guard and not perf"`) |
 | Guard set: median wall time, `-n auto` / `-n 0` | 52.1 s / 200.2 s (pytest's own time, three runs each on the dev box: 50.6, 52.1, 52.1 / 199.2, 200.2, 208.9). The printed command runs on workers; serially the set is above #1054's 3-minute mark |
 | Replay, 30 pull requests: number with `FULL` | 28 |
 | Replay: median share of test files selected | 100 % (the 2 not `FULL`: 0.4 % and 2.7 %; 13 of the 30 are version syncs, `FULL` by rule 1) |
