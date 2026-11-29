@@ -39,8 +39,8 @@ session fixture still lands on its first test, and the summary line still says
 
 from __future__ import annotations
 
-import contextlib
 import os
+import sys
 from collections.abc import Generator
 from typing import Any
 
@@ -63,30 +63,44 @@ MIN_REASON_WORDS = 4
 WARM_HOOK = "warm_shared_caches"
 
 
-def warm_shared_caches(items: list[pytest.Item]) -> None:
-    """Fill the caches that several tests of a process share, before the first test.
+#: What this process has filled already: the source index, and each module's hook.
+_WARMED: set[object] = set()
+_INDEX = "source index"
+
+
+def _warm(key: object, fill: Any, what: str) -> None:
+    if key in _WARMED:
+        return
+    _WARMED.add(key)
+    try:
+        fill()
+    except Exception as exc:  # the test that needs the cache reports it
+        # Said, so that a test then over the budget (it paid the cold cache) is explained.
+        sys.stderr.write(f"slow-test-warning: the warm-up of {what} failed: {exc!r}\n")
+
+
+def warm_shared_caches(item: pytest.Item) -> None:
+    """Fill the caches that several tests of a process share, before the test's timed phases.
 
     A per-process cache (the source index of ``tests/source_index.py``, a module's own
     ``functools.cache``) is paid by whichever test reaches it first in its worker, and
     under ``--dist worksteal`` that test changes from run to run: a budget would measure
-    the schedule. A budgeted run therefore fills the source index when a ``guard`` test
-    is selected, and calls ``warm_shared_caches()`` of every selected test's module that
-    defines one. An error is left to the test that meets it. ``tests/conftest.py`` calls
-    this from ``pytest_collection_finish``, where tests run (an xdist worker, or a ``-n 0``
-    run), once and before the first test.
+    the schedule. A budgeted run therefore fills, before the first ``guard`` test of a
+    process, the source index, and before the first test of a module that defines
+    ``warm_shared_caches()``, that function's cache. Lazily, so only a worker that runs
+    such a test pays, as before #1059. ``tests/conftest.py`` calls this from a
+    ``pytest_runtest_protocol`` wrapper: pytest times setup, call and teardown inside the
+    protocol, so the warm-up is in no test's duration (it is in the hang guard's, which
+    times the whole protocol). An error is said on stderr and left to the test.
     """
-    if any(item.get_closest_marker("guard") for item in items):
+    if item.get_closest_marker("guard") is not None:
         from tests import source_index
 
-        # The guard that reads a broken file reports it; the warm-up never does.
-        with contextlib.suppress(Exception):
-            source_index.warm()
-    modules = dict.fromkeys(getattr(item, "module", None) for item in items)
-    for module in modules:
-        warm = getattr(module, WARM_HOOK, None)
-        if callable(warm):
-            with contextlib.suppress(Exception):  # the test that needs the cache reports it
-                warm()
+        _warm(_INDEX, source_index.warm, "the source index")
+    module = getattr(item, "module", None)
+    hook = getattr(module, WARM_HOOK, None)
+    if callable(hook):
+        _warm(module, hook, getattr(module, "__name__", "a test module"))
 
 
 def _seconds(value: object) -> float | None:
@@ -282,10 +296,12 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     add_option(parser)
 
 
-def pytest_collection_finish(session: pytest.Session) -> None:
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None) -> Generator[None, object, object]:
     """Lets ``-p tests.slow_test_warning`` warm a budgeted run without this conftest."""
-    if budget_seconds(session.config) is not None:
-        warm_shared_caches(session.items)
+    if budget_seconds(item.config) is not None:
+        warm_shared_caches(item)
+    return (yield)
 
 
 def pytest_configure(config: pytest.Config) -> None:

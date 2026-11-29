@@ -270,21 +270,40 @@ def _item(module=None, *, guard: bool = False):
 
 
 @pytest.mark.guard  # it calls the warm-up, which fills the source index for a guard item
-def test_the_warm_up_calls_each_modules_hook_once_and_fills_the_index_for_a_guard(
-        monkeypatch) -> None:
+def test_the_warm_up_fills_each_cache_once_per_process_and_only_when_needed(
+        monkeypatch, capsys) -> None:
     from tests import source_index
 
     filled, called = [], []
     monkeypatch.setattr(source_index, "warm", lambda: filled.append(True))
+    monkeypatch.setattr(slow_test_warning, "_WARMED", set())
     hooked, failing, plain = (ModuleType(name) for name in ("hooked", "failing", "plain"))
     hooked.warm_shared_caches = lambda: called.append("hooked")  # type: ignore[attr-defined]
 
     def broken():
-        raise RuntimeError("left to the test that needs the cache")
+        raise RuntimeError("no plan file here")
 
     failing.warm_shared_caches = broken  # type: ignore[attr-defined]
-    slow_test_warning.warm_shared_caches(
-        [_item(hooked), _item(hooked), _item(failing), _item(plain), _item(None)])
-    assert called == ["hooked"] and filled == [], "no guard selected: the index stays cold"
-    slow_test_warning.warm_shared_caches([_item(plain, guard=True)])
-    assert filled == [True]
+    for item in (_item(hooked), _item(hooked), _item(failing), _item(failing), _item(plain),
+                 _item(None)):
+        slow_test_warning.warm_shared_caches(item)
+    assert called == ["hooked"] and filled == [], "no guard yet: the index stays cold"
+    err = capsys.readouterr().err
+    assert err.count("the warm-up of failing failed: RuntimeError('no plan file here')") == 1
+    slow_test_warning.warm_shared_caches(_item(plain, guard=True))
+    slow_test_warning.warm_shared_caches(_item(plain, guard=True))
+    assert filled == [True], "the first guard of the process fills it, once"
+
+
+def test_the_repository_conftest_warms_a_budgeted_run_before_each_test_protocol() -> None:
+    """The wiring: the repository's conftest (not only ``-p``, which the inner run pins)
+    calls the warm-up from a ``pytest_runtest_protocol`` wrapper, outside the timed
+    phases, and only when the budget is set."""
+    import inspect
+
+    from tests import conftest
+
+    source = inspect.getsource(conftest.pytest_runtest_protocol)
+    assert "slow_test_warning.warm_shared_caches(item)" in source
+    assert "budget_seconds(item.config) is not None" in source
+    assert conftest.pytest_runtest_protocol.pytest_impl["wrapper"] is True

@@ -616,21 +616,23 @@ signal.
 46266947882, 46220140723, 46093485109): 13 tests above 20 s before the repairs, 10 after them
 (the issue's limit is 25), so the budget stays 20 s.
 
-- **A shared cost is charged before the first test.** Several of the 13 were guards whose time
-  was mostly the cold source index (#1055) or a module's own process cache, paid by whichever
-  test reached it first in its worker: `test_the_exemptions_are_exact` read 21.8 s in one run
-  and 6.7 s in the next, and a `test_settings_chokepoint.py` guard 12.6-17.2 s in five runs and
-  25.6 s in a sixth. A budget there measures the schedule, which the issue's stop rule forbids.
-  A budgeted run therefore fills those caches once per process before the first test
-  (`warm_shared_caches`, §8.10.4); warm, those guards take 1-4 s on the dev box and carry no
-  marker.
-- **9 tests carry `slow_ok` on the day of the change**, each for its own work: the two
-  task-window sweeps of `test_retracted_figures.py`, the translation gate of `test_i18n.py`
-  (its own AST inventory), the 32-path edit matrix of `test_view3d_plan_revision.py`, the
-  guard scan of `test_guard_marker.py`, the two repository scans of `test_affected_tests.py`,
-  the `ItemLookup` census of `test_scene3d_base_stacking.py`, the sun-map export of
-  `test_svg_export_fidelity.py` and the painted 20,000-point line of
-  `test_string_lights_line.py`.
+- **A shared cost is paid outside the timed phases.** Several of the 13 were guards whose
+  time was mostly the cold source index (#1055) or a module's own process cache, paid by
+  whichever test reached it first in its worker: `test_the_exemptions_are_exact` read 21.8 s in
+  one run and 6.7 s in the next, and a `test_settings_chokepoint.py` guard 12.6-17.2 s in five
+  runs and 25.6 s in a sixth. A budget there measures the schedule, which the issue's stop rule
+  forbids. A budgeted run therefore fills such a cache in a `pytest_runtest_protocol` wrapper
+  before the timed phases of the first test that needs it (`warm_shared_caches`, §8.10.4). It
+  is lazy, so only a worker that runs a guard pays the index (12-15 s, about 1 GB, dev box), as
+  before; filling it for every worker at collection was review round 1's version and was
+  dropped for that cost. Warm, those guards take 1-5 s on the dev box and carry no marker.
+- **7 tests carry `slow_ok` on the day of the change**, each for its own work: one test of
+  `test_retracted_figures.py` that runs both task-window sweeps as child processes, the
+  translation gate of `test_i18n.py` (its own AST inventory), the 32-path edit matrix of
+  `test_view3d_plan_revision.py`, the two repository scans of `test_affected_tests.py`, the
+  sun-map export of `test_svg_export_fidelity.py` and the painted 20,000-point line of
+  `test_string_lights_line.py`. A test under the budget carries no marker: a marker on a
+  test far under it would silence the gate if that test grew.
 
 **Repaired** (median of three runs alone, `-n 0`, dev box): the broken-QML control of
 `test_quick3d_host.py` 29.0 s → 5.1 s (its child pytest runs `TestSceneFile`, 39 host errors,

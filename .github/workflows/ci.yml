@@ -104,8 +104,8 @@ jobs:
       # `--duration-budget 20` (#1059, tests/slow_test_warning.py): a test whose setup, call
       # and teardown take more than 20 s and that has no `slow_ok(reason=...)` marker fails
       # this partition. 20 s is the issue's budget: after the repairs, the largest value of
-      # each test over the last five green master runs left 10 tests above it; the shared
-      # caches are filled before the first test (conftest's pytest_collection_finish), and
+      # each test over the last five green master runs left 10 tests above it; a shared
+      # cache is filled outside the timed phases (conftest's pytest_runtest_protocol), and
       # the tests whose own work is over 20 s carry the marker (ADR-058's #1059 addendum).
       # Only here: the Coverage partitions trace every test (slower by a factor
       # of the test's own) and the perf tests have their own bounds.

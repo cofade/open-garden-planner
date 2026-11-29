@@ -1444,10 +1444,6 @@ class TestTheParentShapeIsBuiltOncePerWalk:
         assert footprints.item_base_cm(loner, kept) == 0.0            # a lookup that outlived its walk
         assert _bases(garden, loner) == (38.0, 38.0)                  # both walks make their own
 
-    @pytest.mark.slow_ok(reason=(
-        "walks the parsed tree of every module of the application node by node to hold the "
-        "census, the walks and the takers of ItemLookup (about 5 s warm on the dev box)"
-    ))
     @pytest.mark.guard
     def test_a_lookup_lives_for_one_walk_and_is_never_kept(self) -> None:
         """Review round 3, P2-8, strengthened in the last pass. The only thing between

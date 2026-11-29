@@ -762,13 +762,15 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     slow_test_warning.add_option(parser)
 
 
-def pytest_collection_finish(session: pytest.Session) -> None:
-    """A budgeted run (#1059) fills the caches tests share before the first test, so that
-    the budget charges each test its own work and not the schedule's."""
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None):
+    """A budgeted run (#1059) fills the caches tests share before a test's timed phases,
+    so that the budget charges each test its own work and not the schedule's."""
     from tests import slow_test_warning
 
-    if slow_test_warning.budget_seconds(session.config) is not None:
-        slow_test_warning.warm_shared_caches(session.items)
+    if slow_test_warning.budget_seconds(item.config) is not None:
+        slow_test_warning.warm_shared_caches(item)
+    return (yield)
 
 
 def pytest_configure(config: pytest.Config) -> None:

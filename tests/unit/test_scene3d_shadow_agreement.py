@@ -78,6 +78,12 @@ def _rows() -> dict[str, object]:
     return {row.name: row for row in _script().measure()}
 
 
+def warm_shared_caches() -> None:
+    """Fill ``_rows`` (the script's whole measurement, shared by about eight tests) before
+    the first test of a budgeted run: no test of the module pays it for the others (#1059)."""
+    _rows()
+
+
 def test_the_measurement_matches_the_documented_table() -> None:
     script = _script()
     assert script.TOLERANCE == 0.05 and script.ELEVATIONS_DEG == (15.0, 35.0, 60.0)

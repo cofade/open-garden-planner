@@ -588,10 +588,6 @@ def unmarked_walkers(root: Path = ROOT) -> dict[str, list[str]]:
     return found
 
 
-@pytest.mark.slow_ok(reason=(
-    "resolves the walks of every test module of the repository against the walking "
-    "helpers: a pure-Python AST analysis of each test file (about 5 s warm on the dev box)"
-))
 def test_every_walking_test_carries_the_guard_marker() -> None:
     assert unmarked_walkers() == {}, (
         "these tests walk the repository: add `pytestmark = pytest.mark.guard` to the module, "

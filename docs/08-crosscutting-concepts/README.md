@@ -2120,21 +2120,24 @@ A cost that several tests of a process share (the source index of #1055, a modul
 `functools.cache`) is paid by whichever test reaches it first in its worker, and under
 `--dist worksteal` that test changes from run to run: a budget on it would measure the
 schedule (on master one guard read 21.8 s in one run and 6.7 s in the next). So a budgeted
-run fills these caches once per process, before the first test: `pytest_collection_finish`
-in `tests/conftest.py` calls `warm_shared_caches` of `tests/slow_test_warning.py`, which fills
-the source index when a guard test is selected and calls the `warm_shared_caches()` function
-of every selected test's module that defines one (`test_guard_marker.py`,
-`test_pitfall_catalogue.py`, `test_status_literals_are_translated.py`). A module that adds a
-process cache used by several of its tests defines that function too. A costly module or
-session fixture still lands on its first test. The warm-up is in the job's wall time and in
-no test's duration, so the duration report's totals leave it out. A test over the budget
-still reads `passed` in pytest's summary line: the budget's section and the exit code are the
-verdict.
+run fills such a cache before the timed phases of the first test that needs it: a
+`pytest_runtest_protocol` wrapper in `tests/conftest.py` calls `warm_shared_caches` of
+`tests/slow_test_warning.py`, which fills the source index before the first guard test of the
+process and calls the `warm_shared_caches()` function of a test's module before the first test
+of that module (`test_guard_marker.py`, `test_pitfall_catalogue.py`,
+`test_status_literals_are_translated.py`, `test_scene3d_shadow_agreement.py`). pytest times
+setup, call and teardown inside the protocol, so the warm-up is in no test's duration (it can
+fall inside pytest-timeout's hang guard, which times the protocol). It is lazy: only a worker that runs
+such a test pays it, as before #1059 (the source index alone measured 12-15 s and about 1 GB on
+the dev box). A module that adds a process cache used by several of its tests defines that
+function too. A costly module or session fixture still lands on its first test. A failed
+warm-up writes one line to stderr and leaves the error to the test. The duration report's
+totals leave the warm-up out; the job's wall time does not. A test over the budget still reads `passed` in pytest's summary line: the budget's section and the exit code are the verdict.
 
 Measured on the day of the change: the broken-QML control of `test_quick3d_host.py` 29.0 s →
 5.1 s (its child runs `TestSceneFile`, not the whole file), the four precocious-bloomer cases
 of `test_plant_forge_bloom.py` 70.4 s → 21.8 s (one matrix product for the nearest-wood
-distances, bit for bit the old values); 9 tests carry `slow_ok`.
+distances, bit for bit the old values); 7 tests carry `slow_ok`.
 
 **Which run is the gate (#1054, ADR-085).** CI is the only full run. The rule:
 
