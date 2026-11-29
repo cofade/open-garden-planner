@@ -361,6 +361,19 @@ def _restore_settings_guard_environment():
             os.environ[name] = value
 
 
+def _uncounted_store():
+    """The test store, built past `_reset_app_settings`' counting wrapper (#1056).
+
+    For the root guard fixtures only. They set up after `_reset_app_settings` in every
+    test, so a counted build here would make every test look like a settings user and
+    the teardown reset would never be skipped.
+    """
+    import open_garden_planner.app.settings as settings_module
+
+    factory = settings_module.create_qsettings
+    return getattr(factory, "__wrapped__", factory)()
+
+
 @pytest.fixture(autouse=True)
 def _reset_app_settings():
     """Give every test a pristine settings store, independent of run order.
@@ -369,6 +382,11 @@ def _reset_app_settings():
     after each test, so values written by one test cannot leak into the next
     (nor survive from a prior crashed session). Because the whole app shares one
     backend, this also clears the `UiState/` geometry keys.
+
+    The reset after the test is skipped when the test built no store through
+    `create_qsettings()` and left no singleton (#1056). Each reset ends in a registry
+    `sync()` of about 5.6 ms on Windows. That was most of the fixed cost of a test that
+    never opens the store. The reset before the test always runs.
     """
     import open_garden_planner.app.settings as settings_module
     from open_garden_planner.app.settings import AppSettings
@@ -448,7 +466,32 @@ def _reset_app_settings():
         f"test key {expected} — an earlier import or test rebound them"
     )
     _reset()
-    yield
+
+    # Count the stores built while the test runs (#1056). Each `_reset()` ends in a
+    # registry `sync()` that costs about 5.6 ms on Windows, and most tests never open
+    # the store. The teardown reset is skipped only when nothing built a store and no
+    # singleton exists. The reset ABOVE stays unconditional: a store a test touched
+    # without the factory (one an earlier test left alive) is wiped before the next
+    # test, exactly as a key left by a crashed session is. The root guard fixtures read
+    # through `_uncounted_store()`, or every test would count.
+    built = 0
+    factory = settings_module.create_qsettings
+
+    def counted_create_qsettings():
+        nonlocal built
+        built += 1
+        return factory()
+
+    counted_create_qsettings.__wrapped__ = factory  # type: ignore[attr-defined]
+    settings_module.create_qsettings = counted_create_qsettings
+    try:
+        yield
+    finally:
+        # Unconditional: a test that left its own patch behind is repaired here, and
+        # that counts as a use.
+        if settings_module.create_qsettings is not counted_create_qsettings:
+            built += 1
+        settings_module.create_qsettings = factory
     verdict = _probe_black_hole()
     drifted = _names()
     if drifted != expected:
@@ -462,7 +505,8 @@ def _reset_app_settings():
             f"per-process test key {expected}; restore any rebinding before the "
             "test ends (monkeypatch does)"
         )
-    _reset()
+    if built or settings_module._settings_instance is not None or verdict:  # type: ignore[attr-defined]
+        _reset()
     if verdict:
         pytest.fail(verdict)
 
@@ -536,9 +580,9 @@ def _disable_agent_api_server(_reset_app_settings):
     name. `type=bool` is how the product itself reads it (`app/settings.py:677-683`),
     so this reads it the same way and asserts `is False` (#509, senior review).
     """
-    from open_garden_planner.app.settings import AppSettings, create_qsettings
+    from open_garden_planner.app.settings import AppSettings
 
-    value = create_qsettings().value(AppSettings.KEY_AGENT_API_ENABLED, True, type=bool)
+    value = _uncounted_store().value(AppSettings.KEY_AGENT_API_ENABLED, True, type=bool)
     assert value is False, (
         f"the Agent API guard reads {value!r}, not False — a test could bind a real "
         "loopback port (the product default is on, and the port default is 8765). "
@@ -663,9 +707,9 @@ def _disable_welcome_dialog(_reset_app_settings):
     the startup path) sees the test-appropriate value. Same ordering contract
     as `_disable_agent_api_server`.
     """
-    from open_garden_planner.app.settings import AppSettings, create_qsettings
+    from open_garden_planner.app.settings import AppSettings
 
-    create_qsettings().setValue(AppSettings.KEY_SHOW_WELCOME, False)
+    _uncounted_store().setValue(AppSettings.KEY_SHOW_WELCOME, False)
     yield
 
 
