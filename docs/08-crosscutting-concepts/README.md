@@ -4346,7 +4346,7 @@ tool yet (`library` and `settings` today) is honoured as asked: `?toolsets=setti
 listed can still be called**, and the write-token check is exactly the same with or without
 the parameter: it exists to keep a small client's tool list short, never to restrict anyone.
 Read in `mcp` 1.30's `lowlevel/server.py` (`_get_cached_tool_definition`): the SDK looks a called tool up in what the last listing returned,
-so a call to an unlisted tool skips the SDK's own JSON-schema checks of the arguments and of the
+so a call to an unlisted tool skips the SDK's own JSON-schema check of the
 result (it logs "not listed, no validation will be performed"); the tool's own argument
 validation still refuses a malformed call (PF-API-25). Pinned by `tests/unit/test_agent_api_toolsets.py` and, through a real client,
 `tests/integration/test_agent_api_toolsets.py`. Onboarding (`services/ai_client_onboarding.py`) respects a filter the user

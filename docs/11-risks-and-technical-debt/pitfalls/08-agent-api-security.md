@@ -369,7 +369,7 @@ regenerated in a change of its own.
 
 ### PF-API-25
 
-- **Rule:** Overriding `FastMCP.list_tools` to hide tools also switches off the SDK's JSON-schema checks of the arguments and the result of every unlisted tool, so a hidden tool is a visibility filter, never a sandbox, and its own argument validation must still refuse a malformed call.
+- **Rule:** Overriding `FastMCP.list_tools` to hide tools also switches off the SDK's JSON-schema check of the result of every tool that is not in the listing the call finds, so a hidden tool is a visibility filter, never a sandbox, and its own argument validation must still refuse a malformed call.
 - **Pinned by:** `tests/integration/test_agent_api_toolsets.py::test_a_hidden_tool_is_still_callable`
 - **Source:** #812, ADR-084
 - **Status:** standing
@@ -377,11 +377,26 @@ regenerated in a change of its own.
 
 The `?toolsets=` filter (`AgentMCP.list_tools`) returns fewer tools than are registered. The MCP
 SDK's low-level server (`mcp` 1.30, `lowlevel/server.py`, `_get_cached_tool_definition`) looks a
-called tool up in the definitions the last listing returned and validates the arguments and the
-structured result against them; for a tool it does not find it logs "not listed, no validation
-will be performed" and calls it anyway. The call still works and the write-token check still
-runs (it is in the handler, not the listing), and FastMCP's own pydantic validation of the
-arguments still refuses a malformed call, which is what the pinning test asserts. Overriding the
+called tool up in the definitions the last listing returned and validates the structured result
+against that tool's `outputSchema`; for a tool it does not find it logs "not listed, no
+validation will be performed" and calls it anyway. (The SDK's check of the arguments is off for
+every tool: FastMCP registers its handler with `call_tool(validate_input=False)`, `fastmcp/
+server.py` ~324, so the arguments are only ever checked by FastMCP's own pydantic validation.)
+The call still works and the write-token check still runs (it is in the handler, not the
+listing), and the pydantic validation still refuses a malformed call, which is what the pinning
+test asserts. Overriding the
 public `list_tools` was chosen over rewriting the SDK's private list handler, which would keep
 those checks at the cost of depending on SDK internals. Never present a hidden tool as
 unreachable, and never rely on the SDK's schema check alone for a tool that may be hidden.
+
+**Across clients.** The tool cache is one per server, not per client or session. In `mcp` 1.30.0
+`lowlevel/server.py` (~461-465) the list handler clears the shared `_tool_cache` and refills it
+with whatever the call returned, so after a `?toolsets=core` client lists, the cache holds core
+tools only, for every client. An unfiltered client's calls stay correct only because a cache
+miss re-lists in the caller's own context (`_get_cached_tool_definition`, ~487-490) and so
+finds the tool. Do not "optimise" the miss away (a cache that is read without that refresh, an
+override that returns the cached definition): a filtered client would then strip the result
+check from every other client's calls. Pinned by `tests/integration/test_agent_api_toolsets.py::
+test_a_filtered_client_does_not_switch_off_validation_for_an_unfiltered_one`, which watches the
+SDK's own "not listed" warning: the filtered client's call logs it, the unfiltered client's
+call, made after the filtered one listed, does not.

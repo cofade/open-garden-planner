@@ -149,8 +149,10 @@ Issue #812 implements the "Tool metadata" row and the "File-writing tools" decis
   tool, unknown names are ignored, no known name lists every tool. It is a visibility filter,
   as the "Toolsets" row says: an unlisted tool can still be called and the token check is
   unchanged. The SDK looks a called tool up in the last listing, so a call to an unlisted tool
-  skips the SDK's own JSON-schema checks of the arguments and the result (and logs a warning);
-  the tool's own argument validation still runs. Overriding `list_tools` (public API) was chosen
+  skips the SDK's own JSON-schema check of the result (and logs a warning); the arguments
+  are only ever checked by FastMCP's own validation, which still runs. The tool cache is one
+  per server, so a filtered client's listing narrows it for everyone, and an unfiltered
+  client's call stays checked only because a cache miss re-lists in its own context (PF-API-25). Overriding `list_tools` (public API) was chosen
   over rewriting the SDK's private list handler, which would have kept those checks at the cost
   of depending on SDK internals.
 
