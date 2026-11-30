@@ -497,3 +497,72 @@ unchanged; only the #812 declarations are added.
 - **The gravel colour row (#1046)** of the Properties panel is bound with `bind_signal`: the
   preset combo as `op="set_object_properties"` (a preset is a fill or stroke colour edit
   through the table), the row's visibility refresh as `view_only`. No G7 number was raised.
+
+
+## ADR-084 addendum: copy, repeat, mirror, boolean, find and replace (#832)
+
+Issue #832 gives twelve actions their tools (`copy_objects`, `cut_objects`, `paste_objects`,
+`duplicate_objects`, the four arrays, `mirror_objects`, `boolean_objects`, `find_objects`,
+`replace_species`). Decisions taken on the way:
+
+- **Domain `editing`.** One new body module `ui/operations/editing.py`, one tool module
+  `agent_api/tools/editing.py` and one scenario module `tests/parity/scenarios/editing.py`
+  hold all twelve; the result models are `ClipboardResult`, `CopiesResult`, `BooleanResult`
+  and `ReplaceSpeciesResult`. Toolsets: copy, paste, cut, duplicate, `find_objects` `core`;
+  arrays, mirror, boolean `cad`; `replace_species` `garden`.
+- **A shared body takes live items; the operation takes ids.** Like `delete_items` and
+  `delete_object`: the window's selection can hold things an agent cannot address (construction
+  lines, arcs, background images, a journal pin), and the GUI copies them today, so the window
+  calls `duplicate_items`, `copy_items`, `cut_items`, `paste_clipboard`, `*_array_items`,
+  `mirror_items`, `plan_boolean`/`apply_boolean` and `replace_species_items` with its items,
+  and the operation resolves ids with the agent's refusal rules (`resolve_item`: a group member,
+  a journal pin, a locked layer) and calls the same body. The Mirror tool lives in `core/` and
+  reaches its body through `CanvasView.mirror_items`.
+- **The clipboard** is the view's `_clipboard` list (and the guild-member snapshot
+  `_clipboard_guild_members`), one per window; `copy_objects` fills it exactly as Ctrl+C does and
+  is declared `effect="view"`, `not_undoable` ("fills the in-app clipboard"). Nothing uses the
+  system clipboard.
+- **Cut asks first.** `cut_objects(item_ids, contained_plants)` is the copy, then `delete_items`
+  (one step). The window now asks the "Delete Bed" question BEFORE copying
+  (`CanvasView._ask_delete_contained_plants`, shared with Delete), so a cancelled Cut no longer
+  leaves the clipboard overwritten. `contained_plants` is `"keep"` or `"delete"`, the shape #817
+  gives `delete_objects`.
+- **Paste and duplicate offsets** are `(dx, dy)` in scene cm, +x east, +y north, default
+  (20, 20) as the GUI's constant; not cumulative.
+- **Arrays.** The arithmetic is `core/array_layout.py` (offsets in, offsets out, and one
+  `shift_record` that keeps the per-copy, per-kind canvas clamping of the three clamped arrays
+  and leaves the path array unclamped, as before). The dialogs' ranges are constants there, and
+  `tests/unit/test_array_layout.py` pins each equal to its dialog's spin box. A single-cell grid
+  and an out-of-range number are refused (the dialogs cannot send them). Two additions the
+  dialogs never needed: `count` xor `spacing_cm` on a path array, and a cap of 1000 copies on a
+  "by spacing" path array (the dialog's minimum spacing of 1 cm on a long path would otherwise
+  queue thousands of copies on the main thread); start and end offsets must leave part of the
+  path. `create_constraints` on a source that cannot carry constraints is refused by the tool and
+  silently ignored by the dialog's wrapper, as before.
+- **Redo of an array with constraints** now restores the same constraint ids: `LinearArrayCommand`
+  and `GridArrayCommand` minted fresh ids on every `execute`, so a redo differed from the first
+  call (the G5 harness found it); the ids are fixed on the first execute.
+- **Boolean subtract order.** The operation is `item_ids[0]` minus `item_ids[1]`. The window's
+  order was undefined (`selectedItems()`); it now sorts the selection by stacking order, bottom
+  first, so the shape in front cuts into the one behind. The result's name, look and metadata come
+  from the first shape that has metadata, else the first in the list. `plan_boolean` validates and
+  computes (the window shows its result as the preview and asks), `apply_boolean` pushes the one
+  step. Every refusal has its own code and sentence; the window maps the eight "linked" causes
+  (`BOOLEAN_LINKED_CODES`) onto its one existing, translated sentence, so no translation changed.
+- **Find.** `find_objects` is a query over the `snapshot` operation (like `list_objects`), so it
+  honours the plan date and returns only top-level objects the write tools accept. The panel
+  searches live items including group members; both use the predicates of `core/item_search.py`.
+  The type is the exact upper-case `ObjectType` name (the tool upper-cases what it gets).
+- **Replace species.** `apply_species_to_item` is split into `build_species_command` (decides the
+  footprint, returns the `ApplySpeciesCommand`) and the runner, so many plants join one
+  `CompoundCommand`; `set_species` is unchanged. The issue's `apply_database_size = false` default
+  is kept, but its meaning is `set_species`'s: the answer to "keep or apply the database values"
+  when a manual spacing override conflicts, NOT "do not resize": without a conflicting override a
+  plant's footprint adopts the species' spread. So the panel, which used to rewrite the display
+  name only, now also resizes footprints. Only species of the bundled database are accepted
+  (`set_species`'s rule; custom-library species are not found); the panel's free text is no longer
+  written as a `common_name`. A plant that already has the species is skipped and reported, and
+  the call is refused only when nothing would change.
+- **Left as it is.** The panel's bulk "move to layer" keeps its one `MoveToLayerCommand` for
+  all matches: `set_object_layer` takes one object, and calling it per match would turn one undo
+  step into N. A bulk layer tool belongs to a later issue.

@@ -4698,6 +4698,8 @@ and `move_command`, and the Layers panel's drag runs `reorder_layers`. A new
 action follows the `ogp-agent-parity` skill: operation, GUI handler, tool, tests,
 snapshot, docs — no provider field and no `AgentHost` shim.
 
+**Copy, repeat, mirror, boolean, find and replace (#832, ADR-084 addendum).** `ui/operations/editing.py` holds each action as a shared body that takes live items (the window's selection, the array dialogs, the Mirror tool, the Boolean preview) and an operation that takes ids; the in-app clipboard is the view's, shared by Ctrl+C/V and the tools. The array arithmetic is `core/array_layout.py` (directions in compass words, ranges pinned to the dialogs), a boolean is `plan_boolean` then `apply_boolean` with a sentence per refusal, and `find_objects` is a query over the snapshot with the matching rules of `core/item_search.py`.
+
 **The object property table (#816, ADR-084).** Every property the Properties panel
 edits is one `PropertySpec` row in the Qt-free `core/object_properties.py` (tool key,
 undo label, value type, limits or choices, nullable, the rule saying which objects
