@@ -1,0 +1,668 @@
+"""Read the facts the agent parity gates count, from the production source (#814).
+
+Standard library only: the "Agent context parity" CI job runs this with a bare
+Python. Everything here is an ``ast`` walk over ``src/open_garden_planner``; no
+module of the app is imported.
+
+Each module is reduced once to a small, content-addressed record of facts (its
+classes, every call site with its receiver, every attribute store, the dialog
+names it mentions, its persistence and write primitives). The record is keyed by
+the file's path and the hash of its text, so a later scan sees every edit (#922)
+while an unchanged file in a second tree (the planted-violation tests copy the
+package) is not parsed twice.
+
+Receivers are matched by name, because Python has no static types to read. The
+tables below name every receiver spelling the gates accept, and the gates fail
+closed: a call that might be a write but whose receiver no table explains is an
+error, not a pass. See ``scripts/check_agent_parity.py`` for the gates themselves.
+"""
+
+from __future__ import annotations
+
+import ast
+import hashlib
+import re
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+
+PACKAGE = "src/open_garden_planner"
+#: The one directory whose sites G1 and G2 do not count and G6 does scan.
+OPERATIONS_DIR = "ui/operations"
+#: Where the root of the command hierarchy is defined, relative to the package.
+COMMAND_ROOT = ("core/commands.py", "Command")
+#: The three modules the issue names as the command modules (anti-vacuity).
+COMMAND_MODULES = ("core/commands.py", "core/guild_commands.py", "core/permaculture_commands.py")
+
+# --------------------------------------------------------------------------- G1
+
+#: The two entry points of the undo stack, ``CommandManager.execute(cmd)`` and
+#: ``CommandManager.register_applied(cmd)``. ``Command.execute()`` takes no
+#: argument, so only a call WITH an argument is a stack push; its receiver must
+#: then be one of these names (the trailing attribute or variable name, or an
+#: accessor call written ``name()``).
+STACK_METHODS = ("execute", "register_applied")
+#: The helper that wraps ``register_applied``; counted on any receiver.
+STACK_HELPER = "register_applied_with_membership"
+MANAGER_RECEIVERS: dict[str, str] = {
+    "command_manager": "CanvasView.command_manager and every local of that name",
+    "_command_manager": "the private attribute CanvasView, the scene and AgentHost keep",
+    "cmd_manager": "a local CommandManager (core/auto_constraint.py)",
+    "cmd_mgr": "a local CommandManager (find/replace panel, species assignment)",
+    "manager": "a local CommandManager (agent host, garden items, sun toolbar, lifetime)",
+    "mgr": "a local CommandManager (plant database panel)",
+    "_cmd": "TasksView keeps its CommandManager as self._cmd",
+    "_tour_commands": "the 3D workspace keeps the plan's CommandManager for tour edits",
+    "get_command_manager()": "CanvasScene.get_command_manager()",
+}
+#: Receivers of a one-argument ``execute(x)`` / ``register_applied(x)`` that are
+#: NOT the command manager, each with the reason. Empty today: every such call in
+#: ``src/`` is a stack push.
+NOT_MANAGER_RECEIVERS: dict[str, str] = {}
+
+# --------------------------------------------------------------------------- G2
+
+
+@dataclass(frozen=True)
+class Surface:
+    """An object whose writes bypass the undo stack."""
+
+    name: str
+    module: str  # relative to the package
+    cls: str
+    #: Calls that return the object: ``get_settings()``, ``get_seed_inventory()``.
+    accessors: tuple[str, ...]
+    #: Receiver names accepted in any module (the object is passed around under
+    #: them). A module may also bind its own names (see ``bindings``).
+    receivers: tuple[str, ...]
+    #: Every public method is one of these two; a new public method fails the
+    #: partition test until it is placed. Property setters are always mutators
+    #: and property getters always reads, so properties are not listed.
+    mutators: tuple[str, ...]
+    readers: tuple[str, ...]
+    #: Readers whose name suggests a write, with the reason they are reads.
+    reader_notes: dict[str, str] = field(default_factory=dict)
+    #: False for the plan itself: ``ProjectManager`` persists into the plan file,
+    #: so it is not one of the app-wide stores the partition test lists.
+    app_wide: bool = True
+
+
+SURFACES: tuple[Surface, ...] = (
+    Surface(
+        name="ProjectManager",
+        module="core/project.py",
+        cls="ProjectManager",
+        accessors=(),
+        receivers=("project_manager", "_project_manager", "_pm", "pm"),
+        mutators=(
+            "set_north_angle", "set_task_completion", "set_seed_inventory",
+            "set_propagation_override", "clear_propagation_override", "set_crop_rotation",
+            "set_season", "set_soil_test_history", "set_shopping_list_prices",
+            "set_excluded_shopping_items", "set_shopping_item_excluded",
+            "set_enabled_amendments", "set_prefer_organic", "restore_soil_test_history",
+            "set_pest_log_history", "restore_pest_log_history", "set_harvest_history",
+            "restore_harvest_history", "set_succession_plan", "restore_succession_plan",
+            "set_journal_note", "delete_journal_note", "restore_journal_note",
+            "set_manual_task", "delete_manual_task", "restore_manual_task",
+            "set_task_status", "clear_task_status", "set_plan_weather", "set_camera_tours",
+            "set_location", "mark_dirty", "mark_clean", "restore_dirty", "new_project",
+            "save", "save_template", "load", "create_new_season",
+        ),
+        readers=(
+            "has_item_references", "is_shopping_item_excluded", "get_pest_log_history",
+            "get_harvest_history", "get_journal_note", "get_manual_task", "snapshot_dict",
+            "diagnostics_snapshot", "load_season_objects", "recovery_dict",
+        ),
+        reader_notes={
+            "recovery_dict": "the autosave snapshot: it flushes pending edits into the "
+            "snapshot and never changes the plan, its file name or its dirty state",
+            "load_season_objects": "reads another season's file for the compare overlay",
+        },
+        app_wide=False,
+    ),
+    Surface(
+        name="SeedInventoryStore",
+        module="models/seed_inventory.py",
+        cls="SeedInventoryStore",
+        accessors=("get_seed_inventory",),
+        receivers=(),
+        mutators=("save", "add", "remove"),
+        readers=("get", "all"),
+    ),
+    Surface(
+        name="PlantListStore",
+        module="models/plant_lists.py",
+        cls="PlantListStore",
+        accessors=("get_plant_list_store",),
+        receivers=(),
+        mutators=(
+            "save", "create_list", "rename_list", "delete_list", "add_entry", "remove_entry",
+            "move_entry", "update_entry_note", "update_entry_species", "toggle_favorite",
+            "import_list_from_json",
+        ),
+        readers=("all_lists", "get_list", "get_entry", "is_favorite", "export_list_to_json"),
+    ),
+    Surface(
+        name="PlantLibrary",
+        module="services/plant_library.py",
+        cls="PlantLibrary",
+        accessors=("get_plant_library",),
+        receivers=(),
+        mutators=("add_plant", "update_plant", "remove_plant", "import_from_dict"),
+        readers=("get_plant", "get_all_plants", "search_plants", "to_dict"),
+    ),
+    Surface(
+        name="GuildLibrary",
+        module="services/guild_library.py",
+        cls="GuildLibrary",
+        accessors=(),
+        receivers=(),
+        mutators=("save",),
+        readers=("reload",),
+        reader_notes={"reload": "re-reads the bundled and user folders; it writes nothing"},
+    ),
+    Surface(
+        name="CompanionPlantingService",
+        module="services/companion_planting_service.py",
+        cls="CompanionPlantingService",
+        accessors=(),
+        receivers=("_companion_service",),
+        mutators=("add_custom_rule", "remove_custom_rule"),
+        readers=(
+            "get_companions", "get_relationship", "get_display_name",
+            "get_relationship_reason", "get_all_plant_names", "get_plant_family",
+            "get_plant_scientific_name", "get_plants_by_family", "get_custom_rules",
+            "resolve_name", "add_provider_companions", "get_provider_companions_count",
+            "get_relationship_source",
+        ),
+        reader_notes={
+            "add_provider_companions": "merges downloaded provider data into the in-memory "
+            "rules and the download cache; it changes no rule the user made",
+        },
+    ),
+    Surface(
+        name="UiStateStore",
+        module="app/ui_state.py",
+        cls="UiStateStore",
+        accessors=(),
+        receivers=("_ui_state",),
+        mutators=("save_geometry", "save_splitter"),
+        readers=("restore_geometry", "restore_splitter"),
+    ),
+    Surface(
+        name="AppSettings",
+        module="config/settings.py",
+        cls="AppSettings",
+        accessors=("get_settings",),
+        receivers=(),
+        mutators=("add_recent_file", "clear_recent_files", "regenerate_agent_api_token"),
+        readers=("sync",),
+        reader_notes={"sync": "flushes values already set; it changes none"},
+    ),
+)
+
+#: Receivers that are never a G2 surface although they carry a surface's method
+#: names, each with the reason. A call on one of them is neither counted nor an
+#: unresolved receiver.
+FOREIGN_RECEIVERS: dict[str, str] = {
+    "providers": "AgentProviders, the agent tool adapter: its fields are callables into the "
+    "host, which makes the write (and is counted there)",
+}
+
+#: Names that reach a per-user, app-wide location. A module that names one of
+#: these AND writes (see ``WRITE_CALLS``) persists app-wide data.
+PERSISTENCE_NAMES = frozenset(
+    {"get_app_data_dir", "create_qsettings", "QStandardPaths", "QSettings", "user_data_dir"}
+)
+#: Calls that write to disk or to a settings store, by trailing name. ``open`` is
+#: a write only with a mode containing w, a, x or +.
+WRITE_CALLS = frozenset(
+    {
+        "dump", "write_text", "write_bytes", "replace", "rename", "setValue",
+        "NamedTemporaryFile", "mkstemp", "copy", "copy2", "copyfile", "move", "unlink",
+        "rmtree",
+    }
+)
+
+#: Modules that name an app-wide location and write, and that ARE the stores the
+#: G2 surfaces describe: module -> the surfaces it defines.
+STORE_MODULES: dict[str, tuple[str, ...]] = {
+    "config/settings.py": ("AppSettings",),
+    "app/ui_state.py": ("UiStateStore",),
+    "models/seed_inventory.py": ("SeedInventoryStore",),
+    "models/plant_lists.py": ("PlantListStore",),
+    "services/plant_library.py": ("PlantLibrary",),
+    "services/guild_library.py": ("GuildLibrary",),
+    # Found by the partition check, not named in #814: the user's own companion
+    # rules are written to the app-data folder.
+    "services/companion_planting_service.py": ("CompanionPlantingService",),
+}
+#: Modules that name an app-wide location and write but keep no user data an
+#: action changes: module -> reason. Filled from what the detector finds.
+NOT_STORE_MODULES: dict[str, str] = {
+    "main.py": "--selftest writes a synthetic installer into a temporary profile",
+    "core/startup_probe.py": "the startup timing probe writes its report and clears its own "
+    "throw-away settings profile",
+    "services/climate_service.py": "a cache of downloaded frost dates and hardiness zones",
+    "services/weather_service.py": "a cache of downloaded forecasts",
+    "services/companion_cache.py": "a cache of downloaded companion data",
+    "services/plant_api/thumbnail_loader.py": "a cache of downloaded plant thumbnails",
+}
+
+# --------------------------------------------------------------------------- G6
+
+DIALOG_NAMES = frozenset(
+    {
+        "QMessageBox", "QFileDialog", "QInputDialog", "QColorDialog", "QProgressDialog",
+        "QPrintPreviewDialog",
+    }
+)
+EXEC_NAMES = frozenset({"exec", "exec_"})
+
+# ------------------------------------------------------------------ the facts
+
+
+@dataclass(frozen=True)
+class ClassFact:
+    name: str
+    line: int
+    bases: tuple[str, ...]
+    #: Every function defined directly in the class body (public and private).
+    functions: tuple[str, ...]
+    properties: tuple[str, ...]
+    setters: tuple[str, ...]
+    #: ``self.<name>`` attributes the class assigns anywhere in its body.
+    self_attrs: tuple[str, ...]
+    #: ``classes`` chain of the class itself (for nested classes).
+    outer: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Site:
+    """A call ``receiver.name(...)`` or an attribute store ``receiver.name = ...``."""
+
+    line: int
+    name: str
+    #: Normalised receiver: a variable or trailing attribute name, ``f()`` for a
+    #: call, ``x[]`` for a subscript, ``<expr>`` otherwise; None for a bare call.
+    receiver: str | None
+    nargs: int
+    #: Enclosing class chain, outermost first.
+    classes: tuple[str, ...]
+    #: Dotted qualified name of the enclosing function ('' at module or class scope).
+    function: str
+
+
+@dataclass(frozen=True)
+class Binding:
+    """``target`` (a variable or trailing attribute name) is bound from ``source``."""
+
+    target: str
+    #: ("call", callee) | ("name", key) | ("annotation", text)
+    kind: str
+    value: str
+
+
+@dataclass(frozen=True)
+class ModuleFacts:
+    rel: str
+    classes: tuple[ClassFact, ...]
+    calls: tuple[Site, ...]
+    stores: tuple[Site, ...]
+    bindings: tuple[Binding, ...]
+    dialog_refs: tuple[tuple[int, str], ...]
+    persistence_refs: tuple[tuple[int, str], ...]
+    writes: tuple[tuple[int, str], ...]
+
+
+def tail(node: ast.AST) -> str:
+    """Trailing name of a reference: ``a.b.c`` -> ``c``, ``f`` -> ``f``."""
+    if isinstance(node, ast.Attribute):
+        return node.attr
+    if isinstance(node, ast.Name):
+        return node.id
+    return ""
+
+
+def receiver_key(node: ast.expr) -> str:
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        return node.attr
+    if isinstance(node, ast.Call):
+        return f"{tail(node.func) or '<expr>'}()"
+    if isinstance(node, ast.Subscript):
+        return f"{receiver_key(node.value)}[]"
+    return "<expr>"
+
+
+def _resolved(raw: dict[str, str]) -> dict[str, str]:
+    """Follow ``B -> A`` alias chains to their end (cycles stop where they close)."""
+    resolved: dict[str, str] = {}
+    for name in raw:
+        seen = {name}
+        current = raw[name]
+        while current in raw and current not in seen:
+            seen.add(current)
+            current = raw[current]
+        resolved[name] = current
+    return resolved
+
+
+def _open_writes(node: ast.Call) -> bool:
+    mode: ast.expr | None = node.args[1] if len(node.args) > 1 else None
+    for keyword in node.keywords:
+        if keyword.arg == "mode":
+            mode = keyword.value
+    if isinstance(mode, ast.Constant) and isinstance(mode.value, str):
+        return any(flag in mode.value for flag in "wax+")
+    return mode is not None  # a computed mode: assume it may write
+
+
+def _binding_sources(value: ast.expr) -> Iterator[tuple[str, str]]:
+    """Where a bound value comes from; a ``call`` source is resolved through aliases later."""
+    if (
+        isinstance(value, ast.Call)
+        and isinstance(value.func, ast.Name)
+        and value.func.id == "getattr"
+        and len(value.args) >= 2
+        and isinstance(value.args[1], ast.Constant)
+        and isinstance(value.args[1].value, str)
+    ):
+        # ``getattr(window, "_project_manager", None)`` reads that attribute.
+        yield "name", value.args[1].value
+    elif isinstance(value, ast.Call):
+        yield "call", tail(value.func)
+    elif isinstance(value, ast.Name | ast.Attribute):
+        yield "name", receiver_key(value)
+    elif isinstance(value, ast.BoolOp):
+        for operand in value.values:
+            yield from _binding_sources(operand)
+    elif isinstance(value, ast.IfExp):
+        yield from _binding_sources(value.body)
+        yield from _binding_sources(value.orelse)
+
+
+_RawCall = tuple[int, str, bool, "str | None", int, tuple[str, ...], str]
+
+
+class _Walker:
+    """One pass over a module; names are resolved through its aliases at the end."""
+
+    def __init__(self, rel: str, tree: ast.Module) -> None:
+        self.rel = rel
+        self.raw_aliases: dict[str, str] = {}
+        self.class_nodes: list[tuple[ast.ClassDef, tuple[str, ...]]] = []
+        self.self_attrs: dict[tuple[str, ...], set[str]] = {}
+        self.raw_calls: list[_RawCall] = []
+        self.raw_writes: list[tuple[int, str, bool, bool]] = []
+        self.stores: list[Site] = []
+        self.raw_bindings: list[Binding] = []
+        self.dialog_refs: list[tuple[int, str]] = []
+        self.persistence: list[tuple[int, str]] = []
+        self.visit(tree, (), (), "")
+        aliases = _resolved(self.raw_aliases)
+        self.aliases = aliases
+        self.calls = [
+            Site(line, aliases.get(name, name) if bare else name, receiver, nargs, classes, fn)
+            for line, name, bare, receiver, nargs, classes, fn in self.raw_calls
+        ]
+        self.bindings = [
+            Binding(b.target, b.kind, aliases.get(b.value, b.value)) if b.kind == "call" else b
+            for b in self.raw_bindings
+        ]
+        self.writes: list[tuple[int, str]] = []
+        for line, name, bare, opens in self.raw_writes:
+            resolved = aliases.get(name, name) if bare else name
+            if resolved == "open" and bare:
+                if opens:
+                    self.writes.append((line, "open"))
+            elif resolved in WRITE_CALLS:
+                self.writes.append((line, resolved))
+        self.classes = [self.class_fact(node, outer) for node, outer in self.class_nodes]
+
+    def bind(self, target: ast.expr, value: ast.expr | None, annotation: ast.expr | None) -> None:
+        if not isinstance(target, ast.Name | ast.Attribute):
+            return
+        key = receiver_key(target)
+        if value is not None:
+            for kind, source in _binding_sources(value):
+                self.raw_bindings.append(Binding(key, kind, source))
+        if annotation is not None:
+            self.raw_bindings.append(Binding(key, "annotation", ast.unparse(annotation)))
+
+    def visit(
+        self, node: ast.AST, classes: tuple[str, ...], functions: tuple[str, ...], function: str
+    ) -> None:
+        if isinstance(node, ast.ClassDef):
+            self.class_nodes.append((node, classes))
+            for expr in (*node.decorator_list, *node.bases, *node.keywords):
+                self.visit(expr, classes, functions, function)
+            inner = (*classes, node.name)
+            scope = (*functions, node.name) if functions else ()
+            for statement in node.body:
+                self.visit(statement, inner, scope, ".".join(scope))
+            return
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            for decorator in node.decorator_list:
+                self.visit(decorator, classes, functions, function)
+            arguments = node.args
+            for argument in (
+                *arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs,
+                arguments.vararg, arguments.kwarg,
+            ):
+                if argument is not None and argument.annotation is not None:
+                    self.raw_bindings.append(
+                        Binding(argument.arg, "annotation", ast.unparse(argument.annotation))
+                    )
+            for default in (*arguments.defaults, *arguments.kw_defaults):
+                if default is not None:
+                    self.visit(default, classes, functions, function)
+            inner_functions = (*(functions or classes), node.name)
+            joined = ".".join(inner_functions)
+            for statement in node.body:
+                self.visit(statement, classes, inner_functions, joined)
+            return
+        if isinstance(node, ast.Call):
+            self.call(node, classes, function)
+        elif isinstance(node, ast.Assign):
+            for target in node.targets:
+                self.store(target, classes, function)
+                self.bind(target, node.value, None)
+            if (
+                len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name)
+                and isinstance(node.value, ast.Name | ast.Attribute)
+            ):
+                source = tail(node.value)
+                if source and source != node.targets[0].id:
+                    self.raw_aliases.setdefault(node.targets[0].id, source)
+        elif isinstance(node, ast.AnnAssign):
+            self.store(node.target, classes, function)
+            self.bind(node.target, node.value, node.annotation)
+        elif isinstance(node, ast.AugAssign):
+            self.store(node.target, classes, function)
+        elif isinstance(node, ast.Name):
+            self.reference(node.lineno, node.id)
+        elif isinstance(node, ast.Attribute):
+            self.reference(node.lineno, node.attr)
+        elif isinstance(node, ast.Import | ast.ImportFrom):
+            for alias in node.names:
+                self.reference(node.lineno, alias.name.split(".")[-1])
+                if isinstance(node, ast.ImportFrom) and alias.asname and alias.asname != alias.name:
+                    self.raw_aliases[alias.asname] = alias.name
+        for child in ast.iter_child_nodes(node):
+            self.visit(child, classes, functions, function)
+
+    def reference(self, line: int, name: str) -> None:
+        if name in DIALOG_NAMES:
+            self.dialog_refs.append((line, name))
+        if name in PERSISTENCE_NAMES:
+            self.persistence.append((line, name))
+
+    def call(self, node: ast.Call, classes: tuple[str, ...], function: str) -> None:
+        func = node.func
+        # A bare name resolves through the module's aliases (``import A as B``,
+        # ``B = A``); an attribute call keeps its attribute name, which is the
+        # real one (``commands.CreateItemCommand(...)``).
+        bare = isinstance(func, ast.Name)
+        name = func.id if isinstance(func, ast.Name) else tail(func)
+        receiver = receiver_key(func.value) if isinstance(func, ast.Attribute) else None
+        nargs = len(node.args) + len(node.keywords)
+        self.raw_calls.append((node.lineno, name, bare, receiver, nargs, classes, function))
+        self.raw_writes.append((node.lineno, name, bare, bare and _open_writes(node)))
+
+    def store(self, target: ast.expr, classes: tuple[str, ...], function: str) -> None:
+        if isinstance(target, ast.Attribute):
+            receiver = receiver_key(target.value)
+            self.stores.append(Site(target.lineno, target.attr, receiver, 1, classes, function))
+            if receiver == "self" and classes:
+                self.self_attrs.setdefault(classes, set()).add(target.attr)
+        elif isinstance(target, ast.Tuple | ast.List):
+            for element in target.elts:
+                self.store(element, classes, function)
+
+    def class_fact(self, node: ast.ClassDef, outer: tuple[str, ...]) -> ClassFact:
+        functions: list[str] = []
+        properties: list[str] = []
+        setters: list[str] = []
+        for statement in node.body:
+            if not isinstance(statement, ast.FunctionDef | ast.AsyncFunctionDef):
+                continue
+            decorators = [ast.unparse(d) for d in statement.decorator_list]
+            if any(d.endswith(".setter") for d in decorators):
+                setters.append(statement.name)
+            elif "property" in decorators or any(
+                d.endswith("cached_property") for d in decorators
+            ):
+                properties.append(statement.name)
+            else:
+                functions.append(statement.name)
+        chain = (*outer, node.name)
+        attrs: set[str] = set()
+        for key, names in self.self_attrs.items():
+            if key[: len(chain)] == chain:
+                attrs |= names
+        return ClassFact(
+            name=node.name,
+            line=node.lineno,
+            bases=tuple(self.aliases.get(tail(b), tail(b)) for b in node.bases if tail(b)),
+            functions=tuple(functions),
+            properties=tuple(properties),
+            setters=tuple(setters),
+            self_attrs=tuple(sorted(attrs)),
+            outer=outer,
+        )
+
+
+_CACHE: dict[tuple[str, str], ModuleFacts] = {}
+
+
+def module_facts(rel: str, text: str) -> ModuleFacts:
+    key = (rel, hashlib.sha256(text.encode("utf-8")).hexdigest())
+    cached = _CACHE.get(key)
+    if cached is not None:
+        return cached
+    walker = _Walker(rel, ast.parse(text, filename=rel))
+    facts = ModuleFacts(
+        rel=rel,
+        classes=tuple(walker.classes),
+        calls=tuple(walker.calls),
+        stores=tuple(walker.stores),
+        bindings=tuple(walker.bindings),
+        dialog_refs=tuple(walker.dialog_refs),
+        persistence_refs=tuple(walker.persistence),
+        writes=tuple(walker.writes),
+    )
+    _CACHE[key] = facts
+    return facts
+
+
+def in_operations(rel: str) -> bool:
+    return rel == OPERATIONS_DIR or rel.startswith(OPERATIONS_DIR + "/")
+
+
+@dataclass
+class Tree:
+    """Facts for every module of one checkout."""
+
+    root: Path
+    modules: dict[str, ModuleFacts]
+
+    @property
+    def base(self) -> Path:
+        return self.root / PACKAGE
+
+    def outside_operations(self) -> Iterator[ModuleFacts]:
+        return (m for rel, m in sorted(self.modules.items()) if not in_operations(rel))
+
+    def operations(self) -> Iterator[ModuleFacts]:
+        return (m for rel, m in sorted(self.modules.items()) if in_operations(rel))
+
+    def class_index(self) -> dict[str, list[tuple[str, ClassFact]]]:
+        index: dict[str, list[tuple[str, ClassFact]]] = {}
+        for rel, module in self.modules.items():
+            for fact in module.classes:
+                index.setdefault(fact.name, []).append((rel, fact))
+        return index
+
+    def command_classes(self) -> dict[str, tuple[str, int]]:
+        """Every transitive subclass of ``Command``, by name -> (module, line).
+
+        Found across the whole package, not only the three command modules, so a
+        command class defined anywhere is counted. ``Command`` itself is excluded
+        (it is abstract and never constructed).
+        """
+        root_module, root_name = COMMAND_ROOT
+        roots = [
+            f for f in self.modules.get(root_module, _EMPTY).classes if f.name == root_name
+        ]
+        if not roots:
+            return {}
+        names = {root_name}
+        found: dict[str, tuple[str, int]] = {}
+        while True:
+            grown = False
+            for rel, module in self.modules.items():
+                for fact in module.classes:
+                    if fact.name not in names and any(b in names for b in fact.bases):
+                        names.add(fact.name)
+                        found[fact.name] = (rel, fact.line)
+                        grown = True
+            if not grown:
+                return found
+
+    def subclasses_of(self, name: str) -> set[str]:
+        names = {name}
+        while True:
+            grown = {
+                fact.name
+                for module in self.modules.values()
+                for fact in module.classes
+                if fact.name not in names and any(b in names for b in fact.bases)
+            }
+            if not grown:
+                return names
+            names |= grown
+
+
+_EMPTY = ModuleFacts("", (), (), (), (), (), (), ())
+
+
+def python_files(base: Path) -> Iterable[Path]:
+    return sorted(p for p in base.rglob("*.py") if "__pycache__" not in p.parts)
+
+
+def scan(root: Path) -> Tree:
+    base = root / PACKAGE
+    modules = {
+        path.relative_to(base).as_posix(): module_facts(
+            path.relative_to(base).as_posix(), path.read_text(encoding="utf-8")
+        )
+        for path in python_files(base)
+    }
+    return Tree(root, modules)
+
+
+def mentions(annotation: str, cls: str) -> bool:
+    return re.search(rf"\b{re.escape(cls)}\b", annotation) is not None
