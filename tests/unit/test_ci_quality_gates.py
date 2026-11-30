@@ -254,6 +254,7 @@ def test_version_sync_fingerprint_excludes_only_the_project() -> None:
     )
 
 
+@pytest.mark.guard  # reads docs/07: a documents-only pull request runs the guard set alone (#1060)
 def test_documented_ci_inventory_matches_workflow_keys() -> None:
     root = Path(__file__).resolve().parents[2]
     workflow = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
@@ -261,7 +262,8 @@ def test_documented_ci_inventory_matches_workflow_keys() -> None:
     docs = (root / "docs/07-deployment-view/README.md").read_text(encoding="utf-8")
     inventory = docs.split("| Job key |", 1)[1].split("\n\n", 1)[0]
     documented = set(re.findall(r"^\| `([\w-]+)` \|", inventory, re.MULTILINE))
-    assert documented == jobs and len(jobs) == 12  # #601 coverage partitions; #1051 test partitions
+    # #601 coverage partitions; #1051 test partitions; #1060 the change scope.
+    assert documented == jobs and len(jobs) == 13
 
 
 def test_finalization_has_no_bypass_and_uses_version_sync_prs() -> None:

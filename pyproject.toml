@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "open-garden-planner"
-version = "1.43.5"
+version = "1.43.6"
 description = "Open-source garden planning tool with CAD-like precision"
 readme = "README.md"
 license = "GPL-3.0-or-later"
@@ -184,6 +184,7 @@ markers = [
     "real_weather_worker: tests exercising the real _WeatherFetchWorker lifecycle",
     "style_gaps_allowed(reason): an integration test that leaves an item's style attributes out of step with its brush and pen on purpose (tests/integration/conftest.py)",
     "guard: reads repository files and checks a rule; runs before every push",
+    "slow_ok(reason): this test may exceed the per-test duration budget; the reason says why it cannot be faster",
 ]
 # `addopts` carries two #509 decisions, both measured rather than assumed.
 #

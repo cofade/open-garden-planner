@@ -493,3 +493,15 @@ Use a document UUID in new autosave filenames so writes also preserve older work
 Track paths written or adopted by this document, preserve a declined recovery, and
 consume an accepted source only after successful save or explicit discard. Unlink
 the named entry without resolving symlink targets. See ADR-003 for the policy.
+
+### PF-PER-31
+
+- **Rule:** A scene item must never depend on a command, a local variable or a test fixture to stay alive. PyQt6's `QGraphicsItemGroup.removeFromGroup` binding (`/GetWrapper/` with `%MethodCode`) calls `sipTransferBack` when the group has no parent item: a member that leaves a top-level group stays in the scene but is owned by Python, and its C++ item is deleted with its last Python wrapper. `GroupItem.removeFromGroup`, the one path every ungroup and group undo uses, hands such a member to its scene (`sip.transferto(item, item.scene())`), which is what `addItem`'s `/Transfer/` does. Never `sip.transferto(item, None)`: the C++ item survives but the Python subclass wrapper is freed, so the scene returns a bare `QGraphicsRectItem` without the item's attributes.
+- **Pinned by:** `tests/integration/test_group_member_ownership.py`
+- **Source:** #1095 (intermittent CI failure of `test_group_rotation.py::test_ungrouping_a_loaded_nested_group_survives_save_and_reload`)
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+This was user-facing data loss: a loaded plan lost its members after Group, Undo and
+any new action. The evidence, the user flow and the rejected fix are in the
+`debug-verbose` case study 300.

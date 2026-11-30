@@ -69,6 +69,10 @@ class TestSupportedLanguages:
 class TestTranslationFiles:
     """Tests for the existence of translation files."""
 
+    @pytest.mark.slow_ok(reason=(
+        "runs scripts/check_translations.check over the real tree: an AST inventory of "
+        "every source module, all five .ts catalogs and their compiled lookups"
+    ))
     @pytest.mark.guard
     def test_registered_languages_cover_current_source_and_binary(self, qtbot) -> None:
         """Both new UI keys and newly registered locales must pass the same gate."""
@@ -332,13 +336,15 @@ class TestNoHardcodedEnglish:
     def test_no_hardcoded_english_in_src(self, qtbot) -> None:
         from pathlib import Path
 
+        from tests import source_index
+
         root = Path(__file__).resolve().parents[2] / "src"
         offenders: list[str] = []
-        for path in root.rglob("*.py"):
+        for path in source_index.files("src"):
             if path.name in self.ALLOWED_FILES:
                 continue
             for lineno, raw_line in enumerate(
-                path.read_text(encoding="utf-8").splitlines(), start=1
+                source_index.text(path).splitlines(), start=1
             ):
                 # Skip pure comment lines (false positives like "# Check overlaps").
                 stripped = raw_line.lstrip()

@@ -4,8 +4,9 @@ The default tier: encoding needs no GPU and no window. On a system without an MP
 the MP4 tests skip (``best_codec`` says so; ``--selftest`` and the frozen gate do not
 skip: the bundle must have one).
 
-Windows Media Foundation's muxer intermittently writes a bad ``4_mf`` box (``Mp4Error``)
-under parallel load; it is measured and recorded as PF-TST-40, not papered over here.
+The intermittent ``4_mf`` box (``Mp4Error``) was not Media Foundation's: FFmpeg's log line
+landed in the video through a stderr handle that pytest's fd capture had closed and Windows
+handed to the next file (#1091, PF-TST-40). ``tests/ffmpeg_stderr.py`` pins that handle.
 """
 
 from __future__ import annotations

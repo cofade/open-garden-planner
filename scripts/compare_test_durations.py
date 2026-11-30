@@ -12,8 +12,14 @@ files and the 20 slowest tests. With a readable baseline it adds the change of t
 totals, every new test slower than 5 s, and every test slower than 2 s that takes more
 than twice its baseline time.
 
+When the current total (setup, call and teardown of every test) is more than 10 % above
+the baseline's, it also writes one GitHub ``::warning`` line to stderr (the runner reads
+workflow commands from the log, and stdout goes to the job summary) with both totals and
+the 10 tests that added the most time (#1059). A warning, not a failure: runner speed
+varies by 37 to 63 % with no code change, so a total is no gate.
+
 **It always exits 0.** This is the report half of the growth brake in #1049; the gate
-half is #1059. A missing, empty or unreadable baseline (the first run after the
+half is the per-test ``--duration-budget`` of the Test partitions (#1059). A missing, empty or unreadable baseline (the first run after the
 artifact name changed, an expired artifact, a fork without `actions: read`) gives the
 report without the comparison and a line that says why. The line pattern is the one
 ``scripts/measure_test_suite_latency.py`` uses, so both read a report the same way; this
@@ -48,15 +54,21 @@ SLOWER_FLOOR_SECONDS = 2.0
 #: ... and only when it takes more than this multiple of its baseline time.
 SLOWER_FACTOR = 2.0
 TOP = 20
+#: The total is named in a warning when it is more than this share above the baseline's ...
+TOTAL_WARNING_SHARE = 0.10
+#: ... with this many of the tests that added the most time.
+WARNING_TOP = 10
 
 
 @dataclass
 class Durations:
-    """One report: phase totals and the call time of each test and each file."""
+    """One report: phase totals, the call time of each test and each file, and each
+    test's setup, call and teardown together."""
 
     phases: dict[str, float] = field(default_factory=dict)
     calls: dict[str, float] = field(default_factory=dict)
     files: dict[str, float] = field(default_factory=dict)
+    tests: dict[str, float] = field(default_factory=dict)
 
 
 def md(text: object) -> str:
@@ -80,6 +92,7 @@ def parse(lines: list[str]) -> Durations:
         phase = match.group("phase")
         node = match.group("node")
         result.phases[phase] = result.phases.get(phase, 0.0) + seconds
+        result.tests[node] = result.tests.get(node, 0.0) + seconds
         if phase != "call":
             continue
         result.calls[node] = result.calls.get(node, 0.0) + seconds
@@ -170,6 +183,31 @@ def render(current: Durations, baseline: Durations | None, why_not: str = "",
     return "\n".join(out) + "\n"
 
 
+def _command_data(text: str) -> str:
+    """``text`` as the data of a GitHub workflow command: one line, ``%`` escaped."""
+    return " ".join(text.replace("%", "%25").split())
+
+
+def total_warning(current: Durations, baseline: Durations | None) -> str | None:
+    """The ``::warning`` line when the current total is more than ``TOTAL_WARNING_SHARE``
+    above the baseline's, else None. Only the current run's node IDs are printed."""
+    if baseline is None:
+        return None
+    now, before = sum(current.phases.values()), sum(baseline.phases.values())
+    if before <= 0 or now <= before * (1.0 + TOTAL_WARNING_SHARE):
+        return None
+    added = sorted(
+        ((name, secs - baseline.tests.get(name, 0.0)) for name, secs in current.tests.items()),
+        key=lambda kv: (-kv[1], kv[0]))
+    top = [f"{name} +{delta:.1f} s" for name, delta in added[:WARNING_TOP] if delta > 0]
+    text = (
+        f"the tests took {now:.0f} s against the baseline's {before:.0f} s, "
+        f"{(now / before - 1.0) * 100:.0f} % more (the warning is at "
+        f"{TOTAL_WARNING_SHARE * 100:.0f} %). The {len(top)} tests that added the most time: "
+        + "; ".join(top))
+    return f"::warning title=Test durations::{_command_data(text)}"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -188,6 +226,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     baseline, why_not = load(args.baseline)
     print(render(current, baseline, why_not, args.baseline_label), end="")
+    warning = total_warning(current, baseline)
+    if warning is not None:
+        print(warning, file=sys.stderr)
     return 0
 
 

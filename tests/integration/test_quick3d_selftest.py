@@ -56,8 +56,20 @@ def _selftest(tmp_path: Path, *args: str, **env: str) -> tuple[subprocess.Comple
     return proc, log.read_text(encoding="utf-8", errors="replace") if log.is_file() else ""
 
 
-def test_the_3d_selftest_passes_on_the_default_adapter(tmp_path: Path) -> None:
+@pytest.fixture(scope="module")
+def default_selftest(tmp_path_factory: pytest.TempPathFactory
+                     ) -> tuple[subprocess.CompletedProcess[str], str, Path]:
+    """ONE self-test on the default adapter for the two tests that read it (#1053): both
+    started the same child with the same arguments and environment. The process, its
+    log, and its scratch folder (the settings-store report is written there)."""
+    tmp_path = tmp_path_factory.mktemp("selftest_default")
     proc, log = _selftest(tmp_path)
+    return proc, log, tmp_path
+
+
+def test_the_3d_selftest_passes_on_the_default_adapter(
+        default_selftest: tuple[subprocess.CompletedProcess[str], str, Path]) -> None:
+    proc, log, tmp_path = default_selftest
     ran = log[-4000:] if log else "(no self-test log)"
     assert proc.returncode == 0, proc.stdout + proc.stderr[-2000:] + "\n--- self-test log ---\n" + ran
     lines = proc.stdout.splitlines()
@@ -145,10 +157,11 @@ def test_the_3d_selftest_fails_on_a_shader_that_does_not_compile(tmp_path: Path)
     assert "result=FAIL" in log
 
 
-def test_the_3d_selftest_draws_and_judges_the_selection_ring(tmp_path: Path) -> None:
+def test_the_3d_selftest_draws_and_judges_the_selection_ring(
+        default_selftest: tuple[subprocess.CompletedProcess[str], str, Path]) -> None:
     """L1.8: the ring's shader is compiled only when something is selected, so the
     self-test selects one swatch — and says so in its verdict line."""
-    proc, log = _selftest(tmp_path)
+    proc, log, _scratch = default_selftest
     assert proc.returncode == 0, proc.stdout + proc.stderr[-2000:] + log
     (frame,) = [line for line in proc.stdout.splitlines() if "Qt Quick 3D frame" in line]
     assert frame.endswith("(Garden.qml, 6 materials, a baked ground of 12 tiles in 12 tile "
