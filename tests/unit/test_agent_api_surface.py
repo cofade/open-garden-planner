@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import copy
 import importlib.util
+import io
 import json
 import re
 import sys
@@ -242,3 +243,22 @@ def test_missing_file_fails(tmp_path: Path) -> None:
     ok, message = snap.check(tmp_path / "absent.json")
     assert not ok
     assert "--update" in message
+
+
+def test_check_prints_a_diff_a_cp1252_console_cannot_encode(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A Windows console's stdout is cp1252; a diff of a description holding a
+    character outside it ("→") crashed ``--check`` with UnicodeEncodeError instead
+    of printing the drift. ``main`` now writes UTF-8 (unencodable text replaced)."""
+    raw = io.BytesIO()
+    console = io.TextIOWrapper(raw, encoding="cp1252", errors="strict", newline="\n")
+    with pytest.raises(UnicodeEncodeError):  # the precondition: such a console refuses it
+        console.write("→")
+    message = "--- surface.json (committed)\n+++ live surface\n-a → b\n+a ✓ b"
+    monkeypatch.setattr(snap.script_isolation, "isolate", lambda: None)
+    monkeypatch.setattr(snap, "check", lambda: (False, message))
+    monkeypatch.setattr(sys, "stdout", console)
+    assert snap.main(["--check"]) == 1
+    console.flush()
+    assert raw.getvalue().decode("utf-8") == message + "\n"

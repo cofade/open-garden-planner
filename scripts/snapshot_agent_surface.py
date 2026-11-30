@@ -227,6 +227,10 @@ def update(path: Path = SNAPSHOT_PATH) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     script_isolation.isolate()  # the first line: no user store is touched
+    # A Windows console's stdout is cp1252: a diff of a description holding a
+    # character outside it ("→") crashed --check instead of printing the drift.
+    if sys.stdout is not None and hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--check", action="store_true", help="exit 1 if the surface drifted")
