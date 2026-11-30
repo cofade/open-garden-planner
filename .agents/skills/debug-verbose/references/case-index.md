@@ -297,3 +297,4 @@
 | Case study: two "shadow defects" that were the grass and the season (#1012) | [Read](297-case-study-shadow-gates-read-the-grass-1012.md) |
 | Case study: the lavender deck was a blend before the tone curve (#808) | [Read](299-case-study-lavender-deck-was-the-blend-before-the-curve-808.md) |
 | Case study: an ungrouped member was freed with the dropped command (#1095) | [Read](300-case-study-ungrouped-member-freed-with-the-dropped-command-1095.md) |
+| Case study: a plant that could not touch the fence — spacing ring in the canvas clamp (#1044, 2026-11-29) | [Read](301-case-study-plant-keepout-canvas-clamp-1044.md) |

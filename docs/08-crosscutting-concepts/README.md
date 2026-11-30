@@ -5104,13 +5104,13 @@ five samples, with median build/query limits calibrated for shared runners.
 
 **Canvas clamping (issue #380).** Agent writes are clamped to the plan canvas,
 joining the GUI, and the earlier "stage an object just off-plan" allowance is
-retired. The rule lives once for the canvas-view clamp paths and the agent paths (the properties panel's numeric X/Y, the mirror tool and the resize handle still carry their own copies — not yet migrated), Qt-free, in `core/canvas_bounds.py`
+retired. The rule lives once for the canvas-view clamp paths and the agent paths (the mirror tool and the resize handle still carry their own copies — not yet migrated; the properties panel's numeric X/Y now clamps by the same object frame, #1044), Qt-free, in `core/canvas_bounds.py`
 (`clamp_shift_within_canvas`, `clamp_delta_within_canvas`,
 `rect_intersects_canvas` over `(left, top, right, bottom)` tuples). The GUI's
 `CanvasView._clamp_items_to_canvas` / `_clamp_delta_to_canvas` call it, and so do
 `GardenPlannerApp._clamp_agent_items_to_canvas` (creation) and
 `_agent_apply_object_move` (move / absolute position). It is applied in the
-application layer, where live bounding rects exist — `agent_api/creates.py` stays
+application layer, where live object frames (`scene_frame_tuple`) exist — `agent_api/creates.py` stays
 further Qt-free. `create_object` shifts the whole creation group (a HOUSE and its
 linked ridge together); a move clamps the item plus any plants it carries, so an
 offset that would strand the group is trimmed to the edge. `BackgroundImageItem`
