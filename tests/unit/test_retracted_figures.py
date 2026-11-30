@@ -224,6 +224,7 @@ class TestTheHarnessesStillProduceWhatTheDocumentsQuote:
         """A guard that reads nothing passes; make that visible."""
         assert len(_CORPUS) > 20, len(_CORPUS)
 
+    @pytest.mark.guard
     def test_the_recorders_still_record_the_retraction(self) -> None:
         """The path exemption must not rot into a blanket silence.
 
@@ -247,6 +248,7 @@ class TestTheHarnessesStillProduceWhatTheDocumentsQuote:
                 "something"
             )
 
+    @pytest.mark.guard
     def test_the_lint_fixture_exemption_is_still_justified(self) -> None:
         """The other exemption has a different reason, asserted separately.
 
@@ -308,6 +310,10 @@ class TestDocumentsOnlyQuoteFiguresTheHarnessesProduce:
         stale = self._stale(allowed, "a harvest count")
         assert not stale, "\n  ".join(stale)
 
+    @pytest.mark.slow_ok(reason=(
+        "runs the committed task-window sweep twice as a child process (the default and the "
+        "--wide sweep, 1,836 and 17,884 cases); no other test repeats that work"
+    ))
     def test_no_document_quotes_an_unmeasured_sweep_count(self) -> None:
         """The ``1,849`` / ``18,007`` class, in the shape documents use it in.
 

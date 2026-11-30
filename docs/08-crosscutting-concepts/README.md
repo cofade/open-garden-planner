@@ -1556,7 +1556,7 @@ All integration tests live in `tests/integration/`. Shared fixtures are in `test
 
 Every test runs under `pytest-timeout` (`timeout = 180` in `pyproject.toml`; dev dependency). A hung full-app test therefore fails loudly instead of silently freezing the battery (§11.4, 2026-08-17). If a legitimate test needs longer, mark it `@pytest.mark.timeout(N)` with a comment saying why — do not raise the global value.
 
-**Under branch coverage a test runs slower, by a factor that depends on how much of its work is Python** (about 1.4x for Qt painting, §8.10.10; 9x in one pure-Python measurement, §8.10.5). The Coverage partitions (§8.10.4) trace every non-perf test, and their result feeds the required Coverage check. A test that took 33-76 s in the Test job took 124-157 s there for days, then crossed 180 s on some runs and blocked merges (#918). `tests/slow_test_warning.py`, registered by `tests/conftest.py` for every run, names each test whose setup, call and teardown together take more than half of the limit that applies to it (pytest-timeout times all three): its own `timeout` marker, else `--timeout`, else `PYTEST_TIMEOUT`, else the ini value. Under GitHub Actions the line is a `::warning` annotation on the run. It fails nothing, so it cannot be flaky. Only a warning from a Coverage partition is an early warning: a test named in the untraced Test job may be close to the guard, or past it, under coverage already. Treat the warning as a defect: cut the test's work, or give the test a `timeout` marker with a comment saying why, and the warning then measures against that marker.
+**Under branch coverage a test runs slower, by a factor that depends on how much of its work is Python** (about 1.4x for Qt painting, §8.10.10; 9x in one pure-Python measurement, §8.10.5). The Coverage partitions (§8.10.4) trace every non-perf test, and their result feeds the required Coverage check. A test that took 33-76 s in the Test job took 124-157 s there for days, then crossed 180 s on some runs and blocked merges (#918). `tests/slow_test_warning.py`, registered by `tests/conftest.py` for every run, names each test whose setup, call and teardown together take more than half of the limit that applies to it (pytest-timeout times all three): its own `timeout` marker, else `--timeout`, else `PYTEST_TIMEOUT`, else the ini value. Under GitHub Actions the line is a `::warning` annotation on the run. This warning fails nothing, so it cannot be flaky (the duration budget below is the part of the plug-in that fails a run). Only a warning from a Coverage partition is an early warning: a test named in the untraced Test job may be close to the guard, or past it, under coverage already. Treat the warning as a defect: cut the test's work, or give the test a `timeout` marker with a comment saying why, and the warning then measures against that marker.
 
 **A scene query on a labelled plan is linear in the plan.** A plan label ignores the view's transform, so Qt's BSP index cannot place it, and every `itemAt`, `items(point)` or `items(rect)` checks every labelled object and its labels in Python: 5 to 6 ms per query untraced on the 853-object plan of `tests/large_plan.py` (#919). Test hit behaviour with one shape query over the area (`scene.items(area, IntersectsItemShape, …, view.transform())` finds an item only where its shape meets the area; for an item that ignores the view's transform, such as a label, a point query runs the same `collidesWithPath`, while for other items it calls `contains()`, so an item that overrides `contains()` would make the two disagree) plus point queries where they matter, not a grid of thousands of them. `test_no_point_of_a_large_plan_is_a_label_nobody_can_see` went from 4,335 point queries to one area query and 623 point queries: 4 to 5 times faster back to back on one machine, and 17.7 s in Coverage partition (0), where green runs had taken 124-157 s. An untransformable item is returned by `itemAt` when its shape is not empty, whatever PF-CAN-40's wording suggests (#923).
 
@@ -1989,6 +1989,37 @@ does not claim fewer runner minutes. Measured on PR #1064, a run alone: `Test` 8
 GitHub Free's 20 concurrent jobs with another branch waited up to 329 s in the queue. Table
 and decision: the ADR-058 #1051 addendum. See the [investigation and full marker audit](../11-risks-and-technical-debt/audits/2026-10/ci-latency-601.md).
 
+**Documents-only pull requests run the guard set (#1060, ADR-058 #1060 addendum).** A
+documents-only change is a pull request whose every changed file is under `docs/` or is a
+`*.md` file in the repository root, and nothing else; a file under `.claude/`, `.agents/`,
+`.codex/`, `.github/`, `tests/`, `scripts/`, `src/`, `quality/` or `installer/` is not one. The
+`changes` job decides it from the changed files alone (the copy of `scripts/ci_change_scope.py` at the event's immutable base commit,
+`pull_request.base.sha`, so a pull request cannot edit its own rule;
+`git diff --raw -z --no-renames origin/<base>...HEAD`, where a symbolic link or a submodule
+gives `full`) and prints `scope=docs` or
+`scope=full`; a push to `master`, an empty list and every error give `full`. For `docs` the
+four Test partitions still run, with `-m "guard and not perf"` in place of `addopts`'
+`not perf`, and `test-perf`, the Coverage partitions, `coverage-perf` and the render tier are
+skipped by the one permitted job condition `if: needs.changes.outputs.scope == 'full'`.
+`Test` and `Coverage` keep `if: always()`: their first step requires `changes` to have
+succeeded and accepts a skipped job only for `docs`; `Coverage` then prints "documents-only
+change: coverage is not measured" and skips its later steps. There is no `paths:` filter: a
+required check that never starts never reports. A documents-only change cannot change product
+behaviour, but it can break a guard test (a figure, a link, a citation), which is why the
+guard set runs. The guard set is only as complete as the marker: `tests/unit/test_guard_marker.py`
+finds walking tests by their shape and has known gaps (#1080, #1090, #1096), so
+`tests/unit/test_guard_documents_backstop.py` adds a blunt second sweep: an unmarked test that
+reaches the repository root and a string naming `docs/` or a root `*.md` fails, unless it is
+listed with its reason, and an exemption may not start a process. #1060 marked 26 tests and the wiki-publication module that the sweeps and its reviews found;
+#1096 tracks the scan's gaps. The groups in the `Require …` lines use `;`, not `&&`:
+under `bash -e` the left side of `&&` runs with errexit ignored, so
+`{ test scope = docs && test result = skipped; }` on a line that is not the last returns 1
+and the step still passes (bash 5.2, measured; `test_the_require_lines_hold_under_bash` runs
+both steps over every combination of results). Pins: `_assert_change_scope_topology` and
+`test_change_scope_pin_rejects_a_docs_path_that_leaks` (37 mutations; no `defaults` on the workflow or a job; exactly the three steps of `changes`);
+`scripts/replay_gate_mutations.py` replays the issue's five mutations and two more in the
+real file.
+
 The audit moves 27 deterministic cases out of the serial set (116 → 89): mark
 individual elapsed-time tests, not their entire mixed class. The AST guard reuses
 one parse and lexical index per module. The documented-figure guard runs each CLI
@@ -2004,16 +2035,26 @@ mandatory producer inputs and their failure propagation;
 `test_the_test_partitions_and_their_aggregate_are_pinned` and
 `test_test_topology_pin_rejects_a_partition_that_cannot_fail_test` do the same for
 `Test` (#1051), including a `--shard` total that differs from the matrix length.
-`scripts/replay_gate_mutations.py` replays 27 workflow mutations against the perf,
-Test and coverage-floor pins. The report-only steps of `Test` are the only advisory steps
+`scripts/replay_gate_mutations.py` replays 40 workflow mutations against the perf,
+Test, change-scope, coverage-floor and duration-budget (#1059) pins. The report-only steps of `Test` are the only advisory steps
 (`continue-on-error`) in the required jobs.
 The phenology 300-plant gate keeps 16 ms in uninstrumented runs, including CI.
 Under coverage it uses the existing snapshot-budget tracer factor (10×) without
 the CI factor, so tracing cannot masquerade as a product frame-budget regression.
 `test_phenology.py::test_the_product_budget_stays_16ms_and_only_tracing_gets_an_allowance`
 pins both refusal thresholds. #601's audit records the reproduced traced failure.
-A ratio gate cannot take that factor (0.75 times 10 asserts nothing): the scrub-step ratio of
-`test_sun_overlay_repaint.py` keeps 0.75 untraced and asserts a 0.9 tripwire under a tracer (#1066).
+A ratio gate cannot take that factor (0.75 times 10 asserts nothing). The scrub-step ratio of
+`test_sun_overlay_repaint.py` was such a gate, and it flaked twice: 0.7526 traced (#1066) and
+0.829 untraced (#1107). In both runs every round read alike, so the cause was not noise. The
+ratio is the platform's cost split between the soft-edge pass (the saving) and the rest of a
+step: 0.45-0.47 on the Windows dev box in ten runs, and 0.75-0.83 on CI's Linux runners. The
+fix moves what #846 must keep from timing to counting: a settled step paints the feather, and
+a scrub step neither paints it nor walks the casters. Removing either saving fails the count,
+and the caster-walk one read 0.49 in time, which the old 0.75 bound passed. The timed ratio
+stays as a backstop for a new cost: 0.9, or 0.95 under a tracer. A scrub step with no saving
+read 0.96. When a timing ratio flakes, first check whether its rounds agree with each other.
+If they do, the split is a property of the machine, and the bound needs a measure that does
+not depend on it.
 
 The timings and fourteen-case counts below are the original **#509 baseline**.
 
@@ -2089,6 +2130,63 @@ is nothing to distribute: one 11-test file measured 2.85 s serially against 5.48
 deliberate (517 s saved on a full run against 2.6 s added to a small one) but it is a
 real cost, and `-n 0` is the documented escape rather than something to discover.
 
+**One test has a duration budget of 20 s on CI (#1059, ADR-058 addendum).** The Test
+partitions run pytest with `--duration-budget 20` (`tests/slow_test_warning.py`). A test whose
+setup, call and teardown together take more than 20 s, and that has no
+`@pytest.mark.slow_ok(reason="…")` marker, is listed under "Tests over the duration budget"
+and its partition fails. A `slow_ok` marker with no reason, or with a reason of fewer than four
+words, is a collection error: the reason names the cause ("starts two measurement scripts as
+child processes"), not the symptom ("slow"). The option is off by default, so a local run
+never fails on time. It is not on the Coverage partitions (tracing slows each test by a factor
+of its own) and not on the perf runs (they have their own bounds);
+`test_only_the_test_partitions_carry_the_duration_budget` in `test_gate_commands.py` pins both, and
+`scripts/replay_gate_mutations.py` replays the option's removal. The total run time is not a
+gate, because runner speed varies by 37 to 63 % with no code change: when the total is more
+than 10 % above the last green master run's, `scripts/compare_test_durations.py` writes one
+`::warning` line with both totals and the 10 tests that added the most time, and exits 0.
+
+When a test crosses the budget, repair it before marking it. Run it alone three times
+(`-n 0 --durations=5`, take the median), profile it (`python -m cProfile -o t.prof -m pytest
+"<id>" -n 0 -q`, then the 30 largest cumulative entries), and choose one of these repairs:
+a fixed `qWait` becomes `qtbot.waitUntil(<condition>, timeout=<the old wait>)` when the code
+has a condition to read; a child pytest over a whole file runs only the tests its control
+needs (with an assertion that the selected tests exist); a Python loop over many points in the
+test's own check becomes a numpy operation with the same tolerance; a child process that
+repeats another test's work runs once in a module-scoped fixture. Keep the repair when the
+median falls by 30 % or more and every assertion stays. Never delete a test or a case, or
+shrink a hostile input below what proves the bound, to meet the budget. When no repair fits,
+or the cost is product code, mark the test `slow_ok` and name the cost.
+
+A cost that several tests of a process share (the source index of #1055, a module's
+`functools.cache`) is paid by whichever test reaches it first in its worker, and under
+`--dist worksteal` that test changes from run to run: a budget on it would measure the
+schedule (on master one guard read 21.8 s in one run and 6.7 s in the next). So a budgeted
+run fills such a cache before the timed phases of the first test that needs it: a
+`pytest_runtest_protocol` wrapper in `tests/conftest.py` calls `warm_shared_caches` of
+`tests/slow_test_warning.py`, which fills the source index before the first guard test of the
+process and calls the `warm_shared_caches()` function of a test's module before the first test
+of that module (`test_guard_marker.py`, `test_pitfall_catalogue.py`,
+`test_status_literals_are_translated.py`, `test_scene3d_shadow_agreement.py`). pytest times
+setup, call and teardown inside the protocol, so the warm-up is in no test's duration (it can
+fall inside pytest-timeout's hang guard, which times the protocol). It is lazy: only a worker that runs
+such a test pays it, as before #1059 (the source index alone measured 12-15 s and about 1 GB on
+the dev box). A module that adds a process cache used by several of its tests defines that
+function too, and keeps it pure: no Qt objects, no settings, no network and no fixtures, because
+it runs outside every fixture, before the session's isolation fixtures on a worker's first test. A costly module or session fixture still lands on its first test. A failed
+warm-up writes one line to stderr and leaves the error to the test. Moved work stays in
+sight: each warm-up is timed and printed as a duration line of its own, `warm::<module>` or
+`warm::source index` (section "warm-ups of shared caches"), which the CI duration report
+sums into the total, and it is held to the same budget: over it, the run fails unless the
+cache's module declares a module-level `WARM_REASON` string that names the cause (a blank one
+is an error; `tests/source_index.py` declares one). Every `slow_ok` marker that applies to a
+test is checked, not only the closest: a blank class-level reason is an error even under a
+good method-level one. `--duration-budget` takes a finite number of seconds above 0 only. A test over the budget still reads `passed` in pytest's summary line: the budget's section and the exit code are the verdict.
+
+Measured on the day of the change: the broken-QML control of `test_quick3d_host.py` 29.0 s →
+5.1 s (its child runs `TestSceneFile`, not the whole file), the four precocious-bloomer cases
+of `test_plant_forge_bloom.py` 70.4 s → 4.4 s (#1058's cell-grid nearest-wood search);
+8 tests carry `slow_ok`.
+
 **Which run is the gate (#1054, ADR-085).** CI is the only full run. The rule:
 
 Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`,
@@ -2142,6 +2240,40 @@ its own answer for the process (`_status_arguments`, `scanned_text`, `_flattened
 with `functools.cache`; `walking_helpers(ROOT)` in a module variable). `tests/unit/test_guard_marker.py`
 counts a call of any public function of the index as a walk. The measurements are in the
 ADR-085 addendum.
+
+**Measure a fixture before you shorten it (#1056).** Profile one file at `-n 0` and read the
+root fixtures by cumulative time. On Windows almost all of the fixed cost per test was the
+registry `QSettings.sync()` at the end of `_reset_app_settings._reset()`, about 5.6 ms a call,
+and there were two calls per test. The other root fixtures cost 0.03-0.4 ms each, so the
+widget reclaim's event pumps and the two small settings fixtures were left as they are. The
+reset after the test now runs only when the test built a store through `create_qsettings()`,
+left a singleton, or earned a verdict: the black-hole probe, drifted settings names, or a
+factory patch the test did not restore. A wrapper that the fixture installs for the test's
+duration counts those builds. The reset before the test always runs, and it is the only
+guarantee: it also repairs a store that a test reached past the wrapper, for example through
+a name it imported at module scope or a store an earlier test left alive. So a fixture with a
+scope wider than one test must not read the store between tests. The root guard fixtures build
+their store through `_uncounted_store()`, because they set up after the counter in every test.
+Without that, every test would count as a settings user and the skip would never happen.
+On Windows the reset before the test also changes nothing when the store already holds
+exactly the two guard values (`agent_api/enabled` and `startup/show_welcome`, both False; the
+Welcome write moved into `_reset()` for this). A registry `remove` or `setValue` reaches the
+registry at once, so a new store in the same process sees every write, synced or not.
+`sync()` only flushes the hive: about 2 ms when the wipe made it dirty, 0.00 ms when it is
+clean (both measured on #1056). So the saving comes from not wiping and rewriting. Any other
+key, or another value, gets the full reset and `sync()` as before. The check reads the
+process's own application store with fallbacks switched off: with them on, `allKeys()` also
+lists the shared organization-level store, and guard values planted there would pass for the
+process's own. The INI backend keeps the
+full reset, because there a store's view is a process cache that `sync()` writes to the file.
+`tests/unit/test_conftest_settings_reset.py` fails when an autouse fixture starts to count.
+It also runs a child session where a key left behind like a crashed session's is gone when the
+next test starts, a counted build still gets the reset after its test, a changed or missing
+guard is repaired, guards that exist only at organization level do not count, and on Windows a
+clean set-up makes no remove, no write and no sync. The child gets no inherited `PYTEST_*`
+variable and must run exactly its own cases. `_uncounted_store()` recognises the counter by
+identity (`ACTIVE_COUNTER`), because `functools.wraps` copies a function's attributes into a
+redirect that wraps it. The measurements are on #1056.
 
 One consequence of parallelism is worth expecting: **a hang presents as a crashed
 worker**, not as a clean abort. The `pytest-timeout` guard still applies per test (#448
@@ -2326,6 +2458,19 @@ independent review found missing behind a green suite.
 - **A cache makes "build twice and compare" compare one build with itself.** With the shape
   cache warm, the determinism tests passed with unseeded dice. A test that is about BUILDING
   clears the cache first (`build_cold`), and says so.
+- **Count the builds before a test file shares one, and profile before blaming the builder
+  (#1058).** A slow geometry file is not proof that it builds the same mesh again. Count
+  first: a scratch pytest plug-in (outside the repository, loaded with `-p`) wraps each
+  builder and counts its calls per argument tuple. Share a build only where calls divided by
+  different tuples is 1.5 or more. The shared build is a module-level `functools.cache`
+  helper keyed on hashable arguments only (recipe key, size, seed, LOD). Each numpy array it
+  returns that does not come from a `Mesh` gets `setflags(write=False)`; a `Mesh` from
+  `from_arrays` is read-only already. A test that checks a cold build, the cache,
+  determinism or a build count, or that changes the mesh, builds for itself. In #1058 no
+  file reached the ratio (the product caches and the files' own caches already share), and
+  the slowest bloom tests spent their time in the test's own every-pair distance check, not
+  in `forge_plant`. The cell-by-cell search that replaced it, `_nearest_cm`, is held to the
+  every-pair answer bit for bit by a dense known-answer test.
 - **A cache is tested at its cap, with the access pattern of its user.** Least-recently-used is
   the worst policy for a consumer that asks for the same keys in the same order every tick: at
   capacity + 1 the hit rate goes from 100 % to 0. Stand a test AT the cap, one past it and far
@@ -3658,6 +3803,59 @@ it keeps no global source cache. The counting guard and hostile/missing-key test
 in `tests/unit/test_translation_gate.py` preserve the full source/catalog/binary
 contract. A same-machine branch-coverage + cProfile run dropped from 192.28 million
 calls / 61.56 s to 63.71 million / 26.92 s; timings include profiler overhead.
+
+### 8.10.19 Testing a window's logic without the window (#1057)
+
+A `GardenPlannerApp()` costs about 0.7 s to build on the dev box (#1057 part 1).
+When a test only reads or drives one or two objects the window holds, build
+those objects and make the connections the test depends on as `application.py`
+makes them. Keep one test per behaviour in the real window, so a wiring that
+differs from the harness fails.
+
+**The sun-stepping logic** (`tests/integration/test_plan_sun_stepping.py`). The
+date and time fields step inside `SunSimToolbar`; the window only connects the
+toolbar to the session `SimClock`. The harness `PlanAndSun` builds both and
+makes the connections of `application.py`:
+
+- `toolbar.set_datetime_local(clock.wall)` once, as the window does after it
+  builds the toolbar;
+- `toolbar.datetime_changed` to `clock.set_datetime` (the window's
+  `_on_sun_sim_datetime`) and `toolbar.date_requested` to `clock.set_date`;
+- `clock.instant_changed` to `toolbar.set_datetime_local(change.current.wall)`
+  (the window's `_on_sim_instant_changed`).
+
+It does not reproduce two things. The window builds the toolbar with
+`scene=` (the scene's `timeline_changed` refreshes the month slider and the button
+texts) and the clock with `tz=plan_timezone(location)`. Neither changes a step
+today: `refresh()` does not write the date or time, and the window's fresh plan
+has no location, so both clocks use the computer's zone. A test that needs a zone
+or the scene's timeline belongs in the window: the spring-gap case
+`test_arrow_step_into_the_berlin_spring_gap_in_the_main_window` sets a location with
+`"timezone": "Europe/Berlin"`, so its result does not depend on the runner's zone.
+
+The toolbar sits in a shown `QMainWindow`, so focus and key delivery are real.
+The harness uses the window's attribute names (`_sim_clock`, `_sun_toolbar`), so
+one test body runs on either object. Each `test_*_in_the_main_window` test calls
+one parametrised body with the real window (`build_app3d`), and the spin-button
+test runs only there. The window tests catch a drift only for a behaviour that
+has a window case: if you add a connection between the toolbar and the clock in
+`application.py`, add it to `PlanAndSun` and give it a window case (#1102 would
+make both call one wiring function).
+
+**An opened example** (`tests/integration/test_example_plans.py`). A test that
+reads only the scene and the project manager after the load uses `ExamplePlan`:
+`CanvasScene()` and `ProjectManager()`. `ExamplePlan._open_template_file` calls
+`ProjectManager.load(scene, path, as_template=True)`, the same call that
+`GardenPlannerApp._open_template_file` makes through `_load_project_file`. It skips what the window does after the load: it moves
+the clock to the showcase moment, sets the 3D opening side, applies the plan's
+weather, updates the dimension lines and refreshes its panels and view. Tests that
+read the clock, the sun controller, the diagnostics or the 3D pane keep the window.
+
+Measured with `-n 0`, median of 3 runs, the old and the new file interleaved
+on the shared dev box: the sun-stepping file went from 24.4 s to 9.3 s (-62 %,
+40 tests in 40 windows to 48 tests in 9 windows); the example-plans file went
+from 42.0 s to 31.6 s (-25 %, 57 windows to 33), because its other tests read
+the window's clock, sun controller, diagnostics or 3D pane.
 
 ## 8.11 Security Scanning (SAST)
 
@@ -10376,7 +10574,9 @@ Data rules the content tests hold (`tests/unit/test_example_content.py`):
   (`text()` asserts it).
 
 End to end: `tests/integration/test_example_plans.py` opens every example through the
-gallery's path and checks its day, its light, its hint layer and its stored tours.
+gallery's path in a real window and checks its day and its light. It checks each
+example's hint layer and stored tours on the loaded scene and project manager, and
+one example of each also in the window (§8.10.19).
 `tests/integration/test_example_showcase.py` opens the first four
 through the same path in a window whose clock was seeded at 22:30. It saves
 the copy through File > Save, drops a plant through the canvas's creation path and
@@ -10976,7 +11176,8 @@ on the stroke outline costs 22–180 ms and is wrong (even-odd holes).
   covering slider drags and 200 ms `Animate` ticks) also defer `paint_feather`
   + `_paint_and_keep` pixmap allocation (`SunShadowOverlayItem.set_feather_deferred`)
   until `_scrub_settle` (`260 ms`) fires. Measured on `family-garden.ogp` at fit
-  (`1453 × 898`): `test_timeline_scrub_step_ratio` reads `0.38×` a settled step
+  (`1453 × 898`): `test_timeline_scrub_step_ratio` read `0.38×` a settled step at #846 (0.46 on the
+dev box at #1107, 0.75-0.83 on CI; it now counts the feather and the caster walk instead, §8.10.4)
   (`31.4/77.5`, `29.3/77.0`, `26.5/72.6`, `24.9/72.3`, `24.8/64.9` ms; standalone
   repaint alone `47.39 → 11.83 ms`). Exports, minimap, and `settle_overlay()`
   always paint full soft edges; `shadow_feather._cut_out_shade` also compensates
