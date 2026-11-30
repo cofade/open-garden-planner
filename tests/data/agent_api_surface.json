@@ -5518,7 +5518,7 @@
                 "type": "array"
               },
               "undo_description": {
-                "description": "What one undo (Ctrl+Z, or the undo tool) reverses: the whole call.",
+                "description": "The undo menu's text for this step, named after the call's first change (e.g. 'Change name'); one undo (Ctrl+Z, or the undo tool) still reverses the whole call.",
                 "title": "Undo Description",
                 "type": "string"
               }
@@ -15266,7 +15266,7 @@
                 "type": "array"
               },
               "undo_description": {
-                "description": "What one undo (Ctrl+Z, or the undo tool) reverses: the whole call.",
+                "description": "The undo menu's text for this step, named after the call's first change (e.g. 'Change name'); one undo (Ctrl+Z, or the undo tool) still reverses the whole call.",
                 "title": "Undo Description",
                 "type": "string"
               }
@@ -15661,7 +15661,7 @@
                 "type": "array"
               },
               "undo_description": {
-                "description": "What one undo (Ctrl+Z, or the undo tool) reverses: the whole call.",
+                "description": "The undo menu's text for this step, named after the call's first change (e.g. 'Change name'); one undo (Ctrl+Z, or the undo tool) still reverses the whole call.",
                 "title": "Undo Description",
                 "type": "string"
               }

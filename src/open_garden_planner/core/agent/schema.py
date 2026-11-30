@@ -1144,7 +1144,9 @@ class PropertyWriteResult(BaseModel):
         Field(description="The mutation performed.")
     )
     undo_description: str = Field(
-        description="What one undo (Ctrl+Z, or the undo tool) reverses: the whole call."
+        description="The undo menu's text for this step, named after the call's first "
+        "change (e.g. 'Change name'); one undo (Ctrl+Z, or the undo tool) still "
+        "reverses the whole call."
     )
     item_ids: list[str] = Field(description="Every object the call named.")
     changed_item_ids: list[str] = Field(
