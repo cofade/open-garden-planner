@@ -106,12 +106,9 @@ MUTANTS: tuple[Mutant, ...] = (
            "    best_bed = find(bed_membership_point(item))\n",
            f"    best_bed = find({_RECT_CENTRE})\n",
            (STACKING,), "TestLinkAndLiftAskTheSamePoint"),
-    Mutant("the drop after a drag asks the stable centre",
-           SRC + "ui/canvas/canvas_view.py",
-           "            plant_center = bed_membership_point(item)\n",
-           f"            plant_center = {_RECT_CENTRE}\n",
-           (STACKING,), "TestLinkAndLiftAskTheSamePoint"),
-    Mutant("the agent's re-link after move_object asks the stable centre",
+    # The drop after a drag and the agent's re-link after move_object are one
+    # decision since #813 (ui/operations/objects.bed_link_change).
+    Mutant("the re-link after a drag or an agent move asks the stable centre",
            SRC + "ui/operations/objects.py",
            "    plant_center = bed_membership_point(item)\n",
            f"    plant_center = {_RECT_CENTRE}\n",

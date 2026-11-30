@@ -65,7 +65,6 @@ from open_garden_planner.core import (
     AlignItemsCommand,
     CommandManager,
     CreateItemCommand,
-    MoveItemsCommand,
 )
 from open_garden_planner.core.alignment import (
     AlignMode,
@@ -74,7 +73,6 @@ from open_garden_planner.core.alignment import (
     distribute_items,
 )
 from open_garden_planner.core.commands import (
-    bed_child_has_constraints,
     iter_plant_parents,
 )
 from open_garden_planner.core.coordinate_input import CoordinateInputBuffer
@@ -188,7 +186,12 @@ from open_garden_planner.ui.canvas.sun_legend import (
     sun_legend_size,
 )
 from open_garden_planner.ui.operations.context import OpContext
-from open_garden_planner.ui.operations.objects import delete_items
+from open_garden_planner.ui.operations.objects import (
+    bed_link_command,
+    contained_plants,
+    delete_items,
+    move_command,
+)
 from open_garden_planner.ui.theme import theme_qcolor
 from open_garden_planner.ui.units_notifier import units_notifier
 
@@ -4114,21 +4117,16 @@ class CanvasView(QGraphicsView):
         if not selected:
             return
 
-        # Include child plants of any selected beds (including group child beds)
-        from open_garden_planner.core.commands import carried_by_moved_item
-
+        # Include child plants of any selected beds (including group child beds):
+        # the same answer the drag and the agent's moves use (#813).
         selected_set = {id(i) for i in selected}
         moved_items = set(selected)
         extra_children: list[QGraphicsItem] = []
         for parent in iter_plant_parents(selected):
-            for child_id in parent.child_item_ids:
-                child = self._canvas_scene.find_item_by_id(child_id)
-                if (
-                    child is not None
-                    and id(child) not in selected_set
-                    and not carried_by_moved_item(child, moved_items)
-                    and not bed_child_has_constraints(self._canvas_scene, child_id)
-                ):
+            for child in contained_plants(
+                self._canvas_scene, parent, moved=moved_items, skip_constrained=True
+            ):
+                if id(child) not in selected_set:
                     extra_children.append(child)
                     selected_set.add(id(child))
                     moved_items.add(child)
@@ -4171,10 +4169,10 @@ class CanvasView(QGraphicsView):
             # (#1021 review).
             member = self._drill_down_item
             self._command_manager.execute(
-                MoveItemsCommand(
-                    [member],
-                    self._delta_in_parent_frame(member, delta),
+                move_command(
+                    [(member, self._delta_in_parent_frame(member, delta))],
                     delta_frame="local",
+                    uniform=True,
                 )
             )
             return
@@ -4192,16 +4190,21 @@ class CanvasView(QGraphicsView):
                     (item, delta) for item in selected
                 ]
                 all_deltas.extend(propagated_deltas)
-                command = AlignItemsCommand(
+                command = move_command(
                     all_deltas,
-                    QCoreApplication.translate("Commands", "Move items (constrained)"),
                     delta_frame="local",
+                    uniform=False,
+                    description=QCoreApplication.translate(
+                        "Commands", "Move items (constrained)"
+                    ),
                 )
                 self._command_manager.execute(command)
                 return
 
         # Move with undo support (no constraints)
-        command = MoveItemsCommand(selected, delta)
+        command = move_command(
+            [(item, delta) for item in selected], delta_frame="scene", uniform=True
+        )
         self._command_manager.execute(command)
 
     def _finalize_drag_move(self) -> None:
@@ -4261,10 +4264,10 @@ class CanvasView(QGraphicsView):
             if delta.x() != 0 or delta.y() != 0:
                 item_deltas.append((item, delta))
 
-        # Propagate parent (bed/container/trellis) movement to child plants
+        # Propagate parent (bed/container/trellis) movement to child plants: the
+        # same contained plants the nudge and the agent's moves take (#813).
         from open_garden_planner.core.commands import (
             bed_child_move_delta,
-            carried_by_moved_item,
             net_scene_deltas,
         )
 
@@ -4273,14 +4276,9 @@ class CanvasView(QGraphicsView):
         child_start_positions: dict[QGraphicsItem, QPointF] = {}
         for item, _delta in list(item_deltas):
             for parent in iter_plant_parents([item]):
-                for child_id in parent.child_item_ids:
-                    child = self._canvas_scene.find_item_by_id(child_id)
-                    if (
-                        child is None
-                        or bed_child_has_constraints(self._canvas_scene, child_id)
-                        or carried_by_moved_item(child, moved_items)
-                    ):
-                        continue
+                for child in contained_plants(
+                    self._canvas_scene, parent, moved=moved_items, skip_constrained=True
+                ):
                     # Skip if child is already being dragged independently
                     if child in self._drag_start_positions:
                         continue
@@ -4336,19 +4334,17 @@ class CanvasView(QGraphicsView):
                 if has_propagated
                 else QCoreApplication.translate("Commands", "Move item")
             )
-            if len(item_deltas) == 1 and not has_propagated and not has_children:
-                # Single item, uniform delta - use simple MoveItemsCommand
-                command = MoveItemsCommand(
-                    [item_deltas[0][0]], item_deltas[0][1], delta_frame="local"
-                )
-            else:
-                command = AlignItemsCommand(item_deltas, desc, delta_frame="local")
-            # A plant dragged into (or out of) a bed is linked in the SAME step:
-            # two stack entries made the first Ctrl+Z undo only the link (#627).
-            if links:
-                from open_garden_planner.core.commands import CompoundCommand
-
-                command = CompoundCommand([command, *links], desc)
+            # A single item with a uniform delta is a MoveItemsCommand, anything
+            # else an AlignItemsCommand of per-item deltas; a plant dragged into (or
+            # out of) a bed is linked in the SAME step: two stack entries made the
+            # first Ctrl+Z undo only the link (#627). The builder is the agent's too.
+            command = move_command(
+                item_deltas,
+                delta_frame="local",
+                uniform=len(item_deltas) == 1 and not has_propagated and not has_children,
+                description=desc,
+                links=links,
+            )
             self._command_manager.execute(command)
         # A click (not a drag) used to re-evaluate the selection's links here.
         # Since #443 every command that moves/reshapes an item reconciles its own
@@ -4378,7 +4374,6 @@ class CanvasView(QGraphicsView):
         from open_garden_planner.core.commands import (
             bed_child_move_delta,
             bound_owner_net,
-            carried_by_moved_item,
             net_scene_deltas,
             to_parent_frame,
         )
@@ -4400,14 +4395,12 @@ class CanvasView(QGraphicsView):
             if delta.x() == 0 and delta.y() == 0:
                 continue
             for parent in iter_plant_parents([item]):
-                for child_id in parent.child_item_ids:
-                    child = self._canvas_scene.find_item_by_id(child_id)
-                    if (
-                        child is None
-                        or child in self._drag_start_positions
-                        or carried_by_moved_item(child, moved_items)
-                        or bed_child_has_constraints(self._canvas_scene, child_id)
-                    ):
+                # The same contained plants the drop, the nudge and the agent's
+                # moves take (#813).
+                for child in contained_plants(
+                    self._canvas_scene, parent, moved=moved_items, skip_constrained=True
+                ):
+                    if child in self._drag_start_positions:
                         continue
                     # Track the child's original position only once. On the first sighting
                     # it has NOT moved yet, so its position IS that origin - subtracting
@@ -4454,39 +4447,14 @@ class CanvasView(QGraphicsView):
         Asked where the items ARE: a finished drag calls it before resetting them
         for its move command, so the answer is the one the drag produced - a bed
         dragged in the same gesture is at its new place, and the link commands ride
-        together with the move in ONE undoable step (``CompoundCommand``).
+        together with the move in ONE undoable step (``CompoundCommand``). The
+        decision per plant is ``bed_link_command``, the agent's moves' too (#813).
         """
-        from open_garden_planner.core.commands import SetParentBedCommand
-        from open_garden_planner.core.plant_renderer import is_plant_type
-        from open_garden_planner.ui.canvas.footprints import bed_membership_point
-        from open_garden_planner.ui.canvas.items import GardenItemMixin
-
         commands: list[Command] = []
         for item in self.scene().selectedItems():
-            if not isinstance(item, GardenItemMixin):
-                continue
-            if not is_plant_type(item.object_type):
-                continue
-
-            plant_center = bed_membership_point(item)
-            current_parent_id = item.parent_bed_id
-
-            new_bed = self._canvas_scene.find_smallest_bed_containing(plant_center)
-            new_parent_id = (
-                new_bed.item_id
-                if (new_bed is not None and isinstance(new_bed, GardenItemMixin))
-                else None
-            )
-
-            if new_parent_id != current_parent_id:
-                commands.append(
-                    SetParentBedCommand(
-                        self.scene(),
-                        item,
-                        current_parent_id,
-                        new_parent_id,
-                    )
-                )
+            command = bed_link_command(self._canvas_scene, item)
+            if command is not None:
+                commands.append(command)
         return commands
 
     def drawBackground(self, painter: QPainter, rect: QRectF) -> None:

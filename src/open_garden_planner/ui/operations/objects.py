@@ -10,9 +10,9 @@ surface shares. Each write is one undo step.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 from open_garden_planner.core.operations import operation
 from open_garden_planner.ui.operations.resolve import (
@@ -274,8 +274,6 @@ def apply_object_move(
     crossing a bed boundary runs as one CompoundCommand (move + link);
     every move is one undo step (issue #635).
     """
-    from open_garden_planner.core.commands import AlignItemsCommand, MoveItemsCommand
-
     if item_deltas is None:
         item_deltas = move_item_deltas(ctx, item, delta)
         constraint_tool_name = (
@@ -353,22 +351,15 @@ def apply_object_move(
         reconcile_bed_membership_command(ctx, item, delta=delta)
     )
 
-    if len(item_deltas) == 1:
-        move_cmd: Command = MoveItemsCommand([item], delta)
-    else:
-        from PyQt6.QtCore import QCoreApplication
+    from PyQt6.QtCore import QCoreApplication
 
-        move_cmd = AlignItemsCommand(
-            item_deltas,
-            QCoreApplication.translate("Commands", "Move item"),
-            delta_frame="scene",
-        )
-    if link_cmd is not None:
-        from open_garden_planner.core.commands import CompoundCommand
-
-        final_cmd: Command = CompoundCommand([move_cmd, link_cmd], move_cmd.description)
-    else:
-        final_cmd = move_cmd
+    final_cmd = move_command(
+        item_deltas,
+        delta_frame="scene",
+        uniform=len(item_deltas) == 1,
+        description=QCoreApplication.translate("Commands", "Move item"),
+        links=[link_cmd] if link_cmd is not None else [],
+    )
     ctx.command_manager.execute(final_cmd)
     cx, cy = item_center(ctx, item)
     return {
@@ -398,11 +389,114 @@ def move_item_deltas(ctx: OpContext, item: Any, delta: Any) -> list[tuple[Any, A
 
     item_deltas: list[tuple[Any, Any]] = [(item, delta)]
     if isinstance(item, GardenItemMixin) and is_plant_parent_type(item.object_type):
-        for child_id in item.child_item_ids:
-            child = ctx.scene.find_item_by_id(child_id)
-            if child is not None:
-                item_deltas.append((child, delta))
+        for child in contained_plants(ctx.scene, item, moved={item}, skip_constrained=False):
+            item_deltas.append((child, delta))
     return item_deltas
+
+
+def contained_plants(
+    scene: Any, parent: Any, *, moved: set[Any], skip_constrained: bool
+) -> list[Any]:
+    """The linked plants that follow a moved bed, container or trellis (#813).
+
+    The ONE answer the drag, the arrow-key nudge and the agent's moves share. A
+    plant a Qt ancestor already carries (a group move) is left out, or it would move
+    twice (#1001's review). ``skip_constrained``: the GUI leaves a plant with its own
+    constraints where the solver puts it (``bed_child_has_constraints``); the agent
+    keeps it, so its preflight refuses the whole move instead.
+    """
+    from open_garden_planner.core.commands import (
+        bed_child_has_constraints,
+        carried_by_moved_item,
+    )
+
+    children: list[Any] = []
+    for child_id in parent.child_item_ids:
+        child = scene.find_item_by_id(child_id)
+        if child is None or carried_by_moved_item(child, moved):
+            continue
+        if skip_constrained and bed_child_has_constraints(scene, child_id):
+            continue
+        children.append(child)
+    return children
+
+
+def bed_link_change(scene: Any, item: Any, *, delta: Any | None = None) -> tuple[Any, Any] | None:
+    """The bed link a plant's position asks for: ``(old_parent_id, new_parent_id)`` (#813).
+
+    The ONE re-link decision of a move, shared by the GUI drag (asked where the drag
+    left the plant) and the agent's moves (asked at the target: the plant's link
+    point plus ``delta``). The point is ``bed_membership_point`` (the standing point
+    since #443), so the link agrees with where the sun study and the 3D scene stand
+    the plant. ``None`` for a non-plant or when the link would not change.
+    """
+    from open_garden_planner.core.plant_renderer import is_plant_type
+    from open_garden_planner.ui.canvas.footprints import bed_membership_point
+    from open_garden_planner.ui.canvas.items import GardenItemMixin
+
+    if not isinstance(item, GardenItemMixin) or not is_plant_type(item.object_type):
+        return None
+
+    plant_center = bed_membership_point(item)
+    if delta is not None:
+        plant_center = plant_center + delta
+
+    current_parent_id = item.parent_bed_id
+    new_bed = scene.find_smallest_bed_containing(plant_center)
+    new_parent_id = (
+        new_bed.item_id
+        if new_bed is not None and isinstance(new_bed, GardenItemMixin)
+        else None
+    )
+    if new_parent_id == current_parent_id:
+        return None
+    return current_parent_id, new_parent_id
+
+
+def bed_link_command(scene: Any, item: Any, *, delta: Any | None = None) -> Command | None:
+    """:func:`bed_link_change` as a ``SetParentBedCommand`` - NOT run; ``None`` if no change."""
+    from open_garden_planner.core.commands import SetParentBedCommand
+
+    change = bed_link_change(scene, item, delta=delta)
+    if change is None:
+        return None
+    return SetParentBedCommand(scene, cast(Any, item), *change)
+
+
+def move_command(
+    item_deltas: list[tuple[Any, Any]],
+    *,
+    delta_frame: Literal["scene", "local"],
+    uniform: bool,
+    description: str | None = None,
+    links: Sequence[Command] = (),
+) -> Command:
+    """ONE undo step for a move: the command the drag, the nudge and the agent build.
+
+    ``uniform``: every item moves by the same delta and nothing else rides along, so
+    a ``MoveItemsCommand`` says it; otherwise an ``AlignItemsCommand`` carries each
+    item's own delta under ``description``. Bed-link commands decided for the same
+    gesture (``bed_link_command``) ride in one ``CompoundCommand`` named after the
+    move, so the first Ctrl+Z does not undo only the link (#627). ``delta_frame``
+    names the frame of the deltas: ``scene`` (a scene displacement) or ``local``
+    (parent-relative, PF-CAN-70).
+    """
+    from open_garden_planner.core.commands import (
+        AlignItemsCommand,
+        CompoundCommand,
+        MoveItemsCommand,
+    )
+
+    command: Command
+    if uniform:
+        command = MoveItemsCommand(
+            [item for item, _delta in item_deltas], item_deltas[0][1], delta_frame=delta_frame
+        )
+    else:
+        command = AlignItemsCommand(item_deltas, description, delta_frame=delta_frame)
+    if links:
+        command = CompoundCommand([command, *links], command.description)
+    return command
 
 
 def reconcile_bed_membership_command(
@@ -414,33 +508,16 @@ def reconcile_bed_membership_command(
     """Evaluate bed membership for a plant item, returning (changed, new_parent_id, command).
 
     The command is NOT executed here. If delta is given, membership is evaluated
-    at the target position (item centre + delta); otherwise at the item's current position.
+    at the target position (item centre + delta); otherwise at the item's current
+    position. The decision is :func:`bed_link_change`'s, the one the GUI drag asks.
     """
     from open_garden_planner.core.commands import SetParentBedCommand
-    from open_garden_planner.core.plant_renderer import is_plant_type
-    from open_garden_planner.ui.canvas.footprints import bed_membership_point
-    from open_garden_planner.ui.canvas.items import GardenItemMixin
 
-    if not isinstance(item, GardenItemMixin) or not is_plant_type(item.object_type):
+    change = bed_link_change(ctx.scene, item, delta=delta)
+    if change is None:
         return False, None, None
-
-    plant_center = bed_membership_point(item)
-    if delta is not None:
-        plant_center = plant_center + delta
-
-    current_parent_id = item.parent_bed_id
-    new_bed = ctx.scene.find_smallest_bed_containing(plant_center)
-    new_parent_id = (
-        new_bed.item_id
-        if new_bed is not None and isinstance(new_bed, GardenItemMixin)
-        else None
-    )
-    if new_parent_id == current_parent_id:
-        return False, None, None
-
-    cmd = SetParentBedCommand(
-        ctx.scene, cast(Any, item), current_parent_id, new_parent_id
-    )
+    cmd = SetParentBedCommand(ctx.scene, cast(Any, item), *change)
+    new_parent_id = change[1]
     return True, str(new_parent_id) if new_parent_id is not None else None, cmd
 
 
