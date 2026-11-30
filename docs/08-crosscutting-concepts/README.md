@@ -2383,6 +2383,19 @@ independent review found missing behind a green suite.
 - **A cache makes "build twice and compare" compare one build with itself.** With the shape
   cache warm, the determinism tests passed with unseeded dice. A test that is about BUILDING
   clears the cache first (`build_cold`), and says so.
+- **Count the builds before a test file shares one, and profile before blaming the builder
+  (#1058).** A slow geometry file is not proof that it builds the same mesh again. Count
+  first: a scratch pytest plug-in (outside the repository, loaded with `-p`) wraps each
+  builder and counts its calls per argument tuple. Share a build only where calls divided by
+  different tuples is 1.5 or more. The shared build is a module-level `functools.cache`
+  helper keyed on hashable arguments only (recipe key, size, seed, LOD). Each numpy array it
+  returns that does not come from a `Mesh` gets `setflags(write=False)`; a `Mesh` from
+  `from_arrays` is read-only already. A test that checks a cold build, the cache,
+  determinism or a build count, or that changes the mesh, builds for itself. In #1058 no
+  file reached the ratio (the product caches and the files' own caches already share), and
+  the slowest bloom tests spent their time in the test's own every-pair distance check, not
+  in `forge_plant`. The cell-by-cell search that replaced it, `_nearest_cm`, is held to the
+  every-pair answer bit for bit by a dense known-answer test.
 - **A cache is tested at its cap, with the access pattern of its user.** Least-recently-used is
   the worst policy for a consumer that asks for the same keys in the same order every tick: at
   capacity + 1 the hit rate goes from 100 % to 0. Stand a test AT the cap, one past it and far
