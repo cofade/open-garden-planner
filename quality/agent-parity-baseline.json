@@ -18,7 +18,7 @@
     "AutoAssignPermacultureCommand": 1,
     "BooleanShapeCommand": 1,
     "ChamferCornerCommand": 1,
-    "ChangeObjectTypeCommand": 2,
+    "ChangeObjectTypeCommand": 1,
     "ChangePropertyCommand": 5,
     "CircularArrayCommand": 1,
     "CompoundCommand": 9,
@@ -72,8 +72,8 @@
     "UngroupCommand": 1
   },
   "G1_stack_calls": {
-    "execute": 99,
-    "register_applied": 10,
+    "execute": 98,
+    "register_applied": 9,
     "register_applied_with_membership": 14
   },
   "G2_writes": {
@@ -160,9 +160,7 @@
     "UiStateStore.save_geometry": 1,
     "UiStateStore.save_splitter": 2
   },
-  "G3_constructions": {
-    "ChangePropertyCommand": 5
-  },
+  "G3_constructions": {},
   "g7": {
     "qaction": 115,
     "qshortcut": 1,

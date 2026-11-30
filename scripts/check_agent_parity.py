@@ -11,7 +11,9 @@ that the GUI and the MCP tool both call. These gates make the build enforce it:
   mutators of the app-wide stores and the ``AppSettings`` property setters. Calls
   inside a ``Command`` subclass (the undo path itself) and an object's calls on
   itself are not counted. A partition check keeps the store table complete.
-- **G3** counts the constructions of ``ChangePropertyCommand`` anywhere.
+- **G3** allows ``ChangePropertyCommand`` to be constructed only in the object
+  property table's one applicator, ``ui/object_property_apply.py`` (#816): every
+  other construction is counted against a baseline of zero.
 - **G6** forbids dialogs and ``.exec(`` calls inside ``ui/operations/``.
 - **G7** (#815, ``scripts/agent_parity_gui_sources.py``) counts the GUI entry points
   that do not declare their operation through ``ui/operations/binding.py``.
@@ -88,12 +90,14 @@ EXEMPTION_CATEGORIES: dict[str, str] = {
     "process": "Exit",
 }
 PROPERTY_COMMAND = "ChangePropertyCommand"
+#: The one module that may construct it (G3, #816), relative to the package.
+PROPERTY_MODULE = "ui/object_property_apply.py"
 SECTIONS = ("G1_constructions", "G1_stack_calls", "G2_writes", "G3_constructions")
 SECTION_TEXT = {
     "G1_constructions": "is constructed {n} times outside ui/operations/",
     "G1_stack_calls": "is called {n} times outside ui/operations/",
     "G2_writes": "is written {n} times outside ui/operations/",
-    "G3_constructions": "is constructed {n} times",
+    "G3_constructions": f"is constructed {{n}} times outside {PROPERTY_MODULE}",
 }
 SECTION_FIX = {
     "G1_constructions": "build the command inside an operation in "
@@ -350,7 +354,7 @@ def _count(tree: Tree, live: list[dict[str, Any]]) -> tuple[Counts, list[str]]:
         rel = module.rel
         outside = not in_operations(rel)
         for site in module.calls:
-            if site.name == PROPERTY_COMMAND:
+            if site.name == PROPERTY_COMMAND and rel != PROPERTY_MODULE:
                 counts.add("G3_constructions", PROPERTY_COMMAND, rel, site.line)
             if not outside:
                 continue

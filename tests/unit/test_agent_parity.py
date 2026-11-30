@@ -173,13 +173,12 @@ def test_the_scan_actually_covers_the_package() -> None:
     assert sections["G1_stack_calls"].keys() == {
         "execute", "register_applied", "register_applied_with_membership",
     }
-    # Since #816 the property table's one applicator is the only constructor; the
-    # scanner must see every one of its sites and none elsewhere.
-    g3_sites = report.counts.sites[("G3_constructions", "ChangePropertyCommand")]
-    assert len(g3_sites) == sections["G3_constructions"]["ChangePropertyCommand"] >= 3
-    assert {site.rsplit(":", 1)[0] for site in g3_sites} == {
-        f"{PKG}/ui/object_property_apply.py"
-    }
+    # Since #816 the property table's one applicator is the only constructor (G3 is a
+    # path rule): the scanner sees its sites there and counts none elsewhere.
+    applicator = tree.modules["ui/object_property_apply.py"]
+    assert sum(site.name == "ChangePropertyCommand" for site in applicator.calls) >= 3
+    assert ("G3_constructions", "ChangePropertyCommand") not in report.counts.sites
+    assert sections["G3_constructions"] == {}
     owners = {key.split(".")[0] for key in sections["G2_writes"]}
     assert {
         "ProjectManager", "AppSettings", "SeedInventoryStore", "PlantListStore",
@@ -481,21 +480,39 @@ def test_planted_new_public_store_method_fails(copy: Path) -> None:
 # ------------------------------------------------------------------------ G3
 
 
-def test_planted_property_command_counts_even_inside_an_operation(copy: Path) -> None:
-    before = count(copy, "G3_constructions", "ChangePropertyCommand")
-    plant(copy, "ui/operations/__init__.py", "")
+@pytest.mark.parametrize("where", [
+    "ui/operations/planted.py",  # even inside an operation
+    "ui/panels/planted.py",
+])
+def test_a_property_command_outside_the_applicator_fails(copy: Path, where: str) -> None:
+    """G3 is a path rule since #816: only ui/object_property_apply.py constructs it."""
+    assert count(copy, "G3_constructions", "ChangePropertyCommand") == 0
     plant(
-        copy, "ui/operations/planted.py",
+        copy, where,
         "from open_garden_planner.core.commands import ChangePropertyCommand\n\n"
         "def rename(ctx, item):\n    return ChangePropertyCommand(item, 'name', 'a', 'b')\n",
     )
+    g3 = [error for error in check(copy) if ": G3: " in error]
+    assert len(g3) == 1, g3
+    assert g3[0].startswith(
+        f"{PKG}/{where}:4: G3: ChangePropertyCommand is constructed 1 times outside "
+        "ui/object_property_apply.py, baseline 0. Fix: set the property through the object "
+        "property table and its one applicator, ui/object_property_apply.py (#816)"
+    ), g3
+
+
+def test_a_construction_inside_the_applicator_is_no_g3_finding(copy: Path) -> None:
+    """The applicator itself may construct it (G1 still counts the site: it is outside
+    ui/operations/)."""
+    path = copy / PKG / "ui/object_property_apply.py"
+    path.write_text(
+        path.read_text(encoding="utf-8")
+        + "\n\ndef planted(item):\n    return ChangePropertyCommand(item, 'name', 'a', 'b')\n",
+        encoding="utf-8",
+    )
     errors = check(copy)
-    assert len(errors) == 1, errors
-    assert (
-        f"G3: ChangePropertyCommand is constructed {before + 1} times, baseline {before}. "
-        "Fix: set the property through the object property table and its one applicator, "
-        "ui/object_property_apply.py (#816)"
-    ) in errors[0]
+    assert [error for error in errors if ": G3: " in error] == []
+    assert any(": G1: ChangePropertyCommand" in error for error in errors), errors
 
 
 # ------------------------------------------------------------------------ G6
