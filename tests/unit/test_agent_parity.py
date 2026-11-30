@@ -364,6 +364,58 @@ def test_planted_stack_push_fails(copy: Path) -> None:
     ) in errors[0]
 
 
+@pytest.mark.parametrize(
+    ("label", "source"),
+    [
+        ("a bound-method alias",
+         "def push(view, cmd):\n    run = view.command_manager.execute\n    run(cmd)\n"),
+        ("a getattr call with a literal name",
+         "def push(view, cmd):\n    getattr(view.command_manager, 'execute')(cmd)\n"),
+        ("a reference handed to a callback",
+         "def push(view, cmd, later):\n    later(view.command_manager.execute, cmd)\n"),
+    ],
+)
+def test_an_indirect_stack_push_is_counted(copy: Path, label: str, source: str) -> None:
+    before = count(copy, "G1_stack_calls", "execute")
+    plant(copy, "ui/planted.py", source)
+    errors = check(copy)
+    assert len(errors) == 1, (label, errors)
+    assert (
+        f"G1: execute is called {before + 1} times outside ui/operations/, baseline {before}"
+    ) in errors[0], label
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "def push(stack, cmd):\n    run = stack.execute\n    run(cmd)\n",
+        "def push(stack, cmd):\n    getattr(stack, 'execute')(cmd)\n",
+    ],
+)
+def test_an_indirect_push_on_an_unknown_receiver_fails_closed(copy: Path, source: str) -> None:
+    plant(copy, "ui/planted.py", source)
+    [error] = check(copy)
+    assert error.startswith(
+        f"{PKG}/ui/planted.py:2: G1: cannot tell whether stack.execute(...) pushes onto the "
+        "undo stack."
+    )
+
+
+def test_a_store_mutator_handed_on_as_a_callback_is_counted(copy: Path) -> None:
+    """``QTimer.singleShot(0, pm.mark_dirty)``-style: the write happens later. (Not a
+    ``clicked.connect``: that is also a G7 site and would add a second finding.)"""
+    before = count(copy, "G2_writes", "ProjectManager.mark_dirty")
+    plant(
+        copy, "ui/planted.py",
+        "def wire(self, later):\n    later(0, self._project_manager.mark_dirty)\n",
+    )
+    [error] = check(copy)
+    assert (
+        f"G2: ProjectManager.mark_dirty is written {before + 1} times outside ui/operations/, "
+        f"baseline {before}"
+    ) in error
+
+
 def test_planted_command_class_outside_the_command_modules_fails(copy: Path) -> None:
     plant(
         copy, "ui/planted.py",
@@ -584,6 +636,54 @@ def test_planted_dialog_in_an_operation_fails(copy: Path) -> None:
 def test_every_dialog_name_is_caught_as_a_module_attribute(name: str) -> None:
     facts = sources.module_facts("ui/operations/x.py", f"import w\nw.{name}.getText(1)\n")
     assert (2, name) in facts.dialog_refs
+
+
+# --------------------------------------------------------------- known holes
+#
+# The gates catch mistakes, not deliberate evasion (§8.38, ADR-084 #814 addendum).
+# Each hole the docs list is planted here as xfail(strict=True): the day one closes,
+# its test passes, strict xfail turns that into a failure, and the docs are updated.
+
+HOLE = "known hole, listed in §8.38 and the ADR-084 #814 addendum"
+
+
+@pytest.mark.xfail(strict=True, reason=HOLE)
+def test_known_hole_a_command_class_held_in_a_dict(copy: Path) -> None:
+    plant(
+        copy, "ui/planted.py",
+        "from open_garden_planner.core.commands import CreateItemCommand\n"
+        "KINDS = {'create': CreateItemCommand}\n\n"
+        "def make(scene, item):\n    return KINDS['create'](scene, item, 'x')\n",
+    )
+    assert check(copy) != []
+
+
+@pytest.mark.xfail(strict=True, reason=HOLE)
+def test_known_hole_a_setting_written_through_setattr(copy: Path) -> None:
+    plant(copy, "ui/planted.py", "def f():\n    setattr(get_settings(), 'language', 'de')\n")
+    assert check(copy) != []
+
+
+@pytest.mark.xfail(strict=True, reason=HOLE)
+def test_known_hole_a_getattr_with_a_computed_name(copy: Path) -> None:
+    plant(
+        copy, "ui/planted.py",
+        "def push(view, cmd, name='execute'):\n    getattr(view.command_manager, name)(cmd)\n",
+    )
+    assert check(copy) != []
+
+
+@pytest.mark.xfail(strict=True, reason=HOLE)
+def test_known_hole_a_net_zero_move_of_a_push(copy: Path) -> None:
+    """Counts are keyed by method name, not by site: removing one old ``execute`` push
+    and adding a new one elsewhere leaves the count, and the gate, unchanged."""
+    path = copy / PKG / "ui/panels/plant_database_panel.py"
+    text = path.read_text(encoding="utf-8")
+    old = "mgr.execute(cmd)"
+    assert old in text
+    path.write_text(text.replace(old, "pass  # moved", 1), encoding="utf-8")
+    plant(copy, "ui/planted.py", "def push(view, cmd):\n    view.command_manager.execute(cmd)\n")
+    assert check(copy) != []
 
 
 # ------------------------------------------------------------------ baseline

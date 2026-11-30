@@ -269,6 +269,11 @@ DIALOG_NAMES = frozenset(
 )
 EXEC_NAMES = frozenset({"exec", "exec_"})
 
+#: Method names whose bound reference is recorded as a call (``Site.reference``).
+REFERENCE_NAMES = frozenset(
+    {*STACK_METHODS, STACK_HELPER, *EXEC_NAMES, *(m for s in SURFACES for m in s.mutators)}
+)
+
 # ------------------------------------------------------------------ the facts
 
 
@@ -301,6 +306,10 @@ class Site:
     classes: tuple[str, ...]
     #: Dotted qualified name of the enclosing function ('' at module or class scope).
     function: str
+    #: True for a bound-method reference that is not called where it is written
+    #: (``push = manager.execute``, ``signal.connect(pm.mark_dirty)``): it is counted
+    #: like a call, because it is one later.
+    reference: bool = False
 
 
 @dataclass(frozen=True)
@@ -405,7 +414,8 @@ _LITERALS = (
 )
 
 
-_RawCall = tuple[int, str, bool, "str | None", int, tuple[str, ...], str]
+_RawCall = tuple[int, str, bool, "str | None", int, tuple[str, ...], str, bool]
+
 
 
 class _Walker:
@@ -417,6 +427,7 @@ class _Walker:
         self.class_nodes: list[tuple[ast.ClassDef, tuple[str, ...]]] = []
         self.self_attrs: dict[tuple[str, ...], set[str]] = {}
         self.raw_calls: list[_RawCall] = []
+        self.call_funcs: set[int] = set()
         self.raw_writes: list[tuple[int, str, bool, bool]] = []
         self.stores: list[Site] = []
         self.raw_bindings: list[Binding] = []
@@ -427,8 +438,11 @@ class _Walker:
         aliases = _resolved(self.raw_aliases)
         self.aliases = aliases
         self.calls = [
-            Site(line, aliases.get(name, name) if bare else name, receiver, nargs, classes, fn)
-            for line, name, bare, receiver, nargs, classes, fn in self.raw_calls
+            Site(
+                line, aliases.get(name, name) if bare else name, receiver, nargs, classes, fn,
+                reference,
+            )
+            for line, name, bare, receiver, nargs, classes, fn, reference in self.raw_calls
         ]
         self.bindings = [
             Binding(b.target, b.kind, aliases.get(b.value, b.value)) if b.kind == "call" else b
@@ -512,8 +526,25 @@ class _Walker:
             self.store(node.target, classes, function)
         elif isinstance(node, ast.Name):
             self.reference(node.lineno, node.id)
+            if (
+                node.id == STACK_HELPER
+                and isinstance(node.ctx, ast.Load)
+                and id(node) not in self.call_funcs
+            ):
+                self.raw_calls.append(
+                    (node.lineno, node.id, True, None, 1, classes, function, True)
+                )
         elif isinstance(node, ast.Attribute):
             self.reference(node.lineno, node.attr)
+            if (
+                node.attr in REFERENCE_NAMES
+                and isinstance(node.ctx, ast.Load)
+                and id(node) not in self.call_funcs
+            ):
+                self.raw_calls.append(
+                    (node.lineno, node.attr, False, receiver_key(node.value), 1, classes,
+                     function, True)
+                )
         elif isinstance(node, ast.Import | ast.ImportFrom):
             for alias in node.names:
                 self.reference(node.lineno, alias.name.split(".")[-1])
@@ -532,14 +563,31 @@ class _Walker:
 
     def call(self, node: ast.Call, classes: tuple[str, ...], function: str) -> None:
         func = node.func
+        self.call_funcs.add(id(func))
+        nargs = len(node.args) + len(node.keywords)
+        if (
+            isinstance(func, ast.Call)
+            and isinstance(func.func, ast.Name)
+            and func.func.id == "getattr"
+            and len(func.args) >= 2
+            and isinstance(func.args[1], ast.Constant)
+            and isinstance(func.args[1].value, str)
+        ):
+            # ``getattr(cm, "execute")(cmd)`` is ``cm.execute(cmd)``. A computed name
+            # (``getattr(cm, name)``) cannot be read; that hole is documented (§8.38).
+            self.raw_calls.append(
+                (node.lineno, func.args[1].value, False, receiver_key(func.args[0]), nargs,
+                 classes, function, False)
+            )
         # A bare name resolves through the module's aliases (``import A as B``,
         # ``B = A``); an attribute call keeps its attribute name, which is the
         # real one (``commands.CreateItemCommand(...)``).
         bare = isinstance(func, ast.Name)
         name = func.id if isinstance(func, ast.Name) else tail(func)
         receiver = receiver_key(func.value) if isinstance(func, ast.Attribute) else None
-        nargs = len(node.args) + len(node.keywords)
-        self.raw_calls.append((node.lineno, name, bare, receiver, nargs, classes, function))
+        self.raw_calls.append(
+            (node.lineno, name, bare, receiver, nargs, classes, function, False)
+        )
         self.raw_writes.append((node.lineno, name, bare, bare and _open_writes(node)))
 
     def store(self, target: ast.expr, classes: tuple[str, ...], function: str) -> None:

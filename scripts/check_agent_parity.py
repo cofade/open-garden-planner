@@ -420,7 +420,9 @@ def _count(tree: Tree, live: list[dict[str, Any]]) -> tuple[Counts, list[str]]:
             elif site.name == STACK_HELPER:
                 if not _exempted(rel, site, None, live):
                     counts.add("G1_stack_calls", site.name, rel, site.line)
-            elif site.name in STACK_METHODS and site.receiver is not None and site.nargs >= 1:
+            elif site.name in STACK_METHODS and site.receiver is not None and (
+                site.nargs >= 1 or site.reference
+            ):
                 receiver = site.receiver
                 if receiver in ("self", "cls") and _innermost(site) in managers:
                     continue  # the manager's own bookkeeping
