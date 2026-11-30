@@ -5529,7 +5529,8 @@ A theme listener registered at import clears the provider cache on every
 `refresh_theme_icons()` on the three toolbars — buttons re-request icons,
 `gallery_data.refresh_icon_thumbnails` re-renders icon-derived gallery
 thumbnails (species/texture art is theme-neutral and untouched), each
-`CategoryDropdown.refresh_thumbnails()` re-pulls its labels — and on the
+`CategoryDropdown.refresh_thumbnails()` re-pulls the labels of the tiles it
+has already shown (§8.21.7) — and on the
 main window (tracked `_icon_actions` menu replay; since #310 also
 `_icon_labels` for status-bar pixmap labels, `_tab_icons` for the dashboard
 tabs and the frost badge's last state) and on every panel/widget that
@@ -5609,6 +5610,61 @@ screens and scroll independently when the work area is short. The same
 thumbnail buttons are packed into the first available rows on every filter
 edit, then the results return to the top. An empty result has a status label.
 Reopening starts a new browse session with both filter types cleared.
+
+### 8.21.7 Gallery thumbnails are rendered on first use (#1057)
+
+`build_toolbar_categories()` builds every gallery item, but a sprite picture
+(plant category, species, furniture, infrastructure, the painted pergola and
+string lights) is a `thumbnail_factory`, not a pixmap: the first read of
+`GalleryItem.thumbnail` renders it and keeps it. A dropdown tile reads it in
+its first `showEvent`; the global search reads it when the item first appears
+in its results; a drag reads it when it starts. Themed icons and the cheap
+texture and colour tiles stay eager. Measured offscreen (mean of 8 builds after
+one warm-up, `GardenPlannerApp()` on one machine, read the ratio):
+
+| | `GardenPlannerApp()` build | First open of a dropdown | Later opens |
+|---|---|---|---|
+| Eager (before) | 0.729 s | 1 to 16 ms | 1 to 35 ms |
+| Deferred | 0.133 s | 1 to 140 ms (Flowers, 29 tiles) | 1 to 5 ms |
+| Deferred, pointer rested on the button first | 0.133 s | 1 to 5 ms | 1 to 5 ms |
+
+The pointer entering a category button puts that category's deferred pictures
+at the head of the toolbar's ONE prefetch queue (`CategoryToolbar._queue_prefetch`).
+One zero-interval `QTimer` per window renders one picture per event-loop turn in
+total, however many buttons were hovered (at most 5 ms for a sprite; the
+pergola's first picture costs about 70 ms when its painter module is not
+imported yet, which the main window imports at start). Hiding the toolbar, or
+closing its window, stops the timer and drops the queue; the next hover queues
+again. The hover itself costs under 0.2 ms, and a button's event filter is
+removed once its category is fully rendered. A tile still renders whatever the prefetch has not reached when
+it is first shown, so a keyboard user, or a click within the first few turns,
+pays the first-open cost of the table's second row. The first keystroke in the
+global search renders the pictures of its first results (at most
+`MAX_RESULTS`) in `_ResultsPopup.populate`, the same kind of one-time cost.
+
+`--selftest` checks the gallery in the frozen bundle (`main._selftest_gallery`,
+the #277 rule): the start-up smoke drew every thumbnail before the deferral and
+draws none now. A non-null picture proves nothing, because a missing species
+file falls back to its category's sprite and a missing furniture file to a
+coloured circle. So each item carries the `sprite_path` the gallery maps for it
+before any fallback, and `gallery_data.bundled_sprite_problems` checks that each
+mapped file exists and is a valid SVG, and that a species drawn with a category
+sprite is listed in `GALLERY_CATEGORY_FALLBACKS` (Miscanthus and Windmill Palm,
+#940). Then the block reads every picture, the painted ones included. A sprite
+missing from the bundle fails `--selftest`, and so the release.
+
+A tile whose factory raises logs the error, shows "?" and tries again on its
+next show; the idle prefetch leaves such an item to the tile. The search row
+and the drag read through `gallery_data.safe_thumbnail`, which logs and gives
+the "?" picture (`question_mark_thumbnail`) instead of an error dialog. The
+selftest reads `thumbnail` directly and stays strict.
+
+A process-wide cache of the rendered sprites was measured as well and not
+added: after the deferral a window build renders no sprite at all, and the
+product builds one window, so a cache only helps a second window in the same
+process that opens its dropdowns (opening all 11 in such a window: 0.615 s
+without, 0.038 s with). A cache key would have to name file, size, device pixel
+ratio and theme; the deferral needs no key. PF-UI-44 holds the refresh rule.
 
 ## 8.22 Plant Sprite Pipeline (#281, ADR-040)
 
