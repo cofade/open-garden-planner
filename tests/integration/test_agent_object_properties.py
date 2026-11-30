@@ -18,7 +18,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 import pytest
-from PyQt6.QtCore import QPointF
+from PyQt6.QtCore import QPointF, Qt
 from PyQt6.QtWidgets import QMessageBox
 
 from open_garden_planner.app.application import GardenPlannerApp
@@ -280,6 +280,13 @@ def test_plant_details_over_mcp_are_one_undo_step(window: GardenPlannerApp, qtbo
 # ── the GUI paths share the bodies ──────────────────────────────────────────
 
 
+def _with_roof(object_type: ObjectType) -> RectangleItem:
+    item = RectangleItem(0, 0, 300, 200, object_type=object_type)
+    item.metadata["roof_style"] = "gable"
+    item._setup_styling()  # as the roof_style write does
+    return item
+
+
 def _look(item: Any) -> tuple[Any, ...]:
     return (item.object_type, item.pen(), item.brush().style(), item.brush().color(),
             item.fill_color, item.fill_pattern, item.stroke_color, item.stroke_width)
@@ -290,6 +297,10 @@ def _look(item: Any) -> tuple[Any, ...]:
     (lambda: CircleItem(100, 100, 50), ObjectType.TREE),             # a sprite-painted plant
     (lambda: RectangleItem(0, 0, 200, 100), ObjectType.RAISED_BED),
     (lambda: _polygon(ObjectType.LAWN), ObjectType.TERRACE_PATIO),
+    # a TOOL_SHED with an explicit roof paints its pen and fill (rectangle_item's
+    # explicit_tool_shed), a sprite otherwise: both directions
+    (lambda: _with_roof(ObjectType.GARAGE_SHED), ObjectType.TOOL_SHED),
+    (lambda: _with_roof(ObjectType.TOOL_SHED), ObjectType.GARAGE_SHED),
 ])
 def test_panel_menu_and_agent_give_the_same_item(window: GardenPlannerApp, qtbot: Any,
                                                  make: Callable[[], Any],
@@ -318,5 +329,7 @@ def test_panel_menu_and_agent_give_the_same_item(window: GardenPlannerApp, qtbot
     fresh._setup_styling()
     assert _look(panel_item) == _look(menu_item) == _look(agent_item)
     assert (panel_item.pen(), panel_item.brush().style()) == (fresh.pen(), fresh.brush().style())
+    if target is ObjectType.TOOL_SHED:  # with its explicit roof: a painted outline
+        assert panel_item.pen().style() != Qt.PenStyle.NoPen
     assert manager.undo_depth == depth + 3, "one step each"
     qtbot.wait(1)  # the panel's deferred refresh
