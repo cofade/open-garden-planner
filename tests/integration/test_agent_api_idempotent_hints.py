@@ -14,8 +14,10 @@ is the counter-check that the comparison sees a change at all.
 from __future__ import annotations
 
 import asyncio
+import re
 import threading
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -170,3 +172,166 @@ def test_each_idempotent_layer_and_object_tool_changes_nothing_on_a_repeat(
     # one cannot be declared idempotent without being checked.
     assert _idempotent_tools_of("layers") <= set(out["seen"])
     assert {"set_object_position", "delete_object"} <= set(out["seen"])
+
+
+# ---------------------------------------------------------------------------
+# The rest of the idempotent tools: species, parent bed, resize, vertex, manual
+# tasks and the four file tools. One parametrised case each, so a hint cannot be
+# declared without a repeat being run.
+# ---------------------------------------------------------------------------
+
+#: What a case hands back: the repeated call, the objects whose full detail is part of
+#: the compared state, and (file tools) the files that call writes.
+Case = tuple[str, dict[str, Any], list[str], list[Path]]
+Setup = Callable[[Any, Path], Awaitable[Case]]
+
+_TIMESTAMP = re.compile(
+    rb"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?"
+    rb"|D:\d{14}[^)]*|/ID\s*\[[^\]]*\]"
+    # A drawing's creation/update times (Julian dates) and its GUIDs, an XMP document id.
+    rb"|(?<=\$TDCREATE)\s+40\s+[\d.]+|(?<=\$TDUPDATE)\s+40\s+[\d.]+"
+    rb"|(?<=\$TDUCREATE)\s+40\s+[\d.]+|(?<=\$TDUUPDATE)\s+40\s+[\d.]+"
+    rb"|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+)
+
+
+def _file_state(files: list[Path], root: Path) -> tuple[Any, ...]:
+    """The folder's file set, and each written file's bytes without embedded times."""
+    names = sorted(p.name for p in root.iterdir())
+    return (names, [_TIMESTAMP.sub(b"<t>", p.read_bytes()) for p in files if p.is_file()])
+
+
+async def _plan_state(session: Any, ids: list[str]) -> tuple[Any, ...]:
+    """Layers, the object list, each named object in full, its geometry and the tasks."""
+    parts: list[Any] = list(await _state(session))
+    for item in ids:
+        detail = await session.call_tool("get_object", {"item_id": item})
+        assert not detail.isError, detail.content
+        parts.append(detail.structuredContent)
+        geometry = await session.call_tool("get_geometry", {"item_id": item})
+        parts.append(None if geometry.isError else geometry.structuredContent)
+    tasks = await session.call_tool("get_tasks", {})
+    assert not tasks.isError, tasks.content
+    parts.append(tasks.structuredContent)
+    return tuple(parts)
+
+
+async def _create(session: Any, **args: Any) -> str:
+    return str((await _ok(session, "create_object", args))["item_id"])
+
+
+async def _case_set_species(session: Any, _tmp: Path) -> Case:
+    tree = await _create(session, object_type="TREE", x=800.0, y=600.0, radius=45.0)
+    return "set_species", {"item_id": tree, "species": "Tomato"}, [tree], []
+
+
+async def _case_set_parent_bed(session: Any, _tmp: Path) -> Case:
+    # A plant created inside a bed is linked to it, so the repeated call detaches it.
+    bed = await _create(
+        session, object_type="RAISED_BED", x=800.0, y=600.0, width=400.0, height=300.0
+    )
+    tree = await _create(session, object_type="TREE", x=800.0, y=600.0, radius=45.0)
+    return "set_parent_bed", {"item_id": tree, "bed_id": None}, [tree, bed], []
+
+
+async def _case_resize_object(session: Any, _tmp: Path) -> Case:
+    bed = await _create(
+        session, object_type="RAISED_BED", x=800.0, y=600.0, width=400.0, height=300.0
+    )
+    return "resize_object", {"item_id": bed, "width": 250.0, "height": 150.0}, [bed], []
+
+
+async def _case_set_vertex(session: Any, _tmp: Path) -> Case:
+    poly = await _create(
+        session,
+        object_type="GENERIC_POLYGON",
+        points=[[100.0, 100.0], [400.0, 100.0], [400.0, 300.0], [100.0, 300.0]],
+    )
+    return "set_vertex", {"item_id": poly, "index": 1, "x": 450.0, "y": 80.0}, [poly], []
+
+
+async def _case_edit_manual_task(session: Any, _tmp: Path) -> Case:
+    task = (await _ok(session, "add_manual_task", {"title": "Order seed"}))["task_id"]
+    args = {"task_id": task, "title": "Order seed potatoes", "notes": "Two kilos"}
+    return "edit_manual_task", args, [], []
+
+
+async def _case_delete_manual_task(session: Any, _tmp: Path) -> Case:
+    task = (await _ok(session, "add_manual_task", {"title": "Order seed"}))["task_id"]
+    return "delete_manual_task", {"task_id": task}, [], []
+
+
+async def _file_case(session: Any, tmp: Path, tool: str, name: str, **extra: Any) -> Case:
+    await _create(session, object_type="TREE", x=800.0, y=600.0, radius=45.0)
+    target = tmp / name
+    return tool, {"file_path": str(target), **extra}, [], [target]
+
+
+async def _case_save_plan(session: Any, tmp: Path) -> Case:
+    return await _file_case(session, tmp, "save_plan", "idem.ogp")
+
+
+async def _case_export_pdf(session: Any, tmp: Path) -> Case:
+    return await _file_case(session, tmp, "export_pdf", "idem.pdf")
+
+
+async def _case_export_dxf(session: Any, tmp: Path) -> Case:
+    return await _file_case(session, tmp, "export_dxf", "idem.dxf")
+
+
+async def _case_export_csv(session: Any, tmp: Path) -> Case:
+    return await _file_case(session, tmp, "export_csv", "idem.csv", kind="shopping_list")
+
+
+_REST: dict[str, Setup] = {
+    "set_species": _case_set_species,
+    "set_parent_bed": _case_set_parent_bed,
+    "resize_object": _case_resize_object,
+    "set_vertex": _case_set_vertex,
+    "edit_manual_task": _case_edit_manual_task,
+    "delete_manual_task": _case_delete_manual_task,
+    "save_plan": _case_save_plan,
+    "export_pdf": _case_export_pdf,
+    "export_dxf": _case_export_dxf,
+    "export_csv": _case_export_csv,
+}
+_FILE_TOOLS = {"save_plan", "export_pdf", "export_dxf", "export_csv"}
+
+
+@pytest.mark.parametrize("tool", sorted(_REST))
+def test_every_other_idempotent_tool_changes_nothing_on_a_repeat(
+    tool: str, app: GardenPlannerApp, qtbot: Any, tmp_path: Path
+) -> None:
+    async def body(session: Any, out: dict[str, Any]) -> None:
+        name, args, ids, files = await _REST[tool](session, tmp_path)
+        assert name == tool
+        before = await _plan_state(session, ids)
+        files_before = _file_state(files, tmp_path)
+        await _ok(session, name, args)
+        after_first = await _plan_state(session, ids)
+        files_first = _file_state(files, tmp_path)
+        if tool in _FILE_TOOLS:
+            assert files_first != files_before, f"{name}'s first call wrote nothing"
+            assert all(p.is_file() and p.stat().st_size > 0 for p in files)
+        else:
+            assert after_first != before, f"{name}'s first call changed nothing"
+        await session.call_tool(name, args)  # may be refused: that is no change
+        assert await _plan_state(session, ids) == after_first, f"{name} is not idempotent"
+        assert _file_state(files, tmp_path) == files_first, f"{name} is not idempotent"
+        out["tool"] = name
+
+    out = _run(app, body, qtbot)
+    assert out["tool"] == tool
+
+
+def test_the_parametrised_cases_cover_every_remaining_idempotent_tool() -> None:
+    """A tool declared idempotent in any module is exercised here or in the layer and
+    object test above, so no hint is declared without a repeat being run."""
+    declared: set[str] = set()
+    for module in ("plan", "objects", "geometry", "layers", "history", "garden", "files"):
+        declared |= _idempotent_tools_of(module)
+    layer_and_object = {
+        "set_object_layer", "rename_layer", "set_layer_property", "set_active_layer",
+        "set_object_position", "delete_layer", "delete_object",
+    }
+    assert declared - layer_and_object == set(_REST)
