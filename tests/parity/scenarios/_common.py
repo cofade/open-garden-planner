@@ -65,6 +65,18 @@ def constrained_pair(h: Harness, bag: Bag) -> None:
     assert h.plan().get("constraints"), "the constraint is not in the snapshot"
 
 
+def hold_distance(h: Harness, a: str, b: str) -> str:
+    """A DISTANCE constraint between the centres of ``a`` and ``b`` at the distance they
+    already have, made with ``add_constraint`` (#819) so nothing moves; its id."""
+    measured = h.setup("measure_distance", {"id_a": a, "id_b": b})
+    added = h.setup("add_constraint", {
+        "constraint_type": "DISTANCE", "a_item_id": a, "b_item_id": b,
+        "value": measured["distance_cm"],
+    })
+    assert added["moved_item_ids"] == [], "the constraint was set up to need no move"
+    return str(added["constraint_id"])
+
+
 def polygon(h: Harness, bag: Bag, key: str = "poly") -> str:
     return make(
         h, bag, key, object_type="GENERIC_POLYGON",

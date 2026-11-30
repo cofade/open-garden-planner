@@ -403,13 +403,11 @@ def cut_objects(
     deletes them too. The clipboard holds the bed WITH its plants either way. Undo
     restores the objects; it does not empty the clipboard (a clipboard is not plan data).
     """
-    if contained_plants not in ("keep", "delete"):
-        raise OperationRefused(
-            "bad_contained_plants",
-            f"contained_plants must be 'keep' or 'delete', not {contained_plants!r}.",
-        )
+    from open_garden_planner.ui.operations.objects import delete_contained_plants_answer
+
+    delete_plants = delete_contained_plants_answer(contained_plants)
     items = _item_list(ctx, item_ids)
-    outcome = cut_items(ctx, items, delete_contained_plants=contained_plants == "delete")
+    outcome = cut_items(ctx, items, delete_contained_plants=delete_plants)
     command = outcome.command
     return {
         "action": "cut_objects",

@@ -14,7 +14,7 @@ from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, cast
 
-from open_garden_planner.core.operations import operation
+from open_garden_planner.core.operations import OperationRefused, operation
 from open_garden_planner.ui.operations.resolve import (
     clamp_items_to_canvas,
     creation_target_layer,
@@ -565,6 +565,27 @@ class DeleteOutcome:
     ridges: list[Any]
     constraints: list[Any]
     pins: list[Any]
+
+
+#: The answers to the GUI's "Delete Bed" question ("Keep plants", "Delete bed and
+#: plants"), as ``delete_objects`` (#817) and ``cut_objects`` (#832) take them.
+CONTAINED_PLANT_ANSWERS = ("keep", "delete")
+
+
+def delete_contained_plants_answer(contained_plants: str) -> bool:
+    """``delete_items``' ``delete_contained_plants`` for a tool's ``contained_plants``.
+
+    One reading of the answer for every tool whose body is :func:`delete_items`.
+
+    Raises:
+        OperationRefused: ``bad_contained_plants`` for anything but ``"keep"``/``"delete"``.
+    """
+    if contained_plants not in CONTAINED_PLANT_ANSWERS:
+        raise OperationRefused(
+            "bad_contained_plants",
+            f"contained_plants must be 'keep' or 'delete', not {contained_plants!r}.",
+        )
+    return contained_plants == "delete"
 
 
 def delete_items(

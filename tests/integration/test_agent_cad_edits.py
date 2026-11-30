@@ -261,6 +261,50 @@ def test_an_arc_a_bezier_and_helper_geometry_are_listed_and_deletable(
     assert not [o for o in found["after"] if o["item_id"] in found["ids"]]
 
 
+def test_delete_objects_takes_arcs_beziers_and_helper_geometry_in_one_step(
+    window: GardenPlannerApp, qtbot: Any
+) -> None:
+    """delete_objects (#817) addresses the curve and helper ids delete_object takes
+    (#818's include_curves): one call removes an arc, a bezier, a helper line and
+    circle and a rectangle as ONE undo step, and one undo brings them all back."""
+    found: dict[str, Any] = {}
+    rect = str(_rect(window, 900.0, 900.0, 200.0, 100.0).item_id)
+
+    async def body(session: Any) -> None:
+        async def made(tool: str, args: dict[str, Any]) -> str:
+            return str((await session.call_tool(tool, args)).structuredContent["item_id"])
+
+        async def listing() -> list[Any]:
+            return sorted(
+                json.dumps(o, sort_keys=True) for o in
+                (await session.call_tool("list_objects", {})).structuredContent["result"])
+
+        ids = [
+            await made("create_construction_line", {"x1": 0.0, "y1": 0.0, "x2": 300.0, "y2": 0.0}),
+            await made("create_construction_circle", {"x": 400.0, "y": 400.0, "radius_cm": 100.0}),
+            await made("create_arc", {"start_x": 600.0, "start_y": 500.0, "through_x": 500.0,
+                                      "through_y": 600.0, "end_x": 400.0, "end_y": 500.0}),
+            await made("create_bezier", {"anchors": [[0.0, 700.0], [200.0, 800.0], [400.0, 700.0]]}),
+        ]
+        found["ids"] = [*ids, rect]
+        found["before"] = await listing()
+        result = await session.call_tool("delete_objects", {"item_ids": found["ids"]})
+        found["error"] = result.isError
+        found["result"] = result.structuredContent
+        found["left"] = [o for o in await listing() if any(i in o for i in found["ids"])]
+        await session.call_tool("undo", {})
+        found["after_undo"] = await listing()
+
+    _drive(window, qtbot, body)
+
+    assert found["error"] is False, found["result"]
+    assert found["result"]["deleted_count"] == 5
+    assert found["left"] == []
+    assert found["after_undo"] == found["before"]
+    # four creations, then the delete undone by ONE undo: the delete was one step
+    assert window.canvas_view.command_manager.undo_depth == 4
+
+
 # ------------------------------------------------------------------------------ GUI
 
 

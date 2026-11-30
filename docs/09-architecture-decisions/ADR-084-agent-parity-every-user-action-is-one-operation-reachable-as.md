@@ -549,7 +549,9 @@ decisions the issue left to the implementer.
   cannot hand back. Members land on the GROUP's layer (PF-PER-27); `layer_id` reports it when
   all the groups share one, else null.
 - **`delete_objects` answers the GUI's dialog as a parameter**: `contained_plants` is
-  `"keep"` (default, as `delete_object`) or `"delete"`. `delete_object`'s own parameter stays
+  `"keep"` (default, as `delete_object`) or `"delete"`. `cut_objects` (#832) takes the same answer; on the package-2 merge
+  both read it through one helper, `objects.delete_contained_plants_answer` (refusal code
+  `bad_contained_plants`), and both run `objects.delete_items`. `delete_object`'s own parameter stays
   unexposed (the gap above is unchanged; the new tool closes it for lists).
 - **A real defect fixed on the way.** `delete_items` collected an item's constraints through
   the graph's adjacency set, whose iteration order changes from run to run, so the undo
@@ -701,8 +703,11 @@ code differs from the issue text:
   beziers and the helper lines and circles were not addressable. They do appear in
   `list_objects` and `get_object` (the snapshot reports them). `resolve_item` and
   `resolve_read_item` take `include_curves=True`, used by `delete_object`, `get_geometry` and
-  `set_curve_geometry` and nothing else, so no other write tool starts to accept them. The
-  issue's `delete_objects` does not exist at this base. `resolve_item` now refuses with
+  `set_curve_geometry` and nothing else, so no other write tool starts to accept them. On
+  the package-2 merge with #817, `delete_objects` takes them too (`resolve_targets(...,
+  include_curves=True)`, for that tool only): it is `delete_object` for a list, with the same
+  body, so an id one accepts the other accepts (pinned by
+  `test_delete_objects_takes_arcs_beziers_and_helper_geometry_in_one_step`). `resolve_item` now refuses with
   `OperationRefused` codes (`invalid_id`, `unknown_object`, `group_member`, `journal_pin`,
   `locked_layer`); it is still a `ValueError` with the same text.
 - **Behaviour the GUI gained or fixed on the way.** The tools now refuse an object on a locked

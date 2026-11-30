@@ -6,7 +6,14 @@ from uuid import UUID
 
 from tests.parity.harness import Harness, Result
 from tests.parity.scenario import Bag, Refusal, Scenario, Variant
-from tests.parity.scenarios._common import bed, constrained_pair, make, plant, rectangle
+from tests.parity.scenarios._common import (
+    bed,
+    constrained_pair,
+    hold_distance,
+    make,
+    plant,
+    rectangle,
+)
 
 UNKNOWN = "00000000-0000-0000-0000-000000000000"
 NO_OBJECT = f"No object with id {UNKNOWN}"
@@ -70,31 +77,17 @@ def _overlapping(h: Harness, bag: Bag) -> None:
 def _two_constraints(h: Harness, bag: Bag) -> None:
     """Three rectangles; ``a`` is held by one constraint to ``b`` and ``b`` by another to
     ``c``. Deleting ``a`` and ``b`` removes both constraints in the one step."""
-    from open_garden_planner.core.constraints import AnchorRef
-    from open_garden_planner.core.measure_snapper import AnchorType
-
     constrained_pair(h, bag)
     rectangle(h, bag, "c", x=1100.0, y=300.0)
-    h.scene.constraint_graph.add_constraint(
-        AnchorRef(UUID(bag["b"]), AnchorType.CENTER),
-        AnchorRef(UUID(bag["c"]), AnchorType.CENTER),
-        400.0,
-    )
+    hold_distance(h, bag["b"], bag["c"])
 
 
 def _constrained_plant_in_bed(h: Harness, bag: Bag) -> None:
     """A bed whose plant is held by a constraint to ``anchor``; ``rect`` and ``free`` have none."""
-    from open_garden_planner.core.constraints import AnchorRef
-    from open_garden_planner.core.measure_snapper import AnchorType
-
     _bed_plant_and_rect(h, bag)
     rectangle(h, bag, "anchor", x=2200.0, y=400.0)
     rectangle(h, bag, "free", x=2200.0, y=1400.0)
-    h.scene.constraint_graph.add_constraint(
-        AnchorRef(UUID(bag["plant"]), AnchorType.CENTER),
-        AnchorRef(UUID(bag["anchor"]), AnchorType.CENTER),
-        1700.0,
-    )
+    hold_distance(h, bag["plant"], bag["anchor"])
 
 
 def _check_grouped(h: Harness, bag: Bag, result: Result) -> None:

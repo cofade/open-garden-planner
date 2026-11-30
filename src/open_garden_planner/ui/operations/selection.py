@@ -30,6 +30,7 @@ from open_garden_planner.ui.operations.objects import (
     contained_plants as plants_held_by,
 )
 from open_garden_planner.ui.operations.objects import (
+    delete_contained_plants_answer,
     delete_items,
     move_command,
 )
@@ -50,23 +51,21 @@ if TYPE_CHECKING:
     from open_garden_planner.ui.operations.context import OpContext
 
 
-#: ``contained_plants`` answers of ``delete_objects``: the GUI's "Keep plants" and
-#: "Delete bed and plants" buttons.
-CONTAINED_PLANT_ANSWERS = ("keep", "delete")
-
-
 # --------------------------------------------------------------------------- ids
 
 
 def resolve_targets(
-    ctx: OpContext, ids: Any, *, tool: str, param: str = "item_ids"
+    ctx: OpContext, ids: Any, *, tool: str, param: str = "item_ids",
+    include_curves: bool = False,
 ) -> list[Any]:
     """The live items ``ids`` name, or raise ``OperationRefused`` with nothing changed.
 
     The one id check the seven selection tools share: a list of id strings, not empty,
     no id twice (two spellings of one UUID count), and every id through
     ``resolve_item`` (unknown id, group member, journal pin, locked layer), plus the
-    duplicate-UUID guard of the document.
+    duplicate-UUID guard of the document. ``include_curves`` also finds arcs, bezier
+    curves and helper lines and circles (#818), for ``delete_objects`` only, as
+    ``delete_object`` does.
     """
     if not isinstance(ids, list) or not all(isinstance(text, str) for text in ids):
         raise OperationRefused(
@@ -87,7 +86,7 @@ def resolve_targets(
     items: list[Any] = []
     for text in ids:
         try:
-            items.append(resolve_item(ctx, text))
+            items.append(resolve_item(ctx, text, include_curves=include_curves))
         except OperationRefused:
             raise
         except ValueError as exc:
@@ -616,12 +615,8 @@ def delete_objects(
     """
     from open_garden_planner.ui.canvas.items.group_item import selection_tree
 
-    if contained_plants not in CONTAINED_PLANT_ANSWERS:
-        raise OperationRefused(
-            "bad_answer",
-            f"contained_plants must be 'keep' or 'delete', not {contained_plants!r}.",
-        )
-    items = resolve_targets(ctx, item_ids, tool="delete_objects")
+    delete_plants = delete_contained_plants_answer(contained_plants)
+    items = resolve_targets(ctx, item_ids, tool="delete_objects", include_curves=True)
     ridges = [ridge for item in items for ridge in linked_roof_ridge(item)]
     try:
         require_unique_items(ctx, [*items, *ridges], action="delete_objects")
@@ -629,7 +624,7 @@ def delete_objects(
         raise OperationRefused("duplicate_uuid", str(exc)) from exc
     target_ids = {item_uuid(candidate) for candidate in [*items, *ridges]}
 
-    outcome = delete_items(ctx, items, delete_contained_plants=contained_plants == "delete")
+    outcome = delete_items(ctx, items, delete_contained_plants=delete_plants)
     # A completion receipt, as delete_object's: every target UUID is gone from the document.
     remaining = [c for c in document_items(ctx) if item_uuid(c) in target_ids]
     if remaining or outcome.command is None:

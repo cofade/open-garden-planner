@@ -51,7 +51,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         in the plan and detaches them from the bed (they have no parent bed
         afterwards; undo re-links them); 'delete' deletes the plants too. The
         result's deleted_count counts every object removed, including such plants
-        and ridges.
+        and ridges. Arcs, bezier curves and helper (construction) lines and circles
+        can be deleted here too, as with delete_object.
 
         Fails, changing nothing, if the list is empty or names an object twice, if
         any id is invalid or unknown, is a member of a group (address the group

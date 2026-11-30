@@ -539,7 +539,7 @@ def test_delete_puts_the_constraints_back_in_their_original_order(ctx: OpContext
 
 def test_delete_refuses_an_unknown_answer(ctx: OpContext) -> None:
     a = rect(ctx, 0, 0)
-    refuses(ctx, "bad_answer", lambda: delete_objects(ctx, item_ids=[sid(a)],
+    refuses(ctx, "bad_contained_plants", lambda: delete_objects(ctx, item_ids=[sid(a)],
                                                      contained_plants="maybe"))
 
 
