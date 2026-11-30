@@ -375,6 +375,7 @@ class ConstraintGraph:
         anchor_c: AnchorRef | None = None,
         target_x: float | None = None,
         target_y: float | None = None,
+        index: int | None = None,
     ) -> Constraint:
         """Add a constraint between two or three anchors.
 
@@ -389,6 +390,9 @@ class ConstraintGraph:
             anchor_c: Third anchor for ANGLE constraints (point C in A-B-C).
             target_x: For FIXED constraints, the pinned X position in scene units.
             target_y: For FIXED constraints, the pinned Y position in scene units.
+            index: Where to insert it in the graph's order (the saved order); the
+                end when ``None``. An undone removal puts the constraint back where
+                it was, so one undo restores the saved file exactly (#819).
 
         Returns:
             The created Constraint.
@@ -406,6 +410,12 @@ class ConstraintGraph:
             target_y=target_y,
         )
         self._constraints[cid] = constraint
+        if index is not None and index < len(self._constraints) - 1:
+            # Reorder in place: callers may hold the ``constraints`` dict itself.
+            ordered = list(self._constraints.items())
+            ordered.insert(index, ordered.pop())
+            self._constraints.clear()
+            self._constraints.update(ordered)
 
         # Update adjacency for all involved items
         item_a = anchor_a.item_id

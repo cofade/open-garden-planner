@@ -35,7 +35,8 @@ def _anchor(anchor: Any) -> dict[str, Any]:
     }
 
 
-def _constraint(constraint: Any) -> dict[str, Any]:
+def constraint_record(constraint: Any) -> dict[str, Any]:
+    """One constraint as plain data (``get_geometry`` and ``list_constraints``)."""
     return {
         "constraint_id": str(constraint.constraint_id),
         "constraint_type": constraint.constraint_type.name,
@@ -231,7 +232,7 @@ def describe_geometry(
         payload["height_cm"] = float(scene_rect.height())
 
     ordered_constraints = sorted(
-        (_constraint(constraint) for constraint in constraints),
+        (constraint_record(constraint) for constraint in constraints),
         key=lambda value: (value["constraint_type"], value["constraint_id"]),
     )
     payload["constraints"] = ordered_constraints

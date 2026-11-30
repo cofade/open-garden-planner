@@ -1729,3 +1729,111 @@ class ReplaceSpeciesResult(BaseModel):
         description="Plants that already had that species and were left alone."
     )
     undo_description: str = Field(description="What one undo reverses: the whole call.")
+class ObjectAnchor(BaseModel):
+    """One anchor of an object, addressable by constraint tools (#819)."""
+
+    anchor_type: str = Field(
+        description="CENTER, EDGE_TOP, EDGE_BOTTOM, EDGE_LEFT, EDGE_RIGHT, CORNER or "
+        "ENDPOINT. A polygon's or polyline's edge kind follows the edge's CURRENT "
+        "direction and changes when the shape is edited: name such an edge by its "
+        "anchor_index."
+    )
+    anchor_index: int = Field(
+        description="Distinguishes anchors of one kind: the corner, endpoint or edge "
+        "number (0 for the single CENTER and a rectangle's or circle's edges)."
+    )
+    x: float = Field(description="Scene X in centimetres (east is positive).")
+    y: float = Field(description="Scene Y in centimetres (NORTH is positive, CAD Y-up).")
+    compass: str | None = Field(
+        default=None,
+        description="Direction of the anchor from the object's centre, measured in "
+        "the plan ('north', 'south-west', ...); null for the centre itself.",
+    )
+
+
+class AnchorListResult(BaseModel):
+    """Result of ``list_anchors`` (#819)."""
+
+    item_id: str = Field(description="The object the anchors belong to.")
+    anchors: list[ObjectAnchor] = Field(
+        description="Every anchor of the object, in the order the app computes them. "
+        "Empty for an object constraints cannot address (only FIXED takes it)."
+    )
+
+
+class ListedConstraint(GeometryConstraint):
+    """One constraint of the plan with its current state (#819)."""
+
+    satisfied: bool = Field(
+        description="Whether the relation holds now, by the Constraints panel's own "
+        "test (1 cm for lengths, 0.1 cm for coincidence and incidence, 0.5 degrees "
+        "for angles; a FIXED lock always counts as satisfied)."
+    )
+
+
+class ConstraintListResult(BaseModel):
+    """Result of ``list_constraints`` (#819)."""
+
+    constraints: list[ListedConstraint] = Field(
+        description="The constraints in the plan's saved order (oldest first)."
+    )
+
+
+class ConstraintAddResult(BaseModel):
+    """Result of ``add_constraint`` (#819)."""
+
+    action: Literal["add_constraint"] = Field(description="The mutation performed.")
+    undo_description: str = Field(
+        description="What one undo reverses: the new constraint, the moves it made "
+        "and any constraints it replaced, together."
+    )
+    constraint_id: str = Field(description="The new constraint's id.")
+    constraint_type: str = Field(description="The type created (a polygon's "
+                                 "PERPENDICULAR edge pair becomes ANGLE 90).")
+    anchor_a: GeometryAnchor = Field(description="The anchor actually bound as a.")
+    anchor_b: GeometryAnchor = Field(description="The anchor actually bound as b.")
+    anchor_c: GeometryAnchor | None = Field(
+        default=None, description="The anchor actually bound as c, if any."
+    )
+    value: float = Field(
+        description="The stored target: centimetres or degrees, the symmetry axis "
+        "coordinate, the circle radius, an EQUAL size or a rotation, by type."
+    )
+    moved_item_ids: list[str] = Field(
+        description="Objects the constraint moved, turned, resized or deformed."
+    )
+    removed_constraint_ids: list[str] = Field(
+        description="Constraints removed because replace_conflicting was true."
+    )
+
+
+class ConstraintEditResult(BaseModel):
+    """Result of ``edit_constraint_value`` (#819)."""
+
+    action: Literal["edit_constraint_value"] = Field(description="The mutation performed.")
+    undo_description: str = Field(description="What one undo reverses: the edit and its moves.")
+    constraint_id: str = Field(description="The edited constraint.")
+    constraint_type: str = Field(description="Its type.")
+    value: float = Field(description="The new target in centimetres.")
+    moved_item_ids: list[str] = Field(description="Objects the solver moved.")
+
+
+class ConstraintRemoveResult(BaseModel):
+    """Result of ``remove_constraints`` (#819)."""
+
+    action: Literal["remove_constraints"] = Field(description="The mutation performed.")
+    undo_description: str = Field(description="What one undo reverses: every removal.")
+    removed_constraint_ids: list[str] = Field(description="The constraints removed.")
+
+
+class PositionLockResult(BaseModel):
+    """Result of ``lock_object_position`` and ``unlock_object_position`` (#819)."""
+
+    action: Literal["lock_object_position", "unlock_object_position"] = Field(
+        description="The mutation performed."
+    )
+    undo_description: str = Field(description="What one undo reverses.")
+    item_id: str = Field(description="The object locked or unlocked.")
+    constraint_id: str = Field(
+        description="The FIXED constraint that was added (lock) or removed (unlock)."
+    )

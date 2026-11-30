@@ -32,8 +32,8 @@ PACKAGE_PARTS = ["open_garden_planner", "ui", "operations"]
 @pytest.mark.guard
 def test_the_scan_covers_every_domain() -> None:
     names = {path.stem for path in MODULES}
-    assert names >= {"__init__", "context", "resolve", "files", "garden", "geometry",
-                     "history", "layers", "objects", "plan", "properties", "render"}
+    assert names >= {"__init__", "context", "resolve", "constraints", "files", "garden",
+                     "geometry", "history", "layers", "objects", "plan", "properties", "render"}
 
 
 @pytest.mark.guard
@@ -143,8 +143,8 @@ def test_every_body_module_registers_into_the_one_registry() -> None:
     import open_garden_planner.app.agent_host  # noqa: F401  (imports every domain)
 
     domains = {spec.domain for spec in OPERATIONS.values()}
-    assert domains == {"editing", "files", "garden", "geometry", "history", "layers", "objects",
-                       "plan", "properties", "render", "selection"}
+    assert domains == {"constraints", "editing", "files", "garden", "geometry", "history",
+                       "layers", "objects", "plan", "properties", "render", "selection"}
     for spec in OPERATIONS.values():
         assert spec.fn.__module__ == f"open_garden_planner.ui.operations.{spec.domain}"
         assert next(iter(spec.params), None) != "ctx"

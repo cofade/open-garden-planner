@@ -361,6 +361,38 @@ async def _case_set_curve_geometry(session: Any, _tmp: Path, _gui: Gui) -> Case:
     args = {"item_id": arc, "start": [1000.0, 1000.0], "through": [1100.0, 1100.0],
             "end": [1200.0, 1000.0]}
     return "set_curve_geometry", args, [arc], []
+async def _constrained_pair(session: Any) -> tuple[str, str, str]:
+    """Two rectangles 400 cm apart and a DISTANCE constraint of 300 cm between them."""
+    a = await _create(session, object_type="GENERIC_RECTANGLE", x=300.0, y=300.0,
+                      width=200.0, height=100.0)
+    b = await _create(session, object_type="GENERIC_RECTANGLE", x=700.0, y=300.0,
+                      width=200.0, height=100.0)
+    added = await _ok(session, "add_constraint", {
+        "constraint_type": "DISTANCE", "a_item_id": a, "b_item_id": b, "value": 300.0})
+    return a, b, str(added["constraint_id"])
+
+
+async def _case_edit_constraint_value(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    a, b, cid = await _constrained_pair(session)
+    return "edit_constraint_value", {"constraint_id": cid, "value": 500.0}, [a, b], []
+
+
+async def _case_remove_constraints(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    a, b, cid = await _constrained_pair(session)
+    return "remove_constraints", {"constraint_ids": [cid]}, [a, b], []
+
+
+async def _case_lock_object_position(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    rect = await _create(session, object_type="GENERIC_RECTANGLE", x=300.0, y=300.0,
+                         width=200.0, height=100.0)
+    return "lock_object_position", {"item_id": rect}, [rect], []
+
+
+async def _case_unlock_object_position(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    rect = await _create(session, object_type="GENERIC_RECTANGLE", x=300.0, y=300.0,
+                         width=200.0, height=100.0)
+    await _ok(session, "lock_object_position", {"item_id": rect})
+    return "unlock_object_position", {"item_id": rect}, [rect], []
 
 
 #: The cases, by ``tool`` or ``tool:variant`` (a tool may have several).
@@ -381,6 +413,10 @@ _REST: dict[str, Setup] = {
     "set_plant_details": _case_set_plant_details,
     "set_object_height": _case_set_object_height,
     "set_curve_geometry": _case_set_curve_geometry,
+    "edit_constraint_value": _case_edit_constraint_value,
+    "remove_constraints": _case_remove_constraints,
+    "lock_object_position": _case_lock_object_position,
+    "unlock_object_position": _case_unlock_object_position,
 }
 #: The property tools refuse a repeat as ``unchanged`` (ADR-084 addendum, #816).
 _REFUSES_REPEAT = {

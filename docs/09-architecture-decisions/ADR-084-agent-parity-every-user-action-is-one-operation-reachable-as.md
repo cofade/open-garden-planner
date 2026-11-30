@@ -716,3 +716,69 @@ code differs from the issue text:
   `TrimPolylineCommand`, `TrimRectangleCommand`, `SetCurveGeometryCommand` (1 to 0),
   `CompoundCommand` 9 to 6, `CreateItemsCommand` 6 to 5, `ReconcileBedMembershipCommand` 5 to 2,
   `execute` 98 to 90, `register_applied_with_membership` 9 to 8.
+
+## ADR-084 addendum: constraints and the position lock (#819)
+
+Issue #819 gives the 13 constraint tools, the Constraints panel, a dimension's double-click
+and the "Lock position" menu entry their operations and tools. Decisions taken on the way:
+
+- **One body, two layers.** `ui/operations/constraints.py` holds `plan_constraint` (the
+  per-type builders that lived in each tool: anchors, target, the rotation, resize or vertex
+  payload, the rectangle EDGE_LENGTH probe) and `commit_plan` (the extracted
+  `CanvasView._execute_constraint_with_solve`: attached-datum gate, feasibility, conflict
+  scan, trial solve, ONE push). The registered `add_constraint` resolves ids to anchors and
+  calls both; the tools call them through `CanvasView.apply_constraint`, which keeps the GUI's
+  answers (`run_constraint_operation`: the conflict dialog, the attached-datum status
+  message). `_execute_constraint_with_solve(command)` stays as a thin adapter for callers that
+  build a command (tests); its fields become a plan. The tools keep their message boxes,
+  keyed on the refusal code, in their original translation contexts, so no string moved.
+  The trial-solve helpers (`_compute_constraint_solve_moves`, `_constraint_reference_pins`,
+  `_gather_deformable_info`, `is_constraint_feasible`) stay on the view and are called, not
+  copied: they open no window. A new domain, `constraints`, toolset `cad`.
+- **Each type keeps its present checks (known debt).** Feasibility runs only for DISTANCE,
+  HORIZONTAL, VERTICAL, the two axis distances, COINCIDENT, POINT_ON_EDGE and POINT_ON_CIRCLE
+  (and a polygon's EDGE_LENGTH); ANGLE, SYMMETRY and FIXED are only conflict-scanned;
+  PARALLEL, PERPENDICULAR and EQUAL are executed as built, with neither. The table is
+  `FEASIBILITY_CHECKED_TYPES` / `DIRECT_TYPES`; the inconsistency is recorded, not changed.
+  Also kept: the conflict scan fails OPEN when it raises (the interactive path proceeds; the
+  rectangle size probe fails closed), and the GUI's "same edge" test for EQUAL compares the
+  item and index only (a rectangle's EDGE_TOP and EDGE_LEFT count as the same edge).
+- **Override is one undo step.** `replace_conflicting=true` removes every constraint the scan
+  names; the GUI's dialog may pick a subset, so the body also takes the ids
+  (`remove_constraint_ids`, which skips the scan as the dialog path did). The removals are
+  `RemoveConstraintCommand`s in one `CompoundCommand` with the new constraint, run on trial
+  before the solve. `RemoveConstraintCommand` now remembers the constraint's place in the
+  graph and its undo puts it back there (`ConstraintGraph.add_constraint(index=)`), so one
+  undo of a multi-constraint removal restores the saved file exactly, not reordered.
+- **"Delete all" is one request.** `ConstraintsPanel.delete_all` emits
+  `constraints_delete_requested(list)` once; the app runs `remove_constraints` with every id.
+  A row's delete runs the same body with one id. Both buttons are bound with `bind_signal`.
+- **Creatable types and how an agent names them.** Exactly the 16 types a GUI tool creates;
+  TANGENT is excluded (only `core/auto_constraint.py` emits it, after a snapped polyline,
+  ADR-024), and a test partitions `ConstraintType`. Values only where the user types one
+  (lengths 1-99999 cm, the dialogs' 0.01-999.99 m; ANGLE 1-179 degrees); the rest are derived
+  as the tools derive them (the symmetry axis at the midpoint, the circle's radius, A's size
+  for EQUAL, the planned rotation, `pos()` for FIXED), and a superfluous value is refused.
+  EDGE_LENGTH, EQUAL, PARALLEL and PERPENDICULAR take EDGE anchors, as their tools pick an
+  edge; EDGE_LENGTH binds the edge's two ends, as the tool did. A polygon's or polyline's edge
+  is found by its index whatever EDGE kind is passed (TD-007), and the result reports the
+  anchors actually bound. POINT_ON_EDGE's b and c must be one edge's ends, ordered as the
+  tool's edge picker orders them. An anchor's object must be selectable (the pickers skip
+  hidden and locked layers). `list_anchors` adds a compass word measured on the plan: a
+  rectangle's local "top" (EDGE_TOP, corners 0 and 1) is its SOUTH side when unrotated.
+- **The lock.** `lock_object_position` and `unlock_object_position` address every object
+  that offers the menu entry (`PositionLockMixin`: garden items, arcs and Bezier curves). Lock
+  refuses an already locked object (the Fix tool ignores it silently, the menu offers
+  Unlock), construction geometry and an object on a locked layer, as every write tool does.
+  The menu entry means to be disabled on a locked layer, but its check asks the scene for
+  `is_layer_locked`, which `CanvasScene` does not have, so it never fires (a found dead
+  check, left as is). FIXED through `add_constraint` follows the anchor rule instead.
+  `target_x/target_y` stay `pos()`, never called a centre.
+- **`satisfied` is the panel's test (known debt).** `ConstraintsPanel._is_satisfied` moved to
+  `ui/constraint_presentation.constraint_satisfied`; the panel and `list_constraints` call it.
+  It has no branch for SYMMETRY_HORIZONTAL/VERTICAL and compares the anchors' distance with
+  the AXIS coordinate, so a symmetry that holds reads unsatisfied in both. Pinned by a test,
+  not fixed here.
+- **One GUI feedback change.** A POINT_ON_EDGE or POINT_ON_CIRCLE on an attached reference
+  point now shows the status message every other type shows (the attached-datum gate runs
+  first), not the "Conflicting Constraint" box its feasibility check used to raise.

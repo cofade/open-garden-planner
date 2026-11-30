@@ -52,7 +52,7 @@
     }
   ],
   "G1_constructions": {
-    "AddConstraintCommand": 14,
+    "AddConstraintCommand": 1,
     "AddHarvestRecordCommand": 1,
     "AddJournalNoteCommand": 1,
     "AddLayerCommand": 1,
@@ -77,7 +77,6 @@
     "DeletePestLogCommand": 1,
     "DeleteSoilTestCommand": 1,
     "DeleteVertexCommand": 1,
-    "EditConstraintDistanceCommand": 1,
     "EditHarvestRecordCommand": 1,
     "EditJournalNoteCommand": 1,
     "EditManualTaskCommand": 1,
@@ -94,7 +93,7 @@
     "PlantInstanceEditCommand": 1,
     "PlantSpeciesEditCommand": 1,
     "ReconcileBedMembershipCommand": 2,
-    "RemoveConstraintCommand": 3,
+    "RemoveConstraintCommand": 1,
     "RenameCameraTourCommand": 1,
     "RenameLayerCommand": 1,
     "ResizeItemCommand": 1,

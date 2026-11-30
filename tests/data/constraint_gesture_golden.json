@@ -1,0 +1,2401 @@
+{
+ "angle/0/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 1
+   },
+   "anchor_c": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 2
+   },
+   "constraint_type": "ANGLE",
+   "target_distance": 60.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     791.780852,
+     199.860139
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 0.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 25.0
+   },
+   {
+    "pos": [
+     1397.686541,
+     380.395823
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "angle/215/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 1
+   },
+   "anchor_c": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 2
+   },
+   "constraint_type": "ANGLE",
+   "target_distance": 60.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     791.780852,
+     199.860139
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 215.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 240.0
+   },
+   {
+    "pos": [
+     1397.686541,
+     380.395823
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "angle/45/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 1
+   },
+   "anchor_c": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 2
+   },
+   "constraint_type": "ANGLE",
+   "target_distance": 60.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     791.780852,
+     199.860139
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 45.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 70.0
+   },
+   {
+    "pos": [
+     1397.686541,
+     380.395823
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "coincident/0/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 1
+   },
+   "constraint_type": "COINCIDENT",
+   "target_distance": 0.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     1150.0,
+     840.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 0.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 25.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "coincident/215/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 1
+   },
+   "constraint_type": "COINCIDENT",
+   "target_distance": 0.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     1150.0,
+     840.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 215.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 240.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "coincident/45/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 1
+   },
+   "constraint_type": "COINCIDENT",
+   "target_distance": 0.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     1150.0,
+     840.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 45.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 70.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "distance/0/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 1
+   },
+   "constraint_type": "DISTANCE",
+   "target_distance": 250.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     928.475447,
+     724.125618
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 0.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 25.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "distance/215/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 1
+   },
+   "constraint_type": "DISTANCE",
+   "target_distance": 250.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     928.475447,
+     724.125618
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 215.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 240.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "distance/45/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 1
+   },
+   "constraint_type": "DISTANCE",
+   "target_distance": 250.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     928.475447,
+     724.125618
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 45.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 70.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "edge_length/0/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "CORNER",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 1,
+    "anchor_type": "CORNER",
+    "item_id": 0
+   },
+   "constraint_type": "EDGE_LENGTH",
+   "target_distance": 250.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     475.0,
+     500.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     250.0,
+     160.0
+    ],
+    "rotation": 0.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 25.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "edge_length/215/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "CORNER",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 1,
+    "anchor_type": "CORNER",
+    "item_id": 0
+   },
+   "constraint_type": "EDGE_LENGTH",
+   "target_distance": 250.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     475.0,
+     500.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     250.0,
+     160.0
+    ],
+    "rotation": 215.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 240.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "edge_length/45/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "CORNER",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 1,
+    "anchor_type": "CORNER",
+    "item_id": 0
+   },
+   "constraint_type": "EDGE_LENGTH",
+   "target_distance": 250.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     475.0,
+     500.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     250.0,
+     160.0
+    ],
+    "rotation": 45.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 70.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "equal/0/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "EDGE_TOP",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "EDGE_TOP",
+    "item_id": 1
+   },
+   "constraint_type": "EQUAL",
+   "target_distance": 200.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     500.0,
+     500.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 0.0
+   },
+   {
+    "pos": [
+     1150.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     240.0
+    ],
+    "rotation": 25.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "equal/215/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "EDGE_TOP",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "EDGE_TOP",
+    "item_id": 1
+   },
+   "constraint_type": "EQUAL",
+   "target_distance": 200.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     500.0,
+     500.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 215.0
+   },
+   {
+    "pos": [
+     1150.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     240.0
+    ],
+    "rotation": 240.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "equal/45/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "EDGE_TOP",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "EDGE_TOP",
+    "item_id": 1
+   },
+   "constraint_type": "EQUAL",
+   "target_distance": 200.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     500.0,
+     500.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 45.0
+   },
+   {
+    "pos": [
+     1150.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     240.0
+    ],
+    "rotation": 70.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "fixed/0/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 0
+   },
+   "constraint_type": "FIXED",
+   "target_distance": 0.0,
+   "target_x": 500.0,
+   "target_y": 500.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     500.0,
+     500.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 0.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 25.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "fixed/215/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 0
+   },
+   "constraint_type": "FIXED",
+   "target_distance": 0.0,
+   "target_x": 500.0,
+   "target_y": 500.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     500.0,
+     500.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 215.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 240.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "fixed/45/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 0
+   },
+   "constraint_type": "FIXED",
+   "target_distance": 0.0,
+   "target_x": 500.0,
+   "target_y": 500.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     500.0,
+     500.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 45.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 70.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "horizontal/0/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 1
+   },
+   "constraint_type": "HORIZONTAL",
+   "target_distance": 0.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     500.0,
+     840.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 0.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 25.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "horizontal/215/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 1
+   },
+   "constraint_type": "HORIZONTAL",
+   "target_distance": 0.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     500.0,
+     840.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 215.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 240.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "horizontal/45/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 1
+   },
+   "constraint_type": "HORIZONTAL",
+   "target_distance": 0.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     500.0,
+     840.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 45.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 70.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "horizontal_distance/0/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 1
+   },
+   "constraint_type": "HORIZONTAL_DISTANCE",
+   "target_distance": 250.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     900.0,
+     500.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 0.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 25.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "horizontal_distance/215/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 1
+   },
+   "constraint_type": "HORIZONTAL_DISTANCE",
+   "target_distance": 250.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     900.0,
+     500.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 215.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 240.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "horizontal_distance/45/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 1
+   },
+   "constraint_type": "HORIZONTAL_DISTANCE",
+   "target_distance": 250.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     900.0,
+     500.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 45.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 70.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "parallel/0/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "EDGE_TOP",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "EDGE_TOP",
+    "item_id": 1
+   },
+   "constraint_type": "PARALLEL",
+   "target_distance": 0.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     500.0,
+     500.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 0.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 0.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "parallel/215/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "EDGE_TOP",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "EDGE_TOP",
+    "item_id": 1
+   },
+   "constraint_type": "PARALLEL",
+   "target_distance": 215.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     500.0,
+     500.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 215.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 215.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "parallel/45/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "EDGE_TOP",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "EDGE_TOP",
+    "item_id": 1
+   },
+   "constraint_type": "PARALLEL",
+   "target_distance": 45.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     500.0,
+     500.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 45.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 45.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "perpendicular/0/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "EDGE_TOP",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "EDGE_TOP",
+    "item_id": 1
+   },
+   "constraint_type": "PERPENDICULAR",
+   "target_distance": 90.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     500.0,
+     500.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 0.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 90.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "perpendicular/215/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "EDGE_TOP",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "EDGE_TOP",
+    "item_id": 1
+   },
+   "constraint_type": "PERPENDICULAR",
+   "target_distance": 305.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     500.0,
+     500.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 215.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 305.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "perpendicular/45/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "EDGE_TOP",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "EDGE_TOP",
+    "item_id": 1
+   },
+   "constraint_type": "PERPENDICULAR",
+   "target_distance": 135.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     500.0,
+     500.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 45.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 135.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "symmetry/0/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 1
+   },
+   "constraint_type": "SYMMETRY_HORIZONTAL",
+   "target_distance": 750.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     1150.0,
+     500.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 0.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 25.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "symmetry/0/V": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 1
+   },
+   "constraint_type": "SYMMETRY_VERTICAL",
+   "target_distance": 925.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     500.0,
+     840.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 0.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 25.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "symmetry/215/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 1
+   },
+   "constraint_type": "SYMMETRY_HORIZONTAL",
+   "target_distance": 750.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     1150.0,
+     500.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 215.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 240.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "symmetry/45/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 1
+   },
+   "constraint_type": "SYMMETRY_HORIZONTAL",
+   "target_distance": 750.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     1150.0,
+     500.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 45.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 70.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "symmetry/45/V": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 1
+   },
+   "constraint_type": "SYMMETRY_VERTICAL",
+   "target_distance": 925.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     500.0,
+     840.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 45.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 70.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "vertical/0/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 1
+   },
+   "constraint_type": "VERTICAL",
+   "target_distance": 0.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     1150.0,
+     500.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 0.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 25.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "vertical/215/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 1
+   },
+   "constraint_type": "VERTICAL",
+   "target_distance": 0.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     1150.0,
+     500.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 215.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 240.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "vertical/45/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 1
+   },
+   "constraint_type": "VERTICAL",
+   "target_distance": 0.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     1150.0,
+     500.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 45.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 70.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "vertical_distance/0/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 1
+   },
+   "constraint_type": "VERTICAL_DISTANCE",
+   "target_distance": 250.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     500.0,
+     590.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 0.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 25.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "vertical_distance/215/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 1
+   },
+   "constraint_type": "VERTICAL_DISTANCE",
+   "target_distance": 250.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     500.0,
+     590.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 215.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 240.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ },
+ "vertical_distance/45/H": {
+  "constraint": {
+   "anchor_a": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 0
+   },
+   "anchor_b": {
+    "anchor_index": 0,
+    "anchor_type": "CENTER",
+    "item_id": 1
+   },
+   "constraint_type": "VERTICAL_DISTANCE",
+   "target_distance": 250.0,
+   "visible": true
+  },
+  "items": [
+   {
+    "pos": [
+     500.0,
+     590.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     200.0,
+     160.0
+    ],
+    "rotation": 45.0
+   },
+   {
+    "pos": [
+     1100.0,
+     800.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     300.0,
+     240.0
+    ],
+    "rotation": 70.0
+   },
+   {
+    "pos": [
+     1600.0,
+     600.0
+    ],
+    "rect": [
+     0.0,
+     0.0,
+     240.0,
+     180.0
+    ],
+    "rotation": 0.0
+   }
+  ]
+ }
+}

@@ -47,24 +47,21 @@ def rectangle(h: Harness, bag: Bag, key: str = "rect", x: float = 300.0, y: floa
 
 
 def constrained_pair(h: Harness, bag: Bag) -> None:
-    """Two rectangles held 300 cm apart by a distance constraint (``bag["a"]``, ``bag["b"]``).
+    """Two rectangles held 400 cm apart by a distance constraint (``bag["a"]``, ``bag["b"]``,
+    the constraint's id in ``bag["constraint"]``).
 
-    No tool adds a constraint yet (#819), so the constraint is added to the scene's graph
-    directly, as the GUI's constraint tool's graph call does; it is plan state that
-    ``snapshot_dict`` reports and every undo assertion compares.
+    Made with ``add_constraint`` (#819), the tool an agent would use. The centres are
+    already 400 cm apart, so nothing moves: the set-up is the two rectangles as created
+    plus the constraint, which ``snapshot_dict`` reports and every undo assertion compares.
     """
-    from uuid import UUID
-
-    from open_garden_planner.core.constraints import AnchorRef
-    from open_garden_planner.core.measure_snapper import AnchorType
-
     rectangle(h, bag, "a", x=300.0, y=300.0)
     rectangle(h, bag, "b", x=700.0, y=300.0)
-    h.scene.constraint_graph.add_constraint(
-        AnchorRef(UUID(bag["a"]), AnchorType.CENTER),
-        AnchorRef(UUID(bag["b"]), AnchorType.CENTER),
-        300.0,
-    )
+    added = h.setup("add_constraint", {
+        "constraint_type": "DISTANCE", "a_item_id": bag["a"], "b_item_id": bag["b"],
+        "value": 400.0,
+    })
+    assert added["moved_item_ids"] == [], "the pair was set up to need no move"
+    bag["constraint"] = added["constraint_id"]
     assert h.plan().get("constraints"), "the constraint is not in the snapshot"
 
 

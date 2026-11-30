@@ -2805,13 +2805,20 @@ class RemoveConstraintCommand(Command):
     ) -> None:
         self._graph = graph
         self._constraint = constraint
+        self._index: int | None = None
 
     @property
     def description(self) -> str:
         return QCoreApplication.translate("Commands", "Remove constraint")
 
     def execute(self) -> None:
-        self._graph.remove_constraint(self._constraint.constraint_id)
+        # Remember the place in the graph's (saved) order: undo puts the constraint
+        # back there, so one undo of a multi-constraint removal restores the plan
+        # exactly, not with its constraints reordered (#819).
+        order = list(self._graph.constraints)
+        cid = self._constraint.constraint_id
+        self._index = order.index(cid) if cid in order else None
+        self._graph.remove_constraint(cid)
 
     def undo(self) -> None:
         self._graph.add_constraint(
@@ -2827,6 +2834,7 @@ class RemoveConstraintCommand(Command):
             anchor_c=self._constraint.anchor_c,
             target_x=self._constraint.target_x,
             target_y=self._constraint.target_y,
+            index=self._index,
         )
 
 

@@ -183,6 +183,12 @@ WRITE_TOOL_NAMES = frozenset(
         "offset_object",
         "fillet_corner",
         "chamfer_corner",
+        # #819: constraints and the position lock.
+        "add_constraint",
+        "edit_constraint_value",
+        "remove_constraints",
+        "lock_object_position",
+        "unlock_object_position",
         # issue #365: document lifecycle. These REPLACE the open document and
         # can discard unsaved work, so they are gated exactly like
         # delete_object rather than sitting ungated beside save_plan.
@@ -258,11 +264,11 @@ def test_registry_gates_exactly_the_hand_written_write_tools() -> None:
 
 
 def test_write_tool_names_count() -> None:
-    # 62 scene/document writes (reorder_layers since #813, three property writes since
+    # 67 scene/document writes (reorder_layers since #813, three property writes since
     # #816, set_object_height since #1043, seven multi-object tools since #817, eleven
-    # copy-and-repeat tools since #832, twelve drawing-board tools since #818) plus the
-    # four file tools (#812).
-    assert len(WRITE_TOOL_NAMES) == 66
+    # copy-and-repeat tools since #832, twelve drawing-board tools since #818, five
+    # constraint writes since #819) plus the four file tools (#812).
+    assert len(WRITE_TOOL_NAMES) == 71
 
 
 @pytest.mark.parametrize("name", FILE_TOOL_NAMES)

@@ -5,13 +5,18 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
+from typing import TYPE_CHECKING
 
-from PyQt6.QtCore import QT_TR_NOOP, QCoreApplication
+from PyQt6.QtCore import QT_TR_NOOP, QCoreApplication, QLineF
 
 from open_garden_planner.core.constraints import ConstraintType
 from open_garden_planner.core.i18n import LocalizedNumber
 from open_garden_planner.core.measurement_display import length_text
 from open_garden_planner.core.units import LengthStyle
+
+if TYPE_CHECKING:
+    from open_garden_planner.core.constraints import Constraint
+    from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
 
 _PAIR = QT_TR_NOOP("{a} – {b}   {detail}")
 _SINGLE = QT_TR_NOOP("{a}   {detail}")
@@ -115,3 +120,161 @@ def descriptor_for_name(name: str) -> ConstraintDescriptor:
     """Preserve distance presentation for an unknown external row type name."""
     kind = ConstraintType.__members__.get(name, ConstraintType.DISTANCE)
     return CONSTRAINT_DESCRIPTORS[kind]
+
+
+def constraint_satisfied(scene: CanvasScene | None, constraint: Constraint) -> bool:
+    """Whether ``constraint`` holds now, within the Constraints panel's tolerances.
+
+    The ONE satisfied test: the panel paints its rows with it and the agent's
+    ``list_constraints`` reports it (#819), so the two never disagree. Its tolerances
+    are display tolerances, not the solver's: 1.0 cm for most lengths, 0.1 cm
+    (``DISPLAY_TOLERANCE_CM``) for coincidence and incidence, 0.5 degrees for angles.
+    Known debt (ADR-084 addendum, #819): SYMMETRY_HORIZONTAL/VERTICAL have no branch
+    and fall to the last line, which compares the anchors' distance with the AXIS
+    coordinate, so a symmetry's flag does not say whether the symmetry holds.
+    """
+    import math
+
+    from open_garden_planner.core.constraints import (
+        DISPLAY_TOLERANCE_CM,
+        INCIDENCE_TYPES,
+        ConstraintType,
+        incidence_error,
+    )
+
+    if scene is None:
+        return False
+
+    dlm = scene.dimension_line_manager
+    # A satisfaction check must NOT accept the dimension-line centre
+    # fallback: a converted shape would read as satisfied at its centre.
+    pos_a = dlm._resolve_anchor_position(
+        constraint.anchor_a.item_id,
+        constraint.anchor_a.anchor_type,
+        constraint.anchor_a.anchor_index,
+        fallback_to_center=False,
+    )
+    pos_b = dlm._resolve_anchor_position(
+        constraint.anchor_b.item_id,
+        constraint.anchor_b.anchor_type,
+        constraint.anchor_b.anchor_index,
+        fallback_to_center=False,
+    )
+    if pos_a is None or pos_b is None:
+        return False
+
+    if constraint.constraint_type == ConstraintType.HORIZONTAL:
+        return bool(abs(pos_b.y() - pos_a.y()) < 1.0)
+    if constraint.constraint_type == ConstraintType.VERTICAL:
+        return bool(abs(pos_b.x() - pos_a.x()) < 1.0)
+    if constraint.constraint_type == ConstraintType.EDGE_LENGTH:
+        current_dist = QLineF(pos_a, pos_b).length()
+        return abs(current_dist - constraint.target_distance) < 1.0
+    if constraint.constraint_type == ConstraintType.COINCIDENT:
+        dx = pos_b.x() - pos_a.x()
+        dy = pos_b.y() - pos_a.y()
+        return math.sqrt(dx * dx + dy * dy) < DISPLAY_TOLERANCE_CM
+    if constraint.constraint_type == ConstraintType.ANGLE:
+        if constraint.anchor_c is None:
+            return False
+        pos_c = dlm._resolve_anchor_position(
+            constraint.anchor_c.item_id,
+            constraint.anchor_c.anchor_type,
+            constraint.anchor_c.anchor_index,
+            fallback_to_center=False,
+        )
+        if pos_c is None:
+            return False
+        ba_x, ba_y = pos_a.x() - pos_b.x(), pos_a.y() - pos_b.y()
+        bc_x, bc_y = pos_c.x() - pos_b.x(), pos_c.y() - pos_b.y()
+        ba_len = math.sqrt(ba_x * ba_x + ba_y * ba_y)
+        bc_len = math.sqrt(bc_x * bc_x + bc_y * bc_y)
+        if ba_len < 1e-6 or bc_len < 1e-6:
+            return False
+        cos_val = max(
+            -1.0, min(1.0, (ba_x * bc_x + ba_y * bc_y) / (ba_len * bc_len))
+        )
+        current_deg = math.degrees(math.acos(cos_val))
+        return abs(current_deg - constraint.target_distance) < 0.5
+    if constraint.constraint_type == ConstraintType.PARALLEL:
+        alpha_a = dlm._compute_edge_angle_for_anchor(
+            constraint.anchor_a.item_id,
+            constraint.anchor_a.anchor_type,
+            constraint.anchor_a.anchor_index,
+        )
+        alpha_b = dlm._compute_edge_angle_for_anchor(
+            constraint.anchor_b.item_id,
+            constraint.anchor_b.anchor_type,
+            constraint.anchor_b.anchor_index,
+        )
+        if alpha_a is None or alpha_b is None:
+            return False
+        return bool(abs((alpha_a - alpha_b + 90.0) % 180.0 - 90.0) < 0.5)
+    if constraint.constraint_type == ConstraintType.PERPENDICULAR:
+        alpha_a = dlm._compute_edge_angle_for_anchor(
+            constraint.anchor_a.item_id,
+            constraint.anchor_a.anchor_type,
+            constraint.anchor_a.anchor_index,
+        )
+        alpha_b = dlm._compute_edge_angle_for_anchor(
+            constraint.anchor_b.item_id,
+            constraint.anchor_b.anchor_type,
+            constraint.anchor_b.anchor_index,
+        )
+        if alpha_a is None or alpha_b is None:
+            return False
+        diff = abs(alpha_a - alpha_b) % 180.0
+        return bool(abs(diff - 90.0) < 0.5)
+    if constraint.constraint_type == ConstraintType.EQUAL:
+        dim_a = dlm._compute_equal_dim_for_anchor(
+            constraint.anchor_a.item_id,
+            constraint.anchor_a.anchor_type,
+            constraint.anchor_a.anchor_index,
+        )
+        dim_b = dlm._compute_equal_dim_for_anchor(
+            constraint.anchor_b.item_id,
+            constraint.anchor_b.anchor_type,
+            constraint.anchor_b.anchor_index,
+        )
+        if dim_a is None or dim_b is None:
+            return False
+        return bool(abs(dim_a - dim_b) < 1.0)
+
+    if constraint.constraint_type == ConstraintType.FIXED:
+        # FIXED is always considered satisfied (the solver enforces it)
+        return True
+
+    if constraint.constraint_type == ConstraintType.HORIZONTAL_DISTANCE:
+        return bool(abs(abs(pos_b.x() - pos_a.x()) - constraint.target_distance) < 1.0)
+
+    if constraint.constraint_type == ConstraintType.VERTICAL_DISTANCE:
+        return bool(abs(abs(pos_b.y() - pos_a.y()) - constraint.target_distance) < 1.0)
+
+    if constraint.constraint_type in INCIDENCE_TYPES:
+        # #669: the panel had no branch for these, so a satisfied
+        # POINT_ON_EDGE compared the point with the edge's first endpoint
+        # and was painted red.  One shared residual implementation keeps the
+        # panel, the solver and the conflict scan in agreement.
+        pos_c = None
+        if constraint.anchor_c is not None:
+            pos_c = dlm._resolve_anchor_position(
+                constraint.anchor_c.item_id,
+                constraint.anchor_c.anchor_type,
+                constraint.anchor_c.anchor_index,
+                fallback_to_center=False,
+            )
+            if pos_c is None:
+                return False
+        error = incidence_error(
+            constraint.constraint_type,
+            (pos_a.x(), pos_a.y()),
+            (pos_b.x(), pos_b.y()),
+            (pos_c.x(), pos_c.y()) if pos_c is not None else None,
+            constraint.target_distance,
+        )
+        if error is None:
+            return False
+        return error < DISPLAY_TOLERANCE_CM
+
+    current_dist = QLineF(pos_a, pos_b).length()
+    return abs(current_dist - constraint.target_distance) < 1.0
