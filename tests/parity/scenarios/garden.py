@@ -1,0 +1,133 @@
+"""Parity scenarios: garden (``agent_api/tools/garden.py``)."""
+
+from __future__ import annotations
+
+from tests.parity.harness import Harness, Result
+from tests.parity.scenario import Bag, Refusal, Scenario
+from tests.parity.scenarios._common import bed, plant, rectangle
+
+UNKNOWN = "00000000-0000-0000-0000-000000000000"
+YEAR = 2026
+SLOT = {
+    "species_key": "lactuca sativa",
+    "common_name": "Lettuce",
+    "start_date": "2026-04-01",
+    "end_date": "2026-05-31",
+    "notes": "",
+}
+
+
+def _bed(h: Harness, bag: Bag) -> None:
+    bed(h, bag)
+
+
+def _bed_with_plant(h: Harness, bag: Bag) -> None:
+    bed(h, bag)
+    plant(h, bag)
+
+
+def _plant_and_rect(h: Harness, bag: Bag) -> None:
+    plant(h, bag, x=1500.0, y=1500.0)
+    rectangle(h, bag)
+
+
+def _bed_and_loose_plant(h: Harness, bag: Bag) -> None:
+    bed(h, bag)
+    plant(h, bag, x=1500.0, y=1500.0)
+    rectangle(h, bag)
+
+
+def _task(h: Harness, bag: Bag) -> None:
+    bag["task"] = h.setup("add_manual_task", {"title": "Order seed", "date": "2026-03-01"})[
+        "task_id"
+    ]
+
+
+def _check_value(h: Harness, bag: Bag, result: Result) -> None:
+    assert result.value() is not None
+
+
+SCENARIOS: dict[str, Scenario] = {
+    # -- reads -----------------------------------------------------------------
+    "suggest_companions": Scenario(call={"species_key": "Tomato"}, check=_check_value),
+    "find_compatible_sets": Scenario(
+        call={"candidates": ["Tomato", "Basil", "Carrot", "Lettuce"], "size": 2},
+        check=_check_value,
+    ),
+    "find_sets_for_bed": Scenario(call={"bed_plants": ["Tomato"], "size": 2}, check=_check_value),
+    "check_placement": Scenario(
+        setup=_bed_with_plant,
+        call=lambda bag: {"species_key": "Basil", "bed_id": bag["bed"]},
+        check=_check_value,
+    ),
+    "get_succession_plan": Scenario(
+        setup=_bed, call=lambda bag: {"bed_id": bag["bed"], "year": YEAR}, check=_check_value
+    ),
+    "find_succession_gaps": Scenario(
+        setup=_bed, call=lambda bag: {"bed_id": bag["bed"], "year": YEAR}, check=_check_value
+    ),
+    "suggest_succession": Scenario(
+        setup=_bed,
+        call=lambda bag: {
+            "bed_id": bag["bed"], "gap_start": "2026-06-01", "gap_end": "2026-08-31"
+        },
+        check=_check_value,
+    ),
+    "get_tasks": Scenario(setup=_task, call={}, check=_check_value),
+    "get_task_calendar": Scenario(call={"year": YEAR}, check=_check_value),
+    "get_soil_status": Scenario(setup=_bed, call={}, check=_check_value),
+    "recommend_amendments": Scenario(
+        setup=_bed, call=lambda bag: {"bed_id": bag["bed"]}, check=_check_value
+    ),
+    "get_soil_mismatches": Scenario(setup=_bed_with_plant, call={}, check=_check_value),
+    # -- writes ----------------------------------------------------------------
+    "set_succession_plan": Scenario(
+        setup=_bed,
+        call=lambda bag: {"bed_id": bag["bed"], "entries": [SLOT], "year": YEAR},
+        refusals=(
+            Refusal(
+                lambda bag: {"bed_id": bag["bed"], "entries": [SLOT, SLOT], "year": YEAR},
+                "overlap",
+            ),
+            Refusal({"bed_id": UNKNOWN, "entries": [SLOT], "year": YEAR}, UNKNOWN),
+        ),
+    ),
+    "add_manual_task": Scenario(
+        call={"title": "Order seed", "date": "2026-03-01", "notes": "early"},
+        refusals=(
+            Refusal({"title": "   "}, "title"),
+            Refusal({"title": "Order seed", "date": "tomorrow"}, "date"),
+        ),
+    ),
+    "edit_manual_task": Scenario(
+        setup=_task,
+        call=lambda bag: {"task_id": bag["task"], "title": "Order more seed"},
+        refusals=(Refusal({"task_id": UNKNOWN, "title": "x"}, UNKNOWN, setup=_task),),
+    ),
+    "delete_manual_task": Scenario(
+        setup=_task,
+        call=lambda bag: {"task_id": bag["task"]},
+        refusals=(Refusal({"task_id": UNKNOWN}, UNKNOWN, setup=_task),),
+    ),
+    "record_soil_test": Scenario(
+        setup=_bed,
+        call=lambda bag: {
+            "bed_id": bag["bed"], "ph": 6.5, "n_level": 2, "test_date": "2026-04-01"
+        },
+        refusals=(Refusal(lambda bag: {"bed_id": bag["bed"], "n_level": 40}, "0-4"),),
+    ),
+    "set_species": Scenario(
+        setup=_plant_and_rect,
+        call=lambda bag: {"item_id": bag["plant"], "species": "Basil"},
+        refusals=(
+            Refusal(lambda bag: {"item_id": bag["rect"], "species": "Basil"}, "plant"),
+        ),
+    ),
+    "set_parent_bed": Scenario(
+        setup=_bed_and_loose_plant,
+        call=lambda bag: {"item_id": bag["plant"], "bed_id": bag["bed"]},
+        refusals=(
+            Refusal(lambda bag: {"item_id": bag["plant"], "bed_id": bag["rect"]}, "bed"),
+        ),
+    ),
+}

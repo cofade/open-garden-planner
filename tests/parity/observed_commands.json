@@ -1,0 +1,107 @@
+{
+  "add_manual_task": [
+    "AddManualTaskCommand"
+  ],
+  "add_vertex": [
+    "AddVertexCommand"
+  ],
+  "arrange_object": [
+    "ArrangeItemsCommand"
+  ],
+  "check_placement": [],
+  "create_layer": [
+    "AddLayerCommand"
+  ],
+  "create_object": [
+    "CreateItemCommand"
+  ],
+  "delete_layer": [
+    "DeleteLayerCommand"
+  ],
+  "delete_manual_task": [
+    "DeleteManualTaskCommand"
+  ],
+  "delete_object": [
+    "DeleteItemsCommand"
+  ],
+  "delete_vertex": [
+    "DeleteVertexCommand"
+  ],
+  "edit_manual_task": [
+    "EditManualTaskCommand"
+  ],
+  "export_csv": [],
+  "export_dxf": [],
+  "export_pdf": [],
+  "find_compatible_sets": [],
+  "find_sets_for_bed": [],
+  "find_succession_gaps": [],
+  "get_diagnostics": [],
+  "get_geometry": [],
+  "get_history": [],
+  "get_object": [],
+  "get_plan_summary": [],
+  "get_soil_mismatches": [],
+  "get_soil_status": [],
+  "get_succession_plan": [],
+  "get_task_calendar": [],
+  "get_tasks": [],
+  "list_creatable_types": [],
+  "list_layers": [],
+  "list_objects": [],
+  "measure_distance": [],
+  "move_object": [
+    "MoveItemsCommand"
+  ],
+  "nearest_objects": [],
+  "new_plan": [],
+  "objects_in": [],
+  "objects_in_region": [],
+  "open_plan": [],
+  "plants_in_bed": [],
+  "recommend_amendments": [],
+  "record_soil_test": [
+    "AddSoilTestCommand"
+  ],
+  "redo": [],
+  "rename_layer": [
+    "RenameLayerCommand"
+  ],
+  "render_3d_view": [],
+  "render_canvas_image": [],
+  "reorder_layers": [
+    "ReorderLayersCommand"
+  ],
+  "resize_object": [
+    "ResizeItemCommand"
+  ],
+  "rotate_object": [
+    "RotateItemCommand"
+  ],
+  "save_plan": [],
+  "set_active_layer": [],
+  "set_layer_property": [
+    "SetLayerPropertyCommand"
+  ],
+  "set_object_layer": [
+    "MoveToLayerCommand"
+  ],
+  "set_object_position": [
+    "MoveItemsCommand"
+  ],
+  "set_parent_bed": [
+    "SetParentBedCommand"
+  ],
+  "set_species": [
+    "ApplySpeciesCommand"
+  ],
+  "set_succession_plan": [
+    "SetSuccessionPlanCommand"
+  ],
+  "set_vertex": [
+    "MoveVertexCommand"
+  ],
+  "suggest_companions": [],
+  "suggest_succession": [],
+  "undo": []
+}

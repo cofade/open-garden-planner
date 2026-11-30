@@ -1,0 +1,65 @@
+"""Parity scenarios: geometry (``agent_api/tools/geometry.py``)."""
+
+from __future__ import annotations
+
+from tests.parity.harness import Harness, Result
+from tests.parity.scenario import Bag, Refusal, Scenario
+from tests.parity.scenarios._common import polygon, rectangle
+
+UNKNOWN = "00000000-0000-0000-0000-000000000000"
+NO_OBJECT = "No object with id"
+
+
+def _rect(h: Harness, bag: Bag) -> None:
+    rectangle(h, bag)
+
+
+def _shapes(h: Harness, bag: Bag) -> None:
+    rectangle(h, bag)
+    polygon(h, bag)
+
+
+def _check_geometry(h: Harness, bag: Bag, result: Result) -> None:
+    assert result.value()["item_id"] == bag["rect"]
+
+
+SCENARIOS: dict[str, Scenario] = {
+    "get_geometry": Scenario(
+        setup=_rect,
+        call=lambda bag: {"item_id": bag["rect"]},
+        check=_check_geometry,
+        refusals=(Refusal({"item_id": UNKNOWN}, NO_OBJECT),),
+    ),
+    "resize_object": Scenario(
+        setup=_shapes,
+        call=lambda bag: {"item_id": bag["rect"], "width": 320.0},
+        refusals=(
+            Refusal(lambda bag: {"item_id": bag["poly"], "width": 320.0}, "no width/height box"),
+            Refusal(lambda bag: {"item_id": bag["rect"], "width": -5.0}, "width"),
+        ),
+    ),
+    "rotate_object": Scenario(
+        setup=_rect,
+        call=lambda bag: {"item_id": bag["rect"], "angle": 30.0},
+        refusals=(Refusal({"item_id": UNKNOWN, "angle": 30.0}, NO_OBJECT),),
+    ),
+    "set_vertex": Scenario(
+        setup=_shapes,
+        call=lambda bag: {"item_id": bag["poly"], "index": 0, "x": 80.0, "y": 90.0},
+        refusals=(
+            Refusal(lambda bag: {"item_id": bag["poly"], "index": 99, "x": 1.0, "y": 1.0}, "99"),
+        ),
+    ),
+    "add_vertex": Scenario(
+        setup=_shapes,
+        call=lambda bag: {"item_id": bag["poly"], "index": 1, "x": 200.0, "y": 60.0},
+        refusals=(
+            Refusal(lambda bag: {"item_id": bag["poly"], "index": 99, "x": 1.0, "y": 1.0}, "99"),
+        ),
+    ),
+    "delete_vertex": Scenario(
+        setup=_shapes,
+        call=lambda bag: {"item_id": bag["poly"], "index": 0},
+        refusals=(Refusal(lambda bag: {"item_id": bag["poly"], "index": 99}, "99"),),
+    ),
+}
