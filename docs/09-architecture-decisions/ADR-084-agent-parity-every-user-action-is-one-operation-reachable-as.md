@@ -209,3 +209,49 @@ Issue #813 implements the "Operations layer" row. Decisions taken on the way:
   touches neither the plan nor the main thread; giving it an operation would add a thread hop
   and break the hand-built provider bundles, which have no field for it. It stays a direct
   read until #826 removes the adapter; the parity gate of #814 should list it.
+
+
+## ADR-084 addendum: gate G7, a GUI entry point declares its operation (#815)
+
+Gates G1 to G6 anchor on where data changes. A GUI entry that changes only the view (zoom, an
+overlay, the 3D camera) passes through no such place, so G7 forces a declaration at the entry
+itself. It makes forgetting impossible; it cannot prove the declaration true.
+
+- **The helper.** `ui/operations/binding.py`: `bind_action(text, *, op=None, view_only=None,
+  shortcut=None, parent=None, triggered=None) -> QAction`, `bind_signal(signal, slot, *, op=None,
+  view_only=None)` and `declare_key(handler_name, key, *, op=None, view_only=None) -> Qt.Key`.
+  Each needs exactly one of `op` (an operation name) or `view_only` (a non-empty reason), as
+  string literals, so the scanner reads them without running the code. `triggered=` is an
+  addition to the issue's signature: without it a converted action still needed
+  `action.triggered.connect(...)`, itself a counted site. A declared `QAction` carries the
+  declaration in the dynamic property `ogp_operation` or `ogp_view_only`. The helpers never
+  translate; the caller keeps `self.tr(...)`, so keys and contexts are unchanged.
+- **The counts.** `scripts/agent_parity_gui_sources.py` (standard library only) counts the sites
+  that do not go through the helper, per name across `src/open_garden_planner` (never per file
+  or per line): `qaction`, `qshortcut` (added: a slot passed to the constructor makes no
+  `.connect(`), `add_action_text`, one `connect:<signal>` per listed input signal (a constructor
+  keyword such as `clicked=` included), `key:<Class.function>` (the set of `Qt.Key` names it
+  refers to; a key table outside a function counts under its variable's name) and
+  `qml_input`. `quality/agent-parity-baseline-g7.json` holds them, shrink-only like every other
+  baseline: above fails, below fails until lowered with `--update-baseline`, which refuses to
+  raise a number.
+- **Decided by name, not type.** A `valueChanged` of an animation is counted (an accepted
+  over-count). `addAction(x)` counts unless `x` reads as an existing action (a local bound to
+  `QAction(...)`, `bind_action(...)` or `addAction(...)`, or a name containing `action`,
+  starting `act_` or ending `shortcut`). Known holes: an aliased import (`QAction as A`), a
+  signal kept in a variable before `.connect`, and a custom signal that re-emits a click (the
+  click inside the widget is counted where it is connected).
+- **Operation names.** A test checks every `op=` against `core.operations.OPERATIONS` (and that
+  the scanner's own source read of the `@operation` decorators agrees with it); the helpers do
+  not look the registry up at run time, so a menu never fails to build over it.
+- **Measured on 2026-11-30**, against the figures of 2026-11-09: 119 `QAction(` (117), 446
+  listed-signal connections in 71 files (about 470 in 66), 58 key handlers and key tables testing 110
+  key names in all (15 `keyPressEvent` definitions: the count also covers every tool's `key_press`,
+  helpers and key tables) and 0 QML input handlers. `add_action_text` is 83 in 25 files; the
+  issue's "about 200 in 29 files" counted every `addAction(` call (206 in 30 files), 123 of
+  which add an existing `QAction` and are not counted.
+- **The worked example.** The Garden menu, four entries since the reference point entry
+  (#666) joined the three the issue named: "Set default soil test" declares
+  `op="record_soil_test"`; Amendment Plan, Shopping List and Reference point are view-only
+  (they open a window or arm a tool; the writes inside are their own, still counted entries).
+  `qaction` and `connect:triggered` each fell by 4.
