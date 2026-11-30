@@ -1069,7 +1069,7 @@ def mirror_objects(
 #: linked objects, constraints, and locked layers". The agent gets each cause on its own.
 BOOLEAN_LINKED_CODES = frozenset({
     "plant", "sprite", "linked_to_bed", "has_children", "group_member", "constrained",
-    "locked_layer", "linked_data",
+    "locked_layer", "linked_data", "tracking_records",
 })
 BOOLEAN_OPERATIONS = ("union", "intersect", "subtract")
 
@@ -1141,6 +1141,10 @@ def plan_boolean(ctx: OpContext, items: list[Any], operation: str) -> BooleanPla
     # identity, a constrained one would silently break the relation, and a sprite's
     # picture cannot survive flattening to a polygon.
     scene = ctx.scene
+    try:
+        manager = ctx.project_manager
+    except AttributeError:  # a bare context (the operation unit tests) holds no records
+        manager = None
     for item in items:
         if not isinstance(item, GardenItemMixin):
             continue
@@ -1194,6 +1198,17 @@ def plan_boolean(ctx: OpContext, items: list[Any], operation: str) -> BooleanPla
                     f"{who} carries {key} data (a species, guild or roof-ridge link) that a "
                     "combined polygon cannot keep. Leave it out of item_ids.",
                 )
+        if manager is not None and item.item_id is not None and manager.has_item_references(
+            item.item_id
+        ):
+            # The split refuses the same (``split_refusal_code``): the result is a NEW
+            # polygon, so records keyed by this id would be orphaned.
+            raise BooleanRefused(
+                "tracking_records",
+                f"{who} has garden records (soil tests, pest or harvest logs, succession, "
+                "crop rotation or task links) that refer to it, and the combined polygon "
+                "cannot keep them. Leave it out of item_ids.",
+            )
 
     # A union produces ONE item, so every subject must already agree on the layer it will
     # live on (Qt does not define selectedItems() order, so picking one would move objects
@@ -1252,6 +1267,15 @@ def plan_boolean(ctx: OpContext, items: list[Any], operation: str) -> BooleanPla
         if operation == "intersect":
             result_poly = boolean_intersect(checked[0], checked[1])
         else:
+            # A shape strictly inside the other would cut a HOLE, which one polygon
+            # cannot hold: it came out as a keyhole with a zero-width bridge (dogfood H).
+            if path_has_hole(checked[0].subtracted(checked[1]).simplified()):
+                raise BooleanRefused(
+                    "has_hole",
+                    "The second shape lies inside the first, so subtracting it would leave "
+                    "a hole, which a polygon cannot have; keep the shapes separate or let "
+                    "the second shape reach the first one's edge.",
+                )
             result_poly = boolean_subtract(checked[0], checked[1])
 
     if result_poly is None:

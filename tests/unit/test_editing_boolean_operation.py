@@ -280,3 +280,45 @@ def test_the_shared_body_refuses_a_group_member_by_itself(ctx: OpContext) -> Non
     with pytest.raises(BooleanRefused) as refused:
         plan_boolean(ctx, [a, c], "union")  # the window can hand the body a member
     assert refused.value.code == "group_member"
+
+
+@pytest.mark.parametrize("operation", ["union", "intersect", "subtract"])
+def test_a_shape_with_garden_records_is_refused_as_split_refuses_it(
+    qtbot: Any, operation: str
+) -> None:
+    """A boolean replaces its inputs by a new polygon, so soil, pest or harvest records
+    keyed by an input's id would be orphaned (package-2 review): refused, as the split
+    refuses it (``tracking_records``)."""
+    from open_garden_planner.core.project import ProjectManager
+
+    scene = CanvasScene(width_cm=3000, height_cm=3000)
+    view = CanvasView(scene=scene)
+    qtbot.addWidget(view)
+    manager = ProjectManager()
+    ctx = OpContext(SimpleNamespace(canvas_scene=scene, canvas_view=view,
+                                    _project_manager=manager))
+    a, b = _rect(ctx, 100, 100), _rect(ctx, 200, 150)
+    manager._soil_tests[str(b.item_id)] = {"records": []}
+    before = _count(ctx)
+    with pytest.raises(OperationRefused) as refused:
+        boolean_objects(ctx, item_ids=_ids(a, b), operation=operation)
+    assert refused.value.code == "tracking_records"
+    assert _depth(ctx) == 0 and _count(ctx) == before
+
+
+def test_subtracting_a_shape_inside_the_other_would_leave_a_hole_and_is_refused(
+    ctx: OpContext,
+) -> None:
+    """Dogfood H: the result was an 11-vertex keyhole polygon with a zero-width bridge.
+    A polygon cannot have a hole, so the subtract is refused, as a union with a hole is."""
+    outer = _rect(ctx, 100, 100, 400, 300)
+    inner = _rect(ctx, 200, 200, 100, 100)
+    before = _count(ctx)
+    with pytest.raises(OperationRefused) as refused:
+        boolean_objects(ctx, item_ids=_ids(outer, inner), operation="subtract")
+    assert refused.value.code == "has_hole"
+    assert _depth(ctx) == 0 and _count(ctx) == before
+    # A notch that reaches the edge is no hole and still works.
+    notch = _rect(ctx, 450, 200, 100, 100)
+    boolean_objects(ctx, item_ids=_ids(outer, notch), operation="subtract")
+    assert _depth(ctx) == 1

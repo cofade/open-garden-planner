@@ -476,8 +476,11 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             plants, is a member of a group, has constraints, is on a locked layer
             or carries species, guild or roof-ridge data; the shapes are on
             different layers or carry different metadata; a shape is not closed;
-            a union is not connected or would leave a hole; intersect/subtract
-            shapes do not overlap; the result is empty or would have more than
+            a shape has garden records (soil tests, pest or harvest logs,
+            succession, crop rotation or task links) that the new polygon could
+            not keep; a union is not connected or would leave a hole; a subtract
+            whose second shape lies wholly inside the first (that would leave a
+            hole); intersect/subtract shapes do not overlap; the result is empty or would have more than
             {max_vertices} vertices; or an id is unknown, a journal pin or repeated.
 
             Args:

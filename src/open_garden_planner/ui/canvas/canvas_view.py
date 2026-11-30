@@ -6024,6 +6024,11 @@ class CanvasView(QGraphicsView):
             )
         if code == "not_connected":
             return self.tr("Shapes must touch or overlap")
+        if code == "has_hole" and operation == "subtract":
+            return self.tr(
+                "The second shape lies inside the first; subtracting it would leave "
+                "a hole, so keep the shapes separate"
+            )
         if code == "has_hole":
             return self.tr(
                 "The merged outline would contain a hole; "
