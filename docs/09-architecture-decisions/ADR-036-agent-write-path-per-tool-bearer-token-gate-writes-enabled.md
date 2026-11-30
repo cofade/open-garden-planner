@@ -166,3 +166,10 @@ middleware; the token still arrives as `?token=` or `Authorization: Bearer`; the
 `WRITE_TOOL_NAMES` in `tests/unit/test_agent_api_auth.py` (31 names) is still not derived from the
 registry, so `test_gate_covers_every_write_tool` keeps proving the gate.
 
+## ADR-036 addendum: constraints become agent-writable (#819)
+
+The agent can now create, edit and remove constraints and lock positions
+(`add_constraint`, `edit_constraint_value`, `remove_constraints`, `lock_object_position`,
+`unlock_object_position`), behind the same double gate and each one undo step, through the
+bodies the GUI's constraint tools run (ADR-084 addendum for #819). The geometry tools still
+refuse a constrained object (`require_unconstrained`) until #825 lands.

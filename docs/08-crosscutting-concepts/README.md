@@ -4694,7 +4694,11 @@ like); no `agent_api`/`app` import at any scope. The GUI calls the same bodies: 
 `objects.delete_items` (constraint removals, the delete and the note commands in
 ONE compound, so one Ctrl+Z restores the object with every constraint id), the
 drag, the nudge and the agent's moves share `contained_plants`, `bed_link_change`
-and `move_command`, and the Layers panel's drag runs `reorder_layers`. A new
+and `move_command`, the Layers panel's drag runs `reorder_layers`, and the 13
+constraint tools, a dimension's double-click, the Constraints panel's deletes and the
+Lock position entry run `ui/operations/constraints.py` (#819: one body per type, the
+conflict dialog's Override and "delete all" each one undo step; the GUI keeps its
+dialogs through `CanvasView.run_constraint_operation`). A new
 action follows the `ogp-agent-parity` skill: operation, GUI handler, tool, tests,
 snapshot, docs — no provider field and no `AgentHost` shim.
 
