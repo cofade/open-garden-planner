@@ -40,6 +40,7 @@ from open_garden_planner.core.fill_patterns import (
     gravel_color_key,
 )
 from open_garden_planner.core.furniture_renderer import get_furniture_svg_path
+from open_garden_planner.core.item_geometry import scene_frame_rect
 from open_garden_planner.core.item_look import (
     MAX_FENCE_WIDTH_CM,
     MAX_LINE_WIDTH_CM,
@@ -1807,7 +1808,7 @@ class PropertiesPanel(QWidget):
             return
 
         height_spin = LengthSpinBox(LengthStyle.PLANT_SIZE if is_plant_type(item.object_type) else LengthStyle.AUTO)
-        height_spin.setRange(0.0, 5000.0)
+        height_spin.setRange(0.0, oh.MAX_EXPLICIT_HEIGHT_CM)
         height_spin.setDecimals(0)
         height_spin.setSingleStep(10.0)
         height_spin.setSuffix(" cm")
@@ -1857,15 +1858,9 @@ class PropertiesPanel(QWidget):
         if new_value == old_value:
             return
 
-        def apply_func(itm: QGraphicsItem, val: float | None) -> None:
-            if val is None:
-                itm.metadata.pop(oh.METADATA_KEY, None)
-            else:
-                itm.metadata[oh.METADATA_KEY] = val
-
         cmd = ChangePropertyCommand(
             item, "object height", old_value, new_value,
-            apply_func=apply_func,
+            apply_func=oh.apply_explicit_height,
         )
         if self._command_manager:
             self._command_manager.execute(cmd)
@@ -2778,9 +2773,12 @@ class PropertiesPanel(QWidget):
         )
         # Validate bounds - don't allow moving outside canvas area (0, 0, width, height in scene coords)
         canvas_rect = scene.canvas_rect  # QRectF(0, 0, width_cm, height_cm)
-        # Calculate where corners would be after the move (in scene coordinates)
-        top_left_after = item.mapToScene(bbox.topLeft()) + delta
-        bottom_right_after = item.mapToScene(bbox.bottomRight()) + delta
+        # Calculate where the object's geometric frame would be after the move: the
+        # same frame the drag, the nudge and the Agent API clamp by (#1044), so a
+        # plant's spacing ring never keeps a typed X/Y off the plan edge.
+        frame = scene_frame_rect(item)
+        top_left_after = frame.topLeft() + delta
+        bottom_right_after = frame.bottomRight() + delta
 
         # Clamp to canvas bounds (not scene bounds with padding)
         if top_left_after.x() < canvas_rect.left():

@@ -4596,6 +4596,8 @@ in-memory, read-only `.ogp`-shaped dict (it does NOT run the journal-pin sync th
 the curated pydantic `schema.py` (`PlanSummary`); object classification inlines the
 bed/plant `ObjectType` name sets, drift-guarded by `tests/unit/test_agent_api_mapping.py`.
 
+**Site measurements and heights (FR-AGENT-33/34).** Nine more read tools answer "how far / how big / how tall" from the same snapshot (`agent_api/site_queries.py` over `core/site_measure.py`, Qt-free, no provider seam). Pick by question: centre-to-centre `measure_distance`, edge-to-edge `measure_clearance`, point-to-point `measure_points` (bearing uses the plan's `north_angle_deg`, not the canvas angle), along a route `measure_path`, point-to-edge `measure_to_object`. Inputs are untrusted: finite numbers within 100 km, at most 200 path points; unknown ids return null. A `{lat, lon}` point needs a georeference and otherwise errors. Heights are `core/object_height.resolve_height` at the snapshot's plan date.
+
 **Read/query tools (US-D1.2).** `build_server`/`AgentApiServer` take an
 `AgentProviders` bundle (Qt-free) of main-thread-marshaled callables (`snapshot`,
 `diagnostics`) — the extension seam for render/export/write later. Tools:
@@ -5104,13 +5106,13 @@ five samples, with median build/query limits calibrated for shared runners.
 
 **Canvas clamping (issue #380).** Agent writes are clamped to the plan canvas,
 joining the GUI, and the earlier "stage an object just off-plan" allowance is
-retired. The rule lives once for the canvas-view clamp paths and the agent paths (the properties panel's numeric X/Y, the mirror tool and the resize handle still carry their own copies — not yet migrated), Qt-free, in `core/canvas_bounds.py`
+retired. The rule lives once for the canvas-view clamp paths and the agent paths (the mirror tool and the resize handle still carry their own copies — not yet migrated; the properties panel's numeric X/Y now clamps by the same object frame, #1044), Qt-free, in `core/canvas_bounds.py`
 (`clamp_shift_within_canvas`, `clamp_delta_within_canvas`,
 `rect_intersects_canvas` over `(left, top, right, bottom)` tuples). The GUI's
 `CanvasView._clamp_items_to_canvas` / `_clamp_delta_to_canvas` call it, and so do
 `GardenPlannerApp._clamp_agent_items_to_canvas` (creation) and
 `_agent_apply_object_move` (move / absolute position). It is applied in the
-application layer, where live bounding rects exist — `agent_api/creates.py` stays
+application layer, where live object frames (`scene_frame_tuple`) exist — `agent_api/creates.py` stays
 further Qt-free. `create_object` shifts the whole creation group (a HOUSE and its
 linked ridge together); a move clamps the item plus any plants it carries, so an
 offset that would strand the group is trimmed to the edge. `BackgroundImageItem`

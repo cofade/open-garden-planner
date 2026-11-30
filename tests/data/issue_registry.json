@@ -94,6 +94,11 @@
     "state": "CLOSED",
     "title": "Restructure functional requirements into prefix-keyed topic files (after #1035)"
   },
+  "1044": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Plant spacing ring prevents moving plants close to the plan edge"
+  },
   "1049": {
     "is_pr": false,
     "state": "OPEN",
