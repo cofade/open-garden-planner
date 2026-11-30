@@ -79,9 +79,15 @@ jobs:
         with:
           python-version: "3.11.9"
 
+      # The BASE branch's copy of the script decides, never the pull request's own: a pull
+      # request that edits the rule must not choose its own scope. No base copy (a push,
+      # or the base before #1060) and every failure of `git show` print `scope=full`.
       - name: Decide the scope
         id: scope
-        run: python scripts/ci_change_scope.py
+        shell: bash
+        run: |
+          git show "origin/${GITHUB_BASE_REF}:scripts/ci_change_scope.py" > "$RUNNER_TEMP/ci_change_scope.py" || { echo "scope=full" | tee -a "$GITHUB_OUTPUT"; exit 0; }
+          python "$RUNNER_TEMP/ci_change_scope.py"
 
   # The default (non-perf) suite in four disjoint partitions (#1051). Each runner keeps
   # the tests whose `sha256(nodeid) % 4` equals its index (scripts/ci_shard.py, the same

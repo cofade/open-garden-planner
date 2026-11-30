@@ -343,8 +343,10 @@ guard set (`-m "guard and not perf"`) and skips `test-perf`, the Coverage partit
 `coverage-perf` and `render3d`. `Test` and `Coverage` still run and report. Every other pull
 request and every push to `master` runs every job. The workflow has no `paths:` filter: a
 required check that never starts never reports, and the pull request could not merge. The
-decision reads the list of changed files alone (`git diff --name-only --no-renames
-origin/<base>...HEAD`), never a label, a title or a commit message. Pins:
+decision reads the list of changed files alone (`git diff --raw -z --no-renames
+origin/<base>...HEAD`; a symbolic link or a submodule gives `full`), never a label, a title or a
+commit message, and the base branch's copy of the script decides, never the pull request's
+own. Pins:
 `tests/unit/test_gate_commands.py::_assert_change_scope_topology` and
 `test_the_require_lines_hold_under_bash`.
 

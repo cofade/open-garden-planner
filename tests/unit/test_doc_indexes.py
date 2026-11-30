@@ -427,6 +427,7 @@ Text.
 """
 
 
+@pytest.mark.guard  # drives a script over real documents (#1060)
 def test_the_split_refuses_to_overwrite_an_edited_adr_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

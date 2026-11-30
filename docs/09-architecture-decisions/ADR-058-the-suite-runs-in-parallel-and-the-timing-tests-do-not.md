@@ -606,9 +606,20 @@ documents-only change cannot change the behaviour of product code; it can break 
   event is `pull_request`, the list of changed files between the merge base and the head is not
   empty, and every file is a documents-only file. Every other case, also a failing git command,
   gives `scope=full`. The decision depends only on the list of changed files, never on a label, a
-  title or a commit message. `git diff` runs with `--no-renames`: with rename detection
-  `--name-only` lists only the new path, so a move from `src/` to `docs/` would read as
-  documents-only.
+  title or a commit message. The list comes from `git diff --raw -z --no-renames`: with rename
+  detection only the new path is listed, so a move from `src/` to `docs/` would read as
+  documents-only; a symbolic link (mode `120000`) or a submodule (`160000`) on either side gives
+  `full`, because a link under `docs/` can point at any file; `-z` keeps a non-ASCII name such as
+  `docs/café.md` unquoted.
+- **The base branch's copy decides.** The job runs
+  `git show "origin/${GITHUB_BASE_REF}:scripts/ci_change_scope.py"` into `$RUNNER_TEMP` and runs
+  that copy, never the pull request's own, so a pull request that edits the rule cannot choose
+  its own scope. When the base has no copy (a push, or the first pull request, this one) or
+  `git show` fails, the step prints `scope=full`.
+- **No `defaults`.** Neither the workflow nor any job may carry `defaults`: a
+  `defaults.run.shell` such as `true {0}` would turn every pinned `run:` into a no-op while
+  each pinned string stays. This gap predates #1060 and is closed here.
+- `merge_group` is not handled: the repository has no merge queue.
 - The Test partitions need `changes` and always run; their marker is
   `${{ needs.changes.outputs.scope == 'docs' && 'guard and not perf' || 'not perf' }}`.
 - `test-perf`, the Coverage partitions, `coverage-perf` and `render3d` carry
@@ -638,17 +649,20 @@ required check reports as passing. A label or title switch: anyone could set it 
 `changes` without `if`, `needs`, `env` or `continue-on-error`; its checkout with
 `fetch-depth: 0`; the one script step exactly; every job condition of the workflow exactly;
 `changes` in the `needs` of every gated job and of the partitions, `Test` and `Coverage`; the
-marker string; the `Require …` lines) with 29 mutations in
+marker string; the `Require …` lines; the base-copy script step; no `defaults`) with 33 mutations in
 `test_change_scope_pin_rejects_a_docs_path_that_leaks`; `test_the_require_lines_hold_under_bash`;
 the permitted condition in `_assert_test_topology`, `_assert_coverage_topology`,
 `test_ci_runs_the_whole_perf_set_serially` and `TestRenderJob`; `tests/unit/test_ci_change_scope.py`
-for the rule; `scripts/replay_gate_mutations.py` (34 mutations, five pins).
+for the rule; `scripts/replay_gate_mutations.py` (36 mutations, five pins).
 
 **Guard completeness.** The documents-only path is only as safe as the `guard` marker. Two
 sweeps back it: `tests/unit/test_guard_marker.py` (walking shapes, #1054) and
 `tests/unit/test_guard_documents_backstop.py` (any unmarked test that reaches the repository
-root and names `docs/` or a root `*.md`, with an exact list of exemptions). The change marked
-fourteen tests and `tests/integration/test_wiki_publication.py` that read documents and were not guards; #1096 tracks the shape scan's gaps.
+root and names `docs/` or a root `*.md`; an exemption may not start a process or a repository
+script, because a reader behind a subprocess cannot be seen from the test's source:
+`scripts/audit_metrics.py` opened every `docs/*.md` while its test was exempted). The change
+marked 26 tests and `tests/integration/test_wiki_publication.py` that read documents and were
+not guards; #1096 tracks the shape scan's gaps.
 
 **Measured.** Not yet. The mixed pull request (this change) runs with `scope=full`; the
 documents-only run time and the planted-figure proof come from the issue's Step 4, a separate

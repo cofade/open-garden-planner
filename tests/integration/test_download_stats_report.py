@@ -5,10 +5,12 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 from scripts import download_stats as ds
 from scripts import download_stats_report as report
 
 
+@pytest.mark.guard  # drives a script over real documents (#1060)
 def test_saved_snapshot_to_static_site_and_rebuild(tmp_path: Path) -> None:
     root = Path(__file__).resolve().parents[2]
     data = tmp_path / "data"

@@ -17,9 +17,18 @@ file outside the patterns (``.claude/``, ``.agents/``, ``.codex/``, ``.github/``
 and every error (a git command that fails, a missing variable). The decision reads only
 the list of changed files, never a label, a title or a commit message.
 
-``git diff`` runs with ``--no-renames``: with rename detection, ``--name-only`` lists
-only the new path, so a move of ``src/x.py`` to ``docs/x.py`` would look like a
-documents-only change.
+``git diff --raw -z --no-renames`` gives the list:
+
+* ``--no-renames``: with rename detection only the new path is listed, so a move of
+  ``src/x.py`` to ``docs/x.py`` would look like a documents-only change;
+* ``--raw``: the file modes. A symbolic link (``120000``) or a submodule (``160000``) on
+  either side gives ``full``: a link under ``docs/`` can point at any file, and a
+  submodule is not a document;
+* ``-z``: NUL-separated paths, never quoted, so ``docs/café.md`` stays ``docs/café.md``.
+
+``ci.yml`` runs the copy of this file from the BASE branch (``git show
+origin/<base>:scripts/ci_change_scope.py``), so a pull request cannot change the rule
+that decides its own scope; when the base has no copy, the job prints ``scope=full``.
 """
 
 from __future__ import annotations
@@ -34,6 +43,9 @@ from fnmatch import fnmatchcase
 
 DOCS = "docs"
 FULL = "full"
+
+#: The modes that make any change full: a symbolic link and a gitlink (submodule).
+SPECIAL_MODES = frozenset({"120000", "160000"})
 
 #: A branch name as GitHub sends it in ``GITHUB_BASE_REF``. Anything else is an error.
 _BASE_REF = re.compile(r"[A-Za-z0-9._/-]+")
@@ -63,18 +75,47 @@ def scope(event: str, files: Sequence[str]) -> str:
     return FULL
 
 
-def changed_files(base_ref: str) -> list[str]:
-    """The files that differ between the merge base with ``origin/<base_ref>`` and HEAD."""
+def parse_raw(output: str) -> list[tuple[str, str, str]]:
+    """``(old mode, new mode, path)`` per record of ``git diff --raw -z --no-renames``.
+
+    A record is ``:<old> <new> <old sha> <new sha> <status>`` NUL ``<path>`` NUL. Any other
+    shape (a rename's second path, a truncated record) raises, and an error is ``full``.
+    """
+    fields = output.split("\0")
+    if fields and fields[-1] == "":
+        fields.pop()
+    if len(fields) % 2:
+        raise ValueError("an odd number of fields in git diff --raw -z")
+    entries: list[tuple[str, str, str]] = []
+    for meta, path in zip(fields[::2], fields[1::2], strict=True):
+        parts = meta.split()
+        if not meta.startswith(":") or len(parts) != 5 or not path:
+            raise ValueError(f"unexpected git diff --raw record: {meta!r}")
+        entries.append((parts[0][1:], parts[1], path))
+    return entries
+
+
+def changed_entries(base_ref: str) -> list[tuple[str, str, str]]:
+    """The changes between the merge base with ``origin/<base_ref>`` and HEAD."""
     if not _BASE_REF.fullmatch(base_ref) or base_ref.startswith("-"):
         raise ValueError(f"unexpected base ref: {base_ref!r}")
     result = subprocess.run(  # nosec B603 B607 - fixed argv, no shell
-        ["git", "diff", "--name-only", "--no-renames", f"origin/{base_ref}...HEAD"],
+        ["git", "diff", "--raw", "-z", "--no-renames", f"origin/{base_ref}...HEAD"],
         capture_output=True,
         text=True,
         encoding="utf-8",
         check=True,
     )
-    return [line for line in result.stdout.splitlines() if line]
+    return parse_raw(result.stdout)
+
+
+def changed_files(base_ref: str) -> list[str]:
+    """The changed paths; a symbolic link or a submodule on either side raises."""
+    entries = changed_entries(base_ref)
+    special = [path for old, new, path in entries if {old, new} & SPECIAL_MODES]
+    if special:
+        raise ValueError(f"a symbolic link or submodule changed: {special}")
+    return [path for _old, _new, path in entries]
 
 
 def decide(environ: Mapping[str, str]) -> str:

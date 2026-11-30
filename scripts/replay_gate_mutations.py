@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Replay thirty-four in-tree perturbations of ``ci.yml`` and assert the gate pins notice.
+"""Replay thirty-six in-tree perturbations of ``ci.yml`` and assert the gate pins notice.
 
 ``tests/unit/test_gate_commands.py::test_ci_runs_the_whole_perf_set_serially`` is the
 pin that keeps the perf gate honest: the ``Test performance`` job (``test-perf``) must run
@@ -8,7 +8,7 @@ them, and the serial coverage job must measure them separately.
 ``test_the_test_partitions_and_their_aggregate_are_pinned`` keeps the required ``Test``
 check honest since #1051: it aggregates the four ``test-shards`` partitions and
 ``test-perf``, and a failed partition must fail it rather than skip it. This harness
-verifies that the pins catch regressions across 32 perturbations (and continue to
+verifies that the pins catch regressions across 34 perturbations (and continue to
 pass 2 benign controls). ``test_the_coverage_floor_step_is_pinned``
 keeps the floor command whole. ``test_the_change_scope_is_pinned`` and
 ``test_the_require_lines_hold_under_bash`` keep the documents-only path (#1060) from
@@ -427,6 +427,28 @@ MUTATIONS: tuple[Mutation, ...] = (
         lambda p: _assert_true(
             "= docs && test" in _step(p, "coverage-floor", "Require every measurement")["run"]
         ),
+    ),
+    Mutation(
+        "the pull request's own copy of the scope rule",
+        "caught",
+        lambda t: _replace(
+            t,
+            '          python "$RUNNER_TEMP/ci_change_scope.py"\n',
+            "          python scripts/ci_change_scope.py\n",
+        ),
+        lambda p: _assert_true(
+            "python scripts/ci_change_scope.py" in _step(p, "changes", "Decide the scope")["run"]
+        ),
+    ),
+    Mutation(
+        "defaults.run.shell `true {0}` on Coverage",
+        "caught",
+        lambda t: _replace(
+            t,
+            "  coverage-floor:\n    name: Coverage\n",
+            '  coverage-floor:\n    name: Coverage\n    defaults:\n      run:\n        shell: "true {0}"\n',
+        ),
+        lambda p: _assert_true(p["jobs"]["coverage-floor"]["defaults"]["run"]["shell"] == "true {0}"),
     ),
     Mutation(
         "DIAMOND in the needs graph (valid YAML, still passes)",

@@ -61,6 +61,7 @@ def _reset_checkout(work: Path) -> None:
                    capture_output=True)
 
 
+@pytest.mark.guard  # drives a script over real documents (#1060)
 def test_first_run_creates_an_orphan_branch_with_no_history_of_master(
     repos: tuple[Path, Path],
 ) -> None:
@@ -78,6 +79,7 @@ def test_first_run_creates_an_orphan_branch_with_no_history_of_master(
     assert _git(remote, "rev-parse", "master") == _git(work, "rev-parse", "master")
 
 
+@pytest.mark.guard  # drives a script over real documents (#1060)
 def test_next_run_extends_the_branch_and_an_unchanged_run_commits_nothing(
     repos: tuple[Path, Path],
 ) -> None:
@@ -110,6 +112,7 @@ def test_an_unreachable_remote_fails_instead_of_creating_a_new_orphan_branch(
     assert not (work / "data").exists(), "a network failure is not 'the branch does not exist'"
 
 
+@pytest.mark.guard  # drives a script over real documents (#1060)
 def test_publish_never_force_pushes_over_a_diverged_remote(repos: tuple[Path, Path]) -> None:
     remote, work = repos
     _stats(work, "prepare")
@@ -131,6 +134,7 @@ def test_usage_error_for_an_unknown_action(repos: tuple[Path, Path]) -> None:
     assert _stats(work, "bogus", check=False).returncode == 64
 
 
+@pytest.mark.guard  # drives a script over real documents (#1060)
 def test_publish_refuses_to_commit_when_data_is_not_the_data_worktree(
     repos: tuple[Path, Path],
 ) -> None:
@@ -150,6 +154,7 @@ def test_a_lookalike_branch_is_not_the_data_branch(repos: tuple[Path, Path]) -> 
     assert "creating it as an orphan" in result.stdout
 
 
+@pytest.mark.guard  # drives a script over real documents (#1060)
 def test_a_shallow_clone_publishes_onto_existing_history(
     repos: tuple[Path, Path], tmp_path: Path
 ) -> None:

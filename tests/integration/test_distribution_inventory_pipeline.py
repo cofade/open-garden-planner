@@ -99,6 +99,7 @@ def _write_lock(path: Path, pairs: list[tuple[str, str]], *, bump: str | None = 
     path.write_text("\n".join(lines), encoding="utf-8")
 
 
+@pytest.mark.guard  # drives a script over real documents (#1060)
 def test_pipeline_generates_and_verifies_a_bundle(tmp_path: Path) -> None:
     bundle = tmp_path / "OpenGardenPlanner"
     pairs = _synthetic_bundle(bundle)
@@ -138,6 +139,7 @@ def test_pipeline_fails_closed_on_lock_drift(tmp_path: Path) -> None:
     assert excinfo.value.code == 1
 
 
+@pytest.mark.guard  # drives a script over real documents (#1060)
 def test_pipeline_records_the_version_it_was_told(tmp_path: Path) -> None:
     """The release passes its computed version; the artifacts must carry it.
 

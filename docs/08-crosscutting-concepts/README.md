@@ -1993,8 +1993,10 @@ and decision: the ADR-058 #1051 addendum. See the [investigation and full marker
 documents-only change is a pull request whose every changed file is under `docs/` or is a
 `*.md` file in the repository root, and nothing else; a file under `.claude/`, `.agents/`,
 `.codex/`, `.github/`, `tests/`, `scripts/`, `src/`, `quality/` or `installer/` is not one. The
-`changes` job decides it from the changed files alone (`scripts/ci_change_scope.py`,
-`git diff --name-only --no-renames origin/<base>...HEAD`) and prints `scope=docs` or
+`changes` job decides it from the changed files alone (the base branch's copy of
+`scripts/ci_change_scope.py`, so a pull request cannot edit its own rule;
+`git diff --raw -z --no-renames origin/<base>...HEAD`, where a symbolic link or a submodule
+gives `full`) and prints `scope=docs` or
 `scope=full`; a push to `master`, an empty list and every error give `full`. For `docs` the
 four Test partitions still run, with `-m "guard and not perf"` in place of `addopts`'
 `not perf`, and `test-perf`, the Coverage partitions, `coverage-perf` and the render tier are
@@ -2008,13 +2010,13 @@ guard set runs. The guard set is only as complete as the marker: `tests/unit/tes
 finds walking tests by their shape and has known gaps (#1080, #1090, #1096), so
 `tests/unit/test_guard_documents_backstop.py` adds a blunt second sweep: an unmarked test that
 reaches the repository root and a string naming `docs/` or a root `*.md` fails, unless it is
-listed with its reason. #1060 marked fourteen tests and the wiki-publication module that the sweeps and its review found;
+listed with its reason, and an exemption may not start a process. #1060 marked 26 tests and the wiki-publication module that the sweeps and its reviews found;
 #1096 tracks the scan's gaps. The groups in the `Require …` lines use `;`, not `&&`:
 under `bash -e` the left side of `&&` runs with errexit ignored, so
 `{ test scope = docs && test result = skipped; }` on a line that is not the last returns 1
 and the step still passes (bash 5.2, measured; `test_the_require_lines_hold_under_bash` runs
 both steps over every combination of results). Pins: `_assert_change_scope_topology` and
-`test_change_scope_pin_rejects_a_docs_path_that_leaks` (29 mutations);
+`test_change_scope_pin_rejects_a_docs_path_that_leaks` (33 mutations; no `defaults` on the workflow or a job);
 `scripts/replay_gate_mutations.py` replays the issue's five mutations and two more in the
 real file.
 
@@ -2033,7 +2035,7 @@ mandatory producer inputs and their failure propagation;
 `test_the_test_partitions_and_their_aggregate_are_pinned` and
 `test_test_topology_pin_rejects_a_partition_that_cannot_fail_test` do the same for
 `Test` (#1051), including a `--shard` total that differs from the matrix length.
-`scripts/replay_gate_mutations.py` replays 34 workflow mutations against the perf,
+`scripts/replay_gate_mutations.py` replays 36 workflow mutations against the perf,
 Test, change-scope and coverage-floor pins. The report-only steps of `Test` are the only advisory steps
 (`continue-on-error`) in the required jobs.
 The phenology 300-plant gate keeps 16 ms in uninstrumented runs, including CI.

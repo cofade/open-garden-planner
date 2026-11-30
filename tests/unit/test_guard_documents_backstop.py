@@ -33,32 +33,8 @@ DOCUMENT = re.compile(r"(^|/)docs(/|$)|^[^/\s]+\.md$")
 
 #: Tests that name a document but do not read the repository's copy -> reason.
 NOT_A_DOCUMENT_READER: dict[str, str] = {
-    "tests/integration/test_ci_quality_workflows.py::test_lock_cli_rejects_altered_export_and_stale_manifest_without_repairs": (
-        "copies README.md into a lock fixture because the package build needs the file"),
-    "tests/integration/test_ci_quality_workflows.py::test_version_sync_cli_is_offline_transactional_and_idempotent": (
-        "copies README.md into a lock fixture because the package build needs the file"),
-    "tests/integration/test_distribution_inventory_pipeline.py::test_pipeline_generates_and_verifies_a_bundle": (
-        "writes THIRD_PARTY_NOTICES.md into tmp_path"),
-    "tests/integration/test_distribution_inventory_pipeline.py::test_pipeline_records_the_version_it_was_told": (
-        "writes THIRD_PARTY_NOTICES.md into tmp_path"),
-    "tests/integration/test_download_stats_report.py::test_saved_snapshot_to_static_site_and_rebuild": (
-        "SUMMARY.md of a generated site in tmp_path"),
-    "tests/unit/test_audit_metrics.py::test_metrics_snapshot_offline": (
-        "counts files under docs/ for a metrics snapshot; asserts no document content"),
     "tests/unit/test_data_file_licenses.py::TestDataFileLicenses::test_provenance_md_exists": (
-        "PROVENANCE.md under src/, not a document"),
-    "tests/unit/test_download_stats_git.py::test_a_shallow_clone_publishes_onto_existing_history": (
-        "SUMMARY.md of a tmp_path repository"),
-    "tests/unit/test_download_stats_git.py::test_first_run_creates_an_orphan_branch_with_no_history_of_master": (
-        "SUMMARY.md of a tmp_path repository"),
-    "tests/unit/test_download_stats_git.py::test_next_run_extends_the_branch_and_an_unchanged_run_commits_nothing": (
-        "SUMMARY.md of a tmp_path repository"),
-    "tests/unit/test_download_stats_git.py::test_publish_never_force_pushes_over_a_diverged_remote": (
-        "SUMMARY.md of a tmp_path repository"),
-    "tests/unit/test_download_stats_git.py::test_publish_refuses_to_commit_when_data_is_not_the_data_worktree": (
-        "SUMMARY.md of a tmp_path repository"),
-    "tests/unit/test_doc_indexes.py::test_the_split_refuses_to_overwrite_an_edited_adr_file": (
-        "a docs/ tree built in tmp_path"),
+        "PROVENANCE.md under src/, not a document; no process"),
 }
 
 
@@ -84,6 +60,11 @@ def _strings(node: ast.AST) -> list[str]:
 
 def _names_a_document(strings: list[str]) -> bool:
     return any(DOCUMENT.search(text) for text in strings if "\n" not in text)
+
+
+#: Marks a reach that starts a process or names a repository script (filled by the sweep).
+_PROCESS = "<process>"
+_DRIVES_A_PROCESS: set[str] = set()
 
 
 def _unmarked_document_tests() -> set[str]:
@@ -133,6 +114,9 @@ def _unmarked_document_tests() -> set[str]:
                     repository = repository or node.id in rooted
                 if isinstance(node, ast.Name) and node.id == "__file__":
                     repository = True
+                if (isinstance(node, ast.Name) and node.id in {"subprocess", "Popen"}) or (
+                        isinstance(node, ast.Attribute) and node.attr in {"executable", "run_module"}):
+                    texts.append(_PROCESS)
             requested = [arg.arg for arg in function.args.args]
             calls = {n.func.id for n in nodes if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
             calls |= {n.func.attr for n in nodes if isinstance(n, ast.Call)
@@ -152,6 +136,9 @@ def _unmarked_document_tests() -> set[str]:
             texts, repository = reached(function, set())
             if repository and _names_a_document(texts):
                 found.add(key)
+                if _PROCESS in texts or any("scripts/" in text or text.endswith((".sh", ".py"))
+                                            for text in texts):
+                    _DRIVES_A_PROCESS.add(key)
 
         for node in tree.body:
             if isinstance(node, ast.FunctionDef) and node.name.startswith("test"):
@@ -175,6 +162,16 @@ def test_every_test_that_names_a_document_is_a_guard() -> None:
 def test_the_exemptions_are_exact() -> None:
     stale = set(NOT_A_DOCUMENT_READER) - _unmarked_document_tests()
     assert not stale, f"these exemptions no longer match a test: {sorted(stale)}"
+
+
+def test_no_exempt_test_drives_a_process() -> None:
+    """An exemption is a claim that the repository's documents are not read. Behind a
+    subprocess or a repository script that claim cannot be checked from the test's source
+    (`scripts/audit_metrics.py` opened every docs/*.md while exempted, #1060 review), so
+    such a test is a guard, never an exemption."""
+    _unmarked_document_tests()
+    driving = sorted(set(NOT_A_DOCUMENT_READER) & _DRIVES_A_PROCESS)
+    assert not driving, f"these exempt tests start a process or a script; mark them guard: {driving}"
 
 
 _ROOTED = "from pathlib import Path\nROOT = Path(__file__).resolve().parents[2]\n"
