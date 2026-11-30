@@ -47,7 +47,7 @@ import os
 import shutil
 import subprocess
 import sys
-from collections.abc import Mapping
+from collections.abc import Mapping, Set
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -204,8 +204,62 @@ def _compute_bindings(module: ModuleFacts) -> dict[str, set[str]]:
     return bound
 
 
+#: Constructors whose result is never a store: the builtin containers. A call of a
+#: CamelCase name that is not a surface class (``QPainter(...)``) is foreign too.
+_BUILTIN_TYPES = frozenset(
+    {
+        "set", "list", "dict", "frozenset", "tuple", "str", "bytes", "bytearray", "int",
+        "float", "bool", "defaultdict", "OrderedDict", "Counter", "deque",
+    }
+)
+#: Annotations that say nothing about the type.
+_UNTYPED = ("Any", "object")
+
+
+def _foreign_names(module: ModuleFacts, surface_classes: set[str]) -> set[str]:
+    """Receiver names this module binds ONLY to things that are not a store.
+
+    Evidence per name: a literal, a builtin container or a CamelCase constructor that
+    is not a surface class (or a subclass of one), or an annotation that names no
+    surface (``painter: QPainter``, ``seen: set[str]``). A name with any other binding
+    (a plain function call, an unannotated parameter's value) stays unexplained.
+    Matched by name per module, like every other binding."""
+    tokens = surface_classes | {a for surface in SURFACES for a in surface.accessors}
+    evidence: dict[str, list[str | None]] = {}
+    for binding in module.bindings:
+        kind: str | None = None  # None: not foreign; "foreign"; or "=<source name>"
+        if binding.kind == "literal":
+            kind = "foreign"
+        elif binding.kind == "call":
+            value = binding.value
+            if value not in tokens and (value in _BUILTIN_TYPES or value[:1].isupper()):
+                kind = "foreign"
+        elif binding.kind == "annotation":
+            text = binding.value
+            if not any(mentions(text, name) for name in (*surface_classes, *_UNTYPED)):
+                kind = "foreign"
+        elif binding.kind == "name":
+            kind = "=" + binding.value
+        evidence.setdefault(binding.target, []).append(kind)
+    foreign: set[str] = set()
+    changed = True
+    while changed:
+        changed = False
+        for target, kinds in evidence.items():
+            if target not in foreign and all(
+                k == "foreign" or (k is not None and k[1:] in foreign) for k in kinds
+            ):
+                foreign.add(target)
+                changed = True
+    return foreign
+
+
 def _classify(
-    site: Site, surface: Surface, bound: Mapping[str, set[str]], own: set[str]
+    site: Site,
+    surface: Surface,
+    bound: Mapping[str, set[str]],
+    own: set[str],
+    foreign: Set[str] = frozenset(),
 ) -> str:
     """'match', 'internal', 'foreign' or 'unknown' for a write candidate."""
     receiver = site.receiver
@@ -222,7 +276,7 @@ def _classify(
     surfaces = bound.get(receiver, set())
     if surface.name in surfaces:
         return "match"
-    if surfaces:
+    if surfaces or receiver in foreign:
         return "foreign"
     return "unknown"
 
@@ -407,8 +461,18 @@ def _count_writes(tree: Tree, counts: Counts, commands: Mapping[str, object]) ->
             )
         return distinct[key]
 
+    surface_classes = set().union(*own.values())
+
+    def names_surface(module: ModuleFacts, surface: Surface) -> bool:
+        # The store's own module defines it (core/project.py fills a ProjectData
+        # from ProjectManager's fields); the rule is about the modules that use it.
+        return module.rel != surface.module and any(
+            token in (surface.cls, *surface.accessors) for _line, token in module.surface_refs
+        )
+
     for module in tree.outside_operations():
         bound = _bindings(module)
+        foreign = _foreign_names(module, surface_classes)
         candidates = [
             (site, site.name, False)
             for site in module.calls
@@ -426,16 +490,28 @@ def _count_writes(tree: Tree, counts: Counts, commands: Mapping[str, object]) ->
                     key = f"{surface.name}.{name}"
                 else:
                     continue
-                verdict = _classify(site, surface, bound, own[surface.name])
+                verdict = _classify(site, surface, bound, own[surface.name], foreign)
                 if verdict == "match":
                     counts.add("G2_writes", key, module.rel, site.line)
-                elif verdict == "unknown" and distinctive(surface, name):
-                    spelled = f"{site.receiver}.{name}" + (" = ..." if is_store else "(...)")
+                    continue
+                if verdict != "unknown":
+                    continue
+                spelled = f"{site.receiver}.{name}" + (" = ..." if is_store else "(...)")
+                if distinctive(surface, name):
                     errors.append(
                         f"{PACKAGE}/{module.rel}:{site.line}: G2: cannot tell whether "
                         f"{spelled} writes {surface.name}. Fix: reach it through "
                         f"{_spellings(surface)} in this module, or add the receiver name to "
                         f"the {surface.name} entry of SURFACES in scripts/agent_parity_sources.py"
+                    )
+                elif names_surface(module, surface):
+                    errors.append(
+                        f"{PACKAGE}/{module.rel}:{site.line}: G2: cannot tell whether "
+                        f"{spelled} writes {surface.name}: {name} is a common method name and "
+                        f"this module names {surface.cls}. Fix: reach the store through "
+                        f"{_spellings(surface)}, or, when the receiver is not the store, "
+                        "annotate it with its own type, bind it to its constructor, or list it "
+                        "in FOREIGN_RECEIVERS with the reason (scripts/agent_parity_sources.py)"
                     )
     return errors
 

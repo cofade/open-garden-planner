@@ -443,6 +443,57 @@ def test_a_distinctive_write_on_an_unknown_receiver_fails_closed(copy: Path) -> 
     ]
 
 
+INVENTORY_PLANT = (
+    "class Panel:\n"
+    "    def __init__(self, inventory):\n"
+    "        self._inventory = inventory\n"
+    "    def keep(self, entry):\n"
+    "        self._inventory.add(entry)\n"
+)
+
+
+def test_a_common_mutator_name_in_a_module_naming_the_store_fails_closed(copy: Path) -> None:
+    """``add`` is defined by many classes, so it is not distinctive; an unannotated
+    constructor argument kept as ``self._inventory`` was silent before. In a module that
+    names ``SeedInventoryStore`` (or its accessor) the call now fails closed."""
+    plant(
+        copy, "ui/planted.py",
+        "from open_garden_planner.models.seed_inventory import SeedInventoryStore\n\n"
+        + INVENTORY_PLANT,
+    )
+    assert check(copy) == [
+        f"{PKG}/ui/planted.py:7: G2: cannot tell whether _inventory.add(...) writes "
+        "SeedInventoryStore: add is a common method name and this module names "
+        "SeedInventoryStore. Fix: reach the store through get_seed_inventory() or a name "
+        "annotated or assigned as SeedInventoryStore, or, when the receiver is not the store, "
+        "annotate it with its own type, bind it to its constructor, or list it in "
+        "FOREIGN_RECEIVERS with the reason (scripts/agent_parity_sources.py)"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("label", "source"),
+    [
+        ("a literal", "def f(x):\n    seen = {1}\n    seen.add(x)\n"),
+        ("a builtin container", "def f(x):\n    seen = set()\n    seen.add(x)\n"),
+        ("an annotation naming another type", "def f(p: QPainter):\n    p.save()\n"),
+        ("another class's constructor", "def f():\n    pic = QImage()\n    pic.save('x')\n"),
+    ],
+)
+def test_a_receiver_bound_only_to_something_else_is_not_the_store(
+    copy: Path, label: str, source: str
+) -> None:
+    plant(copy, "ui/planted.py", "from x import get_seed_inventory\n" + source)
+    assert check(copy) == [], label
+
+
+@pytest.mark.xfail(strict=True, reason="known hole (§8.38): a module that never names the "
+                   "store cannot be told apart from an unrelated .add/.save")
+def test_known_hole_a_common_mutator_in_a_module_not_naming_the_store(copy: Path) -> None:
+    plant(copy, "ui/planted.py", INVENTORY_PLANT)
+    assert check(copy) != []
+
+
 def test_the_agent_adapter_is_no_longer_a_foreign_receiver(copy: Path) -> None:
     """``providers`` was exempt while the tools called ``providers.<field>(...)``; since
     #813 they call ``providers.call(name, ...)``, so a mutator name on it fails closed."""

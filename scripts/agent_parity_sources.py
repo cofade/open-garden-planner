@@ -203,10 +203,21 @@ SURFACES: tuple[Surface, ...] = (
 
 #: Receivers that are never a G2 surface although they carry a surface's method
 #: names, each with the reason. A call on one of them is neither counted nor an
-#: unresolved receiver. Empty since #813: the agent tools reach the host through
-#: ``providers.call(name, ...)``, so ``providers`` no longer carries a surface's method
-#: names (its entry was dropped at the package integration).
-FOREIGN_RECEIVERS: dict[str, str] = {}
+#: unresolved receiver. (``providers`` was listed until #813: the agent tools now
+#: reach the host through ``providers.call(name, ...)``.)
+FOREIGN_RECEIVERS: dict[str, str] = {
+    "image": "the satellite picker's PIL picture (app/application.py): image.save writes "
+    "PNG bytes into a buffer, not a store; the module names ProjectManager, so its "
+    "non-distinctive save would otherwise fail closed",
+}
+
+#: The names that make a module "name" a surface: its class and its accessors. In a
+#: module that names a surface, a call of one of the surface's NON-distinctive
+#: mutator names (``add``, ``save``) on a receiver the gate cannot identify fails
+#: closed, as a distinctive name does everywhere.
+SURFACE_TOKENS = frozenset(
+    name for surface in SURFACES for name in (surface.cls, *surface.accessors)
+)
 
 #: Names that reach a per-user, app-wide location. A module that names one of
 #: these AND writes (see ``WRITE_CALLS``) persists app-wide data.
@@ -312,6 +323,9 @@ class ModuleFacts:
     dialog_refs: tuple[tuple[int, str], ...]
     persistence_refs: tuple[tuple[int, str], ...]
     writes: tuple[tuple[int, str], ...]
+    #: Mentions of a surface's class or accessor (``SURFACE_TOKENS``): a Name, an
+    #: attribute, an import or a string annotation.
+    surface_refs: tuple[tuple[int, str], ...] = ()
 
 
 def tail(node: ast.AST) -> str:
@@ -380,6 +394,15 @@ def _binding_sources(value: ast.expr) -> Iterator[tuple[str, str]]:
     elif isinstance(value, ast.IfExp):
         yield from _binding_sources(value.body)
         yield from _binding_sources(value.orelse)
+    elif isinstance(value, _LITERALS):
+        # ``seen = set()`` is a call; ``seen = {1}`` or ``[]`` is a literal: never a store.
+        yield "literal", type(value).__name__
+
+
+_LITERALS = (
+    ast.List, ast.Set, ast.Dict, ast.Tuple, ast.Constant, ast.ListComp, ast.SetComp,
+    ast.DictComp, ast.GeneratorExp, ast.JoinedStr,
+)
 
 
 _RawCall = tuple[int, str, bool, "str | None", int, tuple[str, ...], str]
@@ -399,6 +422,7 @@ class _Walker:
         self.raw_bindings: list[Binding] = []
         self.dialog_refs: list[tuple[int, str]] = []
         self.persistence: list[tuple[int, str]] = []
+        self.surface_refs: list[tuple[int, str]] = []
         self.visit(tree, (), (), "")
         aliases = _resolved(self.raw_aliases)
         self.aliases = aliases
@@ -428,7 +452,14 @@ class _Walker:
             for kind, source in _binding_sources(value):
                 self.raw_bindings.append(Binding(key, kind, source))
         if annotation is not None:
-            self.raw_bindings.append(Binding(key, "annotation", ast.unparse(annotation)))
+            self.annotate(key, annotation)
+
+    def annotate(self, key: str, annotation: ast.expr) -> None:
+        text = ast.unparse(annotation)
+        self.raw_bindings.append(Binding(key, "annotation", text))
+        for token in SURFACE_TOKENS:
+            if mentions(text, token):
+                self.surface_refs.append((annotation.lineno, token))
 
     def visit(
         self, node: ast.AST, classes: tuple[str, ...], functions: tuple[str, ...], function: str
@@ -451,9 +482,7 @@ class _Walker:
                 arguments.vararg, arguments.kwarg,
             ):
                 if argument is not None and argument.annotation is not None:
-                    self.raw_bindings.append(
-                        Binding(argument.arg, "annotation", ast.unparse(argument.annotation))
-                    )
+                    self.annotate(argument.arg, argument.annotation)
             for default in (*arguments.defaults, *arguments.kw_defaults):
                 if default is not None:
                     self.visit(default, classes, functions, function)
@@ -498,6 +527,8 @@ class _Walker:
             self.dialog_refs.append((line, name))
         if name in PERSISTENCE_NAMES:
             self.persistence.append((line, name))
+        if name in SURFACE_TOKENS:
+            self.surface_refs.append((line, name))
 
     def call(self, node: ast.Call, classes: tuple[str, ...], function: str) -> None:
         func = node.func
@@ -572,6 +603,7 @@ def module_facts(rel: str, text: str) -> ModuleFacts:
         dialog_refs=tuple(walker.dialog_refs),
         persistence_refs=tuple(walker.persistence),
         writes=tuple(walker.writes),
+        surface_refs=tuple(sorted(set(walker.surface_refs))),
     )
     _CACHE[key] = facts
     return facts
