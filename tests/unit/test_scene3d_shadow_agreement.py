@@ -381,6 +381,7 @@ def test_the_concepts_table_carries_the_reach() -> None:
         assert needle in section, needle
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize("skill", SKILLS, ids=[".claude", ".agents"])
 def test_the_gate_row_states_the_gate_the_conditions_and_the_reach(skill: Path) -> None:
     """Both skill trees: the gate's number, the measuring conditions of the listed

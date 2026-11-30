@@ -9,6 +9,10 @@ from pathlib import Path
 
 import pytest
 
+# Every test renders a copy of the real docs/ tree and root documents: a documents-only
+# pull request can turn it red, and runs the guard set alone (#1060).
+pytestmark = pytest.mark.guard
+
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/sync_wiki.py"
 PAGES = {"Home.md", "Roadmap.md", "Installation.md", "Contributing.md",

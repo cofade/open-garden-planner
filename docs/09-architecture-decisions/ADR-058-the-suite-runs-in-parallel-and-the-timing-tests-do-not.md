@@ -586,3 +586,88 @@ decision to run part of the lifecycle matrix beside other work.
 
 **Pins.** `tests/unit/test_run_render_tier.py` (the cache folder per run, the link per worker
 that outlives the profile (Windows)), `tests/unit/test_render_tier_declarations.py` (the new lists).
+
+## ADR-058 addendum: documents-only pull requests run the guard set (#1060, 30 November 2026)
+
+**Status.** Chore, package 4 of #1049 (item f). No product code, no protection change.
+
+**Context.** On 27 November 2026 the documents-only pull request for #1035 ran the whole CI
+three times to completion (28 to 32 minutes each) and twice more until cancelled. A
+documents-only change cannot change the behaviour of product code; it can break a guard test
+(44 test files read documents, skills and workflow files).
+
+**Decision.**
+
+- **Documents-only change**: every changed file matches `docs/**` or is a `*.md` file in the
+  repository root (no `/` in its path, after `posixpath.normpath`). No other file is changed. A
+  change under `.claude/`, `.agents/`, `.codex/`, `.github/`, `tests/`, `scripts/`, `src/`,
+  `quality/` or `installer/` is not a documents-only change.
+- A new job `changes` runs `scripts/ci_change_scope.py`, which prints `scope=docs` only when the
+  event is `pull_request`, the list of changed files between the merge base and the head is not
+  empty, and every file is a documents-only file. Every other case, also a failing git command,
+  gives `scope=full`. The decision depends only on the list of changed files, never on a label, a
+  title or a commit message. The list comes from `git diff --raw -z --no-renames`: with rename
+  detection only the new path is listed, so a move from `src/` to `docs/` would read as
+  documents-only; a symbolic link (mode `120000`) or a submodule (`160000`) on either side gives
+  `full`, because a link under `docs/` can point at any file; `-z` keeps a non-ASCII name such as
+  `docs/café.md` unquoted.
+- **The base commit's copy decides.** The job runs
+  `git show "${BASE_SHA}:scripts/ci_change_scope.py"` into `$RUNNER_TEMP` and runs that copy,
+  never the pull request's own, so a pull request that edits the rule cannot choose its own
+  scope. `BASE_SHA` is the event's immutable `github.event.pull_request.base.sha`, passed through
+  `env` and never interpolated into the script; the local `origin/master` ref is not used,
+  because a step could move it. When the SHA is empty (a push), the base commit has no copy (the
+  first pull request, this one) or `git show` fails, the step prints `scope=full`. The pin
+  allows exactly the job's three steps (checkout, setup-python, the scope step): an extra step
+  could move a ref or write the output first.
+- **No `defaults`.** Neither the workflow nor any job may carry `defaults`: a
+  `defaults.run.shell` such as `true {0}` would turn every pinned `run:` into a no-op while
+  each pinned string stays. This gap predates #1060 and is closed here.
+- `merge_group` is not handled: the repository has no merge queue.
+- The Test partitions need `changes` and always run; their marker is
+  `${{ needs.changes.outputs.scope == 'docs' && 'guard and not perf' || 'not perf' }}`.
+- `test-perf`, the Coverage partitions, `coverage-perf` and `render3d` carry
+  `if: needs.changes.outputs.scope == 'full'`, the one job condition the pins permit.
+- `Test` and `Coverage` keep `if: always()`. Their first line is
+  `test "${{ needs.changes.result }}" = success`; a skippable dependency is accepted as
+  `success`, or as `skipped` when the scope is `docs`. `Coverage` prints "documents-only change:
+  coverage is not measured" for `docs` and skips every later step by a step condition; the floor
+  and its upload keep `always()` beside the scope.
+- A push to `master` runs every job.
+
+**Deviation from the issue's text, measured.** The issue's line was
+`test R = success || { test S = docs && test R = skipped; }`. Under GitHub's
+`bash --noprofile --norc -eo pipefail`, a failure on the left of `&&` runs with errexit ignored,
+the group returns 1 without ending the script, and only the LAST line decides the step. In
+`Coverage` the `coverage` line is not the last, so `coverage` skipped under `scope=full` passed
+(6 wrong verdicts of 192 in `test_the_require_lines_hold_under_bash`). The groups use `;`
+instead: `{ test S = docs; test R = skipped; }`, where the first failing `test` ends the script.
+The test runs both steps under bash over every combination of the dependency results and the
+scope.
+
+**Alternatives.** A `paths:`/`paths-ignore:` filter on the trigger: a required check that never
+starts never reports, and the pull request cannot merge. `if:` on `Test` or `Coverage`: a skipped
+required check reports as passing. A label or title switch: anyone could set it on a code change.
+
+**Pins.** `tests/unit/test_gate_commands.py::_assert_change_scope_topology` (no trigger filter;
+`changes` without `if`, `needs`, `env` or `continue-on-error`; its checkout with
+`fetch-depth: 0`; the one script step exactly; every job condition of the workflow exactly;
+`changes` in the `needs` of every gated job and of the partitions, `Test` and `Coverage`; the
+marker string; the `Require …` lines; the complete step sequence of `changes` and its base-commit script step; no `defaults`) with 37 mutations in
+`test_change_scope_pin_rejects_a_docs_path_that_leaks`; `test_the_require_lines_hold_under_bash`;
+the permitted condition in `_assert_test_topology`, `_assert_coverage_topology`,
+`test_ci_runs_the_whole_perf_set_serially` and `TestRenderJob`; `tests/unit/test_ci_change_scope.py`
+for the rule; `scripts/replay_gate_mutations.py` (38 mutations, five pins).
+
+**Guard completeness.** The documents-only path is only as safe as the `guard` marker. Two
+sweeps back it: `tests/unit/test_guard_marker.py` (walking shapes, #1054) and
+`tests/unit/test_guard_documents_backstop.py` (any unmarked test that reaches the repository
+root and names `docs/` or a root `*.md`; an exemption may not start a process or a repository
+script, because a reader behind a subprocess cannot be seen from the test's source:
+`scripts/audit_metrics.py` opened every `docs/*.md` while its test was exempted). The change
+marked 26 tests and `tests/integration/test_wiki_publication.py` that read documents and were
+not guards; #1096 tracks the shape scan's gaps.
+
+**Measured.** Not yet. The mixed pull request (this change) runs with `scope=full`; the
+documents-only run time and the planted-figure proof come from the issue's Step 4, a separate
+draft pull request after this one merges, and are owed to this addendum and to #1060.

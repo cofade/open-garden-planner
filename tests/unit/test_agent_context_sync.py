@@ -96,6 +96,7 @@ def test_the_doc_budget_counts_the_bytes_on_disk(tmp_path: Path) -> None:
     assert not any("project-doc budget" in error for error in check_repo(root))
 
 
+@pytest.mark.guard
 def test_the_checked_in_documents_keep_headroom() -> None:
     """The root instructions must not ride the limit (#444's batch hit 5 bytes).
 
