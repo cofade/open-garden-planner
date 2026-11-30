@@ -418,6 +418,16 @@ def test_a_date_refusal_says_what_to_do(
         assert text in str(refused.value).lower() or text in str(refused.value)
 
 
+def test_a_repeated_function_is_stored_once_in_its_first_place(ctx: OpContext, tree: Any) -> None:
+    ops.set_plant_details(ctx, item_id=_id(tree), details={
+        "functions": ["dye", "dye", "pollinator_attractor", "dye"]})
+    assert tree.metadata["plant_species"]["functions"] == ["dye", "pollinator_attractor"]
+    with pytest.raises(PropertyRefused) as refused:  # the same set again changes nothing
+        ops.set_plant_details(ctx, item_id=_id(tree), details={
+            "functions": ["dye", "pollinator_attractor", "pollinator_attractor"]})
+    assert refused.value.code == "unchanged"
+
+
 @pytest.mark.parametrize("empty", [None, ""])
 def test_an_empty_text_or_null_removes_a_date(ctx: OpContext, tree: Any, empty: Any) -> None:
     """The description says null or an empty text removes a value, dates included."""

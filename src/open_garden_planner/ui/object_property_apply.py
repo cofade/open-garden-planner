@@ -881,6 +881,8 @@ def trait_command(item: Any, field: str, value: Any, *, checked: bool = True) ->
         shape = "a list of" if field == "functions" else "one of"
         raise PropertyRefused("invalid_value",
                               f"{field} must be {shape} {', '.join(sorted(allowed))}.")
+    if checked and field == "functions":
+        value = list(dict.fromkeys(value))  # a repeated function is stored once, first place
     species = item.metadata.get("plant_species")
     if not isinstance(species, dict):
         return None
