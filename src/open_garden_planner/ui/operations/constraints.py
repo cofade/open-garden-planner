@@ -1092,6 +1092,26 @@ def _require_unlocked_layer(ctx: OpContext, item: Any) -> None:
         )
 
 
+def _require_lockable(ctx: OpContext, item: Any, role: str) -> None:
+    """The ONE gate for locking an object's position, whichever way it is asked for:
+    ``lock_object_position`` and ``add_constraint(FIXED)`` (package-2 review).
+
+    A group member is refused as ``resolve_item`` refuses it for every other write (the GUI
+    cannot select a lone member); then a locked layer (``layer_locked``) and a hidden one
+    (``not_selectable``: the GUI cannot pick it).
+    """
+    from open_garden_planner.ui.canvas.items.group_item import GroupItem
+
+    if isinstance(item.parentItem(), GroupItem):
+        raise OperationRefused(
+            "group_member",
+            f"{item.item_id} is a member of a group; address the group itself (its own id) "
+            "rather than an individual member.",
+        )
+    _require_unlocked_layer(ctx, item)
+    _require_selectable(item, role)
+
+
 def _parse_constraint_id(ctx: OpContext, text: Any) -> uuid.UUID:
     if not isinstance(text, str):
         raise OperationRefused("invalid_id", "A constraint id must be a string (list_constraints).")
@@ -1198,7 +1218,7 @@ def add_constraint(
                 "wrong_anchors", "FIXED takes the object itself: anchor a CENTER, index 0."
             )
         item = _garden_item(ctx, a_item_id)
-        _require_selectable(item, "a")
+        _require_lockable(ctx, item, "a")
         a = AnchorPoint(point=item.pos(), anchor_type=AnchorType.CENTER, item=item)
     else:
         a = resolve_anchor(ctx, a_item_id, a_anchor_type, a_anchor_index, "a")
@@ -1343,7 +1363,7 @@ def lock_item(
 def lock_object_position(ctx: OpContext, *, item_id: str) -> dict[str, Any]:
     """Lock an object's position: a FIXED constraint, one undo step (the menu entry)."""
     item = _garden_item(ctx, item_id)
-    _require_unlocked_layer(ctx, item)
+    _require_lockable(ctx, item, "item_id")
     return lock_item(ctx, item=item)
 
 

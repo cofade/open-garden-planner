@@ -476,6 +476,27 @@ def _refusal_cases(ctx: OpContext, case: str) -> tuple[Any, dict[str, Any], str]
         ctx.scene.find_item_by_id(uuid.UUID(a)).layer_id = layer.id
         layer.locked = True
         return ops.lock_object_position, {"item_id": a}, "layer_locked"
+    if case in ("lock_group_member", "fixed_group_member"):
+        # The package-2 review: a lone group member cannot be selected in the GUI, so
+        # neither path locks one (resolve_item refuses it for every other write).
+        from open_garden_planner.core.commands import GroupCommand
+
+        members = [ctx.scene.find_item_by_id(uuid.UUID(i)) for i in (a, b)]
+        ctx.command_manager.execute(GroupCommand(ctx.scene, members))
+        if case == "lock_group_member":
+            return ops.lock_object_position, {"item_id": a}, "group_member"
+        return add, {"constraint_type": "FIXED", "a_item_id": a}, "group_member"
+    if case in ("lock_hidden_layer", "fixed_locked_layer"):
+        # One gate for both: a locked layer is "layer_locked", a hidden one
+        # "not_selectable", whichever way the lock is asked for.
+        layer = ctx.scene.active_layer
+        ctx.scene.find_item_by_id(uuid.UUID(a)).layer_id = layer.id
+        if case == "lock_hidden_layer":
+            ctx.scene.find_item_by_id(uuid.UUID(a)).setFlag(
+                RectangleItem.GraphicsItemFlag.ItemIsSelectable, False)
+            return ops.lock_object_position, {"item_id": a}, "not_selectable"
+        layer.locked = True
+        return add, {"constraint_type": "FIXED", "a_item_id": a}, "layer_locked"
     assert case == "add_on_locked_layer"
     ctx.scene.find_item_by_id(uuid.UUID(a)).setFlag(
         RectangleItem.GraphicsItemFlag.ItemIsSelectable, False)
@@ -492,7 +513,8 @@ REFUSAL_CASES = [
     "edge_length_locked_rectangle", "edit_unknown",
     "edit_unchanged", "edit_not_editable", "edit_rigid", "edit_range", "remove_nothing",
     "remove_both", "remove_all_empty", "remove_twice", "unlock_not_locked",
-    "lock_locked_layer", "add_on_locked_layer",
+    "lock_locked_layer", "add_on_locked_layer", "lock_group_member", "fixed_group_member",
+    "lock_hidden_layer", "fixed_locked_layer",
 ]
 
 

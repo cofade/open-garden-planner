@@ -233,8 +233,10 @@ def register(r: Registrar, providers: AgentProviders) -> None:
 
             Adds a FIXED constraint: the object can no longer be dragged and the
             solver never moves it. Fails if the object is already locked, is on a
-            locked layer, is construction geometry (always fixed), or if the lock
-            conflicts with existing constraints (the error names them).
+            locked or hidden layer, is a member of a group (lock the group instead),
+            is construction geometry (always fixed), or if the lock conflicts with
+            existing constraints (the error names them). add_constraint with FIXED
+            applies the same checks.
 
             One Ctrl+Z (or undo) unlocks it again.
 
