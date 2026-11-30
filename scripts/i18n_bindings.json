@@ -152,9 +152,9 @@
       "scope": ""
     },
     "lifetime_properties": {
-      "file": "ui/plant_lifetime.py",
+      "file": "ui/object_property_apply.py",
       "context": "Commands",
-      "symbol": "_DATE_LABELS",
+      "symbol": "DATE_LABELS",
       "selector": "values",
       "scope": ""
     },

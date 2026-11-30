@@ -29,7 +29,9 @@ from __future__ import annotations
 
 import dataclasses
 from collections.abc import Callable, Iterable, Mapping
+from copy import deepcopy
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 from PyQt6.QtGui import QColor
@@ -71,7 +73,10 @@ from open_garden_planner.core.object_types import (
     is_container_type,
     is_plant_type,
 )
+from open_garden_planner.core.plan_timeline import instance_date
 from open_garden_planner.core.reference_points import is_reference_point
+from open_garden_planner.core.sim_clock import MAX_PLAN_DATE, MIN_PLAN_DATE
+from open_garden_planner.models.plant_data import PermacultureLayer, PlantFunction
 from open_garden_planner.ui.canvas.footprints import item_has_footprint
 from open_garden_planner.ui.canvas.items import (
     CalloutItem,
@@ -84,6 +89,7 @@ from open_garden_planner.ui.canvas.items import (
     TextItem,
 )
 from open_garden_planner.ui.canvas.roof_ridge_link import linked_ridge, refresh_ridge_visibility
+from open_garden_planner.ui.plant_traits import apply_trait
 
 __all__ = [
     "PropertyRefused",
@@ -91,6 +97,9 @@ __all__ = [
     "color_from_text",
     "color_to_text",
     "item_facts",
+    "lifetime_date_command",
+    "reference_point_command",
+    "trait_command",
     "object_type_command",
     "valid_object_types",
     "list_properties",
@@ -727,3 +736,107 @@ def object_type_command(items: Iterable[QGraphicsItem], object_type: ObjectType)
     if not commands:
         raise PropertyRefused("unchanged", f"Every object already is {object_type.name}.")
     return commands[0] if len(commands) == 1 else CompoundCommand(commands)
+
+
+# ── The other ChangePropertyCommand writers (one construction module, G3) ──
+#
+# A plant's traits and lifetime dates (the Plant Details panel) and a reference
+# point's editor write through ``ChangePropertyCommand`` too. Their commands are
+# built here, so this module is the only one that constructs it.
+
+#: The trait fields of a plant's species snapshot, and their allowed values.
+TRAIT_VALUES: dict[str, frozenset[str]] = {
+    "permaculture_layer": frozenset(layer.value for layer in PermacultureLayer),
+    "functions": frozenset(function.value for function in PlantFunction),
+}
+
+#: The undo labels of the two lifetime dates (read by the translation scanner).
+DATE_LABELS = {"planting_date": "planting date", "removal_date": "removal date"}
+
+
+def trait_command(item: Any, field: str, value: Any) -> Command | None:
+    """A trait of the plant's species snapshot; never the machine-wide library.
+
+    ``permaculture_layer`` is one ``PermacultureLayer`` value; ``functions`` a list
+    of ``PlantFunction`` values. ``None`` when the value is already set or the
+    plant has no species snapshot.
+
+    Raises:
+        PropertyRefused: ``unknown_property`` or ``invalid_value``.
+    """
+    allowed = TRAIT_VALUES.get(field)
+    if allowed is None:
+        raise PropertyRefused("unknown_property", f"{field!r} is not a plant trait; "
+                              f"use one of {', '.join(sorted(TRAIT_VALUES))}.")
+    values = value if field == "functions" else [value]
+    if (field == "functions" and not isinstance(value, list)) or not all(
+        isinstance(v, str) and v in allowed for v in values
+    ):
+        shape = "a list of" if field == "functions" else "one of"
+        raise PropertyRefused("invalid_value",
+                              f"{field} must be {shape} {', '.join(sorted(allowed))}.")
+    species = item.metadata.get("plant_species")
+    if not isinstance(species, dict):
+        return None
+    old = species.get(field, "unknown" if field == "permaculture_layer" else [])
+    if old == value:
+        return None
+    return ChangePropertyCommand(
+        item, field, deepcopy(old), deepcopy(value), partial(apply_trait, field=field)
+    )
+
+
+def _apply_date(item: Any, value: str | None, *, field: str) -> None:
+    item.prepareGeometryChange()
+    instance = item.metadata.setdefault("plant_instance", {})
+    if value is None:
+        instance.pop(field, None)
+    else:
+        instance[field] = value
+    scene = item.scene()
+    if scene is not None and hasattr(scene, "refresh_timeline"):
+        scene.refresh_timeline()
+    item.update()
+
+
+def lifetime_date_command(
+    item: Any, field: str, value: str | None, *, instance: Mapping[str, Any] | None = None
+) -> Command | None:
+    """A planting or removal date (ISO text, ``None`` clears it); ``None`` if set.
+
+    ``instance``: the ``plant_instance`` the dates are checked against when other
+    fields of the same request change too (default: the item's own).
+
+    Raises:
+        PropertyRefused: ``unknown_property``; ``invalid_value`` for a text that is
+            no ISO date, a date outside the plan's range, or a removal that does
+            not follow the planting. The message is the one the panel reports.
+    """
+    if field not in DATE_LABELS:
+        raise PropertyRefused("unknown_property", "not a plant lifetime date")
+    current = dict(item.metadata.get("plant_instance") or {}) if instance is None else dict(instance)
+    candidate = dict(item.metadata)
+    current[field] = value
+    candidate["plant_instance"] = current
+    parsed = instance_date(candidate, field)
+    if value is not None and parsed is None:
+        raise PropertyRefused("invalid_value", "invalid ISO date")
+    old = (item.metadata.get("plant_instance") or {}).get(field)
+    if parsed is not None and not MIN_PLAN_DATE <= parsed <= MAX_PLAN_DATE:
+        raise PropertyRefused("out_of_range", "date outside supported plan range")
+    start = instance_date(candidate, "planting_date")
+    end = instance_date(candidate, "removal_date")
+    if start is not None and end is not None and end <= start:
+        raise PropertyRefused("invalid_value", "removal must follow planting")
+    if old == value:
+        return None
+    return ChangePropertyCommand(
+        item, DATE_LABELS[field], old, value, partial(_apply_date, field=field)
+    )
+
+
+def reference_point_command(
+    item: Any, old: Any, new: Any, apply: Callable[[Any, Any], None]
+) -> Command:
+    """The reference point editor's one step (ADR-080; its values are its own)."""
+    return ChangePropertyCommand(item, "Reference point", old, new, apply)

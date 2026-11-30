@@ -27,7 +27,7 @@ from PyQt6.QtWidgets import (
 )
 
 from open_garden_planner.core import reference_points as ref
-from open_garden_planner.core.commands import ChangePropertyCommand, CreateItemCommand
+from open_garden_planner.core.commands import CreateItemCommand
 from open_garden_planner.core.constraints import ConstraintType
 from open_garden_planner.core.i18n import format_trimmed
 from open_garden_planner.core.object_types import get_translated_display_name
@@ -38,6 +38,7 @@ from open_garden_planner.ui.canvas.items.reference_point_item import (
     nearest_contour_position,
 )
 from open_garden_planner.ui.dialogs.properties_dialog import ColorButton
+from open_garden_planner.ui.object_property_apply import reference_point_command
 
 if TYPE_CHECKING:
     from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
@@ -445,9 +446,7 @@ def edit_reference_point(item: ReferencePointItem) -> None:
     if old == new:
         return
 
-    view.command_manager.execute(
-        ChangePropertyCommand(item, "Reference point", old, new, _apply_properties)
-    )
+    view.command_manager.execute(reference_point_command(item, old, new, _apply_properties))
     view.set_status_message(reference_status(item))
 
 
