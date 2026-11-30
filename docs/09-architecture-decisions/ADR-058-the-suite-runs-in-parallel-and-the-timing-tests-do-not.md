@@ -630,12 +630,13 @@ signal.
   (`warm::<module>`, summed by the CI report) and held to the same budget unless its module
   declares a `WARM_REASON` (the source index does), so a cache that grows to a minute fails
   the run like a test would (independent review of #1093).
-- **7 tests carry `slow_ok` on the day of the change**, each for its own work: one test of
+- **8 tests carry `slow_ok` on the day of the change**, each for its own work: one test of
   `test_retracted_figures.py` that runs both task-window sweeps as child processes, the
   translation gate of `test_i18n.py` (its own AST inventory), the 32-path edit matrix of
   `test_view3d_plan_revision.py`, the two repository scans of `test_affected_tests.py`, the
-  sun-map export of `test_svg_export_fidelity.py` and the painted 20,000-point line of
-  `test_string_lights_line.py`. A test under the budget carries no marker: a marker on a
+  sun-map export of `test_svg_export_fidelity.py`, the painted 20,000-point line of
+  `test_string_lights_line.py` and the clone-distribution test of `test_scene3d_plants.py`
+  (19.7-19.8 s on CI: all recipes' silhouette pairs when no per-recipe test filled the cache). A test under the budget carries no marker: a marker on a
   test far under it would silence the gate if that test grew.
 
 **Repaired** (median of three runs alone, `-n 0`, dev box): the broken-QML control of

@@ -2175,7 +2175,7 @@ good method-level one. `--duration-budget` takes a finite number of seconds abov
 Measured on the day of the change: the broken-QML control of `test_quick3d_host.py` 29.0 s →
 5.1 s (its child runs `TestSceneFile`, not the whole file), the four precocious-bloomer cases
 of `test_plant_forge_bloom.py` 70.4 s → 4.4 s (#1058's cell-grid nearest-wood search);
-7 tests carry `slow_ok`.
+8 tests carry `slow_ok`.
 
 **Which run is the gate (#1054, ADR-085).** CI is the only full run. The rule:
 
