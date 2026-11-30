@@ -109,12 +109,17 @@ def _instance_with(item: Any, changes: Mapping[str, Any]) -> tuple[dict[str, Any
     return old, new
 
 
+def _instance_edit(item: Any, changes: Mapping[str, Any]) -> tuple[Command | None, dict[str, Any]]:
+    """The one ``PlantInstanceEditCommand`` builder (``None`` when nothing changes),
+    and the instance dict as it will be after it."""
+    old, new = _instance_with(item, changes)
+    return (None if new == old else PlantInstanceEditCommand(item, old, new)), new
+
+
 def plant_instance_command(item: Any, key: str, value: Any) -> Command | None:
     """One instance field (the panel's edit); ``None`` when nothing changes."""
-    old, new = _instance_with(item, {key: _normalise_instance_value(key, value)})
-    if new == old:
-        return None
-    return PlantInstanceEditCommand(item, old, new)
+    command, _new = _instance_edit(item, {key: _normalise_instance_value(key, value)})
+    return command
 
 
 def read_plant_details(item: Any) -> dict[str, Any]:
@@ -153,10 +158,8 @@ def plant_details_command(item: Any, values: Mapping[str, Any]) -> Command:
         key: _normalise_instance_value(key, value)
         for key, value in values.items() if key not in DATE_FIELDS and key not in TRAIT_FIELDS
     }
-    old, new = _instance_with(item, instance_changes)
-    commands: list[Command] = []
-    if new != old:
-        commands.append(PlantInstanceEditCommand(item, old, new))
+    instance_command, new = _instance_edit(item, instance_changes)
+    commands: list[Command] = [] if instance_command is None else [instance_command]
     # each date is checked against the instance as it will be after this request
     dates = {key: values[key] for key in DATE_FIELDS if key in values}
     after = dict(new)
