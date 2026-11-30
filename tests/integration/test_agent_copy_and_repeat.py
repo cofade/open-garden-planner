@@ -538,3 +538,82 @@ def test_the_window_keeps_its_one_sentence_for_the_linked_causes(
     assert depth(window) == d0
     assert said == ["Boolean operations refuse plants, linked objects, constraints, and "
                     "locked layers"]
+
+
+# ------------------------------------------------------------------------ find and replace
+
+
+def _lettuce(window: Any, x: float) -> CircleItem:
+    from open_garden_planner.services.bundled_species_db import lookup_species, merge_calendar_data
+    from open_garden_planner.ui.plant_species_assignment import apply_species_to_item
+
+    plant = CircleItem(center_x=x, center_y=x, radius=15.0, object_type=ObjectType.PERENNIAL,
+                       name="Lettuce row")
+    window.canvas_scene.addItem(plant)
+    apply_species_to_item(plant, merge_calendar_data(dict(lookup_species("Lettuce"))))
+    window.canvas_view.command_manager.clear()
+    return plant
+
+
+def _species_key(plant: Any) -> str:
+    return str(plant.metadata["plant_species"]["scientific_name"])
+
+
+def test_replace_every_lettuce_with_spinach_over_mcp(window: Any, qtbot: Any) -> None:
+    """Manual test 8 of the issue: find the lettuces, replace them, one Ctrl+Z restores them."""
+    plants = [_lettuce(window, 300.0 * (i + 1)) for i in range(3)]
+    other = add_rect(window, 1500.0, 1500.0, "Shed")
+    d0 = depth(window)
+
+    (found,) = mcp(window, qtbot, [("find_objects", {"species_contains": "lettuce"})])
+    rows = found.structuredContent["result"]
+    ids = [row["item_id"] for row in rows]
+    assert sorted(ids) == sorted(str(p.item_id) for p in plants)
+    assert str(other.item_id) not in ids
+
+    replaced, again, undone = mcp(window, qtbot, [
+        ("replace_species", {"item_ids": ids, "species": "Spinach"}),
+        ("replace_species", {"item_ids": ids, "species": "Spinach"}),
+        ("undo", {}),
+    ])
+    body = _ok(replaced)
+    assert body["species_key"] == "Spinacia oleracea" and sorted(body["item_ids"]) == sorted(ids)
+    assert again.isError and "already has the species" in again.content[0].text
+    assert _ok(undone)["command_description"] == "Apply species data"
+    assert all(_species_key(p) == "Lactuca sativa" for p in plants), "one undo restored all three"
+    assert depth(window) == d0
+
+
+def test_find_objects_without_a_criterion_and_replace_with_a_bad_species_are_errors(
+    window: Any, qtbot: Any
+) -> None:
+    plant = _lettuce(window, 300.0)
+    d0 = depth(window)
+    nothing, bad = mcp(window, qtbot, [
+        ("find_objects", {}),
+        ("replace_species", {"item_ids": [str(plant.item_id)], "species": "Moon cheese"}),
+    ])
+    assert nothing.isError and "Give at least one of" in nothing.content[0].text
+    assert bad.isError and "No species named 'Moon cheese'" in bad.content[0].text
+    assert _species_key(plant) == "Lactuca sativa" and depth(window) == d0
+
+
+def test_the_panels_replace_marks_the_plan_changed_and_undoes_with_one_step(window: Any) -> None:
+    """The panel's replace used to bypass the undo stack and leave the plan clean."""
+    plants = [_lettuce(window, 300.0), _lettuce(window, 900.0)]
+    window._project_manager.mark_clean()
+    panel = window._find_panel
+    panel.refresh_combos()
+    panel._species_edit.setText("lettuce")
+    panel._on_search()
+    panel._replace_species_edit.setText("Spinach")
+    d0 = depth(window)
+
+    panel._on_replace_species()
+
+    assert all(_species_key(p) == "Spinacia oleracea" for p in plants)
+    assert depth(window) == d0 + 1
+    assert window._project_manager.is_dirty, "the title bar shows unsaved changes"
+    window.canvas_view.command_manager.undo()
+    assert all(_species_key(p) == "Lactuca sativa" for p in plants)
+    assert depth(window) == d0

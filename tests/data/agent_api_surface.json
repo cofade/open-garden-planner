@@ -142,7 +142,8 @@
         "recommend_amendments",
         "get_soil_mismatches",
         "render_canvas_image",
-        "render_3d_view"
+        "render_3d_view",
+        "find_objects"
       ],
       "tools": [
         {
@@ -368,6 +369,223 @@
               "result"
             ],
             "title": "find_compatible_setsOutput",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "Find objects by name, type, layer or species: the Find & Replace panel's search.\n\n        Every criterion you give must hold (they combine with \"and\"); at least one is\n        required (to list everything use list_objects). The result is the same object\n        summary list_objects returns, in the same bottom-to-top order, so every id can be\n        used with the write tools.\n\n        Only objects that are on the plan on the plan date are found (a plant that is\n        not planted yet, or already removed, is not), as in the panel. Only top-level\n        objects are searched: the members of a group are not listed (address the group).\n\n        Args:\n            name_contains: Case-insensitive part of the object's name.\n            object_type: Exact semantic type name, e.g. 'RAISED_BED', 'TREE', 'PERENNIAL'\n                (upper case; list_creatable_types lists them).\n            layer: A layer id or a layer name (list_layers).\n            species_contains: Case-insensitive part of the plant's common name, as in\n                the plant's species field (a plant's species comes from set_species).\n        ",
+          "inputSchema": {
+            "properties": {
+              "layer": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Layer"
+              },
+              "name_contains": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Name Contains"
+              },
+              "object_type": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Object Type"
+              },
+              "species_contains": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Species Contains"
+              }
+            },
+            "title": "find_objectsArguments",
+            "type": "object"
+          },
+          "name": "find_objects",
+          "outputSchema": {
+            "$defs": {
+              "ObjectRef": {
+                "description": "Lightweight reference to one object, returned by list/spatial queries.",
+                "properties": {
+                  "as_of_date": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Shared local plan date used to evaluate presence.",
+                    "title": "As Of Date"
+                  },
+                  "center_x_cm": {
+                    "description": "Bounding-box centre X, in scene cm.",
+                    "title": "Center X Cm",
+                    "type": "number"
+                  },
+                  "center_y_cm": {
+                    "description": "Bounding-box centre Y, in scene cm.",
+                    "title": "Center Y Cm",
+                    "type": "number"
+                  },
+                  "height_cm": {
+                    "description": "Bounding-box height in cm (0 for a point).",
+                    "title": "Height Cm",
+                    "type": "number"
+                  },
+                  "item_id": {
+                    "description": "Stable UUID — address objects by this id.",
+                    "title": "Item Id",
+                    "type": "string"
+                  },
+                  "layer_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "UUID of the layer the object is on, if assigned (US-D2.4). This — not the name — is what set_object_layer and the other layer tools address.",
+                    "title": "Layer Id"
+                  },
+                  "layer_name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Name of the layer the object is on, if assigned.",
+                    "title": "Layer Name"
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "User-given label, if any.",
+                    "title": "Name"
+                  },
+                  "object_type": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Semantic type name (e.g. 'RAISED_BED', 'TREE', 'CONTAINER'), or null for a plain shape.",
+                    "title": "Object Type"
+                  },
+                  "outside_canvas": {
+                    "default": false,
+                    "description": "True when the object's bounding box does not overlap the canvas at all — it is fully off-plan and therefore invisible and unselectable in the app. Computed from the bounding box, so a very large rotation is not expanded into the check. Use move_object or set_object_position to bring such an object back on-plan.",
+                    "title": "Outside Canvas",
+                    "type": "boolean"
+                  },
+                  "present": {
+                    "default": true,
+                    "description": "False before planting or on/after removal; independent of layer visibility.",
+                    "title": "Present",
+                    "type": "boolean"
+                  },
+                  "stack_index": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "0-based position within its layer's stacking order, bottom→top, as displayed (0 = backmost). Compare only between objects on the same layer; null for objects without a layer. A journal pin occupies a slot in this ordering like anything else on its layer, but is never a valid target for arrange_object — it is excluded from arranging entirely and always refuses the tool call.",
+                    "title": "Stack Index"
+                  },
+                  "type": {
+                    "description": "Geometry kind: 'rectangle', 'circle', 'ellipse', 'polygon', 'polyline', 'group', etc.",
+                    "title": "Type",
+                    "type": "string"
+                  },
+                  "width_cm": {
+                    "description": "Bounding-box width in cm (0 for a point).",
+                    "title": "Width Cm",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "type",
+                  "center_x_cm",
+                  "center_y_cm",
+                  "width_cm",
+                  "height_cm"
+                ],
+                "title": "ObjectRef",
+                "type": "object"
+              }
+            },
+            "properties": {
+              "result": {
+                "items": {
+                  "$ref": "#/$defs/ObjectRef"
+                },
+                "title": "Result",
+                "type": "array"
+              }
+            },
+            "required": [
+              "result"
+            ],
+            "title": "find_objectsOutput",
             "type": "object"
           }
         },
@@ -6076,6 +6294,7 @@
         "open_plan",
         "render_canvas_image",
         "render_3d_view",
+        "find_objects",
         "duplicate_objects",
         "copy_objects",
         "cut_objects",
@@ -6085,7 +6304,8 @@
         "create_circular_array",
         "create_array_along_path",
         "mirror_objects",
-        "boolean_objects"
+        "boolean_objects",
+        "replace_species"
       ],
       "tools": [
         {
@@ -9973,6 +10193,223 @@
               "result"
             ],
             "title": "find_compatible_setsOutput",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "Find objects by name, type, layer or species: the Find & Replace panel's search.\n\n        Every criterion you give must hold (they combine with \"and\"); at least one is\n        required (to list everything use list_objects). The result is the same object\n        summary list_objects returns, in the same bottom-to-top order, so every id can be\n        used with the write tools.\n\n        Only objects that are on the plan on the plan date are found (a plant that is\n        not planted yet, or already removed, is not), as in the panel. Only top-level\n        objects are searched: the members of a group are not listed (address the group).\n\n        Args:\n            name_contains: Case-insensitive part of the object's name.\n            object_type: Exact semantic type name, e.g. 'RAISED_BED', 'TREE', 'PERENNIAL'\n                (upper case; list_creatable_types lists them).\n            layer: A layer id or a layer name (list_layers).\n            species_contains: Case-insensitive part of the plant's common name, as in\n                the plant's species field (a plant's species comes from set_species).\n        ",
+          "inputSchema": {
+            "properties": {
+              "layer": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Layer"
+              },
+              "name_contains": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Name Contains"
+              },
+              "object_type": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Object Type"
+              },
+              "species_contains": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Species Contains"
+              }
+            },
+            "title": "find_objectsArguments",
+            "type": "object"
+          },
+          "name": "find_objects",
+          "outputSchema": {
+            "$defs": {
+              "ObjectRef": {
+                "description": "Lightweight reference to one object, returned by list/spatial queries.",
+                "properties": {
+                  "as_of_date": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Shared local plan date used to evaluate presence.",
+                    "title": "As Of Date"
+                  },
+                  "center_x_cm": {
+                    "description": "Bounding-box centre X, in scene cm.",
+                    "title": "Center X Cm",
+                    "type": "number"
+                  },
+                  "center_y_cm": {
+                    "description": "Bounding-box centre Y, in scene cm.",
+                    "title": "Center Y Cm",
+                    "type": "number"
+                  },
+                  "height_cm": {
+                    "description": "Bounding-box height in cm (0 for a point).",
+                    "title": "Height Cm",
+                    "type": "number"
+                  },
+                  "item_id": {
+                    "description": "Stable UUID — address objects by this id.",
+                    "title": "Item Id",
+                    "type": "string"
+                  },
+                  "layer_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "UUID of the layer the object is on, if assigned (US-D2.4). This — not the name — is what set_object_layer and the other layer tools address.",
+                    "title": "Layer Id"
+                  },
+                  "layer_name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Name of the layer the object is on, if assigned.",
+                    "title": "Layer Name"
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "User-given label, if any.",
+                    "title": "Name"
+                  },
+                  "object_type": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Semantic type name (e.g. 'RAISED_BED', 'TREE', 'CONTAINER'), or null for a plain shape.",
+                    "title": "Object Type"
+                  },
+                  "outside_canvas": {
+                    "default": false,
+                    "description": "True when the object's bounding box does not overlap the canvas at all — it is fully off-plan and therefore invisible and unselectable in the app. Computed from the bounding box, so a very large rotation is not expanded into the check. Use move_object or set_object_position to bring such an object back on-plan.",
+                    "title": "Outside Canvas",
+                    "type": "boolean"
+                  },
+                  "present": {
+                    "default": true,
+                    "description": "False before planting or on/after removal; independent of layer visibility.",
+                    "title": "Present",
+                    "type": "boolean"
+                  },
+                  "stack_index": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "0-based position within its layer's stacking order, bottom→top, as displayed (0 = backmost). Compare only between objects on the same layer; null for objects without a layer. A journal pin occupies a slot in this ordering like anything else on its layer, but is never a valid target for arrange_object — it is excluded from arranging entirely and always refuses the tool call.",
+                    "title": "Stack Index"
+                  },
+                  "type": {
+                    "description": "Geometry kind: 'rectangle', 'circle', 'ellipse', 'polygon', 'polyline', 'group', etc.",
+                    "title": "Type",
+                    "type": "string"
+                  },
+                  "width_cm": {
+                    "description": "Bounding-box width in cm (0 for a point).",
+                    "title": "Width Cm",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "type",
+                  "center_x_cm",
+                  "center_y_cm",
+                  "width_cm",
+                  "height_cm"
+                ],
+                "title": "ObjectRef",
+                "type": "object"
+              }
+            },
+            "properties": {
+              "result": {
+                "items": {
+                  "$ref": "#/$defs/ObjectRef"
+                },
+                "title": "Result",
+                "type": "array"
+              }
+            },
+            "required": [
+              "result"
+            ],
+            "title": "find_objectsOutput",
             "type": "object"
           }
         },
@@ -16539,6 +16976,88 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
+          "description": "Give several plants the same species from the bundled database (one undoable step).\n\n            Find & Replace's \"Replace species\", and set_species for many plants at once:\n            every listed plant gets the species data, its picture and its footprint (its\n            drawn diameter becomes the species' spread), through the same assignment\n            set_species uses, but all in ONE undo step. \"Replace every lettuce with\n            spinach\" is find_objects(species_contains=\"lettuce\") then this call with the\n            ids it returned.\n\n            species is a scientific name, common name or alias from the bundled database\n            (the garden://species resource lists them). Plants that already have that\n            species are left alone and returned in skipped_item_ids.\n\n            apply_database_size answers the question set_species asks when a plant has a\n            MANUAL spacing override that differs from the database: false (default) keeps\n            the manual value (and the plant's footprint); true applies the database values\n            and clears the override. It is NOT a \"do not resize\" switch: a plant without\n            such an override always adopts the species' footprint.\n\n            Fails (nothing changes) if item_ids is empty or names a plant twice, if an id\n            is unknown, not a plant (TREE, SHRUB or PERENNIAL), a group member, on a\n            locked layer or part of a geometric constraint (the footprint would change),\n            if the species is not in the bundled database, or if every plant already has\n            it. One undo restores every plant.\n\n            Args:\n                item_ids: Ids of the plants (from list_objects or find_objects).\n                species: The species to assign.\n                apply_database_size: true to replace conflicting manual spacing values.\n            ",
+          "inputSchema": {
+            "properties": {
+              "apply_database_size": {
+                "default": false,
+                "title": "Apply Database Size",
+                "type": "boolean"
+              },
+              "item_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              },
+              "species": {
+                "title": "Species",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_ids",
+              "species"
+            ],
+            "title": "replace_speciesArguments",
+            "type": "object"
+          },
+          "name": "replace_species",
+          "outputSchema": {
+            "description": "Result of ``replace_species`` (#832).",
+            "properties": {
+              "action": {
+                "const": "replace_species",
+                "description": "The action performed.",
+                "title": "Action",
+                "type": "string"
+              },
+              "item_ids": {
+                "description": "The plants that were changed.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              },
+              "skipped_item_ids": {
+                "description": "Plants that already had that species and were left alone.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Skipped Item Ids",
+                "type": "array"
+              },
+              "species_key": {
+                "description": "The species the plants now have (its scientific name).",
+                "title": "Species Key",
+                "type": "string"
+              },
+              "undo_description": {
+                "description": "What one undo reverses: the whole call.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "species_key",
+              "item_ids",
+              "skipped_item_ids",
+              "undo_description"
+            ],
+            "title": "ReplaceSpeciesResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
           "description": "Resize one object to absolute target dimensions, in centimetres.\n\n            The object's CENTRE stays exactly where it is, for every type -- so\n            the x/y you read before the resize is still valid afterwards, and\n            the object grows outward in all directions rather than drifting.\n            The result echoes the resulting centre back.\n\n            Pass the dimensions that fit the object's shape:\n\n            * Round objects (plants, CONTAINER_ROUND, circular beds): 'radius'.\n            * Rectangular objects (beds, containers, structures): 'width'\n              and/or 'height'. Omit one to leave that axis unchanged.\n\n            These are ABSOLUTE targets, not deltas -- width=120 means \"make it\n            120 cm wide\", the same vocabulary create_object uses.\n\n            Resizing a bed does not move the plants linked to it, but the same\n            undo step re-decides those links from the resized shape: shrinking\n            a bed can unlink a plant it no longer contains. Use set_parent_bed\n            if you need to make a deliberate link afterwards.\n\n            Fails if the object is drawn from vertices rather than a\n            width/height box (polygons, polylines, fences, paths — use\n            get_geometry with set_vertex/add_vertex/delete_vertex instead), if\n            the dimension doesn't fit the shape, if a value\n            is zero/negative/not finite or implausibly large for the plan, if\n            the object participates in a geometric constraint, if it's a\n            journal pin or a group member, or if it's on a locked layer.\n\n            Args:\n                item_id: The object's stable UUID (from list_objects/get_object).\n                width: Target width in cm. Rectangular objects only.\n                height: Target height in cm. Rectangular objects only.\n                radius: Target radius in cm. Round objects only.\n            ",
           "inputSchema": {
             "properties": {
@@ -20877,7 +21396,8 @@
         "recommend_amendments",
         "get_soil_mismatches",
         "render_canvas_image",
-        "render_3d_view"
+        "render_3d_view",
+        "find_objects"
       ],
       "tools": [
         {
@@ -21103,6 +21623,223 @@
               "result"
             ],
             "title": "find_compatible_setsOutput",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "Find objects by name, type, layer or species: the Find & Replace panel's search.\n\n        Every criterion you give must hold (they combine with \"and\"); at least one is\n        required (to list everything use list_objects). The result is the same object\n        summary list_objects returns, in the same bottom-to-top order, so every id can be\n        used with the write tools.\n\n        Only objects that are on the plan on the plan date are found (a plant that is\n        not planted yet, or already removed, is not), as in the panel. Only top-level\n        objects are searched: the members of a group are not listed (address the group).\n\n        Args:\n            name_contains: Case-insensitive part of the object's name.\n            object_type: Exact semantic type name, e.g. 'RAISED_BED', 'TREE', 'PERENNIAL'\n                (upper case; list_creatable_types lists them).\n            layer: A layer id or a layer name (list_layers).\n            species_contains: Case-insensitive part of the plant's common name, as in\n                the plant's species field (a plant's species comes from set_species).\n        ",
+          "inputSchema": {
+            "properties": {
+              "layer": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Layer"
+              },
+              "name_contains": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Name Contains"
+              },
+              "object_type": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Object Type"
+              },
+              "species_contains": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Species Contains"
+              }
+            },
+            "title": "find_objectsArguments",
+            "type": "object"
+          },
+          "name": "find_objects",
+          "outputSchema": {
+            "$defs": {
+              "ObjectRef": {
+                "description": "Lightweight reference to one object, returned by list/spatial queries.",
+                "properties": {
+                  "as_of_date": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Shared local plan date used to evaluate presence.",
+                    "title": "As Of Date"
+                  },
+                  "center_x_cm": {
+                    "description": "Bounding-box centre X, in scene cm.",
+                    "title": "Center X Cm",
+                    "type": "number"
+                  },
+                  "center_y_cm": {
+                    "description": "Bounding-box centre Y, in scene cm.",
+                    "title": "Center Y Cm",
+                    "type": "number"
+                  },
+                  "height_cm": {
+                    "description": "Bounding-box height in cm (0 for a point).",
+                    "title": "Height Cm",
+                    "type": "number"
+                  },
+                  "item_id": {
+                    "description": "Stable UUID — address objects by this id.",
+                    "title": "Item Id",
+                    "type": "string"
+                  },
+                  "layer_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "UUID of the layer the object is on, if assigned (US-D2.4). This — not the name — is what set_object_layer and the other layer tools address.",
+                    "title": "Layer Id"
+                  },
+                  "layer_name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Name of the layer the object is on, if assigned.",
+                    "title": "Layer Name"
+                  },
+                  "name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "User-given label, if any.",
+                    "title": "Name"
+                  },
+                  "object_type": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Semantic type name (e.g. 'RAISED_BED', 'TREE', 'CONTAINER'), or null for a plain shape.",
+                    "title": "Object Type"
+                  },
+                  "outside_canvas": {
+                    "default": false,
+                    "description": "True when the object's bounding box does not overlap the canvas at all — it is fully off-plan and therefore invisible and unselectable in the app. Computed from the bounding box, so a very large rotation is not expanded into the check. Use move_object or set_object_position to bring such an object back on-plan.",
+                    "title": "Outside Canvas",
+                    "type": "boolean"
+                  },
+                  "present": {
+                    "default": true,
+                    "description": "False before planting or on/after removal; independent of layer visibility.",
+                    "title": "Present",
+                    "type": "boolean"
+                  },
+                  "stack_index": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "0-based position within its layer's stacking order, bottom→top, as displayed (0 = backmost). Compare only between objects on the same layer; null for objects without a layer. A journal pin occupies a slot in this ordering like anything else on its layer, but is never a valid target for arrange_object — it is excluded from arranging entirely and always refuses the tool call.",
+                    "title": "Stack Index"
+                  },
+                  "type": {
+                    "description": "Geometry kind: 'rectangle', 'circle', 'ellipse', 'polygon', 'polyline', 'group', etc.",
+                    "title": "Type",
+                    "type": "string"
+                  },
+                  "width_cm": {
+                    "description": "Bounding-box width in cm (0 for a point).",
+                    "title": "Width Cm",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "type",
+                  "center_x_cm",
+                  "center_y_cm",
+                  "width_cm",
+                  "height_cm"
+                ],
+                "title": "ObjectRef",
+                "type": "object"
+              }
+            },
+            "properties": {
+              "result": {
+                "items": {
+                  "$ref": "#/$defs/ObjectRef"
+                },
+                "title": "Result",
+                "type": "array"
+              }
+            },
+            "required": [
+              "result"
+            ],
+            "title": "find_objectsOutput",
             "type": "object"
           }
         },

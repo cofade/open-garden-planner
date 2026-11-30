@@ -20,6 +20,7 @@ from PyQt6.QtWidgets import (
 if TYPE_CHECKING:
     from open_garden_planner.ui.canvas.canvas_view import CanvasView
 
+from open_garden_planner.core import item_search
 from open_garden_planner.ui.canvas.select_by_id import (
     click_target,
     is_selectable,
@@ -27,6 +28,7 @@ from open_garden_planner.ui.canvas.select_by_id import (
     replace_selection,
     select_by_ids,
 )
+from open_garden_planner.ui.operations.binding import bind_signal
 
 
 class FindReplacePanel(QWidget):
@@ -72,10 +74,19 @@ class FindReplacePanel(QWidget):
 
         btn_row = QHBoxLayout()
         self._search_btn = QPushButton(self.tr("Search"))
-        self._search_btn.clicked.connect(self._on_search)
+        bind_signal(
+            self._search_btn.clicked,
+            self._on_search,
+            view_only="Searches and highlights the matches; it changes nothing in the plan "
+            "(find_objects is the agent's read).",
+        )
         btn_row.addWidget(self._search_btn)
         self._select_all_btn = QPushButton(self.tr("Select All Matching"))
-        self._select_all_btn.clicked.connect(self._on_select_all)
+        bind_signal(
+            self._select_all_btn.clicked,
+            self._on_select_all,
+            view_only="Runs the same search and selects the matches; the plan is not changed.",
+        )
         btn_row.addWidget(self._select_all_btn)
         layout.addLayout(btn_row)
 
@@ -100,7 +111,7 @@ class FindReplacePanel(QWidget):
         self._replace_species_edit = QLineEdit()
         species_row.addWidget(self._replace_species_edit, 1)
         apply_species_btn = QPushButton(self.tr("Apply"))
-        apply_species_btn.clicked.connect(self._on_replace_species)
+        bind_signal(apply_species_btn.clicked, self._on_replace_species, op="replace_species")
         species_row.addWidget(apply_species_btn)
         layout.addLayout(species_row)
 
@@ -172,10 +183,10 @@ class FindReplacePanel(QWidget):
 
         from open_garden_planner.ui.canvas.items.garden_item import GardenItemMixin
 
-        name_filter = self._name_edit.text().strip().lower()
+        name_filter = self._name_edit.text()
         type_filter = self._type_combo.currentData()
         layer_filter = self._layer_combo.currentData()
-        species_filter = self._species_edit.text().strip().lower()
+        species_filter = self._species_edit.text()
 
         results = []
         for item in scene.items():
@@ -183,32 +194,16 @@ class FindReplacePanel(QWidget):
                 continue
             if not getattr(scene, "is_present", lambda _item: True)(item):
                 continue
-
-            if name_filter:
-                item_name = (getattr(item, "name", None) or "").lower()
-                if name_filter not in item_name:
-                    continue
-
-            if type_filter is not None:
-                ot = getattr(item, "object_type", None)
-                ot_name = getattr(ot, "name", str(ot)) if ot is not None else ""
-                if ot_name != type_filter:
-                    continue
-
-            if layer_filter is not None and getattr(item, "layer_id", None) != layer_filter:
+            ot = getattr(item, "object_type", None)
+            ot_name = getattr(ot, "name", str(ot)) if ot is not None else ""
+            # The matching rules are core/item_search.py's, shared with find_objects.
+            if not (
+                item_search.name_matches(getattr(item, "name", None), name_filter)
+                and item_search.type_matches(ot_name, type_filter)
+                and (layer_filter is None or getattr(item, "layer_id", None) == layer_filter)
+                and item_search.species_matches(getattr(item, "metadata", None), species_filter)
+            ):
                 continue
-
-            if species_filter:
-                meta = getattr(item, "metadata", {}) or {}
-                species_data = meta.get("plant_species") if isinstance(meta, dict) else None
-                species_name = ""
-                if isinstance(species_data, dict):
-                    species_name = (species_data.get("common_name") or "").lower()
-                elif isinstance(species_data, str):
-                    species_name = species_data.lower()
-                if species_filter not in species_name:
-                    continue
-
             results.append(item)
         return results
 
@@ -283,20 +278,57 @@ class FindReplacePanel(QWidget):
             cmd.execute()
 
     def _on_replace_species(self) -> None:
+        """Give every matching plant that has a species the one typed here, as ONE undo step.
+
+        The assignment is the shared ``replace_species_items`` body (the one ``set_species``
+        and the agent's ``replace_species`` use): it changes the species data, the plant's
+        picture and its footprint, marks the plan as changed and undoes with one Ctrl+Z.
+        The name must be a species of the bundled database.
+        """
         new_species = self._replace_species_edit.text().strip()
         if not new_species or not self._matched_items:
             return
-        for item in self._eligible_matches():
-            meta = getattr(item, "metadata", None)
-            if not isinstance(meta, dict):
-                continue
-            species_data = meta.get("plant_species")
-            if isinstance(species_data, dict):
-                species_data["common_name"] = new_species
-                item.update()
-            elif species_data is not None:
-                meta["plant_species"] = {"common_name": new_species}
-                item.update()
+        from open_garden_planner.core.object_types import is_plant_type
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.editing import (
+            lookup_bundled_species,
+            replace_species_items,
+        )
+
+        view = self._canvas_view
+        ctx = view.operation_context
+        graph = ctx.scene.constraint_graph
+        # Plants that have a species, loose in the plan (not a group member) and free of
+        # constraints (a species change resizes the footprint).
+        plants = [
+            item
+            for item in self._eligible_matches()
+            if is_plant_type(getattr(item, "object_type", None))
+            and isinstance(getattr(item, "metadata", None), dict)
+            and item.metadata.get("plant_species") is not None
+            and item.parentItem() is None
+            and not graph.get_item_constraints(item.item_id)
+        ]
+        if not plants:
+            view.set_status_message(self.tr("No matching plant can take a new species"))
+            return
+        try:
+            record = lookup_bundled_species(new_species)
+        except OperationRefused:
+            view.set_status_message(
+                self.tr("No species named \"{name}\" in the plant database").format(
+                    name=new_species
+                )
+            )
+            return
+        try:
+            outcome = replace_species_items(ctx, plants, record, apply_database_size=False)
+        except OperationRefused:
+            view.set_status_message(self.tr("The matching plants already have that species"))
+            return
+        view.set_status_message(
+            self.tr("Replaced the species of {count} plant(s)").format(count=len(outcome.changed))
+        )
 
     def _eligible_matches(self) -> list[Any]:
         """Revalidate date presence; matched wrappers keep these temporary ids

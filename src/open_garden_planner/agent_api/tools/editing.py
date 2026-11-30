@@ -11,7 +11,14 @@ from typing import TYPE_CHECKING
 
 import anyio
 
-from open_garden_planner.core.agent.schema import BooleanResult, ClipboardResult, CopiesResult
+from open_garden_planner.core.agent import queries
+from open_garden_planner.core.agent.schema import (
+    BooleanResult,
+    ClipboardResult,
+    CopiesResult,
+    ObjectRef,
+    ReplaceSpeciesResult,
+)
 
 if TYPE_CHECKING:
     from open_garden_planner.agent_api.providers import AgentProviders
@@ -20,6 +27,41 @@ if TYPE_CHECKING:
 
 def register(r: Registrar, providers: AgentProviders) -> None:
     """Register the copy-and-repeat tools on ``r``."""
+
+    @r.tool(effect="read", gate="open", toolset="core")
+    async def find_objects(
+        name_contains: str | None = None,
+        object_type: str | None = None,
+        layer: str | None = None,
+        species_contains: str | None = None,
+    ) -> list[ObjectRef]:
+        """Find objects by name, type, layer or species: the Find & Replace panel's search.
+
+        Every criterion you give must hold (they combine with "and"); at least one is
+        required (to list everything use list_objects). The result is the same object
+        summary list_objects returns, in the same bottom-to-top order, so every id can be
+        used with the write tools.
+
+        Only objects that are on the plan on the plan date are found (a plant that is
+        not planted yet, or already removed, is not), as in the panel. Only top-level
+        objects are searched: the members of a group are not listed (address the group).
+
+        Args:
+            name_contains: Case-insensitive part of the object's name.
+            object_type: Exact semantic type name, e.g. 'RAISED_BED', 'TREE', 'PERENNIAL'
+                (upper case; list_creatable_types lists them).
+            layer: A layer id or a layer name (list_layers).
+            species_contains: Case-insensitive part of the plant's common name, as in
+                the plant's species field (a plant's species comes from set_species).
+        """
+        snapshot = await anyio.to_thread.run_sync(lambda: providers.call("snapshot"))
+        return queries.find_objects(
+            snapshot,
+            name_contains=name_contains,
+            object_type=object_type,
+            layer=layer,
+            species_contains=species_contains,
+        )
 
     if r.writes_active:
 
@@ -437,3 +479,46 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 )
             )
             return BooleanResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=False, idempotent=True)
+        async def replace_species(
+            item_ids: list[str], species: str, apply_database_size: bool = False
+        ) -> ReplaceSpeciesResult:
+            """Give several plants the same species from the bundled database (one undoable step).
+
+            Find & Replace's "Replace species", and set_species for many plants at once:
+            every listed plant gets the species data, its picture and its footprint (its
+            drawn diameter becomes the species' spread), through the same assignment
+            set_species uses, but all in ONE undo step. "Replace every lettuce with
+            spinach" is find_objects(species_contains="lettuce") then this call with the
+            ids it returned.
+
+            species is a scientific name, common name or alias from the bundled database
+            (the garden://species resource lists them). Plants that already have that
+            species are left alone and returned in skipped_item_ids.
+
+            apply_database_size answers the question set_species asks when a plant has a
+            MANUAL spacing override that differs from the database: false (default) keeps
+            the manual value (and the plant's footprint); true applies the database values
+            and clears the override. It is NOT a "do not resize" switch: a plant without
+            such an override always adopts the species' footprint.
+
+            Fails (nothing changes) if item_ids is empty or names a plant twice, if an id
+            is unknown, not a plant (TREE, SHRUB or PERENNIAL), a group member, on a
+            locked layer or part of a geometric constraint (the footprint would change),
+            if the species is not in the bundled database, or if every plant already has
+            it. One undo restores every plant.
+
+            Args:
+                item_ids: Ids of the plants (from list_objects or find_objects).
+                species: The species to assign.
+                apply_database_size: true to replace conflicting manual spacing values.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "replace_species", item_ids=item_ids, species=species,
+                    apply_database_size=apply_database_size,
+                )
+            )
+            return ReplaceSpeciesResult(**result)

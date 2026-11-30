@@ -135,6 +135,31 @@ def _check_merged(h: Harness, bag: Bag, result: Result) -> None:
     assert not set(value["removed_item_ids"]) & present
 
 
+def _lettuces(h: Harness, bag: Bag) -> None:
+    plant(h, bag, "l1", species="Lettuce", x=300.0, y=300.0)
+    plant(h, bag, "l2", species="Lettuce", x=900.0, y=300.0)
+    plant(h, bag, "t1", species="Tomato", x=1500.0, y=300.0)
+
+
+def _lettuce_in_bed(h: Harness, bag: Bag) -> None:
+    bed(h, bag)
+    plant(h, bag, "l1", species="Lettuce", x=550.0, y=550.0)
+
+
+def _check_found_lettuces(h: Harness, bag: Bag, result: Result) -> None:
+    ids = {row["item_id"] for row in result.value()}
+    assert ids == {bag["l1"], bag["l2"]}
+
+
+def _check_replaced(h: Harness, bag: Bag, result: Result) -> None:
+    value = result.value()
+    assert value["species_key"] == "Spinacia oleracea"
+    assert set(value["item_ids"]) == {bag["l1"], bag["l2"]} and value["skipped_item_ids"] == []
+    for item in h.scene.items():
+        if str(getattr(item, "item_id", "")) in value["item_ids"]:
+            assert item.metadata["plant_species"]["scientific_name"] == "Spinacia oleracea"
+
+
 SCENARIOS: dict[str, Scenario] = {
     "duplicate_objects": Scenario(
         setup=_rect,
@@ -315,6 +340,33 @@ SCENARIOS: dict[str, Scenario] = {
             Refusal(lambda bag: {"item_ids": [bag["a"], bag["b"], bag["a"]],
                                  "operation": "union"},
                     "names the same object more than once", setup=_two_overlapping),
+        ),
+    ),
+    "find_objects": Scenario(
+        setup=_lettuces,
+        call={"species_contains": "lettuce"},
+        check=_check_found_lettuces,
+        refusals=(
+            Refusal({}, "Give at least one of name_contains, object_type, layer or species_contains"),
+        ),
+    ),
+    "replace_species": Scenario(
+        setup=_lettuces,
+        call=lambda bag: {"item_ids": [bag["l1"], bag["l2"]], "species": "Spinach"},
+        check=_check_replaced,
+        variants=(
+            Variant(lambda bag: {"item_ids": [bag["l1"]], "species": "Tomato",
+                                 "apply_database_size": True}, setup=_lettuce_in_bed),
+        ),
+        refusals=(
+            Refusal(lambda bag: {"item_ids": [bag["l1"]], "species": "Moon cheese"},
+                    "No species named 'Moon cheese' in the bundled database",
+                    setup=_lettuces, redo=True),
+            Refusal(lambda bag: {"item_ids": [bag["l1"], bag["l2"]], "species": "Lettuce"},
+                    "already has the species", setup=_lettuces),
+            Refusal(lambda bag: {"item_ids": [bag["l1"], bag["bed"]], "species": "Spinach"},
+                    "not a plant", setup=_lettuce_in_bed),
+            Refusal({"item_ids": [UNKNOWN], "species": "Spinach"}, NO_OBJECT),
         ),
     ),
 }

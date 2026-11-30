@@ -56,7 +56,12 @@ if TYPE_CHECKING:
 # --------------------------------------------------------------------------- shared helpers
 
 
-def _item_list(ctx: OpContext, item_ids: Any, parameter: str = "item_ids") -> list[Any]:
+def _item_list(
+    ctx: OpContext,
+    item_ids: Any,
+    parameter: str = "item_ids",
+    resolver: Callable[[OpContext, str], Any] | None = None,
+) -> list[Any]:
     """Resolve a list of object ids: not empty, no repeats, each an object a write may touch.
 
     The list rules are private to this module on purpose: a sibling issue builds its own
@@ -75,7 +80,8 @@ def _item_list(ctx: OpContext, item_ids: Any, parameter: str = "item_ids") -> li
         raise OperationRefused(
             "repeated_id", f"{parameter} names the same object more than once; list each id once."
         )
-    return [resolve_item(ctx, item_id) for item_id in item_ids]
+    resolve = resolver or resolve_item
+    return [resolve(ctx, item_id) for item_id in item_ids]
 
 
 def _ids_of(items: list[Any]) -> list[str]:
@@ -1280,5 +1286,141 @@ def boolean_objects(ctx: OpContext, *, item_ids: list[str], operation: str) -> d
         "item_id": str(outcome.result.item_id),
         "removed_item_ids": _ids_of(outcome.removed),
         "vertex_count": plan.result_polygon.count(),
+        "undo_description": outcome.command.description,
+    }
+
+
+# --------------------------------------------------------------------------- replace species
+
+
+@dataclass
+class ReplaceSpeciesOutcome:
+    """What a species replacement changed and what it left alone."""
+
+    changed: list[Any]
+    skipped: list[Any]
+    command: Command
+    species_key: str
+
+
+def lookup_bundled_species(species: Any) -> dict[str, Any]:
+    """The bundled-database record for ``species`` (scientific name, common name or alias),
+    merged with its calendar data, exactly as ``set_species`` resolves it.
+
+    Raises:
+        OperationRefused: no species of that name is in the bundled database.
+    """
+    from open_garden_planner.services.bundled_species_db import (
+        lookup_species,
+        merge_calendar_data,
+    )
+
+    record = lookup_species(species) if isinstance(species, str) and species.strip() else None
+    if record is None:
+        raise OperationRefused(
+            "unknown_species",
+            f"No species named {species!r} in the bundled database. Read the "
+            "garden://species resource for the full list (scientific names, common names "
+            "and aliases all match).",
+        )
+    return merge_calendar_data(dict(record))
+
+
+def replace_species_items(
+    ctx: OpContext,
+    plants: list[Any],
+    species_dict: dict[str, Any],
+    *,
+    apply_database_size: bool,
+) -> ReplaceSpeciesOutcome:
+    """Assign ``species_dict`` to every plant of ``plants`` as ONE undo step.
+
+    The body of Find & Replace's "Replace species" and of ``replace_species``. Each plant
+    gets the species through the same command ``set_species`` uses
+    (``plant_species_assignment.build_species_command``), joined in one compound step. A
+    plant that already has the species is left alone; ``apply_database_size`` is the
+    answer to the "keep or apply the database values" question a conflicting manual
+    spacing override raises (it is NOT a "do not resize" switch: without a conflicting
+    override a plant's footprint always adopts the species' size).
+
+    Raises:
+        OperationRefused: every plant already has that species.
+    """
+    from copy import deepcopy
+
+    from open_garden_planner.core.commands import CompoundCommand
+    from open_garden_planner.ui.operations.resolve import refresh_soil_mismatches
+    from open_garden_planner.ui.plant_species_assignment import build_species_command
+
+    resolved = species_dict.get("scientific_name")
+    changed: list[Any] = []
+    skipped: list[Any] = []
+    for plant in plants:
+        current = plant.metadata.get("plant_species")
+        if isinstance(current, dict) and resolved and current.get("scientific_name") == resolved:
+            skipped.append(plant)
+        else:
+            changed.append(plant)
+    if not changed:
+        raise OperationRefused(
+            "unchanged",
+            f"Every one of these plants already has the species {resolved!r}; nothing to change.",
+        )
+    # Commands copy the plant's state when they are built, so they are built right here,
+    # in the order they run, immediately before the one execute.
+    commands = [
+        build_species_command(
+            plant, deepcopy(species_dict), confirm=lambda: apply_database_size
+        )
+        for plant in changed
+    ]
+    command = commands[0] if len(commands) == 1 else CompoundCommand(commands, commands[0].description)
+    ctx.command_manager.execute(command)
+    refresh_soil_mismatches(ctx)
+    return ReplaceSpeciesOutcome(
+        changed=changed,
+        skipped=skipped,
+        command=command,
+        species_key=str(resolved or species_dict.get("common_name") or ""),
+    )
+
+
+@operation(domain="editing", effect="plan_write", gate="write_token")
+def replace_species(
+    ctx: OpContext,
+    *,
+    item_ids: list[str],
+    species: str,
+    apply_database_size: bool = False,
+) -> dict[str, Any]:
+    """Give every listed plant a species from the bundled database as ONE undo step.
+
+    The same assignment ``set_species`` makes (the species data, the plant's own species
+    name so its picture changes, and its footprint), for many plants in one step.
+    ``apply_database_size`` answers ``set_species``'s question about a manual spacing
+    override that conflicts with the database: false keeps the user's value. A plant that
+    already has the species is left alone and reported.
+    """
+    from open_garden_planner.ui.operations.resolve import require_unconstrained, resolve_plant
+
+    if not isinstance(apply_database_size, bool):
+        raise OperationRefused(
+            "not_a_bool", "apply_database_size must be true or false."
+        )
+    plants = _item_list(
+        ctx, item_ids, resolver=lambda ctx_, item_id: resolve_plant(ctx_, item_id, "replace_species")
+    )
+    for plant in plants:
+        # Assigning a species RESIZES the footprint, so it clears the gate resize_object does.
+        require_unconstrained(ctx, plant, str(plant.item_id), "replace_species")
+    species_dict = lookup_bundled_species(species)
+    outcome = replace_species_items(
+        ctx, plants, species_dict, apply_database_size=apply_database_size
+    )
+    return {
+        "action": "replace_species",
+        "species_key": outcome.species_key,
+        "item_ids": _ids_of(outcome.changed),
+        "skipped_item_ids": _ids_of(outcome.skipped),
         "undo_description": outcome.command.description,
     }

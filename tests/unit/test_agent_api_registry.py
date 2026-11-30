@@ -338,6 +338,8 @@ IDEMPOTENT_WRITES = frozenset(
         "set_object_height",
         # #832: a second copy_objects of the same objects leaves the clipboard as it was
         "copy_objects",
+        # #832: the same species again is refused ("already has"), plan untouched
+        "replace_species",
     }
 )
 
@@ -349,7 +351,7 @@ def surface() -> Any:
 
 def test_every_tool_states_effect_gate_and_toolset(surface: Any) -> None:
     tools = [x for x in surface.registrations if x.kind == "tool"]
-    assert len(tools) == 84  # reorder_layers (#813), five property tools (#816), ten #1043 tools, four copy tools, four array tools, mirror_objects and boolean_objects (#832)
+    assert len(tools) == 86  # reorder_layers (#813), five property tools (#816), ten #1043 tools, four copy tools, four array tools, mirror_objects, boolean_objects, find_objects and replace_species (#832)
     for x in tools:
         assert x.effect in EFFECTS, x
         assert x.gate in GATES, x

@@ -64,6 +64,7 @@
   "export_dxf": [],
   "export_pdf": [],
   "find_compatible_sets": [],
+  "find_objects": [],
   "find_sets_for_bed": [],
   "find_succession_gaps": [],
   "get_diagnostics": [],
@@ -120,6 +121,10 @@
   "render_canvas_image": [],
   "reorder_layers": [
     "ReorderLayersCommand"
+  ],
+  "replace_species": [
+    "ApplySpeciesCommand",
+    "CompoundCommand"
   ],
   "resize_object": [
     "ResizeItemCommand"

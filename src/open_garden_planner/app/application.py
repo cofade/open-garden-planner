@@ -1362,10 +1362,17 @@ class GardenPlannerApp(QMainWindow):
         menu.addAction(select_all_action)
 
         # Find & Replace
-        find_replace_action = QAction(self.tr("&Find && Replace…"), self)
-        find_replace_action.setShortcut(QKeySequence("Ctrl+H"))
+        find_replace_action = bind_action(
+            self.tr("&Find && Replace…"),
+            view_only=(
+                "Shows or hides the Find & Replace window; its own buttons declare their "
+                "writes (replace_species) and the search is find_objects."
+            ),
+            shortcut="Ctrl+H",
+            parent=self,
+            triggered=self._on_toggle_find_replace,
+        )
         find_replace_action.setStatusTip(self.tr("Find and replace objects by name, type, layer or species"))
-        find_replace_action.triggered.connect(self._on_toggle_find_replace)
         self._set_action_icon(find_replace_action, "find_replace")
         self._find_replace_action = find_replace_action
         menu.addAction(find_replace_action)
