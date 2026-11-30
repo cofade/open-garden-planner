@@ -520,17 +520,24 @@ def _reference_point() -> Any:
                               metadata=PointProperties(name="A").to_metadata())
 
 
+def _minimal_reference_point() -> Any:
+    """ADR-080's minimal record: the marker alone; every other key at its default."""
+    from open_garden_planner.core import reference_points as ref
+    from open_garden_planner.ui.canvas.items.reference_point_item import ReferencePointItem
+
+    return ReferencePointItem(100, 100, 3, name="A", metadata={ref.MARKER: True})
+
+
 def _edit_reference_point(ctx: OpContext, item: Any) -> Any:
     import dataclasses as dc
 
-    from open_garden_planner.ui.object_property_apply import reference_point_command
-    from open_garden_planner.ui.reference_points import PointProperties, _apply_properties
+    from open_garden_planner.ui.reference_points import PointProperties, point_edit_command
 
     position = item.mapToScene(item.rect().center())
-    previous = PointProperties.from_item(item)
-    new = dc.replace(previous, name="B", color="#ff0000", size=10.0, stroke_width=3.0)
-    command = reference_point_command(item, (previous, position), (new, position),
-                                      _apply_properties)
+    new = dc.replace(PointProperties.from_item(item), name="B", color="#ff0000", size=10.0,
+                     stroke_width=3.0)
+    command = point_edit_command(item, new, position)  # the editor's own builder
+    assert command is not None
     ctx.command_manager.execute(command)
     return command
 
@@ -643,11 +650,13 @@ def _exactness_rows() -> list[Any]:
                 id=f"panel-trait-{start}"),
         ]
     rows.append(pytest.param(_reference_point, _edit_reference_point, id="reference-point"))
+    rows.append(pytest.param(_minimal_reference_point, _edit_reference_point,
+                             id="reference-point-minimal"))
     return rows
 
 
-#: A rectangle HEDGE_SECTION is saved as a polygon (a hedge is drawn as one), so its
-#: reloaded form is a polygon that cannot become a GENERIC_RECTANGLE.
+#: A rectangle HEDGE_SECTION is a legacy record: loading migrates it to a HEDGE_POLYGON
+#: polygon (``ProjectManager._deserialize_item``), which cannot become a GENERIC_RECTANGLE.
 _RELOADS_AS_ANOTHER_KIND = {"type-rectangle-HEDGE_SECTION-to-GENERIC_RECTANGLE"}
 
 

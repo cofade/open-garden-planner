@@ -321,20 +321,32 @@ def point_dialog(
     )
 
 
-def _apply_properties(item: ReferencePointItem, value: tuple[PointProperties, QPointF]) -> None:
-    options, position = value
+#: The metadata keys a reference point's editor writes.
+_POINT_KEYS = (
+    ref.MARKER,
+    ref.PARENT_ID,
+    ref.ON_CONTOUR,
+    ref.SIZE_MODE,
+    ref.SIZE,
+    ref.COLOR,
+    ref.STROKE_WIDTH,
+)
+
+
+def _stored_point_keys(item: ReferencePointItem) -> dict[str, Any]:
+    """The editor's keys exactly as the item stores them (absent keys left out)."""
+    return {key: item.metadata[key] for key in _POINT_KEYS if key in item.metadata}
+
+
+def _apply_properties(item: ReferencePointItem, value: tuple[Any, ...]) -> None:
+    """Apply ``(options, position)``; an undo's value carries a third part, the keys
+    as they were stored, so a point with default keys left out gets them left out
+    again instead of written (#816: one undo restores the saved item exactly)."""
+    options, position = value[0], value[1]
     item.name = options.name
-    for key in (
-        ref.MARKER,
-        ref.PARENT_ID,
-        ref.ON_CONTOUR,
-        ref.SIZE_MODE,
-        ref.SIZE,
-        ref.COLOR,
-        ref.STROKE_WIDTH,
-    ):
+    for key in _POINT_KEYS:
         item.metadata.pop(key, None)
-    item.metadata.update(options.to_metadata())
+    item.metadata.update(value[2] if len(value) > 2 else options.to_metadata())
     item.setFlag(
         QGraphicsItem.GraphicsItemFlag.ItemIgnoresTransformations,
         options.size_mode == ref.SIZE_MODE_SCREEN,
@@ -441,13 +453,27 @@ def edit_reference_point(item: ReferencePointItem) -> None:
             projection = nearest_contour_position(parent, old_position)
             if projection is not None:
                 new_position = projection[0]
-    old = (previous, old_position)
-    new = (options, new_position)
-    if old == new:
+    command = point_edit_command(item, options, new_position)
+    if command is None:
         return
-
-    view.command_manager.execute(reference_point_command(item, old, new, _apply_properties))
+    view.command_manager.execute(command)
     view.set_status_message(reference_status(item))
+
+
+def point_edit_command(
+    item: ReferencePointItem, options: PointProperties, new_position: QPointF
+) -> Any | None:
+    """The editor's one step: appearance, binding and position; ``None`` if unchanged.
+
+    The undo restores the editor's keys as they were STORED (a minimal record keeps
+    its defaults absent), not as ``PointProperties`` would write them.
+    """
+    old_position = item.mapToScene(item.rect().center())
+    previous = PointProperties.from_item(item)
+    if (previous, old_position) == (options, new_position):
+        return None
+    old = (previous, old_position, _stored_point_keys(item))
+    return reference_point_command(item, old, (options, new_position), _apply_properties)
 
 
 def reference_context_menu(item: ReferencePointItem) -> tuple[QMenu, Any]:
