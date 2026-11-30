@@ -276,9 +276,9 @@ def explicit_height_cm(metadata: dict[str, Any] | None) -> float | None:
 def apply_explicit_height(item: Any, value: float | None) -> None:
     """Set (``value``) or clear (``None``) an item's explicit ``object_height_cm``.
 
-    The one mutation the Properties panel and the Agent API both hand to
-    ``ChangePropertyCommand`` as its ``apply_func``, so undo and redo take the same
-    path as the edit.
+    A plain helper; no production path calls it since #816. The Properties panel
+    and the Agent API both write the height through the property table
+    (``ui/object_property_apply.property_command``, key ``object_height_cm``).
     """
     if value is None:
         item.metadata.pop(METADATA_KEY, None)

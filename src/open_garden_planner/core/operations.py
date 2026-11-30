@@ -44,7 +44,9 @@ GATES: frozenset[str] = frozenset({"open", "write_token"})
 
 #: ``one_step``: a successful call pushes exactly one command onto the plan's undo
 #: stack. ``not_undoable``: it pushes none, and the spec says why (a read, session
-#: state, a file written to disk, a document replaced).
+#: state, a file written to disk, a document replaced). One recorded exception:
+#: ``set_object_height`` keeps its published contract and answers a request that
+#: changes nothing with ``changed: false`` and no push (ADR-084 addendum).
 Undo = Literal["one_step", "not_undoable"]
 UNDO_KINDS: frozenset[str] = frozenset({"one_step", "not_undoable"})
 

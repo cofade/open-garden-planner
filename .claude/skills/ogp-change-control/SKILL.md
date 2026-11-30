@@ -186,9 +186,9 @@ directions.
 - **Incident:** the 2026-11-09 audit (#810) found two thirds of GUI actions without a
   tool. Gates G1-G7 (`scripts/check_agent_parity.py`, `tests/parity/`; §8.38 of
   `docs/08-crosscutting-concepts/README.md`) now fail the build.
-- **Baselines only shrink:** never raise a number in `quality/agent-parity-baseline.json`.
+- **Baselines only shrink** (`--update-baseline` lowers; never raise one).
 - **Agents never apply `agent-parity-exemption`** nor add an exemption without the owner's
-  written approval; the control is that the owner merges by hand (2.3).
+  written approval. The label is a barrier, not a lock: the owner merges by hand (2.3).
 
 ### 2.6 Version sync protocol (after every CI release)
 
