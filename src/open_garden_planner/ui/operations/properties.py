@@ -120,12 +120,14 @@ def set_object_properties(
             "invalid_value", "properties must be an object of property keys to values."
         )
     command = apply_object_properties(items, properties)
+    # read before the change: a raise here must leave the plan unchanged
+    changed = _changed_ids(command)
     ctx.command_manager.execute(command)
     return {
         "action": "set_object_properties",
         "undo_description": command.description,
         "item_ids": _ids(items),
-        "changed_item_ids": _changed_ids(command),
+        "changed_item_ids": changed,
     }
 
 
@@ -143,11 +145,16 @@ def run_object_type_change(
             (``object_type_command``); nothing has been changed.
     """
     command = object_type_command(items, object_type)
+    _run_type_command(manager, command)
+    return command
+
+
+def _run_type_command(manager: CommandManager | None, command: Command) -> None:
+    """Execute a built type change: one undo step, or applied directly outside a scene."""
     if manager is not None:
         manager.execute(command)
     else:
         command.execute()
-    return command
 
 
 @operation(domain="properties", effect="plan_write", gate="write_token")
@@ -168,12 +175,16 @@ def change_object_type(
             f"There is no object type {object_type!r}; list_object_properties names the "
             "types each object can become (object_types).",
         )
-    command = run_object_type_change(ctx.command_manager, items, member)
+    # the GUI's builder and executor (run_object_type_change), split so the changed
+    # ids are read before the change: a raise there must leave the plan unchanged
+    command = object_type_command(items, member)
+    changed = _changed_ids(command)
+    _run_type_command(ctx.command_manager, command)
     return {
         "action": "change_object_type",
         "undo_description": command.description,
         "item_ids": _ids(items),
-        "changed_item_ids": _changed_ids(command),
+        "changed_item_ids": changed,
     }
 
 

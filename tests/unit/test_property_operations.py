@@ -103,6 +103,38 @@ def test_a_command_that_does_not_name_its_item_fails_loudly(ctx: OpContext) -> N
         ops._changed_ids(CompoundCommand([named, Anonymous()]))
 
 
+@pytest.mark.parametrize("operation", ["set_object_properties", "change_object_type"])
+def test_the_changed_ids_are_read_before_the_change(
+    ctx: OpContext, monkeypatch: pytest.MonkeyPatch, operation: str
+) -> None:
+    """A raise from ``_changed_ids`` comes BEFORE ``execute``: the agent sees an error
+    and the plan is unchanged, never an error over a plan that did change."""
+    from open_garden_planner.core.commands import ChangePropertyCommand, Command, CompoundCommand
+
+    class Anonymous(Command):
+        description = "anonymous"
+
+        def execute(self) -> None: ...
+
+        def undo(self) -> None: ...
+
+    bed = _add(ctx, MAKERS["bed"]())
+    before, depth = bed.name, ctx.command_manager.undo_depth
+
+    def build(*_args: Any) -> Command:
+        return CompoundCommand([ChangePropertyCommand(bed, "name", bed.name, "X"), Anonymous()])
+
+    monkeypatch.setattr(ops, "apply_object_properties", build)
+    monkeypatch.setattr(ops, "object_type_command", build)
+    with pytest.raises(TypeError, match="Anonymous"):
+        if operation == "set_object_properties":
+            ops.set_object_properties(ctx, item_ids=[_id(bed)], properties={"name": "X"})
+        else:
+            ops.change_object_type(ctx, item_ids=[_id(bed)], object_type="GARDEN_BED")
+    assert bed.name == before
+    assert ctx.command_manager.undo_depth == depth
+
+
 # ── list / set ──────────────────────────────────────────────────────────────
 
 
