@@ -41,7 +41,7 @@ checks rather than reviewer memory to keep it that way.
 | Naming | `verb_noun`. A plural noun means the tool takes `item_ids` and is still one undo step. `set_...` tools are idempotent (superseded by the #812 addendum below: idempotency is declared per tool, not read off the name). Parameters are flat and optional; no `oneOf` unions. |
 | Tool budget | About **110 tools** in total (confirmed by the owner, 2026-11-09). One table-driven tool (`set_object_properties`, `set_app_setting`, `set_view_state`) is preferred over many near-identical ones; elsewhere one tool per shape of parameters. |
 | Toolsets | Tools belong to named groups: **core, cad, garden, library, files, view, settings** (names confirmed by the owner, 2026-11-09). A client may ask for a subset in its connect URL; the default is all tools. This is a convenience for small clients, **not a security boundary**. |
-| Gates | Seven gates, each a test in the required "Test" check, each with a test proving it fails on a planted violation. **G1**: commands are constructed and pushed onto the undo stack only inside `ui/operations/`; old sites are counted and the count may only go down. **G2**: the same for changes that bypass the undo stack (`ProjectManager` setters, `mark_dirty`, writes to app-wide libraries and to settings). **G3**: the generic property command is used only from one shared property table. **G4**: every operation has an MCP tool or a listed exemption; every tool's operation exists; unused exemptions fail. **G5**: every tool has a scenario run through a real MCP client; for writes the harness checks one undo step, that undo restores the plan, that redo re-applies it, and which commands really ran. **G6**: operations never reference dialogs or message boxes. **G7**: new menu entries, buttons, widget connections and key handlers declare the operation they trigger, or state that they are view-only and why; old undeclared sites are counted and the count may only go down. |
+| Gates | Seven gates, each a test in the required "Test" check, each with a test proving it fails on a planted violation. **G1**: commands are constructed and pushed onto the undo stack only inside `ui/operations/`; old sites are counted and the count may only go down. **G2**: the same for changes that bypass the undo stack (`ProjectManager` setters, `mark_dirty`, writes to app-wide libraries and to settings). **G3**: the generic property command (`ChangePropertyCommand`) is constructed in one module only, the property table's applicator (a path rule since #816; see that addendum). **G4**: every operation has an MCP tool or a listed exemption; every tool's operation exists; unused exemptions fail. **G5**: every tool has a scenario run through a real MCP client; for writes the harness checks one undo step, that undo restores the plan, that redo re-applies it, and which commands really ran. **G6**: operations never reference dialogs or message boxes. **G7**: new menu entries, buttons, widget connections and key handlers declare the operation they trigger, or state that they are view-only and why; old undeclared sites are counted and the count may only go down. |
 | Limits of the gates | G1 to G6 make it mechanically impossible to ship something that **changes data** without a tool, because they anchor on where data changes, a small countable set of places. An action that only changes the view (zoom, an overlay, the 3D camera) has no such chokepoint: **G7 only forces a declaration, it cannot prove the declaration true.** |
 | Exemptions | An action that deliberately has no tool needs an entry with a category from a **closed list** and a written reason. CI fails when the list grows unless the pull request carries the GitHub label **`agent-parity-exemption`**, which only the owner applies; agents never apply it. The label is a visible barrier, not a lock: what counts is that the owner merges by hand. |
 | Never exposed | No tool may read or change the Agent API's own settings (enabled, port, allow writes, token) or any stored API key. An agent must never be able to give itself access. |
@@ -307,10 +307,16 @@ gate G3. Decisions taken on the way, in part 1 (the table) and part 2 (the tools
   snaps to whole points. `soil_depth_cm` is a number, not an integer: an imperial field
   sends 18 in as 45.72 cm. A text note, a group and a reference point have no generic
   properties (ADR-080: a reference point's own editor stays its only one).
-- **Gate G3 is a path rule.** `ChangePropertyCommand(` may be constructed only in
-  `ui/object_property_apply.py` (also the trait, lifetime-date and reference-point
-  commands, which use the same class); anywhere else is counted against a baseline of
-  zero. G1 still counts the applicator's sites, as it is outside `ui/operations/`.
+- **Gate G3 is a path rule.** What the gate enforces: `ChangePropertyCommand(` is
+  constructed only in `ui/object_property_apply.py`; anywhere else is counted against a
+  baseline of zero. It does not check that a construction reads the table, and four of
+  the module's builders do not: `trait_command` and `lifetime_date_command` (the Plant
+  Details panel's traits and dates), `reference_point_command` (ADR-080's own editor)
+  and `object_type_command` (a line's type change carries the whole line look). They
+  live in this module because the class is used for more than the table, and one
+  module that holds every construction is what a path rule can check; a rule that each
+  construction "comes from the table" could not be enforced. G1 still counts the
+  applicator's sites, as it is outside `ui/operations/`.
 - **The five tools.** `list_object_properties` (read, `core`), `set_object_properties`
   (write, `core`), `change_object_type` (write, `core`), `get_plant_details` (read,
   `garden`) and `set_plant_details` (write, `garden`), in `agent_api/tools/properties.py`,
