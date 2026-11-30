@@ -371,9 +371,14 @@ gate G3. Decisions taken on the way, in part 1 (the table) and part 2 (the tools
   date as it removes an instance field; a repeated function is stored once, in its first
   place. One undo restores the saved item exactly: a plant with no `plant_instance` key
   has none again after the undo (`PlantInstanceEditCommand` takes `None` for an absent
-  instance; a first date's undo removes the emptied dict). One table in
+  instance; a first date's undo removes the emptied dict, and a `null` instance from a
+  hand-edited file is read as `{}` and put back as `null`). One table in
   `test_property_operations.py` pins this for every builder, from a fresh and a reloaded
-  item.
+  item, and a sweep writes every table key on every one of 21 kinds it applies to. The
+  sweep found that a stroke key's undo wrote a sprite-painted item's style attribute
+  into its pen (the undo now restores the attribute and the pen separately) and that a
+  callout's label switch saved nothing (a callout no longer lists it, in the table or
+  the panel).
 - **Left as they are.** The undo entry of a multi-key `set_object_properties` is named
   after its first change ("Change name"), because a new name would be a new translated
   string for no change in behaviour. The panel's numeric fields still push one step per
