@@ -355,10 +355,16 @@ def register(r: Registrar, providers: AgentProviders) -> None:
 
             The Array Along Path dialog. The original stays where it is; the copies
             are centred on points spread evenly (by arc length) along the path,
-            from start_offset_pct to 100 - end_offset_pct of its length. Give
+            from start_offset_pct to 100 - end_offset_pct of its length (the
+            "usable" stretch), the first and the last copy on its two ends. The
+            path's length is measured exactly along its straight segments. Give
             EXACTLY ONE of count (that many copies, 2..100; none of them is the
-            original) or spacing_cm (as many as fit: usable length / spacing + 1,
-            at least 2, at most 1000).
+            original) or spacing_cm: then floor(usable / spacing_cm) + 1 copies (at
+            least 2, at most 1000), still spread evenly over the whole stretch, so
+            the gap between copies is usable / (copies - 1): exactly spacing_cm when
+            it divides the stretch, otherwise a little larger. A 1500 cm path with
+            spacing_cm=500 gets 4 copies, 500 cm apart; with spacing_cm=400 it gets
+            4 copies, 500 cm apart.
 
             follow_tangent=false keeps every copy's orientation; true turns each
             copy to the path's direction at its point.

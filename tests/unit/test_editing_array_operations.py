@@ -371,3 +371,27 @@ def test_constraints_are_refused_when_a_copy_is_clamped(
     # Without constraints the clamped array is allowed (the copies are kept on the canvas).
     tool(ctx, item_id=str(source.item_id), **{**kwargs, "create_constraints": False})
     assert ctx.command_manager.undo_depth == 1
+
+
+@pytest.mark.parametrize("angle", [0.0, 30.0])
+def test_a_path_with_a_corner_is_measured_exactly(ctx: OpContext, angle: float) -> None:
+    """Dogfood E: the path was re-sampled into 200 chords, which cut its corners: a
+    1500 cm L-shaped path measured about 1498 cm, spacing 500 gave 3 copies instead of
+    the 1500 / 500 + 1 = 4, and the copies sat about 2 cm off. The polyline's own
+    vertices are the path now, also when the polyline is turned."""
+    source = _rect(ctx, 100.0, 100.0)
+    path = _polyline(ctx, [(500.0, 500.0), (1500.0, 500.0), (1500.0, 1000.0)])
+    if angle:
+        path.setTransformOriginPoint(QPointF(1000.0, 750.0))
+        path.setRotation(angle)
+    corners = [path.mapToScene(p) for p in path.points]
+    result = create_array_along_path(ctx, item_id=str(source.item_id),
+                                     path_id=str(path.item_id), spacing_cm=500.0)
+    assert result["count"] == 4
+    expected = sorted((round(p.x(), 2), round(p.y(), 2)) for p in (
+        corners[0], QPointF((corners[0].x() + corners[1].x()) / 2,
+                            (corners[0].y() + corners[1].y()) / 2),
+        corners[1], corners[2]))
+    got = sorted(_centres(ctx, result))
+    assert [c for pt in got for c in pt] == pytest.approx(
+        [c for pt in expected for c in pt], abs=0.02)

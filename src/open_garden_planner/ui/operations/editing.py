@@ -733,9 +733,14 @@ def path_array_items(
 ) -> CopiesOutcome:
     """Copies of ``source`` spread along ``path_item`` (a polyline), as ONE step.
 
-    The original stays where it is; ``count`` copies (or as many as ``spacing_cm`` fits)
-    land from ``start_offset_pct`` to ``100 - end_offset_pct`` of the path's length, each
-    centred on its path point. This is the one array whose copies are NOT kept on the
+    The original stays where it is; ``count`` copies land from ``start_offset_pct`` to
+    ``100 - end_offset_pct`` of the path's length, spread evenly by arc length (the first
+    and the last on the two ends of that stretch), each centred on its path point. With
+    ``spacing_cm`` instead, ``count`` is ``max(2, floor(usable / spacing) + 1)`` and the
+    copies are still spread evenly over the whole stretch, so the gap is
+    ``usable / (count - 1)``: equal to the spacing when it divides the stretch, otherwise
+    somewhat larger (the dialog's long-standing rule, kept for GUI parity; ADR-084
+    addendum of #832). This is the one array whose copies are NOT kept on the
     canvas. With ``follow_tangent`` each copy turns to the path's direction there.
     """
     from PyQt6.QtGui import QPainterPath
@@ -776,12 +781,13 @@ def path_array_items(
         )
     record = _array_record(source, "create_array_along_path")
 
-    # The path in scene coordinates, re-sampled into 200 straight pieces.
-    local_path = path_item.path()
+    # The path in scene coordinates: the polyline's own vertices, joined by straight
+    # lines. (Re-sampling it into 200 chords cut every corner: a 1500 cm L-shaped path
+    # measured about 1498 cm, so a spacing gave one copy too few and the copies sat
+    # about 2 cm off, dogfood E.)
     scene_path = QPainterPath()
-    segments = 200
-    for i in range(segments + 1):
-        scene_point = path_item.mapToScene(local_path.pointAtPercent(i / segments))
+    for i, local_point in enumerate(path_item.points):
+        scene_point = path_item.mapToScene(local_point)
         if i == 0:
             scene_path.moveTo(scene_point)
         else:
