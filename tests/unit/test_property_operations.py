@@ -403,6 +403,21 @@ def test_plant_details_of_a_non_plant_are_refused(ctx: OpContext) -> None:
         ops.set_plant_details(ctx, item_id=_id(bed), details={"notes": "x"})
 
 
+@pytest.mark.parametrize(("details", "says"), [
+    ({"planting_date": "01/03/2026"}, ["use YYYY-MM-DD", "planting_date"]),
+    ({"planting_date": "1800-01-01"}, ["1971-01-01", "2999-12-31"]),
+    ({"planting_date": "2026-05-01", "removal_date": "2026-04-01"},
+     ["the removal date must be after the planting date", "2026-05-01"]),
+])
+def test_a_date_refusal_says_what_to_do(
+    ctx: OpContext, tree: Any, details: dict[str, Any], says: list[str]
+) -> None:
+    with pytest.raises(PropertyRefused) as refused:
+        ops.set_plant_details(ctx, item_id=_id(tree), details=details)
+    for text in says:
+        assert text in str(refused.value).lower() or text in str(refused.value)
+
+
 @pytest.mark.parametrize("empty", [None, ""])
 def test_an_empty_text_or_null_removes_a_date(ctx: OpContext, tree: Any, empty: Any) -> None:
     """The description says null or an empty text removes a value, dates included."""

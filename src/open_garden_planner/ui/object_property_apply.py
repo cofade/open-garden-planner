@@ -926,26 +926,40 @@ def lifetime_date_command(
     Raises:
         PropertyRefused: ``unknown_property``; ``invalid_value`` for a text that is
             no ISO date, a date outside the plan's range, or a removal that does
-            not follow the planting. The message is the one the panel reports.
+            not follow the planting. Each message says what to send instead (the
+            panel shows its own translated text for any of them).
     """
     if field not in DATE_LABELS:
-        raise PropertyRefused("unknown_property", "not a plant lifetime date")
+        raise PropertyRefused(
+            "unknown_property", f"{field!r} is not a plant date; use planting_date or removal_date."
+        )
     current = dict(item.metadata.get("plant_instance") or {}) if instance is None else dict(instance)
     candidate = dict(item.metadata)
     current[field] = value
     candidate["plant_instance"] = current
     parsed = instance_date(candidate, field)
     if value is not None and parsed is None:
-        raise PropertyRefused("invalid_value", "invalid ISO date")
+        raise PropertyRefused(
+            "invalid_value",
+            f"{field} {value!r} is no date; use YYYY-MM-DD, or null to remove it.",
+        )
     old = (item.metadata.get("plant_instance") or {}).get(field)
     if old == value and instance is None:
         return None  # before the range checks, as before: a legacy date stays editable
     if parsed is not None and not MIN_PLAN_DATE <= parsed <= MAX_PLAN_DATE:
-        raise PropertyRefused("out_of_range", "date outside supported plan range")
+        raise PropertyRefused(
+            "out_of_range",
+            f"{field} {value} is outside the supported plan range; use a date from "
+            f"{MIN_PLAN_DATE.isoformat()} to {MAX_PLAN_DATE.isoformat()}.",
+        )
     start = instance_date(candidate, "planting_date")
     end = instance_date(candidate, "removal_date")
     if start is not None and end is not None and end <= start:
-        raise PropertyRefused("invalid_value", "removal must follow planting")
+        raise PropertyRefused(
+            "invalid_value",
+            f"The removal date must be after the planting date: removal {end.isoformat()} "
+            f"is not after planting {start.isoformat()}.",
+        )
     if old == value:
         return None
     drop_empty = "plant_instance" not in item.metadata
