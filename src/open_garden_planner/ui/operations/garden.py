@@ -1614,7 +1614,13 @@ def _record_soil_target(ctx: OpContext, bed_id: str | None) -> str:
     """The soil-test target id in the form the plan stores it: ``"global"`` or the bed's
     lower-case UUID (``soil_target`` refuses an unknown or soil-less object first)."""
     target_id, _name, is_global = soil_target(ctx, bed_id)
-    return target_id if is_global else str(UUID(target_id))
+    if is_global:
+        return target_id
+    canonical = str(UUID(target_id))
+    # ``record_soil_test`` stores under the id as the agent wrote it, so a test recorded
+    # with an upper-case id sits under that spelling: stay reachable (it is unchanged).
+    stored = ctx.project_manager.soil_tests
+    return target_id if canonical not in stored and target_id in stored else canonical
 
 
 @operation(domain="garden", effect="read", gate="open")

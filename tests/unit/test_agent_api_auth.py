@@ -146,6 +146,18 @@ WRITE_TOOL_NAMES = frozenset(
         "set_layer_property",
         # #813: the worked example of the operations layer.
         "reorder_layers",
+        # #820: the garden records (soil, pest, harvest, journal); stored document state.
+        "edit_soil_test",
+        "delete_soil_test",
+        "add_pest_log",
+        "edit_pest_log",
+        "delete_pest_log",
+        "add_harvest_record",
+        "edit_harvest_record",
+        "delete_harvest_record",
+        "add_journal_note",
+        "edit_journal_note",
+        "delete_journal_note",
         # #816: the object property table, type change and plant details.
         "set_object_properties",
         "change_object_type",
@@ -225,9 +237,10 @@ def test_registry_gates_exactly_the_hand_written_write_tools() -> None:
 
 
 def test_write_tool_names_count() -> None:
-    # 32 scene/document writes (reorder_layers since #813, three property writes since
-    # #816, set_object_height since #1043) plus the four file tools (#812).
-    assert len(WRITE_TOOL_NAMES) == 36
+    # 43 scene/document writes (reorder_layers since #813, three property writes since
+    # #816, set_object_height since #1043, eleven record writes since #820) plus the four
+    # file tools (#812).
+    assert len(WRITE_TOOL_NAMES) == 47
 
 
 @pytest.mark.parametrize("name", FILE_TOOL_NAMES)

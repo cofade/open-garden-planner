@@ -293,7 +293,11 @@ def test_registrations_are_recorded_in_order() -> None:
 #: only additive updates"). Not here, on purpose: ``add_vertex`` (on a bed it
 #: re-decides which plants the reshaped bed holds, so it can unlink one),
 #: ``create_layer`` (it also switches the active layer) and ``undo``/``redo``.
-ADDITIVE = frozenset({"create_object", "add_manual_task", "record_soil_test"})
+ADDITIVE = frozenset({
+    "create_object", "add_manual_task", "record_soil_test",
+    # #820: the three tools that add one record and change nothing that exists
+    "add_pest_log", "add_harvest_record", "add_journal_note",
+})
 
 #: The changing tools whose repeat with the same arguments changes nothing more
 #: (the rule is in ``agent_api/registry.py``). Not here, on purpose: ``move_object``,
@@ -330,6 +334,12 @@ IDEMPOTENT_WRITES = frozenset(
         "set_plant_details",
         # #1043: the same value again returns changed=false and pushes no undo step
         "set_object_height",
+        # #820: a repeat is refused (the record is gone, or the values are unchanged)
+        "delete_pest_log",
+        "delete_harvest_record",
+        "edit_soil_test",
+        "delete_soil_test",
+        "delete_journal_note",
     }
 )
 
@@ -341,7 +351,7 @@ def surface() -> Any:
 
 def test_every_tool_states_effect_gate_and_toolset(surface: Any) -> None:
     tools = [x for x in surface.registrations if x.kind == "tool"]
-    assert len(tools) == 74  # reorder_layers (#813), five property tools (#816), ten #1043 tools
+    assert len(tools) == 89  # reorder_layers (#813), five property tools (#816), ten #1043 tools, fifteen record tools (#820)
     for x in tools:
         assert x.effect in EFFECTS, x
         assert x.gate in GATES, x

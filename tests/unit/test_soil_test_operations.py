@@ -233,3 +233,14 @@ def test_save_and_reload_keeps_an_edited_test(ctx: OpContext, tmp_path: Path) ->
     record = SoilService(reloaded).get_history(bed).records[0]
     assert (record.id, record.ph, record.k_level, record.soil_texture, record.notes) == (
         record_id, 7.3, 3, "sandy", "edited")
+
+
+def test_a_test_recorded_with_an_upper_case_id_is_reachable_by_the_new_tools(ctx: OpContext) -> None:
+    """``record_soil_test`` stores under the id as written; the new tools follow it."""
+    bed = add_bed(ctx)
+    _record(ctx, bed.upper())
+    listed = list_soil_tests(ctx, bed_id=bed.upper())
+    assert len(listed["records"]) == 1
+    result = delete_soil_test(ctx, record_id=listed["records"][0]["record_id"], bed_id=bed.upper())
+    assert result["undo_description"] == "Delete soil test"
+    assert list_soil_tests(ctx, bed_id=bed.upper())["records"] == []

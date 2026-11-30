@@ -48,6 +48,7 @@ from open_garden_planner.models.amendment import AmendmentRecommendation
 from open_garden_planner.models.soil_test import SoilTestHistory, SoilTestRecord
 from open_garden_planner.services.soil_service import SoilService
 from open_garden_planner.ui.date_fields import as_date_field
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.widgets import SoilSparklineWidget
 
 # Categorical labels for Rapitest scale. Index = stored level value.
@@ -339,12 +340,16 @@ class SoilTestDialog(QDialog):
         ):
             edit_btn = QPushButton(self.tr("Edit"))
             edit_btn.setFixedWidth(60)
-            edit_btn.clicked.connect(lambda _, r=rec: self._on_edit_record(r))
+            bind_signal(
+                edit_btn.clicked, lambda _, r=rec: self._on_edit_record(r), op="edit_soil_test"
+            )
             h.addWidget(edit_btn)
 
             del_btn = QPushButton(self.tr("Delete"))
             del_btn.setFixedWidth(60)
-            del_btn.clicked.connect(lambda _, r=rec: self._on_delete_record(r))
+            bind_signal(
+                del_btn.clicked, lambda _, r=rec: self._on_delete_record(r), op="delete_soil_test"
+            )
             h.addWidget(del_btn)
 
         return row
@@ -387,7 +392,7 @@ class SoilTestDialog(QDialog):
         from open_garden_planner.ui.operations.garden import delete_soil_test
 
         bed_id = None if self._target_id == "global" else self._target_id
-        with contextlib.suppress(OperationRefused):  # already gone: the reload shows the truth
+        with contextlib.suppress(ValueError):  # gone or its bed is: the reload shows the truth
             delete_soil_test(self._operation_context, record_id=rec.id, bed_id=bed_id)
         self._reload_history_after_change()
 

@@ -44,6 +44,7 @@ from open_garden_planner.core.operations import OperationRefused
 from open_garden_planner.core.record_photos import copy_photo_into_project
 from open_garden_planner.models.pest_log import PestLogHistory, PestLogRecord
 from open_garden_planner.ui.date_fields import as_date_field
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.theme import theme_color
 
 
@@ -248,12 +249,16 @@ class PestLogDialog(QDialog):
         ):
             edit_btn = QPushButton(self.tr("Edit"))
             edit_btn.setFixedWidth(60)
-            edit_btn.clicked.connect(lambda _, r=rec: self._on_edit_record(r))
+            bind_signal(
+                edit_btn.clicked, lambda _, r=rec: self._on_edit_record(r), op="edit_pest_log"
+            )
             h.addWidget(edit_btn)
 
             del_btn = QPushButton(self.tr("Delete"))
             del_btn.setFixedWidth(60)
-            del_btn.clicked.connect(lambda _, r=rec: self._on_delete_record(r))
+            bind_signal(
+                del_btn.clicked, lambda _, r=rec: self._on_delete_record(r), op="delete_pest_log"
+            )
             h.addWidget(del_btn)
 
         return row

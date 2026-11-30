@@ -6736,6 +6736,7 @@ class GardenPlannerApp(QMainWindow):
         """Open the dialog to edit an existing journal note."""
         from PyQt6.QtWidgets import QDialog
 
+        from open_garden_planner.core.operations import OperationRefused
         from open_garden_planner.ui.dialogs.journal_note_dialog import (
             JournalNoteDialog,
         )
@@ -6752,7 +6753,9 @@ class GardenPlannerApp(QMainWindow):
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
-        edit_journal_note(self._agent_host.op_context, dialog.result_note())
+        # A note deleted while the dialog was open is refused: nothing to save.
+        with contextlib.suppress(OperationRefused):
+            edit_journal_note(self._agent_host.op_context, dialog.result_note())
 
     def _on_journal_note_delete(self, note_id: str) -> None:
         """Confirm + remove the pin and its note."""
