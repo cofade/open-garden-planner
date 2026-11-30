@@ -731,3 +731,10 @@ def test_a_whole_file_exemption_is_not_accepted(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setitem(NOT_A_GUARD, rel, "a whole file")
     with pytest.raises(AssertionError, match="no longer walk"):
         test_the_exemptions_are_exact()
+
+
+def warm_shared_caches() -> None:
+    """Fill this module's per-process cache (the fixed point over every helper module)
+    before the first test of a budgeted run: no test of the module pays it for the
+    others (#1059)."""
+    walking_helpers()

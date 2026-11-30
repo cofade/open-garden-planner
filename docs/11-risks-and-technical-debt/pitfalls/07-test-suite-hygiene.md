@@ -14,13 +14,23 @@ Branch 3/5 on the trio, master 0/10, one window 0/6; full-suite crashes were pre
 
 ### PF-TST-40
 
-- **Rule:** A parallel test that passes alone and fails under load is not fixed by a scheduler marker or a lock without measuring it on `master` first. `xdist_group` is inert under `--dist worksteal`; the MP4 `4_mf` flake is a Qt 6.12/Media Foundation defect that survived a cross-process lock and a pre-stop drain. Record it as a known flake and leave the product tests unmodified.
-- **Pinned by:** none — a known Qt 6.12/Media Foundation flake; the evidence is the measured runs in PR #981 and the same report in PR #980.
-- **Source:** #981 senior-review round 4
+- **Rule:** A flake that passes alone is not fixed by a lock or a scheduler marker (`xdist_group` is inert under worksteal): read the bad output first. The MP4 `4_mf` flake was a stale stderr handle (#1091): a DLL with a static C runtime keeps the handle it saw at load, and `--capture=fd` closes it.
+- **Pinned by:** `tests/unit/test_ffmpeg_stderr.py::test_the_pinned_handle_outlives_the_swaps_of_fd_capture`
+- **Source:** #981; #1091
 - **Status:** standing
 - **Legacy:** none (new entry)
 
-The first fix was `pytest.mark.xdist_group("mp4-muxer")`, which is inert under the project's scheduler: a targeted `-n 4 --dist worksteal` run spread the file over every worker and reproduced the error. A cross-process file lock then serialised the encodes and the error still appeared (2/8 runs), as did a 100 ms drain before `finish()`. Running the same file from `master` without either change failed 1/4, which is the proof that the flake predates this branch. The branch therefore carries no video-test change; the flake stays visible in the parallel suite and is reported, not hidden.
+FFmpeg's log line sat at offset 0 of the broken MP4: one handle for log and video. 9 bad in 3,600 under fd capture, 0 in 800 under sys capture, 0 in 2,400 with `tests/ffmpeg_stderr.py`.
+
+### PF-TST-42
+
+- **Rule:** A test that checks a generated shape against a threshold fixes its item's id: the UUID seeds the generator (#1097).
+- **Pinned by:** `tests/integration/test_plant_forge_workspace.py::test_live_regrowth_never_downgrades_forged_tree_to_v0_silhouette`
+- **Source:** #1097
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+About 1 in 65 ids forge a cherry with 52-60 wood vertices; the wait for more than 100 hung 60 s.
 
 ### PF-TST-01
 

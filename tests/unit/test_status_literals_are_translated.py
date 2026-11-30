@@ -910,3 +910,10 @@ class TestTheContextBoundaryIsStatedByTests:
             "the context check flags correct code, which is worse than not checking: "
             f"{failing}"
         )
+
+
+def warm_shared_caches() -> None:
+    """Fill this module's per-process cache (every status-bar call of the source tree)
+    before the first test of a budgeted run: no test of the module pays it for the
+    others (#1059)."""
+    _status_arguments()

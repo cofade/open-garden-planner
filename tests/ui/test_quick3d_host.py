@@ -2726,23 +2726,28 @@ class TestGeometry:
 
 # ── the positive control for the canary (review P1-2) ────────────────────────
 
-_CONTROL = "test_a_broken_scene_file_fails_the_tier_instead_of_skipping_it"
-
-
 def test_a_broken_scene_file_fails_the_tier_instead_of_skipping_it(tmp_path: Path) -> None:
-    """THIS file, run again in a child pytest with every host pointed at a ``Garden.qml``
-    that does not load. With the old canary — which loaded the product's scene itself —
-    that run reported ``32 skipped`` and exit code 0: a broken engine package, green.
-    Now it must FAIL, and skip nothing."""
+    """THIS file's ``TestSceneFile``, run again in a child pytest with every host pointed
+    at a ``Garden.qml`` that does not load. With the old canary — which loaded the
+    product's scene itself — the file's run reported ``32 skipped`` and exit code 0: a
+    broken engine package, green. Now it must FAIL, and skip nothing.
+
+    The child runs one class, not the whole file (#1059: the whole file cost 26 s, mostly
+    start-up and the report of 256 failures). The canary is a module fixture, so any
+    selected test meets it; ``TestSceneFile`` builds a host in 39 of its tests, which
+    clears the count below."""
     broken = _broken_copy(tmp_path, "import QtQuick3D.Helpers\n",
                           "import QtQuick3D.Helpers\nimport NoSuchModule\n")
     env = _child_env(tmp_path)
     env[QML_OVERRIDE] = str(broken)
     env.pop("CI", None)  # the canary's CI rule is not what is under test here
     this = Path(__file__).resolve()
+    # The selected tests exist: a renamed class fails here, not as an empty child run.
+    selected = TestSceneFile.__name__
+    assert sum(name.startswith("test_") for name in vars(TestSceneFile)) >= 5, selected
     proc = subprocess.run(  # noqa: S603 - fixed argv, our own code
-        [sys.executable, "-m", "pytest", str(this), "-q", "-n", "0", "-p", "no:cacheprovider",
-         "--deselect", f"{this.relative_to(REPO).as_posix()}::{_CONTROL}"],
+        [sys.executable, "-m", "pytest", f"{this}::{selected}", "-q", "-n", "0",
+         "-p", "no:cacheprovider"],
         env=env, capture_output=True, text=True, timeout=170, cwd=REPO)
     summary = proc.stdout.strip().splitlines()[-1] if proc.stdout.strip() else ""
     assert proc.returncode == 1, f"exit {proc.returncode}\n{proc.stdout[-3000:]}\n{proc.stderr[-1500:]}"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Replay thirty-eight in-tree perturbations of ``ci.yml`` and assert the gate pins notice.
+"""Replay forty in-tree perturbations of ``ci.yml`` and assert the gate pins notice.
 
 ``tests/unit/test_gate_commands.py::test_ci_runs_the_whole_perf_set_serially`` is the
 pin that keeps the perf gate honest: the ``Test performance`` job (``test-perf``) must run
@@ -8,11 +8,12 @@ them, and the serial coverage job must measure them separately.
 ``test_the_test_partitions_and_their_aggregate_are_pinned`` keeps the required ``Test``
 check honest since #1051: it aggregates the four ``test-shards`` partitions and
 ``test-perf``, and a failed partition must fail it rather than skip it. This harness
-verifies that the pins catch regressions across 36 perturbations (and continue to
+verifies that the pins catch regressions across 38 perturbations (and continue to
 pass 2 benign controls). ``test_the_coverage_floor_step_is_pinned``
 keeps the floor command whole. ``test_the_change_scope_is_pinned`` and
 ``test_the_require_lines_hold_under_bash`` keep the documents-only path (#1060) from
-skipping a gate on any other run.
+skipping a gate on any other run, and ``test_only_the_test_partitions_carry_the_duration_budget``
+keeps the per-test duration budget (#1059) on the Test partitions and off Coverage.
 
 Each case edits ``ci.yml``, runs the pin, and records whether the pin failed. A case
 that *should* be caught but is not, or a case that should pass but fails, is a real finding:
@@ -56,6 +57,7 @@ PINS = (
     "tests/unit/test_gate_commands.py::test_the_coverage_floor_step_is_pinned",
     "tests/unit/test_gate_commands.py::test_the_change_scope_is_pinned",
     "tests/unit/test_gate_commands.py::test_the_require_lines_hold_under_bash",
+    "tests/unit/test_gate_commands.py::test_only_the_test_partitions_carry_the_duration_budget",
 )
 BACKUP = Path(__file__).resolve().parent / ".replay_gate_mutations.backup"
 LOCK = Path(__file__).resolve().parent / ".replay_gate_mutations.lock"
@@ -68,7 +70,8 @@ _FAILED_IN_PIN = re.compile(
 QUIET_STEP = "Run performance budgets on a quiet runner"
 SCOPE_MARKER = "${{ needs.changes.outputs.scope == 'docs' && 'guard and not perf' || 'not perf' }}"
 SHARD_RUN = (
-    "          python -m pytest tests/ -v --durations=0 -p scripts.ci_shard --shard=${{ matrix.shard }}/4"
+    "          python -m pytest tests/ -v --durations=0 --duration-budget 20 -p scripts.ci_shard"
+    " --shard=${{ matrix.shard }}/4"
     f' -m "{SCOPE_MARKER}"'
     " 2>&1 | tee test-durations.txt"
 )
@@ -255,6 +258,24 @@ MUTATIONS: tuple[Mutation, ...] = (
         "caught",
         lambda t: _replace(t, f"{SHARD_RUN}\n", SHARD_RUN.replace(" 2>&1", " --shard=0/4 2>&1") + "\n"),
         lambda p: _assert_true("--shard=0/4" in _step(p, "test-shards", "Run tests")["run"]),
+    ),
+    Mutation(
+        "the duration budget removed from a test partition",
+        "caught",
+        lambda t: _replace(t, f"{SHARD_RUN}\n", SHARD_RUN.replace(" --duration-budget 20", "") + "\n"),
+        lambda p: _assert_true("--duration-budget" not in _step(p, "test-shards", "Run tests")["run"]),
+    ),
+    Mutation(
+        "the duration budget added to a coverage partition",
+        "caught",
+        lambda t: _replace(
+            t,
+            "--shard=${{ matrix.shard }}/4\n          --cov=open_garden_planner --cov-branch --cov-report=\n",
+            "--shard=${{ matrix.shard }}/4\n          --cov=open_garden_planner --cov-branch --cov-report="
+            " --duration-budget 20\n",
+        ),
+        lambda p: _assert_true("--duration-budget" in _step(
+            p, "coverage", "Measure non-perf branch coverage")["run"]),
     ),
     Mutation(
         "-k on a test partition",

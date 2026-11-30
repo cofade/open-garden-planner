@@ -86,6 +86,8 @@ invocation traps in `ogp-build-and-run`. Do not copy them here.
 
 Also run per CLAUDE.md when UI strings changed: `scripts/update_translations.py`, complete every target, then compile and run `scripts/check_translations.py` with `PYTHONUTF8=1`.
 
+**A test has a 20 s duration budget on CI (#1059).** The Test partitions run with `--duration-budget 20` (`tests/slow_test_warning.py`): a test whose setup, call and teardown take more than 20 s fails its partition unless it carries `@pytest.mark.slow_ok(reason="<the cause, at least four words>")`. Before marking a slow test, repair it the §8.10.4 way (a fixed wait becomes a condition, a child pytest runs only what its control needs, a Python loop in the test's own check becomes numpy, repeated child work runs once in a module fixture) and keep a repair only at 30 % or more off the median with every assertion kept. Never delete a test or shrink a hostile input to meet the budget. The option is not given in local runs, the Coverage partitions or the perf runs; a slower total only warns.
+
 Full-battery shortcut: the `analyze-pr` skill runs the four fast layers in parallel plus the exe smoke; `finalize-us` repeats the senior-reviewer pass pre-PR.
 
 ---

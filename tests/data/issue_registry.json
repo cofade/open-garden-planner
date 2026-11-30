@@ -111,12 +111,12 @@
   },
   "1052": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "3D render tier: run correctness tests in parallel on a GPU, keep the measuring tests alone"
   },
   "1053": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "3D render tier: start fewer driver processes and find the slow modules"
   },
   "1054": {
@@ -126,23 +126,23 @@
   },
   "1055": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Guard tests: one shared, cached source index"
+  },
+  "1059": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Per-test duration budget on CI, and repair the slowest tests"
   },
   "1060": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Documents-only pull requests run the guard set on CI"
   },
   "1061": {
     "is_pr": false,
     "state": "OPEN",
     "title": "3D backlog package follow-ups: one LOD selector, carried owner state, memory pre-flight"
-  },
-  "1096": {
-    "is_pr": false,
-    "state": "OPEN",
-    "title": "Guard marker scan misses tests that check documents through a root-parameter helper, stat/exists or a local root"
   },
   "114": {
     "is_pr": true,
