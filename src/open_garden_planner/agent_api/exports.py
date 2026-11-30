@@ -166,9 +166,7 @@ def save_plan_file(
             )
         resolved = previous_file_path
     else:
-        resolved = resolve_export_path(
-            file_path, suffix=".ogp", project_manager=project_manager
-        )
+        resolved = resolve_export_path(file_path, suffix=".ogp", project_manager=project_manager)
     ShoppingListService(scene, soil_service, project_manager).prune_stale_prices()
     project_manager.save(scene, resolved)
     final_path = project_manager.current_file

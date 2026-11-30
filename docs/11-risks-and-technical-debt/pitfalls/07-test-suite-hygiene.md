@@ -10,7 +10,7 @@ One entry per lesson, each under its permanent `PF-<AREA>-<NN>` ID. Each entry g
 - **Status:** standing
 - **Legacy:** none (new entry)
 
-The check: `pytest tests/ -k agent -n 4 -p no:cacheprovider` three times on `origin/master` (1033 passed, 3 skipped each) and three times on the branch (1107 passed, 3 skipped each), alternating, on a machine shared with other agents (73, 73, 71, 72, 69 and 69 running `python` processes at the start of the six runs). Result: 0 crashed workers, 0 `fatal exception` lines and 0 failures on master (0/3), and the same on the branch (0/3); the runs took 165, 88 and 76 s on master and 200, 139 and 145 s on the branch, so the branch's extra 74 tests cost time but showed no crash. Three runs on each side cannot tell a rare flake from none: the crash is neither shown to belong to the branch nor shown to predate it. The two crashed tests are unchanged by the branch (their client thread is a plain `threading.Thread(...).start()`: non-daemon, never joined, with `asyncio.run` of an `anyio` task group inside); the cause is unknown. A stack overflow in a thread points at the thread's own C stack rather than at Python's recursion limit, but that is a reading, not a measurement. If it recurs: keep the worker's `faulthandler` dump, rerun the two tests alone and with `-n 4` on `master`, and try `threading.stack_size()` on the client threads as an experiment before any fix.
+If it recurs: keep the worker's `faulthandler` dump, rerun the two tests alone and with `-n 4` on `master`, and try `threading.stack_size()` on the client threads as an experiment before any fix. The six measured runs are recorded on #812.
 
 ### PF-TST-41
 
@@ -152,7 +152,7 @@ The first fix was `pytest.mark.xdist_group("mp4-muxer")`, which is inert under t
 
 - **One sanctioned exception (PR #584):** `_silence_welcome_dialog` yields the real method, and `tests/integration/test_startup_welcome.py` puts it back for its own tests, with `WelcomeDialog.exec` made non-blocking and any other modal (a Python-level `exec`, a static `QMessageBox` helper) failing the test. That is not a violation of this entry; without it nothing pins the startup dialog (PF-TST-27).
 
-- **Re-hit on 2026-08-17 (Package 3a):** a per-file fix had covered 3 of 34 app-building test files, so a full run stalled 18 minutes in `tests/integration/test_trellis.py` on a modal Welcome dialog. The structural fix is the session-scoped autouse `_silence_welcome_dialog` plus a per-process test key (`Open Garden Planner Test <pid>`), `remove()` per key instead of `QSettings.clear()` (a cleared QSettings deletes its registry key on destruction and turns every live store into a black hole, even one in another pytest process) and a teardown tripwire. Grep this file for the symptom's nouns before writing a new entry; watch a long run's log age, not its tail. Full narrative in the archive.
+- **Black hole:** never `clear()` a QSettings key that other live instances (in any process) share; `remove()` keys instead. The Package 3a re-hit and the mechanism are in the [archive](../archive/12-incident-narratives.md#archive-l402-the-welcome-dialog-hang-re-hit-in-package-3a-and-the-qsettings-black-hole).
 
 ### PF-TST-12
 
