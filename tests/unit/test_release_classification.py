@@ -330,14 +330,35 @@ def test_is_version_sync_diff_rejects_deleted_dunder_version_and_foreign_lock_bu
 --- a/uv.lock
 +++ b/uv.lock
 @@ -10,3 +10,3 @@
- name = "requests"
+ # name = "open-garden-planner"
 -version = "2.31.0"
 +version = "2.32.0"
 """
-    for diff_output in (unbalanced, foreign_lock):
+    indented = """
+--- a/src/open_garden_planner/__init__.py
++++ b/src/open_garden_planner/__init__.py
+@@ -1,1 +1,1 @@
+-__version__ = "1.44.0"
++    __version__ = "1.45.0"
+"""
+    for diff_output in (unbalanced, foreign_lock, indented):
         def fake_run(
             cmd: list[str], *args: Any, _out: str = diff_output, **kwargs: Any
         ) -> subprocess.CompletedProcess[str]:
+            if "show" in cmd:
+                if cmd[-1].endswith("~1:uv.lock"):
+                    return subprocess.CompletedProcess(
+                        cmd,
+                        0,
+                        stdout='[[package]]\nname = "requests"\nversion = "2.31.0"\n',
+                        stderr="",
+                    )
+                return subprocess.CompletedProcess(
+                    cmd,
+                    0,
+                    stdout='[[package]]\nname = "requests"\nversion = "2.32.0"\n',
+                    stderr="",
+                )
             return subprocess.CompletedProcess(cmd, 0, stdout=_out, stderr="")
 
         with patch("subprocess.run", side_effect=fake_run):

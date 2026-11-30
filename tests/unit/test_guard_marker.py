@@ -956,7 +956,12 @@ def test_module_with_both_ordinary_and_root_only_helpers_keeps_both(tmp_path: Pa
         "        return sorted(root.rglob('*.py'))\n\n"
         "    @classmethod\n"
         "    def flat(cls, root: Path) -> list[Path]:\n"
-        "        return sorted((root / 'docs').glob('*.md'))\n\n"
+        "        return sorted((root / 'docs').glob('*.md'))\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "scripts" / "caller.py").write_text(
+        "from pathlib import Path\n"
+        "from scripts.mixed import Scanner\n\n"
         "def wrapper(root: Path) -> list[Path]:\n"
         "    return Scanner.recursive(root)\n",
         encoding="utf-8",
@@ -964,7 +969,7 @@ def test_module_with_both_ordinary_and_root_only_helpers_keeps_both(tmp_path: Pa
     (tmp_path / "tests").mkdir()
     (tmp_path / "tests" / "test_mixed.py").write_text(
         "from pathlib import Path\n"
-        "from scripts.mixed import wrapper\n\n"
+        "from scripts.caller import wrapper\n\n"
         "ROOT = Path(__file__).resolve().parents[1]\n\n"
         "def test_calls_wrapper():\n"
         "    assert wrapper(ROOT) == []\n",

@@ -18,6 +18,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -46,6 +47,64 @@ def is_executable_path(path: str) -> bool:
     if norm.startswith("installer/"):
         return True
     return norm in ("pyproject.toml", "uv.lock", "pylock.toml")
+
+
+def _is_editable_project_lock_version_bump(
+    git_cmd: str, left: str, commit_sha: str, cwd: Path
+) -> bool:
+    """Verify via tomllib that ``uv.lock`` only bumps ``open-garden-planner``'s editable version."""
+    before_proc = subprocess.run(
+        [git_cmd, "show", f"{left}:uv.lock"],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+    after_proc = subprocess.run(
+        [git_cmd, "show", f"{commit_sha}:uv.lock"],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
+    )
+    if before_proc.returncode != 0 or after_proc.returncode != 0:
+        return False
+    before = tomllib.loads(before_proc.stdout)
+    after = tomllib.loads(after_proc.stdout)
+    # Every top-level key other than `package` must be identical.
+    if {k: v for k, v in before.items() if k != "package"} != {
+        k: v for k, v in after.items() if k != "package"
+    }:
+        return False
+    before_pkgs = before.get("package", [])
+    after_pkgs = after.get("package", [])
+    if len(before_pkgs) != len(after_pkgs):
+        return False
+    bumped = 0
+    for old_pkg, new_pkg in zip(before_pkgs, after_pkgs, strict=True):
+        if old_pkg == new_pkg:
+            continue
+        if (
+            old_pkg.get("name") != "open-garden-planner"
+            or new_pkg.get("name") != "open-garden-planner"
+            or old_pkg.get("source") != {"editable": "."}
+            or new_pkg.get("source") != {"editable": "."}
+        ):
+            return False
+        old_rest = {k: v for k, v in old_pkg.items() if k != "version"}
+        new_rest = {k: v for k, v in new_pkg.items() if k != "version"}
+        if old_rest != new_rest:
+            return False
+        if not isinstance(old_pkg.get("version"), str) or not isinstance(
+            new_pkg.get("version"), str
+        ):
+            return False
+        if old_pkg["version"] == new_pkg["version"]:
+            return False
+        bumped += 1
+    return bumped == 1
 
 
 def is_version_sync_diff(
@@ -82,7 +141,6 @@ def is_version_sync_diff(
             "src/open_garden_planner/__init__.py": re.compile(
                 r'^__version__\s*=\s*["\']\d+\.\d+\.\d+["\']$'
             ),
-            "uv.lock": re.compile(r'^version\s*=\s*["\']\d+\.\d+\.\d+["\']$'),
         }
         # Split unified diff per file so each changed file must replace its own
         # version declaration in balance (#1111 review).
@@ -106,29 +164,31 @@ def is_version_sync_diff(
 
         replaced_any = False
         for path, lines in sections.items():
+            if path == "uv.lock":
+                if not _is_editable_project_lock_version_bump(git_cmd, left, commit_sha, cwd):
+                    return False
+                replaced_any = True
+                continue
             pat = patterns.get(path)
             if pat is None:
                 return False
             added = 0
             removed = 0
-            for idx, line in enumerate(lines):
+            for line in lines:
                 if line.startswith("+"):
-                    content = line[1:].strip()
-                    if not content or content.startswith("#"):
+                    # Preserve leading indentation so an indented `__version__`
+                    # (which raises IndentationError) never passes (#1111 review).
+                    raw = line[1:].rstrip()
+                    if not raw or raw.lstrip().startswith("#"):
                         continue
-                    if not pat.match(content):
+                    if not pat.match(raw):
                         return False
-                    if path == "uv.lock":
-                        # Only the editable project's own stanza may bump in uv.lock.
-                        context = "\n".join(lines[max(0, idx - 4) : idx])
-                        if 'name = "open-garden-planner"' not in context:
-                            return False
                     added += 1
                 elif line.startswith("-"):
-                    content = line[1:].strip()
-                    if not content or content.startswith("#"):
+                    raw = line[1:].rstrip()
+                    if not raw or raw.lstrip().startswith("#"):
                         continue
-                    if not pat.match(content):
+                    if not pat.match(raw):
                         return False
                     removed += 1
             if added == 0 or added != removed:
