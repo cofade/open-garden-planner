@@ -88,6 +88,10 @@ def _check_area(h: Harness, bag: Bag, result: Result) -> None:
     value = result.value()
     assert abs(value["area_cm2"] - 30000.0) < 1.0, value
     assert abs(value["perimeter_cm"] - 700.0) < 0.1, value
+    # the snapshot operation carries Qt's mapped vertices (#1043): the turned outline
+    raw = h.setup("get_object", {"item_id": bag["poly"], "raw": True})
+    xs = sorted(round(p["x"]) for p in raw["scene_points"])
+    assert xs == [125, 125, 275, 275], raw["scene_points"]
 
 
 def _check_length(h: Harness, bag: Bag, result: Result) -> None:

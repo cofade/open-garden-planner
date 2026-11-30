@@ -180,18 +180,15 @@ directions.
 
 ### 2.5a Agent parity — no user action without its MCP tool and its scenario
 
-- **The rule (ADR-084, epic #810):** a data-changing user action is one operation in
-  `ui/operations/`, called by the GUI handler AND by an MCP tool in the same PR, with a parity
-  scenario in `tests/parity/scenarios/<domain>.py`. Runbook: `ogp-agent-parity`.
-- **The incident:** the 2026-11-09 audit (epic #810) found two thirds of the GUI's actions
-  without a tool; parity was left to reviewers' memory. Gates G1-G7
-  (`scripts/check_agent_parity.py`, `tests/parity/`; §8.38 of
+- **Rule (ADR-084):** a data-changing user action is one operation in `ui/operations/`,
+  called by the GUI handler AND an MCP tool in the same PR, with a parity scenario in
+  `tests/parity/scenarios/<domain>.py`. Runbook: `ogp-agent-parity`.
+- **Incident:** the 2026-11-09 audit (#810) found two thirds of GUI actions without a
+  tool. Gates G1-G7 (`scripts/check_agent_parity.py`, `tests/parity/`; §8.38 of
   `docs/08-crosscutting-concepts/README.md`) now fail the build.
-- **Baselines only shrink.** Never raise a number in `quality/agent-parity-baseline.json`;
-  lower it with `--update-baseline` when you remove old sites.
-- **Agents never apply the label `agent-parity-exemption`** nor add an exemption without the
-  owner's written approval on the issue. The label is a barrier, not a lock (anyone with the
-  owner's login can apply it); the control is that the owner merges by hand (2.3).
+- **Baselines only shrink:** never raise a number in `quality/agent-parity-baseline.json`.
+- **Agents never apply `agent-parity-exemption`** nor add an exemption without the owner's
+  written approval; the control is that the owner merges by hand (2.3).
 
 ### 2.6 Version sync protocol (after every CI release)
 
