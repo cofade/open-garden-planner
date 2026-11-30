@@ -11190,8 +11190,9 @@ operation once per assertion and proves the harness fails. Two snapshot keys are
 `tests/parity/observed_commands.json`; regenerate it with
 `python -m tests.parity.regenerate_observed` and review the diff. Why one app per domain test
 and not per session: the root conftest deletes every top-level widget after each test and
-`--dist worksteal` interleaves other tests on the worker. The suite (the 8 domain tests, the
-harness self-test and the guards) took 10-18 s under `-n 6` across measurements on 2026-11-30.
+`--dist worksteal` interleaves other tests on the worker. The suite (the 9 domain tests since
+#816 added `properties`, the harness self-test and the guards) took 10-18 s under `-n 6` across
+measurements on 2026-11-30, with 8 domains.
 
 **Known holes.** Each is planted as an `xfail(strict=True)` test in
 `tests/unit/test_agent_parity.py`; the day one closes, its test fails and this list and the
@@ -11215,8 +11216,8 @@ ADR-084 #814 addendum are updated.
 
 **Runtime.** Serial (`-n 0`, one Windows machine, 2026-11-30): the two parity unit files take
 60-90 s (212 tests and 14 strict xfails; 322 s before G7 cached its per-file scan by content
-hash, as the G1-G3 scanner does); `tests/parity` takes about 36 s (17 tests: the 8 domain tests,
-the harness self-test and the guards). The planted-violation tests share one copy of the
+hash, as the G1-G3 scanner does); `tests/parity` takes about 51 s (18 tests: the 9 domain tests,
+the harness self-test and the guards; 36 s with 8 domains before #816). The planted-violation tests share one copy of the
 package per worker process (`shared_copy`), restored after each test.
 
 **Reading a failure.** Each line names the file and line, the gate, what it found and the

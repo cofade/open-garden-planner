@@ -8,6 +8,11 @@
   "arrange_object": [
     "ArrangeItemsCommand"
   ],
+  "change_object_type": [
+    "ChangeObjectTypeCommand",
+    "ChangePropertyCommand",
+    "CompoundCommand"
+  ],
   "check_placement": [],
   "create_layer": [
     "AddLayerCommand"
@@ -44,6 +49,7 @@
   "get_history": [],
   "get_object": [],
   "get_plan_summary": [],
+  "get_plant_details": [],
   "get_soil_mismatches": [],
   "get_soil_status": [],
   "get_succession_plan": [],
@@ -51,6 +57,7 @@
   "get_tasks": [],
   "list_creatable_types": [],
   "list_layers": [],
+  "list_object_properties": [],
   "list_objects": [],
   "measure_distance": [],
   "move_object": [
@@ -96,8 +103,17 @@
     "AlignItemsCommand",
     "MoveItemsCommand"
   ],
+  "set_object_properties": [
+    "ChangePropertyCommand",
+    "CompoundCommand"
+  ],
   "set_parent_bed": [
     "SetParentBedCommand"
+  ],
+  "set_plant_details": [
+    "ChangePropertyCommand",
+    "CompoundCommand",
+    "PlantInstanceEditCommand"
   ],
   "set_species": [
     "ApplySpeciesCommand"
