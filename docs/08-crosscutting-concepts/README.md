@@ -4430,7 +4430,10 @@ edits, the canvas's in-place edits and the agent's `set_object_properties` build
 command there, so a row added to the table reaches the GUI and the agent alike, and
 `list_object_properties` lists it with no other change. Values cross the agent
 boundary as JSON: colours `"#RRGGBB"`/`"#RRGGBBAA"`, choices by name, lengths in
-centimetres whatever the display unit, `null` = automatic where a row allows it. The
+centimetres whatever the display unit (a shape's `stroke_width` is pixels), `null` =
+automatic where a row allows it. A path/fence preset is applied first, so the request's
+other keys are validated against the line as the preset leaves it. One undo restores
+the saved item exactly, absent keys included. The
 operations (`ui/operations/properties.py`) resolve the agent's ids with the shared
 refusal rules first and then call the same item-level builders the GUI calls with its
 selection: `apply_object_properties` (a whole request validated for every object

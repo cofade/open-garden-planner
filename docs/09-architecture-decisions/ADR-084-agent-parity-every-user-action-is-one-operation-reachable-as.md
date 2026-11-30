@@ -325,8 +325,14 @@ gate G3. Decisions taken on the way, in part 1 (the table) and part 2 (the tools
   use `resolve_read_item`, so a locked object can be read. The GUI does not go through
   the id-resolving operations; it calls the same item-level builders with its selection
   (as #813's delete does). All three writes are `additive=False, idempotent=True`: a
-  repeat of the same call is refused as `unchanged` with the plan untouched, tested also
-  for a preset-plus-stroke call and a font height that snaps. Results use new models
+  repeat of the same call is refused as `unchanged` with the plan untouched. A real MCP
+  client repeats each of them (`test_agent_api_idempotent_hints.py`), including a
+  preset-plus-stroke call and a font height that snaps; that guard reads the idempotent
+  tools from every registration, not a module list, and every module in
+  `agent_api/tools/` must register something. A path/fence preset is applied before the
+  call's other keys, so they are validated against the line as the preset leaves it (a
+  plain line given `GRAVEL_PATH` and a pattern scale is accepted; a gravel line given
+  `NONE` and a pattern scale is refused). Results use new models
   (`ObjectProperties`, `PlantDetails`, `PropertyWriteResult`), not new `WriteResult.action`
   values as the issue's step 4 suggested, for #813's reason: no other write tool's
   published output schema moves. The snapshot diff is the five tools alone.
@@ -358,7 +364,13 @@ gate G3. Decisions taken on the way, in part 1 (the table) and part 2 (the tools
   and builds ONE command; the Plant Details panel's single-field edit uses the same rule.
   Traits on a plant without a species snapshot are refused (`not_applicable`, "give it a
   species with set_species first"), and the undo of a trait the snapshot never stored
-  removes the key again instead of leaving an empty default.
+  removes the key again instead of leaving an empty default. An empty text removes a
+  date as it removes an instance field; a repeated function is stored once, in its first
+  place. One undo restores the saved item exactly: a plant with no `plant_instance` key
+  has none again after the undo (`PlantInstanceEditCommand` takes `None` for an absent
+  instance; a first date's undo removes the emptied dict). One table in
+  `test_property_operations.py` pins this for every builder, from a fresh and a reloaded
+  item.
 - **Left as they are.** The undo entry of a multi-key `set_object_properties` is named
   after its first change ("Change name"), because a new name would be a new translated
   string for no change in behaviour. The panel's numeric fields still push one step per
