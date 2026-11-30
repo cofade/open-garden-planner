@@ -10,8 +10,10 @@ forget the undo and redo proof.
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from tests.parity.harness import Harness, Result, plan_diff
@@ -28,12 +30,17 @@ class Refusal:
     """A call the tool must refuse, leaving the plan and the undo stack untouched.
 
     ``setup`` replaces the scenario's set-up for this refusal (a fresh plan first
-    either way); ``match`` is a fragment of the refusal text the agent receives.
+    either way); ``match`` is a distinctive phrase of the operation's refusal sentence
+    (never a bare word or the echoed argument, which a schema error or a crash would
+    also contain). ``redo`` runs the refusal with one step on the redo stack
+    (``Harness.seed_redo``), so a refusal that clears it fails; every domain with
+    refusals has at least one such refusal.
     """
 
     args: Args
     match: str
     setup: SetUp | None = None
+    redo: bool = False
 
 
 @dataclass(frozen=True)
@@ -92,13 +99,20 @@ def run_scenario(
     observed: set[str] = set()
     for index, refusal in enumerate(scenario.refusals):
         bag = _prepare(h, refusal.setup or scenario.setup)
-        before, depth = h.plan(), h.depth()
+        if refusal.redo:
+            h.seed_redo()
+        before, depth, stacks = h.plan(), h.depth(), h.stacks()
         result = h.call(tool, resolve(refusal.args, bag))
         where = f"{tool} refusal {index} ({refusal.match!r})"
         assert result.is_error, f"{where}: the call succeeded: {result.data}"
         assert refusal.match in result.text, f"{where}: refused with {result.text!r}"
         assert result.pushes == 0, f"{where}: pushed {result.commands}"
         assert h.depth() == depth, f"{where}: the undo depth went {depth} -> {h.depth()}"
+        undo_now, redo_now = h.stacks()
+        assert undo_now == stacks[0], f"{where}: the undo stack changed"
+        assert redo_now == stacks[1], (
+            f"{where}: the redo stack changed ({len(stacks[1])} -> {len(redo_now)} steps)"
+        )
         _same(h, before, f"{where} changed the plan")
     if scenario.call is None:
         return []
@@ -123,6 +137,11 @@ def _succeed(
 
     tool = tool_label.split(" ", 1)[0]
     bag = _prepare(h, setup)
+    if _all_one_step(tool):
+        # Clean just before the call, so "the call dirtied the document" is a real
+        # check (the set-up calls have already dirtied it). Only for a tool whose
+        # operations are all one_step: new_plan reports whether the plan was dirty.
+        h.project.mark_clean()
     before, depth = h.plan(), h.depth()
     result = h.call(tool, resolve(args, bag))
     label = tool_label
@@ -138,6 +157,7 @@ def _succeed(
         assert len(one_step) == 1, f"{label}: dispatched several one-step operations {result.operations}"
         assert result.pushes == 1, f"{label}: pushed {result.pushes} commands {result.commands}"
         assert h.depth() == depth + 1, f"{label}: the undo depth went {depth} -> {h.depth()}"
+        assert h.project.is_dirty, f"{label}: the one-step call left the document clean"
         after = h.plan()
         if after == before:
             raise AssertionError(f"{label}: the one undo step changed nothing in the plan")
@@ -154,6 +174,20 @@ def _succeed(
             assert h.depth() == depth, f"{label}: a read changed the undo depth"
             _same(h, before, f"{label}: a read changed the plan")
     return list(result.commands)
+
+
+@functools.cache
+def _static_map() -> dict[str, tuple[str, ...]]:
+    from scripts.agent_parity_tools import scan_surface, tool_operation_map
+
+    return dict(tool_operation_map(scan_surface(Path(__file__).resolve().parents[2])))
+
+
+def _all_one_step(tool: str) -> bool:
+    from open_garden_planner.core.operations import OPERATIONS
+
+    names = _static_map().get(tool, ())
+    return bool(names) and all(OPERATIONS[name].undo == "one_step" for name in names)
 
 
 def coverage(scenarios: Mapping[str, Scenario], tools: set[str]) -> list[str]:

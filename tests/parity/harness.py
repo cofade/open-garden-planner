@@ -13,13 +13,18 @@ call, the harness reads the operations the tool dispatched (it wraps the app's
 wraps ``CommandManager.execute`` and ``register_applied`` on the live manager and
 looks inside ``CompoundCommand``), then:
 
-- an operation declared ``one_step``: the undo depth grew by exactly 1; one undo
-  makes the plan equal the plan before the call (``ProjectManager.snapshot_dict``);
-  one redo makes it equal the plan after the call;
+- an operation declared ``one_step``: exactly one push and the undo depth grew by
+  exactly 1; the document, marked clean just before the call, is dirty after it;
+  one undo makes the plan equal the plan before the call
+  (``ProjectManager.snapshot_dict``); one redo makes it equal the plan after the call;
 - an operation declared ``not_undoable``: no command was pushed (a read also leaves
   the plan and the undo depth unchanged);
 - every declared refusal: the call fails with the declared text, and the plan, the
-  undo depth and the stack pushes are unchanged.
+  undo and redo stacks (compared command by command) and the stack pushes are
+  unchanged. A refusal marked ``redo=True`` runs with one step on the redo stack.
+
+``tests/parity/test_harness_self.py`` breaks a real operation once per assertion and
+proves the harness fails with the expected text.
 
 **Why one app per domain test, not per pytest session.** ``tests/conftest.py``'s
 autouse ``_reclaim_widgets`` deletes every top-level widget after each test and
@@ -113,14 +118,19 @@ class McpClient:
             self._ready.set()
 
     async def _run(self) -> None:
+        import httpx
         from mcp import ClientSession
-        from mcp.client.streamable_http import streamablehttp_client
+        from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
 
         self._loop = asyncio.get_running_loop()
         self._stop = asyncio.Event()
         headers = {"Authorization": f"Bearer {self._token}"}
+        # The SDK's own factory and the timeouts the deprecated streamablehttp_client
+        # used (30 s, 300 s to read); a bare httpx client's 5 s would cut off the PDF.
+        http = create_mcp_http_client(headers=headers, timeout=httpx.Timeout(30.0, read=300.0))
         async with (
-            streamablehttp_client(self._url, headers=headers) as (read, write, _),
+            http,
+            streamable_http_client(self._url, http_client=http) as (read, write, _),
             ClientSession(read, write) as session,
         ):
             await session.initialize()
@@ -248,6 +258,18 @@ class Harness:
 
     def depth(self) -> int:
         return int(self.commands.undo_depth)
+
+    def stacks(self) -> tuple[list[int], list[int]]:
+        """The undo and redo stacks, as the identities of the commands on them."""
+        manager = self.commands
+        return [id(c) for c in manager._undo_stack], [id(c) for c in manager._redo_stack]
+
+    def seed_redo(self) -> None:
+        """Leave one step on the redo stack (a layer created and undone): the plan is
+        as before, and a refusal that clears the redo stack is then visible."""
+        self.setup("create_layer", {"name": "Redo seed"})
+        self.commands.undo()
+        assert self.commands.redo_depth == 1
 
     def reset(self) -> None:
         """A fresh plan through the ``new_plan`` operation; selection, tool and stacks cleared."""
