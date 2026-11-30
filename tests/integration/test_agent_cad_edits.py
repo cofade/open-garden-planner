@@ -240,6 +240,8 @@ def test_an_arc_a_bezier_and_helper_geometry_are_listed_and_deletable(
         found["ids"] = [line, circle, arc]
         found["geometry"] = (await session.call_tool("get_geometry", {"item_id": arc})
                              ).structuredContent
+        found["detail"] = (await session.call_tool("get_object", {"item_id": line})
+                           ).structuredContent
         found["deleted"] = [
             (await session.call_tool("delete_object", {"item_id": i})).isError
             for i in (line, circle, arc)
@@ -251,6 +253,8 @@ def test_an_arc_a_bezier_and_helper_geometry_are_listed_and_deletable(
     line, circle, arc = found["ids"]
     assert {found["listed"][i] for i in found["ids"]} == {
         "construction_line", "construction_circle", "arc"}
+    detail = found["detail"]["result"]
+    assert detail["type"] == "construction_line" and detail["item_id"] == line
     assert found["geometry"]["curve"]["kind"] == "arc"
     assert found["geometry"]["curve"]["radius_cm"] == pytest.approx(100.0)
     assert found["deleted"] == [False, False, False]
