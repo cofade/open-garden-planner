@@ -274,9 +274,9 @@ NOT_STORE_MODULES: dict[str, str] = {
     "services/companion_cache.py": "a cache of downloaded companion data",
     "services/plant_api/thumbnail_loader.py": "a cache of downloaded plant thumbnails",
     # Flagged since #814 added home/expanduser/getenv/environ to PERSISTENCE_NAMES:
-    "app/application.py": "reads the OGP_GOOGLE_MAPS_KEY environment fallback; its "
-    "'writes' are a progress dialog's setValue and str.replace, and its store writes go "
-    "through the counted surfaces",
+    "app/application.py": "reads the OGP_GOOGLE_MAPS_KEY environment fallback; its only "
+    "'writes' by name are a PDF progress dialog's setValue (twice) and str.replace on a menu "
+    "text; its store writes go through the counted surfaces",
     "services/ai_client_onboarding.py": "writes an AI assistant's OWN configuration file in "
     "the home folder (Connect AI assistant); no plan or app data, and handing it to an "
     "agent would let the agent configure its own access (ADR-084, never exposed)",
@@ -285,8 +285,8 @@ NOT_STORE_MODULES: dict[str, str] = {
     "ui/dialogs/preferences_dialog.py": "reads the environment key for a placeholder text; "
     "its setValue calls fill spin boxes, and its settings writes are AppSettings setters "
     "(counted)",
-    "ui/view3d/quick3d/selftest.py": "--selftest writes its own log where OGP_SELFTEST_LOG "
-    "says and throw-away frames; no user data",
+    "ui/view3d/quick3d/selftest.py": "--selftest reads OGP_SELFTEST_LOG; its 'writes' are "
+    "dataclasses.replace and a throw-away test video it encodes and then unlinks; no user data",
 }
 
 # --------------------------------------------------------------------------- G6
