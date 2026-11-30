@@ -386,7 +386,7 @@ The call still works and the write-token check still runs (it is in the handler,
 listing), and the pydantic validation still refuses a malformed call, which is what the pinning
 test asserts. Overriding the
 public `list_tools` was chosen over rewriting the SDK's private list handler, which would keep
-those checks at the cost of depending on SDK internals. Never present a hidden tool as
+that check at the cost of depending on SDK internals. Never present a hidden tool as
 unreachable, and never rely on the SDK's schema check alone for a tool that may be hidden.
 
 **Across clients.** The tool cache is one per server, not per client or session. In `mcp` 1.30.0

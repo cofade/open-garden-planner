@@ -94,7 +94,10 @@ Issue #812 implements the "Tool metadata" row and the "File-writing tools" decis
   (`agent_api/registry.py`). The order clients see in `list_tools` follows the modules (each
   module's reads, then its writes) instead of the old "all reads, then all writes". The golden
   snapshot keeps its entries sorted by name and, since the review of #812, also records that
-  listing order per configuration (`tool_order`), so a reordering is a visible change too. The order changed on purpose in #812: before it, with writes on, `list_tools` gave all reads and then all writes, and from #812 on it is grouped by tool module; `tool_order` in the snapshot pins the new order from now on.
+  listing order per configuration (`tool_order`), so a reordering is a visible change too.
+  The order changed on purpose in #812: before it, with writes on, `list_tools` gave all
+  reads and then all writes, and from #812 on it is grouped by tool module; `tool_order` in
+  the snapshot pins the new order from now on.
 - **One decorator, three required fields.** `@r.tool(effect=..., gate=..., toolset=...)`
   rather than separate read and write decorators: the gate is then stated, not implied, and the
   same three words reach the operation registry of #813. A tool that changes something also
@@ -127,10 +130,9 @@ Issue #812 implements the "Tool metadata" row and the "File-writing tools" decis
   `arrange_object` (`bring_forward`), `add_vertex`, `delete_vertex` (the index then names the
   next vertex), the three additive tools, `create_layer`, `undo`, `redo`, `save_plan` (a
   relative path resolves against the open file and the save moves the open file, so the
-  repeat aims elsewhere), `new_plan` (a fresh
-  plan gets fresh layer ids), `open_plan` (a file without layers gets fresh default layers and a
-  duplicate item id is re-minted on every load) and `set_succession_plan` (each write gives the
-  slots fresh ids).
+  repeat aims elsewhere), `new_plan` (a fresh plan gets fresh layer ids), `open_plan` (a
+  file without layers gets fresh default layers and a duplicate item id is re-minted on every
+  load) and `set_succession_plan` (each write gives the slots fresh ids).
   When in doubt the answer is no: a wrong "idempotent" invites a client to retry blindly.
   Pinned by hand-written sets in `tests/unit/test_agent_api_registry.py` and by
   `tests/integration/test_agent_api_idempotent_hints.py`, which calls each idempotent layer
@@ -152,7 +154,7 @@ Issue #812 implements the "Tool metadata" row and the "File-writing tools" decis
   skips the SDK's own JSON-schema check of the result (and logs a warning); the arguments
   are only ever checked by FastMCP's own validation, which still runs. The tool cache is one
   per server, so a filtered client's listing narrows it for everyone, and an unfiltered
-  client's call stays checked only because a cache miss re-lists in its own context (PF-API-25). Overriding `list_tools` (public API) was chosen
-  over rewriting the SDK's private list handler, which would have kept those checks at the cost
-  of depending on SDK internals.
+  client's call stays checked only because a cache miss re-lists in its own context (PF-API-25).
+  Overriding `list_tools` (public API) was chosen over rewriting the SDK's private list
+  handler, which would have kept that check at the cost of depending on SDK internals.
 
