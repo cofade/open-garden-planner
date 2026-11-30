@@ -2187,16 +2187,19 @@ class GardenItemMixin(PositionLockMixin):
     def _dispatch_change_type(self, new_type: object) -> None:
         """Apply an object-type change with full undo support.
 
-        Mirrors :meth:`_dispatch_move_to_layer`: the change and its style are
-        one :class:`ChangeObjectTypeCommand` (which also creates a HOUSE's
-        linked ridge, #690), or one compound step for a same-class
-        multi-selection - lines included, which take the new type's line look
-        (``object_property_apply.object_type_command``, #816). Only items of the
-        same concrete class as *self* are affected (safe for mixed
-        multi-selections).
+        The change and its style are one :class:`ChangeObjectTypeCommand` (which
+        also creates a HOUSE's linked ridge, #690), or ONE compound step for a
+        same-class multi-selection, lines included, which take the new type's
+        line look. The body is the agent's ``change_object_type`` body
+        (``ui/operations/properties.run_object_type_change``, #816), so the menu
+        and the agent have the same result and the same undo granularity
+        (ADR-084). Only items of the same concrete class as *self* are affected
+        (safe for mixed multi-selections).
         """
+        import contextlib
+
         from open_garden_planner.core.object_properties import PropertyRefused
-        from open_garden_planner.ui.object_property_apply import object_type_command
+        from open_garden_planner.ui.operations.properties import run_object_type_change
 
         scene = self.scene()  # type: ignore[attr-defined]
         if not scene:
@@ -2208,23 +2211,12 @@ class GardenItemMixin(PositionLockMixin):
         ]
         items = selected if selected else [self]
 
-        # Shapes: one gesture, one undo step (invariant 4), and a HOUSE's ridge
-        # is created inside the same command (#690). Lines keep one command per
-        # line, as pinned by test_line_appearance_history (#816 leaves it as is).
-        from .polyline_item import PolylineItem
-
-        lines = [i for i in items if isinstance(i, PolylineItem)]
-        shapes = [i for i in items if not isinstance(i, PolylineItem)]
-        manager = getattr(scene, "_command_manager", None)
-        for group in [[line] for line in lines] + ([shapes] if shapes else []):
-            try:
-                command = object_type_command(group, new_type)  # type: ignore[arg-type]
-            except PropertyRefused:
-                continue  # already that type
-            if manager:
-                manager.execute(command)
-            else:
-                command.execute()
+        # One gesture, one undo step (invariant 4), lines included (#816: a
+        # several-line change was one step per line before, #545 had kept that).
+        manager = getattr(scene, "_command_manager", None) or None
+        # PropertyRefused: every item already has that type: no step, no message
+        with contextlib.suppress(PropertyRefused):
+            run_object_type_change(manager, items, new_type)  # type: ignore[arg-type]
 
         # Refresh the properties panel by re-emitting the selection signal
         scene.selectionChanged.emit()

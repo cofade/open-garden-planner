@@ -2498,12 +2498,6 @@ class PropertiesPanel(QWidget):
 
         self._register_refresh(angle_spin, _refresh_transform)
 
-    def _capture_item_state(self, item: QGraphicsItem) -> dict:
-        return self._property_edits._capture_item_state(item)
-
-    def _apply_item_state(self, item: QGraphicsItem, state: dict) -> None:
-        return self._property_edits._apply_item_state(item, state)
-
     def _on_position_changed(
         self, item: QGraphicsItem, x_spin: QDoubleSpinBox, y_spin: QDoubleSpinBox
     ) -> None:
