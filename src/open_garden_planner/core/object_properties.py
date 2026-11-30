@@ -19,9 +19,9 @@ So a property added here reaches both.
 
 Qt-free: this module imports nothing from PyQt6, ``ui``, ``app`` or ``agent_api``.
 The enum names and limits that live in Qt modules (``FillPattern``,
-``StrokeStyle``, ``PathFenceStyle``, the stroke-width limits of ``core/item_look``,
-the text size of ``TextItem``) are held here as plain data;
-``tests/unit/test_object_properties.py`` pins each to its source.
+``StrokeStyle``, ``PathFenceStyle``, the text size of ``TextItem``) are held here as
+plain data; ``tests/unit/test_object_properties.py`` pins each to its source. The
+stroke-width limits are defined here and ``core/item_look`` re-exports them.
 
 Values cross the agent boundary in plain JSON form: text, ``true``/``false``,
 numbers, ``null``, colours as ``"#RRGGBB"`` or ``"#RRGGBBAA"``, and enum members by
@@ -73,10 +73,20 @@ PATH_FENCE_STYLES: Final[tuple[str, ...]] = (
 #: The path styles that paint a textured stroke, so they carry a pattern transform.
 TEXTURED_PATH_STYLES: Final[frozenset[str]] = frozenset({"GRAVEL_PATH", "DIRT_PATH"})
 
-#: ``core/item_look`` stroke-width limits (pinned by the unit test).
+# The stroke-width limits. Defined here, in the Qt-free module, and re-exported by
+# ``core/item_look`` (which imports Qt, so this module cannot import it).
+#: The narrowest stroke the properties panel and the properties dialog can set
+#: (both spin boxes start here).
 MIN_STROKE_WIDTH: Final = 0.5
+#: The widest OUTLINE of a shape the panel and the dialog can set.
 MAX_STROKE_WIDTH: Final = 20.0
+#: The widest PATH the panel can set, in cm (scene units). A line's stroke is its width
+#: on the ground: the 2D path painters, the ground bake and the 3D relief all read it
+#: (Phase 17 L4.2, #388: the owner found a garden path capped at 20 cm).
 MAX_LINE_WIDTH_CM: Final = 500.0
+#: The widest OTHER line — a fence, a wall, a hedge fence — in cm. A fence's posts and
+#: rails reach half its stroke past each end, and from 200 cm their 3D build reached a
+#: metre past the line (senior review of #388); at 100 cm it holds.
 MAX_FENCE_WIDTH_CM: Final = 100.0
 
 #: A text note's font height on the plan, in cm: the em of the smallest and the

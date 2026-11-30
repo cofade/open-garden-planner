@@ -60,6 +60,12 @@ from open_garden_planner.core.fill_patterns import (
     FillTransform,
     create_pattern_brush,
 )
+from open_garden_planner.core.object_properties import (  # the one definition (Qt-free)
+    MAX_FENCE_WIDTH_CM,
+    MAX_LINE_WIDTH_CM,
+    MAX_STROKE_WIDTH,
+    MIN_STROKE_WIDTH,
+)
 from open_garden_planner.core.object_types import (
     ObjectType,
     PathFenceStyle,
@@ -92,19 +98,6 @@ __all__ = [
     "style_gaps",
 ]
 
-#: The narrowest stroke the properties panel and the properties dialog can set
-#: (both spin boxes start here).
-MIN_STROKE_WIDTH = 0.5
-#: The widest OUTLINE of a shape the panel and the dialog can set.
-MAX_STROKE_WIDTH = 20.0
-#: The widest PATH the panel can set, in cm (scene units). A line's stroke is its width
-#: on the ground: the 2D path painters, the ground bake and the 3D relief all read it
-#: (Phase 17 L4.2, #388: the owner found a garden path capped at 20 cm).
-MAX_LINE_WIDTH_CM = 500.0
-#: The widest OTHER line — a fence, a wall, a hedge fence — in cm. A fence's posts and
-#: rails reach half its stroke past each end, and from 200 cm their 3D build reached a
-#: metre past the line (senior review of #388); at 100 cm it holds.
-MAX_FENCE_WIDTH_CM = 100.0
 
 
 @dataclass(frozen=True)
