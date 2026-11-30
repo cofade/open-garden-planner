@@ -111,12 +111,12 @@
   },
   "1052": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "3D render tier: run correctness tests in parallel on a GPU, keep the measuring tests alone"
   },
   "1054": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "CI is the full-suite gate: select local tests by changed files"
   },
   "1061": {
@@ -1488,6 +1488,16 @@
     "is_pr": false,
     "state": "OPEN",
     "title": "Agent parity 02: tool registrar, one module per domain, risk labels, toolsets [tier A]"
+  },
+  "813": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Agent parity 03: operations layer, dispatcher and the runbook skill [tier A]"
+  },
+  "826": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Agent parity 20: close-out, proof of the end state, final review by Claude Fable [tier A]"
   },
   "827": {
     "is_pr": false,

@@ -126,3 +126,50 @@ Issue #812 implements the "Tool metadata" row and the "File-writing tools" decis
   over rewriting the SDK's private list handler, which would have kept those checks at the cost
   of depending on SDK internals.
 
+
+## ADR-084 addendum: the operations layer and the dispatcher (#813)
+
+Issue #813 implements the "Operations layer" row. Decisions taken on the way:
+
+- **Registry.** `core/operations.py` (Qt-free): `OperationSpec(name, domain, effect, gate, fn,
+  undo, reason, timeout_s, waits_for_sun_map, retry_codes)`, the `OPERATIONS` registry filled
+  by `@operation`, a duplicate name refused, and `OperationRefused(code, message)`, a
+  `ValueError` whose text is the agent's English sentence, so every existing refusal test and
+  wire text holds. A read defaults to `not_undoable` ("A read changes nothing."); `undo`/`redo`,
+  `set_active_layer` and the six file operations are declared `not_undoable` with their reasons.
+  `effect` and `gate` reuse the registrar's words; a test pins the two sets equal instead of
+  `core` importing `agent_api`.
+- **The Agent API's Qt-free and service modules moved below it.** The bodies need far more of
+  `agent_api` than the validators: the wire schema, the snapshot queries, the history read, the
+  garden curation, the exports and the canvas render. `ui` may not import `agent_api`, so
+  `schema`, `mapping`, `queries`, `history`, `creates`, `edits` moved to `core/agent/` and
+  `domain`, `exports`, `render` to `services/agent/`, unchanged. Each old module is a shim that
+  replaces itself in `sys.modules` with the moved one (the ADR-068 `app/settings.py` pattern),
+  so imports, monkeypatch targets and class identity hold and the golden snapshot did not move.
+  An alternative, handing the bodies agent helpers through the context, was rejected: it is a
+  service locator that dodges the layer rule.
+- **Dispatch by name, adapter kept.** Handlers call `providers.call(name, *args, **kwargs)`.
+  `AgentProviders.operations` holds the app's `OperationDispatcher`; only that class routes a
+  call, so bundles built field by field (`dict.fromkeys(fields, stub)` in tests and
+  `--selftest`) keep answering from their own fields. `OperationSpec.bind` maps a handler's
+  positional arguments onto the body's keyword-only parameters, so no handler changed its
+  argument shape. An operation added after #813 (from `reorder_layers` on) has no provider field
+  and no `AgentHost` shim; #826 removes the adapter.
+- **Waits on the spec.** `render` and `export_pdf` say `waits_for_sun_map=True` (the dispatcher
+  runs them through `SunExportGate.run_worker`); `render_3d` says `timeout_s=30.0,
+  retry_codes={"warming_up"}`.
+- **Context.** `OpContext` reads each object from the app on access (the app builds it before its
+  canvas; the 3D workspace appears later; stand-in hosts carry only what a test needs). It never
+  holds `scene.constraint_graph`. The app hands the same context to `CanvasView.op_context`.
+- **De-duplication.** Delete: `objects.delete_items` is the body of both the Delete key and
+  `delete_object`; the bed question stays in the view and arrives as `delete_contained_plants`
+  (also a parameter of the `delete_object` operation, default "Keep plants"). As decided, a
+  delete with constraints is now ONE undo step; the compound is named after the delete, so
+  `delete_object`'s `undo_description` text is unchanged. Move: the drag (live and release), the
+  nudge and the agent's moves share `contained_plants`, `bed_link_change`/`bed_link_command` and
+  `move_command`; each real difference (delta frame, uniform move, whether a constrained child is
+  skipped or makes the agent refuse) is a parameter. The agent's refusal rules stay agent-only.
+- **`reorder_layers`.** The worked example: complete order bottom to top, as the issue
+  specified (the description says `list_layers` lists top first); a new `LayerOrderResult`
+  return model, because a new `WriteResult.action` value would have changed every write tool's
+  published output schema.

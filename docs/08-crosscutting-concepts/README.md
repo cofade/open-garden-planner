@@ -4342,6 +4342,32 @@ result (it logs "not listed, no validation will be performed"); the tool's own a
 validation still refuses a malformed call. Pinned by `tests/unit/test_agent_api_toolsets.py` and, through a real client,
 `tests/integration/test_agent_api_toolsets.py`.
 
+**Operations and the one dispatcher (#813, ADR-084).** A tool's body is an
+**operation**: a plain function `fn(ctx: OpContext, **params) -> dict` in
+`ui/operations/<domain>.py`, registered by name in the Qt-free
+`core/operations.OPERATIONS` with `@operation(domain=..., effect=..., gate=...)`.
+A handler reaches it by that name — `providers.call("rename_layer", layer_id, name)`
+— because `agent_api` may not import `ui`; the app's `OperationDispatcher` routes
+the call to `AgentHost.dispatch`, the ONE main-thread hop for every tool: one
+`run_on_main` with the spec's `timeout_s` (5 s by default), or behind the sun-map
+export gate when the spec says `waits_for_sun_map` (`render`, `export_pdf`), or
+with a bounded retry of the refusal codes in `retry_codes` (`render_3d`'s
+`warming_up`, every `AGENT_POLL_S` for at most `AGENT_BUILD_WAIT_S`, both read at
+call time). A bundle built by hand without the dispatcher (tests, `--selftest`)
+still answers from its own fields until #826 removes them. Rules every body keeps,
+pinned by `tests/unit/test_ui_operations_contract.py` and the registry tests: one
+undo step (one command or one `CompoundCommand`) or a declared `not_undoable`
+with its reason; validate first and refuse with `OperationRefused(code, message)`
+(a `ValueError`; the plan and the stack untouched); never read the selection or
+open a window (a dialog's answer is a parameter); no `agent_api`/`app` import at
+any scope. The GUI calls the same bodies: the Delete key and `delete_object` share
+`objects.delete_items` (constraint removals, the delete and the note commands in
+ONE compound, so one Ctrl+Z restores the object with every constraint id), the
+drag, the nudge and the agent's moves share `contained_plants`, `bed_link_change`
+and `move_command`, and the Layers panel's drag runs `reorder_layers`. A new
+action follows the `ogp-agent-parity` skill: operation, GUI handler, tool, tests,
+snapshot, docs — no provider field and no `AgentHost` shim.
+
 **Lifecycle.** `AgentApiServer` builds a `FastMCP`, takes its
 `streamable_http_app()` ASGI app, and runs a `uvicorn.Server` we own on a
 **daemon `threading.Thread`** with its own asyncio loop. `start()` pre-binds the

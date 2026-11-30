@@ -109,7 +109,7 @@ Skill tool when a task matches. **The authoritative trigger for each skill is it
 frontmatter `description`** — this table is a routing map, not a substitute. Reach
 for a skill *before* acting, not after. Three pre-existing skills (`debug-verbose`,
 `finalize-us`, `analyze-pr`) plus the `senior-reviewer` agent are documented elsewhere
-in this file; the `deliver-package` workflow skill and the 19 `ogp-*` skills below cover
+in this file; the `deliver-package` workflow skill and the 20 `ogp-*` skills below cover
 the rest. The 3D agents `ogp-3d-creator` (builds) and `ogp-3d-reviewer` (judges) serve step 7.
 
 | Skill | Reach for it when… |
@@ -134,6 +134,7 @@ the rest. The 3D agents `ogp-3d-creator` (builds) and `ogp-3d-reviewer` (judges)
 | `ogp-asset-forge` | adding/regenerating a texture or 2D art asset — house style, tileability gate, provenance rules (US-E9) |
 | `ogp-lush-cinematic` | building or judging anything visible in 3D (Phase 17) — truth gates, style values, light rigs, Beauty Board, rubric, owner taste log |
 | `ogp-3d-renderer` | touching Qt Quick 3D code, hosts, picking, screenshots, CI rendering or packaging — measured engine facts and traps |
+| `ogp-agent-parity` | adding or changing any user-facing action, an MCP tool or an operation (`ui/operations/`) — the eight-step runbook with the `reorder_layers` worked example (epic #810, ADR-084) |
 
 **Maintaining this table:** add a one-line row when a new skill lands; keep the real
 trigger in the skill's `description`. If a row and a `description` disagree, the
