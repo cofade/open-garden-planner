@@ -724,7 +724,6 @@ def _validate_with_preset(
         )
     rest = validate_request(after, others)
     return after, {key: (preset | rest)[key] for key in values}
-    return after, {key: (preset | rest)[key] for key in values}
 
 
 def apply_object_properties(items: Iterable[QGraphicsItem], values: Mapping[str, Any]) -> Command:
