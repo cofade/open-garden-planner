@@ -347,12 +347,18 @@ def require_unconstrained(ctx: OpContext, item: Any, item_id: str, tool_name: st
     first = constraints[0]
     extra = f" (+{len(constraints) - 1} more)" if len(constraints) > 1 else ""
     subject = str(item_id)
+    # Name the tools that free it (dogfood I): an agent can do this itself.
+    locked = any(c.constraint_type.name == "FIXED" for c in constraints)
+    unlock = (
+        f" Its position is locked: unlock_object_position(item_id={subject!r}) frees it."
+        if locked else ""
+    )
     raise ValueError(
         f"{subject} participates in geometric constraint "
         f"{first.constraint_type.name}/{first.constraint_id}{extra}; "
-        f"{tool_name} does not support constrained objects. Call get_geometry "
-        "to inspect the constraints, then remove them or edit the object in "
-        "the app."
+        f"{tool_name} does not support constrained objects. list_constraints "
+        "(or get_geometry) shows them; remove_constraints(constraint_ids=[...]) "
+        f"removes them, one undo step.{unlock}"
     )
 
 

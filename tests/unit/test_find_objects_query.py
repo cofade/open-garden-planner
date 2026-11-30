@@ -92,3 +92,24 @@ def test_the_shared_predicates() -> None:
     assert item_search.species_text(None) == "" and item_search.species_text({}) == ""
     assert item_search.species_matches({"plant_species": "Mint"}, "min")
     assert not item_search.species_matches({}, "min")
+
+
+def test_an_unknown_object_type_is_refused_with_the_valid_names(snapshot: dict[str, Any]) -> None:
+    """Dogfood I: an unknown type returned [] as if nothing matched."""
+    with pytest.raises(ValueError, match="RAISED_BED") as refused:
+        queries.find_objects(snapshot, object_type="RAISED_BEDS")
+    assert "RAISED_BEDS" in str(refused.value)
+
+
+def test_an_unknown_layer_is_refused_with_the_plans_layers(snapshot: dict[str, Any]) -> None:
+    with pytest.raises(ValueError, match="Beds") as refused:
+        queries.find_objects(snapshot, layer="Shrubs")
+    assert "Herbs" in str(refused.value) and LAYER_A in str(refused.value)
+
+
+def test_a_known_type_or_layer_with_no_match_is_still_an_empty_list(
+    snapshot: dict[str, Any],
+) -> None:
+    assert queries.find_objects(snapshot, object_type="TREE") == []
+    assert queries.find_objects(snapshot, layer="Herbs", object_type="RAISED_BED") == []
+    assert len(queries.find_objects(snapshot, object_type="raised_bed")) == 1

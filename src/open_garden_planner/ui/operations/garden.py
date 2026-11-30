@@ -1074,10 +1074,11 @@ def record_soil_test(
 
     # The one soil-add path (the Soil Test dialog's OK runs it too): the command, then
     # the overlay, mismatch, badge, calendar and Tasks refreshes (#820).
-    add_soil_record(ctx, target_id, record)
+    command = add_soil_record(ctx, target_id, record)
     return WriteResult(
         action="record_soil_test",
-        undo_description=QCoreApplication.translate("GardenPlannerApp", "Remove soil test"),
+        # The command's own label, as get_history shows it (it said "Remove soil test").
+        undo_description=command.description,
     ).model_dump()
 
 

@@ -170,6 +170,24 @@ def solve_arc(
     """
     solved = arc_from_three_points(start, through, end)
     if solved is None:
+        # The collinearity test is absolute (twice the triangle's area), so three points
+        # on a very small circle pass it too. A triangle that is not flat (by its shape,
+        # scale-free) is a circle too small to draw, not a line (dogfood I).
+        ab = math.hypot(through.x() - start.x(), through.y() - start.y())
+        bc = math.hypot(end.x() - through.x(), end.y() - through.y())
+        ca = math.hypot(start.x() - end.x(), start.y() - end.y())
+        cross = abs(
+            (through.x() - start.x()) * (end.y() - start.y())
+            - (through.y() - start.y()) * (end.x() - start.x())
+        )
+        if ab > 0 and bc > 0 and ca > 0 and cross / max(ab * ca, ab * bc, bc * ca) > 1e-3:
+            radius = ab * bc * ca / (2.0 * cross)  # the circumradius
+            if radius < MIN_ARC_RADIUS_CM:
+                raise OperationRefused(
+                    "arc_too_small",
+                    f"That arc would have a radius of {radius:.3g} cm; the smallest is "
+                    f"{MIN_ARC_RADIUS_CM:g} cm. Move the points further apart.",
+                )
         raise OperationRefused(
             "collinear",
             "The three points lie on one straight line, so no arc passes through them. "

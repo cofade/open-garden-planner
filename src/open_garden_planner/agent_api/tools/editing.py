@@ -50,6 +50,9 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         Only objects that are on the plan on the plan date are found (a plant that is
         not planted yet, or already removed, is not), as in the panel. Only top-level
         objects are searched: the members of a group are not listed (address the group).
+        An object_type that is no type, or a layer that is neither an id nor a name of
+        the plan's layers, is refused with the valid values (an empty list always
+        means "nothing matched").
 
         Args:
             name_contains: Case-insensitive part of the object's name.

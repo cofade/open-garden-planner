@@ -625,3 +625,22 @@ def test_a_redone_ungroup_restores_the_first_stacking_order(ctx: OpContext) -> N
         ctx.command_manager.undo()
         ctx.command_manager.redo()
         assert order() == first
+
+
+@pytest.mark.parametrize("locked", [False, True])
+def test_a_constrained_refusal_names_the_tools_that_free_it(ctx: OpContext, locked: bool) -> None:
+    """Dogfood I: the refusal said "remove them or edit the object in the app"; an agent
+    can do it itself: remove_constraints, or unlock_object_position for a position lock."""
+    from open_garden_planner.ui.operations.constraints import lock_object_position
+
+    a, b = rect(ctx, 0, 0), rect(ctx, 300, 0)
+    if locked:
+        lock_object_position(ctx, item_id=sid(a))
+    else:
+        _constrain(ctx, a, b)
+    error = refuses(ctx, "constrained",
+                    lambda: move_objects(ctx, item_ids=[sid(a)], dx=10.0, dy=0.0))
+    text = str(error)
+    assert "in the app" not in text
+    assert "remove_constraints" in text
+    assert ("unlock_object_position" in text) is locked

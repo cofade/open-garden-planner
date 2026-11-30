@@ -304,6 +304,25 @@ def test_a_tiny_arc_is_refused(ctx: OpContext) -> None:
     )
 
 
+@pytest.mark.parametrize("radius", [0.2, 0.05])
+def test_a_very_small_arc_is_too_small_not_collinear(ctx: OpContext, radius: float) -> None:
+    """Dogfood I: three points on a circle far below 0.5 cm were reported as lying on
+    one straight line (the collinearity test is absolute, so a tiny triangle passed it).
+    They are refused with the arc's own size message."""
+    import math
+
+    pts = [(radius * math.cos(math.radians(a)), radius * math.sin(math.radians(a)))
+           for a in (210.0, 90.0, 330.0)]
+    refusal = _unchanged(
+        ctx,
+        lambda: ops.create_arc(ctx, start_x=pts[0][0], start_y=pts[0][1],
+                               through_x=pts[1][0], through_y=pts[1][1],
+                               end_x=pts[2][0], end_y=pts[2][1]),
+        "arc_too_small",
+    )
+    assert "straight line" not in str(refusal)
+
+
 # --------------------------------------------------------------------------- bezier
 
 

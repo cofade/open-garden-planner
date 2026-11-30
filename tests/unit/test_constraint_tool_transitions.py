@@ -79,11 +79,19 @@ def test_conflicting_distance_refused_without_history(qtbot, monkeypatch):
         dialog._spin.setValue(4)
         return tools.QDialog.DialogCode.Accepted
     monkeypatch.setattr(tools.DistanceInputDialog, "exec", different_distance)
-    warnings = []
-    monkeypatch.setattr(QMessageBox, "warning", lambda *args: warnings.append(args[2]))
+    # Since the package-2 review an infeasible request names the constraint in its way,
+    # so the window offers its override dialog (as for any conflict) instead of only
+    # warning. Cancelling it changes nothing.
+    from open_garden_planner.ui.dialogs.constraint_conflict_dialog import (
+        ConstraintConflictDialog,
+    )
+
+    asked = []
+    monkeypatch.setattr(ConstraintConflictDialog, "ask",
+                        staticmethod(lambda rows, parent=None: asked.append(rows)))
     for a in selected_points("distance", items):
         click(tool, a.point)
-    assert warnings
+    assert asked and [row[0] for row in asked[0]] == [existing.constraint_id]
     assert list(graph.constraints) == [existing.constraint_id]
     assert view.command_manager.undo_depth == depth
     assert geometry(items) == before

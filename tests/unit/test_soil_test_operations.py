@@ -68,8 +68,10 @@ def test_the_specs() -> None:
 def test_the_existing_record_tool_keeps_its_result_and_its_refreshes(ctx: OpContext) -> None:
     bed = add_bed(ctx)
     result = _record(ctx, bed)
-    # the tool keeps its own (recorded) wording; the new tools return the command's label
-    assert (result["action"], result["undo_description"]) == ("record_soil_test", "Remove soil test")
+    # the command's own label, as get_history shows it (dogfood I: it said "Remove soil
+    # test" for an add, a hard-coded string from the pre-#820 path)
+    assert (result["action"], result["undo_description"]) == ("record_soil_test", "Add soil test")
+    assert result["undo_description"] == ctx.command_manager.undo_description
     assert (ctx.refreshes.calendar, ctx.refreshes.tasks) == (1, 1)  # type: ignore[attr-defined]
 
 

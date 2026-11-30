@@ -332,7 +332,8 @@ def find_objects(
 
     Raises:
         ValueError: no criterion was given (an empty search would list the whole plan; use
-            ``list_objects`` for that).
+            ``list_objects`` for that), or ``object_type`` / ``layer`` names no type / no
+            layer of the plan (the sentence lists the valid ones).
     """
     from open_garden_planner.core import item_search
 
@@ -346,6 +347,28 @@ def find_objects(
             "to list every object use list_objects."
         )
     layer_names = _layer_names_by_id(snapshot)
+    # An unknown type or layer is a mistake, not "nothing matched" (dogfood I): name the
+    # valid values. The whole ObjectType roster is creatable | excluded (a guarded fact).
+    if wanted_type:
+        from open_garden_planner.core.agent.creates import (
+            CREATABLE_TYPE_NAMES,
+            EXCLUDED_TYPE_REASONS,
+        )
+
+        roster = sorted(CREATABLE_TYPE_NAMES | set(EXCLUDED_TYPE_REASONS))
+        if wanted_type not in roster:
+            raise ValueError(
+                f"object_type {object_type!r} is not an object type. Use one of: "
+                f"{', '.join(roster)}."
+            )
+    if wanted_layer and wanted_layer not in layer_names and wanted_layer not in set(
+        layer_names.values()
+    ):
+        known = "; ".join(f"{name!r} ({lid})" for lid, name in layer_names.items())
+        raise ValueError(
+            f"layer {layer!r} is neither a layer id nor a layer name of this plan. Its "
+            f"layers are: {known or 'none'} (list_layers)."
+        )
     stack_indices = _stack_indices(snapshot.get("objects") or [])
     canvas_size = _canvas_size(snapshot)
     out: list[ObjectRef] = []
