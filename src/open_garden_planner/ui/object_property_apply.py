@@ -667,21 +667,25 @@ def register_live_edit(item: Any, key: str, value: Any, old: Any) -> bool:
     return True
 
 
-def _stroke_commands(item: Any, normalised: Mapping[str, Any]) -> list[Command]:
-    """The request's other keys, against the item as the preset leaves it."""
+def _key_commands(item: Any, normalised: Mapping[str, Any]) -> list[Command]:
+    """The commands of a request's keys other than the preset, against the item as it
+    is now (after a preset's trial execute, as the preset leaves it). Keys that share
+    a ``spec.group`` become ONE command per group."""
     out: list[Command] = []
-    grouped: dict[str, Any] = {}
+    grouped: dict[str, dict[str, Any]] = {}
     for key, value in normalised.items():
         if key == "path_fence_style":
             continue
-        if BY_KEY[key].group is not None:
-            grouped[key] = value
+        spec = BY_KEY[key]
+        if spec.group is not None:
+            grouped.setdefault(spec.group, {})[key] = value
             continue
         command = property_command(item, key, value)
         if command is not None:
             out.append(command)
-    if grouped:
-        command = _group_command(item, "fill_transform", grouped, item_facts(item))
+    facts = item_facts(item)
+    for group, group_values in grouped.items():
+        command = _group_command(item, group, group_values, facts)
         if command is not None:
             out.append(command)
     return out
@@ -749,8 +753,7 @@ def apply_object_properties(items: Iterable[QGraphicsItem], values: Mapping[str,
         agent_values = {key: _agent_form(value) for key, value in values.items()}
         checked.append((item, *_validate_with_preset(item_facts(item), agent_values)))
     commands: list[Command] = []
-    for item, facts, normalised in checked:
-        grouped: dict[str, dict[str, Any]] = {}
+    for item, _facts, normalised in checked:
         if "path_fence_style" in normalised:
             # A preset sets the line's colour and width too, so it goes first and
             # the stroke values of the same request are written over it: the
@@ -760,23 +763,12 @@ def apply_object_properties(items: Iterable[QGraphicsItem], values: Mapping[str,
                 commands.append(preset)
                 preset.execute()  # the stroke commands below read the preset's look
                 try:
-                    stroke = _stroke_commands(item, normalised)
+                    stroke = _key_commands(item, normalised)
                 finally:
                     preset.undo()  # nothing is changed here, also when a build raises
                 commands.extend(stroke)
                 continue
-        for key, value in normalised.items():
-            spec = BY_KEY[key]
-            if spec.group is not None:
-                grouped.setdefault(spec.group, {})[key] = value
-                continue
-            command = property_command(item, key, value)
-            if command is not None:
-                commands.append(command)
-        for group, group_values in grouped.items():
-            command = _group_command(item, group, group_values, facts)
-            if command is not None:
-                commands.append(command)
+        commands.extend(_key_commands(item, normalised))
     if not commands:
         raise PropertyRefused(
             "unchanged", "Every object already has these values; nothing was changed."
