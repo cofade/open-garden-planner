@@ -35,8 +35,7 @@ plant = base.plant
 
 @pytest.fixture(scope="module")
 def _copy_state(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, dict, set]:
-    root = base.project(tmp_path_factory.mktemp("parity_g4"))
-    return root, base._state(root), {p for p in root.rglob("*") if p.is_dir()}
+    return base.shared_copy(tmp_path_factory)
 
 
 @pytest.fixture

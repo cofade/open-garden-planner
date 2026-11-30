@@ -121,13 +121,24 @@ def _state(root: Path) -> dict[Path, tuple[int, int]]:
     }
 
 
+_SHARED: list[tuple[Path, dict, set]] = []
+
+
+def shared_copy(factory: pytest.TempPathFactory) -> tuple[Path, dict, set]:
+    """One copy per worker process, shared by this module and
+    ``test_agent_parity_tools.py``: a first read of a freshly written file is slow on
+    Windows (measured ~30 ms a file under real-time scanning), so 500 of them per
+    test would cost minutes. ``copy`` restores it after every test. (The session's
+    ``tmp_path_factory`` keeps the folder for the whole session.)"""
+    if not _SHARED:
+        root = project(factory.mktemp("parity"))
+        _SHARED.append((root, _state(root), {p for p in root.rglob("*") if p.is_dir()}))
+    return _SHARED[0]
+
+
 @pytest.fixture(scope="module")
 def _shared(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, dict, set]:
-    """One copy per worker: a first read of a freshly written file is slow on
-    Windows (measured ~30 ms a file under real-time scanning), so 500 of them per
-    test would cost minutes. ``copy`` restores it after every test."""
-    root = project(tmp_path_factory.mktemp("parity"))
-    return root, _state(root), {p for p in root.rglob("*") if p.is_dir()}
+    return shared_copy(tmp_path_factory)
 
 
 @pytest.fixture

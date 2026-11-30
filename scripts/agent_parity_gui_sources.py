@@ -54,6 +54,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import hashlib
 import json
 import re
 import sys
@@ -384,14 +385,34 @@ def _python_files(root: Path) -> Iterator[Path]:
     yield from sorted((root / PACKAGE).rglob("*.py"))
 
 
+_FILE_SCANS: dict[tuple[str, str], Scan] = {}
+
+
+def _file_scan(file: str, text: str, filename: str) -> Scan:
+    """One file's facts, keyed by its path and the hash of its text (like
+    ``agent_parity_sources.module_facts``): an edit is always seen, and an unchanged
+    file in a second tree (the planted-violation tests' copy) is not parsed again."""
+    key = (file, hashlib.sha256(text.encode("utf-8")).hexdigest())
+    cached = _FILE_SCANS.get(key)
+    if cached is None:
+        cached = Scan()
+        tree = ast.parse(text, filename=filename)
+        _Visitor(file, cached, helper_module=file == HELPER_MODULE).visit(tree)
+        _FILE_SCANS[key] = cached
+    return cached
+
+
 def scan(root: Path) -> Scan:
     """Read every Python and QML source file under ``src/open_garden_planner``."""
     result = Scan()
     base = root / PACKAGE
     for path in _python_files(root):
         file = path.relative_to(base).as_posix()
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-        _Visitor(file, result, helper_module=file == HELPER_MODULE).visit(tree)
+        one = _file_scan(file, path.read_text(encoding="utf-8"), str(path))
+        result.sites += one.sites
+        result.declarations += one.declarations
+        result.problems += one.problems
+        result.handlers |= one.handlers
         result.python_files += 1
     for path in sorted(base.rglob("*.qml")):
         file = path.relative_to(base).as_posix()
