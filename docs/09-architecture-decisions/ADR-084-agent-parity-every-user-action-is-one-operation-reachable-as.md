@@ -325,7 +325,10 @@ gate G3. Decisions taken on the way, in part 1 (the table) and part 2 (the tools
   use `resolve_read_item`, so a locked object can be read. The GUI does not go through
   the id-resolving operations; it calls the same item-level builders with its selection
   (as #813's delete does). All three writes are `additive=False, idempotent=True`: a
-  repeat of the same call is refused as `unchanged` with the plan untouched. A real MCP
+  repeat of the same call is refused with the plan untouched. The operation raises
+  `PropertyRefused` with the code `unchanged`, which the in-process callers and tests
+  read; the code does not cross MCP, where an agent sees only the refusal's English
+  message ("... already ..."), as for every other tool. A real MCP
   client repeats each of them (`test_agent_api_idempotent_hints.py`), including a
   preset-plus-stroke call and a font height that snaps; that guard reads the idempotent
   tools from every registration, not a module list, and every module in
