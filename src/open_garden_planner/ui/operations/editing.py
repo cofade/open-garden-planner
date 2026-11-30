@@ -67,9 +67,11 @@ def _item_list(
     """Resolve a list of object ids through the ONE shared list rule, ``resolve_ids``.
 
     Two spellings of one UUID are one object (``repeated_id``); the codes are the same in
-    every list tool of every domain (package-2 review).
+    every list tool of every domain (package-2 review). Arcs, bezier curves and helper
+    lines and circles are found too, as the GUI's selection takes them; a body that
+    cannot handle a kind refuses it by its own code (``not_mirrorable``, ...).
     """
-    return resolve_ids(ctx, item_ids, tool=tool, resolver=resolver)
+    return resolve_ids(ctx, item_ids, tool=tool, resolver=resolver, include_curves=True)
 
 
 def _ids_of(items: list[Any]) -> list[str]:
@@ -836,7 +838,7 @@ def create_linear_array(
     create_constraints: bool = False,
 ) -> dict[str, Any]:
     """A linear array of one object as ONE undo step: the Linear Array dialog's operation."""
-    source = resolve_item(ctx, item_id)
+    source = resolve_item(ctx, item_id, include_curves=True)
     outcome = linear_array_items(
         ctx, source, count=count, spacing_cm=spacing_cm, angle_deg=angle_deg,
         create_constraints=create_constraints,
@@ -856,7 +858,7 @@ def create_grid_array(
     create_constraints: bool = False,
 ) -> dict[str, Any]:
     """A grid array of one object as ONE undo step: the Grid Array dialog's operation."""
-    source = resolve_item(ctx, item_id)
+    source = resolve_item(ctx, item_id, include_curves=True)
     outcome = grid_array_items(
         ctx, source, rows=rows, cols=cols, row_spacing_cm=row_spacing_cm,
         col_spacing_cm=col_spacing_cm, create_constraints=create_constraints,
@@ -875,7 +877,7 @@ def create_circular_array(
     sweep_angle_deg: float = 360.0,
 ) -> dict[str, Any]:
     """A circular array of one object as ONE undo step: the Circular Array dialog's operation."""
-    source = resolve_item(ctx, item_id)
+    source = resolve_item(ctx, item_id, include_curves=True)
     outcome = circular_array_items(
         ctx, source, count=count, radius_cm=radius_cm, start_angle_deg=start_angle_deg,
         sweep_angle_deg=sweep_angle_deg,
@@ -896,8 +898,8 @@ def create_array_along_path(
     follow_tangent: bool = False,
 ) -> dict[str, Any]:
     """Copies of one object along a polyline as ONE undo step: the dialog's operation."""
-    source = resolve_item(ctx, item_id)
-    path_item = resolve_item(ctx, path_id)
+    source = resolve_item(ctx, item_id, include_curves=True)
+    path_item = resolve_item(ctx, path_id, include_curves=True)
     outcome = path_array_items(
         ctx, source, path_item, count=count, spacing_cm=spacing_cm,
         start_offset_pct=start_offset_pct, end_offset_pct=end_offset_pct,

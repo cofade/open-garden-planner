@@ -55,13 +55,13 @@ if TYPE_CHECKING:
 
 def resolve_targets(
     ctx: OpContext, ids: Any, *, tool: str, param: str = "item_ids",
-    include_curves: bool = False,
+    include_curves: bool = True,
 ) -> list[Any]:
     """The live items ``ids`` name, or raise ``OperationRefused`` with nothing changed.
 
-    The shared list rule of every multi-object tool (``resolve.resolve_ids``).
-    ``include_curves`` also finds arcs, bezier curves and helper lines and circles (#818),
-    for ``delete_objects`` only, as ``delete_object`` does.
+    The shared list rule of every multi-object tool (``resolve.resolve_ids``). Arcs,
+    bezier curves and helper lines and circles are found too (``include_curves``): the
+    GUI's selection actions take them, and ``list_objects`` reports their ids (dogfood B).
     """
     return resolve_ids(ctx, ids, tool=tool, param=param, include_curves=include_curves)
 

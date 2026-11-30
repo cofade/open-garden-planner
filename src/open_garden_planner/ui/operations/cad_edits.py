@@ -400,7 +400,7 @@ def split_objects(
     from open_garden_planner.core.shape_split import segment_crosses_item
 
     # The ONE list rule (two spellings of one UUID are one object; package-2 review).
-    items = resolve_ids(ctx, item_ids, tool="split_objects")
+    items = resolve_ids(ctx, item_ids, tool="split_objects", include_curves=True)
     start = QPointF(*_point(ctx, x1, y1, ("x1", "y1")))
     end = QPointF(*_point(ctx, x2, y2, ("x2", "y2")))
     if math.hypot(end.x() - start.x(), end.y() - start.y()) <= 0.0:
