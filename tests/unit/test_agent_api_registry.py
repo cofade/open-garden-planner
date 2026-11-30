@@ -293,7 +293,13 @@ def test_registrations_are_recorded_in_order() -> None:
 #: only additive updates"). Not here, on purpose: ``add_vertex`` (on a bed it
 #: re-decides which plants the reshaped bed holds, so it can unlink one),
 #: ``create_layer`` (it also switches the active layer) and ``undo``/``redo``.
-ADDITIVE = frozenset({"create_object", "add_manual_task", "record_soil_test"})
+ADDITIVE = frozenset({
+    "create_object", "add_manual_task", "record_soil_test",
+    # #832: duplicate and paste only add copies; the originals and the clipboard stay
+    "duplicate_objects", "paste_objects",
+    "create_linear_array", "create_grid_array", "create_circular_array",
+    "create_array_along_path",
+})
 
 #: The changing tools whose repeat with the same arguments changes nothing more
 #: (the rule is in ``agent_api/registry.py``). Not here, on purpose: ``move_object``,
@@ -330,6 +336,10 @@ IDEMPOTENT_WRITES = frozenset(
         "set_plant_details",
         # #1043: the same value again returns changed=false and pushes no undo step
         "set_object_height",
+        # #832: a second copy_objects of the same objects leaves the clipboard as it was
+        "copy_objects",
+        # #832: the same species again is refused ("already has"), plan untouched
+        "replace_species",
     }
 )
 
@@ -341,7 +351,7 @@ def surface() -> Any:
 
 def test_every_tool_states_effect_gate_and_toolset(surface: Any) -> None:
     tools = [x for x in surface.registrations if x.kind == "tool"]
-    assert len(tools) == 81  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools
+    assert len(tools) == 93  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, four copy tools, four array tools, mirror_objects, boolean_objects, find_objects and replace_species (#832)
     for x in tools:
         assert x.effect in EFFECTS, x
         assert x.gate in GATES, x

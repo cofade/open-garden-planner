@@ -63,16 +63,13 @@
     "AlignItemsCommand": 1,
     "ApplySpeciesCommand": 1,
     "ArrangeItemsCommand": 1,
-    "ArrayAlongPathCommand": 1,
     "AutoAssignPermacultureCommand": 1,
-    "BooleanShapeCommand": 1,
     "ChamferCornerCommand": 1,
     "ChangeObjectTypeCommand": 1,
     "ChangePropertyCommand": 5,
-    "CircularArrayCommand": 1,
     "CompoundCommand": 8,
     "CreateItemCommand": 4,
-    "CreateItemsCommand": 6,
+    "CreateItemsCommand": 4,
     "DeleteCameraTourCommand": 1,
     "DeleteHarvestRecordCommand": 1,
     "DeleteJournalNoteCommand": 2,
@@ -90,12 +87,9 @@
     "ExtendPolylineCommand": 1,
     "FilletCornerCommand": 1,
     "FoodForestLayersCommand": 1,
-    "GridArrayCommand": 1,
     "GroupCommand": 1,
     "GuildMembershipCommand": 4,
     "InsertGuildCommand": 1,
-    "LinearArrayCommand": 1,
-    "MirrorItemsCommand": 1,
     "MoveItemsCommand": 2,
     "MoveToLayerCommand": 6,
     "MoveVertexCommand": 1,
@@ -119,7 +113,7 @@
     "TrimRectangleCommand": 1
   },
   "G1_stack_calls": {
-    "execute": 93,
+    "execute": 90,
     "register_applied": 8,
     "register_applied_with_membership": 9
   },
@@ -211,8 +205,8 @@
   "g7": {
     "qaction": 102,
     "qshortcut": 1,
-    "add_action_text": 83,
-    "connect:clicked": 144,
+    "add_action_text": 65,
+    "connect:clicked": 141,
     "connect:triggered": 120,
     "connect:toggled": 29,
     "connect:activated": 2,
@@ -253,11 +247,7 @@
       "Key_Escape"
     ],
     "key:CanvasView.keyPressEvent": [
-      "Key_C",
-      "Key_D",
-      "Key_Escape",
-      "Key_V",
-      "Key_X"
+      "Key_Escape"
     ],
     "key:ChamferTool.key_press": [
       "Key_D"

@@ -315,6 +315,55 @@ def list_objects(
     return out
 
 
+def find_objects(
+    snapshot: dict[str, Any],
+    *,
+    name_contains: str | None = None,
+    object_type: str | None = None,
+    layer: str | None = None,
+    species_contains: str | None = None,
+) -> list[ObjectRef]:
+    """The Find & Replace panel's search over the plan's top-level objects (#832).
+
+    Every given criterion must hold (they combine with "and"); the matching rules are
+    ``core.item_search``'s, the same ones the panel uses on live items. Objects that are
+    not on the plan on the snapshot's plan date (not yet planted, or already removed) are
+    left out, as the panel leaves them out. Listed in :func:`list_objects` order.
+
+    Raises:
+        ValueError: no criterion was given (an empty search would list the whole plan; use
+            ``list_objects`` for that).
+    """
+    from open_garden_planner.core import item_search
+
+    name_needle = (name_contains or "").strip()
+    species_needle = (species_contains or "").strip()
+    wanted_type = (object_type or "").strip().upper()  # ObjectType names are upper case
+    wanted_layer = (layer or "").strip()
+    if not (name_needle or species_needle or wanted_type or wanted_layer):
+        raise ValueError(
+            "Give at least one of name_contains, object_type, layer or species_contains; "
+            "to list every object use list_objects."
+        )
+    layer_names = _layer_names_by_id(snapshot)
+    stack_indices = _stack_indices(snapshot.get("objects") or [])
+    canvas_size = _canvas_size(snapshot)
+    out: list[ObjectRef] = []
+    for obj in snapshot.get("objects") or []:
+        if not obj.get("present", True):
+            continue
+        if not item_search.name_matches(obj.get("name"), name_needle):
+            continue
+        if not item_search.type_matches(obj.get("object_type"), wanted_type):
+            continue
+        if wanted_layer and not _layer_matches(obj, wanted_layer, layer_names):
+            continue
+        if not item_search.species_matches(obj.get("metadata"), species_needle):
+            continue
+        out.append(_object_ref(obj, layer_names, stack_indices, canvas_size))
+    return out
+
+
 def get_object(
     snapshot: dict[str, Any], item_id: str, *, raw: bool = False
 ) -> dict[str, Any] | ObjectDetail | None:

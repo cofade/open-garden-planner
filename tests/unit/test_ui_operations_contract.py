@@ -143,7 +143,7 @@ def test_every_body_module_registers_into_the_one_registry() -> None:
     import open_garden_planner.app.agent_host  # noqa: F401  (imports every domain)
 
     domains = {spec.domain for spec in OPERATIONS.values()}
-    assert domains == {"files", "garden", "geometry", "history", "layers", "objects",
+    assert domains == {"editing", "files", "garden", "geometry", "history", "layers", "objects",
                        "plan", "properties", "render", "selection"}
     for spec in OPERATIONS.values():
         assert spec.fn.__module__ == f"open_garden_planner.ui.operations.{spec.domain}"

@@ -25,7 +25,8 @@ from PyQt6.QtGui import QColor, QKeyEvent, QMouseEvent, QPen
 from PyQt6.QtWidgets import QApplication, QGraphicsLineItem, QMessageBox
 
 from open_garden_planner.core.cad_geometry import snap_point_to_axis_step
-from open_garden_planner.core.mirror_geometry import build_mirrored_item
+from open_garden_planner.core.mirror_geometry import is_mirrorable, with_bed_children
+from open_garden_planner.core.operations import OperationRefused
 
 from .base_tool import BaseTool, ToolType
 from .preview_z import PREVIEW_Z_LINE
@@ -193,58 +194,34 @@ class MirrorTool(BaseTool):
         return None
 
     def _perform_mirror(self, copy: bool) -> None:
-        """Build + commit the reflected items (the testable core)."""
+        """Build + commit the reflected items (the testable core).
+
+        The reflection itself is the shared ``ui.operations.editing.mirror_items`` body, run
+        through the view, so ``mirror_objects`` (the agent's tool) and this tool cannot drift.
+        """
         if self._axis_start is None or self._axis_end is None or not self._sources:
             self._reset_axis()
             return
         a, b = self._axis_start, self._axis_end
 
-        mirrored: list[QGraphicsItem] = []
-        kept_sources: list[QGraphicsItem] = []
-        skipped = 0
-        had_constraints = False
-        for src in self._sources:
-            new_item = build_mirrored_item(src, a, b)
-            if new_item is None:
-                skipped += 1
-                continue
-            if not copy:
-                _stamp_identity(new_item, src)
-            mirrored.append(new_item)
-            kept_sources.append(src)
-            if self._source_has_constraints(src):
-                had_constraints = True
-
-        if not mirrored:
+        try:
+            outcome = self._view.mirror_items(self._sources, a, b, copy)
+        except OperationRefused:  # nothing could be reflected
             self._status(
                 QCoreApplication.translate(
                     "MirrorTool", "Nothing mirrored ({skipped} unsupported)"
-                ).format(skipped=skipped)
+                ).format(skipped=len(self._sources))
             )
             self._reset_axis()
             return
 
-        if copy:
-            self._remap_parent_links(kept_sources, mirrored)
-
-        # Keep the reflected geometry on the canvas — the axis can place a
-        # reflection partly/fully outside. Shifts the whole mirrored set back
-        # together (preserving its arrangement), like array/drag clamping.
-        if hasattr(self._view, "_clamp_items_to_canvas"):
-            self._view._clamp_items_to_canvas(mirrored)
-
-        from open_garden_planner.core.commands import MirrorItemsCommand
-
-        cmd = MirrorItemsCommand(self._view.scene(), kept_sources, mirrored, copy)
-        self._view.command_manager.execute(cmd)
-
         scene = self._view.scene()
         for item in scene.selectedItems():
             item.setSelected(False)
-        for item in mirrored:
+        for item in outcome.items:
             item.setSelected(True)
 
-        self._announce(len(mirrored), skipped, copy, had_constraints)
+        self._announce(len(outcome.items), outcome.skipped, copy, outcome.had_constraints)
         self._reset_axis()
 
     def _announce(
@@ -264,43 +241,6 @@ class MirrorTool(BaseTool):
         self._status(msg)
 
     # ------------------------------------------------------------------
-    # Identity / relationships
-    # ------------------------------------------------------------------
-
-    def _source_has_constraints(self, src: QGraphicsItem) -> bool:
-        graph = getattr(self._view.scene(), "constraint_graph", None)
-        if graph is None or not hasattr(src, "item_id"):
-            return False
-        return bool(graph.get_item_constraints(src.item_id))
-
-    def _remap_parent_links(
-        self, sources: list[QGraphicsItem], mirrored: list[QGraphicsItem]
-    ) -> None:
-        """Re-point bed→plant links onto the mirrored copies (paste-style)."""
-        from open_garden_planner.ui.canvas.items import GardenItemMixin
-
-        old_to_new: dict[object, QGraphicsItem] = {}
-        for src, new_item in zip(sources, mirrored, strict=True):
-            if hasattr(src, "item_id"):
-                old_to_new[src.item_id] = new_item
-
-        for src, new_item in zip(sources, mirrored, strict=True):
-            if not (
-                isinstance(src, GardenItemMixin)
-                and isinstance(new_item, GardenItemMixin)
-            ):
-                continue
-            parent_id = src.parent_bed_id
-            if parent_id is not None and parent_id in old_to_new:
-                parent = old_to_new[parent_id]
-                if isinstance(parent, GardenItemMixin):
-                    new_item.parent_bed_id = parent.item_id
-                    parent.add_child_id(new_item.item_id)
-                    # z is derived from the normalized stacking order
-                    # (issue #338); the scene refresh happens once the
-                    # mirrored copies are added to the scene.
-
-    # ------------------------------------------------------------------
     # Selection snapshot
     # ------------------------------------------------------------------
 
@@ -312,7 +252,7 @@ class MirrorTool(BaseTool):
         return [
             item
             for item in top_level_selection(list(self._view.scene().selectedItems()))
-            if _is_mirrorable(item)
+            if is_mirrorable(item)
         ]
 
     def _collect_sources(self) -> list[QGraphicsItem]:
@@ -321,25 +261,7 @@ class MirrorTool(BaseTool):
         Beds are mirrored together with their plants so the children move/copy
         with the bed rather than being left behind (matching copy/duplicate).
         """
-        from open_garden_planner.core.object_types import is_bed_type
-        from open_garden_planner.ui.canvas.items import GardenItemMixin
-
-        sources = self._eligible_selection()
-        scene = self._view.scene()
-        if not hasattr(scene, "find_item_by_id"):
-            return sources
-        seen = {i.item_id for i in sources if hasattr(i, "item_id")}
-        for item in list(sources):
-            if not (isinstance(item, GardenItemMixin) and is_bed_type(item.object_type)):
-                continue
-            for child_id in item.child_item_ids:
-                if child_id in seen:
-                    continue
-                child = scene.find_item_by_id(child_id)
-                if child is not None and _is_mirrorable(child):
-                    sources.append(child)
-                    seen.add(child_id)
-        return sources
+        return with_bed_children(self._view.scene(), self._eligible_selection())
 
     # ------------------------------------------------------------------
     # Preview rendering
@@ -389,54 +311,6 @@ class MirrorTool(BaseTool):
     def _status(self, message: str) -> None:
         if hasattr(self._view, "set_status_message"):
             self._view.set_status_message(message)
-
-
-def _is_mirrorable(item: QGraphicsItem) -> bool:
-    from open_garden_planner.core.object_types import ObjectType
-    from open_garden_planner.ui.canvas.items import (
-        ArcItem,
-        BezierItem,
-        CircleItem,
-        EllipseItem,
-        PolygonItem,
-        PolylineItem,
-        RectangleItem,
-    )
-
-    # A roof ridge is derived geometry owned by its HOUSE. Mirroring it would
-    # either clone a ridge still owned by the source house or leave the source
-    # ridge behind in Move mode; the owning house re-derives it instead.
-    if getattr(item, "object_type", None) is ObjectType.ROOF_RIDGE:
-        return False
-
-    return isinstance(
-        item,
-        (
-            PolylineItem,
-            PolygonItem,
-            CircleItem,
-            RectangleItem,
-            EllipseItem,
-            ArcItem,
-            BezierItem,
-        ),
-    )
-
-
-def _stamp_identity(new_item: QGraphicsItem, source: QGraphicsItem) -> None:
-    """Carry the source's identity onto its replacement (Move mode).
-
-    Preserving ``item_id`` keeps constraints (keyed by item id) and bed
-    parent/child links bound to the reflected geometry.
-    """
-    if hasattr(source, "_item_id"):
-        new_item._item_id = source._item_id
-    from open_garden_planner.ui.canvas.items import GardenItemMixin
-
-    if isinstance(source, GardenItemMixin) and isinstance(new_item, GardenItemMixin):
-        new_item.parent_bed_id = source.parent_bed_id
-        for cid in source.child_item_ids:
-            new_item.add_child_id(cid)
 
 
 def _distance(a: QPointF, b: QPointF) -> float:

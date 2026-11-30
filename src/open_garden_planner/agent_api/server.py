@@ -49,6 +49,7 @@ from mcp.types import Tool as MCPTool
 
 from open_garden_planner.agent_api.providers import AgentProviders
 from open_garden_planner.agent_api.registry import TOOLSETS, Registrar, Registration
+from open_garden_planner.agent_api.tools import editing as editing_tools
 from open_garden_planner.agent_api.tools import files as files_tools
 from open_garden_planner.agent_api.tools import garden as garden_tools
 from open_garden_planner.agent_api.tools import geometry as geometry_tools
@@ -406,6 +407,7 @@ def build_server(
     garden_tools.register(r, providers)
     files_tools.register(r, providers)
     render_tools.register(r, providers)
+    editing_tools.register(r, providers)
     resources_tools.register(r, providers)
     prompts_tools.register(r, providers)
     mcp.registrations = r.registrations

@@ -27,6 +27,7 @@ from open_garden_planner.core.plant_renderer import (
     paint_plant,
 )
 from open_garden_planner.core.plant_sizing import sizing_for_item, spacing_conflict_arcs
+from open_garden_planner.ui.operations.binding import bind_action
 
 from .fill_paint import paint_shape
 from .garden_item import GardenItemMixin
@@ -1243,18 +1244,18 @@ class CircleItem(RotationHandleMixin, ResizeHandlesMixin, GardenItemMixin, QGrap
                 menu.addSeparator()
                 _ = QCoreApplication.translate
                 bool_menu = menu.addMenu(_("CircleItem", "Boolean"))
-                boolean_union_action = bool_menu.addAction(_("CircleItem", "Union"))
+                boolean_union_action = bind_action(_("CircleItem", "Union"), op="boolean_objects", parent=bool_menu)
+                bool_menu.addAction(boolean_union_action)
                 if len(selected) == 2:
-                    boolean_intersect_action = bool_menu.addAction(
-                        _("CircleItem", "Intersect")
-                    )
-                    boolean_subtract_action = bool_menu.addAction(
-                        _("CircleItem", "Subtract")
-                    )
+                    boolean_intersect_action = bind_action(_("CircleItem", "Intersect"), op="boolean_objects", parent=bool_menu)
+                    bool_menu.addAction(boolean_intersect_action)
+                    boolean_subtract_action = bind_action(_("CircleItem", "Subtract"), op="boolean_objects", parent=bool_menu)
+                    bool_menu.addAction(boolean_subtract_action)
             if len(selected) == 2 and any(isinstance(s, PolylineItem) for s in selected):
-                array_along_path_action = menu.addAction(
-                    QCoreApplication.translate("CircleItem", "Array Along Path...")
+                array_along_path_action = bind_action(
+                    QCoreApplication.translate("CircleItem", "Array Along Path..."), op="create_array_along_path", parent=menu
                 )
+                menu.addAction(array_along_path_action)
 
         # Split along a two-click line (#664). The action dispatches through
         # the view and is disabled with its refusal reason as the tooltip.

@@ -117,6 +117,17 @@ def test_require_write_auth_rejects_when_no_token_configured() -> None:
 WRITE_TOOL_NAMES = frozenset(
     {
         "create_object",
+        "duplicate_objects",
+        "copy_objects",
+        "cut_objects",
+        "paste_objects",
+        "create_linear_array",
+        "create_grid_array",
+        "create_circular_array",
+        "create_array_along_path",
+        "mirror_objects",
+        "boolean_objects",
+        "replace_species",
         "move_object",
         "set_object_position",
         "delete_object",
@@ -235,7 +246,7 @@ def test_registry_gates_exactly_the_hand_written_write_tools() -> None:
 def test_write_tool_names_count() -> None:
     # 32 scene/document writes (reorder_layers since #813, three property writes since
     # #816, set_object_height since #1043) plus the four file tools (#812).
-    assert len(WRITE_TOOL_NAMES) == 43
+    assert len(WRITE_TOOL_NAMES) == 54  # seven #817 tools; four copy, four array tools, mirror, boolean and replace_species (#832)
 
 
 @pytest.mark.parametrize("name", FILE_TOOL_NAMES)

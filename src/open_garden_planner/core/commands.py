@@ -10,7 +10,7 @@ from contextlib import AbstractContextManager, nullcontext, suppress
 from copy import deepcopy
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, Literal, cast
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from PyQt6.QtCore import QCoreApplication, QObject, QPointF, pyqtSignal
 from PyQt6.QtGui import QTransform
@@ -2858,6 +2858,9 @@ class LinearArrayCommand(Command):
         self._constraint_pairs = constraint_pairs or []
         self._graph = graph
         self._constraint_ids: list[UUID] = []
+        # The ids the constraints get, fixed on the first execute so a redo restores the
+        # SAME constraints (a fresh id per execute made redo differ from the first run).
+        self._planned_constraint_ids: list[UUID] = []
         self._membership: BedMembershipChange | None = None
         self._copy_ridges: list[QGraphicsItem] = []
         self._copy_ridges_built = False
@@ -2879,9 +2882,13 @@ class LinearArrayCommand(Command):
                 if item.scene() is None:
                     self._scene.addItem(item)
         if self._graph and self._constraint_pairs:
+            if not self._planned_constraint_ids:
+                self._planned_constraint_ids = [uuid4() for _ in self._constraint_pairs]
             self._constraint_ids = []
-            for anchor_a, anchor_b, dist in self._constraint_pairs:
-                c = self._graph.add_constraint(anchor_a, anchor_b, dist)
+            for (anchor_a, anchor_b, dist), cid in zip(
+                self._constraint_pairs, self._planned_constraint_ids, strict=True
+            ):
+                c = self._graph.add_constraint(anchor_a, anchor_b, dist, constraint_id=cid)
                 self._constraint_ids.append(c.constraint_id)
         from open_garden_planner.ui.canvas.roof_ridge_link import build_copy_ridges
 
@@ -2940,6 +2947,9 @@ class GridArrayCommand(Command):
         self._constraint_pairs = constraint_pairs or []
         self._graph = graph
         self._constraint_ids: list[UUID] = []
+        # The ids the constraints get, fixed on the first execute so a redo restores the
+        # SAME constraints (a fresh id per execute made redo differ from the first run).
+        self._planned_constraint_ids: list[UUID] = []
         self._membership: BedMembershipChange | None = None
         self._copy_ridges: list[QGraphicsItem] = []
         self._copy_ridges_built = False
@@ -2961,9 +2971,13 @@ class GridArrayCommand(Command):
                 if item.scene() is None:
                     self._scene.addItem(item)
         if self._graph and self._constraint_pairs:
+            if not self._planned_constraint_ids:
+                self._planned_constraint_ids = [uuid4() for _ in self._constraint_pairs]
             self._constraint_ids = []
-            for anchor_a, anchor_b, dist in self._constraint_pairs:
-                c = self._graph.add_constraint(anchor_a, anchor_b, dist)
+            for (anchor_a, anchor_b, dist), cid in zip(
+                self._constraint_pairs, self._planned_constraint_ids, strict=True
+            ):
+                c = self._graph.add_constraint(anchor_a, anchor_b, dist, constraint_id=cid)
                 self._constraint_ids.append(c.constraint_id)
         from open_garden_planner.ui.canvas.roof_ridge_link import build_copy_ridges
 

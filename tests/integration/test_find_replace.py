@@ -149,20 +149,107 @@ class TestBulkLayerChange:
             assert item.layer_id != original_layer_id
 
 
+def _plant(canvas: CanvasView, species: str = "Lettuce", x: float = 200.0) -> object:
+    """A real plant carrying a bundled species, as the plant tools build one."""
+    from open_garden_planner.core.object_types import ObjectType
+    from open_garden_planner.services.bundled_species_db import lookup_species, merge_calendar_data
+    from open_garden_planner.ui.canvas.items import CircleItem
+    from open_garden_planner.ui.plant_species_assignment import apply_species_to_item
+
+    plant = CircleItem(center_x=x, center_y=x, radius=15.0, object_type=ObjectType.PERENNIAL)
+    canvas.add_item(plant, "circle")
+    apply_species_to_item(plant, merge_calendar_data(dict(lookup_species(species))))
+    canvas.command_manager.clear()
+    return plant
+
+
 class TestSpeciesReplace:
-    def test_replace_species_updates_metadata(
+    def test_replace_species_assigns_the_whole_species_in_one_undo_step(
         self, canvas: CanvasView, qtbot: object
     ) -> None:
-        item = _make_rect(canvas)
-        item._metadata = {"plant_species": {"common_name": "Tomato", "scientific_name": "S. lycopersicum"}}
-
+        """The panel's replace used to overwrite the display name only: no command, no
+        dirty plan, the rest of the species data and the picture left as they were (#832)."""
+        first, second = _plant(canvas, "Lettuce", 200.0), _plant(canvas, "Lettuce", 600.0)
         panel = _panel(canvas)
-        panel._name_edit.setText("")
+        qtbot.addWidget(panel)
+        panel._species_edit.setText("Lettuce")
         panel._on_search()
-        panel._replace_species_edit.setText("Pepper")
+        panel._replace_species_edit.setText("Spinach")
+        manager = canvas.command_manager
+
         panel._on_replace_species()
 
-        assert item._metadata["plant_species"]["common_name"] == "Pepper"
+        for plant in (first, second):
+            species = plant.metadata["plant_species"]
+            assert species["scientific_name"] == "Spinacia oleracea"
+            assert species["common_name"] == "Spinach"
+            assert plant.plant_species != "", "the plant's own species name changed with it"
+        assert manager.undo_depth == 1, "two plants, ONE undo step"
+        manager.undo()
+        for plant in (first, second):
+            assert plant.metadata["plant_species"]["scientific_name"] == "Lactuca sativa"
+        assert manager.undo_depth == 0
+
+    def test_an_unknown_species_changes_nothing_and_says_so(
+        self, canvas: CanvasView, qtbot: object, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        plant = _plant(canvas)
+        said: list[str] = []
+        monkeypatch.setattr(canvas, "set_status_message", said.append)
+        panel = _panel(canvas)
+        qtbot.addWidget(panel)
+        panel._on_search()
+        panel._replace_species_edit.setText("Moon cheese")
+        panel._on_replace_species()
+        assert said == ['No species named "Moon cheese" in the plant database']
+        assert plant.metadata["plant_species"]["scientific_name"] == "Lactuca sativa"
+        assert canvas.command_manager.undo_depth == 0
+
+    def test_only_plants_with_a_species_are_changed(
+        self, canvas: CanvasView, qtbot: object
+    ) -> None:
+        plant = _plant(canvas)
+        rect = _make_rect(canvas, name="Shed")
+        rect._metadata = {"plant_species": {"common_name": "Lettuce"}}  # not a plant
+        panel = _panel(canvas)
+        qtbot.addWidget(panel)
+        panel._on_search()
+        panel._replace_species_edit.setText("Spinach")
+        panel._on_replace_species()
+        assert plant.metadata["plant_species"]["scientific_name"] == "Spinacia oleracea"
+        assert rect.metadata["plant_species"] == {"common_name": "Lettuce"}
+
+    def test_a_constrained_plant_is_left_alone(self, canvas: CanvasView, qtbot: object) -> None:
+        from open_garden_planner.core.constraints import AnchorRef
+        from open_garden_planner.core.measure_snapper import AnchorType
+
+        free = _plant(canvas, "Lettuce", 200.0)
+        held, partner = _plant(canvas, "Lettuce", 600.0), _plant(canvas, "Lettuce", 900.0)
+        canvas._canvas_scene.constraint_graph.add_constraint(
+            AnchorRef(held.item_id, AnchorType.CENTER),
+            AnchorRef(partner.item_id, AnchorType.CENTER), 300.0)
+        panel = _panel(canvas)
+        qtbot.addWidget(panel)
+        panel._on_search()
+        panel._replace_species_edit.setText("Spinach")
+        panel._on_replace_species()
+        assert free.metadata["plant_species"]["scientific_name"] == "Spinacia oleracea"
+        for stuck in (held, partner):
+            assert stuck.metadata["plant_species"]["scientific_name"] == "Lactuca sativa"
+
+    def test_plants_that_already_have_the_species_push_no_step(
+        self, canvas: CanvasView, qtbot: object, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _plant(canvas, "Spinach")
+        said: list[str] = []
+        monkeypatch.setattr(canvas, "set_status_message", said.append)
+        panel = _panel(canvas)
+        qtbot.addWidget(panel)
+        panel._on_search()
+        panel._replace_species_edit.setText("Spinach")
+        panel._on_replace_species()
+        assert said == ["The matching plants already have that species"]
+        assert canvas.command_manager.undo_depth == 0
 
     def test_replace_species_no_match_does_nothing(
         self, canvas: CanvasView, qtbot: object
