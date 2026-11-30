@@ -14,6 +14,7 @@ bed-capable shape exposes all bed actions
 `docs/08-crosscutting-concepts/` § 8.12.
 """
 
+import contextlib
 import uuid
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
@@ -555,8 +556,6 @@ class PositionLockMixin:
         canvas frame. Positioned at the item's top-left in scene coordinates.
         """
         try:
-            import contextlib
-
             from PyQt6.QtWidgets import QGraphicsItem
 
             locked = self.is_position_locked()
@@ -687,7 +686,6 @@ class PositionLockMixin:
                         manager.execute(add_cmd) if manager is not None else add_cmd.execute()
                 else:
                     manager.execute(add_cmd) if manager is not None else add_cmd.execute()
-            import contextlib
 
             with contextlib.suppress(Exception):
                 self.refresh_lock_badge()
@@ -1464,7 +1462,6 @@ class GardenItemMixin(PositionLockMixin):
 
     def remove_child_id(self, child_id: uuid.UUID) -> None:
         """Remove a child item UUID (no error if absent)."""
-        import contextlib
         with contextlib.suppress(ValueError):
             self._child_item_ids.remove(child_id)
 
@@ -2201,8 +2198,6 @@ class GardenItemMixin(PositionLockMixin):
         (ADR-084). Only items of the same concrete class as *self* are affected
         (safe for mixed multi-selections).
         """
-        import contextlib
-
         from open_garden_planner.core.object_properties import PropertyRefused
         from open_garden_planner.ui.operations.properties import run_object_type_change
 
