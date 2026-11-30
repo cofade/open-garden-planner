@@ -732,6 +732,15 @@ def _validate_with_preset(
     return after, {key: (preset | rest)[key] for key in values}
 
 
+def _naming(item: Any, refused: PropertyRefused) -> PropertyRefused:
+    """``refused`` with the object it is about named first: in a request for several
+    objects, the agent must be able to tell which one failed. The sentence itself is
+    kept whole."""
+    facts = item_facts(item)
+    who = f"{facts.object_type or facts.kind} object {getattr(item, 'item_id', '?')}"
+    return PropertyRefused(refused.code, f"{who}: {refused.message}")
+
+
 def apply_object_properties(items: Iterable[QGraphicsItem], values: Mapping[str, Any]) -> Command:
     """ONE command that sets every value on every item; nothing is changed here.
 
@@ -753,7 +762,12 @@ def apply_object_properties(items: Iterable[QGraphicsItem], values: Mapping[str,
     checked = []
     for item in targets:
         agent_values = {key: _agent_form(value) for key, value in values.items()}
-        checked.append((item, *_validate_with_preset(item_facts(item), agent_values)))
+        try:
+            checked.append((item, *_validate_with_preset(item_facts(item), agent_values)))
+        except PropertyRefused as refused:
+            if len(targets) == 1:
+                raise
+            raise _naming(item, refused) from refused
     commands: list[Command] = []
     for item, _facts, normalised in checked:
         if "path_fence_style" in normalised:
@@ -838,7 +852,8 @@ def object_type_command(items: Iterable[QGraphicsItem], object_type: ObjectType)
             else:
                 message = (f"A {facts.kind} cannot become {object_type.name}; it can become one of "
                            f"{', '.join(t.name for t in valid)}.")
-            raise PropertyRefused("not_applicable", message)
+            refused = PropertyRefused("not_applicable", message)
+            raise _naming(item, refused) if len(targets) > 1 else refused
     commands: list[Command] = []
     for item in targets:
         if item.object_type == object_type:

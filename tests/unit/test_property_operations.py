@@ -245,6 +245,36 @@ def test_a_valid_key_on_one_object_is_refused_when_another_lacks_it(ctx: OpConte
     assert _state(ctx, house, bed) == before
 
 
+def test_a_refusal_for_several_objects_names_the_one_that_failed(ctx: OpContext) -> None:
+    """Live dogfood of #816: a rectangle and a path with stroke_width 50 were refused
+    with "must be from 0.5 to 20, not 50", not saying which object. The path takes
+    50 cm; the rectangle's outline does not, and the message now names it."""
+    rect, path = _add(ctx, MAKERS["rect"]()), _add(ctx, MAKERS["path"]())
+    before = _state(ctx, rect, path)
+    with pytest.raises(PropertyRefused) as refused:
+        ops.set_object_properties(ctx, item_ids=[_id(rect), _id(path)],
+                                  properties={"stroke_width": 50})
+    assert refused.value.code == "out_of_range"
+    assert str(refused.value).startswith(f"GENERIC_RECTANGLE object {_id(rect)}: ")
+    assert "not 50" in str(refused.value)
+    assert _state(ctx, rect, path) == before and ctx.command_manager.undo_depth == 0
+    # one object: the sentence alone, as before
+    with pytest.raises(PropertyRefused) as alone:
+        ops.set_object_properties(ctx, item_ids=[_id(rect)], properties={"stroke_width": 50})
+    assert not str(alone.value).startswith("GENERIC_RECTANGLE object")
+
+
+def test_a_type_change_refusal_for_several_objects_names_the_one_that_failed(
+    ctx: OpContext,
+) -> None:
+    rect, line = _add(ctx, MAKERS["rect"]()), _add(ctx, _line(0))
+    with pytest.raises(PropertyRefused) as refused:
+        ops.change_object_type(ctx, item_ids=[_id(rect), _id(line)], object_type="HOUSE")
+    assert refused.value.code == "not_applicable"
+    assert str(refused.value).startswith(f"PATH object {_id(line)}: A polyline cannot become HOUSE")
+    assert ctx.command_manager.undo_depth == 0
+
+
 @pytest.mark.parametrize("item_id", ["nonsense", "00000000-0000-0000-0000-000000000000"])
 def test_an_unknown_id_is_refused_before_anything_changes(ctx: OpContext, item_id: str) -> None:
     bed = _add(ctx, MAKERS["bed"]())
