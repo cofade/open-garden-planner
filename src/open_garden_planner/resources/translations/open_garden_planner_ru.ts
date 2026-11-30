@@ -575,6 +575,11 @@
     <context>
         <name>CanvasView</name>
         <message>
+            <location filename="../../ui/canvas/clipboard_operations.py" line="597" />
+            <source>A 1 by 1 grid has no copies</source>
+            <translation>Сетка 1 × 1 не содержит копий</translation>
+        </message>
+        <message>
             <source>A building and its roof ridge cannot be split</source>
             <translation type="vanished">Здание и его конёк нельзя разделить</translation>
         </message>
@@ -589,19 +594,29 @@
             <translation>Форму с ограничениями нельзя разделить</translation>
         </message>
         <message>
+            <location filename="../../ui/canvas/clipboard_operations.py" line="608" />
+            <source>A copy would lie past the canvas edge, so its constraint could not hold; turn off constraints or use a smaller spacing</source>
+            <translation>Копия оказалась бы за краем холста, и её ограничение не могло бы выполняться; отключите ограничения или уменьшите шаг</translation>
+        </message>
+        <message>
             <location filename="../../ui/canvas/canvas_view.py" line="6014" />
             <source>All shapes must be on the same layer</source>
             <translation>Все фигуры должны быть на одном слое</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6157" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6162" />
             <source>Already at back</source>
             <translation>Уже на заднем плане</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6156" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6161" />
             <source>Already at front</source>
             <translation>Уже на переднем плане</translation>
+        </message>
+        <message>
+            <location filename="../../ui/canvas/clipboard_operations.py" line="593" />
+            <source>An array value is out of range</source>
+            <translation>Значение массива вне допустимого диапазона</translation>
         </message>
         <message>
             <location filename="../../ui/canvas/canvas_view.py" line="2245" />
@@ -653,7 +668,7 @@
             <translation>Булева операция {op}</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6035" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6040" />
             <source>Boolean {op} produced an empty result</source>
             <translation>Булева операция {op} дала пустой результат</translation>
         </message>
@@ -701,27 +716,27 @@
             <translation type="vanished">Создана параллельная линия на расстоянии {dist:.1f} см</translation>
         </message>
         <message>
-            <location filename="../../core/tools/offset_tool.py" line="526" />
+            <location filename="../../core/tools/offset_tool.py" line="525" />
             <source>Created a parallel line at {dist}</source>
             <translation>Параллельная линия создана на расстоянии {dist}</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/clipboard_operations.py" line="531" />
+            <location filename="../../ui/canvas/clipboard_operations.py" line="535" />
             <source>Created array of {count} items along path</source>
             <translation>Создан массив из {count} объектов вдоль пути</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/clipboard_operations.py" line="474" />
+            <location filename="../../ui/canvas/clipboard_operations.py" line="478" />
             <source>Created circular array of {count} items</source>
             <translation>Создан круговой массив из {count} объектов</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/clipboard_operations.py" line="435" />
+            <location filename="../../ui/canvas/clipboard_operations.py" line="439" />
             <source>Created grid array of {count} items ({rows}×{cols})</source>
             <translation>Создан сетчатый массив из {count} объектов ({rows}×{cols})</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/clipboard_operations.py" line="396" />
+            <location filename="../../ui/canvas/clipboard_operations.py" line="400" />
             <source>Created linear array of {count} items</source>
             <translation>Создан линейный массив из {count} объектов</translation>
         </message>
@@ -730,7 +745,7 @@
             <translation type="vanished">Создан отступ {dir} на {dist:.1f} см</translation>
         </message>
         <message>
-            <location filename="../../core/tools/offset_tool.py" line="533" />
+            <location filename="../../core/tools/offset_tool.py" line="532" />
             <source>Created {dir} offset of {dist}</source>
             <translation>Создано смещение {dir} на {dist}</translation>
         </message>
@@ -760,7 +775,7 @@
             <translation>Расстояние в см</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6117" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6122" />
             <source>Distance must be positive</source>
             <translation>Расстояние должно быть положительным</translation>
         </message>
@@ -818,6 +833,11 @@
             <location filename="../../ui/canvas/canvas_view.py" line="749" />
             <source>Garden Light</source>
             <translation>Садовый фонарь</translation>
+        </message>
+        <message>
+            <location filename="../../ui/canvas/clipboard_operations.py" line="598" />
+            <source>Give either a count or a spacing</source>
+            <translation>Укажите либо количество, либо шаг</translation>
         </message>
         <message>
             <location filename="../../ui/canvas/canvas_view.py" line="652" />
@@ -879,12 +899,12 @@
             <translation>Импортировать фоновое изображение…</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6121" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6126" />
             <source>Invalid distance. Enter a length such as 12' 6" or 150 in.</source>
             <translation>Недопустимое расстояние. Введите длину, например 12' 6" или 150 in.</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6120" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6125" />
             <source>Invalid distance. Enter a number in centimeters.</source>
             <translation>Некорректное расстояние. Введите число в сантиметрах.</translation>
         </message>
@@ -909,17 +929,22 @@
             <translation>С</translation>
         </message>
         <message>
+            <location filename="../../ui/canvas/clipboard_operations.py" line="595" />
+            <source>No copies could be made</source>
+            <translation>Не удалось создать ни одной копии</translation>
+        </message>
+        <message>
             <location filename="../../ui/canvas/canvas_view.py" line="5757" />
             <source>No group selected</source>
             <translation>Группа не выбрана</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6159" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6164" />
             <source>No overlapping object behind</source>
             <translation>Нет перекрывающегося объекта сзади</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6158" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6163" />
             <source>No overlapping object in front</source>
             <translation>Нет перекрывающегося объекта спереди</translation>
         </message>
@@ -936,9 +961,14 @@
             <translation>Нечего вставлять</translation>
         </message>
         <message>
-            <location filename="../../core/tools/offset_tool.py" line="520" />
+            <location filename="../../core/tools/offset_tool.py" line="597" />
             <source>Offset result is empty — try a smaller distance</source>
             <translation>Результат смещения пуст — попробуйте уменьшить расстояние</translation>
+        </message>
+        <message>
+            <location filename="../../core/tools/offset_tool.py" line="609" />
+            <source>Offsetting a polygon needs the optional package pyclipper</source>
+            <translation>Для смещения многоугольника нужен дополнительный пакет pyclipper</translation>
         </message>
         <message>
             <location filename="../../ui/canvas/canvas_view.py" line="5808" />
@@ -1046,23 +1076,23 @@
             <translation>Выберите 2 или более объектов для группировки</translation>
         </message>
         <message>
-            <location filename="../../core/tools/offset_tool.py" line="487" />
+            <location filename="../../core/tools/offset_tool.py" line="488" />
             <source>Select a shape to offset</source>
             <translation>Выберите фигуру для смещения</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6155" />
-            <location filename="../../ui/canvas/canvas_view.py" line="6162" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6160" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6167" />
             <source>Select an object to arrange</source>
             <translation>Выберите объект для упорядочивания</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6132" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6137" />
             <source>Select at least 2 objects to align</source>
             <translation>Выберите не менее 2 объектов для выравнивания</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6176" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6181" />
             <source>Select at least 3 objects to distribute</source>
             <translation>Выберите не менее 3 объектов для распределения</translation>
         </message>
@@ -1072,17 +1102,17 @@
             <translation>Выберите как минимум две фигуры (для пересечения и вычитания требуется ровно две)</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/clipboard_operations.py" line="446" />
+            <location filename="../../ui/canvas/clipboard_operations.py" line="450" />
             <source>Select exactly one item to create a circular array</source>
             <translation>Выберите ровно один объект для создания кругового массива</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/clipboard_operations.py" line="407" />
+            <location filename="../../ui/canvas/clipboard_operations.py" line="411" />
             <source>Select exactly one item to create a grid array</source>
             <translation>Выберите ровно один объект для создания сетчатого массива</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/clipboard_operations.py" line="368" />
+            <location filename="../../ui/canvas/clipboard_operations.py" line="372" />
             <source>Select exactly one item to create a linear array</source>
             <translation>Выберите ровно один объект для создания линейного массива</translation>
         </message>
@@ -1095,8 +1125,8 @@
             <translation type="vanished">Выберите одну замкнутую форму для разделения</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/clipboard_operations.py" line="493" />
-            <location filename="../../ui/canvas/clipboard_operations.py" line="508" />
+            <location filename="../../ui/canvas/clipboard_operations.py" line="497" />
+            <location filename="../../ui/canvas/clipboard_operations.py" line="512" />
             <source>Select one item and one polyline path for array along path</source>
             <translation>Выберите один объект и одну ломаную траекторию для массива вдоль пути</translation>
         </message>
@@ -1105,7 +1135,7 @@
             <translation type="vanished">Фигуры должны пересекаться для выполнения булевых операций</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6033" />
+            <location filename="../../ui/canvas/canvas_view.py" line="6038" />
             <source>Shapes must overlap for this operation</source>
             <translation>Для этой операции фигуры должны перекрываться</translation>
         </message>
@@ -1150,12 +1180,37 @@
             <translation>Терраса/Патио</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6028" />
+            <location filename="../../ui/canvas/clipboard_operations.py" line="605" />
+            <source>That spacing would place more than {limit} copies; use a larger spacing</source>
+            <translation>При таком шаге получится более {limit} копий; увеличьте шаг</translation>
+        </message>
+        <message>
+            <location filename="../../ui/canvas/canvas_view.py" line="6033" />
             <source>The merged outline would contain a hole; keep the shapes separate</source>
             <translation>Объединённый контур содержал бы отверстие; оставьте фигуры раздельными</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/canvas_view.py" line="6037" />
+            <location filename="../../core/tools/offset_tool.py" line="600" />
+            <source>The offset distance is too small</source>
+            <translation>Расстояние смещения слишком мало</translation>
+        </message>
+        <message>
+            <location filename="../../ui/canvas/clipboard_operations.py" line="603" />
+            <source>The path cannot be its own copy</source>
+            <translation>Путь не может быть собственной копией</translation>
+        </message>
+        <message>
+            <location filename="../../ui/canvas/clipboard_operations.py" line="604" />
+            <source>The path has no length</source>
+            <translation>У пути нет длины</translation>
+        </message>
+        <message>
+            <location filename="../../ui/canvas/clipboard_operations.py" line="602" />
+            <source>The path must be a polyline</source>
+            <translation>Путь должен быть ломаной линией</translation>
+        </message>
+        <message>
+            <location filename="../../ui/canvas/canvas_view.py" line="6042" />
             <source>The result would have {count} vertices; the plan supports at most {limit}. Keep the shapes separate.</source>
             <translation>Результат содержал бы {count} вершин; план поддерживает не более {limit}. Оставьте фигуры раздельными.</translation>
         </message>
@@ -1163,6 +1218,11 @@
             <location filename="../../ui/canvas/canvas_view.py" line="5817" />
             <source>The roof ridge is on a locked layer</source>
             <translation>Конёк крыши находится на заблокированном слое</translation>
+        </message>
+        <message>
+            <location filename="../../ui/canvas/canvas_view.py" line="6028" />
+            <source>The second shape lies inside the first; subtracting it would leave a hole, so keep the shapes separate</source>
+            <translation>Вторая фигура лежит внутри первой; её вычитание оставило бы отверстие, поэтому оставьте фигуры раздельными</translation>
         </message>
         <message>
             <location filename="../../ui/canvas/canvas_view.py" line="3937" />
@@ -1197,6 +1257,11 @@
             <translation>Фигуры содержат разные данные; оставьте их раздельными или согласуйте их данные</translation>
         </message>
         <message>
+            <location filename="../../ui/canvas/clipboard_operations.py" line="599" />
+            <source>The start and end offsets together must stay below 100 %</source>
+            <translation>Начальный и конечный отступы вместе должны быть меньше 100 %</translation>
+        </message>
+        <message>
             <location filename="../../ui/canvas/canvas_view.py" line="3811" />
             <source>This edge length belongs to a rigid shape. Remove the constraint and resize the shape instead.</source>
             <translation>Эта длина ребра принадлежит жёсткой фигуре. Удалите ограничение и измените размер фигуры.</translation>
@@ -1205,6 +1270,26 @@
             <location filename="../../ui/canvas/canvas_view.py" line="5752" />
             <source>This group has an unsupported transform and cannot be edited</source>
             <translation>Эта группа имеет неподдерживаемое преобразование и не может быть изменена</translation>
+        </message>
+        <message>
+            <location filename="../../core/tools/offset_tool.py" line="603" />
+            <source>This object cannot be offset</source>
+            <translation>Этот объект нельзя сместить</translation>
+        </message>
+        <message>
+            <location filename="../../ui/canvas/clipboard_operations.py" line="590" />
+            <source>This object cannot be repeated in an array</source>
+            <translation>Этот объект нельзя повторить в массиве</translation>
+        </message>
+        <message>
+            <location filename="../../ui/canvas/clipboard_operations.py" line="596" />
+            <source>This object cannot carry distance constraints</source>
+            <translation>Этот объект не может иметь ограничений расстояния</translation>
+        </message>
+        <message>
+            <location filename="../../core/tools/offset_tool.py" line="606" />
+            <source>This offset direction does not fit the object</source>
+            <translation>Это направление смещения не подходит для объекта</translation>
         </message>
         <message>
             <location filename="../../ui/canvas/canvas_view.py" line="5813" />
@@ -1242,7 +1327,7 @@
             <translation>Разгруппируйте форму перед разделением</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/selection.py" line="266" />
+            <location filename="../../ui/operations/selection.py" line="206" />
             <source>Ungroup {n} groups</source>
             <translation>Разгруппировать {n} групп</translation>
         </message>
@@ -1302,12 +1387,12 @@
             <translation>Y</translation>
         </message>
         <message>
-            <location filename="../../core/tools/offset_tool.py" line="531" />
+            <location filename="../../core/tools/offset_tool.py" line="530" />
             <source>inward</source>
             <translation>внутрь</translation>
         </message>
         <message>
-            <location filename="../../core/tools/offset_tool.py" line="531" />
+            <location filename="../../core/tools/offset_tool.py" line="530" />
             <source>outward</source>
             <translation>наружу</translation>
         </message>
@@ -1366,17 +1451,17 @@
     <context>
         <name>ChamferTool</name>
         <message>
-            <location filename="../../core/tools/chamfer_tool.py" line="134" />
+            <location filename="../../core/tools/chamfer_tool.py" line="122" />
             <source>Cannot edit this corner: a constraint is attached to it or to its edges</source>
             <translation>Невозможно изменить этот угол: к нему или его рёбрам привязано ограничение</translation>
         </message>
         <message>
-            <location filename="../../core/tools/chamfer_tool.py" line="126" />
+            <location filename="../../core/tools/chamfer_tool.py" line="116" />
             <source>Cannot edit this corner: the object is inside a group</source>
             <translation>Невозможно изменить этот угол: объект находится в группе</translation>
         </message>
         <message>
-            <location filename="../../core/tools/chamfer_tool.py" line="130" />
+            <location filename="../../core/tools/chamfer_tool.py" line="119" />
             <source>Cannot edit this corner: this object type has no polygonal form</source>
             <translation>Невозможно изменить этот угол: этот тип объекта не имеет полигональной формы</translation>
         </message>
@@ -1388,7 +1473,7 @@
             <translation>Фаска</translation>
         </message>
         <message>
-            <location filename="../../core/tools/chamfer_tool.py" line="118" />
+            <location filename="../../core/tools/chamfer_tool.py" line="128" />
             <source>Chamfer distance too large for this corner</source>
             <translation>Расстояние для фаски слишком велико для этого угла</translation>
         </message>
@@ -1597,99 +1682,104 @@
     <context>
         <name>Commands</name>
         <message>
-            <location filename="../../core/commands.py" line="2745" />
+            <location filename="../../core/commands.py" line="2816" />
             <source>Add constraint</source>
             <translation>Добавить ограничение</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4960" />
+            <location filename="../../core/commands.py" line="5064" />
             <source>Add garden journal note</source>
             <translation>Добавить запись в садовый журнал</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4729" />
+            <location filename="../../core/commands.py" line="4833" />
             <source>Add harvest entry</source>
             <translation>Добавить запись об урожае</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3839" />
+            <location filename="../../core/commands.py" line="3943" />
             <source>Add layer '{name}'</source>
             <translation>Добавить слой '{name}'</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4582" />
+            <location filename="../../core/commands.py" line="4686" />
             <source>Add pest/disease log</source>
             <translation>Добавить запись о вредителях/болезнях</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4454" />
+            <location filename="../../core/commands.py" line="4558" />
             <source>Add soil test</source>
             <translation>Добавить результат анализа почвы</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5067" />
+            <location filename="../../core/commands.py" line="5171" />
             <source>Add task</source>
             <translation>Добавить задачу</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="2433" />
+            <location filename="../../core/commands.py" line="2504" />
             <source>Add vertex</source>
             <translation>Добавить узел</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/selection.py" line="408" />
+            <location filename="../../ui/operations/selection.py" line="348" />
             <source>Align bottom</source>
             <translation>Выровнять по нижнему краю</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/selection.py" line="409" />
+            <location filename="../../ui/operations/selection.py" line="349" />
             <source>Align center horizontally</source>
             <translation>Выровнять по центру горизонтально</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/selection.py" line="410" />
+            <location filename="../../ui/operations/selection.py" line="350" />
             <source>Align center vertically</source>
             <translation>Выровнять по центру вертикально</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="2502" />
-            <location filename="../../ui/operations/selection.py" line="412" />
+            <location filename="../../core/commands.py" line="2573" />
+            <location filename="../../ui/operations/selection.py" line="352" />
             <source>Align items</source>
             <translation>Выровнять объекты</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/selection.py" line="405" />
+            <location filename="../../ui/operations/selection.py" line="345" />
             <source>Align left</source>
             <translation>Выровнять по левому краю</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/selection.py" line="406" />
+            <location filename="../../ui/operations/selection.py" line="346" />
             <source>Align right</source>
             <translation>Выровнять по правому краю</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/selection.py" line="407" />
+            <location filename="../../ui/operations/selection.py" line="347" />
             <source>Align top</source>
             <translation>Выровнять по верхнему краю</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="1895" />
-            <location filename="../../ui/operations/garden.py" line="1250" />
+            <location filename="../../core/commands.py" line="1966" />
+            <location filename="../../ui/operations/garden.py" line="1275" />
             <source>Apply species data</source>
             <translation>Применить данные о виде растения</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3634" />
+            <location filename="../../core/commands.py" line="3738" />
             <source>Array along path ({count} copies)</source>
             <translation>Массив вдоль пути ({count} копий)</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3313" />
+            <location filename="../../core/commands.py" line="3384" />
             <source>Attach plant to bed</source>
             <translation>Привязать растение к грядке</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3528" />
+            <location filename="../../core/commands.py" line="813" />
+            <source>Bezier curve</source>
+            <translation>кривая Безье</translation>
+        </message>
+        <message>
+            <location filename="../../core/commands.py" line="3632" />
             <source>Boolean {operation}</source>
             <translation>Булева операция: {operation}</translation>
         </message>
@@ -1704,7 +1794,7 @@
             <translation>Переместить {count} объект(а/ов) на передний план</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4416" />
+            <location filename="../../core/commands.py" line="4520" />
             <source>Chamfer corner</source>
             <translation>Сделать фаску на углу</translation>
         </message>
@@ -1724,17 +1814,17 @@
             <translation>Изменить свойства</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="1721" />
+            <location filename="../../core/commands.py" line="1792" />
             <source>Change type</source>
             <translation>Изменить тип</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="1618" />
+            <location filename="../../core/commands.py" line="1689" />
             <source>Change {property}</source>
             <translation>Изменить {property}</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3044" />
+            <location filename="../../core/commands.py" line="3115" />
             <source>Create circular array ({count} items)</source>
             <translation>Создать круговой массив ({count} элементов)</translation>
         </message>
@@ -1744,149 +1834,149 @@
             <translation>Создать набор ярусов посадок</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="2967" />
+            <location filename="../../core/commands.py" line="3038" />
             <source>Create grid array ({count} items)</source>
             <translation>Создать массив по сетке ({count} элементов)</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="2878" />
+            <location filename="../../core/commands.py" line="2949" />
             <source>Create linear array ({count} items)</source>
             <translation>Создать линейный массив ({count} элементов)</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="874" />
+            <location filename="../../core/commands.py" line="945" />
             <source>Create {count} {item_type}</source>
             <translation>Создать {count} {item_type}</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="785" />
-            <location filename="../../core/commands.py" line="871" />
+            <location filename="../../core/commands.py" line="855" />
+            <location filename="../../core/commands.py" line="942" />
             <source>Create {item_type}</source>
             <translation>Создать {item_type}</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5198" />
+            <location filename="../../core/commands.py" line="5302" />
             <source>Delete camera tour</source>
             <translation>Удалить облёт камеры</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5036" />
+            <location filename="../../core/commands.py" line="5140" />
             <source>Delete garden journal note</source>
             <translation>Удалить запись из садового журнала</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4849" />
+            <location filename="../../core/commands.py" line="4953" />
             <source>Delete harvest entry</source>
             <translation>Удалить запись об урожае</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="966" />
+            <location filename="../../core/commands.py" line="1037" />
             <source>Delete item</source>
             <translation>Удалить объект</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3911" />
+            <location filename="../../core/commands.py" line="4015" />
             <source>Delete layer '{name}'</source>
             <translation>Удалить слой '{name}'</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4662" />
+            <location filename="../../core/commands.py" line="4766" />
             <source>Delete pest/disease log</source>
             <translation>Удалить запись о вредителях/болезнях</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4542" />
+            <location filename="../../core/commands.py" line="4646" />
             <source>Delete soil test</source>
             <translation>Удалить результат анализа почвы</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5111" />
+            <location filename="../../core/commands.py" line="5215" />
             <source>Delete task</source>
             <translation>Удалить задачу</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="2539" />
+            <location filename="../../core/commands.py" line="2610" />
             <source>Delete vertex</source>
             <translation>Удалить узел</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="967" />
+            <location filename="../../core/commands.py" line="1038" />
             <source>Delete {count} items</source>
             <translation>Удалить {count} объектов</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3312" />
+            <location filename="../../core/commands.py" line="3383" />
             <source>Detach plant from bed</source>
             <translation>Отвязать растение от грядки</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/selection.py" line="418" />
+            <location filename="../../ui/operations/selection.py" line="358" />
             <source>Distribute horizontally</source>
             <translation>Распределить по горизонтали</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/selection.py" line="421" />
+            <location filename="../../ui/operations/selection.py" line="361" />
             <source>Distribute items</source>
             <translation>Распределить объекты</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/selection.py" line="419" />
+            <location filename="../../ui/operations/selection.py" line="359" />
             <source>Distribute vertically</source>
             <translation>Распределить по вертикали</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3256" />
+            <location filename="../../core/commands.py" line="3327" />
             <source>Edit constraint distance</source>
             <translation>Редактировать расстояние ограничения</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4995" />
+            <location filename="../../core/commands.py" line="5099" />
             <source>Edit garden journal note</source>
             <translation>Редактировать запись в садовом журнале</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4783" />
+            <location filename="../../core/commands.py" line="4887" />
             <source>Edit harvest entry</source>
             <translation>Редактировать запись об урожае</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4622" />
+            <location filename="../../core/commands.py" line="4726" />
             <source>Edit pest/disease log</source>
             <translation>Редактировать запись о вредителях/болезнях</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="2209" />
-            <location filename="../../core/commands.py" line="2287" />
+            <location filename="../../core/commands.py" line="2280" />
+            <location filename="../../core/commands.py" line="2358" />
             <source>Edit plant details</source>
             <translation>Редактировать данные растения</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4498" />
+            <location filename="../../core/commands.py" line="4602" />
             <source>Edit soil test</source>
             <translation>Редактировать результат анализа почвы</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5089" />
+            <location filename="../../core/commands.py" line="5193" />
             <source>Edit task</source>
             <translation>Редактировать задачу</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4293" />
+            <location filename="../../core/commands.py" line="4397" />
             <source>Extend polyline</source>
             <translation>Удлинить полилинию</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4405" />
+            <location filename="../../core/commands.py" line="4509" />
             <source>Fillet corner</source>
             <translation>Скруглить угол</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3345" />
+            <location filename="../../core/commands.py" line="3416" />
             <source>Group {count} items</source>
             <translation>Сгруппировать {count} объектов</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4143" />
+            <location filename="../../core/commands.py" line="4247" />
             <source>Hide layer '{name}'</source>
             <translation>Скрыть слой '{name}'</translation>
         </message>
@@ -1896,22 +1986,22 @@
             <translation>Вставить гильдию растений</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4148" />
+            <location filename="../../core/commands.py" line="4252" />
             <source>Lock layer '{name}'</source>
             <translation>Заблокировать слой '{name}'</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3125" />
+            <location filename="../../core/commands.py" line="3196" />
             <source>Mirror {count} item(s) (copy)</source>
             <translation>Отразить {count} объект(а/ов) (создать копию)</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3128" />
+            <location filename="../../core/commands.py" line="3199" />
             <source>Mirror {count} item(s) (move)</source>
             <translation>Отразить {count} объект(а/ов) (переместить)</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="1511" />
+            <location filename="../../core/commands.py" line="1582" />
             <location filename="../../ui/canvas/canvas_view.py" line="4254" />
             <location filename="../../ui/operations/objects.py" line="370" />
             <source>Move item</source>
@@ -1929,23 +2019,23 @@
             <translation>Переместить объекты (с ограничениями)</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="2353" />
-            <location filename="../../core/commands.py" line="2608" />
+            <location filename="../../core/commands.py" line="2424" />
+            <location filename="../../core/commands.py" line="2679" />
             <source>Move vertex</source>
             <translation>Переместить узел</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3745" />
+            <location filename="../../core/commands.py" line="3849" />
             <source>Move {count} item(s) to layer '{name}'</source>
             <translation>Переместить {count} объект(а/ов) на слой '{name}'</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="1512" />
+            <location filename="../../core/commands.py" line="1583" />
             <source>Move {count} items</source>
             <translation>Переместить {count} объектов</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="634" />
+            <location filename="../../core/commands.py" line="677" />
             <source>Re-link plants to beds</source>
             <translation>Повторно привязать растения к грядкам</translation>
         </message>
@@ -1955,42 +2045,42 @@
             <translation>Реперная точка</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="2812" />
+            <location filename="../../core/commands.py" line="2883" />
             <source>Remove constraint</source>
             <translation>Удалить ограничение</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5181" />
+            <location filename="../../core/commands.py" line="5285" />
             <source>Rename camera tour</source>
             <translation>Переименовать облёт камеры</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3974" />
+            <location filename="../../core/commands.py" line="4078" />
             <source>Rename layer to '{name}'</source>
             <translation>Переименовать слой в '{name}'</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4011" />
+            <location filename="../../core/commands.py" line="4115" />
             <source>Reorder layers</source>
             <translation>Изменить порядок слоёв</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="2387" />
+            <location filename="../../core/commands.py" line="2458" />
             <source>Reshape curve</source>
             <translation>Изменить форму кривой</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="1983" />
+            <location filename="../../core/commands.py" line="2054" />
             <source>Resize item</source>
             <translation>Изменить размер объекта</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="2116" />
+            <location filename="../../core/commands.py" line="2187" />
             <source>Rotate item</source>
             <translation>Повернуть объект</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5164" />
+            <location filename="../../core/commands.py" line="5268" />
             <source>Save camera tour</source>
             <translation>Сохранить облёт камеры</translation>
         </message>
@@ -2005,54 +2095,59 @@
             <translation>Отправить {count} объект(а/ов) на задний план</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4928" />
+            <location filename="../../core/commands.py" line="5032" />
             <source>Set north orientation</source>
             <translation>Задать направление на север</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4154" />
+            <location filename="../../core/commands.py" line="4258" />
             <source>Set opacity of layer '{name}' to {pct}%</source>
             <translation>Задать непрозрачность слоя «{name}»: {pct} %</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4896" />
+            <location filename="../../core/commands.py" line="5000" />
             <source>Set succession plan</source>
             <translation>Задать план смены культур</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4140" />
+            <location filename="../../core/commands.py" line="4244" />
             <source>Show layer '{name}'</source>
             <translation>Показать слой '{name}'</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3581" />
+            <location filename="../../core/commands.py" line="3685" />
             <source>Split shape</source>
             <translation>Разделить форму</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4239" />
+            <location filename="../../core/commands.py" line="4343" />
             <source>Trim polygon edge</source>
             <translation>Обрезать край полигона</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4193" />
+            <location filename="../../core/commands.py" line="4297" />
             <source>Trim polyline</source>
             <translation>Обрезать полилинию</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4267" />
+            <location filename="../../core/commands.py" line="4371" />
             <source>Trim rectangle edge</source>
             <translation>Обрезать край прямоугольника</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3454" />
+            <location filename="../../core/commands.py" line="3555" />
             <source>Ungroup</source>
             <translation>Разгруппировать</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4151" />
+            <location filename="../../core/commands.py" line="4255" />
             <source>Unlock layer '{name}'</source>
             <translation>Разблокировать слой «{name}»</translation>
+        </message>
+        <message>
+            <location filename="../../core/commands.py" line="811" />
+            <source>arc</source>
+            <translation>дуга</translation>
         </message>
         <message>
             <location filename="../../core/object_properties.py" line="366" />
@@ -2083,6 +2178,11 @@
             <location filename="../../core/object_properties.py" line="405" />
             <source>container soil volume</source>
             <translation>объём грунта в контейнере</translation>
+        </message>
+        <message>
+            <location filename="../../core/commands.py" line="803" />
+            <source>duplicated objects</source>
+            <translation>дублированные объекты</translation>
         </message>
         <message>
             <location filename="../../core/object_properties.py" line="368" />
@@ -2133,6 +2233,16 @@
             <translation>шаг сетки</translation>
         </message>
         <message>
+            <location filename="../../core/commands.py" line="809" />
+            <source>helper circle</source>
+            <translation>вспомогательная окружность</translation>
+        </message>
+        <message>
+            <location filename="../../core/commands.py" line="807" />
+            <source>helper line</source>
+            <translation>вспомогательная линия</translation>
+        </message>
+        <message>
             <location filename="../../core/object_properties.py" line="436" />
             <source>italic</source>
             <translation>Курсив</translation>
@@ -2151,6 +2261,16 @@
             <location filename="../../core/object_properties.py" line="408" />
             <source>object height</source>
             <translation>Высота объекта</translation>
+        </message>
+        <message>
+            <location filename="../../core/commands.py" line="815" />
+            <source>offset shape</source>
+            <translation>смещённая фигура</translation>
+        </message>
+        <message>
+            <location filename="../../core/commands.py" line="805" />
+            <source>pasted objects</source>
+            <translation>вставленные объекты</translation>
         </message>
         <message>
             <location filename="../../core/object_properties.py" line="389" />
@@ -2216,6 +2336,11 @@
             <location filename="../../core/object_properties.py" line="384" />
             <source>stroke width</source>
             <translation>Толщина контура</translation>
+        </message>
+        <message>
+            <location filename="../../core/commands.py" line="817" />
+            <source>text</source>
+            <translation>текст</translation>
         </message>
         <message>
             <location filename="../../core/object_properties.py" line="437" />
@@ -3184,8 +3309,8 @@ Use the Constraint tool (K) to add one.</source>
     <context>
         <name>ConstructionCircleTool</name>
         <message>
-            <location filename="../../core/tools/construction_tool.py" line="138" />
-            <location filename="../../core/tools/construction_tool.py" line="143" />
+            <location filename="../../core/tools/construction_tool.py" line="146" />
+            <location filename="../../core/tools/construction_tool.py" line="151" />
             <source>Construction Circle</source>
             <translation>Вспомогательная окружность</translation>
         </message>
@@ -3201,10 +3326,23 @@ Use the Constraint tool (K) to add one.</source>
     <context>
         <name>ConstructionLineTool</name>
         <message>
-            <location filename="../../core/tools/construction_tool.py" line="37" />
-            <location filename="../../core/tools/construction_tool.py" line="42" />
+            <location filename="../../core/tools/construction_tool.py" line="39" />
+            <location filename="../../core/tools/construction_tool.py" line="44" />
             <source>Construction Line</source>
             <translation>Вспомогательная линия</translation>
+        </message>
+    </context>
+    <context>
+        <name>ConstructionTool</name>
+        <message>
+            <location filename="../../core/tools/construction_tool.py" line="259" />
+            <source>The helper circle is too small</source>
+            <translation>Вспомогательная окружность слишком мала</translation>
+        </message>
+        <message>
+            <location filename="../../core/tools/construction_tool.py" line="256" />
+            <source>The helper line is too short</source>
+            <translation>Вспомогательная линия слишком коротка</translation>
         </message>
     </context>
     <context>
@@ -4095,17 +4233,17 @@ Use 0.1 for DXF in mm, 100 for DXF in metres.</source>
     <context>
         <name>FilletTool</name>
         <message>
-            <location filename="../../core/tools/fillet_tool.py" line="152" />
+            <location filename="../../core/tools/fillet_tool.py" line="140" />
             <source>Cannot edit this corner: a constraint is attached to it or to its edges</source>
             <translation>Невозможно изменить этот угол: к нему или его рёбрам привязано ограничение</translation>
         </message>
         <message>
-            <location filename="../../core/tools/fillet_tool.py" line="144" />
+            <location filename="../../core/tools/fillet_tool.py" line="134" />
             <source>Cannot edit this corner: the object is inside a group</source>
             <translation>Невозможно изменить этот угол: объект находится в группе</translation>
         </message>
         <message>
-            <location filename="../../core/tools/fillet_tool.py" line="148" />
+            <location filename="../../core/tools/fillet_tool.py" line="137" />
             <source>Cannot edit this corner: this object type has no polygonal form</source>
             <translation>Невозможно изменить этот угол: этот тип объекта не имеет полигональной формы</translation>
         </message>
@@ -4117,7 +4255,7 @@ Use 0.1 for DXF in mm, 100 for DXF in metres.</source>
             <translation>Скругление</translation>
         </message>
         <message>
-            <location filename="../../core/tools/fillet_tool.py" line="136" />
+            <location filename="../../core/tools/fillet_tool.py" line="146" />
             <source>Fillet radius too large for this corner</source>
             <translation>Радиус скругления слишком велик для этого угла</translation>
         </message>
@@ -4148,6 +4286,11 @@ Use 0.1 for DXF in mm, 100 for DXF in metres.</source>
             <location filename="../../ui/panels/find_replace_panel.py" line="72" />
             <source>(any)</source>
             <translation>(любое)</translation>
+        </message>
+        <message>
+            <location filename="../../ui/panels/find_replace_panel.py" line="343" />
+            <source>(skipped {constrained} with constraints and {locked} on locked layers)</source>
+            <translation>(пропущено: {constrained} с ограничениями и {locked} на заблокированных слоях)</translation>
         </message>
         <message>
             <location filename="../../ui/panels/find_replace_panel.py" line="226" />
@@ -4191,14 +4334,18 @@ Use 0.1 for DXF in mm, 100 for DXF in metres.</source>
             <translation>Имя содержит:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/find_replace_panel.py" line="313" />
+            <location filename="../../ui/panels/find_replace_panel.py" line="320" />
             <source>No matching plant can take a new species</source>
             <translation>Ни одно из найденных растений не может получить новый вид</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/find_replace_panel.py" line="319" />
+            <location filename="../../ui/panels/find_replace_panel.py" line="328" />
+            <source>No species named "{name}" in the bundled plant database (online species are not searched here)</source>
+            <translation>Во встроенной базе растений нет вида «{name}» (онлайн-виды здесь не ищутся)</translation>
+        </message>
+        <message>
             <source>No species named "{name}" in the plant database</source>
-            <translation>В базе данных растений нет вида с названием "{name}"</translation>
+            <translation type="vanished">В базе данных растений нет вида с названием "{name}"</translation>
         </message>
         <message>
             <location filename="../../ui/panels/find_replace_panel.py" line="110" />
@@ -4206,7 +4353,7 @@ Use 0.1 for DXF in mm, 100 for DXF in metres.</source>
             <translation>Заменить культуру:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/find_replace_panel.py" line="330" />
+            <location filename="../../ui/panels/find_replace_panel.py" line="339" />
             <source>Replaced the species of {count} plant(s)</source>
             <translation>Вид заменён у растений: {count}</translation>
         </message>
@@ -4226,7 +4373,7 @@ Use 0.1 for DXF in mm, 100 for DXF in metres.</source>
             <translation>Культура содержит:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/find_replace_panel.py" line="327" />
+            <location filename="../../ui/panels/find_replace_panel.py" line="337" />
             <source>The matching plants already have that species</source>
             <translation>У найденных растений уже указан этот вид</translation>
         </message>
@@ -5978,7 +6125,7 @@ Would you like to recover this file?</source>
         </message>
         <message>
             <location filename="../../app/application.py" line="2073" />
-            <location filename="../../app/application.py" line="7032" />
+            <location filename="../../app/application.py" line="7042" />
             <source>Current season year — use File &gt; Manage Seasons to configure</source>
             <translation>Текущий год сезона — настройте через Файл &gt; Управление сезонами</translation>
         </message>
@@ -6019,7 +6166,7 @@ Would you like to recover this file?</source>
             <translation>Удалить все ограничения</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6835" />
+            <location filename="../../app/application.py" line="6845" />
             <source>Delete journal note</source>
             <translation>Удалить заметку из журнала</translation>
         </message>
@@ -6029,7 +6176,7 @@ Would you like to recover this file?</source>
             <translation>Удалить выбранные объекты</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6836" />
+            <location filename="../../app/application.py" line="6846" />
             <source>Delete this journal note?</source>
             <translation>Удалить эту заметку из журнала?</translation>
         </message>
@@ -6092,7 +6239,7 @@ Would you like to recover this file?</source>
             <location filename="../../app/application.py" line="3809" />
             <location filename="../../app/application.py" line="3840" />
             <location filename="../../app/application.py" line="6342" />
-            <location filename="../../app/application.py" line="7070" />
+            <location filename="../../app/application.py" line="7080" />
             <source>Error</source>
             <translation>Ошибка</translation>
         </message>
@@ -6199,7 +6346,7 @@ Would you like to recover this file?</source>
             <translation>Экспортировано: {path}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7071" />
+            <location filename="../../app/application.py" line="7081" />
             <source>Failed to create season file:
 {error}</source>
             <translation>Не удалось создать файл сезона:
@@ -6300,7 +6447,7 @@ Would you like to recover this file?</source>
             <translation>Найти и заменить объекты по имени, типу, слою или виду</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6995" />
+            <location filename="../../app/application.py" line="7005" />
             <source>First fall frost</source>
             <translation>Первый осенний заморозок</translation>
         </message>
@@ -6326,7 +6473,7 @@ Would you like to recover this file?</source>
         </message>
         <message>
             <location filename="../../app/application.py" line="2065" />
-            <location filename="../../app/application.py" line="6974" />
+            <location filename="../../app/application.py" line="6984" />
             <source>Garden GPS location — use File &gt; Set Garden Location to configure</source>
             <translation>GPS-координаты участка — настройте через Файл &gt; Задать местоположение участка</translation>
         </message>
@@ -6431,7 +6578,7 @@ Would you like to recover this file?</source>
             <translation>Вставить гильдию…</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6799" />
+            <location filename="../../app/application.py" line="6809" />
             <source>Journal note added</source>
             <translation>Заметка в журнале добавлена</translation>
         </message>
@@ -6450,12 +6597,12 @@ Please restart the application for the change to take effect.</source>
 Перезапустите приложение, чтобы изменения вступили в силу.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6993" />
+            <location filename="../../app/application.py" line="7003" />
             <source>Last spring frost</source>
             <translation>Последний весенний заморозок</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6986" />
+            <location filename="../../app/application.py" line="6996" />
             <source>Latitude: {lat}, Longitude: {lon}</source>
             <translation>Широта: {lat}, Долгота: {lon}</translation>
         </message>
@@ -6492,7 +6639,7 @@ Please restart the application for the change to take effect.</source>
             <translation type="vanished">Управление &amp;сезонами...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7079" />
+            <location filename="../../app/application.py" line="7089" />
             <source>New Season Created</source>
             <translation>Новый сезон создан</translation>
         </message>
@@ -6538,7 +6685,7 @@ Please restart the application for the change to take effect.</source>
         </message>
         <message>
             <location filename="../../app/application.py" line="2064" />
-            <location filename="../../app/application.py" line="6972" />
+            <location filename="../../app/application.py" line="6982" />
             <source>No location set</source>
             <translation>Местоположение не задано</translation>
         </message>
@@ -6636,7 +6783,7 @@ Please restart the application for the change to take effect.</source>
             <translation>Наложить полупрозрачные позиции растений из предыдущего сезона</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7129" />
+            <location filename="../../app/application.py" line="7139" />
             <source>Overlay {year} season plants (ghosted)</source>
             <translation>Наложить растения сезона {year} (полупрозрачно)</translation>
         </message>
@@ -6671,7 +6818,7 @@ Please restart the application for the change to take effect.</source>
             <translation>Выберите область на Google Картах и загрузите её как спутниковый фон в реальном масштабе</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/garden.py" line="853" />
+            <location filename="../../ui/operations/garden.py" line="877" />
             <source>Plan-wide default</source>
             <translation>Значение по умолчанию для всего плана</translation>
         </message>
@@ -6766,9 +6913,8 @@ Please restart the application for the change to take effect.</source>
             <translation>Зарегистрировать MCP‑сервер этого плана в вашем AI-ассистенте</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/garden.py" line="1056" />
             <source>Remove soil test</source>
-            <translation>Удалить анализ почвы</translation>
+            <translation type="vanished">Удалить анализ почвы</translation>
         </message>
         <message>
             <location filename="../../app/application.py" line="1512" />
@@ -6841,7 +6987,7 @@ Please restart the application for the change to take effect.</source>
             <translation>Сезон</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7080" />
+            <location filename="../../app/application.py" line="7090" />
             <source>Season {year} has been created.
 
 Open the new season now?</source>
@@ -6850,18 +6996,18 @@ Open the new season now?</source>
 Открыть новый сезон сейчас?</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7037" />
+            <location filename="../../app/application.py" line="7047" />
             <source>Season {year} — use File &gt; Manage Seasons to manage seasons</source>
             <translation>Сезон {year} — настройте через Файл &gt; Управление сезонами</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7035" />
+            <location filename="../../app/application.py" line="7045" />
             <source>Season: {year}</source>
             <translation>Сезон: {year}</translation>
         </message>
         <message>
             <location filename="../../app/application.py" line="2072" />
-            <location filename="../../app/application.py" line="7030" />
+            <location filename="../../app/application.py" line="7040" />
             <source>Season: —</source>
             <translation>Сезон: —</translation>
         </message>
@@ -7127,7 +7273,7 @@ Details: {error}</source>
 Подробности: {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6796" />
+            <location filename="../../app/application.py" line="6781" />
             <source>The active layer is locked; unlock it to add a journal note</source>
             <translation>Активный слой заблокирован; разблокируйте его, чтобы добавить заметку в журнал</translation>
         </message>
@@ -7135,6 +7281,11 @@ Details: {error}</source>
             <location filename="../../app/application.py" line="3545" />
             <source>The canvas dimension at {field} must be between 50 and 100000 cm.</source>
             <translation>Размер холста в поле {field} должен быть в диапазоне от 50 до 100 000 см.</translation>
+        </message>
+        <message>
+            <location filename="../../app/application.py" line="6805" />
+            <source>The journal note could not be added; nothing changed</source>
+            <translation>Не удалось добавить заметку дневника; ничего не изменено</translation>
         </message>
         <message>
             <location filename="../../app/application.py" line="3544" />
@@ -7157,12 +7308,12 @@ Details: {error}</source>
             <translation>Тема изменена на {theme}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6849" />
+            <location filename="../../app/application.py" line="6859" />
             <source>This journal pin is on a locked layer; unlock the layer first</source>
             <translation>Эта булавка журнала находится на заблокированном слое; сначала разблокируйте слой</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6847" />
+            <location filename="../../app/application.py" line="6857" />
             <source>This journal pin is part of a group; ungroup it first</source>
             <translation>Эта булавка журнала входит в группу; сначала разгруппируйте её</translation>
         </message>
@@ -7328,7 +7479,7 @@ Please save your project to a permanent location.</source>
 Сохраните проект в постоянное расположение.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6989" />
+            <location filename="../../app/application.py" line="6999" />
             <source>Zone</source>
             <translation>Зона</translation>
         </message>
@@ -7358,12 +7509,12 @@ Please save your project to a permanent location.</source>
             <translation>Отдалить холст</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7198" />
+            <location filename="../../app/application.py" line="7208" />
             <source>frost alert</source>
             <translation>Оповещение о заморозках</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7198" />
+            <location filename="../../app/application.py" line="7208" />
             <source>frost alerts</source>
             <translation>Оповещения о заморозках</translation>
         </message>
@@ -7912,12 +8063,12 @@ Please save your project to a permanent location.</source>
     <context>
         <name>HarvestJournal</name>
         <message>
-            <location filename="../../core/commands.py" line="4682" />
+            <location filename="../../core/commands.py" line="4786" />
             <source>Harvested {qty} {unit}</source>
             <translation>Собрано: {qty} {unit}</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4679" />
+            <location filename="../../core/commands.py" line="4783" />
             <source>Harvested {qty} {unit} of {name}</source>
             <translation>Собрано {qty} {unit} {name}</translation>
         </message>
@@ -9076,69 +9227,79 @@ You can capture the satellite view directly from the map below instead.</source>
     <context>
         <name>MirrorTool</name>
         <message>
-            <location filename="../../core/tools/mirror_tool.py" line="234" />
+            <location filename="../../core/tools/mirror_tool.py" line="231" />
             <source>({skipped} unsupported skipped)</source>
             <translation>Пропущено: {skipped} неподдерживаемых элемента(ов)</translation>
         </message>
         <message>
-            <location filename="../../core/tools/mirror_tool.py" line="117" />
+            <location filename="../../core/tools/mirror_tool.py" line="118" />
             <source>Axis must have a length</source>
             <translation>Ось должна иметь длину</translation>
         </message>
         <message>
-            <location filename="../../core/tools/mirror_tool.py" line="108" />
+            <location filename="../../core/tools/mirror_tool.py" line="323" />
+            <source>Cannot move: an object has geometric constraints. Choose Copy, or remove the constraints first</source>
+            <translation>Нельзя переместить: у объекта есть геометрические ограничения. Выберите «Копировать» или сначала удалите ограничения</translation>
+        </message>
+        <message>
+            <location filename="../../core/tools/mirror_tool.py" line="109" />
             <source>Click axis end (hold Shift for 45°)</source>
             <translation>Кликните по концу оси (удерживайте Shift для угла 45°)</translation>
         </message>
         <message>
-            <location filename="../../core/tools/mirror_tool.py" line="176" />
+            <location filename="../../core/tools/mirror_tool.py" line="177" />
             <source>Copy</source>
             <translation>Копировать</translation>
         </message>
         <message>
-            <location filename="../../core/tools/mirror_tool.py" line="169" />
-            <location filename="../../core/tools/mirror_tool.py" line="49" />
-            <location filename="../../core/tools/mirror_tool.py" line="57" />
+            <location filename="../../core/tools/mirror_tool.py" line="170" />
+            <location filename="../../core/tools/mirror_tool.py" line="50" />
+            <location filename="../../core/tools/mirror_tool.py" line="58" />
             <source>Mirror</source>
             <translation>Отразить</translation>
         </message>
         <message>
-            <location filename="../../core/tools/mirror_tool.py" line="171" />
+            <location filename="../../core/tools/mirror_tool.py" line="172" />
             <source>Mirror the selection across the axis?</source>
             <translation>Отразить выделенное относительно оси?</translation>
         </message>
         <message>
-            <location filename="../../core/tools/mirror_tool.py" line="83" />
+            <location filename="../../core/tools/mirror_tool.py" line="84" />
             <source>Mirror: click axis start</source>
             <translation>Отражение: кликните по началу оси</translation>
         </message>
         <message>
-            <location filename="../../core/tools/mirror_tool.py" line="230" />
+            <location filename="../../core/tools/mirror_tool.py" line="227" />
             <source>Mirrored {count} item(s)</source>
             <translation>Отражено {count} элемент(ов)</translation>
         </message>
         <message>
-            <location filename="../../core/tools/mirror_tool.py" line="180" />
+            <location filename="../../core/tools/mirror_tool.py" line="181" />
             <source>Move</source>
             <translation>Переместить</translation>
         </message>
         <message>
-            <location filename="../../core/tools/mirror_tool.py" line="211" />
+            <location filename="../../core/tools/mirror_tool.py" line="315" />
             <source>Nothing mirrored ({skipped} unsupported)</source>
             <translation>Ничего не отражено: пропущено {skipped} неподдерживаемых элемента(ов)</translation>
         </message>
         <message>
-            <location filename="../../core/tools/mirror_tool.py" line="100" />
+            <location filename="../../core/tools/mirror_tool.py" line="101" />
             <source>Select shapes to mirror first</source>
             <translation>Сначала выделите фигуры для отражения</translation>
         </message>
         <message>
-            <location filename="../../core/tools/mirror_tool.py" line="77" />
+            <location filename="../../core/tools/mirror_tool.py" line="78" />
             <source>Select shapes to mirror first, then pick the axis</source>
             <translation>Сначала выделите фигуры для отражения, затем укажите ось</translation>
         </message>
         <message>
-            <location filename="../../core/tools/mirror_tool.py" line="238" />
+            <location filename="../../core/tools/mirror_tool.py" line="320" />
+            <source>The mirror axis has no length; pick two different points</source>
+            <translation>У оси отражения нет длины; выберите две разные точки</translation>
+        </message>
+        <message>
+            <location filename="../../core/tools/mirror_tool.py" line="235" />
             <source>— copies are unconstrained</source>
             <translation>— копии не привязаны к ограничениям</translation>
         </message>
@@ -9508,10 +9669,48 @@ You can capture the satellite view directly from the map below instead.</source>
     <context>
         <name>OffsetTool</name>
         <message>
-            <location filename="../../core/tools/offset_tool.py" line="430" />
-            <location filename="../../core/tools/offset_tool.py" line="435" />
+            <location filename="../../core/tools/offset_tool.py" line="431" />
+            <location filename="../../core/tools/offset_tool.py" line="436" />
             <source>Offset</source>
             <translation>Смещение</translation>
+        </message>
+    </context>
+    <context>
+        <name>OperationRefusal</name>
+        <message>
+            <location filename="../../core/tools/refusal_messages.py" line="47" />
+            <source>A journal pin cannot be edited with this tool</source>
+            <translation>Булавку дневника нельзя редактировать этим инструментом</translation>
+        </message>
+        <message>
+            <location filename="../../core/tools/refusal_messages.py" line="66" />
+            <source>The action was refused and nothing changed</source>
+            <translation>Действие отклонено, ничего не изменено</translation>
+        </message>
+        <message>
+            <location filename="../../core/tools/refusal_messages.py" line="49" />
+            <source>The object has geometric constraints; remove them (or unlock its position) first</source>
+            <translation>У объекта есть геометрические ограничения; сначала удалите их (или разблокируйте его положение)</translation>
+        </message>
+        <message>
+            <location filename="../../core/tools/refusal_messages.py" line="46" />
+            <source>The object is inside a group; edit the group or ungroup it first</source>
+            <translation>Объект находится в группе; измените группу или сначала разгруппируйте её</translation>
+        </message>
+        <message>
+            <location filename="../../core/tools/refusal_messages.py" line="42" />
+            <source>The object is no longer in the plan</source>
+            <translation>Объекта больше нет в плане</translation>
+        </message>
+        <message>
+            <location filename="../../core/tools/refusal_messages.py" line="48" />
+            <source>The object is on a locked layer; unlock the layer first</source>
+            <translation>Объект находится на заблокированном слое; сначала разблокируйте слой</translation>
+        </message>
+        <message>
+            <location filename="../../core/tools/refusal_messages.py" line="52" />
+            <source>The value is out of range</source>
+            <translation>Значение вне допустимого диапазона</translation>
         </message>
     </context>
     <context>
@@ -11722,12 +11921,12 @@ to assign species data.</source>
     <context>
         <name>PolygonItem</name>
         <message>
-            <location filename="../../ui/canvas/items/polygon_item.py" line="855" />
+            <location filename="../../ui/canvas/items/polygon_item.py" line="853" />
             <source>Array Along Path...</source>
             <translation>Массив вдоль пути...</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/polygon_item.py" line="845" />
+            <location filename="../../ui/canvas/items/polygon_item.py" line="843" />
             <source>Boolean</source>
             <translation>Булевы операции</translation>
         </message>
@@ -11747,7 +11946,7 @@ to assign species data.</source>
             <translation>Создать линейный массив…</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/polygon_item.py" line="820" />
+            <location filename="../../ui/canvas/items/polygon_item.py" line="818" />
             <source>Delete</source>
             <translation>Удалить</translation>
         </message>
@@ -11757,37 +11956,37 @@ to assign species data.</source>
             <translation>Дублировать</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/polygon_item.py" line="784" />
+            <location filename="../../ui/canvas/items/polygon_item.py" line="782" />
             <source>Edit Label</source>
             <translation>Редактировать подпись</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/polygon_item.py" line="780" />
+            <location filename="../../ui/canvas/items/polygon_item.py" line="778" />
             <source>Edit Vertices</source>
             <translation>Редактировать вершины</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/polygon_item.py" line="777" />
+            <location filename="../../ui/canvas/items/polygon_item.py" line="775" />
             <source>Exit Vertex Edit Mode</source>
             <translation>Выйти из режима редактирования узлов</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/polygon_item.py" line="849" />
+            <location filename="../../ui/canvas/items/polygon_item.py" line="847" />
             <source>Intersect</source>
             <translation>Пересечение</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/polygon_item.py" line="813" />
+            <location filename="../../ui/canvas/items/polygon_item.py" line="811" />
             <source>Show Area</source>
             <translation>Показать площадь</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/polygon_item.py" line="851" />
+            <location filename="../../ui/canvas/items/polygon_item.py" line="849" />
             <source>Subtract</source>
             <translation>Вычитание</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/polygon_item.py" line="846" />
+            <location filename="../../ui/canvas/items/polygon_item.py" line="844" />
             <source>Union</source>
             <translation>Объединение</translation>
         </message>
@@ -15025,7 +15224,7 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Форма разделена на {count} частей</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/cad_edits.py" line="471" />
+            <location filename="../../ui/operations/cad_edits.py" line="468" />
             <source>Split {count} shapes</source>
             <translation>Разделить {count} форм</translation>
         </message>

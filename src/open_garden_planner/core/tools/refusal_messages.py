@@ -29,12 +29,6 @@ logger = logging.getLogger(__name__)
 #: The code of a refusal that carries none (a plain ``ValueError``).
 NO_CODE = "invalid_value"
 
-_CONTEXT = "OperationRefusal"
-
-
-def _t(text: str) -> str:
-    return QCoreApplication.translate(_CONTEXT, text)
-
 
 def refusal_code(error: BaseException) -> str:
     """The refusal's ``code``, or :data:`NO_CODE` for an exception without one."""
@@ -45,17 +39,17 @@ def refusal_code(error: BaseException) -> str:
 def common_messages() -> dict[str, str]:
     """Texts for the codes ``resolve_item`` and the constraint preflight raise, and for a
     refusal without a code."""
-    gone = _t("The object is no longer in the plan")
+    gone = QCoreApplication.translate("OperationRefusal", "The object is no longer in the plan")
     return {
         "invalid_id": gone,
         "unknown_object": gone,
-        "group_member": _t("The object is inside a group; edit the group or ungroup it first"),
-        "journal_pin": _t("A journal pin cannot be edited with this tool"),
-        "locked_layer": _t("The object is on a locked layer; unlock the layer first"),
-        "constrained": _t(
+        "group_member": QCoreApplication.translate("OperationRefusal", "The object is inside a group; edit the group or ungroup it first"),
+        "journal_pin": QCoreApplication.translate("OperationRefusal", "A journal pin cannot be edited with this tool"),
+        "locked_layer": QCoreApplication.translate("OperationRefusal", "The object is on a locked layer; unlock the layer first"),
+        "constrained": QCoreApplication.translate("OperationRefusal",
             "The object has geometric constraints; remove them (or unlock its position) first"
         ),
-        NO_CODE: _t("The value is out of range"),
+        NO_CODE: QCoreApplication.translate("OperationRefusal", "The value is out of range"),
     }
 
 
@@ -69,5 +63,5 @@ def message_for(messages: Mapping[str, str], error: BaseException) -> str:
     text = messages.get(code)
     if text is None:
         logger.warning("No GUI text for the refusal code %r: %s", code, error)
-        return _t("The action was refused and nothing changed")
+        return QCoreApplication.translate("OperationRefusal", "The action was refused and nothing changed")
     return text

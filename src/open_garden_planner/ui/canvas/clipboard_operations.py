@@ -587,28 +587,25 @@ def array_refusal_messages() -> dict[str, str]:
     from open_garden_planner.core import array_layout
     from open_garden_planner.core.tools.refusal_messages import common_messages
 
-    def tr(text: str) -> str:
-        return QCoreApplication.translate("CanvasView", text)
-
-    cannot_repeat = tr("This object cannot be repeated in an array")
+    cannot_repeat = QCoreApplication.translate("CanvasView", "This object cannot be repeated in an array")
     return {
         **common_messages(),
-        "out_of_range": tr("An array value is out of range"),
+        "out_of_range": QCoreApplication.translate("CanvasView", "An array value is out of range"),
         "not_copyable": cannot_repeat,
-        "nothing_created": tr("No copies could be made"),
-        "not_constrainable": tr("This object cannot carry distance constraints"),
-        "single_cell": tr("A 1 by 1 grid has no copies"),
-        "count_or_spacing": tr("Give either a count or a spacing"),
-        "offsets_overlap": tr(
+        "nothing_created": QCoreApplication.translate("CanvasView", "No copies could be made"),
+        "not_constrainable": QCoreApplication.translate("CanvasView", "This object cannot carry distance constraints"),
+        "single_cell": QCoreApplication.translate("CanvasView", "A 1 by 1 grid has no copies"),
+        "count_or_spacing": QCoreApplication.translate("CanvasView", "Give either a count or a spacing"),
+        "offsets_overlap": QCoreApplication.translate("CanvasView",
             "The start and end offsets together must stay below 100 %"
         ),
-        "path_not_polyline": tr("The path must be a polyline"),
-        "path_is_item": tr("The path cannot be its own copy"),
-        "path_has_no_length": tr("The path has no length"),
-        "too_many_copies": tr(
+        "path_not_polyline": QCoreApplication.translate("CanvasView", "The path must be a polyline"),
+        "path_is_item": QCoreApplication.translate("CanvasView", "The path cannot be its own copy"),
+        "path_has_no_length": QCoreApplication.translate("CanvasView", "The path has no length"),
+        "too_many_copies": QCoreApplication.translate("CanvasView",
             "That spacing would place more than {limit} copies; use a larger spacing"
         ).format(limit=array_layout.PATH_MAX_COPIES),
-        "clamped_constraints": tr(
+        "clamped_constraints": QCoreApplication.translate("CanvasView",
             "A copy would lie past the canvas edge, so its constraint could not hold; "
             "turn off constraints or use a smaller spacing"
         ),
