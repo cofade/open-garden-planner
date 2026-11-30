@@ -237,8 +237,9 @@ any pre-existing file blind.
 > (epic #810, ADR-084): same outcome, same undo granularity as the GUI. Never change an
 > existing tool's name, parameters or description unless the issue names it;
 > `tests/data/agent_api_surface.json` (`scripts/snapshot_agent_surface.py`) shows every change.
-> GUI entries declare `op=`/`view_only=` (G7). Gates G1-G7: §8.38. Never raise a baseline
-> number; agents never apply the `agent-parity-exemption` label.
+> New GUI entries declare `op=`/`view_only=` (G7, `ui/operations/binding.py`). Gates
+> G1-G7: §8.38. Never raise a baseline number; agents never apply the
+> `agent-parity-exemption` label.
 
 ## Translation (i18n)
 
