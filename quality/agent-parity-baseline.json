@@ -62,9 +62,9 @@
     "AutoAssignPermacultureCommand": 1,
     "ChangeObjectTypeCommand": 1,
     "ChangePropertyCommand": 5,
-    "CompoundCommand": 6,
+    "CompoundCommand": 5,
     "CreateItemCommand": 4,
-    "CreateItemsCommand": 4,
+    "CreateItemsCommand": 3,
     "DeleteCameraTourCommand": 1,
     "DeleteLayerCommand": 1,
     "DeleteManualTaskCommand": 1,
@@ -92,7 +92,7 @@
     "SetSuccessionPlanCommand": 1
   },
   "G1_stack_calls": {
-    "execute": 86,
+    "execute": 57,
     "register_applied": 8,
     "register_applied_with_membership": 8
   },
@@ -182,11 +182,11 @@
   },
   "G3_constructions": {},
   "g7": {
-    "qaction": 102,
+    "qaction": 97,
     "qshortcut": 1,
-    "add_action_text": 65,
-    "connect:clicked": 138,
-    "connect:triggered": 120,
+    "add_action_text": 64,
+    "connect:clicked": 133,
+    "connect:triggered": 115,
     "connect:toggled": 29,
     "connect:activated": 2,
     "connect:currentIndexChanged": 48,
