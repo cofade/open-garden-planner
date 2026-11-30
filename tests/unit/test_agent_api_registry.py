@@ -323,6 +323,11 @@ IDEMPOTENT_WRITES = frozenset(
         "reorder_layers",  # #813; the same order again is refused ("unchanged")
         "set_object_position",
         "delete_object",
+        # #816: a repeat of the same call is refused ("unchanged"), plan untouched
+        # (pinned by tests/unit/test_property_operations.py)
+        "set_object_properties",
+        "change_object_type",
+        "set_plant_details",
     }
 )
 
@@ -334,7 +339,7 @@ def surface() -> Any:
 
 def test_every_tool_states_effect_gate_and_toolset(surface: Any) -> None:
     tools = [x for x in surface.registrations if x.kind == "tool"]
-    assert len(tools) == 59  # reorder_layers joined in #813
+    assert len(tools) == 64  # reorder_layers joined in #813, the five property tools in #816
     for x in tools:
         assert x.effect in EFFECTS, x
         assert x.gate in GATES, x

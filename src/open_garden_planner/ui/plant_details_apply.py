@@ -154,6 +154,16 @@ def plant_details_command(item: Any, values: Mapping[str, Any]) -> Command:
     _require_plant(item)
     if not values:
         raise PropertyRefused("no_properties", "Name at least one plant detail to set.")
+    if any(key in values for key in TRAIT_FIELDS) and not isinstance(
+        item.metadata.get("plant_species"), dict
+    ):
+        # the traits live on the species snapshot; without one there is nowhere to
+        # write them (trait_command would answer "no change", a misleading refusal)
+        raise PropertyRefused(
+            "not_applicable",
+            "This plant has no species data yet, so it has no traits; give it a species "
+            "with set_species first.",
+        )
     instance_changes = {
         key: _normalise_instance_value(key, value)
         for key, value in values.items() if key not in DATE_FIELDS and key not in TRAIT_FIELDS

@@ -820,8 +820,10 @@ def trait_command(item: Any, field: str, value: Any, *, checked: bool = True) ->
     old = species.get(field, "unknown" if field == "permaculture_layer" else [])
     if old == value:
         return None
+    # an absent key is restored as absent (``apply_trait`` removes it for None)
+    stored = deepcopy(species[field]) if field in species else None
     return ChangePropertyCommand(
-        item, field, deepcopy(old), deepcopy(value), partial(apply_trait, field=field)
+        item, field, stored, deepcopy(value), partial(apply_trait, field=field)
     )
 
 

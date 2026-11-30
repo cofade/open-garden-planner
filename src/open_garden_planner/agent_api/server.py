@@ -57,6 +57,7 @@ from open_garden_planner.agent_api.tools import layers as layers_tools
 from open_garden_planner.agent_api.tools import objects as objects_tools
 from open_garden_planner.agent_api.tools import plan as plan_tools
 from open_garden_planner.agent_api.tools import prompts as prompts_tools
+from open_garden_planner.agent_api.tools import properties as properties_tools
 from open_garden_planner.agent_api.tools import render as render_tools
 from open_garden_planner.agent_api.tools import resources as resources_tools
 
@@ -397,6 +398,7 @@ def build_server(
     plan_tools.register(r, providers)
     objects_tools.register(r, providers)
     geometry_tools.register(r, providers)
+    properties_tools.register(r, providers)
     layers_tools.register(r, providers)
     history_tools.register(r, providers)
     garden_tools.register(r, providers)

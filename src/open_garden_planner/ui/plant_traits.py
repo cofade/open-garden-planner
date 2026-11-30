@@ -13,10 +13,17 @@ def species_display_name(species: dict[str, Any]) -> str:
 
 
 def apply_trait(item: Any, value: Any, *, field: str) -> None:
-    """Write one trait into the plant's species snapshot (a trait command's apply)."""
+    """Write one trait into the plant's species snapshot (a trait command's apply).
+
+    ``None`` removes the key: the undo of a trait the snapshot never stored puts
+    the snapshot back exactly as it was (#816).
+    """
     species = item.metadata.get("plant_species")
     if isinstance(species, dict):
-        species[field] = deepcopy(value)
+        if value is None:
+            species.pop(field, None)
+        else:
+            species[field] = deepcopy(value)
         item.update()
 
 

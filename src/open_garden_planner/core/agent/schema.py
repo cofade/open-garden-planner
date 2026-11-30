@@ -1091,6 +1091,90 @@ class LayerOrderResult(BaseModel):
     )
 
 
+class ObjectProperty(BaseModel):
+    """One property of one object, from the object property table (#816)."""
+
+    key: str = Field(description="The property's key, as set_object_properties takes it.")
+    type: Literal["text", "bool", "number", "integer", "color", "choice"] = Field(
+        description="How the value is written: text, true/false, a number, a whole "
+        "number, a colour '#RRGGBB' or '#RRGGBBAA', or one of 'choices'."
+    )
+    value: Any = Field(description="The current value, in the form 'type' names.")
+    description: str = Field(description="What the property means, and its unit.")
+    minimum: float | None = Field(
+        default=None, description="The least allowed number (number and integer only)."
+    )
+    maximum: float | None = Field(
+        default=None, description="The greatest allowed number (number and integer only)."
+    )
+    exclusive_minimum: bool = Field(
+        default=False, description="True when the minimum itself is not allowed."
+    )
+    choices: list[str | None] | None = Field(
+        default=None, description="The allowed values of a 'choice' property."
+    )
+    nullable: bool = Field(
+        default=False,
+        description="True when null is allowed; it means automatic (or not set).",
+    )
+
+
+class ObjectProperties(BaseModel):
+    """Every property one object has, and the types it can be changed to (#816)."""
+
+    item_id: str = Field(description="The object's stable UUID.")
+    object_type: str = Field(description="The object's current type.")
+    properties: list[ObjectProperty] = Field(
+        description="Every property the object has, in the Properties panel's order."
+    )
+    object_types: list[str] = Field(
+        description="The types change_object_type accepts for this object (empty when "
+        "its type cannot be changed)."
+    )
+
+
+class PropertyWriteResult(BaseModel):
+    """Result of set_object_properties, change_object_type or set_plant_details (#816).
+
+    Its own model rather than a ``WriteResult`` action, so the shared write result's
+    schema (and every other write tool's published output schema) stays unchanged.
+    """
+
+    action: Literal["set_object_properties", "change_object_type", "set_plant_details"] = (
+        Field(description="The mutation performed.")
+    )
+    undo_description: str = Field(
+        description="What one undo (Ctrl+Z, or the undo tool) reverses: the whole call."
+    )
+    item_ids: list[str] = Field(description="Every object the call named.")
+    changed_item_ids: list[str] = Field(
+        description="The objects the call changed; an object that already had the "
+        "values is left out."
+    )
+
+
+class PlantDetails(BaseModel):
+    """One plant's details, as the Plant Details panel shows them (#816)."""
+
+    item_id: str = Field(description="The plant's stable UUID.")
+    instance: dict[str, Any] = Field(
+        description="This plant's own fields: variety_cultivar, current_height_cm, "
+        "current_spread_cm (cm), notes, custom_fields (text to text) and "
+        "seed_packet_id. null = not set."
+    )
+    dates: dict[str, str | None] = Field(
+        description="planting_date and removal_date, ISO 'YYYY-MM-DD'; null = not set."
+    )
+    traits: dict[str, Any] = Field(
+        description="permaculture_layer (one value) and functions (a list), stored "
+        "on this plant's copy of its species data."
+    )
+    species: dict[str, Any] = Field(
+        description="This plant's copy of its species data, read only here; change "
+        "the species itself with set_species."
+    )
+
+
 class ManualTaskResult(BaseModel):
     """Outcome of a manual-task write."""
 
