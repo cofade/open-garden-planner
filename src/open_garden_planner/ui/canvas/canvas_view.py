@@ -185,9 +185,6 @@ from open_garden_planner.ui.canvas.sun_legend import (
     sun_legend_picture,
     sun_legend_size,
 )
-from open_garden_planner.ui.operations import (  # noqa: F401  (registers the CAD operations)
-    geometry as _geometry_operations,
-)
 from open_garden_planner.ui.operations.context import OpContext
 from open_garden_planner.ui.operations.objects import (
     bed_link_command,
@@ -4083,6 +4080,7 @@ class CanvasView(QGraphicsView):
         when the operation refuses; the plan is then untouched.
         """
         from open_garden_planner.core.operations import OPERATIONS
+        from open_garden_planner.ui.operations import geometry  # noqa: F401  (registers them)
 
         return OPERATIONS[name].fn(self.operation_context, **params)  # type: ignore[no-any-return]
 

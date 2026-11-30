@@ -497,3 +497,82 @@ unchanged; only the #812 declarations are added.
 - **The gravel colour row (#1046)** of the Properties panel is bound with `bind_signal`: the
   preset combo as `op="set_object_properties"` (a preset is a fill or stroke colour edit
   through the table), the row's visibility refresh as `view_only`. No G7 number was raised.
+
+## ADR-084 addendum: the drawing-board tools (#818)
+
+Issue #818 makes trim, extend, split, offset, fillet, chamfer, arc, bezier, curve reshape,
+helper geometry and text into twelve operations and tools. Decisions taken, and where the
+code differs from the issue text:
+
+- **One domain, two body modules.** All twelve operations are in `ui/operations/geometry.py`
+  (domain `geometry`, tools in `agent_api/tools/geometry.py`, toolset `cad`, scenarios in
+  `tests/parity/scenarios/geometry.py`), so the operations contract's domain list did not
+  grow. The bodies are in `ui/operations/cad_edits.py` and `ui/operations/curve_edits.py`.
+  The GUI tools reach an operation through `CanvasView.run_operation(name, **params)`, which
+  runs the registered body with the view's own context: no `ui` import in `core/tools/`, no
+  second copy. The result models are in `core/agent/cad_schema.py` (`ShapeEditResult`,
+  `DrawResult`), not new `WriteResult` actions.
+- **Trim: the code, not the issue.** The Trim tool cuts the NEAREST EDGE (within 10 cm), not
+  "between the two nearest crossings of the whole outline", and with no crossing on that edge
+  it removes the whole edge. `trim_object` mirrors that, so click and call agree; it does not
+  refuse a stretch no crossing bounds. The refused cases are broader than the issue's: any
+  bed, container or trellis (`is_plant_parent_type`), any group member and any constrained
+  object (item-wide, unlike the corner-scoped check of fillet and chamfer). `find_trim_target`
+  takes `only_item` so the agent names the object; crossings still come from every trimmable
+  outline of the plan. The result lists `item_ids` (the first piece keeps the id) and
+  `removed_item_ids`.
+- **Extend.** A constrained polyline is refused only for `end="start"`: prepending a vertex
+  renumbers the vertices the constraint anchors name; appending does not. The GUI inherits the
+  refusal (it was a silent renumbering before).
+- **Split: all or nothing.** The GUI cuts what it can and skips the rest; an agent names the
+  shapes, so `split_objects` refuses the whole call if any of them is not crossed or cannot be
+  split, with the shape's id in the sentence. The GUI passes only the shapes its own plan will
+  cut. `CanvasView.split_refusal_reason` now maps `split_refusal_code`'s stable code to its
+  translated text; the operation maps the same codes to English sentences
+  (`cad_edits.SPLIT_REFUSALS`), so an agent never reads the app's language.
+- **Offset.** `distance_cm` must be at least 0.5 (the tool ignores less). For a polyline, "left"
+  is the segment normal `(-dy, dx)` in the scene frame (+y north): walking from the first point
+  to the last, north of a line running east. The tool picks the side from the cursor with
+  `polyline_side_for_cursor` and passes "left" or "right". A polygon without `pyclipper` is
+  refused by name (the tool said "empty").
+- **Fillet and chamfer vertex numbering.** A polygon or polyline uses the index `get_geometry`
+  shows (a polyline's corners are its inner vertices 1..n-2). A rectangle, which `get_geometry`
+  lists without vertices, uses the corner picker's order, which is also the resulting polygon's:
+  0 south-west, 1 south-east, 2 north-east, 3 north-west in the scene frame at rotation 0
+  (local top-left is the lowest y), turning with the rectangle. Measured in
+  `tests/unit/test_cad_edit_operations.py`. The result returns the corner's scene position,
+  `vertex_count` and the object type (a rectangle becomes a polygon and a raised bed a garden
+  bed). The "last value" settings are written by the tools' prompts, never by the operations.
+- **Text.** The issue's text-cancel defect was already fixed (#827/#909); a regression test
+  stays. `create_text` does not replace the Text tool, which places an EMPTY note and lets the
+  user type (its undoable placement is the one step); the tool still builds its own `TextItem`.
+  `font_size_cm` is the em height on the plan, the unit of the property table's `font_size_cm`
+  (4..3780, snapped to a whole point), and (x, y) is the note's north-west corner. The reason
+  `create_object` gives for excluding `GENERIC_TEXT` ("a TextItem does not survive save/load")
+  is stale (the serializer saves it), but an existing tool's text does not change here.
+- **Curves.** An arc's `through` point is part of its state, so `set_curve_geometry` rebuilds
+  centre, radius, start and span from three scene points mapped into the item's own frame, and
+  a moved or rotated arc keeps its three points where they were asked. Bezier points are
+  absolute, one handle per anchor; `create_bezier` smooths an anchor whose two handles lie on
+  it (the tool's rule, now `smooth_click_only_anchors`), `set_curve_geometry` does not. A
+  constrained curve is refused (ADR-036, as every geometry write). The curve handles'
+  drag-release registers its command through `curve_edits.register_curve_edit`.
+- **Resolver.** `CanvasScene.find_item_by_id` finds `GardenItemMixin` items only, so arcs,
+  beziers and the helper lines and circles were not addressable. They do appear in
+  `list_objects` and `get_object` (the snapshot reports them). `resolve_item` and
+  `resolve_read_item` take `include_curves=True`, used by `delete_object`, `get_geometry` and
+  `set_curve_geometry` and nothing else, so no other write tool starts to accept them. The
+  issue's `delete_objects` does not exist at this base. `resolve_item` now refuses with
+  `OperationRefused` codes (`invalid_id`, `unknown_object`, `group_member`, `journal_pin`,
+  `locked_layer`); it is still a `ValueError` with the same text.
+- **Behaviour the GUI gained or fixed on the way.** The tools now refuse an object on a locked
+  layer (the shared resolver), the Arc and Bezier tools say so instead of raising when the arc
+  is under 0.5 cm, and the SECOND half of a trimmed polyline that was turned now keeps the
+  source's position and rotation (it was left at the origin, unturned: found by the rotated
+  test; `item_look.copy_item_transform`).
+- **Not built.** The issue's `ChangeSmartSymbolParamCommand` trap does not exist (Smart
+  Symbols were removed, #1030). Baselines lowered: G1 `ChamferCornerCommand`,
+  `FilletCornerCommand`, `ExtendPolylineCommand`, `SplitShapeCommand`, `TrimPolygonCommand`,
+  `TrimPolylineCommand`, `TrimRectangleCommand`, `SetCurveGeometryCommand` (1 to 0),
+  `CompoundCommand` 9 to 6, `CreateItemsCommand` 6 to 5, `ReconcileBedMembershipCommand` 5 to 2,
+  `execute` 98 to 90, `register_applied_with_membership` 9 to 8.

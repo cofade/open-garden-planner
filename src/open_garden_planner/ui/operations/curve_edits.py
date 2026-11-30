@@ -404,9 +404,11 @@ def build_curve_state(
             points.append(_point(ctx, value[0], value[1], (f"{name}[0]", f"{name}[1]")))
         local = [_local(item, x, y) for x, y in points]
         center, radius, start_deg, span_deg = solve_arc(local[0], local[1], local[2])
-        state = ("arc", center.x(), center.y(), float(radius), float(start_deg),
-                 float(span_deg), local[1].x(), local[1].y())
-        return state, {"radius_cm": float(radius), "span_deg": float(span_deg)}
+        arc_state: tuple[Any, ...] = (
+            "arc", center.x(), center.y(), float(radius), float(start_deg),
+            float(span_deg), local[1].x(), local[1].y(),
+        )
+        return arc_state, {"radius_cm": float(radius), "span_deg": float(span_deg)}
 
     given = [
         name for name, value in (("start", start), ("through", through), ("end", end))
@@ -427,10 +429,13 @@ def build_curve_state(
         )
     anchor_points, ins, outs = _bezier_points(ctx, anchors, handles_in, handles_out)
     # The curve stores its points in the item's local frame.
-    to_local = lambda pts: tuple(  # noqa: E731
-        (p.x(), p.y()) for p in (item.mapFromScene(q) for q in pts)
+    def to_local(points: list[QPointF]) -> tuple[tuple[float, float], ...]:
+        mapped = (item.mapFromScene(point) for point in points)
+        return tuple((p.x(), p.y()) for p in mapped)
+
+    state: tuple[Any, ...] = (
+        "bezier", to_local(anchor_points), to_local(ins), to_local(outs)
     )
-    state = ("bezier", to_local(anchor_points), to_local(ins), to_local(outs))
     return state, {"anchor_count": len(anchor_points)}
 
 
