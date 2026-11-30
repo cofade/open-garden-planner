@@ -791,6 +791,33 @@ def iter_plant_parents(items: Sequence[QGraphicsItem]) -> list[Any]:
     return result
 
 
+def item_type_label(item_type: str) -> str:
+    """The UI-language name of a creation label an operation passes (package-2 review).
+
+    The labels of the create commands are stable keys; these, which the agent's tools and
+    the drawing tools pass, used to reach the undo text untranslated ("duplicated objects
+    erstellen", "construction_line erstellen"). Literal ``translate`` calls, so the
+    catalog scanner sees every key; an unknown label is shown as it is.
+    """
+    if item_type == "duplicated objects":
+        return QCoreApplication.translate("Commands", "duplicated objects")
+    if item_type == "pasted objects":
+        return QCoreApplication.translate("Commands", "pasted objects")
+    if item_type == "construction_line":
+        return QCoreApplication.translate("Commands", "helper line")
+    if item_type == "construction_circle":
+        return QCoreApplication.translate("Commands", "helper circle")
+    if item_type == "arc":
+        return QCoreApplication.translate("Commands", "arc")
+    if item_type == "bezier":
+        return QCoreApplication.translate("Commands", "Bezier curve")
+    if item_type == "offset":
+        return QCoreApplication.translate("Commands", "offset shape")
+    if item_type == "text":
+        return QCoreApplication.translate("Commands", "text")
+    return item_type
+
+
 class CreateItemCommand(Command):
     """Command for creating a new item on the scene.
 
@@ -826,7 +853,7 @@ class CreateItemCommand(Command):
     def description(self) -> str:
         """Human-readable description."""
         return QCoreApplication.translate("Commands", "Create {item_type}").format(
-            item_type=self._item_type
+            item_type=item_type_label(self._item_type)
         )
 
     def _membership_change(self) -> BedMembershipChange | None:
@@ -913,10 +940,10 @@ class CreateItemsCommand(Command):
         count = len(self._items)
         if count == 1:
             return QCoreApplication.translate("Commands", "Create {item_type}").format(
-                item_type=self._item_type
+                item_type=item_type_label(self._item_type)
             )
         return QCoreApplication.translate("Commands", "Create {count} {item_type}").format(
-            count=count, item_type=self._item_type
+            count=count, item_type=item_type_label(self._item_type)
         )
 
     def execute(self) -> None:
