@@ -424,7 +424,7 @@ def vertex_result(
 
 
 # ---------------------------------------------------------------------------
-# Curves, helper geometry and text (#818, ADR-084 addendum 4)
+# Curves, helper geometry and text (#818, ADR-084 addendum of #818)
 #
 # The bodies live in ``curve_edits``; each operation here is the declaration the GUI
 # tool and the MCP tool both reach by name.
@@ -573,7 +573,7 @@ def set_curve_geometry(
 
 
 # ---------------------------------------------------------------------------
-# Trim, extend, split, offset, fillet and chamfer (#818, ADR-084 addendum 4)
+# Trim, extend, split, offset, fillet and chamfer (#818, ADR-084 addendum of #818)
 #
 # Declarations only: the bodies are in ``cad_edits``, which the GUI tools reach through
 # ``CanvasView.run_operation`` as well.

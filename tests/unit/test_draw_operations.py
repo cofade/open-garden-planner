@@ -1,4 +1,4 @@
-"""The curve, helper-geometry and text operations of #818 (ADR-084 addendum 4).
+"""The curve, helper-geometry and text operations of #818 (ADR-084 addendum of #818).
 
 ``create_construction_line``, ``create_construction_circle``, ``create_text``,
 ``create_arc``, ``create_bezier`` and ``set_curve_geometry``: each makes ONE undo step,

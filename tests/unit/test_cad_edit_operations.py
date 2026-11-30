@@ -1,4 +1,4 @@
-"""Trim, extend, split, offset, fillet and chamfer as operations (#818, ADR-084 addendum 4).
+"""Trim, extend, split, offset, fillet and chamfer as operations (#818, ADR-084 addendum of #818).
 
 Each makes ONE undo step that one undo reverses exactly, refuses before it changes
 anything, and its geometry is asserted as numbers, including on a ROTATED object (the

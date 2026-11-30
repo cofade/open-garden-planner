@@ -1,4 +1,4 @@
-"""The drawing-board tools end to end (#818, ADR-084 addendum 4).
+"""The drawing-board tools end to end (#818, ADR-084 addendum of #818).
 
 Two halves. (1) An agent drives all twelve tools through a real MCP client over the
 app's own provider graph: each call is ONE undo step (so as many undos as calls bring

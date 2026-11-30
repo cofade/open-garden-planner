@@ -599,7 +599,12 @@ Issue #832 gives twelve actions their tools (`copy_objects`, `cut_objects`, `pas
   (one step). The window now asks the "Delete Bed" question BEFORE copying
   (`CanvasView._ask_delete_contained_plants`, shared with Delete), so a cancelled Cut no longer
   leaves the clipboard overwritten. `contained_plants` is `"keep"` or `"delete"`, the shape #817
-  gives `delete_objects`.
+  gives `delete_objects`. On the package-2 merge the two share the delete body (`objects.delete_items`)
+  and the reading of that answer (`objects.delete_contained_plants_answer`); each keeps its own
+  id-list check (`editing._item_list` here, `selection.resolve_targets` there), so their
+  refusal codes for an empty or repeated list differ (`empty_list`/`repeated_id` against
+  `empty`/`duplicate_id`), and only `delete_objects` takes arcs, beziers and helper geometry
+  (`cut_objects` refuses their ids as unknown, as before).
 - **Paste and duplicate offsets** are `(dx, dy)` in scene cm, +x east, +y north, default
   (20, 20) as the GUI's constant; not cumulative.
 - **Arrays.** The arithmetic is `core/array_layout.py` (offsets in, offsets out, and one

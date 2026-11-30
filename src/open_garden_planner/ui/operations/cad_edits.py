@@ -1,4 +1,4 @@
-"""Bodies of the drawing-board edit operations (#818, ADR-084 addendum 4).
+"""Bodies of the drawing-board edit operations (#818, ADR-084 addendum of #818).
 
 Trim, extend, split, offset, fillet and chamfer. ``ui/operations/geometry.py`` declares
 the operations; the work lives here, and the GUI tools (``core/tools/trim_tool.py``,

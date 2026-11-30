@@ -4716,7 +4716,8 @@ is the one `get_geometry` shows (a rectangle, which it lists without vertices, c
 south-west, 1 south-east, 2 north-east, 3 north-west before it turns). Arcs, bezier curves and
 the helper lines and circles are not `GardenItemMixin` items; `resolve_item(...,
 include_curves=True)` finds them for `delete_object`, `get_geometry` and `set_curve_geometry`
-only.
+only, and `resolve_targets(..., include_curves=True)` for `delete_objects` (#817, since the
+package-2 merge).
 
 **The object property table (#816, ADR-084).** Every property the Properties panel
 edits is one `PropertySpec` row in the Qt-free `core/object_properties.py` (tool key,
@@ -11584,9 +11585,10 @@ operation once per assertion and proves the harness fails. Two snapshot keys are
 `tests/parity/observed_commands.json`; regenerate it with
 `python -m tests.parity.regenerate_observed` and review the diff. Why one app per domain test
 and not per session: the root conftest deletes every top-level widget after each test and
-`--dist worksteal` interleaves other tests on the worker. The suite (18 tests: the 9 domain
-tests, `properties` added by #816, the harness self-test and the guards) took 10 s under `-n 6`
-on 2026-11-30 (64 tools); with 8 domains before #816 it took 10-18 s.
+`--dist worksteal` interleaves other tests on the worker. The suite (21 tests: the 12 domain
+tests, the harness self-tests and the guards) took 53 s under `-n 0` on 2026-11-30 after
+package 2 (#817-#820, #832; 127 tools). Before it, 18 tests with 9 domain tests (64 tools) took
+10 s under `-n 6`; with 8 domains before #816 it took 10-18 s.
 
 **Known holes.** Each is planted as an `xfail(strict=True)` test in
 `tests/unit/test_agent_parity.py`; the day one closes, its test fails and this list is updated
