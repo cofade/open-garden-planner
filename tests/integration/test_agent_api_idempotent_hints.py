@@ -437,6 +437,13 @@ async def _case_unlock_object_position(session: Any, _tmp: Path, _gui: Gui) -> C
     return "unlock_object_position", {"item_id": rect}, [rect], []
 
 
+async def _case_replace_species(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    """Two trees take one species (#832); the repeat finds both already have it."""
+    trees = [await _create(session, object_type="TREE", x=x, y=600.0, radius=45.0)
+             for x in (800.0, 1100.0)]
+    return "replace_species", {"item_ids": trees, "species": "Tomato"}, trees, []
+
+
 #: The cases, by ``tool`` or ``tool:variant`` (a tool may have several).
 _REST: dict[str, Setup] = {
     "set_species": _case_set_species,
@@ -460,6 +467,7 @@ _REST: dict[str, Setup] = {
     "set_plant_details": _case_set_plant_details,
     "set_object_height": _case_set_object_height,
     "set_curve_geometry": _case_set_curve_geometry,
+    "replace_species": _case_replace_species,
     "edit_constraint_value": _case_edit_constraint_value,
     "remove_constraints": _case_remove_constraints,
     "lock_object_position": _case_lock_object_position,
@@ -468,6 +476,7 @@ _REST: dict[str, Setup] = {
 #: The property tools refuse a repeat as ``unchanged`` (ADR-084 addendum, #816).
 _REFUSES_REPEAT = {
     "set_object_properties", "change_object_type", "set_plant_details", "set_curve_geometry",
+    "replace_species",
 }
 
 
@@ -520,6 +529,38 @@ def test_every_other_idempotent_tool_changes_nothing_on_a_repeat(
     assert out["tool"] == tool
 
 
+def test_a_repeated_copy_leaves_the_clipboard_as_the_first_copy_did(
+    app: GardenPlannerApp, qtbot: Any
+) -> None:
+    """``copy_objects`` (#832) changes only the in-app clipboard, which no read tool
+    shows, so the generic plan comparison cannot see its first call. Here the
+    clipboard is read through a paste: after one copy and after a repeat of it, a
+    paste brings the same objects (two, not four: a copy replaces the clipboard), and
+    neither copy changes the plan."""
+
+    async def body(session: Any, out: dict[str, Any]) -> None:
+        ids = [await _create(session, object_type="TREE", x=x, y=600.0, radius=45.0)
+               for x in (800.0, 1100.0)]
+        before = await _plan_state(session, ids)
+        first = await _ok(session, "copy_objects", {"item_ids": ids})
+        assert await _plan_state(session, ids) == before, "a copy changed the plan"
+        pasted_once = await _ok(session, "paste_objects", {"dx": 0.0, "dy": 500.0})
+        await _ok(session, "undo", {})
+        repeat = await _ok(session, "copy_objects", {"item_ids": ids})
+        assert await _plan_state(session, ids) == before, "a repeated copy changed the plan"
+        pasted_twice = await _ok(session, "paste_objects", {"dx": 0.0, "dy": 500.0})
+        out["counts"] = (first["stored"], repeat["stored"],
+                         pasted_once["count"], pasted_twice["count"])
+        out["tool"] = "copy_objects"
+
+    out = _run(app, body, qtbot)
+    assert out["counts"] == (2, 2, 2, 2)
+
+
+#: Idempotent tools with a test of their own above (their effect is not plan state).
+_OWN_TESTS: set[str] = {"copy_objects"}
+
+
 def test_the_parametrised_cases_cover_every_remaining_idempotent_tool() -> None:
     """A tool declared idempotent in ANY tools module is exercised here or in the
     layer and object test above, so no hint is declared without a repeat being run.
@@ -529,4 +570,4 @@ def test_the_parametrised_cases_cover_every_remaining_idempotent_tool() -> None:
         "set_object_layer", "rename_layer", "set_layer_property", "set_active_layer",
         "reorder_layers", "set_object_position", "delete_layer", "delete_object",
     }
-    assert declared - layer_and_object == {_tool(case) for case in _REST}
+    assert declared - layer_and_object - _OWN_TESTS == {_tool(case) for case in _REST}
