@@ -179,7 +179,7 @@
         "src/open_garden_planner/services/task_status.py": 1,
         "src/open_garden_planner/services/weather_service.py": 5,
         "src/open_garden_planner/ui/canvas/canvas_scene.py": 22,
-        "src/open_garden_planner/ui/canvas/canvas_view.py": 162,
+        "src/open_garden_planner/ui/canvas/canvas_view.py": 144,
         "src/open_garden_planner/ui/canvas/dimension_lines.py": 71,
         "src/open_garden_planner/ui/canvas/geometry_inspect.py": 1,
         "src/open_garden_planner/ui/canvas/items/arc_item.py": 2,

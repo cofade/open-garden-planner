@@ -609,10 +609,11 @@ def delete_items(
         # A group's HOUSE is a child, not a selected sibling: walk the tree or
         # deleting the group leaves the ridge behind.
         for ridge in linked_ridges_under(root):
-            if ridge.item_id not in selected_ids:
+            ridge_id = item_uuid(ridge)
+            if ridge_id not in selected_ids:
                 selected.append(ridge)
                 ridges.append(ridge)
-                selected_ids.add(ridge.item_id)
+                selected_ids.add(ridge_id)
 
     # A group's child can own a constraint the top-level selection no longer
     # names (round-7 review P1): walk every subtree.

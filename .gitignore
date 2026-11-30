@@ -13,6 +13,8 @@
 !.agents/skills/finalize-us/**
 !.agents/skills/ogp-3d-sunshade-campaign/
 !.agents/skills/ogp-3d-sunshade-campaign/**
+!.agents/skills/ogp-agent-parity/
+!.agents/skills/ogp-agent-parity/**
 !.agents/skills/ogp-architecture-contract/
 !.agents/skills/ogp-architecture-contract/**
 !.agents/skills/ogp-asset-forge/
@@ -73,6 +75,8 @@
 !.claude/skills/deliver-package/**
 # Continuity skill library (ogp-*): whitelist each skill dir and everything under it
 # (SKILL.md plus any scripts/ helpers). Recursive re-include after .claude/skills/* above.
+!.claude/skills/ogp-agent-parity/
+!.claude/skills/ogp-agent-parity/**
 !.claude/skills/ogp-architecture-contract/
 !.claude/skills/ogp-architecture-contract/**
 !.claude/skills/ogp-build-and-run/
