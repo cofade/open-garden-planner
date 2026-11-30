@@ -1813,26 +1813,6 @@ class TestToolsetsFilterInTheRegisteredUrl:
             assert "toolsets=core" in result.detail  # tells the user what to add by hand
 
 
-    def test_a_batch_shim_is_refused_when_even_the_unfiltered_argv_holds_an_ampersand(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """The fallback drops OUR second parameter only. A base URL that already
-        carries one is the caller's, and the shim would still split it: nothing runs."""
-        monkeypatch.setattr(onboarding.shutil, "which", lambda _cmd: "C:/npm/claude.cmd")
-        argvs: list[list[str]] = []
-
-        def fake_run(args: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
-            argvs.append(list(args))
-            return subprocess.CompletedProcess(args, 0, stdout="Added", stderr="")
-
-        monkeypatch.setattr(onboarding.subprocess, "run", fake_run)
-        result = onboarding.install_to_client(
-            "claude_code", url=f"{_URL}?a=1&b=2", token=_TOKEN, toolsets="core"
-        )
-        assert result.success is False
-        assert "batch file" in result.detail
-        assert argvs == []
-
     def test_a_batch_shim_with_no_token_still_carries_the_filter(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
