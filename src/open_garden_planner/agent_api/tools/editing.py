@@ -342,3 +342,55 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 )
             )
             return CopiesResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="cad",
+                additive=False, idempotent=False)
+        async def mirror_objects(
+            item_ids: list[str],
+            axis_x1: float,
+            axis_y1: float,
+            axis_x2: float,
+            axis_y2: float,
+            copy: bool = True,
+        ) -> CopiesResult:
+            """Reflect objects across a line, as a copy or in place (one undoable step).
+
+            The Mirror tool. The axis is the straight line through (axis_x1, axis_y1)
+            and (axis_x2, axis_y2), in scene centimetres, CAD Y-up: x grows EAST, y
+            grows NORTH. A line through (500, 0) and (500, 1000) is the north-south
+            line at x = 500: objects west of it appear east of it, and the other way.
+            The line is infinite; the two points only fix its direction and position.
+
+            copy=true (default) keeps the originals and adds the reflections (the
+            plants of a copied bed are re-linked to the copy; the copies carry no
+            constraints). copy=false replaces each original by its reflection, which
+            KEEPS the original's id, so its constraints and links stay bound; the
+            returned item_ids are then the ids you passed (plus the plants that came
+            along with a bed).
+
+            Mirrorable kinds: polylines, polygons, circles, rectangles, ellipses, arcs
+            and Bezier curves, and the plants of a mirrored bed come along with it.
+            The reflections are kept on the canvas: if the axis would put them
+            partly outside they are shifted back together as a block.
+
+            Fails (nothing changes) if the axis has zero length, if item_ids is empty
+            or names an object twice, if an id is unknown, a group member (address the
+            group), a journal pin or on a locked layer, or if an object is of a kind
+            that cannot be mirrored (the message names it; a roof ridge is rebuilt by
+            its house). One undo removes the copies, or restores the originals.
+
+            Args:
+                item_ids: Ids of the objects to mirror (from list_objects).
+                axis_x1: X of the axis' first point, in cm.
+                axis_y1: Y of the axis' first point, in cm (north is positive).
+                axis_x2: X of the axis' second point, in cm.
+                axis_y2: Y of the axis' second point, in cm.
+                copy: true keeps the originals (adds reflections); false moves them.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "mirror_objects", item_ids=item_ids, axis_x1=axis_x1, axis_y1=axis_y1,
+                    axis_x2=axis_x2, axis_y2=axis_y2, copy=copy,
+                )
+            )
+            return CopiesResult(**result)

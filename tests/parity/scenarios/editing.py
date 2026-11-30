@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from tests.parity.harness import Harness, Result
 from tests.parity.scenario import Bag, Refusal, Scenario, Variant
-from tests.parity.scenarios._common import bed, make, plant, rectangle
+from tests.parity.scenarios._common import bed, make, plant, polygon, rectangle
 
 UNKNOWN = "00000000-0000-0000-0000-000000000000"
 NO_OBJECT = f"No object with id {UNKNOWN}"
@@ -95,6 +95,17 @@ def _check_constraints(expected: int):  # type: ignore[no-untyped-def]
         assert len(h.plan().get("constraints", [])) == expected
 
     return check
+
+
+def _text_object(h: Harness, bag: Bag) -> None:
+    make(h, bag, "label", object_type="GENERIC_CALLOUT", x=500.0, y=500.0, text="Label")
+
+
+AXIS = {"axis_x1": 1500.0, "axis_y1": 0.0, "axis_x2": 1500.0, "axis_y2": 500.0}
+
+
+def _poly(h: Harness, bag: Bag) -> None:
+    polygon(h, bag)
 
 
 SCENARIOS: dict[str, Scenario] = {
@@ -230,6 +241,26 @@ SCENARIOS: dict[str, Scenario] = {
                     "path_id must name a polyline", setup=_path_and_lamp),
             Refusal(lambda bag: {"item_id": bag["rect"], "path_id": bag["path"]},
                     "Pass exactly one of count", setup=_path_and_lamp),
+        ),
+    ),
+    "mirror_objects": Scenario(
+        setup=_poly,
+        call=lambda bag: {"item_ids": [bag["poly"]], **AXIS, "copy": True},
+        check=_check_new(1),
+        variants=(
+            Variant(lambda bag: {"item_ids": [bag["poly"]], **AXIS, "copy": False}, setup=_poly),
+            Variant(lambda bag: {"item_ids": [bag["bed"]], **AXIS, "copy": True},
+                    setup=_bed_with_plant, check=_check_bed_and_plant),
+            Variant(lambda bag: {"item_ids": [bag["bed"]], **AXIS, "copy": False},
+                    setup=_bed_with_plant),
+        ),
+        refusals=(
+            Refusal(lambda bag: {"item_ids": [bag["poly"]], "axis_x1": 5.0, "axis_y1": 5.0,
+                                 "axis_x2": 5.0, "axis_y2": 5.0},
+                    "The mirror axis has no length", setup=_poly, redo=True),
+            Refusal(lambda bag: {"item_ids": [bag["label"]], **AXIS},
+                    "mirror_objects cannot mirror", setup=_text_object),
+            Refusal({"item_ids": [UNKNOWN], **AXIS}, NO_OBJECT),
         ),
     ),
 }

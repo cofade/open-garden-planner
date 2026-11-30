@@ -362,3 +362,89 @@ def test_the_grid_dialog_and_the_tool_run_the_same_operation(
     ])
     assert _ok(result)["count"] == 5
     assert _new_rect_centres(window, source) == from_dialog
+
+
+# -------------------------------------------------------------------------------- mirror
+
+
+def _add_poly(window: Any) -> Any:
+    from PyQt6.QtCore import QPointF
+
+    from open_garden_planner.ui.canvas.items import PolygonItem
+
+    poly = PolygonItem(vertices=[QPointF(200, 200), QPointF(300, 200), QPointF(300, 260)],
+                       object_type=ObjectType.GENERIC_POLYGON)
+    window.canvas_scene.addItem(poly)
+    return poly
+
+
+def _poly_xs(window: Any, item_id: str) -> list[float]:
+    item = window.canvas_scene.find_item_by_id(UUID(item_id))
+    return sorted(round(item.mapToScene(p).x(), 1) for p in item.polygon())
+
+
+def test_mirror_objects_copy_and_move_over_mcp(window: Any, qtbot: Any) -> None:
+    poly = _add_poly(window)
+    pid = str(poly.item_id)
+    axis = {"axis_x1": 1000, "axis_y1": 0, "axis_x2": 1000, "axis_y2": 500}
+    before, d0 = all_ids(window), depth(window)
+
+    copied, undone = mcp(window, qtbot, [
+        ("mirror_objects", {"item_ids": [pid], **axis, "copy": True}),
+        ("undo", {}),
+    ])
+    body = _ok(copied)
+    assert body["action"] == "mirror_objects" and body["item_ids"][0] != pid
+    assert "irror" in _ok(undone)["command_description"]
+    assert all_ids(window) == before and depth(window) == d0
+
+    moved, zero, undone_move = mcp(window, qtbot, [
+        ("mirror_objects", {"item_ids": [pid], **axis, "copy": False}),
+        ("mirror_objects", {"item_ids": [pid], "axis_x1": 5, "axis_y1": 5,
+                            "axis_x2": 5, "axis_y2": 5}),
+        ("undo", {}),
+    ])
+    assert _ok(moved)["item_ids"] == [pid], "Move keeps the id"
+    assert zero.isError and "The mirror axis has no length" in zero.content[0].text
+    assert _ok(undone_move)["command_description"]
+    assert window.canvas_scene.find_item_by_id(UUID(pid)) is poly
+    assert _poly_xs(window, pid) == [200.0, 300.0, 300.0]
+    assert depth(window) == d0
+
+
+def test_the_mirror_tool_and_the_agent_tool_reflect_identically(window: Any, qtbot: Any) -> None:
+    from unittest.mock import MagicMock
+
+    from PyQt6.QtCore import QPointF, Qt
+    from PyQt6.QtGui import QMouseEvent
+
+    from open_garden_planner.core.tools.base_tool import ToolType
+
+    poly = _add_poly(window)
+    poly.setSelected(True)
+    d0 = depth(window)
+    tool_ids = {str(i.item_id) for i in window.canvas_scene.items() if hasattr(i, "item_id")}
+
+    window.canvas_view.tool_manager.set_active_tool(ToolType.MIRROR)
+    tool = window.canvas_view.tool_manager.active_tool
+    tool._copy_mode = True
+
+    def click() -> Any:
+        event = MagicMock(spec=QMouseEvent)
+        event.button.return_value = Qt.MouseButton.LeftButton
+        event.buttons.return_value = Qt.MouseButton.LeftButton
+        event.modifiers.return_value = Qt.KeyboardModifier.NoModifier
+        return event
+
+    tool.mouse_press(click(), QPointF(1000, 0))
+    tool.mouse_press(click(), QPointF(1000, 500))
+    assert depth(window) == d0 + 1, "the tool's mirror is one undo step"
+    (from_tool,) = all_ids(window) - tool_ids
+    xs_tool = _poly_xs(window, from_tool)
+    window.canvas_view.command_manager.undo()
+
+    (result,) = mcp(window, qtbot, [
+        ("mirror_objects", {"item_ids": [str(poly.item_id)], "axis_x1": 1000, "axis_y1": 0,
+                            "axis_x2": 1000, "axis_y2": 500}),
+    ])
+    assert _poly_xs(window, _ok(result)["item_ids"][0]) == xs_tool == [1700.0, 1700.0, 1800.0]

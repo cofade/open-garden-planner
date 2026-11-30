@@ -87,6 +87,9 @@
   "measure_path": [],
   "measure_points": [],
   "measure_to_object": [],
+  "mirror_objects": [
+    "MirrorItemsCommand"
+  ],
   "move_object": [
     "AlignItemsCommand",
     "CompoundCommand",

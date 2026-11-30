@@ -6083,7 +6083,8 @@
         "create_linear_array",
         "create_grid_array",
         "create_circular_array",
-        "create_array_along_path"
+        "create_array_along_path",
+        "mirror_objects"
       ],
       "tools": [
         {
@@ -13763,6 +13764,114 @@
               "result"
             ],
             "title": "measure_to_objectOutput",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Reflect objects across a line, as a copy or in place (one undoable step).\n\n            The Mirror tool. The axis is the straight line through (axis_x1, axis_y1)\n            and (axis_x2, axis_y2), in scene centimetres, CAD Y-up: x grows EAST, y\n            grows NORTH. A line through (500, 0) and (500, 1000) is the north-south\n            line at x = 500: objects west of it appear east of it, and the other way.\n            The line is infinite; the two points only fix its direction and position.\n\n            copy=true (default) keeps the originals and adds the reflections (the\n            plants of a copied bed are re-linked to the copy; the copies carry no\n            constraints). copy=false replaces each original by its reflection, which\n            KEEPS the original's id, so its constraints and links stay bound; the\n            returned item_ids are then the ids you passed (plus the plants that came\n            along with a bed).\n\n            Mirrorable kinds: polylines, polygons, circles, rectangles, ellipses, arcs\n            and Bezier curves, and the plants of a mirrored bed come along with it.\n            The reflections are kept on the canvas: if the axis would put them\n            partly outside they are shifted back together as a block.\n\n            Fails (nothing changes) if the axis has zero length, if item_ids is empty\n            or names an object twice, if an id is unknown, a group member (address the\n            group), a journal pin or on a locked layer, or if an object is of a kind\n            that cannot be mirrored (the message names it; a roof ridge is rebuilt by\n            its house). One undo removes the copies, or restores the originals.\n\n            Args:\n                item_ids: Ids of the objects to mirror (from list_objects).\n                axis_x1: X of the axis' first point, in cm.\n                axis_y1: Y of the axis' first point, in cm (north is positive).\n                axis_x2: X of the axis' second point, in cm.\n                axis_y2: Y of the axis' second point, in cm.\n                copy: true keeps the originals (adds reflections); false moves them.\n            ",
+          "inputSchema": {
+            "properties": {
+              "axis_x1": {
+                "title": "Axis X1",
+                "type": "number"
+              },
+              "axis_x2": {
+                "title": "Axis X2",
+                "type": "number"
+              },
+              "axis_y1": {
+                "title": "Axis Y1",
+                "type": "number"
+              },
+              "axis_y2": {
+                "title": "Axis Y2",
+                "type": "number"
+              },
+              "copy": {
+                "default": true,
+                "title": "Copy",
+                "type": "boolean"
+              },
+              "item_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              }
+            },
+            "required": [
+              "item_ids",
+              "axis_x1",
+              "axis_y1",
+              "axis_x2",
+              "axis_y2"
+            ],
+            "title": "mirror_objectsArguments",
+            "type": "object"
+          },
+          "name": "mirror_objects",
+          "outputSchema": {
+            "description": "Result of a tool that adds new objects: paste, duplicate, an array, a mirror (#832).",
+            "properties": {
+              "action": {
+                "description": "The action performed.",
+                "enum": [
+                  "paste_objects",
+                  "duplicate_objects",
+                  "create_linear_array",
+                  "create_grid_array",
+                  "create_circular_array",
+                  "create_array_along_path",
+                  "mirror_objects"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "constraints_added": {
+                "default": 0,
+                "description": "Distance constraints created between the copies (arrays with create_constraints only).",
+                "title": "Constraints Added",
+                "type": "integer"
+              },
+              "count": {
+                "description": "How many objects item_ids holds.",
+                "title": "Count",
+                "type": "integer"
+              },
+              "item_ids": {
+                "description": "The ids of the NEW objects, in the order they were made (a mirror in Move mode reports the originals' ids, which the reflected objects keep). A roof ridge built beside a copied house is not listed.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              },
+              "skipped": {
+                "default": 0,
+                "description": "Objects left out because their kind cannot be mirrored (mirror_objects refuses them instead; this is for the GUI's skip-and-report mode and stays 0 here).",
+                "title": "Skipped",
+                "type": "integer"
+              },
+              "undo_description": {
+                "description": "What one undo reverses: the whole call.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "item_ids",
+              "count",
+              "undo_description"
+            ],
+            "title": "CopiesResult",
             "type": "object"
           }
         },

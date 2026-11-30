@@ -91,7 +91,6 @@
     "GroupCommand": 2,
     "GuildMembershipCommand": 4,
     "InsertGuildCommand": 1,
-    "MirrorItemsCommand": 1,
     "MoveItemsCommand": 2,
     "MoveToLayerCommand": 6,
     "MoveVertexCommand": 1,
@@ -116,7 +115,7 @@
     "UngroupCommand": 1
   },
   "G1_stack_calls": {
-    "execute": 92,
+    "execute": 91,
     "register_applied": 8,
     "register_applied_with_membership": 9
   },

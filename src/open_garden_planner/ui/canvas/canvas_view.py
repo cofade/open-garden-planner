@@ -6234,6 +6234,26 @@ class CanvasView(QGraphicsView):
     def create_array_along_path(self) -> None:
         return self._clipboard_operations.create_array_along_path()
 
+    def mirror_items(self, sources: list[QGraphicsItem], a: QPointF, b: QPointF, copy: bool) -> Any:
+        """Reflect ``sources`` across the axis ``a`` to ``b`` as ONE undo step (the Mirror tool).
+
+        The shared body of the tool and of ``mirror_objects``
+        (``ui.operations.editing.mirror_items``); the tool lives in ``core/`` and reaches it
+        through the view. A shape the reflection cannot build is skipped and reported.
+
+        Raises:
+            OperationRefused: nothing could be mirrored.
+        """
+        from open_garden_planner.ui.operations.editing import mirror_items
+
+        return mirror_items(
+            self.operation_context,
+            sources,
+            (a.x(), a.y(), b.x(), b.y()),
+            copy=copy,
+            skip_unsupported=True,
+        )
+
     def _serialize_item(self, item: QGraphicsItem) -> dict | None:
         return self._clipboard_operations._serialize_item(item)
 

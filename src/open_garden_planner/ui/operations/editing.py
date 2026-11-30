@@ -23,6 +23,8 @@ import math
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from PyQt6.QtCore import QPointF
+
 from open_garden_planner.core import array_layout
 from open_garden_planner.core.commands import (
     ArrayAlongPathCommand,
@@ -870,3 +872,143 @@ def create_array_along_path(
         follow_tangent=follow_tangent,
     )
     return _array_result("create_array_along_path", outcome)
+
+
+# --------------------------------------------------------------------------- mirror
+
+
+_MIN_AXIS_LENGTH_CM = 1e-6
+
+
+def _not_mirrorable(items: list[Any]) -> OperationRefused:
+    names = ", ".join(_describe(item) for item in items)
+    return OperationRefused(
+        "not_mirrorable",
+        f"mirror_objects cannot mirror {names}. Only polylines, polygons, circles, "
+        "rectangles, ellipses, arcs and Bezier curves can be mirrored (plants of a bed "
+        "come along with the bed); leave the others out of item_ids.",
+    )
+
+
+@dataclass
+class MirrorOutcome:
+    """What a mirror put into the plan: the reflected objects and what was left out."""
+
+    items: list[Any]
+    command: Command
+    skipped: int = 0
+    had_constraints: bool = False
+
+
+def mirror_items(
+    ctx: OpContext,
+    sources: list[Any],
+    axis: tuple[float, float, float, float],
+    *,
+    copy: bool,
+    skip_unsupported: bool,
+) -> MirrorOutcome:
+    """Reflect ``sources`` across the line ``(x1, y1)`` to ``(x2, y2)`` as ONE undo step.
+
+    The body of the Mirror tool and of ``mirror_objects``. ``copy`` keeps the originals and
+    adds the reflections (links to a copied bed are remapped, the copies carry no
+    constraints); otherwise each original is replaced by its reflection, which keeps its id,
+    so its constraints and links stay bound. The reflections are kept on the canvas as one
+    block. ``skip_unsupported`` leaves out a shape the reflection cannot build (the GUI
+    reports it); without it such a shape refuses the whole call.
+
+    Raises:
+        OperationRefused: a zero-length axis, a shape that cannot be mirrored (unless
+            skipped), or nothing left to mirror.
+    """
+    from open_garden_planner.core.commands import MirrorItemsCommand
+    from open_garden_planner.core.mirror_geometry import (
+        build_mirrored_item,
+        remap_parent_links,
+        stamp_identity,
+    )
+    from open_garden_planner.ui.operations.resolve import clamp_items_to_canvas
+
+    ax, ay, bx, by = axis
+    if math.hypot(bx - ax, by - ay) < _MIN_AXIS_LENGTH_CM:
+        raise OperationRefused(
+            "axis_has_no_length",
+            "The mirror axis has no length: its two points are the same. Give two different "
+            "points, for example (axis_x1, axis_y1) = (500, 0) and (axis_x2, axis_y2) = "
+            "(500, 1000) for a north-south line at x = 500.",
+        )
+    a, b = QPointF(ax, ay), QPointF(bx, by)
+    graph = ctx.scene.constraint_graph
+    mirrored: list[Any] = []
+    kept: list[Any] = []
+    unsupported: list[Any] = []
+    had_constraints = False
+    for src in sources:
+        new_item = build_mirrored_item(src, a, b)
+        if new_item is None:
+            unsupported.append(src)
+            continue
+        if not copy:
+            stamp_identity(new_item, src)
+        mirrored.append(new_item)
+        kept.append(src)
+        if getattr(src, "item_id", None) is not None and graph.get_item_constraints(src.item_id):
+            had_constraints = True
+    if unsupported and not skip_unsupported:
+        raise _not_mirrorable(unsupported)
+    if not mirrored:
+        raise OperationRefused("nothing_mirrored", "Nothing to mirror: no object can be mirrored.")
+    if copy:
+        remap_parent_links(kept, mirrored)
+    # The axis can place a reflection partly or fully outside: shift the whole set back
+    # together, keeping its arrangement (like array and drag clamping).
+    clamp_items_to_canvas(ctx, mirrored)
+    command = MirrorItemsCommand(ctx.scene, kept, mirrored, copy)
+    ctx.command_manager.execute(command)
+    return MirrorOutcome(
+        items=mirrored,
+        command=command,
+        skipped=len(unsupported),
+        had_constraints=had_constraints,
+    )
+
+
+
+@operation(domain="editing", effect="plan_write", gate="write_token")
+def mirror_objects(
+    ctx: OpContext,
+    *,
+    item_ids: list[str],
+    axis_x1: float,
+    axis_y1: float,
+    axis_x2: float,
+    axis_y2: float,
+    copy: bool = True,
+) -> dict[str, Any]:
+    """Reflect objects across a line as ONE undo step: the Mirror tool's operation.
+
+    ``copy`` is the tool's Copy or Move answer. The plants of a mirrored bed are reflected
+    with it.
+    """
+    from open_garden_planner.core.mirror_geometry import is_mirrorable, with_bed_children
+
+    axis = (
+        _finite("axis_x1", axis_x1), _finite("axis_y1", axis_y1),
+        _finite("axis_x2", axis_x2), _finite("axis_y2", axis_y2),
+    )
+    if not isinstance(copy, bool):
+        raise OperationRefused("not_a_bool", "copy must be true (keep the originals) or false.")
+    items = _item_list(ctx, item_ids)
+    unsupported = [item for item in items if not is_mirrorable(item)]
+    if unsupported:
+        raise _not_mirrorable(unsupported)
+    outcome = mirror_items(
+        ctx, with_bed_children(ctx.scene, items), axis, copy=copy, skip_unsupported=False
+    )
+    return {
+        "action": "mirror_objects",
+        "item_ids": _ids_of(outcome.items),
+        "count": len(outcome.items),
+        "undo_description": outcome.command.description,
+        "skipped": 0,
+    }

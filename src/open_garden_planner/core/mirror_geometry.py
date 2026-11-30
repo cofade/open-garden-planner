@@ -235,3 +235,99 @@ def _mirror_bezier(
 # (issues #441, #470). object_type / name / metadata / layer_id are carried via
 # each constructor; the look is not. The arc and bezier builders are the
 # exception: their only look is a stroke, which they set directly.
+
+
+# ---------------------------------------------------------------------------
+# Sources, identity and links (shared by the Mirror tool and ``mirror_objects``)
+# ---------------------------------------------------------------------------
+
+
+def is_mirrorable(item: QGraphicsItem) -> bool:
+    """Whether the Mirror tool and ``mirror_objects`` can reflect ``item``.
+
+    The drawing shapes (polyline, polygon, circle, rectangle, ellipse, arc, bezier).
+    A roof ridge is derived geometry owned by its HOUSE: mirroring it would either
+    clone a ridge still owned by the source house or leave the source ridge behind
+    in Move mode, so the owning house re-derives it instead.
+    """
+    from open_garden_planner.core.object_types import ObjectType
+    from open_garden_planner.ui.canvas.items import (
+        ArcItem,
+        BezierItem,
+        CircleItem,
+        EllipseItem,
+        PolygonItem,
+        PolylineItem,
+        RectangleItem,
+    )
+
+    if getattr(item, "object_type", None) is ObjectType.ROOF_RIDGE:
+        return False
+    return isinstance(
+        item,
+        (PolylineItem, PolygonItem, CircleItem, RectangleItem, EllipseItem, ArcItem, BezierItem),
+    )
+
+
+def with_bed_children(scene: object, sources: list[QGraphicsItem]) -> list[QGraphicsItem]:
+    """``sources`` plus the mirrorable children of any bed among them.
+
+    Beds are mirrored together with their plants so the children move or copy with
+    the bed rather than being left behind (matching copy and duplicate). Containers
+    and trellises do not bring their children, unlike copy.
+    """
+    from open_garden_planner.core.object_types import is_bed_type
+    from open_garden_planner.ui.canvas.items import GardenItemMixin
+
+    result = list(sources)
+    find = getattr(scene, "find_item_by_id", None)
+    if find is None:
+        return result
+    seen = {i.item_id for i in result if hasattr(i, "item_id")}
+    for item in list(result):
+        if not (isinstance(item, GardenItemMixin) and is_bed_type(item.object_type)):
+            continue
+        for child_id in item.child_item_ids:
+            if child_id in seen:
+                continue
+            child = find(child_id)
+            if child is not None and is_mirrorable(child):
+                result.append(child)
+                seen.add(child_id)
+    return result
+
+
+def stamp_identity(new_item: QGraphicsItem, source: QGraphicsItem) -> None:
+    """Carry the source's identity onto its replacement (Move mode).
+
+    Preserving ``item_id`` keeps constraints (keyed by item id) and bed
+    parent/child links bound to the reflected geometry.
+    """
+    from open_garden_planner.ui.canvas.items import GardenItemMixin
+
+    if hasattr(source, "_item_id"):
+        new_item._item_id = source._item_id  # type: ignore[attr-defined]
+    if isinstance(source, GardenItemMixin) and isinstance(new_item, GardenItemMixin):
+        new_item.parent_bed_id = source.parent_bed_id
+        for cid in source.child_item_ids:
+            new_item.add_child_id(cid)
+
+
+def remap_parent_links(sources: list[QGraphicsItem], mirrored: list[QGraphicsItem]) -> None:
+    """Re-point bed to plant links onto the mirrored copies (paste-style, Copy mode)."""
+    from open_garden_planner.ui.canvas.items import GardenItemMixin
+
+    old_to_new: dict[object, QGraphicsItem] = {}
+    for src, new_item in zip(sources, mirrored, strict=True):
+        if hasattr(src, "item_id"):
+            old_to_new[src.item_id] = new_item
+
+    for src, new_item in zip(sources, mirrored, strict=True):
+        if not (isinstance(src, GardenItemMixin) and isinstance(new_item, GardenItemMixin)):
+            continue
+        parent_id = src.parent_bed_id
+        if parent_id is not None and parent_id in old_to_new:
+            parent = old_to_new[parent_id]
+            if isinstance(parent, GardenItemMixin):
+                new_item.parent_bed_id = parent.item_id
+                parent.add_child_id(new_item.item_id)
