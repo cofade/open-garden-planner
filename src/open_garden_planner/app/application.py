@@ -5568,8 +5568,11 @@ class GardenPlannerApp(QMainWindow):
                 layer_ids=[str(lyr.id) for lyr in reversed(new_order)],
             )
         except OperationRefused as refused:
-            if refused.code != "unchanged":  # a no-op drag pushes no step, silently
-                raise
+            # A no-op drag pushes no step, silently. Any other refusal cannot come
+            # from the panel's own rows; it is logged, never raised: an exception
+            # escaping a Qt slot aborts the app.
+            if refused.code != "unchanged":
+                logger.warning("Layer reorder refused: %s", refused)
         except RuntimeError:
             # Scene has been deleted, ignore
             pass

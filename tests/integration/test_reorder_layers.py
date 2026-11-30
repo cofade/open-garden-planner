@@ -94,3 +94,21 @@ def test_reorder_layers_over_mcp_is_one_undo_step(window: GardenPlannerApp, qtbo
     assert body.undone["command_description"] == "Reorder layers"  # type: ignore[attr-defined]
     assert _bottom_to_top(window) == before, "one undo restored the order"
     assert manager.undo_depth == depth
+
+
+def test_the_panel_signal_reaches_the_operation(window: GardenPlannerApp) -> None:
+    """The real chain: the Layers panel emits layers_reordered, the app's slot runs
+    the operation; a refusal other than "unchanged" is logged, never raised."""
+    before = _bottom_to_top(window)
+    manager = window.canvas_view.command_manager
+    depth = manager.undo_depth
+
+    window.layers_panel.layers_reordered.emit(list(reversed(window.canvas_scene.layers)))
+
+    assert _bottom_to_top(window) == list(reversed(before))
+    assert manager.undo_depth == depth + 1
+
+    # An order missing a layer cannot come from the panel's rows; the slot must not
+    # let the refusal escape into the event loop.
+    window.layers_panel.layers_reordered.emit(window.canvas_scene.layers[:-1])
+    assert manager.undo_depth == depth + 1

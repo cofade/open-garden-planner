@@ -10,7 +10,7 @@ surface shares. Each write is one undo step.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, cast
 
@@ -396,29 +396,29 @@ def move_item_deltas(ctx: OpContext, item: Any, delta: Any) -> list[tuple[Any, A
 
 def contained_plants(
     scene: Any, parent: Any, *, moved: set[Any], skip_constrained: bool
-) -> list[Any]:
+) -> Iterator[Any]:
     """The linked plants that follow a moved bed, container or trellis (#813).
 
     The ONE answer the drag, the arrow-key nudge and the agent's moves share. A
     plant a Qt ancestor already carries (a group move) is left out, or it would move
     twice (#1001's review). ``skip_constrained``: the GUI leaves a plant with its own
     constraints where the solver puts it (``bed_child_has_constraints``); the agent
-    keeps it, so its preflight refuses the whole move instead.
+    keeps it, so its preflight refuses the whole move instead. A generator: each
+    child is tested against ``moved`` as the caller has grown it so far, as the loops
+    it replaced did.
     """
     from open_garden_planner.core.commands import (
         bed_child_has_constraints,
         carried_by_moved_item,
     )
 
-    children: list[Any] = []
     for child_id in parent.child_item_ids:
         child = scene.find_item_by_id(child_id)
         if child is None or carried_by_moved_item(child, moved):
             continue
         if skip_constrained and bed_child_has_constraints(scene, child_id):
             continue
-        children.append(child)
-    return children
+        yield child
 
 
 def bed_link_change(scene: Any, item: Any, *, delta: Any | None = None) -> tuple[Any, Any] | None:

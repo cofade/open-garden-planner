@@ -53,7 +53,7 @@ def _planted_bed(win: GardenPlannerApp) -> tuple[Any, Any]:
 def test_the_shared_pieces_answer_for_a_planted_bed(window: GardenPlannerApp) -> None:
     bed, plant = _planted_bed(window)
     scene = window.canvas_scene
-    assert contained_plants(scene, bed, moved={bed}, skip_constrained=True) == [plant]
+    assert list(contained_plants(scene, bed, moved={bed}, skip_constrained=True)) == [plant]
     other = _bed(window, 1000)
     assert bed_link_change(scene, plant) is None, "where it stands, the link holds"
     assert bed_link_change(scene, plant, delta=QPointF(1000, 0)) == (bed.item_id, other.item_id)
