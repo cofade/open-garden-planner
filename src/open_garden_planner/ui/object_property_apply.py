@@ -789,23 +789,27 @@ TRAIT_VALUES: dict[str, frozenset[str]] = {
 DATE_LABELS = {"planting_date": "planting date", "removal_date": "removal date"}
 
 
-def trait_command(item: Any, field: str, value: Any) -> Command | None:
+def trait_command(item: Any, field: str, value: Any, *, checked: bool = True) -> Command | None:
     """A trait of the plant's species snapshot; never the machine-wide library.
 
     ``permaculture_layer`` is one ``PermacultureLayer`` value; ``functions`` a list
     of ``PlantFunction`` values. ``None`` when the value is already set or the
-    plant has no species snapshot.
+    plant has no species snapshot. ``checked=False`` is the legacy
+    ``plant_traits.change_trait`` contract: any species-snapshot field, unchecked.
 
     Raises:
         PropertyRefused: ``unknown_property`` or ``invalid_value``.
     """
     allowed = TRAIT_VALUES.get(field)
-    if allowed is None:
+    if not checked:
+        pass
+    elif allowed is None:
         raise PropertyRefused("unknown_property", f"{field!r} is not a plant trait; "
                               f"use one of {', '.join(sorted(TRAIT_VALUES))}.")
     values = value if field == "functions" else [value]
-    if (field == "functions" and not isinstance(value, list)) or not all(
-        isinstance(v, str) and v in allowed for v in values
+    if checked and allowed is not None and (
+        (field == "functions" and not isinstance(value, list))
+        or not all(isinstance(v, str) and v in allowed for v in values)
     ):
         shape = "a list of" if field == "functions" else "one of"
         raise PropertyRefused("invalid_value",

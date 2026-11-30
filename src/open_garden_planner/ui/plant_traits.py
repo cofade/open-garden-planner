@@ -27,7 +27,7 @@ def change_trait(item: Any, field: str, value: Any) -> bool:
     """
     from open_garden_planner.ui.object_property_apply import trait_command
 
-    command = trait_command(item, field, value)
+    command = trait_command(item, field, value, checked=False)
     if command is None:
         return False
     scene = item.scene()
