@@ -205,10 +205,13 @@ Issue #813 implements the "Operations layer" row. Decisions taken on the way:
   specified (the description says `list_layers` lists top first); a new `LayerOrderResult`
   return model, because a new `WriteResult.action` value would have changed every write tool's
   published output schema.
-- **One tool without an operation.** `list_creatable_types` reads a static, Qt-free table and
-  touches neither the plan nor the main thread; giving it an operation would add a thread hop
-  and break the hand-built provider bundles, which have no field for it. It stays a direct
-  read until #826 removes the adapter; the parity gate of #814 should list it.
+- **Every tool runs through an operation.** `list_creatable_types` reads a static, Qt-free
+  table (`core.agent.creates.list_creatable_types`); its read operation lives in
+  `ui/operations/objects.py` and costs one thread hop. A hand-built bundle has no field for it
+  and gets none (an operation added after #813 has no field): `AgentProviders.call` answers a
+  name without a field from `providers.STATIC_READS`, a one-entry table of Qt-free reads that
+  a test keeps at that one entry. A generic "no field, no dispatcher: return something"
+  fallback was rejected, because it would hide a misspelt operation name.
 
 
 ## ADR-084 addendum: gate G7, a GUI entry point declares its operation (#815)

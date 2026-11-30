@@ -33,6 +33,21 @@ if TYPE_CHECKING:
     from open_garden_planner.ui.operations.context import OpContext
 
 
+@operation(domain="objects", effect="read", gate="open")
+def list_creatable_types(ctx: OpContext) -> list[dict[str, Any]]:  # noqa: ARG001  (static table)
+    """Every object type ``create_object`` accepts or refuses, with its contract.
+
+    A read of the static, Qt-free roster in ``core.agent.creates``; it touches
+    neither the plan nor ``ctx``. It is an operation all the same, so the tool runs
+    through the dispatcher like every other tool (ADR-084 #813 addendum).
+    """
+    from open_garden_planner.core.agent.creates import (
+        list_creatable_types as creatable_roster,
+    )
+
+    return creatable_roster()
+
+
 @operation(domain="objects", effect="plan_write", gate="write_token")
 def create_object(
     ctx: OpContext,
