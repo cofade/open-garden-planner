@@ -1126,6 +1126,56 @@ def repo(tmp_path: Path) -> Path:
     return root
 
 
+PUSH = "def push(view, cmd):\n    view.command_manager.execute(cmd)\n"
+COMMANDS_PY = (
+    "class Command:\n    def execute(self): ...\n"
+    "class CommandManager:\n    def execute(self, command): ...\n"
+)
+GIT_ID = ("-c", "user.name=t", "-c", "user.email=t@example.invalid")
+
+
+@pytest.mark.parametrize("shared_history", [True, False])
+def test_the_base_counts_come_from_git_even_without_shared_history(
+    tmp_path: Path, shared_history: bool
+) -> None:
+    """``_base_sites`` reads the base's version of every changed file. Without shared
+    history (CI: a depth-1 merge commit beside a depth-1 base fetch) the base branch's
+    own tree is the base."""
+    from scripts.check_agent_parity import _base_sites, _lead_site
+
+    root = tmp_path / "git"
+    for rel, text in (("core/commands.py", COMMANDS_PY), ("ui/old.py", PUSH)):
+        target = root / PKG / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+    # No local master, as in CI's checkout of a pull request's merge commit.
+    _git(root, "init", "-q", "-b", "pr-merge")
+    _git(root, *GIT_ID, "add", ".")
+    _git(root, *GIT_ID, "commit", "-q", "-m", "base")
+    if shared_history:
+        _git(root, "update-ref", "refs/remotes/origin/master", "HEAD")
+    else:
+        tree = subprocess.run(
+            ["git", "rev-parse", "HEAD^{tree}"], cwd=root, check=True, capture_output=True,
+            text=True,
+        ).stdout.strip()
+        orphan = subprocess.run(
+            ["git", *GIT_ID, "commit-tree", tree, "-m", "orphan base"], cwd=root, check=True,
+            capture_output=True, text=True,
+        ).stdout.strip()
+        _git(root, "update-ref", "refs/remotes/origin/master", orphan)
+    (root / PKG / "ui/old.py").write_text(PUSH + PUSH.replace("push", "again"), encoding="utf-8")
+    (root / PKG / "ui/new.py").write_text(PUSH, encoding="utf-8")  # untracked
+    tree = sources.scan(root)
+    base = _base_sites(root, tree, [])
+    assert base is not None
+    assert base.sites[("G1_stack_calls", "execute")] == [f"{PKG}/ui/old.py:2"]
+    head, _errors = _count(tree, [])
+    sites = head.sites[("G1_stack_calls", "execute")]
+    assert sites == [f"{PKG}/ui/new.py:2", f"{PKG}/ui/old.py:2", f"{PKG}/ui/old.py:4"]
+    assert _lead_site(sites, base.sites[("G1_stack_calls", "execute")]) == f"{PKG}/ui/new.py:2"
+
+
 def _env(labels: object) -> dict[str, str]:
     return {
         "OGP_PR_EVENT": "pull_request",

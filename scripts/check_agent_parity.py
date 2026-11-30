@@ -776,16 +776,21 @@ SITE_CAP = 10
 
 
 def _base_sites(root: Path, tree: Tree, live: list[dict[str, Any]]) -> Counts | None:
-    """The counts of the base (the merge base with ``origin/master``, else ``master``):
-    the head's facts with every file changed since then read back from git. None when
-    ``root`` is no git checkout (a planted copy) or git fails."""
+    """The counts of the base: the head's facts with every file changed since the base
+    read back from git. The base is the merge base with ``origin/master`` (else
+    ``master``); without shared history (CI's depth-1 checkout of a pull request's merge
+    commit beside a depth-1 fetch of the base) it is that branch's own tip, whose tree
+    is all ``diff`` and ``show`` need. None when ``root`` is no git checkout (a planted
+    copy) or git fails."""
+    ref = ""
     for base in ("origin/master", "master"):
+        if _git(root, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}").returncode:
+            continue
         merge_base = _git(root, "merge-base", "HEAD", base)
-        if merge_base.returncode == 0:
-            break
-    else:
+        ref = merge_base.stdout.strip() if merge_base.returncode == 0 else base
+        break
+    if not ref:
         return None
-    ref = merge_base.stdout.strip()
     changed = _git(root, "diff", "--name-only", ref, "--", PACKAGE)
     untracked = _git(root, "ls-files", "--others", "--exclude-standard", "--", PACKAGE)
     if changed.returncode != 0 or untracked.returncode != 0:
