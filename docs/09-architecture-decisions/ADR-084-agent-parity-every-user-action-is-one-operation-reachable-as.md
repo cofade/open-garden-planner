@@ -212,8 +212,9 @@ Issue #813 implements the "Operations layer" row. Decisions taken on the way:
   Delete now removes the constraints of every member of the deleted subtrees that has an
   `item_id` (it walks `selection_tree`), not only those of the top-level items.
 - **Refusal codes are opt-in.** `OperationRefused(code, message)` exists, but most bodies
-  still raise a plain `ValueError` (only the layer operations use codes today); each domain
-  issue of the epic converts its own bodies. Until then the GUI cannot map those refusals to
+  still raise a plain `ValueError` (codes today: the layer operations, the property table's
+  `PropertyRefused` of #816, and `render_3d`'s `warming_up`, which is a `CaptureRefused` with a
+  `code`, not an `OperationRefused`); each domain issue of the epic converts its own bodies. Until then the GUI cannot map those refusals to
   a translated text.
 - **A known parity gap.** The `delete_object` operation takes `delete_contained_plants`
   (default "Keep plants"), but the tool does not expose it, so an agent cannot delete a bed

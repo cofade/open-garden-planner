@@ -364,12 +364,12 @@ sequenceDiagram
     participant O as objects.delete_items
     participant C as CommandManager
 
-    V->>V: top-level selection; ask "Delete bed and plants / Keep plants"
+    V->>V: top-level selection, then ask "Delete bed and plants / Keep plants"
     V->>O: delete_items(ctx, items, delete_contained_plants, note_commands)
     O->>O: add contained plants (if asked) and linked roof ridges
     O->>O: walk selection_tree: constraints of every member with an item_id, journal pins
     O->>C: execute(CompoundCommand[RemoveConstraintCommand..., DeleteItemsCommand, DeleteJournalNoteCommand...])
-    Note over C: named after the delete; one Ctrl+Z restores items, constraints and notes
+    Note over C: named after the delete, one Ctrl+Z restores items, constraints and notes
 ```
 
 Layer reads are unauthenticated and expose stable UUIDs. Layer mutations use
