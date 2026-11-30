@@ -55,6 +55,11 @@ from open_garden_planner.ui.canvas.items.halo_text import (
 )
 from open_garden_planner.ui.canvas.layout_font import device_independent
 
+#: A bed's planting grid when its metadata names none: off, 30 cm cells. The
+#: property applicator restores these on the undo of a never-set value (#816).
+DEFAULT_GRID_ENABLED = False
+DEFAULT_GRID_SPACING_CM = 30.0
+
 
 @dataclass(slots=True)
 class BedMenuActions:
@@ -774,8 +779,8 @@ class GardenItemMixin(PositionLockMixin):
         self._succession_lines: list[tuple[str, bool]] = []
         self._succession_badge_item: SuccessionBadgeItem | None = None
         self._spacing_circles_visible: bool = True  # Global toggle from scene
-        self._grid_enabled: bool = self._metadata.get("grid_enabled", False)
-        self._grid_spacing: float = self._metadata.get("grid_spacing", 30.0)
+        self._grid_enabled: bool = self._metadata.get("grid_enabled", DEFAULT_GRID_ENABLED)
+        self._grid_spacing: float = self._metadata.get("grid_spacing", DEFAULT_GRID_SPACING_CM)
         self._grid_visible_in_export: bool = self._metadata.get(
             "grid_visible_in_export", False,
         )

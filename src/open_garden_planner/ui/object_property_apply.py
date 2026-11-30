@@ -89,6 +89,10 @@ from open_garden_planner.ui.canvas.items import (
     RectangleItem,
     TextItem,
 )
+from open_garden_planner.ui.canvas.items.garden_item import (
+    DEFAULT_GRID_ENABLED,
+    DEFAULT_GRID_SPACING_CM,
+)
 from open_garden_planner.ui.canvas.roof_ridge_link import linked_ridge, refresh_ridge_visibility
 from open_garden_planner.ui.plant_traits import apply_trait
 
@@ -392,12 +396,12 @@ _ACCESS: dict[str, _Access] = {
     ),
     "grid_enabled": _Access(
         stored=lambda it: it.grid_enabled,
-        apply=_grid_writer("grid_enabled", "grid_enabled", False),
+        apply=_grid_writer("grid_enabled", "grid_enabled", DEFAULT_GRID_ENABLED),
         undo_value=_grid_undo("grid_enabled", "grid_enabled"),
     ),
     "grid_spacing_cm": _Access(
         stored=lambda it: it.grid_spacing,
-        apply=_grid_writer("grid_spacing", "grid_spacing", 30.0),
+        apply=_grid_writer("grid_spacing", "grid_spacing", DEFAULT_GRID_SPACING_CM),
         native=lambda _it, v: float(v),
         undo_value=_grid_undo("grid_spacing", "grid_spacing"),
     ),
