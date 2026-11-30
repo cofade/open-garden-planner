@@ -33,6 +33,21 @@ if TYPE_CHECKING:
     from open_garden_planner.ui.operations.context import OpContext
 
 
+@operation(domain="objects", effect="read", gate="open")
+def list_creatable_types(ctx: OpContext) -> list[dict[str, Any]]:  # noqa: ARG001  (static table)
+    """Every object type ``create_object`` accepts or refuses, with its contract.
+
+    A read of the static, Qt-free roster in ``core.agent.creates``; it touches
+    neither the plan nor ``ctx``. It is an operation all the same, so the tool runs
+    through the dispatcher like every other tool (ADR-084 #813 addendum).
+    """
+    from open_garden_planner.core.agent.creates import (
+        list_creatable_types as creatable_roster,
+    )
+
+    return creatable_roster()
+
+
 @operation(domain="objects", effect="plan_write", gate="write_token")
 def create_object(
     ctx: OpContext,
@@ -165,7 +180,7 @@ def create_object(
 
     # Read back whatever _auto_parent_plant established inside the command.
     # (See _agent_creation_target_layer for what creation validates; the
-    # shape/size/position half lives in the Qt-free agent_api.creates.)
+    # shape/size/position half lives in the Qt-free core.agent.creates.)
     parent_bed_id = getattr(item, "parent_bed_id", None)
 
     cx, cy = item_center(ctx, item)
@@ -772,7 +787,7 @@ def arrange_object(ctx: OpContext, *, item_id: str, action: str) -> dict[str, An
     # list_objects) use for ObjectRef.stack_index, instead of a second,
     # independent one over the live scene -- the two could otherwise
     # silently drift apart (issue #338 review round 2, P1-3). See
-    # agent_api.queries.get_object / _stack_indices.
+    # core.agent.queries.get_object / _stack_indices.
     from open_garden_planner.core.agent import queries
 
     snapshot = ctx.project_manager.snapshot_dict(

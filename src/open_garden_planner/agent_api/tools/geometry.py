@@ -140,7 +140,9 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                     the object's current rotation.
             """
             result = await anyio.to_thread.run_sync(
-                lambda: providers.call("rotate_object", item_id, angle, relative)
+                lambda: providers.call(
+                    "rotate_object", item_id=item_id, angle=angle, relative=relative
+                )
             )
             return WriteResult(**result)
 

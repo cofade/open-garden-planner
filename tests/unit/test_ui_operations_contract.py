@@ -2,8 +2,9 @@
 
 ``scripts/check_import_boundaries.py`` sees module-level imports only, so these scans
 look at every scope: ``ui/operations`` imports nothing from ``agent_api`` or ``app``
-(the bodies reach the agent's helpers through ``core.agent``/``services.agent``), and
-no body opens a window (a dialog's answer is a parameter of the operation).
+(the bodies reach the agent's helpers through ``core.agent``/``services.agent``), no
+body opens a window (a dialog's answer is a parameter of the operation) and no body
+reads the selection (the items arrive as ids or as a list).
 """
 
 from __future__ import annotations
@@ -51,6 +52,73 @@ def test_no_body_opens_a_window(path: Path) -> None:
     used |= {alias.name.split(".")[-1] for node in ast.walk(tree)
              if isinstance(node, ast.ImportFrom | ast.Import) for alias in node.names}
     assert sorted(used & WINDOW_NAMES) == []
+
+
+#: The accessors that read (or set) the current selection. An operation receives its
+#: items as ids or as a list; it never asks the scene, the view or a panel what is
+#: selected. ``selection_tree`` and ``top_level_selection`` are not here on purpose:
+#: they are pure functions of the list they are handed (``delete_items`` walks its
+#: own items' subtrees with ``selection_tree``), whatever their names suggest.
+SELECTION_NAMES = {
+    "selectedItems",            # QGraphicsScene: what is selected now
+    "selectionArea",            # QGraphicsScene: the rubber band
+    "isSelected",               # QGraphicsItem: one item's selected flag
+    "setSelected",              # QGraphicsItem: change the selection
+    "clearSelection",           # QGraphicsScene: change the selection
+    "effective_selection",      # CanvasView: the selection the panels act on (#771)
+    "_effective_selection",     # GardenPlannerApp: the same, with a test fallback
+    "selected_record_ids",      # ui/view3d/selection_bridge: the 3D view's selection
+    "selection_hint",           # 3D workspace: counts scene.selectedItems()
+    "selectionModel",           # an item view's selection
+    "normalize_context_menu_selection",  # makes a right-clicked item the selection
+}
+
+
+def selection_reads(source: str) -> set[str]:
+    """The selection accessors ``source`` uses as an attribute, a call or an import.
+
+    A docstring or comment that mentions ``selectedItems()`` is not code and is not
+    seen; nor is a local variable that happens to be named like one (``selected_ids``).
+    """
+    tree = ast.parse(source)
+    used = {node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)}
+    used |= {node.func.id for node in ast.walk(tree)
+             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)}
+    used |= {alias.asname or alias.name.split(".")[-1] for node in ast.walk(tree)
+             if isinstance(node, ast.ImportFrom | ast.Import) for alias in node.names}
+    return used & SELECTION_NAMES
+
+
+@pytest.mark.guard
+@pytest.mark.parametrize("path", MODULES, ids=lambda p: p.name)
+def test_no_body_reads_the_selection(path: Path) -> None:
+    """``ui/operations`` never reads the selection (docs/05 §5.6, §8.19, ADR-084)."""
+    assert sorted(selection_reads(path.read_text(encoding="utf-8"))) == []
+
+
+@pytest.mark.guard
+@pytest.mark.parametrize(
+    "planted",
+    [
+        "def body(ctx):\n    return ctx.scene.selectedItems()\n",
+        "def body(ctx):\n    return [i for i in ctx.view.effective_selection()]\n",
+        "def body(ctx, item):\n    return item.isSelected()\n",
+        "from open_garden_planner.ui.view3d.selection_bridge import selected_record_ids\n",
+    ],
+)
+def test_the_selection_scan_is_not_blind(planted: str) -> None:
+    assert selection_reads(planted)
+
+
+@pytest.mark.guard
+def test_the_selection_scan_ignores_docstrings_and_list_helpers() -> None:
+    source = (
+        'def body(ctx, items):\n'
+        '    """Unlike the GUI, which works off selectedItems(), this takes ids."""\n'
+        '    selected_ids = {1}\n'
+        '    return selection_tree(items), top_level_selection(items), selected_ids\n'
+    )
+    assert selection_reads(source) == set()
 
 
 @pytest.mark.guard

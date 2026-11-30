@@ -4395,21 +4395,25 @@ stale), and a re-install passes `registered_toolsets(...)` back into `install_to
 **operation**: a plain function `fn(ctx: OpContext, **params) -> dict` in
 `ui/operations/<domain>.py`, registered by name in the Qt-free
 `core/operations.OPERATIONS` with `@operation(domain=..., effect=..., gate=...)`.
-A handler reaches it by that name — `providers.call("rename_layer", layer_id, name)`
-— because `agent_api` may not import `ui`; the app's `OperationDispatcher` routes
+A handler reaches it by that name, with named arguments only —
+`providers.call("rename_layer", layer_id=layer_id, name=name)` (a positional value is
+refused: binding by order could swap two values of one type; an AST test checks every
+handler's names against the operation's parameters) — because `agent_api` may not import `ui`; the app's `OperationDispatcher` routes
 the call to `AgentHost.dispatch`, the ONE main-thread hop for every tool: one
 `run_on_main` with the spec's `timeout_s` (5 s by default), or behind the sun-map
 export gate when the spec says `waits_for_sun_map` (`render`, `export_pdf`), or
 with a bounded retry of the refusal codes in `retry_codes` (`render_3d`'s
 `warming_up`, every `AGENT_POLL_S` for at most `AGENT_BUILD_WAIT_S`, both read at
 call time). A bundle built by hand without the dispatcher (tests, `--selftest`)
-still answers from its own fields until #826 removes them. Rules every body keeps,
+still answers from its own fields until #826 removes them (`list_creatable_types`, which
+has no field, from `providers.STATIC_READS`). Rules every body keeps,
 pinned by `tests/unit/test_ui_operations_contract.py` and the registry tests: one
 undo step (one command or one `CompoundCommand`) or a declared `not_undoable`
 with its reason; validate first and refuse with `OperationRefused(code, message)`
 (a `ValueError`; the plan and the stack untouched); never read the selection or
-open a window (a dialog's answer is a parameter); no `agent_api`/`app` import at
-any scope. The GUI calls the same bodies: the Delete key and `delete_object` share
+open a window (a dialog's answer is a parameter; both AST-scanned, the selection
+scan by the accessor names `selectedItems`, `isSelected`, `effective_selection` and the
+like); no `agent_api`/`app` import at any scope. The GUI calls the same bodies: the Delete key and `delete_object` share
 `objects.delete_items` (constraint removals, the delete and the note commands in
 ONE compound, so one Ctrl+Z restores the object with every constraint id), the
 drag, the nudge and the agent's moves share `contained_plants`, `bed_link_change`

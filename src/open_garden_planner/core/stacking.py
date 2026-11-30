@@ -99,7 +99,7 @@ def supports_stacking(item: Any) -> bool:
     This is the ONE eligibility check for the whole feature; every place
     that used to spell it out differently (an ``isinstance(item,
     GardenItemMixin)`` branch on the Qt side, a "does the serialized dict
-    have a ``layer_id``" branch in ``agent_api.queries._stack_indices``)
+    have a ``layer_id``" branch in ``core.agent.queries._stack_indices``)
     must call this predicate (or its dict-shaped equivalent — "does the
     serialized object carry a ``stack_order`` key and a ``layer_id`` key")
     instead. See ADR-043 and issue #338 review round 2, P0.

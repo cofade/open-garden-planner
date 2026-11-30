@@ -48,8 +48,8 @@ def _providers(scene: Any) -> AgentProviders:
         diagnostics=lambda: bridge.run_on_main(
             lambda: project_manager.diagnostics_snapshot(scene)
         ),
-        render=lambda region, layers, width_px: bridge.run_on_main(
-            lambda: render_canvas_image(scene, region, layers, width_px)
+        render=lambda region, layers, image_width_px: bridge.run_on_main(
+            lambda: render_canvas_image(scene, region, layers, image_width_px)
         ),
         save_plan=lambda file_path: bridge.run_on_main(
             lambda: save_plan_file(scene, project_manager, soil_service, file_path)
@@ -57,8 +57,8 @@ def _providers(scene: Any) -> AgentProviders:
         # issue #365: document lifecycle needs a real app window, which this
         # scene-only harness has no seam for. These tests are read/resource/
         # prompt coverage, so the tools are registered but never invoked.
-        new_plan=lambda *_a: {},
-        open_plan=lambda *_a: {},
+        new_plan=lambda *_a, **_k: {},
+        open_plan=lambda *_a, **_k: {},
         export_pdf=lambda file_path, paper_size, orientation: bridge.run_on_main(
             lambda: export_pdf_file(
                 scene, project_manager, file_path, paper_size, orientation

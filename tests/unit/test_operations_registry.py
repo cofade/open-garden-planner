@@ -89,6 +89,9 @@ class TestRegistry:
             ({"effect": "read"}, "a read pushes no undo step"),
             ({"timeout_s": 0.0}, "timeout_s must be positive"),
             ({"name": "two words"}, "must be an identifier"),
+            ({"waits_for_sun_map": True, "timeout_s": 30.0}, "neither retry_codes nor"),
+            ({"waits_for_sun_map": True, "retry_codes": frozenset({"busy"})},
+             "neither retry_codes nor"),
         ],
     )
     def test_a_malformed_spec_is_refused(self, changes: dict[str, object], message: str) -> None:

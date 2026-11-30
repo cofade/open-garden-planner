@@ -180,12 +180,16 @@ Issue #813 implements the "Operations layer" row. Decisions taken on the way:
   so imports, monkeypatch targets and class identity hold and the golden snapshot did not move.
   An alternative, handing the bodies agent helpers through the context, was rejected: it is a
   service locator that dodges the layer rule.
-- **Dispatch by name, adapter kept.** Handlers call `providers.call(name, *args, **kwargs)`.
+- **Dispatch by name, adapter kept.** Handlers call `providers.call(name, **params)`, with
+  named arguments only (review of #813: a first version bound positional arguments by order,
+  which could swap two values of one type, such as `export_csv(kind, file_path)` or
+  `get_succession_plan(bed_id, year, today)`). `OperationSpec.bind` refuses a positional
+  argument and an unknown name before anything runs, and an AST test checks every
+  `providers.call` in `agent_api/tools/` against its operation's parameters.
   `AgentProviders.operations` holds the app's `OperationDispatcher`; only that class routes a
   call, so bundles built field by field (`dict.fromkeys(fields, stub)` in tests and
-  `--selftest`) keep answering from their own fields. `OperationSpec.bind` maps a handler's
-  positional arguments onto the body's keyword-only parameters, so no handler changed its
-  argument shape. An operation added after #813 (from `reorder_layers` on) has no provider field
+  `--selftest`) keep answering from their own fields, now called with the same named
+  arguments. An operation added after #813 (from `reorder_layers` on) has no provider field
   and no `AgentHost` shim; #826 removes the adapter.
 - **Waits on the spec.** `render` and `export_pdf` say `waits_for_sun_map=True` (the dispatcher
   runs them through `SunExportGate.run_worker`); `render_3d` says `timeout_s=30.0,
@@ -201,14 +205,39 @@ Issue #813 implements the "Operations layer" row. Decisions taken on the way:
   nudge and the agent's moves share `contained_plants`, `bed_link_change`/`bed_link_command` and
   `move_command`; each real difference (delta frame, uniform move, whether a constrained child is
   skipped or makes the agent refuse) is a parameter. The agent's refusal rules stay agent-only.
+- **Behaviour that changed on the way, stated plainly.** The agent's move now leaves out a
+  plant that a Qt ancestor already carries (`objects.contained_plants`, shared with the drag
+  and the nudge), so a linked plant that the moved item's Qt subtree already carries is not
+  moved a second time (#1001's rule, now on the agent's path too). The GUI's
+  Delete now removes the constraints of every member of the deleted subtrees that has an
+  `item_id` (it walks `selection_tree`), not only those of the top-level items.
+- **Refusal codes are opt-in.** `OperationRefused(code, message)` exists, but most bodies
+  still raise a plain `ValueError` (codes today: the layer operations, the property table's
+  `PropertyRefused` of #816, and `render_3d`'s `warming_up`, which is a `CaptureRefused` with a
+  `code`, not an `OperationRefused`); each domain issue of the epic converts its own bodies. Until then the GUI cannot map those refusals to
+  a translated text.
+- **A known parity gap.** The `delete_object` operation takes `delete_contained_plants`
+  (default "Keep plants"), but the tool does not expose it, so an agent cannot delete a bed
+  together with its plants in one step. Gate G4 of #814 and the objects domain issue own it;
+  the tool's published surface stays unchanged until then.
+- **Note: who owns the context.** The one `OpContext` lives on `AgentHost` today
+  (`AgentHost.op_context`, handed to `CanvasView.op_context`). It belongs to
+  `GardenPlannerApp`, the object it reads from; #826 moves it there when it removes the
+  `AgentHost` shims.
+- **The spec's waits do not combine.** `OperationSpec` refuses `waits_for_sun_map` together
+  with `retry_codes` or a non-default `timeout_s`: the sun-map gate keeps its own wait, so
+  those fields would be ignored without a word.
 - **`reorder_layers`.** The worked example: complete order bottom to top, as the issue
   specified (the description says `list_layers` lists top first); a new `LayerOrderResult`
   return model, because a new `WriteResult.action` value would have changed every write tool's
   published output schema.
-- **One tool without an operation.** `list_creatable_types` reads a static, Qt-free table and
-  touches neither the plan nor the main thread; giving it an operation would add a thread hop
-  and break the hand-built provider bundles, which have no field for it. It stays a direct
-  read until #826 removes the adapter; the parity gate of #814 should list it.
+- **Every tool runs through an operation.** `list_creatable_types` reads a static, Qt-free
+  table (`core.agent.creates.list_creatable_types`); its read operation lives in
+  `ui/operations/objects.py` and costs one thread hop. A hand-built bundle has no field for it
+  and gets none (an operation added after #813 has no field): `AgentProviders.call` answers a
+  name without a field from `providers.STATIC_READS`, a one-entry table of Qt-free reads that
+  a test keeps at that one entry. A generic "no field, no dispatcher: return something"
+  fallback was rejected, because it would hide a misspelt operation name.
 
 
 ## ADR-084 addendum: gate G7, a GUI entry point declares its operation (#815)

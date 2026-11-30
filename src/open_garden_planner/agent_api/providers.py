@@ -15,16 +15,18 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
+from open_garden_planner.core.agent.creates import list_creatable_types
+
 
 @dataclass(frozen=True)
 class OperationDispatcher:
     """The app's operation dispatcher, as the tool handlers reach it (#813, ADR-084).
 
-    ``run(operation, *args, **kwargs)`` looks ``operation`` up in
+    ``run(operation, **params)`` looks ``operation`` up in
     ``core.operations.OPERATIONS``, hops to the Qt main thread once (with the
-    operation's own ``timeout_s`` and waits) and returns the body's result. Positional
-    arguments bind to the operation's parameters in order, so a handler keeps the
-    argument shape it always had.
+    operation's own ``timeout_s`` and waits) and returns the body's result. The
+    arguments are by name, the body's own parameter names; an unknown name is a
+    ``TypeError`` before anything runs.
 
     Its own class, not a bare callable, on purpose: tests and ``--selftest`` build
     bundles field by field (``AgentProviders(**dict.fromkeys(fields, stub))``), which
@@ -178,7 +180,7 @@ class AgentProviders:
             (x, y, width, height in scene cm; ``None`` = full canvas), an
             optional layer-name allowlist, and a requested pixel width; returns
             a plain dict with ``png_bytes`` and render metadata
-            (``agent_api.render.render_canvas_image``). Unlike ``snapshot``/
+            (``services.agent.render.render_canvas_image``). Unlike ``snapshot``/
             ``diagnostics`` this callable takes parameters — it resolves the
             default region and does the hide/render/encode work in one atomic
             main-thread hop.
@@ -190,7 +192,7 @@ class AgentProviders:
             Raises with a clean sentence when the view is not open or still warming up.
         save_plan: Saves the live plan to its ``.ogp`` file (or a new path,
             i.e. Save As). Takes an optional destination path; returns a plain
-            dict (``agent_api.exports.save_plan_file``).
+            dict (``services.agent.exports.save_plan_file``).
         new_plan: **Write (issue #365).** Discards the open document and starts
             a fresh empty plan. Takes optional canvas width/height in cm and a
             ``force`` flag standing in for the GUI's unsaved-changes prompt;
@@ -201,14 +203,14 @@ class AgentProviders:
             a plain dict. NOT an undo step.
         export_pdf: Renders the full garden PDF report. Takes an optional
             destination path, paper size, and orientation; returns a plain
-            dict (``agent_api.exports.export_pdf_file``).
+            dict (``services.agent.exports.export_pdf_file``).
         export_dxf: Exports the plan to a DXF drawing. Takes an optional
             destination path; returns a plain dict
-            (``agent_api.exports.export_dxf_file``).
+            (``services.agent.exports.export_dxf_file``).
         export_csv: Exports a CSV — the shopping list or garden-wide harvest
             totals. Takes the kind and an optional destination path; returns a
             plain dict, including a row count
-            (``agent_api.exports.export_csv_file``).
+            (``services.agent.exports.export_csv_file``).
         create_object: **Write (D2.1/D2.5).** Creates one object from the
             supported shape families. Takes the centre/dimension parameters for
             circles, rectangles and ellipses, ``points`` for polygons and
@@ -217,7 +219,7 @@ class AgentProviders:
             main thread (a HOUSE and its linked roof ridge are one composite
             command) and returns a plain ``WriteResult``-shaped dict. Raises
             on an unsupported/excluded type or invalid geometry
-            (``agent_api.creates.build_create_dict``).
+            (``core.agent.creates.build_create_dict``).
         get_geometry: **Read (D2.6).** Returns curated live geometry for one
             object in scene-centimetre Y-up coordinates, including vertex/curve
             data and every constraint referencing it. Read-only; it never
@@ -430,22 +432,39 @@ class AgentProviders:
     plan_date: Callable[[], str] | None = None
     operations: OperationDispatcher | None = None
 
-    def call(self, operation: str, /, *args: Any, **kwargs: Any) -> Any:
+    def call(self, operation: str, /, **params: Any) -> Any:
         """Run ``operation`` by name: what every tool handler calls (#813).
+
+        Arguments are by name only, the body's own parameter names: a positional
+        argument would bind by order and could swap two values of one type silently
+        (``tests/unit/test_agent_api_providers_call.py`` scans every handler).
 
         With the app's :class:`OperationDispatcher` in ``operations`` the call goes
         straight to the operation (``app/agent_host.AgentHost.dispatch``). Without
         one (a bundle built by hand in a test, or ``--selftest``'s), the bundle's
-        field of the same name answers, called with exactly these arguments: the
-        adapter that keeps those bundles working until issue #826 removes the
-        fields. An operation added after #813 has no field, only the dispatcher.
+        field of the same name answers with the same named arguments: the adapter
+        that keeps those bundles working until issue #826 removes the fields. An
+        operation added after #813 has no field; only :data:`STATIC_READS` (a read of
+        a static, Qt-free table) answers for one there.
         """
         if isinstance(self.operations, OperationDispatcher):
-            return self.operations.run(operation, *args, **kwargs)
+            return self.operations.run(operation, **params)
         legacy = getattr(self, operation, None)
+        if legacy is None:
+            legacy = STATIC_READS.get(operation)
         if legacy is None:
             raise LookupError(
                 f"This provider bundle has no operation dispatcher and no {operation!r} "
                 "field; the app's own bundle has the dispatcher."
             )
-        return legacy(*args, **kwargs)
+        return legacy(**params)
+
+
+#: Operations a bundle without the dispatcher answers although it has no field for
+#: them (#813): reads of a static, Qt-free table, which need neither the plan nor the
+#: main thread. The app's own bundle never uses this; its dispatcher runs the
+#: operation, whose body calls the same function. Do not grow it: a read of the plan
+#: belongs behind the dispatcher (``tests/unit/test_agent_api_providers_call.py``).
+STATIC_READS: dict[str, Callable[..., Any]] = {
+    "list_creatable_types": list_creatable_types,
+}

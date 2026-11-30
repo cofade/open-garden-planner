@@ -313,7 +313,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                     flipping any axis. To move an object SOUTH, pass a NEGATIVE dy.
             """
             result = await anyio.to_thread.run_sync(
-                lambda: providers.call("move_object", item_id, dx, dy)
+                lambda: providers.call("move_object", item_id=item_id, dx=dx, dy=dy)
             )
             return WriteResult(**result)
 
@@ -368,7 +368,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 item_id: The object's stable UUID (from list_objects/get_object).
             """
             result = await anyio.to_thread.run_sync(
-                lambda: providers.call("delete_object", item_id)
+                lambda: providers.call("delete_object", item_id=item_id)
             )
             return WriteResult(**result)
 
@@ -417,6 +417,6 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                     'send_backward', 'send_to_back'.
             """
             result = await anyio.to_thread.run_sync(
-                lambda: providers.call("arrange_object", item_id, action)
+                lambda: providers.call("arrange_object", item_id=item_id, action=action)
             )
             return WriteResult(**result)

@@ -26,7 +26,8 @@ input and calls the SAME operation by name. There is never a second copy of the 
 one stack (`CommandManager`); only `execute(cmd)` or `register_applied(cmd)` add one.
 *Scene frame*: centimetres, origin south-west, x east, **y north**.
 
-**How a call travels.** Tool handler -> `providers.call("name", ...)` -> the app's
+**How a call travels.** Tool handler -> `providers.call("name", param=value, ...)` (named
+arguments only; a positional value is a `TypeError`) -> the app's
 `OperationDispatcher` -> `AgentHost.dispatch` (`src/open_garden_planner/app/agent_host.py`)
 -> ONE hop to the Qt main thread with the spec's `timeout_s` -> the body
 `fn(ctx, **params)`. `agent_api` may not import `ui`, which is why the tool knows only the
@@ -326,12 +327,14 @@ is part of the published text, and the snapshot test fails on any change.
       code and an instructive English sentence; a no-change request is refused.
 - [ ] One call is one undo step; one undo restores the plan exactly (tested).
 - [ ] The GUI handler calls the operation; the old GUI logic is deleted, not copied.
-- [ ] The tool calls `providers.call("<operation>", ...)`; no provider field, no
+- [ ] The tool calls `providers.call("<operation>", param=value, ...)` with named arguments
+      only; no provider field, no
       `AgentHost` shim, no forwarder added.
 - [ ] Unit tests, the real-MCP integration test and the GUI-path test pass, and each was
       seen failing once.
 - [ ] The snapshot diff is only the new tool; existing tools' text is unchanged.
 - [ ] New files have zero mypy errors (`scripts/check_mypy_baseline.py`); no number raised.
+      A file moved from elsewhere keeps the allowance it carried, never more.
 - [ ] `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high`,
       `scripts/check_import_boundaries.py`, `scripts/check_translations.py`,
       `scripts/check_skill_citations.py`, `scripts/check_agent_context.py` pass.
@@ -360,8 +363,9 @@ is part of the published text, and the snapshot test fails on any change.
   which parses and refuses cleanly. Construction lines and circles are not found by it
   (`CanvasView._find_any_item` finds them).
 - **Caching `scene.constraint_graph`.** It is replaced when a plan is opened.
-- **A new type error in a new file.** A new file is allowed zero mypy errors; run
-  `scripts/check_mypy_baseline.py`.
+- **A new type error in a new file.** A new file is allowed zero mypy errors; a file
+  moved from elsewhere keeps the allowance it carried (`services/agent/render.py` keeps
+  the Linux 1 of `agent_api/render.py`), never more. Run `scripts/check_mypy_baseline.py`.
 - **Changing an existing tool's description by reformatting it**, or adding a value to
   `WriteResult.action`: both change the published surface of tools you did not mean to touch.
 - **Importing `agent_api` from `ui/operations`, even inside a function.** The Qt-free agent

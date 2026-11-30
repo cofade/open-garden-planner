@@ -79,7 +79,7 @@ def _hidden_layers_not_in(
     """Temporarily force layer-bearing item visibility to match ``allowed``.
 
     Matches by layer id or layer name, mirroring
-    ``agent_api.queries._layer_matches`` but over live scene items instead of
+    ``core.agent.queries._layer_matches`` but over live scene items instead of
     a snapshot dict. ``allowed=None`` renders the scene's current live
     visibility as-is (no filtering). Unknown names in ``allowed`` are
     tolerated — they simply match nothing.

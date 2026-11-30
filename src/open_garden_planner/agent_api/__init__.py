@@ -13,6 +13,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+# The submodule attributes master had after ``import open_garden_planner.agent_api``
+# (``agent_api.schema``, ``agent_api.mapping``): importing the #813 shims binds each to
+# the moved module, so ``agent_api.schema is core.agent.schema``.
+from open_garden_planner.agent_api import mapping as mapping
+from open_garden_planner.agent_api import schema as schema
 from open_garden_planner.agent_api.bridge import MainThreadBridge
 from open_garden_planner.agent_api.diagnostics import diagnostics_from_records
 from open_garden_planner.agent_api.providers import AgentProviders

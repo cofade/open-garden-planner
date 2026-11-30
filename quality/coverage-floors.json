@@ -12,6 +12,15 @@
   "non_ui_definition": "all packages except ui",
   "schema_version": 1,
   "file_line_floors": {
-    "core/tools/constraint_tool.py": 60
+    "core/agent/creates.py": 90,
+    "core/agent/edits.py": 94,
+    "core/agent/history.py": 92,
+    "core/agent/mapping.py": 97,
+    "core/agent/queries.py": 96,
+    "core/agent/schema.py": 99,
+    "core/tools/constraint_tool.py": 60,
+    "services/agent/domain.py": 97,
+    "services/agent/exports.py": 96,
+    "services/agent/render.py": 97
   }
 }

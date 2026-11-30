@@ -74,7 +74,9 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 "x, y, width, and height must all be given together, or all omitted."
             )
         result = await anyio.to_thread.run_sync(
-            lambda: providers.call("render", region, layers, image_width_px)
+            lambda: providers.call(
+                "render", region=region, layers=layers, image_width_px=image_width_px
+            )
         )
         return [
             Image(data=result["png_bytes"], format="png"),
@@ -153,7 +155,9 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             shot = (eye, target, float(fov_deg))
         size = (max(MIN_IMAGE_PX, min(MAX_IMAGE_PX, int(image_width_px))),
                 max(MIN_IMAGE_PX, min(MAX_IMAGE_PX, int(image_height_px))))
-        result = await anyio.to_thread.run_sync(lambda: providers.call("render_3d", shot, size))
+        result = await anyio.to_thread.run_sync(
+            lambda: providers.call("render_3d", camera=shot, size=size)
+        )
         return [
             Image(data=result["png_bytes"], format="png"),
             Render3DMeta(**{key: value for key, value in result.items() if key != "png_bytes"}),

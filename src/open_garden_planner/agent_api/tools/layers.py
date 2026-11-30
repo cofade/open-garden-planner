@@ -62,7 +62,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 layer_id: The target layer's stable UUID (from list_layers).
             """
             result = await anyio.to_thread.run_sync(
-                lambda: providers.call("set_object_layer", item_id, layer_id)
+                lambda: providers.call("set_object_layer", item_id=item_id, layer_id=layer_id)
             )
             return WriteResult(**result)
 
@@ -84,7 +84,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 name: Display name for the new layer.
             """
             result = await anyio.to_thread.run_sync(
-                lambda: providers.call("create_layer", name)
+                lambda: providers.call("create_layer", name=name)
             )
             return WriteResult(**result)
 
@@ -104,7 +104,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 name: The new display name.
             """
             result = await anyio.to_thread.run_sync(
-                lambda: providers.call("rename_layer", layer_id, name)
+                lambda: providers.call("rename_layer", layer_id=layer_id, name=name)
             )
             return WriteResult(**result)
 
@@ -128,7 +128,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 layer_id: The layer's stable UUID (from list_layers).
             """
             result = await anyio.to_thread.run_sync(
-                lambda: providers.call("delete_layer", layer_id)
+                lambda: providers.call("delete_layer", layer_id=layer_id)
             )
             return WriteResult(**result)
 
@@ -149,7 +149,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 layer_id: The layer's stable UUID (from list_layers).
             """
             result = await anyio.to_thread.run_sync(
-                lambda: providers.call("set_active_layer", layer_id)
+                lambda: providers.call("set_active_layer", layer_id=layer_id)
             )
             return WriteResult(**result)
 

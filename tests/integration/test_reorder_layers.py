@@ -112,3 +112,41 @@ def test_the_panel_signal_reaches_the_operation(window: GardenPlannerApp) -> Non
     # let the refusal escape into the event loop.
     window.layers_panel.layers_reordered.emit(window.canvas_scene.layers[:-1])
     assert manager.undo_depth == depth + 1
+
+
+def test_list_layers_reversed_is_the_current_order_for_reorder_layers(
+    window: GardenPlannerApp, qtbot: Any
+) -> None:
+    """The documented relationship (round-1 review): list_layers lists top first,
+    reorder_layers takes bottom to top, so the reversed listing is the current order and
+    reorder_layers refuses it as ``unchanged``; the plan and the undo stack stay as they
+    were."""
+    before = _bottom_to_top(window)
+    manager = window.canvas_view.command_manager
+    depth = manager.undo_depth
+    server, _ = start_server(window._build_agent_providers(), write_token=TOKEN,
+                             writes_enabled=True)
+
+    async def body(ctx: Any) -> None:
+        http_client, ClientSession, url = ctx
+        async with (
+            http_client(url, headers={"Authorization": f"Bearer {TOKEN}"}) as (r, w, _),
+            ClientSession(r, w) as session,
+        ):
+            await session.initialize()
+            listed = await session.call_tool("list_layers", {})
+            top_first = [layer["layer_id"] for layer in listed.structuredContent["result"]]
+            body.top_first = top_first  # type: ignore[attr-defined]
+            body.answer = await session.call_tool(  # type: ignore[attr-defined]
+                "reorder_layers", {"layer_ids": list(reversed(top_first))})
+
+    try:
+        _run(server, body, qtbot)
+    finally:
+        server.stop()
+
+    assert list(reversed(body.top_first)) == before  # type: ignore[attr-defined]
+    answer = body.answer  # type: ignore[attr-defined]
+    assert answer.isError and "already in that order" in answer.content[0].text
+    assert _bottom_to_top(window) == before
+    assert manager.undo_depth == depth

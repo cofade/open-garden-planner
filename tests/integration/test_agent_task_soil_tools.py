@@ -996,8 +996,8 @@ class TestProviderWiring:
         sim_date = "2027-04-15"
         calls = []
 
-        def fake_get_tasks(*args):
-            calls.append(args)
+        def fake_get_tasks(**params):
+            calls.append(params)
             return {
                 "tasks": [],
                 "coverage": "full",
@@ -1007,7 +1007,7 @@ class TestProviderWiring:
                 "total": 0,
             }
 
-        def fake_get_calendar(*args):
+        def fake_get_calendar(**_params):
             return {"coverage": "full", "months": [], "year": 2027, "today": sim_date, "total": 0}
 
         base = dict.fromkeys(AgentProviders.__dataclass_fields__)
@@ -1021,7 +1021,7 @@ class TestProviderWiring:
         server = build_server(providers)
         await server.get_prompt("plan-my-week", arguments={})
         assert len(calls) >= 1
-        assert calls[0][6] == sim_date
+        assert calls[0]["today"] == sim_date
 
     @pytest.mark.anyio
     async def test_plan_my_week_prompt_falls_back_when_plan_date_is_none(self) -> None:
@@ -1031,8 +1031,8 @@ class TestProviderWiring:
 
         calls = []
 
-        def fake_get_tasks(*args):
-            calls.append(args)
+        def fake_get_tasks(**params):
+            calls.append(params)
             return {
                 "tasks": [],
                 "coverage": "full",
@@ -1042,7 +1042,7 @@ class TestProviderWiring:
                 "total": 0,
             }
 
-        def fake_get_calendar(*args):
+        def fake_get_calendar(**_params):
             return {"coverage": "full", "months": [], "year": 2026, "today": "2026-01-01", "total": 0}
 
         base = dict.fromkeys(AgentProviders.__dataclass_fields__)
@@ -1056,7 +1056,7 @@ class TestProviderWiring:
         server = build_server(providers)
         await server.get_prompt("plan-my-week", arguments={})
         assert len(calls) >= 1
-        assert calls[0][6] == datetime.date.today().isoformat()
+        assert calls[0]["today"] == datetime.date.today().isoformat()
 
     def test_soil_prompt_asks_for_a_test_when_untested(
         self, app: Any, bed_id: str

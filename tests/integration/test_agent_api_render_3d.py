@@ -49,7 +49,8 @@ class Stand:
         self.calls: list[tuple[Any, tuple[int, int]]] = []
         self.refuse: str | None = None
 
-    def __call__(self, shot: Any, size: tuple[int, int]) -> dict[str, Any]:
+    def __call__(self, camera: Any, size: tuple[int, int]) -> dict[str, Any]:
+        shot = camera
         self.calls.append((shot, size))
         if self.refuse is not None:
             raise CaptureRefused(self.refuse)

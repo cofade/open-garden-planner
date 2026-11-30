@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING, Any
 import anyio
 
 from open_garden_planner.agent_api.diagnostics import diagnostics_from_records
-from open_garden_planner.core.agent import creates as agent_creates
 from open_garden_planner.core.agent.mapping import plan_summary_from_snapshot
 from open_garden_planner.core.agent.schema import Diagnostic, PlanSummary
 
@@ -39,7 +38,10 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         create_object docstring or guessing whether a type wants dimensions
         or vertices.
         """
-        return agent_creates.list_creatable_types()
+        roster: list[dict[str, Any]] = await anyio.to_thread.run_sync(
+            lambda: providers.call("list_creatable_types")
+        )
+        return roster
 
     @r.tool(effect="read", gate="open", toolset="core")
     async def get_diagnostics(kind: str | None = None) -> list[Diagnostic]:
