@@ -171,6 +171,7 @@ class TestAdrRangeClaim:
         )
         assert "ADR-001" in declaration, "the glossary must still point at ADR-001"
 
+    @pytest.mark.guard
     def test_the_real_adr_count_is_what_the_guard_reads(self) -> None:
         """Guard the guard: the count the tests compare against must be real."""
         assert self._real_adr_count() >= 46, (

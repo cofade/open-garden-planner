@@ -63,15 +63,18 @@ def _errors(root: Path) -> list[str]:
 # --- the real tree ------------------------------------------------------------------------
 
 
+@pytest.mark.guard
 def test_the_real_topic_files_and_index_pass_the_gate() -> None:
     assert (REPO / gdi.FR_INDEX).is_file()
     assert gdi.check_frs(REPO) == []
 
 
+@pytest.mark.guard
 def test_the_single_file_record_is_gone() -> None:
     assert not (REPO / "docs" / "functional-requirements.md").exists()
 
 
+@pytest.mark.guard
 def test_the_real_tree_keeps_its_known_ids() -> None:
     """A sample across files, forms and the IDs the move created; a lost file shows here."""
     topics, errors = gdi.load_topics(REPO)
