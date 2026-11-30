@@ -634,12 +634,12 @@ def level_tile(pattern: FillPattern, color: QColor, level: float) -> QPixmap | N
             return None
         coarse_lum, mean_lum = loaded
         base = _load_texture(pattern)
-        reference = _hue_reference(pattern, base.toImage()) if base is not None else None
-        coarse_rgb = _load_coarse_rgb(pattern, level) if reference is not None else None
+        hue_ref = _hue_reference(pattern, base.toImage()) if base is not None else None
+        coarse_rgb = _load_coarse_rgb(pattern, level) if hue_ref is not None else None
         if coarse_rgb is not None and coarse_rgb.shape[:2] != coarse_lum.shape:
             coarse_rgb = None
         tile = _tint_luminance(coarse_lum, color, mean_lum,
-                               coarse_rgb, reference if coarse_rgb is not None else None)
+                               coarse_rgb, hue_ref if coarse_rgb is not None else None)
     else:
         return None
     _level_tiles.put(key, tile)
