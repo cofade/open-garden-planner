@@ -226,7 +226,7 @@ A stylesheet's box rules beat the sizes widget code sets, silently (PF-UI-38, PF
 - **Generated, never hand-edited**: all 24 fill-pattern textures (grass, gravel, concrete, wood, water, soil, mulch, roof tiles, sand, stone, glass, hedge, brick, bark, wildflower, terracotta, pebbles, slate, lattice, compost, flagstone, clay, decking, corten) are emitted by `scripts/generate_asset_forge_textures.py` in the "Lush" texture language; committed PNGs must be pixel-identical to regeneration (`--check` + `tests/unit/test_texture_forge_conformance.py`). See §8.24.
 - 256×256 px RGB, **1 px = 1 cm** on the canvas; strictly top-down, no directional light; seamless by construction on a torus, gated by `scripts/check_texture_tileability.py` for every file
 - Each texture also ships a **detail tile** `resources/textures/x2/<name>.png` (512×512, 2 px per cm): the generator's own canvas before the box downsample that makes the 256-px tile, under the same pixel gate. The canvas paints a fill with it above 100 % zoom (`brush_for_painter`, §8.9.14); at 100 % and below the 256-px tile is used unchanged
-- Loaded as `QPixmap` by `core/fill_patterns.py`, recoloured to the user's fill colour by a luminance map (`_tint_texture`: every pixel becomes the chosen colour scaled by the texture's relative luminance, so the colour reads and the detail survives - #502) and applied via `QBrush` texture pattern; the tint-readability band is gated
+- Loaded as `QPixmap` by `core/fill_patterns.py`, recoloured to the user's fill colour by a luminance map (except the patterns listed in `HUE_KEEP`, which keep their stones' own hues, ADR-058 addendum; `_tint_texture`: every pixel becomes the chosen colour scaled by the texture's relative luminance, so the colour reads and the detail survives - #502) and applied via `QBrush` texture pattern; the tint-readability band is gated
 - A filled object may **turn, scale and shift its own texture** without touching its geometry: `FillTransform` (`core/fill_patterns.py`) is an additive per-object `fill_transform` block applied as a brush transform (ADR-071, FR-EDIT-23). The identity is never saved; roof tiles compose the transform inside the canonical ridge frame. `core/item_look.fill_brush` / `restore_stored_look` / `_LOOK_ATTRIBUTES` are the one copy/restore path for it
 - Provenance: `resources/textures/PROVENANCE.md` (generator = provenance, one register row per file)
 
@@ -5933,7 +5933,7 @@ pass for every file (`tests/unit/test_texture_tileability.py` parametrises
 all of them — the #264 grandfather list `KNOWN_SEAMED_LEGACY` was emptied
 and then deleted, a constant that must stay empty being ceremony), and the
 §8.10 test paints the item's real tinted brush two tiles wide and checks the
-wrap column AND wrap row against the same metric. **Tint-readable**: the runtime recolour is a luminance map (`_tint_texture`,
+wrap column AND wrap row against the same metric. **Tint-readable**: the runtime recolour is a luminance map, except for the patterns listed in `HUE_KEEP` (`_tint_texture`,
 #502): each pixel becomes the user's fill colour scaled by the texture's relative
 luminance, so the chosen colour reads as itself and the material's detail survives;
 the conformance gate pins mean luminance 40–225, luminance

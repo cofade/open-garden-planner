@@ -229,7 +229,7 @@ plain brown one ("all the objects loose their texture when giving them height").
 broken: no 3D solid had ever shown a fill pattern, because a height on these kinds could not be
 set before #628. The picture is the canvas's, not an approximation:
 `core.fill_patterns.tinted_pattern_pixels` returns the same `_tint_texture` result the 2D brush
-uses (RGBA8, opaque, mean = the fill colour). A luminance map multiplied by a tint would have
+uses (RGBA8, opaque, mean = the fill colour). A luminance map times a tint (or `HUE_KEEP`) would have
 been simpler, but a byte texture has no value above white, so every highlight above the
 texture's mean would be clipped — for soil, the light specks that make it read as soil.
 `materials.part_tint` is the ONE tint rule the engine read-backs compare against; a recolour

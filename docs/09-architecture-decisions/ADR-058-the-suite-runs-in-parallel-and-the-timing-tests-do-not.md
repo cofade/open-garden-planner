@@ -293,6 +293,28 @@ defaults and the next save wrote them over the user's colours (#438/#469). The l
 now restores those attributes through `core/item_look.restore_stored_look`, and the
 serializer no longer falls back to a texture brush's black `color()` for `fill_color`.
 
+
+## ADR-042 addendum: the tint keeps a pattern's stone hues where it lists them (issue #1046)
+
+A pure luminance map gives every pixel the fill's hue, so a gravel picture of tan, grey, rust
+and pink stones came out as stones of one colour, and a blue-grey plan fill made blue-grey
+gravel. `fill_patterns.HUE_KEEP` lists the patterns that instead keep each stone's own hue
+relative to the picture's mean colour; today only `GRAVEL: 0.5`.
+
+**What `keep` does.** For a listed pattern the result is `(1 - keep) * luminance map + keep *
+(picture colour scaled so its mean is the fill)`, per channel. At 0 it is the luminance map,
+at 1 a pure white-balance shift. The mean colour of the result is still the fill colour, so
+the four gravel presets read as their colour with warm and cool stones inside it.
+
+**Why only gravel, and when a pattern earns a factor.** Every other texture is one material
+of one hue, where a luminance map is exact. A pattern earns a keep factor only when its picture
+holds several distinct hues that carry the look (stones, not shading) and
+`tests/unit/test_gravel_colors.py` can pin both its mean colour and its hue spread.
+
+**Coarse levels.** The coarse tiles (zoomed out, small exports) keep the hues too: the
+base picture's colours are box-averaged to the coarse tile's size (`_load_coarse_rgb`), so the
+stones do not fade to one hue below 49 % zoom.
+
 ## ADR-057 addendum: the #409 LOD flat fill is removed, and the cache-mode discriminator is kept for the paint bound alone (issue #503, 17 October 2026)
 
 ADR-057's consequences flagged the sibling directly: "The same `widget`-based idiom
