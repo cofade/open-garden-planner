@@ -98,6 +98,26 @@ class TestSelfTest:
         assert _run_selftest() == 1
         assert "SELFTEST: FAIL" in capsys.readouterr().out
 
+    def test_the_gallery_block_reads_every_thumbnail(self, monkeypatch, capsys) -> None:
+        """#1057: the window build no longer renders the gallery, so the selftest does."""
+        _stub_3d(monkeypatch)
+        assert _run_selftest() == 0
+        assert "OK   gallery thumbnails (" in capsys.readouterr().out
+
+    def test_a_missing_gallery_thumbnail_fails_the_selftest(self, monkeypatch, capsys) -> None:
+        from open_garden_planner.core.tools import ToolType
+        from open_garden_planner.ui.widgets import gallery_data
+
+        _stub_3d(monkeypatch)
+        broken = gallery_data.GalleryItem(
+            "Broken", ToolType.TREE, thumbnail_factory=lambda: None)
+        monkeypatch.setattr(gallery_data, "build_toolbar_categories",
+                            lambda: [gallery_data.GalleryCategory("Trees", [broken])])
+        assert _run_selftest() == 1
+        out = capsys.readouterr().out
+        assert "FAIL gallery thumbnails selftest" in out and "Broken" in out
+        assert "SELFTEST: FAIL" in out
+
     def test_a_mismatched_expected_version_fails_the_selftest(self, monkeypatch, capsys) -> None:
         _stub_3d(monkeypatch)
         monkeypatch.setenv("OGP_EXPECTED_VERSION", "9.9.9")
@@ -154,7 +174,8 @@ def test_the_selftest_names_no_settings_store_and_loads_no_plan() -> None:
 
     root = Path(__file__).resolve().parents[2] / "src" / "open_garden_planner"
     tree = ast.parse((root / "main.py").read_text(encoding="utf-8"))
-    path = {"_run_selftest", "_run_selftest_bounded", "_selftest_quick3d", "_name_application_for_selftest"}
+    path = {"_run_selftest", "_run_selftest_bounded", "_selftest_quick3d", "_selftest_gallery",
+            "_name_application_for_selftest"}
     functions = {node.name: node for node in tree.body if isinstance(node, ast.FunctionDef)}
     assert path <= set(functions)
     taken: set[str] = set()

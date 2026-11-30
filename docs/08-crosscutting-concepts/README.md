@@ -5428,12 +5428,22 @@ one warm-up, `GardenPlannerApp()` on one machine, read the ratio):
 |---|---|---|---|
 | Eager (before) | 0.729 s | 1 to 16 ms | 1 to 35 ms |
 | Deferred | 0.133 s | 1 to 140 ms (Flowers, 29 tiles) | 1 to 5 ms |
-| Deferred, pointer entered the button first | 0.133 s | 2 to 15 ms after the hover | 1 to 5 ms |
+| Deferred, pointer rested on the button first | 0.133 s | 1 to 5 ms | 1 to 5 ms |
 
-The pointer entering a category button renders that category's deferred
-pictures (`CategoryDropdown.render_thumbnails`, 0 to 183 ms for one category,
-once per session), so the click that follows does not wait for them. A
-keyboard user who opens a dropdown without hovering pays the first-open cost.
+The pointer entering a category button starts `CategoryDropdown.start_prefetch`:
+a zero-interval `QTimer` renders one deferred picture per event-loop turn
+(at most 5 ms for a sprite; the pergola's first picture costs about 70 ms when
+its painter module is not imported yet, which the main window imports at start).
+The hover itself costs under 0.2 ms, and the button's event filter is removed
+after it fires. A tile still renders whatever the prefetch has not reached when
+it is first shown, so a keyboard user, or a click within the first few turns,
+pays the first-open cost of the table's second row. The first keystroke in the
+global search renders the pictures of its first results (at most
+`MAX_RESULTS`) in `_ResultsPopup.populate`, the same kind of one-time cost.
+
+`--selftest` reads every gallery thumbnail (`main._selftest_gallery`): the
+start-up smoke drew all of them before the deferral and draws none now, so the
+frozen bundle's sprite files and painters are exercised there (the #277 rule).
 
 A process-wide cache of the rendered sprites was measured as well and not
 added: after the deferral a window build renders no sprite at all, and the

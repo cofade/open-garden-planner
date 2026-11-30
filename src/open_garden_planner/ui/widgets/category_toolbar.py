@@ -33,6 +33,8 @@ class CategoryToolbar(QToolBar):
         self._categories: list[GalleryCategory] = build_toolbar_categories()
         self._category_buttons: list[QToolButton] = []
         self._category_dropdowns: list[CategoryDropdown] = []
+        # Buttons whose dropdown has not been prefetched yet (#1057).
+        self._prefetch_on_hover: dict[QObject, CategoryDropdown] = {}
         self._search_field: GlobalSearchField | None = None
         self._focus_shortcut: QShortcut | None = None
 
@@ -91,8 +93,9 @@ class CategoryToolbar(QToolBar):
         dropdown.item_selected.connect(self.item_selected)
 
         button.clicked.connect(lambda _checked, b=button, d=dropdown: d.show_below(b))
-        # Hovering the button renders the dropdown's deferred thumbnails (#1057),
-        # so the click that follows opens it without the first-use render.
+        # The pointer entering the button starts rendering the dropdown's deferred
+        # thumbnails in idle time (#1057), so a click a moment later finds them.
+        self._prefetch_on_hover[button] = dropdown
         button.installEventFilter(self)
 
         self.addWidget(button)
@@ -100,13 +103,10 @@ class CategoryToolbar(QToolBar):
         self._category_dropdowns.append(dropdown)
 
     def eventFilter(self, watched: QObject | None, event: QEvent | None) -> bool:
-        if event is not None and event.type() == QEvent.Type.Enter:
-            for button, dropdown in zip(
-                self._category_buttons, self._category_dropdowns, strict=True
-            ):
-                if watched is button:
-                    dropdown.render_thumbnails()
-                    break
+        if (event is not None and event.type() == QEvent.Type.Enter
+                and watched is not None and watched in self._prefetch_on_hover):
+            self._prefetch_on_hover.pop(watched).start_prefetch()
+            watched.removeEventFilter(self)  # once: nothing is left to start
         return super().eventFilter(watched, event)
 
     def _focus_search(self) -> None:

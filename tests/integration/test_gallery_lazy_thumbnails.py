@@ -51,15 +51,21 @@ from open_garden_planner.ui.widgets.gallery_data import (
 
 @pytest.fixture
 def svg_renders(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """Every sprite render the gallery asks for, by file name."""
+    """Every sprite render and painted picture the gallery asks for."""
     calls: list[str] = []
     original = gallery_data.render_svg_thumbnail
+    original_painted = gallery_data.thumbnail_for
 
     def counting(svg_path, size=THUMB_SIZE):
         calls.append(svg_path.name)
         return original(svg_path, size)
 
+    def counting_painted(obj_type):
+        calls.append(f"painted:{obj_type.name}")
+        return original_painted(obj_type)
+
     monkeypatch.setattr(gallery_data, "render_svg_thumbnail", counting)
+    monkeypatch.setattr(gallery_data, "thumbnail_for", counting_painted)
     return calls
 
 
@@ -125,10 +131,22 @@ class TestWindowBuildRendersNoSprite:
         win = GardenPlannerApp()
         qtbot.addWidget(win)
         assert svg_renders == []
-        deferred = [i for i in all_items(win.category_toolbar._categories)
-                    if not i.thumbnail_rendered]
+        toolbar = win.category_toolbar
+        deferred = [i for i in all_items(toolbar._categories) if not i.thumbnail_rendered]
         # The sprite roster (categories, species, furniture, infrastructure, ...).
         assert len(deferred) >= 120
+
+        # Showing the window, as start-up does, loads no tile. A render may only come
+        # from a hover prefetch, if the offscreen cursor happens to rest on a button.
+        win.show()
+        qtbot.waitExposed(win)
+        assert not any(b.thumbnail_loaded for d in toolbar._category_dropdowns
+                       for b in d._buttons)
+        for category, dropdown in zip(toolbar._categories, toolbar._category_dropdowns,
+                                      strict=True):
+            if dropdown._prefetch_timer is None:
+                assert all(not i.thumbnail_rendered for i in category.items
+                           if i in deferred), category.name
 
     def test_every_deferred_thumbnail_renders_on_read(self, qtbot) -> None:
         items = all_items(_toolbar(qtbot)._categories)
@@ -222,8 +240,7 @@ class TestThemeSwitch:
         apply_theme(qapp, ThemeMode.LIGHT)
         assert svg_renders == []
         assert not any(b.thumbnail_loaded for d in toolbar._category_dropdowns
-                       for b in d._buttons if not b.item.icon_name)
-        assert toolbar is not None
+                       for b in d._buttons)
 
 
 class TestLanguageSwitch:
@@ -268,8 +285,45 @@ class TestLanguageSwitch:
             load_translator(qapp, "en")
 
 
-class TestHoverRendersBeforeTheClick:
-    def test_hovering_a_category_button_renders_only_its_items(
+class TestFallbackAndContract:
+    def test_a_deferred_picture_that_is_missing_shows_the_question_mark(self, qtbot) -> None:
+        from open_garden_planner.core.tools import ToolType
+        from open_garden_planner.ui.widgets.category_dropdown import _ThumbnailButton
+
+        item = GalleryItem("Nothing", ToolType.TREE, thumbnail_factory=lambda: None)
+        button = _ThumbnailButton(item)
+        qtbot.addWidget(button)
+        assert button._thumb_label.text() == ""
+        button.show()
+        qtbot.waitExposed(button)
+        assert button.thumbnail_loaded and item.thumbnail_rendered
+        assert button._thumb_label.text() == "?"
+
+    def test_a_factory_that_raises_raises_again_on_the_next_read(self) -> None:
+        from open_garden_planner.core.tools import ToolType
+
+        calls: list[int] = []
+
+        def broken() -> QPixmap:
+            calls.append(1)
+            raise RuntimeError("bad sprite")
+
+        item = GalleryItem("Broken", ToolType.TREE, thumbnail_factory=broken)
+        for _ in range(2):
+            with pytest.raises(RuntimeError):
+                _ = item.thumbnail
+        assert calls == [1, 1] and not item.thumbnail_rendered
+
+    def test_a_themed_icon_cannot_be_deferred(self) -> None:
+        from open_garden_planner.core.tools import ToolType
+
+        with pytest.raises(ValueError):
+            GalleryItem("Fence", ToolType.FENCE, icon_name="fence",
+                        thumbnail_factory=lambda: None)
+
+
+class TestHoverPrefetchesBeforeTheClick:
+    def test_hovering_a_button_prefetches_only_its_category_in_idle_time(
         self, qtbot, qapp, light_theme
     ) -> None:
         from PyQt6.QtCore import QPointF
@@ -277,17 +331,42 @@ class TestHoverRendersBeforeTheClick:
 
         toolbar = _toolbar(qtbot)
         index, dropdown = _dropdown(toolbar, "tree")
+        trees = toolbar._categories[index].items
+        others = [item for i, c in enumerate(toolbar._categories) if i != index
+                  for item in c.items if not item.thumbnail_rendered]
+        # The offscreen cursor may rest on another button; only the hovered one counts.
+        for button in toolbar._category_buttons:
+            if button is not toolbar._category_buttons[index]:
+                toolbar._prefetch_on_hover.pop(button, None)
+                button.removeEventFilter(toolbar)
         point = QPointF(5, 5)
         qapp.sendEvent(toolbar._category_buttons[index], QEnterEvent(point, point, point))
 
-        trees = toolbar._categories[index].items
-        assert all(item.thumbnail_rendered for item in trees)
-        others = [item for i, c in enumerate(toolbar._categories) if i != index
-                  for item in c.items]
-        assert not all(item.thumbnail_rendered for item in others)
+        # The hover itself renders nothing: the prefetch runs in later turns.
+        assert not any(item.thumbnail_rendered for item in trees)
+        qapp.processEvents()
+        assert sum(item.thumbnail_rendered for item in trees) <= 2
+        qtbot.waitUntil(lambda: all(item.thumbnail_rendered for item in trees))
+        assert not any(item.thumbnail_rendered for item in others)
         # Rendering is not showing: the tiles still pull the pictures on first show.
         assert not any(b.thumbnail_loaded for b in dropdown._buttons)
         _open(qtbot, toolbar, "tree")
         for button in dropdown._buttons:
+            assert _image(button._thumb_label.pixmap()) == _tile_scaled(
+                _expected_sprite(button.item)), button.item.name
+
+    def test_a_click_during_the_prefetch_renders_the_rest_on_show(
+        self, qtbot, qapp, light_theme
+    ) -> None:
+        from PyQt6.QtCore import QPointF
+        from PyQt6.QtGui import QEnterEvent
+
+        toolbar = _toolbar(qtbot)
+        index, dropdown = _dropdown(toolbar, "flower")
+        point = QPointF(5, 5)
+        qapp.sendEvent(toolbar._category_buttons[index], QEnterEvent(point, point, point))
+        _open(qtbot, toolbar, "flower")
+        for button in dropdown._buttons:
+            assert button.thumbnail_loaded
             assert _image(button._thumb_label.pixmap()) == _tile_scaled(
                 _expected_sprite(button.item)), button.item.name

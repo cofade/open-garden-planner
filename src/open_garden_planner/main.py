@@ -90,7 +90,8 @@ def _run_selftest(log: "RenderLog | None" = None) -> int:
     block below: exercise the REAL artifact's lazily-loaded parts — the Agent API
     server binds a port, the A1 checks run, and the 3D engine (Qt Quick 3D) loads
     its scene from the bundle and RENDERS a frame, which fails on a mismatched or
-    missing Qt Quick 3D library as the #277 import did. It also checks the version the
+    missing Qt Quick 3D library as the #277 import did. The gallery block reads every
+    toolbar thumbnail, which a window build defers since #1057. It also checks the version the
     build reports against OGP_EXPECTED_VERSION when the workflow sets it (PF-CI-15).
     Returns non-zero on any failure so a broken frozen build fails the release instead
     of shipping.
@@ -251,6 +252,10 @@ def _run_selftest(log: "RenderLog | None" = None) -> int:
     if not _selftest_quick3d(log):
         ok = False
 
+    # --- Gallery thumbnails (#1057) -------------------------------------
+    if not _selftest_gallery():
+        ok = False
+
     print("SELFTEST:", "PASS" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -377,6 +382,38 @@ def _selftest_quick3d(log: "RenderLog | None" = None) -> bool:
         return quick3d.ok
     except Exception as exc:
         print(f"  FAIL Qt Quick 3D selftest -> {exc!r}")
+        return False
+
+
+def _selftest_gallery() -> bool:
+    """The gallery thumbnails, rendered from the bundle (#1057); True for a pass.
+
+    A window build renders no sprite thumbnail since #1057: each one is rendered
+    the first time its dropdown, search result or drag reads it. So the start-up
+    smoke no longer draws them, and the reasoning of #277 applies (the docstring
+    of ``_run_selftest``): read every item's picture here, from the bundle's own
+    sprite files and painters, and fail on a missing one. It runs after the 3D
+    block, which makes its own application; a picture needs one.
+    """
+    try:
+        from PyQt6.QtWidgets import QApplication
+
+        from open_garden_planner.ui.widgets.gallery_data import (
+            all_items,
+            build_toolbar_categories,
+        )
+
+        app = QApplication.instance() or QApplication(sys.argv[:1])
+        items = all_items(build_toolbar_categories())
+        missing = [item.name for item in items
+                   if item.thumbnail is None or item.thumbnail.isNull()]
+        if missing:
+            raise AssertionError(f"{len(missing)} of {len(items)} have no picture: {missing}")
+        print(f"  OK   gallery thumbnails ({len(items)} items, each read from the bundle)")
+        del app
+        return True
+    except Exception as exc:
+        print(f"  FAIL gallery thumbnails selftest -> {exc!r}")
         return False
 
 

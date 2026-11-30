@@ -81,6 +81,9 @@ class GalleryItem:
         self.name = name
         self.tool_type = tool_type
         self.object_type = object_type
+        if thumbnail_factory is not None and icon_name:
+            raise ValueError("a themed icon thumbnail cannot be deferred: "
+                             "refresh_icon_thumbnails re-tints it eagerly")
         self._thumbnail = thumbnail
         self._thumbnail_factory = thumbnail_factory if thumbnail is None else None
         self.species = species
@@ -94,8 +97,10 @@ class GalleryItem:
         """The picture, rendered on the first read when it was deferred."""
         factory = self._thumbnail_factory
         if factory is not None:
-            self._thumbnail_factory = None
+            # Called before it is cleared: a factory that raises raises again on
+            # the next read instead of leaving a blank picture for good.
             self._thumbnail = factory()
+            self._thumbnail_factory = None
         return self._thumbnail
 
     @thumbnail.setter

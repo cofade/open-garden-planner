@@ -6,7 +6,15 @@ and drag-to-canvas, plus an in-popup search field that filters thumbnails.
 
 from typing import TYPE_CHECKING
 
-from PyQt6.QtCore import QCoreApplication, QMimeData, QPoint, QSignalBlocker, Qt, pyqtSignal
+from PyQt6.QtCore import (
+    QCoreApplication,
+    QMimeData,
+    QPoint,
+    QSignalBlocker,
+    Qt,
+    QTimer,
+    pyqtSignal,
+)
 from PyQt6.QtGui import (
     QContextMenuEvent,
     QDrag,
@@ -78,8 +86,8 @@ class _ThumbnailButton(QToolButton):
         thumb_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         thumb_label.setFixedSize(THUMB_SIZE, THUMB_SIZE)
         self._thumb_label = thumb_label
-        # The picture is pulled when this tile is first shown (#1057): a window
-        # builds 55 dropdowns, and rendering every sprite then was most of its cost.
+        # The picture is pulled when this tile is first shown (#1057): rendering
+        # all 130 sprites while the 11 dropdowns were built was most of a window build.
         self._thumbnail_loaded = False
         layout.addWidget(thumb_label)
 
@@ -297,6 +305,8 @@ class CategoryDropdown(QWidget):
         self._category = category
         self._buttons: list[_ThumbnailButton] = []
         self._columns = GRID_COLS
+        self._prefetch: list[GalleryItem] = []
+        self._prefetch_timer: QTimer | None = None
         self._setup_ui()
 
     def _setup_ui(self) -> None:
@@ -379,15 +389,34 @@ class CategoryDropdown(QWidget):
             if bar is not None:
                 bar.setValue(0)
 
-    def render_thumbnails(self) -> None:
-        """Render the deferred pictures of this category's items (#1057).
+    def start_prefetch(self) -> None:
+        """Render this category's deferred pictures in idle time (#1057).
 
-        Called when the pointer enters the category button, before the click.
-        It only renders; the tiles pull the pictures on their first show.
+        Called when the pointer enters the category button. One picture per
+        event-loop turn (about 5 ms), so the pointer never waits for a whole
+        category. It only renders: a tile still pulls its picture on its first
+        show, and renders it then if the prefetch has not reached it.
         """
-        for item in self._category.items:
+        if self._prefetch_timer is not None:
+            return
+        self._prefetch = [i for i in self._category.items if not i.thumbnail_rendered]
+        if not self._prefetch:
+            return
+        timer = QTimer(self)
+        timer.setInterval(0)
+        timer.timeout.connect(self._prefetch_step)
+        self._prefetch_timer = timer
+        timer.start()
+
+    def _prefetch_step(self) -> None:
+        while self._prefetch:
+            item = self._prefetch.pop(0)
             if not item.thumbnail_rendered:
                 _ = item.thumbnail
+                if self._prefetch:
+                    return
+        if self._prefetch_timer is not None:
+            self._prefetch_timer.stop()
 
     def refresh_thumbnails(self) -> None:
         """Re-pull each button's pixmap after a theme switch (see §8.21)."""
