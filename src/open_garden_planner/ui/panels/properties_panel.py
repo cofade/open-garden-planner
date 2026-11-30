@@ -30,7 +30,7 @@ from PyQt6.QtWidgets import (
 )
 
 from open_garden_planner.core.commands import (
-    ChangePropertyCommand,
+    Command,
     CommandManager,
 )
 from open_garden_planner.core.fill_patterns import FillPattern, FillTransform
@@ -65,6 +65,7 @@ from open_garden_planner.ui.canvas.items import (
 )
 from open_garden_planner.ui.canvas.items.garden_item import note_plan_changed
 from open_garden_planner.ui.canvas.items.text_item import bound_display_text
+from open_garden_planner.ui.object_property_apply import property_command
 from open_garden_planner.ui.panels.property_edits import PropertyEdits
 from open_garden_planner.ui.theme import set_compact, set_text_role, theme_color
 from open_garden_planner.ui.units_notifier import units_notifier
@@ -81,13 +82,6 @@ _MAX_FULL_EDITOR_CHARS = 32_767
 # The raw attribute names (font_family, font_size) make ugly undo labels
 # ("Change text font_family"); these map them to nouns registered under the
 # "Commands" i18n context (scripts/fill_translations.py).
-_TEXT_PROPERTY_LABELS = {
-    "font_family": "font",
-    "font_size": "font size",
-    "bold": "bold",
-    "italic": "italic",
-}
-
 _TOOL_ICONS: dict[ObjectType, str] = {
     ObjectType.GENERIC_RECTANGLE: "rectangle",
     ObjectType.GENERIC_POLYGON: "polygon",
@@ -179,10 +173,6 @@ class FocusOutTextEdit(QTextEdit):
         """Emit ``editing_finished`` after the default focus-out handling."""
         super().focusOutEvent(event)
         self.editing_finished.emit()
-
-
-def _cm_value(value: float) -> int | float:
-    return int(value) if float(value).is_integer() else value
 
 
 class ColorButton(QPushButton):
@@ -679,7 +669,7 @@ class PropertiesPanel(QWidget):
         item.update()
         note_plan_changed(item.scene())
 
-    def _commit_edit(self, item: QGraphicsItem, cmd: ChangePropertyCommand) -> None:
+    def _commit_edit(self, item: QGraphicsItem, cmd: Command) -> None:
         """Run one undoable property edit and announce it (#530).
 
         The command carries the edit to the undo stack, which is what marks the
@@ -687,8 +677,9 @@ class PropertiesPanel(QWidget):
         nothing and the edit was lost. The two notices the edit still needs are
         made by ``_announce_edit``.
 
-        The command is built by the caller, with its property name as a literal:
-        that name is the undo label, and it is what the i18n gate reads.
+        The command is built by the caller from the property table
+        (``ui/object_property_apply.property_command``, #816): the table's undo
+        label is the entry's text, and it is what the i18n gate reads.
         """
         if self._command_manager is not None:
             self._command_manager.execute(cmd)
@@ -1473,13 +1464,9 @@ class PropertiesPanel(QWidget):
         def on_grid_check(checked: bool) -> None:
             if self._updating:
                 return
-            old = item.grid_enabled
-            if old == checked:
+            cmd = property_command(item, "grid_enabled", checked)
+            if cmd is None:
                 return
-            cmd = ChangePropertyCommand(
-                item, "grid", old, checked,
-                apply_func=lambda itm, val: setattr(itm, "grid_enabled", val),
-            )
             self._commit_edit(item, cmd)
             if cell_count_label is not None:
                 cell_count_label.setText(str(item.grid_cell_count()))
@@ -1487,13 +1474,9 @@ class PropertiesPanel(QWidget):
         def on_spacing_changed(val: float) -> None:
             if self._updating:
                 return
-            old = item.grid_spacing
-            if old == val:
+            cmd = property_command(item, "grid_spacing_cm", val)
+            if cmd is None:
                 return
-            cmd = ChangePropertyCommand(
-                item, "grid spacing", old, float(val),
-                apply_func=lambda itm, value: setattr(itm, "grid_spacing", value),
-            )
             self._commit_edit(item, cmd)
             if cell_count_label is not None:
                 cell_count_label.setText(str(item.grid_cell_count()))
@@ -1549,19 +1532,9 @@ class PropertiesPanel(QWidget):
         def on_depth_changed(val: float) -> None:
             if self._updating:
                 return
-            old = item.metadata.get("soil_depth_cm")
-            if old == val:
+            cmd = property_command(item, "soil_depth_cm", val)
+            if cmd is None:
                 return
-
-            def apply_depth(itm: QGraphicsItem, value: int | float | None) -> None:
-                if value is None:
-                    itm.metadata.pop("soil_depth_cm", None)  # type: ignore[attr-defined]
-                else:
-                    itm.metadata["soil_depth_cm"] = _cm_value(value)  # type: ignore[attr-defined]
-
-            cmd = ChangePropertyCommand(
-                item, "soil depth", old, _cm_value(val), apply_func=apply_depth,
-            )
             self._commit_edit(item, cmd)
 
         depth_spin.valueChanged.connect(on_depth_changed)
@@ -1671,74 +1644,30 @@ class PropertiesPanel(QWidget):
         # one undoable step and the plan is marked modified (#530), and each
         # announces itself and repaints the item (``_commit_edit``). The
         # material and the height are what the 3D view builds a container from,
-        # and the height is what its shadow is cast from.
-        def write_metadata(key: str) -> Callable[[QGraphicsItem, Any], None]:
-            """An apply function for one metadata key. None means the key is
-            ABSENT again - which is what an undo of a value that was never set
-            has to restore (the model's defaults answer for an absent key, not
-            for a key holding None)."""
-            def apply(itm: QGraphicsItem, value: Any) -> None:
-                if value is None:
-                    itm.metadata.pop(key, None)  # type: ignore[attr-defined]
-                else:
-                    itm.metadata[key] = value  # type: ignore[attr-defined]
-            return apply
+        # and the height is what its shadow is cast from. The commands come from
+        # the property table (#816): an undo of a value that was never set makes
+        # the key ABSENT again.
+        def commit(key: str, value: Any) -> None:
+            if self._updating:
+                return
+            cmd = property_command(item, key, value)
+            if cmd is None:
+                return
+            self._commit_edit(item, cmd)
+            update_feedback()
 
         def on_material_changed(_index: int) -> None:
-            if self._updating:
-                return
-            old = meta.get("container_material")
-            new = material_combo.currentData()
-            if old == new:
-                return
-            cmd = ChangePropertyCommand(
-                item, "container material", old, new,
-                apply_func=write_metadata("container_material"),
-            )
-            self._commit_edit(item, cmd)
-            update_feedback()
+            commit("container_material", material_combo.currentData())
 
         def on_drainage_changed(checked: bool) -> None:
-            if self._updating:
-                return
-            old = meta.get("container_drainage")
-            new = bool(checked)
-            if old == new:
-                return
-            cmd = ChangePropertyCommand(
-                item, "container drainage", old, new,
-                apply_func=write_metadata("container_drainage"),
-            )
-            self._commit_edit(item, cmd)
-            update_feedback()
+            commit("container_drainage", bool(checked))
 
         def on_height_changed(val: float) -> None:
-            if self._updating:
-                return
-            old = meta.get("container_height_cm")
-            new = float(val)
-            if old == new:
-                return
-            cmd = ChangePropertyCommand(
-                item, "container height", old, new,
-                apply_func=write_metadata("container_height_cm"),
-            )
-            self._commit_edit(item, cmd)
-            update_feedback()
+            commit("container_height_cm", float(val))
 
         def on_volume_changed(val: float) -> None:
-            if self._updating:
-                return
-            old = meta.get("container_soil_volume_l")
-            new = None if val <= 0 else float(val)
-            if old == new:
-                return
-            cmd = ChangePropertyCommand(
-                item, "container soil volume", old, new,
-                apply_func=write_metadata("container_soil_volume_l"),
-            )
-            self._commit_edit(item, cmd)
-            update_feedback()
+            # 0 is the spin's "Auto": no override
+            commit("container_soil_volume_l", None if val <= 0 else float(val))
 
         material_combo.currentIndexChanged.connect(on_material_changed)
         drainage_check.toggled.connect(on_drainage_changed)
@@ -1844,25 +1773,10 @@ class PropertiesPanel(QWidget):
         """Handle object height change with undo support (US-E2)."""
         if self._updating:
             return
-        from open_garden_planner.core import object_height as oh
 
-        old_value = oh.explicit_height_cm(item.metadata)
         # 0 means "no override" → clear the key (reverts to the resolver chain)
-        new_value = float(value) if value > 0.0 else None
-        if new_value == old_value:
-            return
-
-        def apply_func(itm: QGraphicsItem, val: float | None) -> None:
-            if val is None:
-                itm.metadata.pop(oh.METADATA_KEY, None)
-            else:
-                itm.metadata[oh.METADATA_KEY] = val
-
-        cmd = ChangePropertyCommand(
-            item, "object height", old_value, new_value,
-            apply_func=apply_func,
-        )
-        if self._command_manager:
+        cmd = property_command(item, "object_height_cm", float(value) if value > 0.0 else None)
+        if cmd is not None and self._command_manager:
             self._command_manager.execute(cmd)
 
     def _add_roof_properties(self, item: QGraphicsItem) -> None:
@@ -1971,75 +1885,30 @@ class PropertiesPanel(QWidget):
         label.setToolTip(hint)
         field.setAccessibleDescription(hint)
 
-    @staticmethod
-    def _roof_setter(key: str) -> Callable[[Any, object], None]:
-        """An ``apply_func`` that writes ``key`` into the item's metadata (None removes it)."""
-
-        def apply(itm: Any, value: object) -> None:
-            if value is None:
-                itm.metadata.pop(key, None)
-            else:
-                itm.metadata[key] = value
-            if key == "roof_style":
-                from open_garden_planner.ui.canvas.roof_ridge_link import (
-                    linked_ridge,
-                    refresh_ridge_visibility,
-                )
-
-                if isinstance(itm, RectangleItem) and itm.object_type == ObjectType.TOOL_SHED:
-                    itm._setup_styling()
-                itm.update()
-                refresh_ridge_visibility(linked_ridge(itm))
-
-        return apply
-
-    @staticmethod
-    def _apply_windows_lit(itm: Any, value: object) -> None:
-        """Write the windows-lit switch (#806): only ``True`` is stored, off removes it."""
-        from open_garden_planner.core.building_lights import WINDOWS_LIT_KEY
-
-        if value is True:
-            itm.metadata[WINDOWS_LIT_KEY] = True
-        else:
-            itm.metadata.pop(WINDOWS_LIT_KEY, None)
+    def _commit_property(self, item: Any, key: str, value: object) -> None:
+        """One table property edit (#816) as one undoable, announced step."""
+        if self._updating:
+            return
+        cmd = property_command(item, key, value)
+        if cmd is not None:
+            self._commit_edit(item, cmd)
 
     def _on_windows_lit_changed(self, item: Any, checked: bool) -> None:
-        from open_garden_planner.core.building_lights import windows_lit
-
-        old = windows_lit(item.metadata)
-        if self._updating or bool(checked) == old:
-            return
-        self._commit_edit(item, ChangePropertyCommand(
-            item, "windows lit at night", old, bool(checked), apply_func=self._apply_windows_lit))
+        self._commit_property(item, "windows_lit", bool(checked))
 
     def _on_roof_style_changed(self, item: Any, value: object) -> None:
-        from open_garden_planner.core import roof_style as rs
-
-        old = rs.roof_style(item.metadata)
-        if self._updating or value == old:
-            return
-        self._commit_edit(item, ChangePropertyCommand(
-            item, "roof style", old, value, apply_func=self._roof_setter(rs.STYLE_KEY)))
+        self._commit_property(item, "roof_style", value)
 
     def _on_roof_pitch_changed(self, item: Any, value: float) -> None:
         from open_garden_planner.core import roof_style as rs
 
-        old = rs.roof_pitch_deg(item.metadata)
+        # below the least pitch is the spin's "Auto"
         new = min(rs.MAX_PITCH_DEG, float(value)) if value >= rs.MIN_PITCH_DEG else None
-        if self._updating or new == old:
-            return
-        self._commit_edit(item, ChangePropertyCommand(
-            item, "roof pitch", old, new, apply_func=self._roof_setter(rs.PITCH_KEY)))
+        self._commit_property(item, "roof_pitch_deg", new)
 
     def _on_roof_overhang_changed(self, item: Any, value: float) -> None:
-        from open_garden_planner.core import roof_style as rs
-
-        old = rs.roof_overhang_cm(item.metadata)
-        new = float(value) if value >= 0.0 else None
-        if self._updating or new == old:
-            return
-        self._commit_edit(item, ChangePropertyCommand(
-            item, "roof overhang", old, new, apply_func=self._roof_setter(rs.OVERHANG_KEY)))
+        # -1 is the spin's "Auto" (0 is a real overhang)
+        self._commit_property(item, "roof_overhang_cm", float(value) if value >= 0.0 else None)
 
     def _add_spacing_properties(self, item: QGraphicsItem) -> None:
         """Add plant spacing radius control (plant types only)."""
@@ -2112,35 +1981,17 @@ class PropertiesPanel(QWidget):
             Qt.CheckState.Unchecked: False,
             Qt.CheckState.PartiallyChecked: None,
         }
-        new_val = value_map.get(state)
-        old_val = getattr(item, "frost_protection_needed", None)
-
-        def apply_func(itm: QGraphicsItem, val: bool | None) -> None:
-            itm.frost_protection_needed = val  # type: ignore[attr-defined]
-
-        cmd = ChangePropertyCommand(
-            item, "frost protection", old_val, new_val,
-            apply_func=apply_func,
-        )
-        if self._command_manager:
+        cmd = property_command(item, "frost_protection_needed", value_map.get(state))
+        if cmd is not None and self._command_manager:
             self._command_manager.execute(cmd)
 
     def _on_spacing_changed(self, item: QGraphicsItem, value: float) -> None:
         """Handle spacing radius change with undo support."""
         if self._updating:
             return
-        old_value = item.spacing_radius_cm  # type: ignore[attr-defined]
         # 0.0 means "no override" → clear to None (reverts to database value)
-        new_value = value if value > 0.0 else None
-
-        def apply_func(itm: QGraphicsItem, val: float | None) -> None:
-            itm.spacing_radius_cm = val  # type: ignore[attr-defined]
-
-        cmd = ChangePropertyCommand(
-            item, "spacing radius", old_value, new_value,
-            apply_func=apply_func,
-        )
-        if self._command_manager:
+        cmd = property_command(item, "spacing_radius_cm", value if value > 0.0 else None)
+        if cmd is not None and self._command_manager:
             self._command_manager.execute(cmd)
 
     def _add_text_properties(self, item: "TextItem") -> None:
@@ -2213,9 +2064,7 @@ class PropertiesPanel(QWidget):
         size_spin._ogp_text_size = True  # type: ignore[attr-defined]
         size_spin.setValue(item.em_height_cm)
         size_spin.valueChanged.connect(
-            lambda v: self._on_text_property_changed(
-                item, "font_size", item.font_size_for_em_height(v)
-            )
+            lambda v: self._on_text_property_changed(item, "font_size_cm", v)
         )
         self._form_layout.addRow(self.tr("Size:"), size_spin)
         self._register_refresh(
@@ -2315,45 +2164,37 @@ class PropertiesPanel(QWidget):
         if new_content == old_content:
             return
 
-        def apply_func(itm: "TextItem", val: str) -> None:
-            itm.content = val
-
         # The live edit already applied new_content; register without
         # re-executing so undo restores old_content in a single step.
-        cmd = ChangePropertyCommand(item, "text content", old_content, new_content, apply_func)
-        self._command_manager.register_applied(cmd)
+        cmd = property_command(item, "text_content", new_content, old=old_content)
+        if cmd is not None:
+            self._command_manager.register_applied(cmd)
         edit._ogp_content_start = new_content  # type: ignore[attr-defined]
         edit._ogp_editor_display = new_content  # type: ignore[attr-defined]
 
-    def _on_text_property_changed(self, item: "TextItem", prop: str, value: object) -> None:
-        """Handle font property change from properties panel."""
+    def _on_text_property_changed(self, item: "TextItem", key: str, value: object) -> None:
+        """A font edit from the panel: one table property (#816), one undo step.
+
+        ``font_size_cm`` is the font's height on the plan, what the Size field
+        shows (#836); the table turns it into the stored ``font_size``.
+        """
         if self._updating:
             return
-        old_val = getattr(item, prop, None)
-        setattr(item, prop, value)
-        if self._command_manager:
-            def apply_func(itm, val, p=prop):
-                setattr(itm, p, val)
-            # Clean, translatable description fragment (not "text font_family").
-            label = _TEXT_PROPERTY_LABELS.get(prop, prop)
-            cmd = ChangePropertyCommand(item, label, old_val, value, apply_func)
-            self._command_manager.register_applied(cmd)
-        scene = item.scene()
-        if scene:
-            scene.update()
+        self._run_text_edit(item, property_command(item, key, value))
 
     def _on_text_color_changed(self, item: "TextItem", btn: "ColorButton") -> None:
-        """Handle text color change from the color button."""
+        """Handle text color change from the color button (a cancelled dialog: no step)."""
         if self._updating:
             return
-        old_color = item.text_color
-        new_color = btn.color
-        item.text_color = new_color
+        self._run_text_edit(item, property_command(item, "text_color", btn.color))
+
+    def _run_text_edit(self, item: "TextItem", cmd: Command | None) -> None:
+        if cmd is None:
+            return
         if self._command_manager:
-            def apply_func(itm, val):
-                itm.text_color = val
-            cmd = ChangePropertyCommand(item, "text color", old_color, new_color, apply_func)
-            self._command_manager.register_applied(cmd)
+            self._command_manager.execute(cmd)
+        else:
+            cmd.execute()
         scene = item.scene()
         if scene:
             scene.update()
@@ -3098,15 +2939,11 @@ class PropertiesPanel(QWidget):
         if new_name == old_name:
             return
 
-        def apply_name(itm: QGraphicsItem, val: str) -> None:
-            itm.name = val  # type: ignore[attr-defined]
-            if hasattr(itm, '_update_label'):
-                itm._update_label()
-
         # The live edit already applied new_name to the item; register without
         # re-executing so undo restores old_name in a single step.
-        cmd = ChangePropertyCommand(item, "name", old_name, new_name, apply_name)
-        self._command_manager.register_applied(cmd)
+        cmd = property_command(item, "name", new_name, old=old_name)
+        if cmd is not None:
+            self._command_manager.register_applied(cmd)
         edit._ogp_name_start = new_name  # type: ignore[attr-defined]
         edit._ogp_editor_display = new_name  # type: ignore[attr-defined]
 

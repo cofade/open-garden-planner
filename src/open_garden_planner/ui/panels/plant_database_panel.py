@@ -1578,22 +1578,13 @@ class PlantDatabasePanel(QWidget):
 
         # metadata is a read-only property backed by a dict that always exists,
         # so there's nothing to initialize here.
-        old_instance = dict(
-            cast(Any, self._current_plant_item).metadata.get("plant_instance", {}) or {}
-        )
-        new_instance = dict(old_instance)
-        if value is None or value == "":
-            new_instance.pop(key, None)
-        else:
-            new_instance[key] = value
-        if new_instance == old_instance:
-            return  # A no-op adds no history entry.
+        # One rule for the panel and the agent (#816): an empty value removes
+        # the key, and a no-op adds no history entry.
+        from open_garden_planner.ui.plant_details_apply import plant_instance_command
 
-        from open_garden_planner.core.commands import PlantInstanceEditCommand
-
-        cmd = PlantInstanceEditCommand(
-            self._current_plant_item, old_instance, new_instance
-        )
+        cmd = plant_instance_command(self._current_plant_item, key, value)
+        if cmd is None:
+            return
         if self._command_manager is not None:
             self._push_or_merge_instance_cmd(cmd)
         else:

@@ -333,7 +333,7 @@ class EllipseItem(RotationHandleMixin, ResizeHandlesMixin, GardenItemMixin, QGra
         if action == edit_label_action:
             self.start_label_edit()
         elif action == show_area_action:
-            self.area_label_visible = not self._area_label_visible
+            self.toggle_area_label()
         elif action == delete_action:
             from .common_menu import dispatch_delete_selection
 

@@ -94,6 +94,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "type": "Typ",
         "name": "Name",
         "label visibility": "Beschriftungssichtbarkeit",
+        "area label visibility": "Sichtbarkeit der Flächenangabe",
         "layer": "Ebene",
         "fill pattern": "Füllmuster",
         "stroke width": "Linienbreite",
