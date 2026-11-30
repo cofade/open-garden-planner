@@ -59,7 +59,15 @@ def test_no_body_opens_a_window(path: Path) -> None:
 #: selected. ``selection_tree`` and ``top_level_selection`` are not here on purpose:
 #: they are pure functions of the list they are handed (``delete_items`` walks its
 #: own items' subtrees with ``selection_tree``), whatever their names suggest.
+#: The scan is by name and not transitive: it catches a direct accessor in
+#: ``ui/operations``, not a helper defined elsewhere that reads the selection inside.
 SELECTION_NAMES = {
+    "sole_selected",            # ui/view3d/selection_bridge: scene.selectedItems() read
+    "select_by_ids",            # ui/canvas/select_by_id: writes the selection
+    "replace_selection",        # ui/canvas/select_by_id: writes the selection
+    "selectedIndexes",          # an item view's selection
+    "currentItem",              # an item view's current row
+    "currentRow",               # an item view's current row
     "selectedItems",            # QGraphicsScene: what is selected now
     "selectionArea",            # QGraphicsScene: the rubber band
     "isSelected",               # QGraphicsItem: one item's selected flag
