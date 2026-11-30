@@ -134,6 +134,11 @@
     "state": "OPEN",
     "title": "Per-test duration budget on CI, and repair the slowest tests"
   },
+  "1060": {
+    "is_pr": false,
+    "state": "CLOSED",
+    "title": "Documents-only pull requests run the guard set on CI"
+  },
   "1061": {
     "is_pr": false,
     "state": "OPEN",

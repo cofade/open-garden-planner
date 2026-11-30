@@ -528,6 +528,7 @@ def test_gate_detects_duplicate_index_id() -> None:
     assert len(ids) != len(set(ids)), "duplicate ID must be detected"
 
 
+@pytest.mark.guard
 def test_gate_detects_wrong_area_index_row() -> None:
     fake_row = {"id": "PF-CAN-99", "file": INDEX_DIR / "02-lifecycle-threads.md"}
     area = fake_row["id"].split("-")[1]

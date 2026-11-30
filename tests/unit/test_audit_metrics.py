@@ -16,12 +16,14 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 from scripts.audit_metrics import classify_imports, coverage_section, parse_mypy
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "audit_metrics.py"
 
 
+@pytest.mark.guard  # drives a script over real documents (#1060)
 def test_metrics_snapshot_offline(tmp_path: Path) -> None:
     out = tmp_path / "metrics.json"
     argv = [sys.executable, str(SCRIPT), "--root", str(ROOT), "--out", str(out)]

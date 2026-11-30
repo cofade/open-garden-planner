@@ -56,6 +56,44 @@ jobs:
       - name: Validate repository wiki sources (offline)
         run: python scripts/sync_wiki.py --check
 
+  # The scope of this run (#1060, scripts/ci_change_scope.py): `scope=docs` for a pull
+  # request whose every changed file is under docs/ or a *.md in the repository root,
+  # `scope=full` in every other case - a push to master, an empty list, any other file
+  # and every error. For `docs` the Test partitions run the guard set
+  # (`-m "guard and not perf"`); test-perf, the Coverage partitions, coverage-perf and
+  # render3d are skipped; `Test` and `Coverage` still run and decide. No `paths:` filter:
+  # a required check that never starts never reports. `fetch-depth: 0` gives the script
+  # the merge base. tests/unit/test_gate_commands.py::_assert_change_scope_topology pins it.
+  changes:
+    name: Change scope
+    runs-on: ubuntu-24.04
+    outputs:
+      scope: ${{ steps.scope.outputs.scope }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11.9"
+
+      # The BASE commit's copy of the script decides, never the pull request's own: a pull
+      # request that edits the rule must not choose its own scope. The commit is the
+      # event's immutable `pull_request.base.sha`, not the local `origin/master` ref a step
+      # could move, and it reaches the script through `env`, never interpolated into it.
+      # No SHA (a push), no copy at that commit (the base before #1060) and every failure
+      # of `git show` print `scope=full`. The pin allows exactly these three steps.
+      - name: Decide the scope
+        id: scope
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          test -n "$BASE_SHA" && git show "${BASE_SHA}:scripts/ci_change_scope.py" > "$RUNNER_TEMP/ci_change_scope.py" || { echo "scope=full" | tee -a "$GITHUB_OUTPUT"; exit 0; }
+          python "$RUNNER_TEMP/ci_change_scope.py"
+
   # The default (non-perf) suite in four disjoint partitions (#1051). Each runner keeps
   # the tests whose `sha256(nodeid) % 4` equals its index (scripts/ci_shard.py, the same
   # plug-in the Coverage partitions load), so no hand-kept file list can drift and the
@@ -63,6 +101,7 @@ jobs:
   test-shards:
     name: Test partition (${{ matrix.shard }})
     runs-on: ubuntu-24.04
+    needs: [changes]
     strategy:
       fail-fast: false
       matrix:
@@ -109,13 +148,16 @@ jobs:
       # the tests whose own work is over 20 s carry the marker (ADR-058's #1059 addendum).
       # Only here: the Coverage partitions trace every test (slower by a factor
       # of the test's own) and the perf tests have their own bounds.
+      #
+      # `-m` (#1060): the guard set for a documents-only pull request, else `not perf` - the
+      # same selection `addopts` makes, which a command-line `-m` replaces.
       - name: Run tests
         shell: bash
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
           set -o pipefail
-          python -m pytest tests/ -v --durations=0 --duration-budget 20 -p scripts.ci_shard --shard=${{ matrix.shard }}/4 2>&1 | tee test-durations.txt
+          python -m pytest tests/ -v --durations=0 --duration-budget 20 -p scripts.ci_shard --shard=${{ matrix.shard }}/4 -m "${{ needs.changes.outputs.scope == 'docs' && 'guard and not perf' || 'not perf' }}" 2>&1 | tee test-durations.txt
 
       - name: Upload the partition's duration report
         if: always()
@@ -129,6 +171,8 @@ jobs:
   test-perf:
     name: Test performance
     runs-on: ubuntu-24.04
+    needs: [changes]
+    if: needs.changes.outputs.scope == 'full'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -170,6 +214,11 @@ jobs:
   # first step then turns a failed, cancelled or skipped dependency into a failure.
   # tests/unit/test_gate_commands.py::_assert_test_topology pins both halves.
   #
+  # #1060: `test-perf` may be `skipped` only when the scope is `docs`. The group uses `;`,
+  # not `&&`: under `bash -e` a failure on the left of `&&` is ignored, the group then
+  # returns non-zero without ending the script, and a line that is not the last would
+  # pass (measured, bash 5.2). With `;` the first failing `test` in the group ends it.
+  #
   # The duration report (#1051) is report only; the per-test gate is the partitions'
   # `--duration-budget` (#1059). The four partitions'
   # reports are joined into the `test-durations-linux` artifact that ADR-058 names, and
@@ -177,7 +226,7 @@ jobs:
   test:
     name: Test
     runs-on: ubuntu-24.04
-    needs: [test-shards, test-perf]
+    needs: [changes, test-shards, test-perf]
     if: always()
     permissions:
       contents: read
@@ -186,8 +235,9 @@ jobs:
       - name: Require every partition
         shell: bash
         run: |
+          test "${{ needs.changes.result }}" = success
           test "${{ needs.test-shards.result }}" = success
-          test "${{ needs.test-perf.result }}" = success
+          test "${{ needs.test-perf.result }}" = success || { test "${{ needs.changes.outputs.scope }}" = docs; test "${{ needs.test-perf.result }}" = skipped; }
 
       - name: Check out the report script
         continue-on-error: true  # report only: never decides the required Test (#1051)
@@ -344,6 +394,8 @@ jobs:
   coverage:
     name: Coverage partition (${{ matrix.shard }})
     runs-on: ubuntu-24.04
+    needs: [changes]
+    if: needs.changes.outputs.scope == 'full'
     strategy:
       fail-fast: false
       matrix:
@@ -376,6 +428,8 @@ jobs:
   coverage-perf:
     name: Coverage performance
     runs-on: ubuntu-24.04
+    needs: [changes]
+    if: needs.changes.outputs.scope == 'full'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install Qt system libraries
@@ -406,31 +460,41 @@ jobs:
   coverage-floor:
     name: Coverage
     runs-on: ubuntu-24.04
-    needs: [coverage, coverage-perf]
+    needs: [changes, coverage, coverage-perf]
     if: always()
     steps:
       - name: Require every measurement
         shell: bash
         run: |
-          test "${{ needs.coverage.result }}" = success
-          test "${{ needs.coverage-perf.result }}" = success
+          test "${{ needs.changes.result }}" = success
+          test "${{ needs.coverage.result }}" = success || { test "${{ needs.changes.outputs.scope }}" = docs; test "${{ needs.coverage.result }}" = skipped; }
+          test "${{ needs.coverage-perf.result }}" = success || { test "${{ needs.changes.outputs.scope }}" = docs; test "${{ needs.coverage-perf.result }}" = skipped; }
+      # #1060: a documents-only pull request measures nothing, so every later step is
+      # skipped. The `;` in the groups above is load-bearing (see the `test` job).
+      - name: Documents-only change
+        if: needs.changes.outputs.scope == 'docs'
+        run: 'echo "documents-only change: coverage is not measured"'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.changes.outputs.scope == 'full'
       - uses: ./.github/actions/setup-locked-env
+        if: needs.changes.outputs.scope == 'full'
       - name: Download every coverage input
+        if: needs.changes.outputs.scope == 'full'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: coverage-data-*
           merge-multiple: true
           path: coverage-data/
       - name: Combine all coverage data
+        if: needs.changes.outputs.scope == 'full'
         run: |
           python -m coverage combine coverage-data/nonperf-0.coverage coverage-data/nonperf-1.coverage coverage-data/nonperf-2.coverage coverage-data/nonperf-3.coverage coverage-data/perf.coverage
           python -m coverage xml -o coverage.xml
       - name: Enforce package line floors
-        if: always()
+        if: always() && needs.changes.outputs.scope == 'full'
         run: python scripts/check_coverage_floors.py --xml coverage.xml --report coverage-summary.json
       - name: Upload coverage diagnostics
-        if: always()
+        if: always() && needs.changes.outputs.scope == 'full'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-linux
@@ -479,6 +543,8 @@ jobs:
   render3d:
     name: Render 3D (${{ matrix.os }}, ${{ matrix.group }})
     runs-on: ${{ matrix.os }}
+    needs: [changes]
+    if: needs.changes.outputs.scope == 'full'
     timeout-minutes: 45
     strategy:
       fail-fast: false

@@ -324,16 +324,31 @@ window system, runs under xvfb.
 |---|---|---|---|
 | `agent-context` | Agent context parity | Linux | Root instructions and mirrored agent context; external action pins |
 | `lint` | Lint | Linux | Ruff over source, tests and scripts |
-| `test-shards` | Test partition (0/1/2/3) | Linux matrix | The default (non-perf) pytest suite with Qt offscreen in four disjoint test-ID hash partitions (`scripts/ci_shard.py`), each with four xdist workers; each uploads its `--durations=0` report (#1051) |
-| `test-perf` | Test performance | Linux | Source-derived translation gate for all registered locales, then all perf-marked tests alone at `-n 0` (#1051) |
-| `test` | Test | Linux | The required check; runs no test. `if: always()` and `needs: [test-shards, test-perf]`; its first step fails unless both results are `success`. Joins the four duration reports into the `test-durations-linux` artifact and writes a report-only comparison with the last successful master run to the job summary (`scripts/compare_test_durations.py`) |
+| `changes` | Change scope | Linux | Prints `scope=docs` or `scope=full` (`scripts/ci_change_scope.py`, #1060): `docs` only for a pull request whose every changed file is under `docs/` or a `*.md` in the repository root; `full` for a push, an empty list, any other file and every error. Never conditional, never advisory |
+| `test-shards` | Test partition (0/1/2/3) | Linux matrix | The default (non-perf) pytest suite with Qt offscreen in four disjoint test-ID hash partitions (`scripts/ci_shard.py`), each with four xdist workers; each uploads its `--durations=0` report (#1051). Always runs; for `scope=docs` its marker is `guard and not perf` (#1060) |
+| `test-perf` | Test performance | Linux | Source-derived translation gate for all registered locales, then all perf-marked tests alone at `-n 0` (#1051). Skipped for `scope=docs` |
+| `test` | Test | Linux | The required check; runs no test. `if: always()` and `needs: [changes, test-shards, test-perf]`; its first step fails unless `changes` and the partitions succeeded and `test-perf` succeeded (or was skipped for `scope=docs`). Joins the four duration reports into the `test-durations-linux` artifact and writes a report-only comparison with the last successful master run to the job summary (`scripts/compare_test_durations.py`) |
 | `security` | Security | Linux | Bandit HIGH findings and tracked-secret scan |
 | `dependencies` | Dependencies (ubuntu-24.04/windows-latest) | Matrix | Clean locked installation, freshness and export checks, and the lock-based `pip-audit` scan on **both** platforms (AUD-054: pip-audit evaluates markers for the running platform, so a Linux-only scan never sees the Windows-only `pywin32`) |
 | `types` | Types (ubuntu-24.04/windows-latest) | Matrix | Strict mypy against per-file platform allowances |
-| `coverage` | Coverage partition (0/1/2/3) | Linux matrix | Four disjoint non-perf test-ID hash partitions (two before #1051), each with four xdist workers and branch tracing |
-| `coverage-perf` | Coverage performance | Linux | All perf-marked tests alone at `-n 0`, with branch tracing |
-| `coverage-floor` | Coverage | Linux | Require successful measurements, combine all five data files (four partitions and perf), emit XML and enforce unchanged package/file line floors |
-| `render3d` | Render 3D (ubuntu-24.04/windows-latest, a/b/c/d) | Matrix | The 3D render tier (`OGP_RENDER3D=1`) of the engine package in four module groups per operating system (#1051): Linux under xvfb with xcb and OpenGL on Mesa llvmpipe, Windows with Direct3D 11 on WARP. Frames, results and logs are uploaded. Not required by protection |
+| `coverage` | Coverage partition (0/1/2/3) | Linux matrix | Four disjoint non-perf test-ID hash partitions (two before #1051), each with four xdist workers and branch tracing. Skipped for `scope=docs` |
+| `coverage-perf` | Coverage performance | Linux | All perf-marked tests alone at `-n 0`, with branch tracing. Skipped for `scope=docs` |
+| `coverage-floor` | Coverage | Linux | Require successful measurements, combine all five data files (four partitions and perf), emit XML and enforce unchanged package/file line floors. For `scope=docs` it requires `changes` to have succeeded and both measurements to have been skipped, prints "documents-only change: coverage is not measured" and skips every later step |
+| `render3d` | Render 3D (ubuntu-24.04/windows-latest, a/b/c/d) | Matrix | The 3D render tier (`OGP_RENDER3D=1`) of the engine package in four module groups per operating system (#1051): Linux under xvfb with xcb and OpenGL on Mesa llvmpipe, Windows with Direct3D 11 on WARP. Frames, results and logs are uploaded. Not required by protection. Skipped for `scope=docs` |
+
+**Two paths (#1060).** A pull request that changes documents only (`docs/**` and root `*.md`,
+nothing else: a file under `.claude/`, `.agents/`, `.codex/`, `.github/`, `tests/`, `scripts/`,
+`src/`, `quality/` or `installer/` makes the change full) runs the four Test partitions with the
+guard set (`-m "guard and not perf"`) and skips `test-perf`, the Coverage partitions,
+`coverage-perf` and `render3d`. `Test` and `Coverage` still run and report. Every other pull
+request and every push to `master` runs every job. The workflow has no `paths:` filter: a
+required check that never starts never reports, and the pull request could not merge. The
+decision reads the list of changed files alone (`git diff --raw -z --no-renames
+origin/<base>...HEAD`; a symbolic link or a submodule gives `full`), never a label, a title or a
+commit message, and the base branch's copy of the script decides, never the pull request's
+own. Pins:
+`tests/unit/test_gate_commands.py::_assert_change_scope_topology` and
+`test_the_require_lines_hold_under_bash`.
 
 The `dependencies` and `types` matrix jobs each emit two concrete check names; `test-shards` and
 `coverage` emit four each and `render3d` eight. The required contexts stay `Test` and `Coverage`
