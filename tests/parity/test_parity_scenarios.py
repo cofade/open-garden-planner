@@ -86,6 +86,21 @@ def test_a_tool_without_a_scenario_fails_the_coverage_check() -> None:
 
 
 @pytest.mark.guard
+def test_only_a_tool_with_no_one_step_operation_may_skip_the_successful_call() -> None:
+    """``call=None`` skips the undo proof, so it is allowed only where there is none to
+    give: every operation the tool names is ``not_undoable``."""
+    import open_garden_planner.app.agent_host  # noqa: F401  (registers every operation)
+    from open_garden_planner.core.operations import OPERATIONS
+
+    static = tool_operation_map(scan_surface(REPO))
+    skipped = {tool for tool, s in all_scenarios().items() if s.call is None}
+    assert skipped == {"render_3d_view"}
+    for tool in skipped:
+        assert static[tool], tool
+        assert all(OPERATIONS[op].undo == "not_undoable" for op in static[tool]), tool
+
+
+@pytest.mark.guard
 def test_the_observed_file_names_exactly_the_registered_tools() -> None:
     observed = _observed_file()
     assert set(observed) == set(_registered_tools())

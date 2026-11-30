@@ -23,7 +23,9 @@
     "DeleteManualTaskCommand"
   ],
   "delete_object": [
-    "DeleteItemsCommand"
+    "CompoundCommand",
+    "DeleteItemsCommand",
+    "RemoveConstraintCommand"
   ],
   "delete_vertex": [
     "DeleteVertexCommand"

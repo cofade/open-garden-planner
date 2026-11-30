@@ -260,6 +260,9 @@ class Harness:
         self.commands.clear()
         QApplication.processEvents()
         assert self.depth() == 0 and self.commands.redo_depth == 0
+        # save_plan and open_plan set a file; the next scenario must start untitled and clean.
+        assert self.project.current_file is None, self.project.current_file
+        assert not self.project.is_dirty
 
     # -- calls ---------------------------------------------------------------
     @contextlib.contextmanager
@@ -355,8 +358,13 @@ def harness(qtbot: Any, monkeypatch: Any, files: Path) -> Iterator[Harness]:
         client = McpClient(server.url, TOKEN)
         client.start()
         h = Harness(app, server, client, files, dispatched)
-        yield h
-        h.reset()
+        try:
+            yield h
+        finally:
+            # Leave the document clean whatever happened, so closing the window after
+            # the test never asks a question (the monkeypatched answer is the backstop).
+            with contextlib.suppress(Exception):
+                h.reset()
     finally:
         if client is not None:
             client.close()

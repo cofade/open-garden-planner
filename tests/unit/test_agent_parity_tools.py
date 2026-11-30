@@ -293,6 +293,14 @@ def test_a_new_gui_only_parameter_fails_even_with_the_label() -> None:
         ]
 
 
+def test_a_reworded_gui_only_parameter_is_not_new() -> None:
+    reworded = {**GUI_ONLY_ENTRY, "reason": "a better reason", "issue": "#826"}
+    assert compare_with_base(
+        "[]", "[]", _baseline_text([GUI_ONLY_ENTRY]), _baseline_text([reworded]), [],
+        "origin/master",
+    ) == []
+
+
 def test_a_removed_gui_only_parameter_passes() -> None:
     assert compare_with_base(
         "[]", "[]", _baseline_text([GUI_ONLY_ENTRY]), _baseline_text([]), [], "origin/master"

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from tests.parity.harness import Harness, Result
 from tests.parity.scenario import Bag, Refusal, Scenario, Variant
-from tests.parity.scenarios._common import bed, make, plant, polygon, rectangle
+from tests.parity.scenarios._common import bed, constrained_pair, make, plant, polygon, rectangle
 
 UNKNOWN = "00000000-0000-0000-0000-000000000000"
 NO_OBJECT = "No object with id"
@@ -124,7 +124,11 @@ SCENARIOS: dict[str, Scenario] = {
                     setup=_bed_with_plant),
             Variant(lambda bag: {"item_id": bag["house"], "dx": 100.0, "dy": 0.0}, setup=_house),
         ),
-        refusals=(Refusal({"item_id": UNKNOWN, "dx": 1.0, "dy": 1.0}, NO_OBJECT),),
+        refusals=(
+            Refusal({"item_id": UNKNOWN, "dx": 1.0, "dy": 1.0}, NO_OBJECT),
+            Refusal(lambda bag: {"item_id": bag["a"], "dx": 10.0, "dy": 0.0}, "constraint",
+                    setup=constrained_pair),
+        ),
     ),
     "set_object_position": Scenario(
         setup=_rect,
@@ -142,6 +146,8 @@ SCENARIOS: dict[str, Scenario] = {
             Variant(lambda bag: {"item_id": bag["plant"]}, setup=_bed_with_plant),
             Variant(lambda bag: {"item_id": bag["house"]}, setup=_house),
             Variant(lambda bag: {"item_id": bag["poly"]}, setup=_shapes),
+            # #813's owner decision: the delete and its constraints are ONE undo step.
+            Variant(lambda bag: {"item_id": bag["a"]}, setup=constrained_pair),
         ),
         refusals=(Refusal({"item_id": UNKNOWN}, NO_OBJECT),),
     ),

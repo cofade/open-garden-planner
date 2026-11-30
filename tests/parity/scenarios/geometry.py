@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from tests.parity.harness import Harness, Result
 from tests.parity.scenario import Bag, Refusal, Scenario, Variant
-from tests.parity.scenarios._common import bed, make, plant, polygon, rectangle
+from tests.parity.scenarios._common import bed, constrained_pair, make, plant, polygon, rectangle
 
 UNKNOWN = "00000000-0000-0000-0000-000000000000"
 NO_OBJECT = "No object with id"
@@ -61,7 +61,11 @@ SCENARIOS: dict[str, Scenario] = {
             Variant(lambda bag: {"item_id": bag["poly"], "angle": 15.0, "relative": True},
                     setup=_shapes),
         ),
-        refusals=(Refusal({"item_id": UNKNOWN, "angle": 30.0}, NO_OBJECT),),
+        refusals=(
+            Refusal({"item_id": UNKNOWN, "angle": 30.0}, NO_OBJECT),
+            Refusal(lambda bag: {"item_id": bag["a"], "angle": 30.0}, "constraint",
+                    setup=constrained_pair),
+        ),
     ),
     "set_vertex": Scenario(
         setup=_shapes,

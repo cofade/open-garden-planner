@@ -813,9 +813,15 @@ def compare_with_base(
                     "baseline number is never raised; build the change inside an operation"
                 )
     errors += _g7_raised(old_data.get(G7_SECTION), new_data.get(G7_SECTION), base)
-    old_gui = {json.dumps(e, sort_keys=True) for e in old_data.get(GUI_ONLY) or []}
+    # Keyed by (operation, parameter): a corrected reason or issue is not a new entry.
+    def gui_key(entry: Any) -> Any:
+        if isinstance(entry, dict):
+            return (entry.get("operation"), entry.get("parameter"))
+        return json.dumps(entry, sort_keys=True)
+
+    old_gui = {gui_key(e) for e in old_data.get(GUI_ONLY) or []}
     for entry in new_data.get(GUI_ONLY) or []:
-        if json.dumps(entry, sort_keys=True) not in old_gui:
+        if gui_key(entry) not in old_gui:
             name = (
                 f"{entry.get('operation')}.{entry.get('parameter')}"
                 if isinstance(entry, dict) else entry
