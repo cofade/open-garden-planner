@@ -3663,8 +3663,9 @@ calls / 61.56 s to 63.71 million / 26.92 s; timings include profiler overhead.
 
 A `GardenPlannerApp()` costs about 0.7 s to build on the dev box (#1057 part 1).
 When a test only reads or drives one or two objects the window holds, build
-those objects and wire them as `application.py` wires them. Keep one test per
-behaviour in the real window, so a wiring that differs from the harness fails.
+those objects and make the connections the test depends on as `application.py`
+makes them. Keep one test per behaviour in the real window, so a wiring that
+differs from the harness fails.
 
 **The sun-stepping logic** (`tests/integration/test_plan_sun_stepping.py`). The
 date and time fields step inside `SunSimToolbar`; the window only connects the
