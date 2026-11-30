@@ -139,7 +139,7 @@ class TestWindowBuildRendersNoSprite:
         # Showing the window, as start-up does, renders and loads nothing. The hover
         # filters are detached first: the offscreen cursor may rest on a button.
         for button in toolbar._category_buttons:
-            toolbar._prefetch_on_hover.pop(button, None)
+            toolbar._hover_categories.pop(button, None)
             button.removeEventFilter(toolbar)
         win.show()
         qtbot.waitExposed(win)
@@ -364,7 +364,7 @@ class TestHoverPrefetchesBeforeTheClick:
         # The offscreen cursor may rest on another button; only the hovered one counts.
         for button in toolbar._category_buttons:
             if button is not toolbar._category_buttons[index]:
-                toolbar._prefetch_on_hover.pop(button, None)
+                toolbar._hover_categories.pop(button, None)
                 button.removeEventFilter(toolbar)
         point = QPointF(5, 5)
         qapp.sendEvent(toolbar._category_buttons[index], QEnterEvent(point, point, point))
@@ -397,3 +397,117 @@ class TestHoverPrefetchesBeforeTheClick:
             assert button.thumbnail_loaded
             assert _image(button._thumb_label.pixmap()) == _tile_scaled(
                 _expected_sprite(button.item)), button.item.name
+
+
+def _hover(qapp, button) -> None:
+    from PyQt6.QtCore import QPointF
+    from PyQt6.QtGui import QEnterEvent
+
+    point = QPointF(5, 5)
+    qapp.sendEvent(button, QEnterEvent(point, point, point))
+
+
+class TestOnePrefetchQueuePerWindow:
+    def test_two_hovers_share_one_queue_last_hovered_first(
+        self, qtbot, qapp, light_theme, svg_renders
+    ) -> None:
+        toolbar = _toolbar(qtbot)
+        tree_index, _ = _dropdown(toolbar, "tree")
+        flower_index, _ = _dropdown(toolbar, "flower")
+        trees = toolbar._categories[tree_index].items
+        flowers = toolbar._categories[flower_index].items
+        for i, button in enumerate(toolbar._category_buttons):
+            if i not in (tree_index, flower_index):
+                toolbar._hover_categories.pop(button, None)
+                button.removeEventFilter(toolbar)
+
+        _hover(qapp, toolbar._category_buttons[tree_index])
+        qapp.processEvents()
+        _hover(qapp, toolbar._category_buttons[flower_index])
+        # One queue: the flowers moved to its head, the trees not yet rendered follow.
+        queue = toolbar._prefetch
+        assert queue[:len(flowers)] == flowers
+        assert {id(i) for i in queue[len(flowers):]} == {
+            id(i) for i in trees if not i.thumbnail_rendered}
+        # At most one render per event-loop turn for the whole window.
+        for _ in range(5):
+            before = len(svg_renders)
+            qapp.processEvents()
+            assert len(svg_renders) - before <= 1
+        qtbot.waitUntil(lambda: not toolbar._prefetch_timer.isActive())
+        assert all(i.thumbnail_rendered for i in trees + flowers)
+
+    def test_hiding_the_toolbar_stops_the_prefetch(self, qtbot, qapp, light_theme) -> None:
+        toolbar = _toolbar(qtbot)
+        index, _ = _dropdown(toolbar, "vegetable")
+        _hover(qapp, toolbar._category_buttons[index])
+        assert toolbar._prefetch_timer.isActive() and toolbar._prefetch
+        toolbar.hide()
+        assert not toolbar._prefetch_timer.isActive() and toolbar._prefetch == []
+        rendered = sum(i.thumbnail_rendered for i in toolbar._categories[index].items)
+        qtbot.wait(50)
+        assert sum(i.thumbnail_rendered for i in toolbar._categories[index].items) == rendered
+        # Shown again, the next hover queues what is left.
+        toolbar.show()
+        _hover(qapp, toolbar._category_buttons[index])
+        qtbot.waitUntil(lambda: all(
+            i.thumbnail_rendered for i in toolbar._categories[index].items))
+
+    def test_closing_the_main_window_stops_the_prefetch(self, qtbot, qapp) -> None:
+        from open_garden_planner.app.application import GardenPlannerApp
+
+        win = GardenPlannerApp()
+        qtbot.addWidget(win)
+        win.show()
+        qtbot.waitExposed(win)
+        toolbar = win.category_toolbar
+        index, _ = _dropdown(toolbar, "flower")
+        _hover(qapp, toolbar._category_buttons[index])
+        assert toolbar._prefetch_timer.isActive()
+        win.close()
+        assert not toolbar._prefetch_timer.isActive()
+
+
+class TestReadersOutsideTheTile:
+    def _broken_item(self) -> GalleryItem:
+        from open_garden_planner.core.tools import ToolType
+
+        def broken() -> QPixmap:
+            raise RuntimeError("bad sprite")
+
+        return GalleryItem("Brokenroot", ToolType.TREE, species="brokenroot",
+                           thumbnail_factory=broken)
+
+    def test_search_row_of_a_raising_factory_shows_the_question_mark(
+        self, qtbot, light_theme
+    ) -> None:
+        from open_garden_planner.ui.widgets.gallery_data import (
+            GalleryCategory,
+            question_mark_thumbnail,
+        )
+        from open_garden_planner.ui.widgets.global_search import GlobalSearchField
+
+        item = self._broken_item()
+        field = GlobalSearchField([GalleryCategory("Trees", [item])])
+        qtbot.addWidget(field)
+        field._popup.populate([item])
+        row = field._popup._list.item(0)
+        assert row is not None and not row.icon().isNull()
+        assert _image(row.icon().pixmap(THUMB_SIZE, THUMB_SIZE)) == _image(question_mark_thumbnail())
+
+    def test_drag_reader_of_a_raising_factory_gets_the_question_mark(self) -> None:
+        from open_garden_planner.ui.widgets.gallery_data import (
+            question_mark_thumbnail,
+            safe_thumbnail,
+        )
+
+        assert _image(safe_thumbnail(self._broken_item())) == _image(question_mark_thumbnail())
+
+    def test_drag_uses_the_safe_reader(self) -> None:
+        import inspect
+
+        from open_garden_planner.ui.widgets.category_dropdown import _ThumbnailButton
+
+        source = inspect.getsource(_ThumbnailButton.mouseMoveEvent)
+        assert "safe_thumbnail(self._item)" in source
+        assert "self._item.thumbnail" not in source

@@ -4,7 +4,6 @@ Opens directly under a toolbar category button. Supports click-to-activate
 and drag-to-canvas, plus an in-popup search field that filters thumbnails.
 """
 
-import contextlib
 import logging
 from typing import TYPE_CHECKING
 
@@ -14,7 +13,6 @@ from PyQt6.QtCore import (
     QPoint,
     QSignalBlocker,
     Qt,
-    QTimer,
     pyqtSignal,
 )
 from PyQt6.QtGui import (
@@ -43,6 +41,7 @@ from open_garden_planner.ui.widgets.gallery_data import (
     GalleryCategory,
     GalleryItem,
     gallery_matches,
+    safe_thumbnail,
 )
 
 if TYPE_CHECKING:
@@ -288,8 +287,9 @@ class _ThumbnailButton(QToolButton):
         mime_data.setText(drag_data)
         drag.setMimeData(mime_data)
 
-        if self._item.thumbnail and not self._item.thumbnail.isNull():
-            drag_pixmap = self._item.thumbnail.scaled(
+        thumbnail = safe_thumbnail(self._item)
+        if thumbnail is not None and not thumbnail.isNull():
+            drag_pixmap = thumbnail.scaled(
                 48, 48,
                 Qt.AspectRatioMode.KeepAspectRatio,
                 Qt.TransformationMode.SmoothTransformation,
@@ -315,8 +315,6 @@ class CategoryDropdown(QWidget):
         self._category = category
         self._buttons: list[_ThumbnailButton] = []
         self._columns = GRID_COLS
-        self._prefetch: list[GalleryItem] = []
-        self._prefetch_timer: QTimer | None = None
         self._setup_ui()
 
     def _setup_ui(self) -> None:
@@ -398,38 +396,6 @@ class CategoryDropdown(QWidget):
         for bar in (self._results.verticalScrollBar(), self._results.horizontalScrollBar()):
             if bar is not None:
                 bar.setValue(0)
-
-    def start_prefetch(self) -> None:
-        """Render this category's deferred pictures in idle time (#1057).
-
-        Called when the pointer enters the category button. One picture per
-        event-loop turn (about 5 ms), so the pointer never waits for a whole
-        category. It only renders: a tile still pulls its picture on its first
-        show, and renders it then if the prefetch has not reached it.
-        """
-        if self._prefetch_timer is not None:
-            return
-        self._prefetch = [i for i in self._category.items if not i.thumbnail_rendered]
-        if not self._prefetch:
-            return
-        timer = QTimer(self)
-        timer.setInterval(0)
-        timer.timeout.connect(self._prefetch_step)
-        self._prefetch_timer = timer
-        timer.start()
-
-    def _prefetch_step(self) -> None:
-        while self._prefetch:
-            item = self._prefetch.pop(0)
-            if not item.thumbnail_rendered:
-                # A raising factory is left for the tile's first show, which logs
-                # it and shows "?": an idle prefetch must not raise into the loop.
-                with contextlib.suppress(Exception):
-                    _ = item.thumbnail
-                if self._prefetch:
-                    return
-        if self._prefetch_timer is not None:
-            self._prefetch_timer.stop()
 
     def refresh_thumbnails(self) -> None:
         """Re-pull each button's pixmap after a theme switch (see §8.21)."""

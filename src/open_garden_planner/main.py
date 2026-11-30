@@ -395,11 +395,14 @@ def _selftest_gallery() -> bool:
     A window build renders no sprite thumbnail since #1057: each one is rendered
     the first time its dropdown, search result or drag reads it. So the start-up
     smoke no longer draws them, and the reasoning of #277 applies (the docstring
-    of ``_run_selftest``): read every item's picture here, from the bundle's own
-    sprite files and painters, and fail on a missing one: a sprite missing from
-    the bundle now fails the release instead of shipping a "?" tile. A picture
-    needs an application; the block uses the one an earlier block made, or
-    makes one and keeps it for the process.
+    of ``_run_selftest``). A non-null picture proves nothing on its own: a
+    missing species file falls back to its category's sprite and a missing
+    furniture file to a coloured circle. So the block first checks every sprite
+    file the gallery maps (``bundled_sprite_problems``: present, a valid SVG,
+    and the intentional species fallbacks listed), then reads every item's
+    picture, painted ones included. A sprite missing from the bundle fails the
+    release instead of shipping wrong art. A picture needs an application; the
+    block uses the one an earlier block made, or makes one and keeps it.
     """
     try:
         from PyQt6.QtWidgets import QApplication
@@ -407,6 +410,7 @@ def _selftest_gallery() -> bool:
         from open_garden_planner.ui.widgets.gallery_data import (
             all_items,
             build_toolbar_categories,
+            bundled_sprite_problems,
         )
 
         global _SELFTEST_APPLICATION
@@ -414,12 +418,18 @@ def _selftest_gallery() -> bool:
             # Kept for the process, as the 3D block keeps its own: destroying the
             # application while pixmaps live kills the process without a word.
             _SELFTEST_APPLICATION = QApplication(sys.argv[:1])
-        items = all_items(build_toolbar_categories())
+        categories = build_toolbar_categories()
+        problems = bundled_sprite_problems(categories)
+        if problems:
+            raise AssertionError(f"{len(problems)} bundled sprite problems: {problems}")
+        items = all_items(categories)
+        sprites = sum(1 for item in items if item.sprite_path is not None)
         missing = [item.name for item in items
                    if item.thumbnail is None or item.thumbnail.isNull()]
         if missing:
             raise AssertionError(f"{len(missing)} of {len(items)} have no picture: {missing}")
-        print(f"  OK   gallery thumbnails ({len(items)} items, each read from the bundle)")
+        print(f"  OK   gallery thumbnails ({len(items)} items; {sprites} mapped sprite "
+              "files present and valid)")
         return True
     except Exception as exc:
         print(f"  FAIL gallery thumbnails selftest -> {exc!r}")

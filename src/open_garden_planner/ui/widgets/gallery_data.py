@@ -13,6 +13,7 @@ read; the dropdown reads it when it is first shown, the global search when
 an item first appears in its results.
 """
 
+import logging
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
@@ -30,14 +31,21 @@ from open_garden_planner.core.furniture_renderer import (
     _INFRASTRUCTURE_FILES,
 )
 from open_garden_planner.core.object_types import OBJECT_STYLES, ObjectType
+from open_garden_planner.core.plant_art.resolve import (
+    EXACT_CATEGORY_ALIASES,
+    GROUP_CATEGORIES,
+    resolve_sprite,
+)
 from open_garden_planner.core.plant_renderer import (
     _CATEGORIES_DIR,
     _CATEGORY_FILES,
     PlantCategory,
     _resolve_svg_path,
+    _sprite_path,
 )
 from open_garden_planner.core.tools import ToolType
 from open_garden_planner.ui.icons import get_pixmap
+from open_garden_planner.ui.theme import theme_qcolor
 
 THUMB_SIZE = 64
 
@@ -78,6 +86,7 @@ class GalleryItem:
         plant_category: PlantCategory | None = None,
         icon_name: str = "",
         thumbnail_factory: ThumbnailFactory | None = None,
+        sprite_path: Path | None = None,
     ) -> None:
         self.name = name
         self.tool_type = tool_type
@@ -88,6 +97,11 @@ class GalleryItem:
         self._thumbnail = thumbnail
         self._thumbnail_factory = thumbnail_factory if thumbnail is None else None
         self.species = species
+        # The bundled sprite file the gallery maps for this item, BEFORE any
+        # fallback (a missing species file falls back to its category's sprite,
+        # a missing furniture file to a coloured circle). ``bundled_sprite_problems``
+        # checks these, so a missing asset cannot pass as a fallback picture.
+        self.sprite_path = sprite_path
         self.plant_category = plant_category
         # Non-empty when the thumbnail came from a themed UI icon — marks the
         # item for re-rendering on theme switch (refresh_icon_thumbnails).
@@ -151,8 +165,24 @@ def _svg_or_circle(svg_path: Path, fallback: QColor) -> QPixmap:
     return render_color_circle_thumbnail(fallback) if thumb is None else thumb
 
 
+def _category_svg(category: PlantCategory) -> Path:
+    return _CATEGORIES_DIR / f"{_CATEGORY_FILES.get(category, '')}.svg"
+
+
 def _category_thumbnail(category: PlantCategory) -> QPixmap | None:
-    return render_svg_thumbnail(_CATEGORIES_DIR / f"{_CATEGORY_FILES.get(category, '')}.svg")
+    return render_svg_thumbnail(_category_svg(category))
+
+
+def _intended_species_svg(object_type: ObjectType, species: str) -> Path | None:
+    """The sprite file a species is MEANT to have, whether it exists or not:
+    the resolution with every candidate assumed present (``available=None``)."""
+    sprite = resolve_sprite(object_type.name, species)
+    return None if sprite is None else _sprite_path(sprite)
+
+
+#: Gallery species that are drawn with their category's sprite on purpose (#940).
+#: Any other gallery species whose sprite is a category sprite is a defect.
+GALLERY_CATEGORY_FALLBACKS: frozenset[str] = frozenset({"miscanthus", "windmill palm"})
 
 
 def _painted_thumbnail(obj_type: ObjectType) -> QPixmap | None:
@@ -327,6 +357,7 @@ def _tree_items() -> list[GalleryItem]:
         items.append(GalleryItem(
             name=name, tool_type=ToolType.TREE, object_type=ObjectType.TREE,
             thumbnail_factory=partial(_category_thumbnail, cat),
+            sprite_path=_category_svg(cat),
             plant_category=cat,
         ))
     species = [
@@ -344,6 +375,7 @@ def _tree_items() -> list[GalleryItem]:
         items.append(GalleryItem(
             name=_tr(species_name), tool_type=ToolType.TREE, object_type=ObjectType.TREE,
             thumbnail_factory=partial(_species_thumbnail, ObjectType.TREE, species_text),
+            sprite_path=_intended_species_svg(ObjectType.TREE, species_text),
             species=species_text,
         ))
     return items
@@ -358,6 +390,7 @@ def _shrub_items() -> list[GalleryItem]:
         items.append(GalleryItem(
             name=name, tool_type=ToolType.SHRUB, object_type=ObjectType.SHRUB,
             thumbnail_factory=partial(_category_thumbnail, cat),
+            sprite_path=_category_svg(cat),
             plant_category=cat,
         ))
     species = [
@@ -376,6 +409,7 @@ def _shrub_items() -> list[GalleryItem]:
         items.append(GalleryItem(
             name=_tr(species_name), tool_type=ToolType.SHRUB, object_type=ObjectType.SHRUB,
             thumbnail_factory=partial(_species_thumbnail, ObjectType.SHRUB, species_text),
+            sprite_path=_intended_species_svg(ObjectType.SHRUB, species_text),
             species=species_text,
         ))
     hedge_style = OBJECT_STYLES[ObjectType.HEDGE_POLYGON]
@@ -397,6 +431,7 @@ def _flower_items() -> list[GalleryItem]:
         items.append(GalleryItem(
             name=name, tool_type=ToolType.PERENNIAL, object_type=ObjectType.PERENNIAL,
             thumbnail_factory=partial(_category_thumbnail, cat),
+            sprite_path=_category_svg(cat),
             plant_category=cat,
         ))
     species = [
@@ -417,6 +452,7 @@ def _flower_items() -> list[GalleryItem]:
         items.append(GalleryItem(
             name=_tr(species_name), tool_type=ToolType.PERENNIAL, object_type=ObjectType.PERENNIAL,
             thumbnail_factory=partial(_species_thumbnail, ObjectType.PERENNIAL, species_text),
+            sprite_path=_intended_species_svg(ObjectType.PERENNIAL, species_text),
             species=species_text,
         ))
     return items
@@ -431,6 +467,7 @@ def _veggie_items() -> list[GalleryItem]:
         items.append(GalleryItem(
             name=name, tool_type=ToolType.PERENNIAL, object_type=ObjectType.PERENNIAL,
             thumbnail_factory=partial(_category_thumbnail, cat),
+            sprite_path=_category_svg(cat),
             plant_category=cat,
         ))
     species = [
@@ -450,6 +487,7 @@ def _veggie_items() -> list[GalleryItem]:
         items.append(GalleryItem(
             name=_tr(species_name), tool_type=ToolType.PERENNIAL, object_type=ObjectType.PERENNIAL,
             thumbnail_factory=partial(_species_thumbnail, ObjectType.PERENNIAL, species_text),
+            sprite_path=_intended_species_svg(ObjectType.PERENNIAL, species_text),
             species=species_text,
         ))
     return items
@@ -507,6 +545,8 @@ def _furniture_items() -> list[GalleryItem]:
         items.append(GalleryItem(
             name=name, tool_type=tool, object_type=obj,
             thumbnail_factory=partial(_furniture_thumbnail, obj),
+            sprite_path=(_FURNITURE_DIR / f"{_FURNITURE_FILES[obj]}.svg"
+                         if obj in _FURNITURE_FILES else None),
         ))
     return items
 
@@ -549,6 +589,7 @@ def _bed_and_surface_items() -> list[GalleryItem]:
         items.append(GalleryItem(
             name=name, tool_type=tool, object_type=obj,
             thumbnail_factory=partial(_svg_or_circle, svg_path, OBJECT_STYLES[obj].fill_color),
+            sprite_path=svg_path,
         ))
     return items
 
@@ -590,6 +631,7 @@ def _infrastructure_items() -> list[GalleryItem]:
         items.append(GalleryItem(
             name=name, tool_type=tool, object_type=obj,
             thumbnail_factory=partial(_svg_or_circle, svg_path, OBJECT_STYLES[obj].fill_color),
+            sprite_path=svg_path,
         ))
     return items
 
@@ -658,6 +700,69 @@ def refresh_icon_thumbnails(categories: list[GalleryCategory]) -> None:
                 pixmap = get_pixmap(item.icon_name, THUMB_SIZE)
                 if pixmap is not None:
                     item.thumbnail = pixmap
+
+
+def bundled_sprite_problems(categories: list[GalleryCategory]) -> list[str]:
+    """What is wrong with the sprite files the gallery maps; empty when nothing.
+
+    The thumbnails themselves cannot tell: a missing species file falls back to
+    its category's sprite and a missing furniture file to a coloured circle, and
+    both are valid pictures. So this checks the mapped files directly: each one
+    exists and is a valid SVG, a species drawn with a category sprite is in
+    ``GALLERY_CATEGORY_FALLBACKS``, and every listed fallback is still one.
+    ``--selftest`` runs it against the frozen bundle (#1057).
+    """
+    problems: list[str] = []
+    fallbacks_seen: set[str] = set()
+    for item in all_items(categories):
+        path = item.sprite_path
+        if path is None:
+            continue
+        if not path.is_file():
+            problems.append(f"{item.name}: {path.name} is missing")
+        elif not QSvgRenderer(str(path)).isValid():
+            problems.append(f"{item.name}: {path.name} is not a valid SVG")
+        if item.species and item.object_type is not None:
+            sprite = resolve_sprite(item.object_type.name, item.species)
+            if sprite is not None and sprite.group == GROUP_CATEGORIES:
+                fallbacks_seen.add(item.species)
+                if item.species not in GALLERY_CATEGORY_FALLBACKS:
+                    problems.append(f"{item.name}: drawn with the {sprite.name} category "
+                                    "sprite but not listed as a fallback")
+    for species in sorted(GALLERY_CATEGORY_FALLBACKS - fallbacks_seen):
+        if species not in EXACT_CATEGORY_ALIASES:
+            problems.append(f"{species}: listed as a fallback but has no category alias")
+        else:
+            problems.append(f"{species}: listed as a fallback but not in the gallery")
+    return problems
+
+
+def safe_thumbnail(item: GalleryItem) -> QPixmap | None:
+    """``item.thumbnail`` for a reader outside a tile (search row, drag).
+
+    A factory that raises is logged and gives the "?" picture, never an error
+    dialog. The tile has its own retry (``_ThumbnailButton._load_thumbnail``).
+    """
+    try:
+        return item.thumbnail
+    except Exception:
+        logging.getLogger(__name__).exception("gallery thumbnail of %r failed", item.name)
+        return question_mark_thumbnail()
+
+
+def question_mark_thumbnail(size: int = THUMB_SIZE) -> QPixmap:
+    """The "?" a tile shows for a picture it cannot have, as a pixmap (theme text colour)."""
+    image = QImage(size, size, QImage.Format.Format_ARGB32_Premultiplied)
+    image.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(image)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    font = painter.font()
+    font.setPixelSize(max(8, size * 5 // 16))
+    painter.setFont(font)
+    painter.setPen(theme_qcolor("text_secondary"))
+    painter.drawText(QRectF(0, 0, size, size), Qt.AlignmentFlag.AlignCenter, "?")
+    painter.end()
+    return QPixmap.fromImage(image)
 
 
 def all_items(categories: list[GalleryCategory]) -> list[GalleryItem]:

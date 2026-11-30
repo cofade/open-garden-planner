@@ -5430,24 +5430,36 @@ one warm-up, `GardenPlannerApp()` on one machine, read the ratio):
 | Deferred | 0.133 s | 1 to 140 ms (Flowers, 29 tiles) | 1 to 5 ms |
 | Deferred, pointer rested on the button first | 0.133 s | 1 to 5 ms | 1 to 5 ms |
 
-The pointer entering a category button starts `CategoryDropdown.start_prefetch`:
-a zero-interval `QTimer` renders one deferred picture per event-loop turn
-(at most 5 ms for a sprite; the pergola's first picture costs about 70 ms when
-its painter module is not imported yet, which the main window imports at start).
-The hover itself costs under 0.2 ms, and the button's event filter is removed
-after it fires. A tile still renders whatever the prefetch has not reached when
+The pointer entering a category button puts that category's deferred pictures
+at the head of the toolbar's ONE prefetch queue (`CategoryToolbar._queue_prefetch`).
+One zero-interval `QTimer` per window renders one picture per event-loop turn in
+total, however many buttons were hovered (at most 5 ms for a sprite; the
+pergola's first picture costs about 70 ms when its painter module is not
+imported yet, which the main window imports at start). Hiding the toolbar, or
+closing its window, stops the timer and drops the queue; the next hover queues
+again. The hover itself costs under 0.2 ms, and a button's event filter is
+removed once its category is fully rendered. A tile still renders whatever the prefetch has not reached when
 it is first shown, so a keyboard user, or a click within the first few turns,
 pays the first-open cost of the table's second row. The first keystroke in the
 global search renders the pictures of its first results (at most
 `MAX_RESULTS`) in `_ResultsPopup.populate`, the same kind of one-time cost.
 
-`--selftest` reads every gallery thumbnail (`main._selftest_gallery`): the
-start-up smoke drew all of them before the deferral and draws none now, so the
-frozen bundle's sprite files and painters are exercised there (the #277 rule).
-A sprite missing from the bundle now fails `--selftest`, and so the release,
-where before it shipped as a "?" tile. A tile whose factory raises logs the
-error, shows "?" and tries again on its next show; the idle prefetch leaves
-such an item to the tile.
+`--selftest` checks the gallery in the frozen bundle (`main._selftest_gallery`,
+the #277 rule): the start-up smoke drew every thumbnail before the deferral and
+draws none now. A non-null picture proves nothing, because a missing species
+file falls back to its category's sprite and a missing furniture file to a
+coloured circle. So each item carries the `sprite_path` the gallery maps for it
+before any fallback, and `gallery_data.bundled_sprite_problems` checks that each
+mapped file exists and is a valid SVG, and that a species drawn with a category
+sprite is listed in `GALLERY_CATEGORY_FALLBACKS` (Miscanthus and Windmill Palm,
+#940). Then the block reads every picture, the painted ones included. A sprite
+missing from the bundle fails `--selftest`, and so the release.
+
+A tile whose factory raises logs the error, shows "?" and tries again on its
+next show; the idle prefetch leaves such an item to the tile. The search row
+and the drag read through `gallery_data.safe_thumbnail`, which logs and gives
+the "?" picture (`question_mark_thumbnail`) instead of an error dialog. The
+selftest reads `thumbnail` directly and stays strict.
 
 A process-wide cache of the rendered sprites was measured as well and not
 added: after the deferral a window build renders no sprite at all, and the

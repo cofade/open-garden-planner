@@ -5,8 +5,10 @@ access to every placeable object, organised by category. Mirrors the click
 flow that used to live in the sidebar's `GalleryPanel`.
 """
 
-from PyQt6.QtCore import QEvent, QObject, QSize, Qt, pyqtSignal
-from PyQt6.QtGui import QIcon, QKeySequence, QShortcut
+import contextlib
+
+from PyQt6.QtCore import QEvent, QObject, QSize, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QHideEvent, QIcon, QKeySequence, QShortcut
 from PyQt6.QtWidgets import QSizePolicy, QToolBar, QToolButton, QWidget
 
 from open_garden_planner.core.tools import ToolType
@@ -15,6 +17,7 @@ from open_garden_planner.ui.theme import CATEGORY_ICON_TINTS, is_dark_theme
 from open_garden_planner.ui.widgets.category_dropdown import CategoryDropdown
 from open_garden_planner.ui.widgets.gallery_data import (
     GalleryCategory,
+    GalleryItem,
     build_toolbar_categories,
     refresh_icon_thumbnails,
 )
@@ -33,8 +36,13 @@ class CategoryToolbar(QToolBar):
         self._categories: list[GalleryCategory] = build_toolbar_categories()
         self._category_buttons: list[QToolButton] = []
         self._category_dropdowns: list[CategoryDropdown] = []
-        # Buttons whose dropdown has not been prefetched yet (#1057).
-        self._prefetch_on_hover: dict[QObject, CategoryDropdown] = {}
+        # The hover prefetch (#1057): ONE queue for the window, one render per
+        # event-loop turn in total, the last hovered category first.
+        self._hover_categories: dict[QObject, GalleryCategory] = {}
+        self._prefetch: list[GalleryItem] = []
+        self._prefetch_timer = QTimer(self)
+        self._prefetch_timer.setInterval(0)
+        self._prefetch_timer.timeout.connect(self._prefetch_step)
         self._search_field: GlobalSearchField | None = None
         self._focus_shortcut: QShortcut | None = None
 
@@ -93,9 +101,9 @@ class CategoryToolbar(QToolBar):
         dropdown.item_selected.connect(self.item_selected)
 
         button.clicked.connect(lambda _checked, b=button, d=dropdown: d.show_below(b))
-        # The pointer entering the button starts rendering the dropdown's deferred
-        # thumbnails in idle time (#1057), so a click a moment later finds them.
-        self._prefetch_on_hover[button] = dropdown
+        # The pointer entering the button queues the category's deferred
+        # thumbnails for idle time (#1057), so a click a moment later finds them.
+        self._hover_categories[button] = category
         button.installEventFilter(self)
 
         self.addWidget(button)
@@ -104,10 +112,48 @@ class CategoryToolbar(QToolBar):
 
     def eventFilter(self, watched: QObject | None, event: QEvent | None) -> bool:
         if (event is not None and event.type() == QEvent.Type.Enter
-                and watched is not None and watched in self._prefetch_on_hover):
-            self._prefetch_on_hover.pop(watched).start_prefetch()
-            watched.removeEventFilter(self)  # once: nothing is left to start
+                and watched is not None and watched in self._hover_categories):
+            self._queue_prefetch(watched, self._hover_categories[watched])
         return super().eventFilter(watched, event)
+
+    def _queue_prefetch(self, button: QObject, category: GalleryCategory) -> None:
+        """Put a hovered category's deferred pictures at the head of the queue.
+
+        It only renders: a tile still pulls its picture on its first show, and
+        renders it then if the prefetch has not reached it.
+        """
+        pending = [item for item in category.items if not item.thumbnail_rendered]
+        if not pending:
+            # Fully rendered: nothing is left to do for this button.
+            self._hover_categories.pop(button, None)
+            button.removeEventFilter(self)
+            return
+        queued = set(map(id, pending))
+        self._prefetch = pending + [i for i in self._prefetch if id(i) not in queued]
+        self._prefetch_timer.start()
+
+    def _prefetch_step(self) -> None:
+        """Render one queued picture; stop when the queue is empty."""
+        while self._prefetch:
+            item = self._prefetch.pop(0)
+            if not item.thumbnail_rendered:
+                # A raising factory is left for the tile's first show, which logs
+                # it and shows "?": an idle prefetch must not raise into the loop.
+                with contextlib.suppress(Exception):
+                    _ = item.thumbnail
+                break
+        if not self._prefetch:
+            self._prefetch_timer.stop()
+
+    def stop_prefetch(self) -> None:
+        """Drop the queue; the next hover queues again."""
+        self._prefetch_timer.stop()
+        self._prefetch.clear()
+
+    def hideEvent(self, event: QHideEvent | None) -> None:
+        # Hidden or its window closed: idle renders would only cost time.
+        self.stop_prefetch()
+        super().hideEvent(event)
 
     def _focus_search(self) -> None:
         if self._search_field is not None:
