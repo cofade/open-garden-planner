@@ -149,8 +149,10 @@ def _on_layers_reordered(self, new_order) -> None:
             layer_ids=[str(lyr.id) for lyr in reversed(new_order)],
         )
     except OperationRefused as refused:
-        if refused.code != "unchanged":  # a no-op drag pushes no step, silently
-            raise
+        # A no-op drag pushes no step, silently. Any other refusal is logged, never
+        # raised: an exception escaping a Qt slot aborts the app.
+        if refused.code != "unchanged":
+            logger.warning("Layer reorder refused: %s", refused)
     except RuntimeError:
         pass
 ```
@@ -161,6 +163,14 @@ sets `canvas_view.op_context`); code under `core/tools/` already holds the view.
 message for a refusal goes through `self.tr(...)` keyed on `refused.code`, in the class the
 text lives in today (moving a `tr()` string to another class changes its translation context
 and fails `scripts/check_translations.py`).
+
+Wire the GUI through `ui/operations/binding.py`: build menu entries with
+`bind_action(self.tr(...), op="<operation>", parent=..., triggered=...)`, connect input
+signals with `bind_signal(..., op=...)`, and declare new handler keys with
+`declare_key("Class.method", Qt.Key.Key_X, op=...)`. Use `view_only="<reason>"` only when the
+entry changes no data. Then run `python scripts/check_agent_parity.py --update-baseline`,
+which may only lower the counts (gate G7, the `g7` section of
+`quality/agent-parity-baseline.json`; section 8.9.23).
 
 ### Step 4. Write the tool
 
