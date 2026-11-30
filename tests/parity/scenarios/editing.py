@@ -77,6 +77,26 @@ def _check_cut_bed(h: Harness, bag: Bag, result: Result) -> None:
     assert bag["bed"] not in left and bag["plant"] not in left
 
 
+def _path_and_lamp(h: Harness, bag: Bag) -> None:
+    rectangle(h, bag)
+    make(h, bag, "path", object_type="PATH", points=[[300.0, 800.0], [1100.0, 800.0]])
+
+
+def _check_new(expected: int):  # type: ignore[no-untyped-def]
+    def check(h: Harness, bag: Bag, result: Result) -> None:
+        _new_ids_exist(h, bag, result, expected)
+
+    return check
+
+
+def _check_constraints(expected: int):  # type: ignore[no-untyped-def]
+    def check(h: Harness, bag: Bag, result: Result) -> None:
+        assert result.value()["constraints_added"] == expected
+        assert len(h.plan().get("constraints", [])) == expected
+
+    return check
+
+
 SCENARIOS: dict[str, Scenario] = {
     "duplicate_objects": Scenario(
         setup=_rect,
@@ -133,6 +153,83 @@ SCENARIOS: dict[str, Scenario] = {
         ),
         refusals=(
             Refusal({}, "The clipboard is empty", setup=_empty_clipboard, redo=True),
+        ),
+    ),
+    "create_linear_array": Scenario(
+        setup=_rect,
+        call=lambda bag: {"item_id": bag["rect"], "count": 4, "spacing_cm": 150.0,
+                          "angle_deg": 90.0},
+        check=_check_new(3),
+        variants=(
+            Variant(lambda bag: {"item_id": bag["rect"], "count": 3, "spacing_cm": 120.0,
+                                 "create_constraints": True},
+                    setup=_rect, check=_check_constraints(2)),
+            Variant(lambda bag: {"item_id": bag["house"], "count": 2, "spacing_cm": 900.0},
+                    setup=_house),
+        ),
+        refusals=(
+            Refusal(lambda bag: {"item_id": bag["rect"], "count": 1, "spacing_cm": 100.0},
+                    "count must be a whole number from 2 to 100", setup=_rect, redo=True),
+            Refusal(lambda bag: {"item_id": bag["rect"], "count": 3, "spacing_cm": 100.0,
+                                 "angle_deg": 360.0},
+                    "angle_deg must be a number from 0 to 359.9", setup=_rect),
+            Refusal({"item_id": UNKNOWN, "count": 3, "spacing_cm": 100.0}, NO_OBJECT),
+        ),
+    ),
+    "create_grid_array": Scenario(
+        setup=_rect,
+        call=lambda bag: {"item_id": bag["rect"], "rows": 3, "cols": 4,
+                          "row_spacing_cm": 160.0, "col_spacing_cm": 260.0},
+        check=_check_new(11),
+        variants=(
+            Variant(lambda bag: {"item_id": bag["rect"], "rows": 2, "cols": 2,
+                                 "row_spacing_cm": 150.0, "col_spacing_cm": 250.0,
+                                 "create_constraints": True},
+                    setup=_rect, check=_check_constraints(4)),
+        ),
+        refusals=(
+            Refusal(lambda bag: {"item_id": bag["rect"], "rows": 1, "cols": 1,
+                                 "row_spacing_cm": 100.0, "col_spacing_cm": 100.0},
+                    "A 1 by 1 grid has no copies", setup=_rect),
+            Refusal(lambda bag: {"item_id": bag["rect"], "rows": 2, "cols": 0,
+                                 "row_spacing_cm": 100.0, "col_spacing_cm": 100.0},
+                    "cols must be a whole number from 1 to 100", setup=_rect),
+        ),
+    ),
+    "create_circular_array": Scenario(
+        setup=_rect,
+        call=lambda bag: {"item_id": bag["rect"], "count": 6, "radius_cm": 200.0},
+        check=_check_new(5),
+        variants=(
+            Variant(lambda bag: {"item_id": bag["rect"], "count": 4, "radius_cm": 150.0,
+                                 "start_angle_deg": 90.0, "sweep_angle_deg": 180.0},
+                    setup=_rect, check=_check_new(3)),
+        ),
+        refusals=(
+            Refusal(lambda bag: {"item_id": bag["rect"], "count": 4, "radius_cm": 0.0},
+                    "radius_cm must be a number from 1 to 100000", setup=_rect),
+            Refusal(lambda bag: {"item_id": bag["rect"], "count": 4, "radius_cm": 50.0,
+                                 "sweep_angle_deg": 400.0},
+                    "sweep_angle_deg must be a number from 1 to 360", setup=_rect),
+        ),
+    ),
+    "create_array_along_path": Scenario(
+        setup=_path_and_lamp,
+        call=lambda bag: {"item_id": bag["rect"], "path_id": bag["path"], "count": 5},
+        check=_check_new(5),
+        variants=(
+            Variant(lambda bag: {"item_id": bag["rect"], "path_id": bag["path"],
+                                 "spacing_cm": 200.0, "start_offset_pct": 10.0,
+                                 "follow_tangent": True},
+                    setup=_path_and_lamp),
+        ),
+        refusals=(
+            Refusal(lambda bag: {"item_id": bag["path"], "path_id": bag["path"], "count": 3},
+                    "item_id and path_id name the same object", setup=_path_and_lamp),
+            Refusal(lambda bag: {"item_id": bag["path"], "path_id": bag["rect"], "count": 3},
+                    "path_id must name a polyline", setup=_path_and_lamp),
+            Refusal(lambda bag: {"item_id": bag["rect"], "path_id": bag["path"]},
+                    "Pass exactly one of count", setup=_path_and_lamp),
         ),
     ),
 }

@@ -297,6 +297,8 @@ ADDITIVE = frozenset({
     "create_object", "add_manual_task", "record_soil_test",
     # #832: duplicate and paste only add copies; the originals and the clipboard stay
     "duplicate_objects", "paste_objects",
+    "create_linear_array", "create_grid_array", "create_circular_array",
+    "create_array_along_path",
 })
 
 #: The changing tools whose repeat with the same arguments changes nothing more
@@ -347,7 +349,7 @@ def surface() -> Any:
 
 def test_every_tool_states_effect_gate_and_toolset(surface: Any) -> None:
     tools = [x for x in surface.registrations if x.kind == "tool"]
-    assert len(tools) == 78  # reorder_layers (#813), five property tools (#816), ten #1043 tools, four copy tools (#832)
+    assert len(tools) == 82  # reorder_layers (#813), five property tools (#816), ten #1043 tools, four copy tools and four array tools (#832)
     for x in tools:
         assert x.effect in EFFECTS, x
         assert x.gate in GATES, x

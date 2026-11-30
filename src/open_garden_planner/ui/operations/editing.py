@@ -23,6 +23,13 @@ import math
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from open_garden_planner.core import array_layout
+from open_garden_planner.core.commands import (
+    ArrayAlongPathCommand,
+    CircularArrayCommand,
+    GridArrayCommand,
+    LinearArrayCommand,
+)
 from open_garden_planner.core.object_types import is_plant_parent_type
 from open_garden_planner.core.operations import OperationRefused, operation
 from open_garden_planner.ui.canvas.clipboard_operations import (
@@ -450,3 +457,416 @@ def paste_objects(ctx: OpContext, *, dx: float = 20.0, dy: float = 20.0) -> dict
         "count": len(outcome.items),
         "undo_description": outcome.command.description,
     }
+
+
+# --------------------------------------------------------------------------- arrays
+
+
+def _whole_number(name: str, value: Any, bounds: tuple[int, int]) -> int:
+    low, high = bounds
+    if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+        raise OperationRefused(
+            "out_of_range", f"{name} must be a whole number from {low} to {high}; got {value!r}."
+        )
+    return value
+
+
+def _number_in(name: str, value: Any, bounds: tuple[float, float], unit: str = "") -> float:
+    low, high = bounds
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(value)
+        or not low <= value <= high
+    ):
+        raise OperationRefused(
+            "out_of_range",
+            f"{name} must be a number from {low:g} to {high:g}{unit}; got {value!r}.",
+        )
+    return float(value)
+
+
+def _array_record(source: Any, tool: str) -> dict[str, Any]:
+    """The serialized source of an array, or a refusal that names it."""
+    record = _serialize(source)
+    if record is None or not array_layout.can_shift_record(record):
+        raise OperationRefused(
+            "not_copyable",
+            f"{tool} cannot repeat {_describe(source)}: that kind of object has no position "
+            "an array can offset. Use a rectangle, circle, ellipse, polygon, polyline, "
+            "text or similar shape.",
+        )
+    return record
+
+
+def _array_copies(
+    ctx: OpContext,
+    record: dict[str, Any],
+    offsets: list[array_layout.Offset],
+    *,
+    clamp: bool,
+) -> list[Any]:
+    """One new (not yet added) item per offset: the record moved, its ids stripped.
+
+    Each copy is kept on the canvas by ``array_layout.shift_record`` (per copy, by kind)
+    unless ``clamp`` is false (the array along a path)."""
+    from open_garden_planner.ui.guild_copy import copy_guild_records
+
+    scene = ctx.scene
+    canvas = (scene.width_cm, scene.height_cm) if clamp else None
+    items: list[Any] = []
+    for dx, dy in offsets:
+        moved = array_layout.shift_record(record, dx, dy, canvas_size=canvas)
+        item = _deserialize(_strip_item_ids(copy_guild_records(scene, [moved])[0]))
+        if item:
+            items.append(item)
+    if not items:
+        raise OperationRefused(
+            "nothing_created", "None of the copies could be built; nothing was added."
+        )
+    return items
+
+
+def _center_pair(a: Any, b: Any, distance: float) -> tuple[Any, Any, float]:
+    from open_garden_planner.core.constraints import AnchorRef
+    from open_garden_planner.core.measure_snapper import AnchorType
+
+    return (
+        AnchorRef(item_id=a.item_id, anchor_type=AnchorType.CENTER),
+        AnchorRef(item_id=b.item_id, anchor_type=AnchorType.CENTER),
+        distance,
+    )
+
+
+def _is_garden_item(item: Any) -> bool:
+    from open_garden_planner.ui.canvas.items import GardenItemMixin
+
+    return isinstance(item, GardenItemMixin)
+
+
+def _require_constrainable(source: Any, create_constraints: bool, tool: str) -> None:
+    if create_constraints and not _is_garden_item(source):
+        raise OperationRefused(
+            "not_constrainable",
+            f"{tool} cannot add distance constraints to {_describe(source)}; "
+            "pass create_constraints=false.",
+        )
+
+
+def _run_array(
+    ctx: OpContext,
+    cls: Any,
+    new_items: list[Any],
+    pairs: list[tuple[Any, Any, float]] | None,
+) -> CopiesOutcome:
+    if pairs is not None:
+        # The graph is read now: opening a plan replaces it.
+        command = cls(
+            ctx.scene,
+            new_items,
+            constraint_pairs=pairs,
+            graph=ctx.scene.constraint_graph if pairs else None,
+        )
+    else:
+        command = cls(ctx.scene, new_items)
+    ctx.command_manager.execute(command)
+    return CopiesOutcome(items=new_items, command=command, constraints_added=len(pairs or []))
+
+
+def linear_array_items(
+    ctx: OpContext,
+    source: Any,
+    *,
+    count: int,
+    spacing_cm: float,
+    angle_deg: float,
+    create_constraints: bool,
+) -> CopiesOutcome:
+    """A linear array of ``source``: ``count - 1`` copies, ``spacing_cm`` apart, as ONE step.
+
+    The body of the Linear Array dialog and of ``create_linear_array``. ``count`` includes
+    the original. Angle 0 is east and it grows CLOCKWISE on the plan (90 = south, 180 =
+    west, 270 = north). With ``create_constraints`` each consecutive pair, the original
+    first, gets a centre-to-centre distance constraint of ``spacing_cm``.
+    """
+    count = _whole_number("count", count, array_layout.LINEAR_COUNT)
+    spacing = _number_in("spacing_cm", spacing_cm, array_layout.LINEAR_SPACING_CM, " cm")
+    angle = _number_in("angle_deg", angle_deg, array_layout.ANGLE_DEG, " degrees")
+    _require_constrainable(source, create_constraints, "create_linear_array")
+    record = _array_record(source, "create_linear_array")
+    items = _array_copies(
+        ctx, record, array_layout.linear_offsets(count, spacing, angle), clamp=True
+    )
+    pairs = None
+    if create_constraints:
+        chain = [source, *items]
+        pairs = [
+            _center_pair(a, b, spacing)
+            for a, b in zip(chain, chain[1:], strict=False)
+            if _is_garden_item(a) and _is_garden_item(b)
+        ]
+    return _run_array(ctx, LinearArrayCommand, items, pairs)
+
+
+def grid_array_items(
+    ctx: OpContext,
+    source: Any,
+    *,
+    rows: int,
+    cols: int,
+    row_spacing_cm: float,
+    col_spacing_cm: float,
+    create_constraints: bool,
+) -> CopiesOutcome:
+    """A ``rows`` by ``cols`` grid of ``source`` (the original is one cell) as ONE step.
+
+    Columns run east, rows run SOUTH (down the plan); the original is the north-west cell.
+    With ``create_constraints`` every horizontal and vertical neighbour pair gets a
+    centre-to-centre distance constraint of the column or row spacing.
+    """
+    rows = _whole_number("rows", rows, array_layout.GRID_COUNT)
+    cols = _whole_number("cols", cols, array_layout.GRID_COUNT)
+    row_spacing = _number_in("row_spacing_cm", row_spacing_cm, array_layout.GRID_SPACING_CM, " cm")
+    col_spacing = _number_in("col_spacing_cm", col_spacing_cm, array_layout.GRID_SPACING_CM, " cm")
+    if rows * cols == 1:
+        raise OperationRefused(
+            "single_cell",
+            "A 1 by 1 grid has no copies; raise rows or cols to at least 2 in one of them.",
+        )
+    _require_constrainable(source, create_constraints, "create_grid_array")
+    record = _array_record(source, "create_grid_array")
+    cells = array_layout.grid_array_offsets(rows, cols, row_spacing, col_spacing)
+    items = _array_copies(ctx, record, [(dx, dy) for _r, _c, dx, dy in cells], clamp=True)
+    pairs = None
+    if create_constraints:
+        # ``items`` follows ``cells`` one to one (a copy is never left out).
+        placed = {(r, c): item for (r, c, _dx, _dy), item in zip(cells, items, strict=False)}
+        placed[(0, 0)] = source
+        pairs = []
+        for r in range(rows):
+            for c in range(cols):
+                here = placed.get((r, c))
+                if here is None or not _is_garden_item(here):
+                    continue
+                right = placed.get((r, c + 1))
+                if right is not None and _is_garden_item(right):
+                    pairs.append(_center_pair(here, right, col_spacing))
+                below = placed.get((r + 1, c))
+                if below is not None and _is_garden_item(below):
+                    pairs.append(_center_pair(here, below, row_spacing))
+    return _run_array(ctx, GridArrayCommand, items, pairs)
+
+
+def circular_array_items(
+    ctx: OpContext,
+    source: Any,
+    *,
+    count: int,
+    radius_cm: float,
+    start_angle_deg: float,
+    sweep_angle_deg: float,
+) -> CopiesOutcome:
+    """A circular array of ``source``: ``count - 1`` copies on a circle, as ONE step.
+
+    The ORIGINAL sits on the circle at ``start_angle_deg``, so the circle's centre is one
+    radius from the original, on the opposite side. Angle 0 is east and it grows CLOCKWISE
+    on the plan. A 360 degree sweep spaces the ``count`` objects evenly all round; a
+    smaller sweep puts the first and the last object on its two ends.
+    """
+    count = _whole_number("count", count, array_layout.CIRCULAR_COUNT)
+    radius = _number_in("radius_cm", radius_cm, array_layout.CIRCULAR_RADIUS_CM, " cm")
+    start = _number_in("start_angle_deg", start_angle_deg, array_layout.ANGLE_DEG, " degrees")
+    sweep = _number_in("sweep_angle_deg", sweep_angle_deg, array_layout.SWEEP_DEG, " degrees")
+    record = _array_record(source, "create_circular_array")
+    items = _array_copies(
+        ctx, record, array_layout.circular_offsets(count, radius, start, sweep), clamp=True
+    )
+    return _run_array(ctx, CircularArrayCommand, items, None)
+
+
+def path_array_items(
+    ctx: OpContext,
+    source: Any,
+    path_item: Any,
+    *,
+    count: int | None,
+    spacing_cm: float | None,
+    start_offset_pct: float,
+    end_offset_pct: float,
+    follow_tangent: bool,
+) -> CopiesOutcome:
+    """Copies of ``source`` spread along ``path_item`` (a polyline), as ONE step.
+
+    The original stays where it is; ``count`` copies (or as many as ``spacing_cm`` fits)
+    land from ``start_offset_pct`` to ``100 - end_offset_pct`` of the path's length, each
+    centred on its path point. This is the one array whose copies are NOT kept on the
+    canvas. With ``follow_tangent`` each copy turns to the path's direction there.
+    """
+    from PyQt6.QtGui import QPainterPath
+
+    from open_garden_planner.core.path_sampling import sample_points_along_path
+    from open_garden_planner.ui.canvas.items.polyline_item import PolylineItem
+
+    if (count is None) == (spacing_cm is None):
+        raise OperationRefused(
+            "count_or_spacing",
+            "Pass exactly one of count (how many copies) or spacing_cm (the distance "
+            "between copies); got " + ("both." if count is not None else "neither."),
+        )
+    start_pct = _number_in(
+        "start_offset_pct", start_offset_pct, array_layout.PATH_OFFSET_PCT, " %"
+    )
+    end_pct = _number_in("end_offset_pct", end_offset_pct, array_layout.PATH_OFFSET_PCT, " %")
+    if start_pct + end_pct >= 100.0:
+        raise OperationRefused(
+            "offsets_overlap",
+            "start_offset_pct and end_offset_pct together must be below 100, or no part of "
+            "the path is left to place copies on.",
+        )
+    if count is not None:
+        count = _whole_number("count", count, array_layout.PATH_COUNT)
+    if spacing_cm is not None:
+        spacing_cm = _number_in("spacing_cm", spacing_cm, array_layout.PATH_SPACING_CM, " cm")
+    if not isinstance(path_item, PolylineItem):
+        raise OperationRefused(
+            "path_not_polyline",
+            f"path_id must name a polyline, but {_describe(path_item)} is not one. Draw the "
+            "path with the polyline tool (create_object with object_type PATH, FENCE or WALL and points).",
+        )
+    if path_item is source:
+        raise OperationRefused(
+            "path_is_item",
+            "item_id and path_id name the same object; the path cannot be its own copy.",
+        )
+    record = _array_record(source, "create_array_along_path")
+
+    # The path in scene coordinates, re-sampled into 200 straight pieces.
+    local_path = path_item.path()
+    scene_path = QPainterPath()
+    segments = 200
+    for i in range(segments + 1):
+        scene_point = path_item.mapToScene(local_path.pointAtPercent(i / segments))
+        if i == 0:
+            scene_path.moveTo(scene_point)
+        else:
+            scene_path.lineTo(scene_point)
+    total = scene_path.length()
+    if total < 1e-6:
+        raise OperationRefused(
+            "path_has_no_length", "The path has no length; draw a longer polyline."
+        )
+    if spacing_cm is not None:
+        count = array_layout.path_copy_count(total, start_pct, end_pct, spacing_cm)
+        if count > array_layout.PATH_MAX_COPIES:
+            raise OperationRefused(
+                "too_many_copies",
+                f"A spacing of {spacing_cm:g} cm would place {count} copies along this path; "
+                f"the limit is {array_layout.PATH_MAX_COPIES}. Raise spacing_cm or pass count.",
+            )
+    assert count is not None
+    points = sample_points_along_path(
+        scene_path, count, start_pct / 100.0, 1.0 - end_pct / 100.0, follow_tangent
+    )
+    if not points:
+        raise OperationRefused("nothing_created", "No copies fit on the usable part of the path.")
+    src_x, src_y = array_layout.record_origin(record)
+    items = _array_copies(
+        ctx, record, [(pt.x() - src_x, pt.y() - src_y) for pt, _angle in points], clamp=False
+    )
+    if follow_tangent:
+        for item, (_pt, angle) in zip(items, points, strict=False):
+            # Turn about the item's visual centre so it stays centred on the path point.
+            item.setTransformOriginPoint(item.boundingRect().center())
+            item.setRotation(-angle)
+    return _run_array(ctx, ArrayAlongPathCommand, items, None)
+
+
+def _array_result(action: str, outcome: CopiesOutcome) -> dict[str, Any]:
+    return {
+        "action": action,
+        "item_ids": _ids_of(outcome.items),
+        "count": len(outcome.items),
+        "undo_description": outcome.command.description,
+        "constraints_added": outcome.constraints_added,
+    }
+
+
+@operation(domain="editing", effect="plan_write", gate="write_token")
+def create_linear_array(
+    ctx: OpContext,
+    *,
+    item_id: str,
+    count: int,
+    spacing_cm: float,
+    angle_deg: float = 0.0,
+    create_constraints: bool = False,
+) -> dict[str, Any]:
+    """A linear array of one object as ONE undo step: the Linear Array dialog's operation."""
+    source = resolve_item(ctx, item_id)
+    outcome = linear_array_items(
+        ctx, source, count=count, spacing_cm=spacing_cm, angle_deg=angle_deg,
+        create_constraints=create_constraints,
+    )
+    return _array_result("create_linear_array", outcome)
+
+
+@operation(domain="editing", effect="plan_write", gate="write_token")
+def create_grid_array(
+    ctx: OpContext,
+    *,
+    item_id: str,
+    rows: int,
+    cols: int,
+    row_spacing_cm: float,
+    col_spacing_cm: float,
+    create_constraints: bool = False,
+) -> dict[str, Any]:
+    """A grid array of one object as ONE undo step: the Grid Array dialog's operation."""
+    source = resolve_item(ctx, item_id)
+    outcome = grid_array_items(
+        ctx, source, rows=rows, cols=cols, row_spacing_cm=row_spacing_cm,
+        col_spacing_cm=col_spacing_cm, create_constraints=create_constraints,
+    )
+    return _array_result("create_grid_array", outcome)
+
+
+@operation(domain="editing", effect="plan_write", gate="write_token")
+def create_circular_array(
+    ctx: OpContext,
+    *,
+    item_id: str,
+    count: int,
+    radius_cm: float,
+    start_angle_deg: float = 0.0,
+    sweep_angle_deg: float = 360.0,
+) -> dict[str, Any]:
+    """A circular array of one object as ONE undo step: the Circular Array dialog's operation."""
+    source = resolve_item(ctx, item_id)
+    outcome = circular_array_items(
+        ctx, source, count=count, radius_cm=radius_cm, start_angle_deg=start_angle_deg,
+        sweep_angle_deg=sweep_angle_deg,
+    )
+    return _array_result("create_circular_array", outcome)
+
+
+@operation(domain="editing", effect="plan_write", gate="write_token")
+def create_array_along_path(
+    ctx: OpContext,
+    *,
+    item_id: str,
+    path_id: str,
+    count: int | None = None,
+    spacing_cm: float | None = None,
+    start_offset_pct: float = 0.0,
+    end_offset_pct: float = 0.0,
+    follow_tangent: bool = False,
+) -> dict[str, Any]:
+    """Copies of one object along a polyline as ONE undo step: the dialog's operation."""
+    source = resolve_item(ctx, item_id)
+    path_item = resolve_item(ctx, path_id)
+    outcome = path_array_items(
+        ctx, source, path_item, count=count, spacing_cm=spacing_cm,
+        start_offset_pct=start_offset_pct, end_offset_pct=end_offset_pct,
+        follow_tangent=follow_tangent,
+    )
+    return _array_result("create_array_along_path", outcome)

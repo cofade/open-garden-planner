@@ -6079,7 +6079,11 @@
         "duplicate_objects",
         "copy_objects",
         "cut_objects",
-        "paste_objects"
+        "paste_objects",
+        "create_linear_array",
+        "create_grid_array",
+        "create_circular_array",
+        "create_array_along_path"
       ],
       "tools": [
         {
@@ -7079,6 +7083,335 @@
         },
         {
           "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Place copies of one object along a polyline path (one undoable step).\n\n            The Array Along Path dialog. The original stays where it is; the copies\n            are centred on points spread evenly (by arc length) along the path,\n            from start_offset_pct to 100 - end_offset_pct of its length. Give\n            EXACTLY ONE of count (that many copies, 2..100; none of them is the\n            original) or spacing_cm (as many as fit: usable length / spacing + 1,\n            at least 2, at most 1000).\n\n            follow_tangent=false keeps every copy's orientation; true turns each\n            copy to the path's direction at its point.\n\n            Unlike the other arrays this one does NOT keep the copies on the\n            canvas: a path that leaves the canvas takes its copies with it.\n\n            Fails (nothing changes) if path_id is not a polyline, if both or\n            neither of count and spacing_cm are given, if count is not 2..100,\n            spacing_cm not 1..10000, either offset not 0..99 or the two offsets add\n            up to 100 or more, if item_id equals path_id, if an id is unknown, a\n            group member (address the group), a journal pin, on a locked layer, or\n            item_id is of a kind that cannot be repeated. One undo removes every\n            copy.\n\n            Args:\n                item_id: The object to repeat (from list_objects).\n                path_id: The polyline that is the path (from list_objects).\n                count: Number of copies, 2..100 (omit when giving spacing_cm).\n                spacing_cm: Distance between copies in cm, 1..10000 (omit when\n                    giving count).\n                start_offset_pct: Leave this percentage of the path empty at its\n                    start, 0..99.\n                end_offset_pct: Leave this percentage empty at its end, 0..99.\n                follow_tangent: Turn each copy to the path's direction.\n            ",
+          "inputSchema": {
+            "properties": {
+              "count": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Count"
+              },
+              "end_offset_pct": {
+                "default": 0.0,
+                "title": "End Offset Pct",
+                "type": "number"
+              },
+              "follow_tangent": {
+                "default": false,
+                "title": "Follow Tangent",
+                "type": "boolean"
+              },
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              },
+              "path_id": {
+                "title": "Path Id",
+                "type": "string"
+              },
+              "spacing_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Spacing Cm"
+              },
+              "start_offset_pct": {
+                "default": 0.0,
+                "title": "Start Offset Pct",
+                "type": "number"
+              }
+            },
+            "required": [
+              "item_id",
+              "path_id"
+            ],
+            "title": "create_array_along_pathArguments",
+            "type": "object"
+          },
+          "name": "create_array_along_path",
+          "outputSchema": {
+            "description": "Result of a tool that adds new objects: paste, duplicate, an array, a mirror (#832).",
+            "properties": {
+              "action": {
+                "description": "The action performed.",
+                "enum": [
+                  "paste_objects",
+                  "duplicate_objects",
+                  "create_linear_array",
+                  "create_grid_array",
+                  "create_circular_array",
+                  "create_array_along_path",
+                  "mirror_objects"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "constraints_added": {
+                "default": 0,
+                "description": "Distance constraints created between the copies (arrays with create_constraints only).",
+                "title": "Constraints Added",
+                "type": "integer"
+              },
+              "count": {
+                "description": "How many objects item_ids holds.",
+                "title": "Count",
+                "type": "integer"
+              },
+              "item_ids": {
+                "description": "The ids of the NEW objects, in the order they were made (a mirror in Move mode reports the originals' ids, which the reflected objects keep). A roof ridge built beside a copied house is not listed.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              },
+              "skipped": {
+                "default": 0,
+                "description": "Objects left out because their kind cannot be mirrored (mirror_objects refuses them instead; this is for the GUI's skip-and-report mode and stays 0 here).",
+                "title": "Skipped",
+                "type": "integer"
+              },
+              "undo_description": {
+                "description": "What one undo reverses: the whole call.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "item_ids",
+              "count",
+              "undo_description"
+            ],
+            "title": "CopiesResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Repeat one object around a circle: count - 1 copies (one undoable step).\n\n            The Circular Array dialog. The ORIGINAL stays where it is and sits ON\n            the circle, at start_angle_deg: the circle's centre is radius_cm away\n            from it, on the opposite side. count INCLUDES the original.\n\n            ANGLES, in compass words (the plan is north-up): 0 = EAST, 90 = SOUTH,\n            180 = WEST, 270 = NORTH; they grow CLOCKWISE as seen on the plan. With\n            start_angle_deg=0 the original is the circle's EASTERNMOST point (its\n            centre is radius_cm WEST of it) and the copies follow clockwise: the\n            first one lies south of the original.\n\n            sweep_angle_deg 360 spaces the count objects evenly all the way round\n            (no copy lands on the original); a smaller sweep puts the first and the\n            last object on the two ends of the arc, sweep_angle_deg / (count - 1)\n            apart.\n\n            Each copy is kept on the canvas (pushed back inside if it would land\n            outside).\n\n            Fails (nothing changes) if count is not 2..360, radius_cm not 1..100000,\n            start_angle_deg not 0..359.9, sweep_angle_deg not 1..360, if the id is\n            unknown, a group member (address the group), a journal pin, on a locked\n            layer, or of a kind that cannot be repeated. One undo removes every copy.\n\n            Args:\n                item_id: The object to repeat (from list_objects).\n                count: Total objects including the original, 2..360.\n                radius_cm: Radius of the circle in cm, 1..100000.\n                start_angle_deg: Where on the circle the original sits, degrees\n                    clockwise from east, 0..359.9.\n                sweep_angle_deg: How much of the circle to cover, 1..360 degrees.\n            ",
+          "inputSchema": {
+            "properties": {
+              "count": {
+                "title": "Count",
+                "type": "integer"
+              },
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              },
+              "radius_cm": {
+                "title": "Radius Cm",
+                "type": "number"
+              },
+              "start_angle_deg": {
+                "default": 0.0,
+                "title": "Start Angle Deg",
+                "type": "number"
+              },
+              "sweep_angle_deg": {
+                "default": 360.0,
+                "title": "Sweep Angle Deg",
+                "type": "number"
+              }
+            },
+            "required": [
+              "item_id",
+              "count",
+              "radius_cm"
+            ],
+            "title": "create_circular_arrayArguments",
+            "type": "object"
+          },
+          "name": "create_circular_array",
+          "outputSchema": {
+            "description": "Result of a tool that adds new objects: paste, duplicate, an array, a mirror (#832).",
+            "properties": {
+              "action": {
+                "description": "The action performed.",
+                "enum": [
+                  "paste_objects",
+                  "duplicate_objects",
+                  "create_linear_array",
+                  "create_grid_array",
+                  "create_circular_array",
+                  "create_array_along_path",
+                  "mirror_objects"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "constraints_added": {
+                "default": 0,
+                "description": "Distance constraints created between the copies (arrays with create_constraints only).",
+                "title": "Constraints Added",
+                "type": "integer"
+              },
+              "count": {
+                "description": "How many objects item_ids holds.",
+                "title": "Count",
+                "type": "integer"
+              },
+              "item_ids": {
+                "description": "The ids of the NEW objects, in the order they were made (a mirror in Move mode reports the originals' ids, which the reflected objects keep). A roof ridge built beside a copied house is not listed.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              },
+              "skipped": {
+                "default": 0,
+                "description": "Objects left out because their kind cannot be mirrored (mirror_objects refuses them instead; this is for the GUI's skip-and-report mode and stays 0 here).",
+                "title": "Skipped",
+                "type": "integer"
+              },
+              "undo_description": {
+                "description": "What one undo reverses: the whole call.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "item_ids",
+              "count",
+              "undo_description"
+            ],
+            "title": "CopiesResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Repeat one object in a rows-by-cols grid (one undoable step).\n\n            The Grid Array dialog. The original is one cell of the grid, the\n            NORTH-WEST one: COLUMNS run EAST (right) from it, col_spacing_cm apart,\n            and ROWS run SOUTH (down the plan) from it, row_spacing_cm apart, so\n            rows * cols - 1 copies are added. A 3 by 4 grid (rows=3, cols=4) adds\n            eleven copies.\n\n            Each copy is kept on the canvas: one that would land outside is pushed\n            back inside, so a grid larger than the room left can bunch up at the\n            edge. With create_constraints every east-west neighbour pair gets a\n            distance constraint of col_spacing_cm and every north-south pair one\n            of row_spacing_cm (centre to centre), added in the same step.\n\n            Fails (nothing changes) if rows or cols is not 1..100, either spacing is\n            not 1..100000, rows * cols is 1 (no copies), if the id is unknown, a\n            group member (address the group), a journal pin, on a locked layer, or\n            of a kind that cannot be repeated. One undo removes every copy and\n            constraint.\n\n            Args:\n                item_id: The object to repeat (from list_objects).\n                rows: Rows, counted south from the original, 1..100.\n                cols: Columns, counted east from the original, 1..100.\n                row_spacing_cm: Distance between rows in cm, 1..100000.\n                col_spacing_cm: Distance between columns in cm, 1..100000.\n                create_constraints: Also add distance constraints between neighbours.\n            ",
+          "inputSchema": {
+            "properties": {
+              "col_spacing_cm": {
+                "title": "Col Spacing Cm",
+                "type": "number"
+              },
+              "cols": {
+                "title": "Cols",
+                "type": "integer"
+              },
+              "create_constraints": {
+                "default": false,
+                "title": "Create Constraints",
+                "type": "boolean"
+              },
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              },
+              "row_spacing_cm": {
+                "title": "Row Spacing Cm",
+                "type": "number"
+              },
+              "rows": {
+                "title": "Rows",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "item_id",
+              "rows",
+              "cols",
+              "row_spacing_cm",
+              "col_spacing_cm"
+            ],
+            "title": "create_grid_arrayArguments",
+            "type": "object"
+          },
+          "name": "create_grid_array",
+          "outputSchema": {
+            "description": "Result of a tool that adds new objects: paste, duplicate, an array, a mirror (#832).",
+            "properties": {
+              "action": {
+                "description": "The action performed.",
+                "enum": [
+                  "paste_objects",
+                  "duplicate_objects",
+                  "create_linear_array",
+                  "create_grid_array",
+                  "create_circular_array",
+                  "create_array_along_path",
+                  "mirror_objects"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "constraints_added": {
+                "default": 0,
+                "description": "Distance constraints created between the copies (arrays with create_constraints only).",
+                "title": "Constraints Added",
+                "type": "integer"
+              },
+              "count": {
+                "description": "How many objects item_ids holds.",
+                "title": "Count",
+                "type": "integer"
+              },
+              "item_ids": {
+                "description": "The ids of the NEW objects, in the order they were made (a mirror in Move mode reports the originals' ids, which the reflected objects keep). A roof ridge built beside a copied house is not listed.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              },
+              "skipped": {
+                "default": 0,
+                "description": "Objects left out because their kind cannot be mirrored (mirror_objects refuses them instead; this is for the GUI's skip-and-report mode and stays 0 here).",
+                "title": "Skipped",
+                "type": "integer"
+              },
+              "undo_description": {
+                "description": "What one undo reverses: the whole call.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "item_ids",
+              "count",
+              "undo_description"
+            ],
+            "title": "CopiesResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
             "destructiveHint": true,
             "idempotentHint": false,
             "openWorldHint": false,
@@ -7384,6 +7717,106 @@
               "undo_description"
             ],
             "title": "WriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Repeat one object in a straight line: count - 1 copies, spacing_cm apart (one undoable step).\n\n            The Linear Array dialog. count INCLUDES the original, so count=4 adds\n            three copies. Copy i sits i * spacing_cm from the original along the\n            direction angle_deg, centre to centre.\n\n            DIRECTION, in compass words (the plan is north-up): angle_deg 0 = EAST\n            (right), 90 = SOUTH (down the plan), 180 = WEST, 270 = NORTH (up). The\n            angle grows CLOCKWISE, as on a compass seen from above, which is the\n            opposite of the usual maths angle. In scene terms a copy at 90 degrees\n            has a LOWER y than the original.\n\n            Each copy is kept on the canvas: one that would land outside is pushed\n            back inside (a polygon or polyline as a whole), so a long row against\n            the edge can bunch up there. With create_constraints each consecutive\n            pair (the original first) gets a centre-to-centre distance constraint\n            of spacing_cm, added in the same step.\n\n            Fails (nothing changes) if count is not 2..100, spacing_cm not 1..100000,\n            angle_deg not 0..359.9, if the id is unknown, a group member (address the\n            group), a journal pin, on a locked layer, or of a kind that cannot be\n            repeated. One undo removes every copy and constraint.\n\n            Args:\n                item_id: The object to repeat (from list_objects).\n                count: Total objects including the original, 2..100.\n                spacing_cm: Distance between neighbouring objects in cm, 1..100000.\n                angle_deg: Direction in degrees clockwise from east, 0..359.9.\n                create_constraints: Also add distance constraints between neighbours.\n            ",
+          "inputSchema": {
+            "properties": {
+              "angle_deg": {
+                "default": 0.0,
+                "title": "Angle Deg",
+                "type": "number"
+              },
+              "count": {
+                "title": "Count",
+                "type": "integer"
+              },
+              "create_constraints": {
+                "default": false,
+                "title": "Create Constraints",
+                "type": "boolean"
+              },
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              },
+              "spacing_cm": {
+                "title": "Spacing Cm",
+                "type": "number"
+              }
+            },
+            "required": [
+              "item_id",
+              "count",
+              "spacing_cm"
+            ],
+            "title": "create_linear_arrayArguments",
+            "type": "object"
+          },
+          "name": "create_linear_array",
+          "outputSchema": {
+            "description": "Result of a tool that adds new objects: paste, duplicate, an array, a mirror (#832).",
+            "properties": {
+              "action": {
+                "description": "The action performed.",
+                "enum": [
+                  "paste_objects",
+                  "duplicate_objects",
+                  "create_linear_array",
+                  "create_grid_array",
+                  "create_circular_array",
+                  "create_array_along_path",
+                  "mirror_objects"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "constraints_added": {
+                "default": 0,
+                "description": "Distance constraints created between the copies (arrays with create_constraints only).",
+                "title": "Constraints Added",
+                "type": "integer"
+              },
+              "count": {
+                "description": "How many objects item_ids holds.",
+                "title": "Count",
+                "type": "integer"
+              },
+              "item_ids": {
+                "description": "The ids of the NEW objects, in the order they were made (a mirror in Move mode reports the originals' ids, which the reflected objects keep). A roof ridge built beside a copied house is not listed.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              },
+              "skipped": {
+                "default": 0,
+                "description": "Objects left out because their kind cannot be mirrored (mirror_objects refuses them instead; this is for the GUI's skip-and-report mode and stays 0 here).",
+                "title": "Skipped",
+                "type": "integer"
+              },
+              "undo_description": {
+                "description": "What one undo reverses: the whole call.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "item_ids",
+              "count",
+              "undo_description"
+            ],
+            "title": "CopiesResult",
             "type": "object"
           }
         },

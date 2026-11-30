@@ -142,3 +142,203 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 lambda: providers.call("paste_objects", dx=dx, dy=dy)
             )
             return CopiesResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="cad",
+                additive=True, idempotent=False)
+        async def create_linear_array(
+            item_id: str,
+            count: int,
+            spacing_cm: float,
+            angle_deg: float = 0.0,
+            create_constraints: bool = False,
+        ) -> CopiesResult:
+            """Repeat one object in a straight line: count - 1 copies, spacing_cm apart (one undoable step).
+
+            The Linear Array dialog. count INCLUDES the original, so count=4 adds
+            three copies. Copy i sits i * spacing_cm from the original along the
+            direction angle_deg, centre to centre.
+
+            DIRECTION, in compass words (the plan is north-up): angle_deg 0 = EAST
+            (right), 90 = SOUTH (down the plan), 180 = WEST, 270 = NORTH (up). The
+            angle grows CLOCKWISE, as on a compass seen from above, which is the
+            opposite of the usual maths angle. In scene terms a copy at 90 degrees
+            has a LOWER y than the original.
+
+            Each copy is kept on the canvas: one that would land outside is pushed
+            back inside (a polygon or polyline as a whole), so a long row against
+            the edge can bunch up there. With create_constraints each consecutive
+            pair (the original first) gets a centre-to-centre distance constraint
+            of spacing_cm, added in the same step.
+
+            Fails (nothing changes) if count is not 2..100, spacing_cm not 1..100000,
+            angle_deg not 0..359.9, if the id is unknown, a group member (address the
+            group), a journal pin, on a locked layer, or of a kind that cannot be
+            repeated. One undo removes every copy and constraint.
+
+            Args:
+                item_id: The object to repeat (from list_objects).
+                count: Total objects including the original, 2..100.
+                spacing_cm: Distance between neighbouring objects in cm, 1..100000.
+                angle_deg: Direction in degrees clockwise from east, 0..359.9.
+                create_constraints: Also add distance constraints between neighbours.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "create_linear_array", item_id=item_id, count=count,
+                    spacing_cm=spacing_cm, angle_deg=angle_deg,
+                    create_constraints=create_constraints,
+                )
+            )
+            return CopiesResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="cad",
+                additive=True, idempotent=False)
+        async def create_grid_array(
+            item_id: str,
+            rows: int,
+            cols: int,
+            row_spacing_cm: float,
+            col_spacing_cm: float,
+            create_constraints: bool = False,
+        ) -> CopiesResult:
+            """Repeat one object in a rows-by-cols grid (one undoable step).
+
+            The Grid Array dialog. The original is one cell of the grid, the
+            NORTH-WEST one: COLUMNS run EAST (right) from it, col_spacing_cm apart,
+            and ROWS run SOUTH (down the plan) from it, row_spacing_cm apart, so
+            rows * cols - 1 copies are added. A 3 by 4 grid (rows=3, cols=4) adds
+            eleven copies.
+
+            Each copy is kept on the canvas: one that would land outside is pushed
+            back inside, so a grid larger than the room left can bunch up at the
+            edge. With create_constraints every east-west neighbour pair gets a
+            distance constraint of col_spacing_cm and every north-south pair one
+            of row_spacing_cm (centre to centre), added in the same step.
+
+            Fails (nothing changes) if rows or cols is not 1..100, either spacing is
+            not 1..100000, rows * cols is 1 (no copies), if the id is unknown, a
+            group member (address the group), a journal pin, on a locked layer, or
+            of a kind that cannot be repeated. One undo removes every copy and
+            constraint.
+
+            Args:
+                item_id: The object to repeat (from list_objects).
+                rows: Rows, counted south from the original, 1..100.
+                cols: Columns, counted east from the original, 1..100.
+                row_spacing_cm: Distance between rows in cm, 1..100000.
+                col_spacing_cm: Distance between columns in cm, 1..100000.
+                create_constraints: Also add distance constraints between neighbours.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "create_grid_array", item_id=item_id, rows=rows, cols=cols,
+                    row_spacing_cm=row_spacing_cm, col_spacing_cm=col_spacing_cm,
+                    create_constraints=create_constraints,
+                )
+            )
+            return CopiesResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="cad",
+                additive=True, idempotent=False)
+        async def create_circular_array(
+            item_id: str,
+            count: int,
+            radius_cm: float,
+            start_angle_deg: float = 0.0,
+            sweep_angle_deg: float = 360.0,
+        ) -> CopiesResult:
+            """Repeat one object around a circle: count - 1 copies (one undoable step).
+
+            The Circular Array dialog. The ORIGINAL stays where it is and sits ON
+            the circle, at start_angle_deg: the circle's centre is radius_cm away
+            from it, on the opposite side. count INCLUDES the original.
+
+            ANGLES, in compass words (the plan is north-up): 0 = EAST, 90 = SOUTH,
+            180 = WEST, 270 = NORTH; they grow CLOCKWISE as seen on the plan. With
+            start_angle_deg=0 the original is the circle's EASTERNMOST point (its
+            centre is radius_cm WEST of it) and the copies follow clockwise: the
+            first one lies south of the original.
+
+            sweep_angle_deg 360 spaces the count objects evenly all the way round
+            (no copy lands on the original); a smaller sweep puts the first and the
+            last object on the two ends of the arc, sweep_angle_deg / (count - 1)
+            apart.
+
+            Each copy is kept on the canvas (pushed back inside if it would land
+            outside).
+
+            Fails (nothing changes) if count is not 2..360, radius_cm not 1..100000,
+            start_angle_deg not 0..359.9, sweep_angle_deg not 1..360, if the id is
+            unknown, a group member (address the group), a journal pin, on a locked
+            layer, or of a kind that cannot be repeated. One undo removes every copy.
+
+            Args:
+                item_id: The object to repeat (from list_objects).
+                count: Total objects including the original, 2..360.
+                radius_cm: Radius of the circle in cm, 1..100000.
+                start_angle_deg: Where on the circle the original sits, degrees
+                    clockwise from east, 0..359.9.
+                sweep_angle_deg: How much of the circle to cover, 1..360 degrees.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "create_circular_array", item_id=item_id, count=count,
+                    radius_cm=radius_cm, start_angle_deg=start_angle_deg,
+                    sweep_angle_deg=sweep_angle_deg,
+                )
+            )
+            return CopiesResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="cad",
+                additive=True, idempotent=False)
+        async def create_array_along_path(
+            item_id: str,
+            path_id: str,
+            count: int | None = None,
+            spacing_cm: float | None = None,
+            start_offset_pct: float = 0.0,
+            end_offset_pct: float = 0.0,
+            follow_tangent: bool = False,
+        ) -> CopiesResult:
+            """Place copies of one object along a polyline path (one undoable step).
+
+            The Array Along Path dialog. The original stays where it is; the copies
+            are centred on points spread evenly (by arc length) along the path,
+            from start_offset_pct to 100 - end_offset_pct of its length. Give
+            EXACTLY ONE of count (that many copies, 2..100; none of them is the
+            original) or spacing_cm (as many as fit: usable length / spacing + 1,
+            at least 2, at most 1000).
+
+            follow_tangent=false keeps every copy's orientation; true turns each
+            copy to the path's direction at its point.
+
+            Unlike the other arrays this one does NOT keep the copies on the
+            canvas: a path that leaves the canvas takes its copies with it.
+
+            Fails (nothing changes) if path_id is not a polyline, if both or
+            neither of count and spacing_cm are given, if count is not 2..100,
+            spacing_cm not 1..10000, either offset not 0..99 or the two offsets add
+            up to 100 or more, if item_id equals path_id, if an id is unknown, a
+            group member (address the group), a journal pin, on a locked layer, or
+            item_id is of a kind that cannot be repeated. One undo removes every
+            copy.
+
+            Args:
+                item_id: The object to repeat (from list_objects).
+                path_id: The polyline that is the path (from list_objects).
+                count: Number of copies, 2..100 (omit when giving spacing_cm).
+                spacing_cm: Distance between copies in cm, 1..10000 (omit when
+                    giving count).
+                start_offset_pct: Leave this percentage of the path empty at its
+                    start, 0..99.
+                end_offset_pct: Leave this percentage empty at its end, 0..99.
+                follow_tangent: Turn each copy to the path's direction.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "create_array_along_path", item_id=item_id, path_id=path_id,
+                    count=count, spacing_cm=spacing_cm, start_offset_pct=start_offset_pct,
+                    end_offset_pct=end_offset_pct, follow_tangent=follow_tangent,
+                )
+            )
+            return CopiesResult(**result)

@@ -15,8 +15,20 @@
   ],
   "check_placement": [],
   "copy_objects": [],
+  "create_array_along_path": [
+    "ArrayAlongPathCommand"
+  ],
+  "create_circular_array": [
+    "CircularArrayCommand"
+  ],
+  "create_grid_array": [
+    "GridArrayCommand"
+  ],
   "create_layer": [
     "AddLayerCommand"
+  ],
+  "create_linear_array": [
+    "LinearArrayCommand"
   ],
   "create_object": [
     "CreateItemCommand",

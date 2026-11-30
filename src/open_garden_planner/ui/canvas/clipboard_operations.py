@@ -10,13 +10,18 @@ from PyQt6.QtCore import QCoreApplication
 from PyQt6.QtWidgets import QGraphicsItem
 
 from open_garden_planner.core import reference_points as ref
-from open_garden_planner.core.grid_offsets import grid_offsets
 
 if TYPE_CHECKING:
     from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
     from open_garden_planner.ui.canvas.canvas_view import CanvasView
 
 _log = logging.getLogger(__name__)
+
+
+def _is_garden_item(item: Any) -> bool:
+    from open_garden_planner.ui.canvas.items import GardenItemMixin
+
+    return isinstance(item, GardenItemMixin)
 
 
 def _nested_item_ids(records: list[dict[str, Any]]) -> set[str]:
@@ -336,11 +341,27 @@ class ClipboardOperations:
             )
         )
 
+    def _run_array(self, make_outcome: Any, source: QGraphicsItem) -> Any:
+        """Run an array body, then select the original and its copies (a refusal is silent)."""
+        from open_garden_planner.core.operations import OperationRefused
+
+        try:
+            outcome = make_outcome()
+        except OperationRefused as refused:
+            # The dialogs bound every number, so a refusal here is an object the
+            # array cannot repeat; the old code returned without a word, too.
+            _log.info("Array refused: %s", refused)
+            return None
+        scene = cast("CanvasScene", self._host.scene())
+        scene.clearSelection()
+        source.setSelected(True)
+        for item in outcome.items:
+            item.setSelected(True)
+        return outcome
+
     def create_linear_array(self) -> None:
         """Create a linear array from the single selected item."""
         host = self._host
-        import math
-
         selected = cast("CanvasScene", host.scene()).selectedItems()
         if len(selected) != 1:
             host.set_status_message(
@@ -351,114 +372,31 @@ class ClipboardOperations:
         from PyQt6.QtWidgets import QDialog
 
         from open_garden_planner.ui.dialogs.linear_array_dialog import LinearArrayDialog
+        from open_garden_planner.ui.operations.editing import linear_array_items
 
         dlg = LinearArrayDialog(host)
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
-
-        count = dlg.count
-        spacing = dlg.spacing_cm
-        angle_rad = math.radians(dlg.angle_deg)
-        # Negate dy: canvas has a Y-flip (origin bottom-left, Y-up in view),
-        # so +scene_y is visually upward. Negate to match screen-space intuition
-        # where 90° = downward and 270° = upward.
-        dx = spacing * math.cos(angle_rad)
-        dy = -spacing * math.sin(angle_rad)
-
-        source_item = selected[0]
-        obj_data = host._serialize_item(source_item)
-        if not obj_data:
-            return
-
-        canvas_w = host._canvas_scene.width_cm
-        canvas_h = host._canvas_scene.height_cm
-
-        new_items = []
-        for i in range(1, count):
-            obj_copy = obj_data.copy()
-            offset_x = dx * i
-            offset_y = dy * i
-
-            if "points" in obj_copy:
-                pts = [
-                    {"x": p["x"] + offset_x, "y": p["y"] + offset_y}
-                    for p in obj_data["points"]
-                ]
-                # Clamp: shift all points so bbox stays within canvas
-                min_x = min(p["x"] for p in pts)
-                max_x = max(p["x"] for p in pts)
-                min_y = min(p["y"] for p in pts)
-                max_y = max(p["y"] for p in pts)
-                cx = max(0.0, -min_x) - max(0.0, max_x - canvas_w)
-                cy = max(0.0, -min_y) - max(0.0, max_y - canvas_h)
-                obj_copy["points"] = [{"x": p["x"] + cx, "y": p["y"] + cy} for p in pts]
-            elif "center_x" in obj_copy:
-                r = obj_data.get("radius", 0.0)
-                cx = obj_data["center_x"] + offset_x
-                cy = obj_data["center_y"] + offset_y
-                obj_copy["center_x"] = max(r, min(cx, canvas_w - r))
-                obj_copy["center_y"] = max(r, min(cy, canvas_h - r))
-            else:
-                item_w = obj_data.get("width", 0.0)
-                item_h = obj_data.get("height", 0.0)
-                nx = obj_data["x"] + offset_x
-                ny = obj_data["y"] + offset_y
-                obj_copy["x"] = max(0.0, min(nx, canvas_w - item_w))
-                obj_copy["y"] = max(0.0, min(ny, canvas_h - item_h))
-
-            item = host._deserialize_item(_strip_item_ids(host._remap_guild_copy([obj_copy])[0]))
-            if item:
-                new_items.append(item)
-
-        if not new_items:
-            return
-
-        # Build optional constraint pairs (center-to-center between consecutive items)
-        constraint_pairs = None
-        if dlg.create_constraints:
-            from open_garden_planner.core.constraints import AnchorRef
-            from open_garden_planner.core.measure_snapper import AnchorType
-            from open_garden_planner.ui.canvas.items import GardenItemMixin
-
-            if isinstance(source_item, GardenItemMixin):
-                all_items = [source_item, *new_items]
-                constraint_pairs = []
-                for j in range(len(all_items) - 1):
-                    a = all_items[j]
-                    b = all_items[j + 1]
-                    if isinstance(a, GardenItemMixin) and isinstance(
-                        b, GardenItemMixin
-                    ):
-                        ref_a = AnchorRef(
-                            item_id=a.item_id,
-                            anchor_type=AnchorType.CENTER,
-                        )
-                        ref_b = AnchorRef(
-                            item_id=b.item_id,
-                            anchor_type=AnchorType.CENTER,
-                        )
-                        constraint_pairs.append((ref_a, ref_b, spacing))
-
-        from open_garden_planner.core import LinearArrayCommand
-
-        command = LinearArrayCommand(
-            cast("CanvasScene", host.scene()),
-            new_items,
-            constraint_pairs=constraint_pairs,
-            graph=host._canvas_scene.constraint_graph if constraint_pairs else None,
+        source = selected[0]
+        # The dialog's checkbox only means something for an item that can carry constraints.
+        constraints = dlg.create_constraints and _is_garden_item(source)
+        outcome = self._run_array(
+            lambda: linear_array_items(
+                host.operation_context,
+                source,
+                count=dlg.count,
+                spacing_cm=dlg.spacing_cm,
+                angle_deg=dlg.angle_deg,
+                create_constraints=constraints,
+            ),
+            source,
         )
-        host._command_manager.execute(command)
-
-        # Select original + all copies
-        cast("CanvasScene", host.scene()).clearSelection()
-        source_item.setSelected(True)
-        for item in new_items:
-            item.setSelected(True)
-
-        host.set_status_message(
-            QCoreApplication.translate("CanvasView", "Created linear array of {count} items").format(count=count)
-        )
-
+        if outcome is not None:
+            host.set_status_message(
+                QCoreApplication.translate("CanvasView", "Created linear array of {count} items").format(
+                    count=dlg.count
+                )
+            )
 
     def create_grid_array(self) -> None:
         """Create a rectangular grid array from the single selected item."""
@@ -473,156 +411,35 @@ class ClipboardOperations:
         from PyQt6.QtWidgets import QDialog
 
         from open_garden_planner.ui.dialogs.grid_array_dialog import GridArrayDialog
+        from open_garden_planner.ui.operations.editing import grid_array_items
 
         dlg = GridArrayDialog(host)
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
-
-        rows = dlg.rows
-        cols = dlg.cols
-        row_spacing = dlg.row_spacing_cm
-        col_spacing = dlg.col_spacing_cm
-
-        # Canvas Y-axis is flipped: scale(zoom, -zoom) makes positive scene Y visually upward.
-        # Rows go downward on screen → -row_spacing per row in scene coords.
-        # Columns go rightward → +col_spacing per column in scene coords (X not flipped).
-
-        source_item = selected[0]
-        obj_data = host._serialize_item(source_item)
-        if not obj_data:
-            return
-
-        canvas_w = host._canvas_scene.width_cm
-        canvas_h = host._canvas_scene.height_cm
-
-        # Build a flat list of (row, col) positions skipping (0, 0) = original
-        new_items: list[Any] = []
-        grid: list[Any] = []  # list of (row, col, item) — includes original at (0,0)
-
-        # Add original at grid position (0,0)
-        grid.append((0, 0, source_item))
-
-        # col → rightward = +x; row → downward on screen = -y (scene Y-flip),
-        # hence the negative row step.
-        for r, c, offset_x, offset_y in grid_offsets(rows, cols, -row_spacing, col_spacing):
-            if r == 0 and c == 0:
-                continue  # original
-            obj_copy = obj_data.copy()
-
-            if "points" in obj_copy:
-                pts = [
-                    {"x": p["x"] + offset_x, "y": p["y"] + offset_y}
-                    for p in obj_data["points"]
-                ]
-                min_x = min(p["x"] for p in pts)
-                max_x = max(p["x"] for p in pts)
-                min_y = min(p["y"] for p in pts)
-                max_y = max(p["y"] for p in pts)
-                cx = max(0.0, -min_x) - max(0.0, max_x - canvas_w)
-                cy = max(0.0, -min_y) - max(0.0, max_y - canvas_h)
-                obj_copy["points"] = [
-                    {"x": p["x"] + cx, "y": p["y"] + cy} for p in pts
-                ]
-            elif "center_x" in obj_copy:
-                rad = obj_data.get("radius", 0.0)
-                cx = obj_data["center_x"] + offset_x
-                cy = obj_data["center_y"] + offset_y
-                obj_copy["center_x"] = max(rad, min(cx, canvas_w - rad))
-                obj_copy["center_y"] = max(rad, min(cy, canvas_h - rad))
-            else:
-                item_w = obj_data.get("width", 0.0)
-                item_h = obj_data.get("height", 0.0)
-                nx = obj_data["x"] + offset_x
-                ny = obj_data["y"] + offset_y
-                obj_copy["x"] = max(0.0, min(nx, canvas_w - item_w))
-                obj_copy["y"] = max(0.0, min(ny, canvas_h - item_h))
-
-            item = host._deserialize_item(_strip_item_ids(host._remap_guild_copy([obj_copy])[0]))
-            if item:
-                new_items.append(item)
-                grid.append((r, c, item))
-
-        if not new_items:
-            return
-
-        # Build optional constraint pairs between adjacent items (same row/col)
-        constraint_pairs = None
-        if dlg.create_constraints:
-            from open_garden_planner.core.constraints import AnchorRef
-            from open_garden_planner.core.measure_snapper import AnchorType
-            from open_garden_planner.ui.canvas.items import GardenItemMixin
-
-            if isinstance(source_item, GardenItemMixin):
-                # Index the grid by (row, col)
-                grid_map: dict[tuple[int, int], QGraphicsItem] = {(r, c): itm for r, c, itm in grid}
-                constraint_pairs = []
-                for r in range(rows):
-                    for c in range(cols):
-                        itm = grid_map.get((r, c))
-                        if itm is None or not isinstance(itm, GardenItemMixin):
-                            continue
-                        # Horizontal neighbour (same row, next col)
-                        right = grid_map.get((r, c + 1))
-                        if right is not None and isinstance(right, GardenItemMixin):
-                            constraint_pairs.append(
-                                (
-                                    AnchorRef(
-                                        item_id=itm.item_id,
-                                        anchor_type=AnchorType.CENTER,
-                                    ),
-                                    AnchorRef(
-                                        item_id=right.item_id,
-                                        anchor_type=AnchorType.CENTER,
-                                    ),
-                                    col_spacing,
-                                )
-                            )
-                        # Vertical neighbour (next row, same col)
-                        below = grid_map.get((r + 1, c))
-                        if below is not None and isinstance(below, GardenItemMixin):
-                            constraint_pairs.append(
-                                (
-                                    AnchorRef(
-                                        item_id=itm.item_id,
-                                        anchor_type=AnchorType.CENTER,
-                                    ),
-                                    AnchorRef(
-                                        item_id=below.item_id,
-                                        anchor_type=AnchorType.CENTER,
-                                    ),
-                                    row_spacing,
-                                )
-                            )
-
-        from open_garden_planner.core import GridArrayCommand
-
-        command = GridArrayCommand(
-            cast("CanvasScene", host.scene()),
-            new_items,
-            constraint_pairs=constraint_pairs,
-            graph=host._canvas_scene.constraint_graph if constraint_pairs else None,
+        source = selected[0]
+        constraints = dlg.create_constraints and _is_garden_item(source)
+        outcome = self._run_array(
+            lambda: grid_array_items(
+                host.operation_context,
+                source,
+                rows=dlg.rows,
+                cols=dlg.cols,
+                row_spacing_cm=dlg.row_spacing_cm,
+                col_spacing_cm=dlg.col_spacing_cm,
+                create_constraints=constraints,
+            ),
+            source,
         )
-        host._command_manager.execute(command)
-
-        # Select original + all copies
-        cast("CanvasScene", host.scene()).clearSelection()
-        source_item.setSelected(True)
-        for item in new_items:
-            item.setSelected(True)
-
-        total = rows * cols
-        host.set_status_message(
-            QCoreApplication.translate("CanvasView", "Created grid array of {count} items ({rows}×{cols})").format(
-                count=total, rows=rows, cols=cols
+        if outcome is not None:
+            host.set_status_message(
+                QCoreApplication.translate(
+                    "CanvasView", "Created grid array of {count} items ({rows}×{cols})"
+                ).format(count=dlg.rows * dlg.cols, rows=dlg.rows, cols=dlg.cols)
             )
-        )
-
 
     def create_circular_array(self) -> None:
         """Create a circular array from the single selected item."""
         host = self._host
-        import math
-
         selected = cast("CanvasScene", host.scene()).selectedItems()
         if len(selected) != 1:
             host.set_status_message(
@@ -635,120 +452,40 @@ class ClipboardOperations:
         from open_garden_planner.ui.dialogs.circular_array_dialog import (
             CircularArrayDialog,
         )
+        from open_garden_planner.ui.operations.editing import circular_array_items
 
         dlg = CircularArrayDialog(host)
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
-
-        count = dlg.count
-        radius = dlg.radius_cm
-        start_rad = math.radians(dlg.start_angle_deg)
-        sweep_rad = math.radians(dlg.sweep_angle_deg)
-
-        # Angular step between copies. When sweep == 360° divide evenly by count
-        # (no duplicated endpoint). When sweep < 360° include both endpoints by
-        # dividing by (count - 1).
-        if abs(sweep_rad - 2 * math.pi) < 1e-6:
-            step_rad = sweep_rad / count
-        else:
-            step_rad = sweep_rad / max(count - 1, 1)
-
-        source_item = selected[0]
-        obj_data = host._serialize_item(source_item)
-        if not obj_data:
-            return
-
-        # Determine the center of the source item to use as circle origin.
-        if "center_x" in obj_data:
-            origin_x = obj_data["center_x"]
-            origin_y = obj_data["center_y"]
-        elif "points" in obj_data:
-            xs = [p["x"] for p in obj_data["points"]]
-            ys = [p["y"] for p in obj_data["points"]]
-            origin_x = (min(xs) + max(xs)) / 2.0
-            origin_y = (min(ys) + max(ys)) / 2.0
-        else:
-            origin_x = obj_data["x"] + obj_data.get("width", 0.0) / 2.0
-            origin_y = obj_data["y"] + obj_data.get("height", 0.0) / 2.0
-
-        canvas_w = host._canvas_scene.width_cm
-        canvas_h = host._canvas_scene.height_cm
-
-        # The original sits at start_angle on the circle; each copy is offset
-        # relative to the original's position (not from an implicit center).
-        # Canvas Y-axis is flipped (scale(zoom, -zoom)), so negate sin for dy.
-        # offset_i = radius * (direction_i - direction_0), so at i=0 offset=(0,0).
-        base_cos = math.cos(start_rad)
-        base_sin = math.sin(start_rad)
-
-        new_items = []
-        for i in range(1, count):
-            angle = start_rad + i * step_rad
-            offset_x = radius * (math.cos(angle) - base_cos)
-            offset_y = -radius * (math.sin(angle) - base_sin)
-
-            obj_copy = obj_data.copy()
-
-            if "points" in obj_copy:
-                pts = [
-                    {"x": p["x"] + offset_x, "y": p["y"] + offset_y}
-                    for p in obj_data["points"]
-                ]
-                min_x = min(p["x"] for p in pts)
-                max_x = max(p["x"] for p in pts)
-                min_y = min(p["y"] for p in pts)
-                max_y = max(p["y"] for p in pts)
-                cx = max(0.0, -min_x) - max(0.0, max_x - canvas_w)
-                cy = max(0.0, -min_y) - max(0.0, max_y - canvas_h)
-                obj_copy["points"] = [{"x": p["x"] + cx, "y": p["y"] + cy} for p in pts]
-            elif "center_x" in obj_copy:
-                r = obj_data.get("radius", 0.0)
-                cx = origin_x + offset_x
-                cy = origin_y + offset_y
-                obj_copy["center_x"] = max(r, min(cx, canvas_w - r))
-                obj_copy["center_y"] = max(r, min(cy, canvas_h - r))
-            else:
-                item_w = obj_data.get("width", 0.0)
-                item_h = obj_data.get("height", 0.0)
-                nx = origin_x - item_w / 2.0 + offset_x
-                ny = origin_y - item_h / 2.0 + offset_y
-                obj_copy["x"] = max(0.0, min(nx, canvas_w - item_w))
-                obj_copy["y"] = max(0.0, min(ny, canvas_h - item_h))
-
-            item = host._deserialize_item(_strip_item_ids(host._remap_guild_copy([obj_copy])[0]))
-            if item:
-                new_items.append(item)
-
-        if not new_items:
-            return
-
-        from open_garden_planner.core import CircularArrayCommand
-
-        command = CircularArrayCommand(cast("CanvasScene", host.scene()), new_items)
-        host._command_manager.execute(command)
-
-        # Select original + all copies
-        cast("CanvasScene", host.scene()).clearSelection()
-        source_item.setSelected(True)
-        for item in new_items:
-            item.setSelected(True)
-
-        host.set_status_message(
-            QCoreApplication.translate("CanvasView", "Created circular array of {count} items").format(count=count)
+        source = selected[0]
+        outcome = self._run_array(
+            lambda: circular_array_items(
+                host.operation_context,
+                source,
+                count=dlg.count,
+                radius_cm=dlg.radius_cm,
+                start_angle_deg=dlg.start_angle_deg,
+                sweep_angle_deg=dlg.sweep_angle_deg,
+            ),
+            source,
         )
-
+        if outcome is not None:
+            host.set_status_message(
+                QCoreApplication.translate("CanvasView", "Created circular array of {count} items").format(
+                    count=dlg.count
+                )
+            )
 
     def create_array_along_path(self) -> None:
         """Create copies of an item distributed along a polyline path."""
-        item: QGraphicsItem | None
         host = self._host
         from PyQt6.QtWidgets import QDialog
 
-        from open_garden_planner.core.path_sampling import sample_points_along_path
         from open_garden_planner.ui.canvas.items.polyline_item import PolylineItem
         from open_garden_planner.ui.dialogs.array_along_path_dialog import (
             ArrayAlongPathDialog,
         )
+        from open_garden_planner.ui.operations.editing import path_array_items
 
         selected = cast("CanvasScene", host.scene()).selectedItems()
         if len(selected) != 2:
@@ -772,108 +509,29 @@ class ClipboardOperations:
             )
             return
 
-        # Get the path in scene coordinates
-        from PyQt6.QtGui import QPainterPath
-
-        local_path = path_item.path()
-        # Map path to scene coordinates by sampling and rebuilding
-        scene_path = QPainterPath()
-        n_segments = 200
-        for i in range(n_segments + 1):
-            t = i / n_segments
-            local_pt = local_path.pointAtPercent(t)
-            scene_pt = path_item.mapToScene(local_pt)
-            if i == 0:
-                scene_path.moveTo(scene_pt)
-            else:
-                scene_path.lineTo(scene_pt)
-
         dlg = ArrayAlongPathDialog(host)
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
-
-        # Determine count
-        total_length = scene_path.length()
-        start_pct = dlg.start_offset_pct / 100.0
-        end_pct = 1.0 - dlg.end_offset_pct / 100.0
-        usable_length = total_length * (end_pct - start_pct)
-
-        if dlg.use_spacing_mode:
-            count = max(2, int(usable_length / dlg.spacing_cm) + 1)
-        else:
-            count = dlg.count
-
-        points = sample_points_along_path(
-            scene_path, count, start_pct, end_pct, dlg.follow_tangent
+        source, path = source_item, path_item
+        outcome = self._run_array(
+            lambda: path_array_items(
+                host.operation_context,
+                source,
+                path,
+                count=None if dlg.use_spacing_mode else dlg.count,
+                spacing_cm=dlg.spacing_cm if dlg.use_spacing_mode else None,
+                start_offset_pct=dlg.start_offset_pct,
+                end_offset_pct=dlg.end_offset_pct,
+                follow_tangent=dlg.follow_tangent,
+            ),
+            source,
         )
-
-        obj_data = host._serialize_item(source_item)
-        if not obj_data:
-            return
-
-        # Determine the center of the source item
-        if "center_x" in obj_data:
-            src_cx = obj_data["center_x"]
-            src_cy = obj_data["center_y"]
-        elif "points" in obj_data:
-            xs = [p["x"] for p in obj_data["points"]]
-            ys = [p["y"] for p in obj_data["points"]]
-            src_cx = (min(xs) + max(xs)) / 2.0
-            src_cy = (min(ys) + max(ys)) / 2.0
-        else:
-            src_cx = obj_data["x"] + obj_data.get("width", 0.0) / 2.0
-            src_cy = obj_data["y"] + obj_data.get("height", 0.0) / 2.0
-
-        new_items = []
-        for pt, angle in points:
-            offset_x = pt.x() - src_cx
-            offset_y = pt.y() - src_cy
-
-            obj_copy = obj_data.copy()
-
-            if "points" in obj_copy:
-                pts = [
-                    {"x": p["x"] + offset_x, "y": p["y"] + offset_y}
-                    for p in obj_data["points"]
-                ]
-                obj_copy["points"] = pts
-            elif "center_x" in obj_copy:
-                obj_copy["center_x"] = pt.x()
-                obj_copy["center_y"] = pt.y()
-            else:
-                item_w = obj_data.get("width", 0.0)
-                item_h = obj_data.get("height", 0.0)
-                obj_copy["x"] = pt.x() - item_w / 2.0
-                obj_copy["y"] = pt.y() - item_h / 2.0
-
-            item = host._deserialize_item(_strip_item_ids(host._remap_guild_copy([obj_copy])[0]))
-            if item:
-                if dlg.follow_tangent:
-                    # Rotate around the item's visual center, not its local origin,
-                    # so the item stays centred on the path point after rotation.
-                    item.setTransformOriginPoint(item.boundingRect().center())
-                    item.setRotation(-angle)
-                new_items.append(item)
-
-        if not new_items:
-            return
-
-        from open_garden_planner.core import ArrayAlongPathCommand
-
-        command = ArrayAlongPathCommand(cast("CanvasScene", host.scene()), new_items)
-        host._command_manager.execute(command)
-
-        # Select original + all copies
-        cast("CanvasScene", host.scene()).clearSelection()
-        source_item.setSelected(True)
-        for item in new_items:
-            item.setSelected(True)
-
-        host.set_status_message(
-            QCoreApplication.translate("CanvasView", "Created array of {count} items along path").format(
-                count=len(new_items) + 1
+        if outcome is not None:
+            host.set_status_message(
+                QCoreApplication.translate("CanvasView", "Created array of {count} items along path").format(
+                    count=len(outcome.items) + 1
+                )
             )
-        )
 
 
     def _serialize_item(self, item: QGraphicsItem) -> dict[str, Any] | None:

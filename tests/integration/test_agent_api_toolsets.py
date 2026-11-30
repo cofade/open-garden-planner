@@ -102,7 +102,7 @@ def test_no_parameter_lists_every_tool(served: Any, qtbot: Any) -> None:
     server, _calls = served
     out = _run(f"{server.url}?token={_TOKEN}", _list, qtbot)
     assert out["names"] == set(_toolset_of())
-    assert len(out["names"]) == 78  # reorder_layers (#813), five property tools (#816), ten #1043 tools, four copy tools (#832)
+    assert len(out["names"]) == 82  # reorder_layers (#813), five property tools (#816), ten #1043 tools, four copy tools and four array tools (#832)
 
 
 def test_core_lists_only_core_tools(served: Any, qtbot: Any) -> None:

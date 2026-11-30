@@ -886,10 +886,6 @@ DERIVING: dict[str, dict[str, str]] = {
     "core/tools/split_tool.py": {"_make_piece": "split (#664)"},
     "ui/canvas/items/polyline_item.py": {"clone_with_points": "clone_with_points"},
     "ui/canvas/canvas_view.py": {"boolean_operation": "boolean merge"},
-    "ui/canvas/clipboard_operations.py": {
-        "create_linear_array": "arrays", "create_grid_array": "arrays", "create_circular_array": "arrays",
-        "create_array_along_path": "arrays",
-    },
 }
 
 _ITEM_CLASSES = {"RectangleItem", "PolygonItem", "PolylineItem", "CircleItem", "EllipseItem", "ArcItem",
@@ -983,4 +979,5 @@ def test_the_map_of_item_from_item_operations_is_current() -> None:
     found.get("ui/canvas/canvas_view.py", set()).discard("_deserialize_item")
     found.pop("core/project.py", None)
     found.pop("core/item_look.py", None)
+    found = {module: names for module, names in found.items() if names}
     assert {module: set(names) for module, names in DERIVING.items()} == found

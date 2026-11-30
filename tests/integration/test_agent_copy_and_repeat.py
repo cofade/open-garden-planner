@@ -231,3 +231,134 @@ def test_ctrl_x_asks_the_delete_bed_question_then_cuts_in_one_step(
     assert len(window.canvas_view._clipboard) == 2
     window.canvas_view.command_manager.undo()
     assert bed.scene() is window.canvas_scene and plant.scene() is window.canvas_scene
+
+
+# -------------------------------------------------------------------------------- arrays
+
+
+def _new_rect_centres(window: Any, exclude: Any) -> list[tuple[float, float]]:
+    out = []
+    for item in window.canvas_scene.items():
+        if isinstance(item, RectangleItem) and item is not exclude:
+            c = item.sceneBoundingRect().center()
+            out.append((round(c.x(), 1), round(c.y(), 1)))
+    return sorted(out)
+
+
+def test_a_three_by_four_grid_is_one_undo_step(window: Any, qtbot: Any) -> None:
+    """Manual test 7 of the issue (a 3 by 4 grid of a raised bed, 60 cm apart): one Ctrl+Z
+    removes all eleven copies."""
+    bed = RectangleItem(x=500.0, y=1000.0, width=40.0, height=30.0,
+                        object_type=ObjectType.RAISED_BED, name="Bed")
+    window.canvas_scene.addItem(bed)
+    start = bed.sceneBoundingRect().center()
+    before, d0 = all_ids(window), depth(window)
+
+    grid, undone = mcp(window, qtbot, [
+        ("create_grid_array", {"item_id": str(bed.item_id), "rows": 3, "cols": 4,
+                               "row_spacing_cm": 60, "col_spacing_cm": 60}),
+        ("undo", {}),
+    ])
+
+    body = _ok(grid)
+    assert body["count"] == 11 and body["action"] == "create_grid_array"
+    assert _ok(undone)["command_description"] == "Create grid array (12 items)"
+    assert all_ids(window) == before and depth(window) == d0
+    assert start == bed.sceneBoundingRect().center()
+
+
+def test_array_tools_place_copies_where_the_description_says(window: Any, qtbot: Any) -> None:
+    source = add_rect(window, 800.0, 800.0)
+    c0 = source.sceneBoundingRect().center()
+    x0, y0 = round(c0.x(), 1), round(c0.y(), 1)
+    sid = str(source.item_id)
+
+    linear, grid, circular = mcp(window, qtbot, [
+        ("create_linear_array", {"item_id": sid, "count": 2, "spacing_cm": 100, "angle_deg": 90}),
+        ("create_grid_array", {"item_id": sid, "rows": 2, "cols": 2, "row_spacing_cm": 200,
+                               "col_spacing_cm": 300}),
+        ("create_circular_array", {"item_id": sid, "count": 2, "radius_cm": 50}),
+    ])
+
+    assert centre(window, _ok(linear)["item_ids"][0]) == (x0, y0 - 100), "90 degrees is SOUTH"
+    assert {centre(window, i) for i in _ok(grid)["item_ids"]} == {
+        (x0 + 300, y0), (x0, y0 - 200), (x0 + 300, y0 - 200)}, "columns east, rows south"
+    # count 2, full sweep, start 0: the original is the circle's east point; the copy is
+    # on the opposite (west) point of a circle of radius 50, i.e. 100 WEST of the original.
+    assert centre(window, _ok(circular)["item_ids"][0]) == (x0 - 100, y0)
+
+
+def test_array_along_a_path_over_mcp(window: Any, qtbot: Any) -> None:
+    from PyQt6.QtCore import QPointF
+
+    from open_garden_planner.ui.canvas.items import PolylineItem
+
+    lamp = add_rect(window, 100.0, 100.0, "Lamp")
+    path = PolylineItem([QPointF(300.0, 800.0), QPointF(1100.0, 800.0)],
+                        object_type=ObjectType.PATH)
+    window.canvas_scene.addItem(path)
+    before, d0 = all_ids(window), depth(window)
+
+    (ok,) = mcp(window, qtbot, [
+        ("create_array_along_path", {"item_id": str(lamp.item_id), "path_id": str(path.item_id),
+                                     "count": 5}),
+    ])
+    xs = [centre(window, i)[0] for i in _ok(ok)["item_ids"]]
+    assert xs == [300.0, 500.0, 700.0, 900.0, 1100.0]
+    both, bad_path, undone = mcp(window, qtbot, [
+        ("create_array_along_path", {"item_id": str(lamp.item_id), "path_id": str(path.item_id),
+                                     "count": 5, "spacing_cm": 100}),
+        ("create_array_along_path", {"item_id": str(path.item_id), "path_id": str(lamp.item_id),
+                                     "count": 5}),
+        ("undo", {}),
+    ])
+
+    assert both.isError and "exactly one of count" in both.content[0].text
+    assert bad_path.isError and "path_id must name a polyline" in bad_path.content[0].text
+    assert "array" in _ok(undone)["command_description"].lower()
+    assert all_ids(window) == before and depth(window) == d0
+
+
+def test_an_out_of_range_array_is_refused_over_mcp(window: Any, qtbot: Any) -> None:
+    source = add_rect(window)
+    before, d0 = all_ids(window), depth(window)
+    (result,) = mcp(window, qtbot, [
+        ("create_linear_array", {"item_id": str(source.item_id), "count": 500, "spacing_cm": 10}),
+    ])
+    assert result.isError and "count must be a whole number from 2 to 100" in result.content[0].text
+    assert all_ids(window) == before and depth(window) == d0
+
+
+def test_the_grid_dialog_and_the_tool_run_the_same_operation(
+    window: Any, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The dialog's answer is the operation's parameters: the window's grid array and the
+    agent's land the copies on the same cells, each as ONE undo step."""
+    from PyQt6.QtWidgets import QDialog
+
+    from open_garden_planner.ui.dialogs import grid_array_dialog as module
+
+    source = add_rect(window, 500.0, 500.0)
+    source.setSelected(True)
+    d0 = depth(window)
+    values = {"rows": 2, "cols": 3, "row_spacing_cm": 150.0, "col_spacing_cm": 200.0,
+              "create_constraints": False}
+    monkeypatch.setattr(module.GridArrayDialog, "__init__", lambda _self, *_a, **_k: None)
+    monkeypatch.setattr(module.GridArrayDialog, "exec", lambda _self: QDialog.DialogCode.Accepted)
+    for key, value in values.items():
+        monkeypatch.setattr(module.GridArrayDialog, key, property(lambda _s, v=value: v))
+
+    window.canvas_view.create_grid_array()
+
+    assert depth(window) == d0 + 1
+    from_dialog = _new_rect_centres(window, source)
+    assert len(from_dialog) == 5
+    assert len(window.canvas_scene.selectedItems()) == 6, "the original and its copies"
+    window.canvas_view.command_manager.undo()
+
+    (result,) = mcp(window, qtbot, [
+        ("create_grid_array", {"item_id": str(source.item_id), "rows": 2, "cols": 3,
+                               "row_spacing_cm": 150, "col_spacing_cm": 200}),
+    ])
+    assert _ok(result)["count"] == 5
+    assert _new_rect_centres(window, source) == from_dialog

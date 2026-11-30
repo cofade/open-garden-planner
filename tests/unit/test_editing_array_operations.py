@@ -1,0 +1,352 @@
+"""The four array operations: directions on a real scene, clamping, constraints, refusals (#832).
+
+Every success is ONE undo step that one undo reverses; every refusal leaves the plan and
+the undo stack untouched. The directions are pinned in compass words: the scene is y NORTH,
+so south (down the plan) is a lower y.
+"""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from typing import Any
+from uuid import UUID
+
+import pytest
+from PyQt6.QtCore import QPointF
+
+from open_garden_planner.core.object_types import ObjectType
+from open_garden_planner.core.operations import OPERATIONS, OperationRefused
+from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
+from open_garden_planner.ui.canvas.canvas_view import CanvasView
+from open_garden_planner.ui.canvas.items import (
+    CircleItem,
+    PolygonItem,
+    PolylineItem,
+    RectangleItem,
+)
+from open_garden_planner.ui.operations.context import OpContext
+from open_garden_planner.ui.operations.editing import (
+    create_array_along_path,
+    create_circular_array,
+    create_grid_array,
+    create_linear_array,
+)
+
+UNKNOWN = "00000000-0000-0000-0000-000000000000"
+
+
+@pytest.fixture
+def ctx(qtbot: Any) -> OpContext:
+    scene = CanvasScene(width_cm=2000, height_cm=2000)
+    view = CanvasView(scene=scene)
+    qtbot.addWidget(view)
+    return OpContext(SimpleNamespace(canvas_scene=scene, canvas_view=view))
+
+
+def _rect(ctx: OpContext, x: float = 1000.0, y: float = 1000.0) -> RectangleItem:
+    item = RectangleItem(x=x, y=y, width=40.0, height=30.0,
+                         object_type=ObjectType.GENERIC_RECTANGLE, name="Source")
+    ctx.scene.addItem(item)
+    return item
+
+
+def _find(ctx: OpContext, item_id: str) -> Any:
+    return ctx.scene.find_item_by_id(UUID(item_id))
+
+
+def _centre(item: Any) -> tuple[float, float]:
+    c = item.sceneBoundingRect().center()
+    return round(c.x(), 2), round(c.y(), 2)
+
+
+def _centres(ctx: OpContext, result: dict[str, Any]) -> list[tuple[float, float]]:
+    return [_centre(_find(ctx, i)) for i in result["item_ids"]]
+
+
+def _depth(ctx: OpContext) -> int:
+    return int(ctx.command_manager.undo_depth)
+
+
+def _count(ctx: OpContext) -> int:
+    return len([i for i in ctx.scene.items() if hasattr(i, "item_id")])
+
+
+def test_the_registered_specs() -> None:
+    for name in ("create_linear_array", "create_grid_array", "create_circular_array",
+                 "create_array_along_path"):
+        spec = OPERATIONS[name]
+        assert (spec.domain, spec.effect, spec.gate, spec.undo) == (
+            "editing", "plan_write", "write_token", "one_step")
+
+
+@pytest.mark.parametrize(
+    ("angle", "step"),
+    [(0.0, (100.0, 0.0)), (90.0, (0.0, -100.0)), (180.0, (-100.0, 0.0)), (270.0, (0.0, 100.0))],
+)
+def test_linear_array_directions_east_south_west_north(
+    ctx: OpContext, angle: float, step: tuple[float, float]
+) -> None:
+    source = _rect(ctx)
+    x0, y0 = _centre(source)
+    depth = _depth(ctx)
+    result = create_linear_array(ctx, item_id=str(source.item_id), count=3, spacing_cm=100.0,
+                                 angle_deg=angle)
+    assert result["count"] == 2 and result["constraints_added"] == 0
+    assert _centres(ctx, result) == [
+        (round(x0 + step[0], 2), round(y0 + step[1], 2)),
+        (round(x0 + 2 * step[0], 2), round(y0 + 2 * step[1], 2)),
+    ]
+    assert _depth(ctx) == depth + 1
+    ctx.command_manager.undo()
+    assert _count(ctx) == 1 and source.scene() is ctx.scene
+
+
+@pytest.mark.parametrize("count", [2, 5, 100])
+def test_linear_array_makes_count_minus_one_copies(ctx: OpContext, count: int) -> None:
+    source = _rect(ctx, 100.0, 1000.0)
+    result = create_linear_array(ctx, item_id=str(source.item_id), count=count, spacing_cm=5.0)
+    assert result["count"] == count - 1 and _count(ctx) == count
+
+
+def test_linear_array_with_constraints_is_still_one_step(ctx: OpContext) -> None:
+    source = _rect(ctx)
+    depth = _depth(ctx)
+    result = create_linear_array(ctx, item_id=str(source.item_id), count=4, spacing_cm=80.0,
+                                 create_constraints=True)
+    assert result["constraints_added"] == 3, "source-copy1, copy1-copy2, copy2-copy3"
+    assert _depth(ctx) == depth + 1
+    assert len(ctx.scene.constraint_graph.get_item_constraints(source.item_id)) == 1
+    ctx.command_manager.undo()
+    assert ctx.scene.constraint_graph.get_item_constraints(source.item_id) == []
+    assert _count(ctx) == 1
+
+
+def test_grid_array_columns_run_east_and_rows_run_south(ctx: OpContext) -> None:
+    source = _rect(ctx)
+    x0, y0 = _centre(source)
+    depth = _depth(ctx)
+    result = create_grid_array(ctx, item_id=str(source.item_id), rows=3, cols=4,
+                               row_spacing_cm=60.0, col_spacing_cm=60.0)
+    assert result["count"] == 11, "3 by 4 less the original"
+    got = set(_centres(ctx, result))
+    expected = {
+        (round(x0 + 60.0 * c, 2), round(y0 - 60.0 * r, 2))
+        for r in range(3) for c in range(4) if (r, c) != (0, 0)
+    }
+    assert got == expected
+    assert _depth(ctx) == depth + 1
+    ctx.command_manager.undo()
+    assert _count(ctx) == 1
+
+
+def test_grid_array_constraints_join_neighbours(ctx: OpContext) -> None:
+    source = _rect(ctx)
+    result = create_grid_array(ctx, item_id=str(source.item_id), rows=2, cols=3,
+                               row_spacing_cm=70.0, col_spacing_cm=90.0, create_constraints=True)
+    assert result["constraints_added"] == 7, "4 horizontal and 3 vertical neighbour pairs"
+    ctx.command_manager.undo()
+    assert ctx.scene.constraint_graph.get_item_constraints(source.item_id) == []
+
+
+def test_circular_array_places_the_original_on_the_circle(ctx: OpContext) -> None:
+    source = _rect(ctx)
+    x0, y0 = _centre(source)
+    r = 100.0
+    result = create_circular_array(ctx, item_id=str(source.item_id), count=4, radius_cm=r)
+    # Start angle 0: the original is the circle's EAST point, its centre is r to the WEST;
+    # the copies follow CLOCKWISE: south, west, north point of that circle.
+    cx, cy = x0 - r, y0
+    assert _centres(ctx, result) == [(cx, cy - r), (cx - r, cy), (cx, cy + r)]
+    ctx.command_manager.undo()
+    assert _count(ctx) == 1
+
+
+def test_circular_array_start_angle_and_sweep(ctx: OpContext) -> None:
+    source = _rect(ctx)
+    x0, y0 = _centre(source)
+    r = 100.0
+    # start 90 = the original is the SOUTH point; centre r NORTH of it; a 180 sweep ends on
+    # the opposite (west -> north) side: with count 3 the copies sit at west and north.
+    result = create_circular_array(ctx, item_id=str(source.item_id), count=3, radius_cm=r,
+                                   start_angle_deg=90.0, sweep_angle_deg=180.0)
+    cx, cy = x0, y0 + r
+    assert _centres(ctx, result) == [(cx - r, cy), (cx, cy + r)]
+
+
+def _polyline(ctx: OpContext, points: list[tuple[float, float]]) -> PolylineItem:
+    path = PolylineItem([QPointF(x, y) for x, y in points], object_type=ObjectType.PATH)
+    ctx.scene.addItem(path)
+    return path
+
+
+def test_array_along_a_path_by_count_includes_both_ends(ctx: OpContext) -> None:
+    source = _rect(ctx, 100.0, 100.0)
+    path = _polyline(ctx, [(200.0, 500.0), (1000.0, 500.0)])
+    depth = _depth(ctx)
+    result = create_array_along_path(ctx, item_id=str(source.item_id),
+                                     path_id=str(path.item_id), count=5)
+    assert _centres(ctx, result) == [(200.0, 500.0), (400.0, 500.0), (600.0, 500.0),
+                                     (800.0, 500.0), (1000.0, 500.0)]
+    assert _depth(ctx) == depth + 1
+    assert _centre(source) == (120.0, 115.0), "the original does not move"
+    ctx.command_manager.undo()
+    assert _count(ctx) == 2
+
+
+def test_array_along_a_path_by_spacing_and_offsets(ctx: OpContext) -> None:
+    source = _rect(ctx, 100.0, 100.0)
+    path = _polyline(ctx, [(200.0, 500.0), (1000.0, 500.0)])
+    result = create_array_along_path(ctx, item_id=str(source.item_id),
+                                     path_id=str(path.item_id), spacing_cm=100.0,
+                                     start_offset_pct=25.0, end_offset_pct=25.0)
+    # 800 long, the middle 400: 400 / 100 + 1 = 5 copies from x=400 to x=800
+    xs = [c[0] for c in _centres(ctx, result)]
+    assert xs == [400.0, 500.0, 600.0, 700.0, 800.0]
+
+
+def test_array_along_a_path_follows_the_tangent(ctx: OpContext) -> None:
+    source = _rect(ctx, 100.0, 100.0)
+    path = _polyline(ctx, [(200.0, 500.0), (200.0, 900.0)])  # runs NORTH
+    result = create_array_along_path(ctx, item_id=str(source.item_id),
+                                     path_id=str(path.item_id), count=2, follow_tangent=True)
+    turned = [_find(ctx, i).rotation() for i in result["item_ids"]]
+    assert all(abs(angle - turned[0]) < 1e-6 for angle in turned)
+    # Qt rotates clockwise in item coordinates, which the canvas draws mirrored: a copy
+    # that was pointing east and now points NORTH carries a rotation of 90 (= -270).
+    assert abs(turned[0] % 360.0 - 90.0) < 1e-6
+
+
+def test_array_along_a_path_is_not_kept_on_the_canvas(ctx: OpContext) -> None:
+    source = _rect(ctx, 100.0, 100.0)
+    path = _polyline(ctx, [(1500.0, 500.0), (3500.0, 500.0)])  # leaves the 2000 wide canvas
+    result = create_array_along_path(ctx, item_id=str(source.item_id),
+                                     path_id=str(path.item_id), count=3)
+    assert [c[0] for c in _centres(ctx, result)] == [1500.0, 2500.0, 3500.0]
+
+
+def test_the_other_arrays_are_kept_on_the_canvas(ctx: OpContext) -> None:
+    source = _rect(ctx, 1900.0, 1000.0)
+    result = create_linear_array(ctx, item_id=str(source.item_id), count=3, spacing_cm=500.0)
+    assert [c[0] for c in _centres(ctx, result)] == [1980.0, 1980.0], "pushed back to the edge"
+
+
+def test_clamping_follows_the_kind_circle_by_radius_polygon_as_a_block(ctx: OpContext) -> None:
+    circle = CircleItem(center_x=1950.0, center_y=1000.0, radius=30.0,
+                        object_type=ObjectType.GENERIC_CIRCLE)
+    ctx.scene.addItem(circle)
+    result = create_linear_array(ctx, item_id=str(circle.item_id), count=2, spacing_cm=500.0)
+    assert _centres(ctx, result) == [(1970.0, 1000.0)]
+
+    polygon = PolygonItem(vertices=[QPointF(1900, 1000), QPointF(1960, 1000), QPointF(1960, 1040)])
+    ctx.scene.addItem(polygon)
+    result = create_linear_array(ctx, item_id=str(polygon.item_id), count=2, spacing_cm=500.0)
+    moved = _find(ctx, result["item_ids"][0])
+    box = moved.mapToScene(moved.polygon()).boundingRect()
+    assert round(box.right(), 2) == 2000.0 and round(box.width(), 2) == 60.0
+
+
+@pytest.mark.parametrize(
+    ("tool", "args", "code"),
+    [
+        (create_linear_array, {"count": 1, "spacing_cm": 100.0}, "out_of_range"),
+        (create_linear_array, {"count": 101, "spacing_cm": 100.0}, "out_of_range"),
+        (create_linear_array, {"count": 3, "spacing_cm": 0.5}, "out_of_range"),
+        (create_linear_array, {"count": 3, "spacing_cm": 100.0, "angle_deg": 360.0}, "out_of_range"),
+        (create_linear_array, {"count": 3, "spacing_cm": 100.0, "angle_deg": -1.0}, "out_of_range"),
+        (create_linear_array, {"count": 3.5, "spacing_cm": 100.0}, "out_of_range"),
+        (create_linear_array, {"count": True, "spacing_cm": 100.0}, "out_of_range"),
+        (create_linear_array, {"count": 3, "spacing_cm": float("nan")}, "out_of_range"),
+        (create_grid_array, {"rows": 1, "cols": 1, "row_spacing_cm": 50.0,
+                             "col_spacing_cm": 50.0}, "single_cell"),
+        (create_grid_array, {"rows": 0, "cols": 3, "row_spacing_cm": 50.0,
+                             "col_spacing_cm": 50.0}, "out_of_range"),
+        (create_grid_array, {"rows": 2, "cols": 101, "row_spacing_cm": 50.0,
+                             "col_spacing_cm": 50.0}, "out_of_range"),
+        (create_grid_array, {"rows": 2, "cols": 2, "row_spacing_cm": 100001.0,
+                             "col_spacing_cm": 50.0}, "out_of_range"),
+        (create_circular_array, {"count": 1, "radius_cm": 50.0}, "out_of_range"),
+        (create_circular_array, {"count": 361, "radius_cm": 50.0}, "out_of_range"),
+        (create_circular_array, {"count": 4, "radius_cm": 0.0}, "out_of_range"),
+        (create_circular_array, {"count": 4, "radius_cm": 50.0, "sweep_angle_deg": 0.5},
+         "out_of_range"),
+        (create_circular_array, {"count": 4, "radius_cm": 50.0, "sweep_angle_deg": 361.0},
+         "out_of_range"),
+        (create_circular_array, {"count": 4, "radius_cm": 50.0, "start_angle_deg": 360.0},
+         "out_of_range"),
+    ],
+)
+def test_out_of_range_values_are_refused_and_change_nothing(
+    ctx: OpContext, tool: Any, args: dict[str, Any], code: str
+) -> None:
+    source = _rect(ctx)
+    depth, count = _depth(ctx), _count(ctx)
+    with pytest.raises(OperationRefused) as refused:
+        tool(ctx, item_id=str(source.item_id), **args)
+    assert refused.value.code == code and str(refused.value)
+    assert (_depth(ctx), _count(ctx)) == (depth, count)
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "code"),
+    [
+        ({"count": 3, "spacing_cm": 50.0}, "count_or_spacing"),
+        ({}, "count_or_spacing"),
+        ({"count": 1}, "out_of_range"),
+        ({"count": 101}, "out_of_range"),
+        ({"spacing_cm": 0.5}, "out_of_range"),
+        ({"spacing_cm": 10001.0}, "out_of_range"),
+        ({"count": 3, "start_offset_pct": 100.0}, "out_of_range"),
+        ({"count": 3, "start_offset_pct": 60.0, "end_offset_pct": 40.0}, "offsets_overlap"),
+        ({"spacing_cm": 1.0}, "too_many_copies"),
+    ],
+)
+def test_array_along_a_path_refusals(ctx: OpContext, kwargs: dict[str, Any], code: str) -> None:
+    source = _rect(ctx, 100.0, 100.0)
+    path = _polyline(ctx, [(0.0, 500.0), (1990.0, 500.0)])
+    depth, count = _depth(ctx), _count(ctx)
+    with pytest.raises(OperationRefused) as refused:
+        create_array_along_path(ctx, item_id=str(source.item_id), path_id=str(path.item_id),
+                                **kwargs)
+    assert refused.value.code == code
+    assert (_depth(ctx), _count(ctx)) == (depth, count)
+
+
+def test_the_path_must_be_a_polyline_and_not_the_item_itself(ctx: OpContext) -> None:
+    source = _rect(ctx, 100.0, 100.0)
+    other = _rect(ctx, 500.0, 500.0)
+    path = _polyline(ctx, [(0.0, 500.0), (900.0, 500.0)])
+    depth = _depth(ctx)
+    with pytest.raises(OperationRefused, match="is not one") as refused:
+        create_array_along_path(ctx, item_id=str(source.item_id), path_id=str(other.item_id),
+                                count=3)
+    assert refused.value.code == "path_not_polyline"
+    with pytest.raises(OperationRefused) as same:
+        create_array_along_path(ctx, item_id=str(path.item_id), path_id=str(path.item_id),
+                                count=3)
+    assert same.value.code == "path_is_item"
+    assert _depth(ctx) == depth
+
+
+@pytest.mark.parametrize("tool", [create_linear_array, create_grid_array, create_circular_array])
+def test_an_unknown_object_is_refused(ctx: OpContext, tool: Any) -> None:
+    args = {"count": 3, "spacing_cm": 50.0, "radius_cm": 50.0, "rows": 2, "cols": 2,
+            "row_spacing_cm": 50.0, "col_spacing_cm": 50.0}
+    import inspect
+
+    wanted = {k: v for k, v in args.items() if k in inspect.signature(tool).parameters}
+    with pytest.raises(ValueError, match="No object with id"):
+        tool(ctx, item_id=UNKNOWN, **wanted)
+    assert _depth(ctx) == 0
+
+
+def test_a_locked_layer_source_is_refused(ctx: OpContext) -> None:
+    from open_garden_planner.models.layer import Layer
+
+    layer = Layer(name="Locked")
+    ctx.scene.add_layer(layer)
+    source = _rect(ctx)
+    source.layer_id = layer.id
+    layer.locked = True
+    with pytest.raises(ValueError, match="locked layer"):
+        create_linear_array(ctx, item_id=str(source.item_id), count=3, spacing_cm=50.0)
+    assert _depth(ctx) == 0
