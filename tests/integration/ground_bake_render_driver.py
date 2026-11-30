@@ -152,17 +152,29 @@ TAIL_CYCLES = 10
 
 def tail_growth(curve: list[float], cycles: int = TAIL_CYCLES) -> float:
     """MB per cycle at the end of a memory curve: the MEDIAN of the growth of each of
-    the last ``cycles`` cycles (``curve[i] - curve[i - 1]``) — Ruling R41.
+    the last ``cycles`` cycles (``(curve[i] - curve[i - 2]) / 2``, below) — Ruling R41.
 
     A leak adds memory EVERY cycle, so most steps are the leak and the median is
     its size; a one-off step (an allocator taking one more block — measured on WARP:
     +20.6 MB once at cycle 15 of a flat curve) is one step of ten, and the median
     does not see it. The statistic before (Theil-Sen over the second half: the
     median of all pairwise slopes) read that one step as +2.80 MB a cycle — over a
-    bound of 2.0 — because a step in the middle of the window tilts most pairs."""
-    if len(curve) < cycles + 1:
+    bound of 2.0 — because a step in the middle of the window tilts most pairs.
+
+    Each cycle's growth is read against the reading TWO cycles before it, halved
+    (#1098). On llvmpipe the no-grab soak's curve is a saw-tooth of one generation:
+    the reading alternates by 12 to 18 MB a cycle (627.5 / 643.5 / 627.6 / 643.5 MB…,
+    run 46323560382) while the textures alive stay 16. Ten consecutive steps are then
+    five ups and five downs, and their median is the mean of the smallest up and the
+    largest down: -0.47 and -0.54 MB on two passing runs, +3.675 on the failing one,
+    where one down step was -4.9. A reading two cycles back is in the same phase: the
+    same three runs read +0.04, +0.10 and +0.14, the leak control +32.065 (+32.05
+    before) and the step above +0.075. A leak still adds its size to every cycle, so
+    the median is still its size; a one-off step now enters two of the ten values."""
+    if len(curve) < cycles + 2:
         raise ValueError(f"a curve of {len(curve)} readings has no {cycles} cycles to judge")
-    steps = [curve[index] - curve[index - 1] for index in range(len(curve) - cycles, len(curve))]
+    steps = [(curve[index] - curve[index - 2]) / 2.0
+             for index in range(len(curve) - cycles, len(curve))]
     return float(statistics.median(steps))
 
 
