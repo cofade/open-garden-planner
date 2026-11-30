@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 def register(r: Registrar, providers: AgentProviders) -> None:
     """Register the file tools on ``r``."""
 
-    @r.tool(effect="file", gate="write_token", toolset="files", additive=False, idempotent=True)
+    @r.tool(effect="file", gate="write_token", toolset="files", additive=False, idempotent=False)
     async def save_plan(file_path: str | None = None) -> ExportResult:
         """Save the live plan to its ``.ogp`` file (Save), or to a new path (Save As).
 

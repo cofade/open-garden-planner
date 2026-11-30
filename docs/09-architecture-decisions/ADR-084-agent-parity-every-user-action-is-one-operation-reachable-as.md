@@ -118,16 +118,16 @@ Issue #812 implements the "Tool metadata" row and the "File-writing tools" decis
   the plan, the files, the app data and the session view state as the first call left them; a
   refused repeat ("already on that layer", "unknown id") counts as no change, and the undo
   history's depth is not part of that state. The hint is per tool, so a tool that accumulates
-  for some arguments is not idempotent. Idempotent: `save_plan`, the three exports (the same
+  for some arguments is not idempotent. Idempotent: the three exports (the same
   file at the same path; only an embedded save or creation time may differ),
   `edit_manual_task`, `delete_manual_task`, `set_species`,
   `set_parent_bed`, `resize_object`, `set_vertex`, `set_object_layer`, `rename_layer`,
   `delete_layer`, `set_active_layer`, `set_layer_property`, `set_object_position`,
-  `delete_object`. (`save_plan` with a relative path: the path resolves against the open file's
-  folder and the first save moves the open file, so a relative path that is already the tail of
-  the open file is taken as that file and a repeat lands on the same file.) Not idempotent: `move_object`, `rotate_object` (`relative=True`),
+  `delete_object`. Not idempotent: `move_object`, `rotate_object` (`relative=True`),
   `arrange_object` (`bring_forward`), `add_vertex`, `delete_vertex` (the index then names the
-  next vertex), the three additive tools, `create_layer`, `undo`, `redo`, `new_plan` (a fresh
+  next vertex), the three additive tools, `create_layer`, `undo`, `redo`, `save_plan` (a
+  relative path resolves against the open file and the save moves the open file, so the
+  repeat aims elsewhere), `new_plan` (a fresh
   plan gets fresh layer ids), `open_plan` (a file without layers gets fresh default layers and a
   duplicate item id is re-minted on every load) and `set_succession_plan` (each write gives the
   slots fresh ids).

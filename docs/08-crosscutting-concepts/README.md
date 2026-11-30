@@ -4500,8 +4500,9 @@ overwritten without confirmation. **Behind the write token since #812** (the
 owner's decision of 2026-11-09, ADR-084; ADR-034 and ADR-036 addenda): US-D1.4
 shipped them open under the loopback-trust model, but that let any local program
 make the app overwrite a file at a path of its choosing. They are now `effect=file`,
-`gate=write_token`, not additive (so `destructiveHint`) and idempotent (the same
-file at the same path): registered only when writes are enabled and
+`gate=write_token` and not additive (so `destructiveHint`); the three exports are
+idempotent (the same file at the same path), `save_plan` is not (a relative path
+resolves against the open file and the save moves the open file): registered only when writes are enabled and
 a token is set, and every call must carry the token. **Breaking for read-only
 clients:** a client connected without the token can no longer save or export.
 

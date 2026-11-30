@@ -176,7 +176,7 @@ def test_each_idempotent_layer_and_object_tool_changes_nothing_on_a_repeat(
 
 # ---------------------------------------------------------------------------
 # The rest of the idempotent tools: species, parent bed, resize, vertex, manual
-# tasks and the four file tools. One parametrised case each, so a hint cannot be
+# tasks and the three exports. One parametrised case each, so a hint cannot be
 # declared without a repeat being run.
 # ---------------------------------------------------------------------------
 
@@ -267,10 +267,6 @@ async def _file_case(session: Any, tmp: Path, tool: str, name: str, **extra: Any
     return tool, {"file_path": str(target), **extra}, [], [target]
 
 
-async def _case_save_plan(session: Any, tmp: Path) -> Case:
-    return await _file_case(session, tmp, "save_plan", "idem.ogp")
-
-
 async def _case_export_pdf(session: Any, tmp: Path) -> Case:
     return await _file_case(session, tmp, "export_pdf", "idem.pdf")
 
@@ -290,12 +286,11 @@ _REST: dict[str, Setup] = {
     "set_vertex": _case_set_vertex,
     "edit_manual_task": _case_edit_manual_task,
     "delete_manual_task": _case_delete_manual_task,
-    "save_plan": _case_save_plan,
     "export_pdf": _case_export_pdf,
     "export_dxf": _case_export_dxf,
     "export_csv": _case_export_csv,
 }
-_FILE_TOOLS = {"save_plan", "export_pdf", "export_dxf", "export_csv"}
+_FILE_TOOLS = {"export_pdf", "export_dxf", "export_csv"}
 
 
 @pytest.mark.parametrize("tool", sorted(_REST))
