@@ -7,6 +7,7 @@ import json
 import subprocess
 import sys
 import threading
+import uuid
 from dataclasses import replace
 from pathlib import Path
 
@@ -24,6 +25,8 @@ from tests.integration.quick3d_render_support import render_alone
 #: fast machine returns at once; the cap only bounds a real hang (the file's own
 #: budget is 900 s).
 FORGE_UPGRADE_TIMEOUT_MS = 60_000
+#: A seed whose forged cherry has 152 wood vertices at LOD 2 (the live-regrowth test, #1097).
+FORGED_CHERRY_ID = uuid.UUID("8dd11f06-876c-45ce-856a-d80af34b852e")
 
 
 def tree(item_id: str = "oak") -> Record:
@@ -286,7 +289,14 @@ def test_live_regrowth_never_downgrades_forged_tree_to_v0_silhouette(qtbot, monk
         },
     )
     item.plant_species = "Cherry Tree"
+    # The item's id seeds the forged tree (record param "seed"), so a random id gave a
+    # random tree: about 1 in 65 seeds forge a cherry whose LOD 2 wood has 52-60 vertices,
+    # and the wait below for more than 100 timed out after 60 s (#1097, PR #1093 run 1;
+    # reproduced 3/3 with seed 3eae932a-..., 0 hangs with this one). A fixed id makes
+    # the forged tree the same tree in every run.
+    item._item_id = FORGED_CHERRY_ID  # noqa: SLF001 - the seed under test
     window.canvas_view.command_manager.execute(CreateItemCommand(window.canvas_scene, item, "tree"))
+    assert str(item.item_id) == str(FORGED_CHERRY_ID)
     workspace.set_mode(WorkspaceMode.VIEW3D)
     first_pass(workspace, qtbot)
     worker = workspace._forge_worker

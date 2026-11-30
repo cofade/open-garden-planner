@@ -581,9 +581,10 @@ def test_bare_ground_in_tiles_is_the_bare_rectangles_colour(run: Run) -> None:
 # ── G6: the keep-alive rule ──────────────────────────────────────────────────
 
 #: MB per cycle at the end of the curve (``driver.tail_growth``: the median of the
-#: last ten cycles' steps — Ruling R41; it was Theil-Sen over the second half): an
+#: last ten cycles' steps, each against the reading two cycles back, halved — Ruling
+#: R41 and #1098; it was Theil-Sen over the second half): an
 #: eighth of the 16 MB one kept generation of this ground holds. Written down before
-#: the first run; unchanged by R41.
+#: the first run; unchanged by R41 and by #1098.
 SLOPE_BOUND_MB = 2.0
 CONTROL_SLOPE_MB = 8.0
 #: A software rasteriser keeps its textures in the process's own memory, so the leak
@@ -637,7 +638,7 @@ def _said(kept: dict[str, Any], adapter: str) -> tuple[float, str]:
         f"{kept['graphics_api']} on {adapter}, {'a grab() a cycle' if kept['grab'] else 'no grab'}: "
         f"{kept['frames_presented']} frames presented in 20 cycles; {kept['metric']} "
         f"{kept['curve_mb'][0]} -> {kept['curve_mb'][-1]} MB, growth {slope:+.3f} MB/cycle "
-        f"(median of the last ten cycles' steps); {kept['mb_after_clear']} MB once the tiles "
+        f"(median of the last ten cycles' two-cycle steps, halved); {kept['mb_after_clear']} MB once the tiles "
         f"are cleared")
 
 

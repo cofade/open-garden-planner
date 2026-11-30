@@ -827,6 +827,10 @@ def test_two_ids_are_not_clones(sprite: SpriteRef) -> None:
     assert worst <= CLONE_IOU_MAX, f"{sprite.name}: two ids share {worst:.3f} of their silhouette"
 
 
+@pytest.mark.slow_ok(reason=(
+    "builds the side silhouettes of twelve ids for every recipe (clone_pairs, 66 pairs each) "
+    "unless the per-recipe clone tests filled that cache in the same worker first"
+))
 def test_how_alike_two_ids_are_per_archetype() -> None:
     """The distribution the texts state — per archetype, over twelve ids a recipe."""
     pairs: dict[str, list[float]] = {archetype: [] for archetype in sorted(ARCHETYPES)}

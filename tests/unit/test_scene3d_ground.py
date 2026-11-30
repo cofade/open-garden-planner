@@ -425,6 +425,24 @@ class TestTheLeakGatesStatistic:
         with pytest.raises(ValueError, match="no 10 cycles"):
             tail_growth(curve[:10])
 
+    #: #1098: the no-grab soak on llvmpipe (CI run 46323560382, ubuntu-24.04 cell d):
+    #: a saw-tooth of one 16 MB generation, flat underneath. Consecutive steps read it
+    #: as +3.675 MB a cycle, over the bound.
+    SAW = [567.17, 596.28, 658.06, 627.55, 643.45, 627.57, 643.45, 627.58, 643.53, 622.18,
+           634.45, 629.53, 645.48, 631.01, 646.45, 630.6, 642.93, 619.72, 638.14, 621.68]
+
+    def test_a_saw_tooth_is_no_leak_and_a_leak_on_it_is_one(self) -> None:
+        import statistics
+
+        from tests.integration.ground_bake_render_driver import tail_growth
+
+        consecutive = statistics.median(self.SAW[i] - self.SAW[i - 1] for i in range(10, 20))
+        assert consecutive > 2.0                       # what failed the gate
+        assert abs(tail_growth(self.SAW)) < 0.2 < 2.0  # measured +0.14
+        for leak_mb, over in ((2.5, True), (4.0, True), (1.0, False)):
+            leaking = [mb + leak_mb * cycle for cycle, mb in enumerate(self.SAW)]
+            assert (tail_growth(leaking) > 2.0) is over, leak_mb
+
 
 class TestSyncWithAGroundBaker:
     def test_the_double_is_a_ground_baker(self) -> None:
