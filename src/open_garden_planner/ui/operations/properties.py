@@ -63,16 +63,28 @@ def _ids(items: Iterable[Any]) -> list[str]:
 def _changed_ids(command: Command) -> list[str]:
     """The objects a built command changes (a compound's parts, or the one).
 
-    The builders return one item-level command per changed object (a
-    ``ChangePropertyCommand``, ``ChangeObjectTypeCommand`` or
-    ``PlantInstanceEditCommand``, each holding its item as ``_item``), joined in a
-    ``CompoundCommand`` when there are several.
+    The builders return one item-level command per changed object, joined in a
+    ``CompoundCommand`` when there are several. Each is one of the commands that
+    name their item (``.item``): ``ChangePropertyCommand``,
+    ``ChangeObjectTypeCommand`` or ``PlantInstanceEditCommand``.
+
+    Raises:
+        TypeError: a part names no item (a builder returned another command);
+            a result must not report such a change as "nothing changed".
     """
-    from open_garden_planner.core.commands import CompoundCommand
+    from open_garden_planner.core.commands import (
+        ChangeObjectTypeCommand,
+        ChangePropertyCommand,
+        CompoundCommand,
+        PlantInstanceEditCommand,
+    )
 
     parts = command.commands if isinstance(command, CompoundCommand) else (command,)
-    items = [getattr(part, "_item", None) for part in parts]
-    return _ids(item for item in items if item is not None)
+    named = (ChangePropertyCommand, ChangeObjectTypeCommand, PlantInstanceEditCommand)
+    for part in parts:
+        if not isinstance(part, named):
+            raise TypeError(f"{type(part).__name__} does not name the item it changes")
+    return _ids(part.item for part in parts)
 
 
 @operation(domain="properties", effect="read", gate="open")

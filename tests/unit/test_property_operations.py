@@ -82,6 +82,25 @@ def test_each_operation_is_registered_with_its_effect_and_gate(
         "properties", effect, gate, undo, params)
 
 
+def test_a_command_that_does_not_name_its_item_fails_loudly(ctx: OpContext) -> None:
+    """``changed_item_ids`` comes from each command's ``item``; a builder returning a
+    command without one must not be reported as having changed nothing."""
+    from open_garden_planner.core.commands import ChangePropertyCommand, Command, CompoundCommand
+
+    class Anonymous(Command):
+        description = "anonymous"
+
+        def execute(self) -> None: ...
+
+        def undo(self) -> None: ...
+
+    bed = _add(ctx, MAKERS["bed"]())
+    named = ChangePropertyCommand(bed, "name", "", "X")
+    assert ops._changed_ids(CompoundCommand([named])) == [_id(bed)]
+    with pytest.raises(TypeError, match="Anonymous"):
+        ops._changed_ids(CompoundCommand([named, Anonymous()]))
+
+
 # ── list / set ──────────────────────────────────────────────────────────────
 
 

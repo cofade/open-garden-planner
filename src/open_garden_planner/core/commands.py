@@ -1601,6 +1601,11 @@ class ChangePropertyCommand(Command):
         self._apply_func = apply_func
 
     @property
+    def item(self) -> QGraphicsItem:
+        """The one item this command writes (``changed_item_ids`` of a #816 tool)."""
+        return self._item
+
+    @property
     def description(self) -> str:
         """Human-readable description.
 
@@ -1705,6 +1710,11 @@ class ChangeObjectTypeCommand(Command):
         self._old_ridge_id = (
             metadata.get("ridge_item_id") if isinstance(metadata, dict) else None
         )
+
+    @property
+    def item(self) -> QGraphicsItem:
+        """The one item this command writes (``changed_item_ids`` of a #816 tool)."""
+        return self._item
 
     @property
     def description(self) -> str:
@@ -2261,6 +2271,11 @@ class PlantInstanceEditCommand(Command):
         self._item = item
         self._old_instance = deepcopy(old_instance)
         self._new_instance = deepcopy(new_instance)
+
+    @property
+    def item(self) -> QGraphicsItem:
+        """The one item this command writes (``changed_item_ids`` of a #816 tool)."""
+        return self._item
 
     @property
     def description(self) -> str:
