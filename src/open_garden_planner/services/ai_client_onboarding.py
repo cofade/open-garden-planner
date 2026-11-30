@@ -245,7 +245,7 @@ class ClientTarget:
     cli_name: str | None = None
     #: Argv (after the executable) for an ``mcp add``. Omitted means the direct
     #: merge is the only path.
-    cli_argv: Callable[[str, str | None, bool], tuple[str, ...]] | None = None
+    cli_argv: Callable[[str, str, str | None, bool], tuple[str, ...]] | None = None
     #: Argv for a remove, used to self-heal an existing entry. A client with no
     #: documented remove (OpenCode) falls back to the merge instead, which
     #: replaces the entry wholesale and is therefore also an update.
@@ -274,7 +274,7 @@ class ClientTarget:
     #: flag is not a downgrade — where 2.x without it writes a PROJECT config
     #: into the user's working directory, 1.18.x cannot do that at all. ``None``
     #: (every other target) means "no alternative; refuse honestly".
-    legacy_cli_argv: Callable[[str, str | None, bool], tuple[str, ...]] | None = None
+    legacy_cli_argv: Callable[[str, str, str | None, bool], tuple[str, ...]] | None = None
     #: Container key a legacy CLI writes. 1.18.x stores servers FLAT as
     #: ``mcp.<name>`` where 2.x nests them under ``mcp.servers.<name>``. This is
     #: what lets the reader recognise a registration the legacy CLI made, and

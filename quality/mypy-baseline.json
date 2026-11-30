@@ -161,7 +161,7 @@
         "src/open_garden_planner/core/tools/text_tool.py": 3,
         "src/open_garden_planner/core/tools/trim_tool.py": 10,
         "src/open_garden_planner/models/seed_inventory.py": 1,
-        "src/open_garden_planner/services/ai_client_onboarding.py": 10,
+        "src/open_garden_planner/services/ai_client_onboarding.py": 5,
         "src/open_garden_planner/services/autosave_service.py": 5,
         "src/open_garden_planner/services/climate_service.py": 1,
         "src/open_garden_planner/services/companion_cache.py": 1,
