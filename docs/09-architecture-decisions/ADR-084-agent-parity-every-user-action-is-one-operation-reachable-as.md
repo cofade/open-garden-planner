@@ -307,9 +307,9 @@ How the gates in the decision table were built (§8.38 is the how-to; the tests 
   contract from the operation's declaration, so a scenario author cannot leave it out.
   `observed_commands.json` records the Command classes per tool (a `CompoundCommand` unpacked)
   and is rewritten only by `tests/parity/regenerate_observed.py`, never by a flag of the suite.
-  Measured on 2026-11-30: 59 tools, 8 domain tests, 10-18 s under `-n 6` (10 s at the last
-  measurement, the harness self-test included). After #816 merged: 64 tools, 9 domain tests (the
-  `properties` domain added), about 51 s serial. The harness proves
+  Measured on 2026-11-30: before #816, 59 tools in 8 domain tests ran in 10-18 s under `-n 6`;
+  after #816 (the `properties` domain added), 64 tools in 9 domain tests run in 10 s under `-n 6`
+  and about 28 s serial (18 tests with the harness self-test and the guards). The harness proves
   itself: `tests/parity/test_harness_self.py` breaks a real operation once per failure mode (an
   undo that does nothing, two pushes, a refusal that changes the plan or clears the redo stack, a
   `not_undoable` operation that pushes, a one-step call that leaves the document clean) and
