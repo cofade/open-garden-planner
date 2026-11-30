@@ -14,6 +14,7 @@ calculator (US-12.10c). pH and notes apply to both modes.
 """
 from __future__ import annotations
 
+import contextlib
 from datetime import date as _date
 from typing import Any
 
@@ -42,10 +43,12 @@ from PyQt6.QtWidgets import (
 )
 
 from open_garden_planner.core.i18n import LocalizedNumber, format_decimal
+from open_garden_planner.core.operations import OperationRefused
 from open_garden_planner.models.amendment import AmendmentRecommendation
 from open_garden_planner.models.soil_test import SoilTestHistory, SoilTestRecord
 from open_garden_planner.services.soil_service import SoilService
 from open_garden_planner.ui.date_fields import as_date_field
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.widgets import SoilSparklineWidget
 
 # Categorical labels for Rapitest scale. Index = stored level value.
@@ -70,7 +73,7 @@ class SoilTestDialog(QDialog):
         bed_area_m2: float = 0.0,
         edit_mode: bool = False,
         project_manager: Any | None = None,
-        command_manager: Any | None = None,
+        operation_context: Any | None = None,
     ) -> None:
         """Initialise the dialog.
 
@@ -94,8 +97,9 @@ class SoilTestDialog(QDialog):
                 generating a new uuid.
             project_manager: Optional ``ProjectManager`` — used by Edit/Delete
                 buttons in the History tab to run undoable commands.
-            command_manager: Optional command manager used to execute the Edit
-                and Delete commands (issue #171).
+            operation_context: Optional ``OpContext`` the History tab's Edit and Delete
+                run through (issue #171, #820): they call the soil record helpers, so a
+                dialog edit and an agent edit are the same undo step.
         """
         super().__init__(parent)
         self._target_id = target_id
@@ -103,7 +107,7 @@ class SoilTestDialog(QDialog):
         self._edit_mode = edit_mode
         self._edit_record_id = existing_latest.id if (edit_mode and existing_latest) else None
         self._project_manager = project_manager
-        self._command_manager = command_manager
+        self._operation_context = operation_context
         self._existing_history = existing_history
         # F6: global default records merged into the History tab list (sparklines
         # plot bed records only). None when this dialog is for the global target.
@@ -332,16 +336,20 @@ class SoilTestDialog(QDialog):
         if (
             not is_default
             and self._project_manager is not None
-            and self._command_manager is not None
+            and self._operation_context is not None
         ):
             edit_btn = QPushButton(self.tr("Edit"))
             edit_btn.setFixedWidth(60)
-            edit_btn.clicked.connect(lambda _, r=rec: self._on_edit_record(r))
+            bind_signal(
+                edit_btn.clicked, lambda _, r=rec: self._on_edit_record(r), op="edit_soil_test"
+            )
             h.addWidget(edit_btn)
 
             del_btn = QPushButton(self.tr("Delete"))
             del_btn.setFixedWidth(60)
-            del_btn.clicked.connect(lambda _, r=rec: self._on_delete_record(r))
+            bind_signal(
+                del_btn.clicked, lambda _, r=rec: self._on_delete_record(r), op="delete_soil_test"
+            )
             h.addWidget(del_btn)
 
         return row
@@ -359,11 +367,12 @@ class SoilTestDialog(QDialog):
         )
         if sub.exec() != QDialog.DialogCode.Accepted:
             return
-        from open_garden_planner.core import EditSoilTestCommand
+        from open_garden_planner.ui.operations.records import edit_soil_record
 
         new_record = sub.result_record()
-        cmd = EditSoilTestCommand(self._project_manager, self._target_id, new_record)
-        self._command_manager.execute(cmd)
+        # A record deleted elsewhere is refused; the reload below shows the truth.
+        with contextlib.suppress(OperationRefused):
+            edit_soil_record(self._operation_context, self._target_id, new_record)
         self._reload_history_after_change()
 
     def _on_delete_record(self, rec: SoilTestRecord) -> None:
@@ -380,18 +389,19 @@ class SoilTestDialog(QDialog):
         )
         if reply != QMessageBox.StandardButton.Yes:
             return
-        from open_garden_planner.core import DeleteSoilTestCommand
+        from open_garden_planner.ui.operations.garden import delete_soil_test
 
-        cmd = DeleteSoilTestCommand(self._project_manager, self._target_id, rec.id)
-        self._command_manager.execute(cmd)
+        bed_id = None if self._target_id == "global" else self._target_id
+        with contextlib.suppress(ValueError):  # gone or its bed is: the reload shows the truth
+            delete_soil_test(self._operation_context, record_id=rec.id, bed_id=bed_id)
         self._reload_history_after_change()
 
     def _reload_history_after_change(self) -> None:
         """Reload history from the project manager after edit/delete (issue #171).
 
-        Also notify the parent application so it can refresh canvas overlays
-        (mismatch borders, badges) — necessary because the user may then cancel
-        the outer dialog without ever pressing OK.
+        The canvas overlays (mismatch borders, badges), the planting calendar and the
+        Tasks tab are refreshed by the record helper that ran the edit or delete (#820), so
+        they follow even when the user then cancels the outer dialog.
         """
         if self._project_manager is None:
             return
@@ -402,18 +412,6 @@ class SoilTestDialog(QDialog):
             target_id=self._target_id
         )
         self._refresh_history_view(history)
-        # Best-effort canvas refresh — the parent (Application) usually owns a
-        # canvas_view with refresh_soil_mismatches / refresh_soil_badges hooks.
-        parent = self.parent()
-        canvas_view = getattr(parent, "canvas_view", None)
-        if canvas_view is not None:
-            for refresh in ("refresh_soil_mismatches", "refresh_soil_badges"):
-                fn = getattr(canvas_view, refresh, None)
-                if callable(fn):
-                    fn()
-            calendar_view = getattr(parent, "calendar_view", None)
-            if calendar_view is not None and hasattr(calendar_view, "refresh"):
-                calendar_view.refresh()
 
     def _format_history_row(self, rec: SoilTestRecord) -> str:
         ph = format_decimal(rec.ph, 1) if rec.ph is not None else self.tr("(no pH)")

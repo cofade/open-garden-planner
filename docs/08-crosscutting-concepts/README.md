@@ -4740,6 +4740,30 @@ the new type's style, a ridge-bearing building's ridge in the same step, several
 one step) and `plant_details_command` (instance fields, lifetime dates and traits of
 one plant as one step; species fields wait for #822).
 
+**The garden records (#820, ADR-084).** Soil tests, pest and disease logs, harvest entries and
+journal notes with their pins have fifteen tools in the `garden` toolset (`list_*`, then `add_*`
+or `record_soil_test`, `edit_*`, `delete_*` for each kind). A record has two writers, a dialog
+and an agent, and the dialog may hold what a tool must refuse (a lab-mode soil test, a pest entry
+without a name or a harvest of zero that the user confirmed). So each kind has TWO layers:
+`ui/operations/records.py` holds the record-level helpers (`add_pest_record`, `edit_soil_record`,
+...), the one place that constructs the twelve commands, and the operations in
+`ui/operations/garden.py` take the tool's flat values, refuse what an agent must not do, build the
+record and call the same helper. The dialogs call the helper with the record they built; their
+History tabs' Edit and Delete run through the `OpContext` the main window hands them
+(`operation_context=`, which replaced `command_manager=`). Rules a new record tool follows: an
+edit changes only the fields given, except `edit_soil_test`, which REPLACES the kit readings; a
+call that changes nothing is refused (`unchanged`); the target of a pest or harvest entry is a bed
+(`is_plant_parent_type`) or a plant (`is_plant_type`); a list, an edit and a delete are resolved
+against the STORED histories, so a deleted plant's entries stay readable and editable; and a photo
+is named by absolute path in `photo_file`, checked (an existing file, an image extension the
+dialogs offer AND an image `QImageReader` can read, a plan that has been saved), and copied next
+to the plan by `core/record_photos.copy_photo_into_project` as the LAST step, so a refusal leaves
+no file. Only soil needs explicit refreshes (`records.refresh_after_soil_write`: overlay,
+mismatch borders, badges, calendar, Tasks tab); the other kinds refresh through the
+`ProjectManager` signals. A journal pin moves with `move_object` and `set_object_position`
+(`resolve_item(..., allow_journal_pin=True)`): its anchor is its tip, `pos()`, not its
+screen-pixel bounding rect.
+
 **Lifecycle.** `AgentApiServer` builds a `FastMCP`, takes its
 `streamable_http_app()` ASGI app, and runs a `uvicorn.Server` we own on a
 **daemon `threading.Thread`** with its own asyncio loop. `start()` pre-binds the

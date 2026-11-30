@@ -8,7 +8,6 @@ in either :class:`AddJournalNoteCommand` or
 """
 from __future__ import annotations
 
-import shutil
 import uuid
 from datetime import date as _date
 from pathlib import Path
@@ -32,6 +31,7 @@ from PyQt6.QtWidgets import (
 )
 
 from open_garden_planner.app.paths import default_dialog_dir
+from open_garden_planner.core.record_photos import copy_photo_into_project
 from open_garden_planner.models.journal_note import JournalNote
 from open_garden_planner.ui.date_fields import as_date_field
 from open_garden_planner.ui.theme import theme_color
@@ -170,12 +170,8 @@ class JournalNoteDialog(QDialog):
         if not path_str:
             return
         src = Path(path_str)
-        photos_dir = project_dir / "journal_photos"
-        photos_dir.mkdir(parents=True, exist_ok=True)
-        dest_name = f"{uuid.uuid4().hex}_{src.name}"
-        dest = photos_dir / dest_name
         try:
-            shutil.copy2(src, dest)
+            rel = copy_photo_into_project(project_dir, src, "journal")
         except OSError as exc:
             QMessageBox.warning(
                 self,
@@ -183,7 +179,6 @@ class JournalNoteDialog(QDialog):
                 self.tr("Could not copy photo: {err}").format(err=str(exc)),
             )
             return
-        rel = dest.relative_to(project_dir).as_posix()
         self._photo_path = rel
         self._update_photo_thumbnail()
 

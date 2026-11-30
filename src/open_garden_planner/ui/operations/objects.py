@@ -203,7 +203,7 @@ def move_object(ctx: OpContext, *, item_id: str, dx: float, dy: float) -> dict[s
     """Main-thread body of ``move_object`` (US-D2.0)."""
     from PyQt6.QtCore import QPointF
 
-    item = resolve_item(ctx, item_id)
+    item = resolve_item(ctx, item_id, allow_journal_pin=True)
     return apply_object_move(
         ctx,
         item,
@@ -231,7 +231,7 @@ def set_object_position(ctx: OpContext, *, item_id: str, x: float, y: float) -> 
         canvas_width_cm=canvas.width(),
         canvas_height_cm=canvas.height(),
     )
-    item = resolve_item(ctx, item_id)
+    item = resolve_item(ctx, item_id, allow_journal_pin=True)
     require_unique_items(ctx, [item], action="set_object_position")
     current_x, current_y = item_center(ctx, item)
     delta = QPointF(target_x - current_x, target_y - current_y)
@@ -306,12 +306,11 @@ def apply_object_move(
     from PyQt6.QtCore import QPointF as _QPointF
 
     from open_garden_planner.core.canvas_bounds import clamp_delta_within_canvas
-    from open_garden_planner.core.item_geometry import scene_frame_tuple
     from open_garden_planner.ui.canvas.items import BackgroundImageItem
 
     canvas = ctx.scene.canvas_rect
     clampable_rects = [
-        scene_frame_tuple(moved_item)
+        clamp_frame(moved_item)
         for moved_item, _ in item_deltas
         if not isinstance(moved_item, BackgroundImageItem)
     ]
@@ -383,6 +382,19 @@ def apply_object_move(
         "bed_membership_changed": reparented,
         "new_parent_bed_id": new_parent_bed_id,
     }
+
+
+def clamp_frame(item: Any) -> tuple[float, float, float, float]:
+    """The scene rectangle the canvas clamp keeps inside the plan for ``item``.
+
+    A journal pin is a point: its tip, ``pos()``. Its bounding rect is in screen pixels
+    (it ignores transformations), so the frame every other object uses would be wrong."""
+    from open_garden_planner.core.item_geometry import scene_frame_tuple
+    from open_garden_planner.ui.canvas.items.journal_pin_item import JournalPinItem
+
+    if isinstance(item, JournalPinItem):
+        return (item.pos().x(), item.pos().y(), item.pos().x(), item.pos().y())
+    return scene_frame_tuple(item)
 
 
 def move_item_deltas(ctx: OpContext, item: Any, delta: Any) -> list[tuple[Any, Any]]:

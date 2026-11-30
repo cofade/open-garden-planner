@@ -6539,8 +6539,8 @@ class GardenPlannerApp(QMainWindow):
         """Open the soil test dialog and execute AddSoilTestCommand on accept."""
         from PyQt6.QtWidgets import QDialog
 
-        from open_garden_planner.core import AddSoilTestCommand
         from open_garden_planner.ui.dialogs import SoilTestDialog
+        from open_garden_planner.ui.operations.records import add_soil_record
 
         history = self._soil_service.get_history(target_id)
         existing = history.latest
@@ -6565,7 +6565,7 @@ class GardenPlannerApp(QMainWindow):
             existing_default_history=default_history,
             bed_area_m2=bed_area_m2,
             project_manager=self._project_manager,
-            command_manager=self.canvas_view.command_manager,
+            operation_context=self._agent_host.op_context,
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
@@ -6575,17 +6575,10 @@ class GardenPlannerApp(QMainWindow):
         if _should_skip_add_after_dialog(record, existing, latest_after):
             self.statusBar().showMessage(self.tr("No changes"), 3000)
             return
-        cmd = AddSoilTestCommand(self._project_manager, target_id, record)
-        self.canvas_view.command_manager.execute(cmd)
+        # One undo step; the helper also repaints the soil overlay and refreshes the
+        # mismatch borders, the reminder badges, the calendar and the Tasks tab.
+        add_soil_record(self._agent_host.op_context, target_id, record)
         self.statusBar().showMessage(self.tr("Soil test recorded"), 3000)
-        # Refresh the soil overlay if it's currently visible.
-        if self.canvas_view.soil_overlay_visible:
-            self.canvas_view.viewport().update()
-        # Recompute mismatch borders and dashboard cards (US-12.10d).
-        self.canvas_view.refresh_soil_mismatches()
-        # Recompute seasonal reminder badges (US-12.10e).
-        self.canvas_view.refresh_soil_badges()
-        self.calendar_view.refresh()
 
     def _on_pest_log_requested(self, target_id: str, display_name: str) -> None:
         """Open PestLogDialog for a bed/plant (US-12.7)."""
@@ -6596,11 +6589,11 @@ class GardenPlannerApp(QMainWindow):
         self._refresh_pest_overview()
 
     def _open_pest_log_dialog(self, target_id: str, display_name: str) -> None:
-        """Open the pest/disease dialog and execute AddPestLogCommand on accept."""
+        """Open the pest/disease dialog and add the entry on accept (one undo step)."""
         from PyQt6.QtWidgets import QDialog
 
-        from open_garden_planner.core import AddPestLogCommand
         from open_garden_planner.ui.dialogs import PestLogDialog
+        from open_garden_planner.ui.operations.records import add_pest_record
 
         if not display_name:
             display_name = self._lookup_bed_display_name(target_id) or self._lookup_item_name(target_id)
@@ -6611,7 +6604,7 @@ class GardenPlannerApp(QMainWindow):
             target_name=display_name,
             existing_history=history,
             project_manager=self._project_manager,
-            command_manager=self.canvas_view.command_manager,
+            operation_context=self._agent_host.op_context,
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
@@ -6622,8 +6615,7 @@ class GardenPlannerApp(QMainWindow):
             return
 
         record = dialog.result_record()
-        cmd = AddPestLogCommand(self._project_manager, target_id, record)
-        self.canvas_view.command_manager.execute(cmd)
+        add_pest_record(self._agent_host.op_context, target_id, record)
         self.statusBar().showMessage(self.tr("Pest/disease log recorded"), 3000)
         self._refresh_pest_overview()
 
@@ -6633,55 +6625,12 @@ class GardenPlannerApp(QMainWindow):
         """Open HarvestLogDialog for a bed/plant (US-C1)."""
         self._open_harvest_dialog(target_id, display_name)
 
-    def _harvest_species_for_target(
-        self, target_id: str, display_name: str
-    ) -> tuple[str, str]:
-        """Return ``(species_key, species_name)`` cached on a harvest history.
-
-        Reads the target item's ``plant_species`` metadata; falls back to the
-        display name, then to the item's localized object-type name (e.g. "Bed")
-        so an unnamed bed/plant never caches an empty name (which would surface
-        as the internal ``target:<uuid>`` key on the dashboard).
-        """
-        from open_garden_planner.core.object_types import (
-            get_translated_display_name,
-        )
-        from open_garden_planner.models.plant_data import (
-            species_key as _species_key,
-        )
-
-        scene = (
-            getattr(self.canvas_view, "_canvas_scene", None) or self.canvas_view.scene()
-        )
-        species: dict = {}
-        type_fallback = ""
-        if scene is not None:
-            for item in scene.items():
-                if str(getattr(item, "item_id", "")) == target_id:
-                    meta = getattr(item, "metadata", {}) or {}
-                    species = meta.get("plant_species", {}) or {}
-                    obj_type = getattr(item, "object_type", None)
-                    if obj_type is not None:
-                        try:
-                            type_fallback = get_translated_display_name(obj_type)
-                        except Exception:
-                            type_fallback = ""
-                    break
-        key = _species_key(species) if species else ""
-        name = (
-            species.get("common_name")
-            or species.get("scientific_name")
-            or display_name
-            or type_fallback
-        )
-        return key, name
-
     def _open_harvest_dialog(self, target_id: str, display_name: str) -> None:
-        """Open the harvest dialog and execute AddHarvestRecordCommand on accept."""
+        """Open the harvest dialog and add the entry on accept (one undo step)."""
         from PyQt6.QtWidgets import QDialog
 
-        from open_garden_planner.core import AddHarvestRecordCommand
         from open_garden_planner.ui.dialogs import HarvestLogDialog
+        from open_garden_planner.ui.operations.records import add_harvest_record
 
         if not display_name:
             display_name = (
@@ -6695,7 +6644,7 @@ class GardenPlannerApp(QMainWindow):
             target_name=display_name,
             existing_history=history,
             project_manager=self._project_manager,
-            command_manager=self.canvas_view.command_manager,
+            operation_context=self._agent_host.op_context,
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
@@ -6704,18 +6653,10 @@ class GardenPlannerApp(QMainWindow):
             # User managed history (edit/delete) without adding a new entry.
             return
 
-        species_key, species_name = self._harvest_species_for_target(
-            target_id, display_name
+        # The species is derived by the one function the agent's add_harvest_record uses.
+        add_harvest_record(
+            self._agent_host.op_context, target_id, dialog.result_record(), display_name
         )
-        record = dialog.result_record()
-        cmd = AddHarvestRecordCommand(
-            self._project_manager,
-            target_id,
-            record,
-            species_key=species_key,
-            species_name=species_name,
-        )
-        self.canvas_view.command_manager.execute(cmd)
         self.statusBar().showMessage(self.tr("Harvest recorded"), 3000)
 
     def _on_succession_plan_requested(self, bed_id: str, display_name: str) -> None:
@@ -6830,14 +6771,12 @@ class GardenPlannerApp(QMainWindow):
         """Open dialog for a new pin placed at ``(scene_x, scene_y)``."""
         from PyQt6.QtWidgets import QDialog
 
-        from open_garden_planner.core import AddJournalNoteCommand
+        from open_garden_planner.core.operations import OperationRefused
         from open_garden_planner.models.journal_note import JournalNote
-        from open_garden_planner.ui.canvas.items.journal_pin_item import (
-            JournalPinItem,
-        )
         from open_garden_planner.ui.dialogs.journal_note_dialog import (
             JournalNoteDialog,
         )
+        from open_garden_planner.ui.operations.records import add_journal_note
 
         note = JournalNote(scene_x=scene_x, scene_y=scene_y)
         dialog = JournalNoteDialog(
@@ -6848,36 +6787,26 @@ class GardenPlannerApp(QMainWindow):
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
-        result = dialog.result_note()
-        scene = (
-            getattr(self.canvas_view, "_canvas_scene", None)
-            or self.canvas_view.scene()
-        )
-        if scene is None:
+        try:
+            # One undo step: the pin on the active layer and its note (the operation the
+            # agent's add_journal_note runs). A locked active layer refuses it.
+            add_journal_note(self._agent_host.op_context, dialog.result_note())
+        except OperationRefused:
+            self.statusBar().showMessage(
+                self.tr("The active layer is locked; unlock it to add a journal note"), 5000
+            )
             return
-        layer_id = (
-            scene.active_layer.id
-            if hasattr(scene, "active_layer") and scene.active_layer
-            else None
-        )
-        pin = JournalPinItem(
-            x=result.scene_x,
-            y=result.scene_y,
-            note_id=result.id,
-            layer_id=layer_id,
-        )
-        cmd = AddJournalNoteCommand(self._project_manager, scene, pin, result)
-        self.canvas_view.command_manager.execute(cmd)
         self.statusBar().showMessage(self.tr("Journal note added"), 3000)
 
     def _on_journal_note_edit(self, note_id: str) -> None:
         """Open the dialog to edit an existing journal note."""
         from PyQt6.QtWidgets import QDialog
 
-        from open_garden_planner.core import EditJournalNoteCommand
+        from open_garden_planner.core.operations import OperationRefused
         from open_garden_planner.ui.dialogs.journal_note_dialog import (
             JournalNoteDialog,
         )
+        from open_garden_planner.ui.operations.records import edit_journal_note
 
         note = self._project_manager.get_journal_note(note_id)
         if note is None:
@@ -6890,18 +6819,16 @@ class GardenPlannerApp(QMainWindow):
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
-        updated = dialog.result_note()
-        cmd = EditJournalNoteCommand(self._project_manager, updated)
-        self.canvas_view.command_manager.execute(cmd)
+        # A note deleted while the dialog was open is refused: nothing to save.
+        with contextlib.suppress(OperationRefused):
+            edit_journal_note(self._agent_host.op_context, dialog.result_note())
 
     def _on_journal_note_delete(self, note_id: str) -> None:
         """Confirm + remove the pin and its note."""
         from PyQt6.QtWidgets import QMessageBox
 
-        from open_garden_planner.core import DeleteJournalNoteCommand
-        from open_garden_planner.ui.canvas.items.journal_pin_item import (
-            JournalPinItem,
-        )
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.garden import delete_journal_note
 
         reply = QMessageBox.question(
             self,
@@ -6912,55 +6839,27 @@ class GardenPlannerApp(QMainWindow):
         )
         if reply != QMessageBox.StandardButton.Yes:
             return
-        scene = (
-            getattr(self.canvas_view, "_canvas_scene", None)
-            or self.canvas_view.scene()
-        )
-        if scene is None:
-            return
-        for item in scene.items():
-            if isinstance(item, JournalPinItem) and item.note_id == note_id:
-                cmd = DeleteJournalNoteCommand(self._project_manager, scene, item)
-                self.canvas_view.command_manager.execute(cmd)
+        try:
+            delete_journal_note(self._agent_host.op_context, note_id=note_id)
+        except OperationRefused as refused:
+            logger.warning("Journal note delete refused: %s", refused)
+            if refused.code == "pin_in_group":
+                text = self.tr("This journal pin is part of a group; ungroup it first")
+            elif refused.code == "locked_layer":
+                text = self.tr("This journal pin is on a locked layer; unlock the layer first")
+            else:
                 return
+            self.statusBar().showMessage(text, 5000)
 
     def _journal_note_commands_for(self, note_ids: list[str]) -> list[Any]:
         """Build (but do not execute) the ProjectData-linked delete commands.
 
-        The canvas view wraps these with the item delete in one compound, so a
-        grouped pin and its note undo together. ``remove_pin=False`` for a
-        nested pin: the group's own delete owns its placement.
+        The canvas view wraps these with the item delete in one compound, so a grouped pin
+        and its note undo together (the builder lives in ``ui/operations/records.py``).
         """
-        from open_garden_planner.core import DeleteJournalNoteCommand
-        from open_garden_planner.ui.canvas.items.journal_pin_item import (
-            JournalPinItem,
-        )
+        from open_garden_planner.ui.operations.records import journal_delete_commands
 
-        scene = (
-            getattr(self.canvas_view, "_canvas_scene", None)
-            or self.canvas_view.scene()
-        )
-        if scene is None:
-            return []
-        pins_by_id: dict[str, JournalPinItem] = {
-            item.note_id: item
-            for item in scene.items()
-            if isinstance(item, JournalPinItem)
-        }
-        commands: list[Any] = []
-        for note_id in note_ids:
-            pin = pins_by_id.get(note_id)
-            if pin is None:
-                continue
-            commands.append(
-                DeleteJournalNoteCommand(
-                    self._project_manager,
-                    scene,
-                    pin,
-                    remove_pin=pin.parentItem() is None,
-                )
-            )
-        return commands
+        return journal_delete_commands(self._agent_host.op_context, note_ids)
 
     def _on_journal_notes_batch_delete(self, note_ids: list[str]) -> None:
         """Fallback for a view with no command factory: execute note commands.

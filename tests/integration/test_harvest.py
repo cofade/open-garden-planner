@@ -470,6 +470,8 @@ class TestHarvestNavigation:
         bed.name = ""
         win.canvas_scene.addItem(bed)
 
-        key, name = win._harvest_species_for_target(str(bed.item_id), "")
+        from open_garden_planner.ui.operations.records import harvest_species_for_target
+
+        key, name = harvest_species_for_target(win._agent_host.op_context, str(bed.item_id), "")
         assert key == ""
         assert name == get_translated_display_name(_OT.RAISED_BED)

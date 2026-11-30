@@ -165,6 +165,18 @@ WRITE_TOOL_NAMES = frozenset(
         "align_objects",
         "distribute_objects",
         "arrange_objects",
+        # #820: the garden records (soil, pest, harvest, journal); stored document state.
+        "edit_soil_test",
+        "delete_soil_test",
+        "add_pest_log",
+        "edit_pest_log",
+        "delete_pest_log",
+        "add_harvest_record",
+        "edit_harvest_record",
+        "delete_harvest_record",
+        "add_journal_note",
+        "edit_journal_note",
+        "delete_journal_note",
         # #816: the object property table, type change and plant details.
         "set_object_properties",
         "change_object_type",
@@ -264,11 +276,12 @@ def test_registry_gates_exactly_the_hand_written_write_tools() -> None:
 
 
 def test_write_tool_names_count() -> None:
-    # 67 scene/document writes (reorder_layers since #813, three property writes since
+    # 78 scene/document writes (reorder_layers since #813, three property writes since
     # #816, set_object_height since #1043, seven multi-object tools since #817, eleven
     # copy-and-repeat tools since #832, twelve drawing-board tools since #818, five
-    # constraint writes since #819) plus the four file tools (#812).
-    assert len(WRITE_TOOL_NAMES) == 71
+    # constraint writes since #819, eleven record writes since #820) plus the four file
+    # tools (#812).
+    assert len(WRITE_TOOL_NAMES) == 82
 
 
 @pytest.mark.parametrize("name", FILE_TOOL_NAMES)

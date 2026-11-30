@@ -302,6 +302,8 @@ ADDITIVE = frozenset({
     # #818: each only adds one new object
     "create_construction_line", "create_construction_circle", "create_text",
     "create_arc", "create_bezier", "offset_object",
+    # #820: the three tools that add one record and change nothing that exists
+    "add_pest_log", "add_harvest_record", "add_journal_note",
 })
 
 #: The changing tools whose repeat with the same arguments changes nothing more
@@ -351,6 +353,12 @@ IDEMPOTENT_WRITES = frozenset(
         "remove_constraints",
         "lock_object_position",
         "unlock_object_position",
+        # #820: a repeat is refused (the record is gone, or the values are unchanged)
+        "delete_pest_log",
+        "delete_harvest_record",
+        "edit_soil_test",
+        "delete_soil_test",
+        "delete_journal_note",
     }
 )
 
@@ -362,7 +370,7 @@ def surface() -> Any:
 
 def test_every_tool_states_effect_gate_and_toolset(surface: Any) -> None:
     tools = [x for x in surface.registrations if x.kind == "tool"]
-    assert len(tools) == 112  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools, seven #819 tools
+    assert len(tools) == 127  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools, seven #819 tools, fifteen #820 tools
     for x in tools:
         assert x.effect in EFFECTS, x
         assert x.gate in GATES, x

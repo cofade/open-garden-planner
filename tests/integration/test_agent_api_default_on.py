@@ -957,11 +957,16 @@ def test_move_and_delete_reject_journal_pin(qtbot: Any, monkeypatch: Any) -> Non
         win.canvas_scene.addItem(pin)
 
         with pytest.raises(ValueError, match="journal pin"):
-            win._do_agent_move_object(str(pin.item_id), 10.0, 10.0)
-        with pytest.raises(ValueError, match="journal pin"):
             win._do_agent_delete_object(str(pin.item_id))
 
         assert win.canvas_view.command_manager.can_undo is False
+        # #820: a journal pin may be MOVED (every other write still refuses it)
+        moved = win._do_agent_move_object(str(pin.item_id), 10.0, 10.0)
+        assert (moved["x"], moved["y"]) == (110.0, 110.0)
+        assert win.canvas_view.command_manager.undo_depth == 1
+        placed = win._do_agent_set_object_position(str(pin.item_id), 400.0, 400.0)
+        assert (placed["x"], placed["y"]) == (400.0, 400.0)
+        assert win.canvas_view.command_manager.undo_depth == 2
     finally:
         win._stop_agent_api()
 
@@ -2963,8 +2968,7 @@ def test_d26_group_journal_and_lock_protection_is_read_write_asymmetric(
         pin = JournalPinItem(300.0, 300.0, "note-1")
         scene.addItem(pin)
         assert win._do_agent_get_geometry(str(pin.item_id))["type"] == "journal_pin"
-        with pytest.raises(ValueError, match="journal pin"):
-            win._do_agent_set_object_position(str(pin.item_id), 400.0, 400.0)
+        # (a pin may be placed by set_object_position since #820: see the move test above)
         with pytest.raises(ValueError, match="journal pin"):
             win._do_agent_add_vertex(str(pin.item_id), 0, 400.0, 400.0)
 

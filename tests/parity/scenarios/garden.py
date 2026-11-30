@@ -53,6 +53,88 @@ def _check_value(h: Harness, bag: Bag, result: Result) -> None:
     assert result.value() is not None
 
 
+# -- garden records (#820) ----------------------------------------------------------
+NO_PEST = "has no pest or disease entry with id"
+NO_HARVEST = "has no harvest entry with id"
+NO_SOIL = "has no soil test with id"
+NO_NOTE = f"No journal note has id {UNKNOWN}"
+
+
+def _bed_with_pest(h: Harness, bag: Bag) -> None:
+    bed(h, bag)
+    bag["pest"] = h.setup(
+        "add_pest_log", {"target_id": bag["bed"], "name": "Aphids", "date": "2026-05-01"}
+    )["record_id"]
+
+
+def _bed_with_harvest(h: Harness, bag: Bag) -> None:
+    bed(h, bag)
+    bag["harvest"] = h.setup(
+        "add_harvest_record", {"target_id": bag["bed"], "quantity": 2, "date": "2026-05-01"}
+    )["record_id"]
+
+
+def _check_harvest_listed(h: Harness, bag: Bag, result: Result) -> None:
+    value = result.value()
+    assert [r["quantity"] for r in value["records"]] == [2.0]
+    assert value["records"][0]["record_id"] == bag["harvest"]
+
+
+def _bed_with_soil_test(h: Harness, bag: Bag) -> None:
+    bed(h, bag)
+    h.setup("record_soil_test",
+            {"bed_id": bag["bed"], "ph": 6.5, "n_level": 2, "test_date": "2026-04-01"})
+    bag["soil"] = h.setup("list_soil_tests", {"bed_id": bag["bed"]})["records"][0]["record_id"]
+
+
+def _check_soil_listed(h: Harness, bag: Bag, result: Result) -> None:
+    value = result.value()
+    assert [r["ph"] for r in value["records"]] == [6.5]
+    assert value["records"][0]["record_id"] == bag["soil"]
+
+
+def _journal_note(h: Harness, bag: Bag) -> None:
+    added = h.setup("add_journal_note", {"x": 400.0, "y": 300.0, "text": "Frogs",
+                                         "date": "2026-05-01"})
+    bag["note"], bag["pin"] = added["record_id"], added["pin_id"]
+
+
+def _journal_note_and_harvest(h: Harness, bag: Bag) -> None:
+    """A pinned note, and the pin-less note a harvest entry keeps (``bag["harvest_note"]``)."""
+    _journal_note(h, bag)
+    bed(h, bag)
+    h.setup("add_harvest_record", {"target_id": bag["bed"], "quantity": 2, "date": "2026-06-01"})
+    bag["harvest_note"] = h.setup("list_harvest_records", {})["records"][0]["journal_note_id"]
+
+
+def _check_journal_listed(h: Harness, bag: Bag, result: Result) -> None:
+    notes = result.value()["notes"]
+    pinned = [n for n in notes if n["has_pin"]]
+    assert [(n["note_id"], n["pin_id"], n["x"], n["y"]) for n in pinned] == [
+        (bag["note"], bag["pin"], 400.0, 300.0)]
+    assert len(notes) - len(pinned) == (1 if "harvest_note" in bag else 0)  # the pin-less one
+
+
+def _check_journal_added(h: Harness, bag: Bag, result: Result) -> None:
+    value = result.value()
+    assert value["pin_id"] and value["target_id"] is None
+    [note] = h.setup("list_journal_notes")["notes"]
+    assert (note["note_id"], note["pin_id"], note["x"], note["y"]) == (
+        value["record_id"], value["pin_id"], 400.0, 300.0)
+
+
+def _check_pest_listed(h: Harness, bag: Bag, result: Result) -> None:
+    value = result.value()
+    assert [r["name"] for r in value["records"]] == ["Aphids"]
+    assert value["records"][0]["record_id"] == bag["pest"]
+
+
+def _check_record_result(h: Harness, bag: Bag, result: Result) -> None:
+    value = result.value()
+    assert value["record_id"] and value["undo_description"]
+    assert value["action"] == result.tool
+
+
 SCENARIOS: dict[str, Scenario] = {
     # -- reads -----------------------------------------------------------------
     "suggest_companions": Scenario(call={"species_key": "Tomato"}, check=_check_value),
@@ -151,6 +233,173 @@ SCENARIOS: dict[str, Scenario] = {
         refusals=(
             Refusal(lambda bag: {"item_id": bag["plant"], "bed_id": bag["rect"]},
                     "is a GENERIC_RECTANGLE, which cannot hold plants"),
+        ),
+    ),
+    # -- garden records (#820): pest and disease --------------------------------------
+    "list_pest_logs": Scenario(
+        setup=_bed_with_pest,
+        call=lambda bag: {"target_id": bag["bed"]},
+        check=_check_pest_listed,
+        refusals=(Refusal({"target_id": UNKNOWN}, "exists in this plan"),),
+    ),
+    "add_pest_log": Scenario(
+        setup=_bed,
+        call=lambda bag: {"target_id": bag["bed"], "name": "Aphids", "severity": "medium"},
+        check=_check_record_result,
+        variants=(
+            Variant(lambda bag: {"target_id": bag["plant"], "name": "Mildew",
+                                 "entry_type": "disease", "resolved": True},
+                    setup=_bed_with_plant),
+        ),
+        refusals=(
+            Refusal(lambda bag: {"target_id": bag["bed"], "name": "  "},
+                    "name must say what was seen", redo=True),
+            Refusal(lambda bag: {"target_id": bag["bed"], "name": "Aphids", "severity": "severe"},
+                    "is not one of low, medium, high"),
+            Refusal(lambda bag: {"target_id": bag["rect"], "name": "Aphids"},
+                    "not a bed, container, trellis or plant", setup=_plant_and_rect),
+        ),
+    ),
+    "edit_pest_log": Scenario(
+        setup=_bed_with_pest,
+        call=lambda bag: {"target_id": bag["bed"], "record_id": bag["pest"], "resolved": True},
+        check=_check_record_result,
+        variants=(
+            Variant(lambda bag: {"target_id": bag["bed"], "record_id": bag["pest"],
+                                 "name": "Mildew", "entry_type": "disease", "severity": "high"}),
+        ),
+        refusals=(
+            Refusal(lambda bag: {"target_id": bag["bed"], "record_id": UNKNOWN, "resolved": True},
+                    NO_PEST, setup=_bed_with_pest, redo=True),
+            Refusal(lambda bag: {"target_id": bag["bed"], "record_id": bag["pest"]},
+                    "Pass at least one field to change"),
+        ),
+    ),
+    "delete_pest_log": Scenario(
+        setup=_bed_with_pest,
+        call=lambda bag: {"target_id": bag["bed"], "record_id": bag["pest"]},
+        check=_check_record_result,
+        refusals=(Refusal(lambda bag: {"target_id": bag["bed"], "record_id": UNKNOWN},
+                          NO_PEST, setup=_bed_with_pest),),
+    ),
+    # -- garden records (#820): harvest ----------------------------------------------
+    "list_harvest_records": Scenario(
+        setup=_bed_with_harvest,
+        call=lambda bag: {"target_id": bag["bed"]},
+        check=_check_harvest_listed,
+        refusals=(Refusal({"target_id": UNKNOWN}, "exists in this plan"),),
+    ),
+    "add_harvest_record": Scenario(
+        setup=_bed,
+        call=lambda bag: {"target_id": bag["bed"], "quantity": 2, "unit": "kg"},
+        check=_check_record_result,
+        variants=(
+            # a plant with a species: the entry caches it, and the journal note rides along
+            Variant(lambda bag: {"target_id": bag["plant"], "quantity": 1.5, "unit": "bunch",
+                                 "date": "2026-06-01"},
+                    setup=_bed_with_plant),
+        ),
+        refusals=(
+            Refusal(lambda bag: {"target_id": bag["bed"], "quantity": 0},
+                    "must be a finite number above 0", redo=True),
+            Refusal(lambda bag: {"target_id": bag["bed"], "quantity": 1, "unit": " "},
+                    "unit must name what the quantity is counted in"),
+            Refusal(lambda bag: {"target_id": bag["rect"], "quantity": 1},
+                    "not a bed, container, trellis or plant", setup=_plant_and_rect),
+        ),
+    ),
+    "edit_harvest_record": Scenario(
+        setup=_bed_with_harvest,
+        call=lambda bag: {"target_id": bag["bed"], "record_id": bag["harvest"], "quantity": 3},
+        check=_check_record_result,
+        variants=(
+            Variant(lambda bag: {"target_id": bag["bed"], "record_id": bag["harvest"],
+                                 "date": "2026-07-01", "unit": "pcs", "notes": "ripe"}),
+        ),
+        refusals=(
+            Refusal(lambda bag: {"target_id": bag["bed"], "record_id": UNKNOWN, "quantity": 3},
+                    NO_HARVEST, setup=_bed_with_harvest, redo=True),
+            Refusal(lambda bag: {"target_id": bag["bed"], "record_id": bag["harvest"]},
+                    "Pass at least one field to change"),
+        ),
+    ),
+    "delete_harvest_record": Scenario(
+        setup=_bed_with_harvest,
+        call=lambda bag: {"target_id": bag["bed"], "record_id": bag["harvest"]},
+        check=_check_record_result,
+        refusals=(Refusal(lambda bag: {"target_id": bag["bed"], "record_id": UNKNOWN},
+                          NO_HARVEST, setup=_bed_with_harvest),),
+    ),
+    # -- garden records (#820): soil tests --------------------------------------------
+    "list_soil_tests": Scenario(
+        setup=_bed_with_soil_test,
+        call=lambda bag: {"bed_id": bag["bed"]},
+        check=_check_soil_listed,
+        refusals=(Refusal({"bed_id": UNKNOWN}, "exists in this plan"),),
+    ),
+    "edit_soil_test": Scenario(
+        setup=_bed_with_soil_test,
+        call=lambda bag: {"bed_id": bag["bed"], "record_id": bag["soil"], "ph": 7.2, "n_level": 3},
+        check=_check_record_result,
+        variants=(
+            Variant(lambda bag: {"bed_id": bag["bed"], "record_id": bag["soil"],
+                                 "k_level": 4, "soil_texture": "loamy", "test_date": "2026-04-20"}),
+        ),
+        refusals=(
+            Refusal(lambda bag: {"bed_id": bag["bed"], "record_id": UNKNOWN, "ph": 7.0},
+                    NO_SOIL, setup=_bed_with_soil_test, redo=True),
+            Refusal(lambda bag: {"bed_id": bag["bed"], "record_id": bag["soil"], "n_level": 40},
+                    "is outside the Rapitest kit scale (0-4)"),
+            Refusal(lambda bag: {"bed_id": bag["bed"], "record_id": bag["soil"], "ph": 6.5,
+                                 "n_level": 2},
+                    "already has those values"),
+        ),
+    ),
+    "delete_soil_test": Scenario(
+        setup=_bed_with_soil_test,
+        call=lambda bag: {"bed_id": bag["bed"], "record_id": bag["soil"]},
+        check=_check_record_result,
+        refusals=(Refusal(lambda bag: {"bed_id": bag["bed"], "record_id": UNKNOWN},
+                          NO_SOIL, setup=_bed_with_soil_test),),
+    ),
+    # -- garden records (#820): journal notes -----------------------------------------
+    "list_journal_notes": Scenario(
+        setup=_journal_note,
+        call={},
+        check=_check_journal_listed,
+        variants=(Variant({}, setup=_journal_note_and_harvest),),
+    ),
+    "add_journal_note": Scenario(
+        call={"x": 400.0, "y": 300.0, "text": "Frogs returned", "date": "2026-05-01"},
+        check=_check_journal_added,
+        refusals=(
+            Refusal({"x": 400.0, "y": 300.0, "text": "  "}, "text must say what the note is about",
+                    redo=True),
+            Refusal({"x": -50.0, "y": 300.0, "text": "Frogs"}, "is outside the canvas"),
+            Refusal({"x": 400.0, "y": 300.0, "text": "Frogs", "date": "May"}, "is not an ISO date"),
+        ),
+    ),
+    "edit_journal_note": Scenario(
+        setup=_journal_note,
+        call=lambda bag: {"note_id": bag["note"], "text": "Frogs and a heron"},
+        check=_check_record_result,
+        variants=(Variant(lambda bag: {"note_id": bag["note"], "date": "2026-07-01"}),),
+        refusals=(
+            Refusal({"note_id": UNKNOWN, "text": "x"}, NO_NOTE,
+                    setup=_journal_note, redo=True),
+            Refusal(lambda bag: {"note_id": bag["note"]}, "Pass at least one field to change"),
+            Refusal(lambda bag: {"note_id": bag["note"], "text": "Frogs"},
+                    "already has those values"),
+        ),
+    ),
+    "delete_journal_note": Scenario(
+        setup=_journal_note,
+        call=lambda bag: {"note_id": bag["note"]},
+        check=_check_record_result,
+        refusals=(
+            Refusal({"note_id": UNKNOWN}, NO_NOTE, setup=_journal_note),
+            Refusal(lambda bag: {"note_id": bag["harvest_note"]}, "has no pin",
+                    setup=_journal_note_and_harvest),
         ),
     ),
 }
