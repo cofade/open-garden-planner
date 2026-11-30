@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 import anyio
 
-from open_garden_planner.core.agent.schema import ClipboardResult, CopiesResult
+from open_garden_planner.core.agent.schema import BooleanResult, ClipboardResult, CopiesResult
 
 if TYPE_CHECKING:
     from open_garden_planner.agent_api.providers import AgentProviders
@@ -394,3 +394,46 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 )
             )
             return CopiesResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="cad",
+                additive=False, idempotent=False)
+        async def boolean_objects(item_ids: list[str], operation: str) -> BooleanResult:
+            """Combine closed shapes into ONE new polygon (one undoable step).
+
+            Boolean > Union / Intersect / Subtract of the shapes' context menu,
+            without the GUI's preview and confirmation: the shapes in item_ids are
+            REPLACED by a single polygon (a polygon, rectangle, circle or ellipse
+            counts as a closed shape; curves are flattened). The result takes the
+            layer, name, appearance and metadata of the first shape that has
+            metadata, else of the FIRST shape in item_ids.
+
+            operation: "union" (two or more shapes; they must touch or overlap, and
+            the outline may not enclose a hole), "intersect" (exactly two; their
+            common part) or "subtract" (exactly two; the SECOND id is cut out of
+            the FIRST: item_ids[0] minus item_ids[1]; the order you pass decides
+            which is which). Intersect and subtract need a real overlap.
+
+            Returns the id of the new polygon and the ids of the shapes that were
+            combined (gone now; one undo brings them back and removes the polygon).
+
+            Fails (nothing changes), each with its own message, if: the operation
+            is none of the three or the number of ids does not fit it; a shape is a
+            plant, is drawn with a picture (a sprite), is linked to a bed or holds
+            plants, is a member of a group, has constraints, is on a locked layer
+            or carries species, guild or roof-ridge data; the shapes are on
+            different layers or carry different metadata; a shape is not closed;
+            a union is not connected or would leave a hole; intersect/subtract
+            shapes do not overlap; the result is empty or would have more than
+            16384 vertices; or an id is unknown, a journal pin or repeated.
+
+            Args:
+                item_ids: Ids of the shapes, in order (from list_objects). For
+                    "subtract" the first is the one that is cut into.
+                operation: "union", "intersect" or "subtract".
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "boolean_objects", item_ids=item_ids, operation=operation
+                )
+            )
+            return BooleanResult(**result)

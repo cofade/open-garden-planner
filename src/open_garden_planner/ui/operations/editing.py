@@ -1012,3 +1012,273 @@ def mirror_objects(
         "undo_description": outcome.command.description,
         "skipped": 0,
     }
+
+
+# --------------------------------------------------------------------------- boolean
+
+
+#: The causes that the GUI reports with its one sentence "Boolean operations refuse plants,
+#: linked objects, constraints, and locked layers". The agent gets each cause on its own.
+BOOLEAN_LINKED_CODES = frozenset({
+    "plant", "sprite", "linked_to_bed", "has_children", "group_member", "constrained",
+    "locked_layer", "linked_data",
+})
+BOOLEAN_OPERATIONS = ("union", "intersect", "subtract")
+
+
+class BooleanRefused(OperationRefused):
+    """A refusal of ``boolean_objects`` with the numbers the GUI's sentence needs."""
+
+    def __init__(self, code: str, message: str, **details: Any) -> None:
+        super().__init__(code, message)
+        self.details = details
+
+
+@dataclass
+class BooleanPlan:
+    """A boolean that was validated and computed but not applied: the preview."""
+
+    operation: str
+    items: list[Any]
+    result_polygon: Any
+
+
+@dataclass
+class BooleanOutcome:
+    """The polygon a boolean put in the place of its inputs."""
+
+    result: Any
+    command: Command
+    removed: list[Any]
+
+
+def plan_boolean(ctx: OpContext, items: list[Any], operation: str) -> BooleanPlan:
+    """Validate ``items`` and compute the result of ``operation`` without changing anything.
+
+    The first half of Boolean > Union / Intersect / Subtract and of ``boolean_objects``; the
+    GUI shows the result as a preview and asks, then calls :func:`apply_boolean`. ``items``
+    is ORDERED: ``subtract`` cuts the second shape out of the first. Union accepts shapes
+    that only touch (a fence line of beds laid edge to edge); intersect and subtract need a
+    real overlap, because their result is ambiguous for a contact-only pair (#550).
+
+    Raises:
+        BooleanRefused: every cause has its own code and sentence.
+    """
+    from open_garden_planner.core.object_types import is_plant_type
+    from open_garden_planner.core.shape_boolean import (
+        all_paths_connected,
+        boolean_intersect,
+        boolean_subtract,
+        item_to_painter_path,
+        path_has_hole,
+        paths_overlap,
+        union_outline_many,
+    )
+    from open_garden_planner.ui.canvas.items import GardenItemMixin
+    from open_garden_planner.ui.canvas.items.polygon_item import MAX_POLYGON_VERTICES
+
+    if operation not in BOOLEAN_OPERATIONS:
+        raise BooleanRefused(
+            "bad_operation",
+            f'operation must be "union", "intersect" or "subtract"; got {operation!r}.',
+        )
+    if len(items) < 2 or (operation != "union" and len(items) != 2):
+        raise BooleanRefused(
+            "wrong_count",
+            "union needs two or more shapes in item_ids; intersect and subtract need exactly "
+            "two (subtract cuts the second out of the first).",
+        )
+
+    # Refuse before anything is touched: a linked subject would lose its botanical
+    # identity, a constrained one would silently break the relation, and a sprite's
+    # picture cannot survive flattening to a polygon.
+    scene = ctx.scene
+    for item in items:
+        if not isinstance(item, GardenItemMixin):
+            continue
+        who = _describe(item)
+        layer = scene.get_layer_by_id(item.layer_id) if item.layer_id else None
+        if is_plant_type(item.object_type):
+            raise BooleanRefused(
+                "plant",
+                f"{who} is a plant; combining it would destroy its botanical identity. "
+                "Leave plants out of item_ids.",
+            )
+        if item.paints_sprite:
+            raise BooleanRefused(
+                "sprite",
+                f"{who} is drawn with a picture that cannot survive being flattened into a "
+                "polygon. Use plain shapes (generic polygon, rectangle, circle, ellipse).",
+            )
+        if item.parent_bed_id is not None:
+            raise BooleanRefused(
+                "linked_to_bed",
+                f"{who} is linked to a bed; combining it would break the link. Leave it out "
+                "or unlink it first with set_parent_bed(item_id, bed_id=None).",
+            )
+        if item.has_children:
+            raise BooleanRefused(
+                "has_children",
+                f"{who} holds plants or other linked children; combining it would orphan "
+                "them. Leave it out of item_ids.",
+            )
+        if item.parentItem() is not None:  # type: ignore[attr-defined]
+            raise BooleanRefused(
+                "group_member",
+                f"{who} is a member of a group; combine the shapes outside the group.",
+            )
+        if item.item_id is not None and scene.constraint_graph.get_item_constraints(item.item_id):
+            raise BooleanRefused(
+                "constrained",
+                f"{who} has geometric constraints; combining it would silently break them. "
+                "get_geometry lists them; remove them in the app first.",
+            )
+        if layer is not None and layer.locked:
+            raise BooleanRefused(
+                "locked_layer",
+                f"{who} is on a locked layer; unlock it with "
+                "set_layer_property(layer_id, locked=False) first.",
+            )
+        for key in ("plant_species", "guild", "ridge_item_id"):
+            if key in item.metadata:
+                raise BooleanRefused(
+                    "linked_data",
+                    f"{who} carries {key} data (a species, guild or roof-ridge link) that a "
+                    "combined polygon cannot keep. Leave it out of item_ids.",
+                )
+
+    # A union produces ONE item, so every subject must already agree on the layer it will
+    # live on (Qt does not define selectedItems() order, so picking one would move objects
+    # across layers unannounced).
+    layer_ids = {
+        getattr(item, "layer_id", None) for item in items if isinstance(item, GardenItemMixin)
+    }
+    if len(layer_ids) > 1:
+        raise BooleanRefused(
+            "different_layers",
+            "The shapes are on different layers; boolean operations need them on one layer. "
+            "Move them to one layer first with set_object_layer.",
+        )
+    # Whose opaque data wins when two subjects disagree is a product decision: refuse.
+    payloads = [item.metadata for item in items if isinstance(item, GardenItemMixin) and item.metadata]
+    if payloads and any(payload != payloads[0] for payload in payloads[1:]):
+        raise BooleanRefused(
+            "different_data",
+            "The shapes carry different data (their metadata differ); keep them separate or "
+            "make their data consistent first.",
+        )
+
+    paths = [item_to_painter_path(item) for item in items]
+    for item, path in zip(items, paths, strict=True):
+        if path is None:
+            raise BooleanRefused(
+                "not_closed",
+                f"{_describe(item)} is not a closed shape; boolean operations need polygons, "
+                "rectangles, circles or ellipses.",
+            )
+    checked = [path for path in paths if path is not None]
+
+    if operation == "union":
+        if not all_paths_connected(checked):
+            raise BooleanRefused(
+                "not_connected",
+                "The shapes must touch or overlap to be united; they form separate islands.",
+            )
+        # ONE union pass: its contour answers the hole test and its flattened polygon is
+        # the result (#550 review).
+        union = union_outline_many(checked)
+        result_poly = None
+        if union is not None:
+            result_path, result_poly = union
+            if path_has_hole(result_path):
+                raise BooleanRefused(
+                    "has_hole",
+                    "The united outline would contain a hole; keep the shapes separate.",
+                )
+    else:
+        if not paths_overlap(checked[0], checked[1]):
+            raise BooleanRefused(
+                "no_overlap",
+                f"The shapes must overlap for {operation}; these two only touch or are apart.",
+            )
+        if operation == "intersect":
+            result_poly = boolean_intersect(checked[0], checked[1])
+        else:
+            result_poly = boolean_subtract(checked[0], checked[1])
+
+    if result_poly is None:
+        raise BooleanRefused(
+            "empty_result",
+            f"The {operation} of these shapes is empty; there is nothing to create.",
+            operation=operation,
+        )
+    # A flattening can multiply the vertex count of curved inputs; the plan loader refuses
+    # a polygon above MAX_POLYGON_VERTICES, so an over-cap result would be created, saved
+    # and then silently dropped on reopen (#550).
+    if result_poly.count() > MAX_POLYGON_VERTICES:
+        raise BooleanRefused(
+            "too_many_vertices",
+            f"The result would have {result_poly.count()} vertices; the plan supports at most "
+            f"{MAX_POLYGON_VERTICES}. Keep the shapes separate.",
+            count=result_poly.count(),
+            limit=MAX_POLYGON_VERTICES,
+        )
+    return BooleanPlan(operation=operation, items=list(items), result_polygon=result_poly)
+
+
+def apply_boolean(ctx: OpContext, plan: BooleanPlan) -> BooleanOutcome:
+    """Replace the inputs of ``plan`` by its one result polygon as ONE undo step.
+
+    The result carries the appearance of its source (the first input with metadata, else the
+    first input, through the one look-copy path) and a copy of that metadata, so it survives
+    save and reopen.
+    """
+    from copy import deepcopy
+
+    from open_garden_planner.core.commands import BooleanShapeCommand
+    from open_garden_planner.core.item_look import copy_visual_style
+    from open_garden_planner.core.object_types import get_valid_types_for_shape
+    from open_garden_planner.ui.canvas.items import GardenItemMixin
+    from open_garden_planner.ui.canvas.items.polygon_item import PolygonItem
+
+    items = plan.items
+    result_item = PolygonItem.from_polygon(plan.result_polygon)
+    source = next(
+        (item for item in items if isinstance(item, GardenItemMixin) and item.metadata),
+        items[0],
+    )
+    if isinstance(source, GardenItemMixin):
+        if source.object_type in get_valid_types_for_shape("polygon"):
+            result_item.object_type = source.object_type
+        result_item.name = source.name
+        result_item.layer_id = source.layer_id
+        result_item.metadata.update(deepcopy(source.metadata))
+        copy_visual_style(source, result_item)
+        result_item.update()
+
+    command = BooleanShapeCommand(
+        ctx.scene, items[0], items[1], result_item, plan.operation, additional_items=items[2:]
+    )
+    ctx.command_manager.execute(command)
+    return BooleanOutcome(result=result_item, command=command, removed=list(items))
+
+
+@operation(domain="editing", effect="plan_write", gate="write_token")
+def boolean_objects(ctx: OpContext, *, item_ids: list[str], operation: str) -> dict[str, Any]:
+    """Combine closed shapes into one polygon as ONE undo step, without the GUI's preview.
+
+    ``operation`` is "union" (two or more shapes), "intersect" or "subtract" (exactly two;
+    the FIRST id minus the SECOND, in the order given). The GUI orders its selection by
+    stacking order, bottom first.
+    """
+    items = _item_list(ctx, item_ids)
+    plan = plan_boolean(ctx, items, operation)
+    outcome = apply_boolean(ctx, plan)
+    return {
+        "action": "boolean_objects",
+        "operation": operation,
+        "item_id": str(outcome.result.item_id),
+        "removed_item_ids": _ids_of(outcome.removed),
+        "vertex_count": plan.result_polygon.count(),
+        "undo_description": outcome.command.description,
+    }

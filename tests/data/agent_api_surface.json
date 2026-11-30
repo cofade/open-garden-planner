@@ -6084,7 +6084,8 @@
         "create_grid_array",
         "create_circular_array",
         "create_array_along_path",
-        "mirror_objects"
+        "mirror_objects",
+        "boolean_objects"
       ],
       "tools": [
         {
@@ -6822,6 +6823,86 @@
               "undo_description"
             ],
             "title": "WriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Combine closed shapes into ONE new polygon (one undoable step).\n\n            Boolean > Union / Intersect / Subtract of the shapes' context menu,\n            without the GUI's preview and confirmation: the shapes in item_ids are\n            REPLACED by a single polygon (a polygon, rectangle, circle or ellipse\n            counts as a closed shape; curves are flattened). The result takes the\n            layer, name, appearance and metadata of the first shape that has\n            metadata, else of the FIRST shape in item_ids.\n\n            operation: \"union\" (two or more shapes; they must touch or overlap, and\n            the outline may not enclose a hole), \"intersect\" (exactly two; their\n            common part) or \"subtract\" (exactly two; the SECOND id is cut out of\n            the FIRST: item_ids[0] minus item_ids[1]; the order you pass decides\n            which is which). Intersect and subtract need a real overlap.\n\n            Returns the id of the new polygon and the ids of the shapes that were\n            combined (gone now; one undo brings them back and removes the polygon).\n\n            Fails (nothing changes), each with its own message, if: the operation\n            is none of the three or the number of ids does not fit it; a shape is a\n            plant, is drawn with a picture (a sprite), is linked to a bed or holds\n            plants, is a member of a group, has constraints, is on a locked layer\n            or carries species, guild or roof-ridge data; the shapes are on\n            different layers or carry different metadata; a shape is not closed;\n            a union is not connected or would leave a hole; intersect/subtract\n            shapes do not overlap; the result is empty or would have more than\n            16384 vertices; or an id is unknown, a journal pin or repeated.\n\n            Args:\n                item_ids: Ids of the shapes, in order (from list_objects). For\n                    \"subtract\" the first is the one that is cut into.\n                operation: \"union\", \"intersect\" or \"subtract\".\n            ",
+          "inputSchema": {
+            "properties": {
+              "item_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              },
+              "operation": {
+                "title": "Operation",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_ids",
+              "operation"
+            ],
+            "title": "boolean_objectsArguments",
+            "type": "object"
+          },
+          "name": "boolean_objects",
+          "outputSchema": {
+            "description": "Result of ``boolean_objects`` (#832): the one polygon that replaced the inputs.",
+            "properties": {
+              "action": {
+                "const": "boolean_objects",
+                "description": "The action performed.",
+                "title": "Action",
+                "type": "string"
+              },
+              "item_id": {
+                "description": "The id of the new polygon.",
+                "title": "Item Id",
+                "type": "string"
+              },
+              "operation": {
+                "description": "'union', 'intersect' or 'subtract'.",
+                "title": "Operation",
+                "type": "string"
+              },
+              "removed_item_ids": {
+                "description": "The ids of the objects that were combined and are gone (undo brings them back).",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Removed Item Ids",
+                "type": "array"
+              },
+              "undo_description": {
+                "description": "What one undo reverses: the whole call.",
+                "title": "Undo Description",
+                "type": "string"
+              },
+              "vertex_count": {
+                "description": "How many vertices the new polygon has.",
+                "title": "Vertex Count",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "action",
+              "operation",
+              "item_id",
+              "removed_item_ids",
+              "vertex_count",
+              "undo_description"
+            ],
+            "title": "BooleanResult",
             "type": "object"
           }
         },

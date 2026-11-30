@@ -448,3 +448,93 @@ def test_the_mirror_tool_and_the_agent_tool_reflect_identically(window: Any, qtb
                             "axis_x2": 1000, "axis_y2": 500}),
     ])
     assert _poly_xs(window, _ok(result)["item_ids"][0]) == xs_tool == [1700.0, 1700.0, 1800.0]
+
+
+# -------------------------------------------------------------------------------- boolean
+
+
+def _overlapping_pair(window: Any) -> tuple[Any, Any]:
+    first = RectangleItem(x=100.0, y=100.0, width=200.0, height=100.0,
+                          object_type=ObjectType.GENERIC_RECTANGLE, name="A")
+    second = RectangleItem(x=250.0, y=100.0, width=200.0, height=100.0,
+                           object_type=ObjectType.GENERIC_RECTANGLE, name="B")
+    window.canvas_scene.addItem(first)
+    window.canvas_scene.addItem(second)
+    return first, second
+
+
+def test_boolean_objects_union_and_subtract_over_mcp(window: Any, qtbot: Any) -> None:
+    a, b = _overlapping_pair(window)
+    before, d0 = all_ids(window), depth(window)
+
+    union, undone, linked, subtract = mcp(window, qtbot, [
+        ("boolean_objects", {"item_ids": [str(a.item_id), str(b.item_id)],
+                             "operation": "union"}),
+        ("undo", {}),
+        ("boolean_objects", {"item_ids": [str(a.item_id), str(b.item_id)],
+                             "operation": "merge"}),
+        ("boolean_objects", {"item_ids": [str(b.item_id), str(a.item_id)],
+                             "operation": "subtract"}),
+    ])
+
+    body = _ok(union)
+    assert body["action"] == "boolean_objects" and body["operation"] == "union"
+    assert sorted(body["removed_item_ids"]) == sorted([str(a.item_id), str(b.item_id)])
+    assert "boolean" in _ok(undone)["command_description"].lower()
+    sub = _ok(subtract)
+    assert sub["vertex_count"] >= 4 and sub["item_id"] not in before
+    assert linked.isError and "operation must be" in linked.content[0].text
+    # the subtract is one step; undoing it restores both shapes
+    window.canvas_view.command_manager.undo()
+    assert all_ids(window) == before and depth(window) == d0
+
+
+def test_the_window_asks_and_applies_the_shared_boolean_in_stacking_order(
+    window: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Subtract cuts the shape IN FRONT out of the one behind (the window's deterministic
+    order); the confirmation stays in the window."""
+    a, b = _overlapping_pair(window)
+    a.setSelected(True)
+    b.setSelected(True)
+    asked: list[str] = []
+
+    def answer(*args: Any, **_kw: Any) -> Any:
+        asked.append(args[2])
+        return QMessageBox.StandardButton.Ok
+
+    monkeypatch.setattr(QMessageBox, "question", answer)
+    d0 = depth(window)
+    behind, front = sorted((a, b), key=lambda item: (item.zValue(), str(item.item_id)))
+
+    window.canvas_view.boolean_operation("subtract")
+
+    assert asked == ["Apply boolean subtract?"] and depth(window) == d0 + 1
+    (result,) = [i for i in window.canvas_scene.items() if hasattr(i, "item_id")
+                 and i not in (a, b)]
+    xs = sorted(round(result.mapToScene(p).x()) for p in result.polygon())
+    # the one behind keeps the part the one in front does not cover
+    if behind is a:
+        assert xs[0] == 100 and xs[-1] == 250
+    else:
+        assert xs[0] == 300 and xs[-1] == 450
+    window.canvas_view.command_manager.undo()
+    assert a.scene() is window.canvas_scene and b.scene() is window.canvas_scene
+
+
+def test_the_window_keeps_its_one_sentence_for_the_linked_causes(
+    window: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    a, b = _overlapping_pair(window)
+    b.metadata["guild"] = {"guild_id": "g"}
+    a.setSelected(True)
+    b.setSelected(True)
+    d0 = depth(window)
+    monkeypatch.setattr(QMessageBox, "question",
+                        lambda *_a, **_k: pytest.fail("a refused boolean must not ask"))
+    said: list[str] = []
+    monkeypatch.setattr(window.canvas_view, "set_status_message", said.append)
+    window.canvas_view.boolean_operation("union")
+    assert depth(window) == d0
+    assert said == ["Boolean operations refuse plants, linked objects, constraints, and "
+                    "locked layers"]

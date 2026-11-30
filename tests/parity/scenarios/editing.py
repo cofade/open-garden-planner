@@ -108,6 +108,33 @@ def _poly(h: Harness, bag: Bag) -> None:
     polygon(h, bag)
 
 
+def _two_overlapping(h: Harness, bag: Bag) -> None:
+    rectangle(h, bag, "a", x=300.0, y=300.0)
+    rectangle(h, bag, "b", x=400.0, y=300.0)
+
+
+def _three_in_a_row(h: Harness, bag: Bag) -> None:
+    _two_overlapping(h, bag)
+    rectangle(h, bag, "c", x=500.0, y=300.0)
+
+
+def _two_apart(h: Harness, bag: Bag) -> None:
+    rectangle(h, bag, "a", x=300.0, y=300.0)
+    rectangle(h, bag, "b", x=1500.0, y=300.0)
+
+
+def _rect_and_plant(h: Harness, bag: Bag) -> None:
+    rectangle(h, bag, "a", x=300.0, y=300.0)
+    plant(h, bag, x=350.0, y=350.0)
+
+
+def _check_merged(h: Harness, bag: Bag, result: Result) -> None:
+    value = result.value()
+    present = {str(item.item_id) for item in h.scene.items() if hasattr(item, "item_id")}
+    assert value["item_id"] in present
+    assert not set(value["removed_item_ids"]) & present
+
+
 SCENARIOS: dict[str, Scenario] = {
     "duplicate_objects": Scenario(
         setup=_rect,
@@ -261,6 +288,33 @@ SCENARIOS: dict[str, Scenario] = {
             Refusal(lambda bag: {"item_ids": [bag["label"]], **AXIS},
                     "mirror_objects cannot mirror", setup=_text_object),
             Refusal({"item_ids": [UNKNOWN], **AXIS}, NO_OBJECT),
+        ),
+    ),
+    "boolean_objects": Scenario(
+        setup=_two_overlapping,
+        call=lambda bag: {"item_ids": [bag["a"], bag["b"]], "operation": "union"},
+        check=_check_merged,
+        variants=(
+            Variant(lambda bag: {"item_ids": [bag["a"], bag["b"], bag["c"]], "operation": "union"},
+                    setup=_three_in_a_row, check=_check_merged),
+            Variant(lambda bag: {"item_ids": [bag["a"], bag["b"]], "operation": "intersect"},
+                    setup=_two_overlapping),
+            Variant(lambda bag: {"item_ids": [bag["b"], bag["a"]], "operation": "subtract"},
+                    setup=_two_overlapping),
+        ),
+        refusals=(
+            Refusal(lambda bag: {"item_ids": [bag["a"], bag["b"]], "operation": "union"},
+                    "must touch or overlap to be united", setup=_two_apart, redo=True),
+            Refusal(lambda bag: {"item_ids": [bag["a"], bag["b"]], "operation": "intersect"},
+                    "must overlap for intersect", setup=_two_apart),
+            Refusal(lambda bag: {"item_ids": [bag["a"], bag["plant"]], "operation": "union"},
+                    "is a plant; combining it would destroy its botanical identity",
+                    setup=_rect_and_plant),
+            Refusal(lambda bag: {"item_ids": [bag["a"], bag["b"]], "operation": "xor"},
+                    "operation must be", setup=_two_overlapping),
+            Refusal(lambda bag: {"item_ids": [bag["a"], bag["b"], bag["a"]],
+                                 "operation": "union"},
+                    "names the same object more than once", setup=_two_overlapping),
         ),
     ),
 }

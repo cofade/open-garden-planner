@@ -6000,40 +6000,32 @@ class CanvasView(QGraphicsView):
     def boolean_operation(self, operation: str) -> None:
         """Apply union (any count) or intersect/subtract (exactly two) shapes.
 
-        Union also accepts shapes that merely touch: a fence line of three beds
-        laid edge to edge is the ordinary case. Intersection and subtraction
-        keep requiring a real overlap because their result is ambiguous for a
-        contact-only pair (#550).
-        """
-        from copy import deepcopy
+        The validation, the maths and the change are the shared bodies
+        ``plan_boolean`` and ``apply_boolean`` of ``ui/operations/editing.py`` (the agent's
+        ``boolean_objects`` runs the same two); this method keeps what is GUI-only: the
+        selection, the preview and the confirmation.
 
+        Qt does not define the order of ``selectedItems()``, and subtract cuts the SECOND
+        shape out of the FIRST, so the selection is ordered by stacking order, bottom
+        first: the shape in front is the one that cuts into the one behind it.
+        """
         from PyQt6.QtGui import QColor, QPen
         from PyQt6.QtWidgets import QMessageBox
 
-        from open_garden_planner.core.item_look import copy_visual_style
-        from open_garden_planner.core.object_types import (
-            get_valid_types_for_shape,
-            is_plant_type,
-        )
-        from open_garden_planner.core.shape_boolean import (
-            all_paths_connected,
-            boolean_intersect,
-            boolean_subtract,
-            item_to_painter_path,
-            path_has_hole,
-            paths_overlap,
-            union_outline_many,
-        )
-        from open_garden_planner.ui.canvas.items import GardenItemMixin
-        from open_garden_planner.ui.canvas.items.polygon_item import (
-            MAX_POLYGON_VERTICES,
-            PolygonItem,
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.editing import (
+            BOOLEAN_OPERATIONS,
+            apply_boolean,
+            plan_boolean,
         )
 
-        if operation not in ("union", "intersect", "subtract"):
+        if operation not in BOOLEAN_OPERATIONS:
             return
 
-        selected = self.scene().selectedItems()
+        selected = sorted(
+            self.scene().selectedItems(),
+            key=lambda item: (item.zValue(), str(getattr(item, "item_id", ""))),
+        )
         if len(selected) < 2 or (operation != "union" and len(selected) != 2):
             self.set_status_message(
                 self.tr(
@@ -6043,142 +6035,16 @@ class CanvasView(QGraphicsView):
             )
             return
 
-        # Refuse before anything is mutated. A linked subject would lose its
-        # botanical identity, a constrained one would silently break the
-        # relation, and a sprite's picture cannot survive flattening to a
-        # polygon.
-        for item in selected:
-            if not isinstance(item, GardenItemMixin):
-                continue
-            layer = (
-                self._canvas_scene.get_layer_by_id(item.layer_id)
-                if item.layer_id
-                else None
-            )
-            constraints = (
-                self._canvas_scene.constraint_graph.get_item_constraints(item.item_id)
-                if item.item_id is not None
-                else []
-            )
-            if (
-                is_plant_type(item.object_type)
-                or item.paints_sprite
-                or item.parent_bed_id is not None
-                or item.has_children
-                or item.parentItem() is not None  # type: ignore[attr-defined]
-                or constraints
-                or (layer is not None and layer.locked)
-                or any(
-                    key in item.metadata
-                    for key in ("plant_species", "guild", "ridge_item_id")
-                )
-            ):
-                self.set_status_message(
-                    self.tr(
-                        "Boolean operations refuse plants, linked objects, "
-                        "constraints, and locked layers"
-                    )
-                )
-                return
-
-        # A union produces ONE item, so every subject must already agree on the
-        # layer it will live on. Picking one arbitrarily (Qt does not define
-        # selectedItems() order) would move objects across layers unannounced.
-        # After the per-item refusals, so a plant on another layer reports the
-        # more specific reason.
-        layer_ids = {
-            getattr(item, "layer_id", None)
-            for item in selected
-            if isinstance(item, GardenItemMixin)
-        }
-        if len(layer_ids) > 1:
-            self.set_status_message(
-                self.tr("All shapes must be on the same layer")
-            )
-            return
-
-        # Whose opaque data wins when two subjects disagree is a product
-        # decision; refuse rather than silently pick one.
-        payloads = [
-            item.metadata
-            for item in selected
-            if isinstance(item, GardenItemMixin) and item.metadata
-        ]
-        if payloads and any(payload != payloads[0] for payload in payloads[1:]):
-            self.set_status_message(
-                self.tr(
-                    "The shapes contain different data; keep them separate or "
-                    "make their data consistent"
-                )
-            )
-            return
-
-        paths = [item_to_painter_path(item) for item in selected]
-        if any(path is None for path in paths):
-            self.set_status_message(
-                self.tr(
-                    "Boolean operations require closed shapes "
-                    "(polygon, rectangle, circle, or ellipse)"
-                )
-            )
-            return
-        checked_paths = [path for path in paths if path is not None]
-
-        if operation == "union":
-            if not all_paths_connected(checked_paths):
-                self.set_status_message(
-                    self.tr("Shapes must touch or overlap")
-                )
-                return
-            # ONE union pass: its contour answers the hole test and its
-            # flattened polygon is the result (#550 review).
-            union = union_outline_many(checked_paths)
-            if union is not None:
-                result_path, result_poly = union
-                if path_has_hole(result_path):
-                    self.set_status_message(
-                        self.tr(
-                            "The merged outline would contain a hole; "
-                            "keep the shapes separate"
-                        )
-                    )
-                    return
-            else:
-                result_poly = None
-        else:
-            if not paths_overlap(checked_paths[0], checked_paths[1]):
-                self.set_status_message(
-                    self.tr("Shapes must overlap for this operation")
-                )
-                return
-            if operation == "intersect":
-                result_poly = boolean_intersect(checked_paths[0], checked_paths[1])
-            else:
-                result_poly = boolean_subtract(checked_paths[0], checked_paths[1])
-
-        if result_poly is None:
-            self.set_status_message(
-                self.tr("Boolean {op} produced an empty result").format(op=operation)
-            )
-            return
-
-        # A flattening can multiply the vertex count of curved inputs; the plan
-        # loader refuses a polygon above MAX_POLYGON_VERTICES, so an over-cap
-        # result would be created, saved and then silently dropped on reopen.
-        # Refuse it here, where the user can still split the selection (#550).
-        if result_poly.count() > MAX_POLYGON_VERTICES:
-            self.set_status_message(
-                self.tr(
-                    "The result would have {count} vertices; the plan supports "
-                    "at most {limit}. Keep the shapes separate."
-                ).format(count=result_poly.count(), limit=MAX_POLYGON_VERTICES)
-            )
+        try:
+            plan = plan_boolean(self.operation_context, selected, operation)
+        except OperationRefused as refused:
+            self.set_status_message(self._boolean_refusal_text(refused, operation))
             return
 
         # Preview
         from PyQt6.QtWidgets import QGraphicsPolygonItem as QGPolyItem
 
-        preview = QGPolyItem(result_poly)
+        preview = QGPolyItem(plan.result_polygon)
         preview.setPen(QPen(QColor(60, 130, 200), 2.0, Qt.PenStyle.DashLine))
         preview.setBrush(QColor(60, 130, 200, 50))
         preview.setZValue(9999)
@@ -6196,40 +6062,53 @@ class CanvasView(QGraphicsView):
         if answer != QMessageBox.StandardButton.Ok:
             return
 
-        # Carry the source's appearance through the one look-copy path and its
-        # opaque metadata through a copy, so the result survives save/reopen.
-        result_item = PolygonItem.from_polygon(result_poly)
-        source = next(
-            (
-                item
-                for item in selected
-                if isinstance(item, GardenItemMixin) and item.metadata
-            ),
-            selected[0],
-        )
-        if isinstance(source, GardenItemMixin):
-            if source.object_type in get_valid_types_for_shape("polygon"):
-                result_item.object_type = source.object_type
-            result_item.name = source.name
-            result_item.layer_id = source.layer_id
-            result_item.metadata.update(deepcopy(source.metadata))
-            copy_visual_style(source, result_item)
-            result_item.update()
-
-        from open_garden_planner.core import BooleanShapeCommand
-
-        command = BooleanShapeCommand(
-            self.scene(),
-            selected[0],
-            selected[1],
-            result_item,
-            operation,
-            additional_items=selected[2:],
-        )
-        self._command_manager.execute(command)
-
-        result_item.setSelected(True)
+        outcome = apply_boolean(self.operation_context, plan)
+        outcome.result.setSelected(True)
         self.set_status_message(self.tr("Applied boolean {op}").format(op=operation))
+
+    def _boolean_refusal_text(self, refused: Any, operation: str) -> str:
+        """The translated status text for one refusal of ``plan_boolean``.
+
+        The agent gets a sentence per cause; the window keeps the sentences it always showed
+        (the eight "linked" causes share one).
+        """
+        from open_garden_planner.ui.operations.editing import BOOLEAN_LINKED_CODES
+
+        code = refused.code
+        if code in BOOLEAN_LINKED_CODES:
+            return self.tr(
+                "Boolean operations refuse plants, linked objects, "
+                "constraints, and locked layers"
+            )
+        if code == "different_layers":
+            return self.tr("All shapes must be on the same layer")
+        if code == "different_data":
+            return self.tr(
+                "The shapes contain different data; keep them separate or "
+                "make their data consistent"
+            )
+        if code == "not_closed":
+            return self.tr(
+                "Boolean operations require closed shapes "
+                "(polygon, rectangle, circle, or ellipse)"
+            )
+        if code == "not_connected":
+            return self.tr("Shapes must touch or overlap")
+        if code == "has_hole":
+            return self.tr(
+                "The merged outline would contain a hole; "
+                "keep the shapes separate"
+            )
+        if code == "no_overlap":
+            return self.tr("Shapes must overlap for this operation")
+        if code == "empty_result":
+            return self.tr("Boolean {op} produced an empty result").format(op=operation)
+        if code == "too_many_vertices":
+            return self.tr(
+                "The result would have {count} vertices; the plan supports "
+                "at most {limit}. Keep the shapes separate."
+            ).format(**refused.details)
+        return str(refused)
 
     def create_array_along_path(self) -> None:
         return self._clipboard_operations.create_array_along_path()

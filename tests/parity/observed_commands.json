@@ -8,6 +8,9 @@
   "arrange_object": [
     "ArrangeItemsCommand"
   ],
+  "boolean_objects": [
+    "BooleanShapeCommand"
+  ],
   "change_object_type": [
     "ChangeObjectTypeCommand",
     "ChangePropertyCommand",

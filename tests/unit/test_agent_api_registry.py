@@ -349,7 +349,7 @@ def surface() -> Any:
 
 def test_every_tool_states_effect_gate_and_toolset(surface: Any) -> None:
     tools = [x for x in surface.registrations if x.kind == "tool"]
-    assert len(tools) == 83  # reorder_layers (#813), five property tools (#816), ten #1043 tools, four copy tools, four array tools and mirror_objects (#832)
+    assert len(tools) == 84  # reorder_layers (#813), five property tools (#816), ten #1043 tools, four copy tools, four array tools, mirror_objects and boolean_objects (#832)
     for x in tools:
         assert x.effect in EFFECTS, x
         assert x.gate in GATES, x
