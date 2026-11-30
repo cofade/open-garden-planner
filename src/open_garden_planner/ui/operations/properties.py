@@ -81,10 +81,12 @@ def _changed_ids(command: Command) -> list[str]:
 
     parts = command.commands if isinstance(command, CompoundCommand) else (command,)
     named = (ChangePropertyCommand, ChangeObjectTypeCommand, PlantInstanceEditCommand)
+    items = []
     for part in parts:
         if not isinstance(part, named):
             raise TypeError(f"{type(part).__name__} does not name the item it changes")
-    return _ids(part.item for part in parts)
+        items.append(part.item)
+    return _ids(items)
 
 
 @operation(domain="properties", effect="read", gate="open")
