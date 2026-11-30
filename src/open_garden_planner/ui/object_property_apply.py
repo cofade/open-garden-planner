@@ -34,7 +34,7 @@ from dataclasses import dataclass
 from functools import partial
 from typing import Any
 
-from PyQt6.QtGui import QColor
+from PyQt6.QtGui import QColor, QPen
 from PyQt6.QtWidgets import QGraphicsItem
 
 from open_garden_planner.core import container_model as cm
@@ -212,7 +212,35 @@ def _apply_fill_transform(itm: Any, val: Any) -> None:
     itm.setBrush(create_pattern_brush(pattern, color, val))
 
 
+@dataclass(frozen=True)
+class _StrokeState:
+    """A stroke key's undo value: the attribute AND the pen, each as it was.
+
+    A sprite-painted item keeps its type's stroke colour and width in the attribute
+    but paints, and saves, an empty pen (``core/project.py`` writes ``pen()``). The
+    two differ, so the undo restores both instead of writing the attribute into the
+    pen (#816 review round 2).
+    """
+
+    attribute: str
+    value: Any
+    pen: QPen
+
+
+def _stroke_state(attribute: str) -> Callable[[Any], _StrokeState]:
+    return lambda it: _StrokeState(attribute, getattr(it, attribute, None), QPen(it.pen()))
+
+
+def _restore_stroke(itm: Any, state: _StrokeState) -> None:
+    if hasattr(itm, state.attribute):
+        setattr(itm, state.attribute, state.value)
+    itm.setPen(QPen(state.pen))
+
+
 def _apply_stroke_color(itm: Any, val: Any) -> None:
+    if isinstance(val, _StrokeState):
+        _restore_stroke(itm, val)
+        return
     if hasattr(itm, "stroke_color"):
         itm.stroke_color = val
     pen = itm.pen()
@@ -221,6 +249,9 @@ def _apply_stroke_color(itm: Any, val: Any) -> None:
 
 
 def _apply_stroke_width(itm: Any, val: Any) -> None:
+    if isinstance(val, _StrokeState):
+        _restore_stroke(itm, val)
+        return
     if hasattr(itm, "stroke_width"):
         itm.stroke_width = val
     pen = itm.pen()
@@ -375,12 +406,14 @@ _ACCESS: dict[str, _Access] = {
     "stroke_color": _Access(
         stored=_stroke_color, apply=_apply_stroke_color, native=_color_native,
         shown=lambda it: color_to_text(_stroke_color(it)),
+        undo_value=_stroke_state("stroke_color"),
     ),
     "stroke_width": _Access(
         stored=lambda it: it.stroke_width if hasattr(it, "stroke_width") else it.pen().widthF(),
         apply=_apply_stroke_width, native=lambda _it, v: float(v),
         shown=lambda it: (it.stroke_width if getattr(it, "stroke_width", None)
                           else it.pen().widthF()),
+        undo_value=_stroke_state("stroke_width"),
     ),
     "stroke_style": _Access(
         stored=lambda it: it.stroke_style if hasattr(it, "stroke_style") else StrokeStyle.SOLID,

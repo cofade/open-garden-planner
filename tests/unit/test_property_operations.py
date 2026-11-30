@@ -23,12 +23,14 @@ from open_garden_planner.models.layer import Layer
 from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
 from open_garden_planner.ui.canvas.canvas_view import CanvasView
 from open_garden_planner.ui.canvas.items import (
+    CalloutItem,
     CircleItem,
     EllipseItem,
     GroupItem,
     PolygonItem,
     PolylineItem,
     RectangleItem,
+    TextItem,
 )
 from open_garden_planner.ui.canvas.roof_ridge_link import linked_ridge
 from open_garden_planner.ui.object_property_apply import list_properties
@@ -584,6 +586,72 @@ def _shed_with_roof() -> RectangleItem:
     return item
 
 
+def _poly(object_type: ObjectType) -> PolygonItem:
+    return _polygon(object_type)
+
+
+def _line_of(object_type: ObjectType,
+             style: PathFenceStyle = PathFenceStyle.NONE) -> PolylineItem:
+    return PolylineItem([QPointF(0, 0), QPointF(300, 0)], object_type=object_type,
+                        path_fence_style=style)
+
+
+#: Every kind of object the sweep writes each of its keys on, built fresh: plain
+#: shapes, beds and containers, buildings, sprite-painted ones (a raised bed, a
+#: tool shed, a tree, a shrub), lines with and without a preset, and text.
+SWEEP_MAKERS: dict[str, Callable[[], Any]] = {
+    "rect": lambda: RectangleItem(0, 0, 400, 300),
+    "ellipse": lambda: EllipseItem(0, 0, 400, 300),
+    "circle": lambda: CircleItem(500, 500, 60),
+    "polygon": lambda: _poly(ObjectType.GENERIC_POLYGON),
+    "lawn": lambda: _poly(ObjectType.LAWN),
+    "bed-polygon": lambda: _poly(ObjectType.GARDEN_BED),
+    "raised-bed": lambda: RectangleItem(0, 0, 400, 300, object_type=ObjectType.RAISED_BED),
+    "container-round": lambda: CircleItem(800, 800, 60, object_type=ObjectType.CONTAINER_ROUND),
+    "container": lambda: RectangleItem(0, 0, 100, 100, object_type=ObjectType.CONTAINER),
+    "house": lambda: RectangleItem(0, 0, 800, 600, object_type=ObjectType.HOUSE),
+    "house-polygon": lambda: _poly(ObjectType.HOUSE),
+    "greenhouse": lambda: RectangleItem(0, 0, 800, 600, object_type=ObjectType.GREENHOUSE),
+    "tool-shed": lambda: RectangleItem(0, 0, 300, 200, object_type=ObjectType.TOOL_SHED),
+    "tree": lambda: CircleItem(500, 500, 80, object_type=ObjectType.TREE),
+    "shrub": lambda: CircleItem(500, 500, 80, object_type=ObjectType.SHRUB),
+    "path": lambda: _line_of(ObjectType.PATH),
+    "gravel-path": lambda: _line_of(ObjectType.PATH, PathFenceStyle.GRAVEL_PATH),
+    "fence": lambda: _line_of(ObjectType.FENCE),
+    "wall": lambda: _line_of(ObjectType.WALL),
+    "text": lambda: TextItem(200, 200, content="Hello"),
+    "callout": lambda: CalloutItem(QPointF(0, 0), QPointF(80, -60), content="Look"),
+}
+
+
+def _new_value(item: Any, key: str) -> Any:
+    """A valid value for ``key`` on ``item`` that differs from the current one."""
+    from open_garden_planner.ui.object_property_apply import item_facts, read_property
+
+    spec = BY_KEY[key]
+    row = spec.describe(item_facts(item))
+    current = read_property(item, key)
+    if spec.value_type == "text":
+        return "Changed" if current != "Changed" else "Other"
+    if spec.value_type == "bool":
+        return not current if current is not None else True
+    if spec.value_type == "color":
+        return "#123456" if current != "#123456" else "#654321"
+    if spec.value_type == "choice":
+        return next(c for c in row["choices"] if c != current and c is not None)
+    low, high = row["minimum"], row["maximum"]
+    for share in (0.25, 0.5, 0.75):
+        candidate = round(low + (high - low) * share, 1)
+        if candidate != current:
+            return candidate
+    raise AssertionError(key)
+
+
+def _sweep(key: str) -> Callable[[OpContext, Any], Any]:
+    return lambda ctx, it: ops.set_object_properties(
+        ctx, item_ids=[_id(it)], properties={key: _new_value(it, key)})
+
+
 def _exactness_rows() -> list[Any]:
     from open_garden_planner.core.object_types import get_valid_types_for_shape
     from open_garden_planner.ui.object_property_apply import lifetime_date_command, trait_command
@@ -671,20 +739,48 @@ def test_one_undo_restores_the_saved_item_exactly(
         assert request.node.callspec.id in _RELOADS_AS_ANOTHER_KIND, type(reloaded)
         variants = variants[:1]
     for variant, item in variants:
-        before = _saved(item)
-        depth = ctx.command_manager.undo_depth
-        result = write(ctx, item)  # no refusal is caught: every variant is really written
-        assert ctx.command_manager.undo_depth == depth + 1, variant
-        changed = (result["changed_item_ids"] if isinstance(result, dict)
-                   else ops._changed_ids(result))
-        assert changed == [_id(item)], variant
-        after = _saved(item)
-        assert after != before, f"{variant}: the write changed nothing a save writes"
-        ctx.command_manager.undo()
-        assert _saved(item) == before, variant
-        ctx.command_manager.redo()
-        assert _saved(item) == after, f"{variant}: redo"
-        ctx.command_manager.undo()
+        _check_exact(ctx, item, write, variant)
+
+
+def _check_exact(ctx: OpContext, item: Any, write: Callable[[OpContext, Any], Any],
+                 variant: str) -> None:
+    """Write, then: one undo step, the item reported changed, the save changed, one undo
+    gives the saved item back exactly, and a redo gives the written one."""
+    before = _saved(item)
+    depth = ctx.command_manager.undo_depth
+    result = write(ctx, item)  # no refusal is caught: every variant is really written
+    assert ctx.command_manager.undo_depth == depth + 1, variant
+    changed = (result["changed_item_ids"] if isinstance(result, dict)
+               else ops._changed_ids(result))
+    assert changed == [_id(item)], variant
+    after = _saved(item)
+    assert after != before, f"{variant}: the write changed nothing a save writes"
+    ctx.command_manager.undo()
+    assert _saved(item) == before, f"{variant}: undo"
+    ctx.command_manager.redo()
+    assert _saved(item) == after, f"{variant}: redo"
+    ctx.command_manager.undo()
+
+
+@pytest.mark.parametrize("maker", list(SWEEP_MAKERS))
+def test_every_key_on_every_kind_undoes_exactly(ctx: OpContext, maker: str) -> None:
+    """EVERY table key the object has, written on a fresh and a reloaded object of
+    every sweep kind with a value in that object's range: one undo restores the saved
+    item exactly (#816 review round 2: a fresh sprite-painted item's stroke keys)."""
+    from open_garden_planner.core.object_properties import PROPERTIES
+    from open_garden_planner.ui.object_property_apply import item_facts
+
+    make = SWEEP_MAKERS[maker]
+    failures = []
+    for spec in PROPERTIES:
+        if not spec.applies(item_facts(make())):
+            continue
+        for variant, item in (("fresh", _add(ctx, make())), ("reloaded", _reloaded(ctx, make()))):
+            try:
+                _check_exact(ctx, item, _sweep(spec.key), variant)
+            except (AssertionError, PropertyRefused) as error:
+                failures.append(f"{spec.key} ({variant}): {str(error).splitlines()[0]}")
+    assert not failures, "\n".join(failures)
 
 
 def test_a_reference_point_has_no_generic_property_or_type(ctx: OpContext) -> None:
