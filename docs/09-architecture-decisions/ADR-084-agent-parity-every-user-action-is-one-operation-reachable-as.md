@@ -497,3 +497,75 @@ unchanged; only the #812 declarations are added.
 - **The gravel colour row (#1046)** of the Properties panel is bound with `bind_signal`: the
   preset combo as `op="set_object_properties"` (a preset is a fill or stroke colour edit
   through the table), the row's visibility refresh as `view_only`. No G7 number was raised.
+
+## ADR-084 addendum: several objects at once (#817)
+
+The seven selection tools (`delete_objects`, `move_objects`, `group_objects`,
+`ungroup_objects`, `align_objects`, `distribute_objects`, `arrange_objects`), their operations
+in the new `ui/operations/selection.py` domain, the result type `ObjectsWriteResult` and the
+decisions the issue left to the implementer.
+
+- **Shared body under each operation.** A GUI selection holds items an id cannot name
+  (construction lines, dimension marks) and, while a group is drilled into, group members the
+  agent must not address. So each GUI method runs a **shared body that takes live items**
+  (`group_items`, `ungroup_groups`, `align_selection`, `distribute_selection`, `arrange_items`,
+  `objects.delete_items`, `carried_plants`), keeping its own selection filter and status
+  messages; the operation resolves the ids with the agent's refusals and runs the same body.
+  This is `delete_items` under `delete_object` (#813), not a second copy of the logic. The
+  alternative (the GUI passes ids to the `@operation`) would drop every item without an id from
+  an Align or a Delete. The nudge keeps its own branches (drill-down member, constraint
+  propagation, FIXED anchors) and shares `carried_plants` and `move_command`.
+- **A `selection` domain.** The seven operations are one module (`ui/operations/selection.py`),
+  the tools one (`agent_api/tools/selection.py`), the scenarios one
+  (`tests/parity/scenarios/selection.py`): they share one id resolver (`resolve_targets`) and
+  the shared bodies, and adding them to `objects` would have interleaved them with the
+  single-object tools.
+- **Compass meaning of the modes (measured).** In the Y-up scene `AlignMode.TOP` moves objects
+  to the smallest y and `BOTTOM` to the largest, so `TOP` aligns the SOUTH edges and `BOTTOM`
+  the NORTH edges, which is the opposite of the word on screen (the view is flipped); `LEFT`
+  and `RIGHT` are west and east. `distribute_objects` sorts by centre and keeps the two
+  outermost, so its result does not depend on which end counts as first. The owner may decide
+  that the menu's Align Top and Bottom are a bug; until then the tool is "as the GUI" (the
+  issue's rule) and its description says what really happens in map terms. Pinned by
+  `tests/unit/test_selection_operations.py` (both the scene numbers and the screen position
+  through the view's transform).
+- **Fixed-choice parameters are `Literal` names, not the `Enum`.** `AlignMode` and
+  `DistributeMode` are `auto()` integers: an `Enum` in the tool signature would publish
+  `1..6`. The tools use `Literal["LEFT", ...]`, and a test pins each `Literal` equal to its
+  enum's member names (and `ArrangeMode`'s values).
+- **`ObjectsWriteResult` lives in `core/agent/schema.py`** (the issue says `agent_api/schema.py`,
+  which moved to `core/agent/` in #813), as its own model so `WriteResult`'s published schema
+  does not change.
+- **Align and distribute refuse a constrained object** (and a plant a bed carries, and a member
+  of a moved group) until #825, as every geometry tool does; the GUI does not (the issue's
+  rows say "as the GUI", the standing rule says constraints refuse). `move_objects` carries the
+  plants of a bed (also of a bed inside a moved group) like the nudge, but refuses where the
+  nudge would let the solver move them.
+- **No background-image refusal.** The background image has no `item_id`, so no id can name it;
+  `group_objects` answers `unknown_object`. A roof ridge id is refused (`roof_ridge`) with the
+  advice to pass its house.
+- **Ungroup refusals follow `can_ungroup`**, not "is a smart symbol" (Smart Symbols were
+  removed in #1030/#1022): `unsupported_transform` for a group whose transform or members it
+  cannot hand back. Members land on the GROUP's layer (PF-PER-27); `layer_id` reports it when
+  all the groups share one, else null.
+- **`delete_objects` answers the GUI's dialog as a parameter**: `contained_plants` is
+  `"keep"` (default, as `delete_object`) or `"delete"`. `delete_object`'s own parameter stays
+  unexposed (the gap above is unchanged; the new tool closes it for lists).
+- **A real defect fixed on the way.** `delete_items` collected an item's constraints through
+  the graph's adjacency set, whose iteration order changes from run to run, so the undo
+  re-added them in a random order and the plan differed from before (a flaky exact-restore).
+  It now removes them newest first, so one undo restores the graph in its own order
+  (`test_delete_puts_the_constraints_back_in_their_original_order`, red before the fix).
+- **Hints.** All seven tools are `additive=False, idempotent=False`: a repeated `move`,
+  `align` or `distribute` is not guaranteed to leave the plan bit for bit as the first call
+  did (floating point), and an idempotent declaration would need a repeat case in
+  `test_agent_api_idempotent_hints.py`. A client simply does not retry them blindly.
+- **Toolsets.** `core` for delete, move, group, ungroup and arrange (as `delete_object`,
+  `move_object` and `arrange_object`); `cad` for align and distribute (as the other
+  geometry-changing tools).
+- **Gates.** `canvas_view.py` no longer constructs `GroupCommand`, `UngroupCommand`,
+  `DeleteItemsCommand` or an align command; `ui/canvas/plant_grid_tool.py` keeps its
+  `GroupCommand` (a creation flow, outside this issue). The G1 baseline fell for
+  `AlignItemsCommand` (3 to 1), `CompoundCommand` (9 to 8), `GroupCommand` (2 to 1) and
+  `UngroupCommand` (1 to 0), `execute` (98 to 93); G7's `qaction`, `connect:triggered` and the
+  Delete, G, arrow and nudge key sets fell with the entries now declared `op=`.

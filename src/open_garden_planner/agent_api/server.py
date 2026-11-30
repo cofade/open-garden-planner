@@ -60,6 +60,7 @@ from open_garden_planner.agent_api.tools import prompts as prompts_tools
 from open_garden_planner.agent_api.tools import properties as properties_tools
 from open_garden_planner.agent_api.tools import render as render_tools
 from open_garden_planner.agent_api.tools import resources as resources_tools
+from open_garden_planner.agent_api.tools import selection as selection_tools
 
 if TYPE_CHECKING:
     import uvicorn
@@ -397,6 +398,7 @@ def build_server(
     )
     plan_tools.register(r, providers)
     objects_tools.register(r, providers)
+    selection_tools.register(r, providers)
     geometry_tools.register(r, providers)
     properties_tools.register(r, providers)
     layers_tools.register(r, providers)

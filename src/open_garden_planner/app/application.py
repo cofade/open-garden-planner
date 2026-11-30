@@ -1329,7 +1329,7 @@ class GardenPlannerApp(QMainWindow):
         menu.addAction(duplicate_action)
 
         # Delete
-        self._delete_action = QAction(self.tr("&Delete"), self)
+        self._delete_action = bind_action(self.tr("&Delete"), op="delete_objects", parent=self)
         self._delete_action.setShortcut(QKeySequence("Delete"))
         self._delete_action.setStatusTip(self.tr("Delete selected objects"))
         self._set_action_icon(self._delete_action, "delete")
@@ -1360,53 +1360,69 @@ class GardenPlannerApp(QMainWindow):
         align_menu = menu.addMenu(self.tr("Ali&gn && Distribute"))
         self._set_action_icon(align_menu.menuAction(), "align")
 
-        align_left = QAction(self.tr("Align &Left"), self)
+        align_left = bind_action(
+            self.tr("Align &Left"), op="align_objects", parent=self,
+            triggered=self._on_align_left,
+        )
         align_left.setStatusTip(self.tr("Align selected objects to the left edge"))
-        align_left.triggered.connect(self._on_align_left)
         self._set_action_icon(align_left, "align_left")
         align_menu.addAction(align_left)
 
-        align_right = QAction(self.tr("Align &Right"), self)
+        align_right = bind_action(
+            self.tr("Align &Right"), op="align_objects", parent=self,
+            triggered=self._on_align_right,
+        )
         align_right.setStatusTip(self.tr("Align selected objects to the right edge"))
-        align_right.triggered.connect(self._on_align_right)
         self._set_action_icon(align_right, "align_right")
         align_menu.addAction(align_right)
 
-        align_top = QAction(self.tr("Align &Top"), self)
+        align_top = bind_action(
+            self.tr("Align &Top"), op="align_objects", parent=self,
+            triggered=self._on_align_top,
+        )
         align_top.setStatusTip(self.tr("Align selected objects to the top edge"))
-        align_top.triggered.connect(self._on_align_top)
         self._set_action_icon(align_top, "align_top")
         align_menu.addAction(align_top)
 
-        align_bottom = QAction(self.tr("Align &Bottom"), self)
+        align_bottom = bind_action(
+            self.tr("Align &Bottom"), op="align_objects", parent=self,
+            triggered=self._on_align_bottom,
+        )
         align_bottom.setStatusTip(self.tr("Align selected objects to the bottom edge"))
-        align_bottom.triggered.connect(self._on_align_bottom)
         self._set_action_icon(align_bottom, "align_bottom")
         align_menu.addAction(align_bottom)
 
-        align_center_h = QAction(self.tr("Align Center &Horizontally"), self)
+        align_center_h = bind_action(
+            self.tr("Align Center &Horizontally"), op="align_objects", parent=self,
+            triggered=self._on_align_center_h,
+        )
         align_center_h.setStatusTip(self.tr("Align selected objects to horizontal center"))
-        align_center_h.triggered.connect(self._on_align_center_h)
         self._set_action_icon(align_center_h, "align_center_h")
         align_menu.addAction(align_center_h)
 
-        align_center_v = QAction(self.tr("Align Center &Vertically"), self)
+        align_center_v = bind_action(
+            self.tr("Align Center &Vertically"), op="align_objects", parent=self,
+            triggered=self._on_align_center_v,
+        )
         align_center_v.setStatusTip(self.tr("Align selected objects to vertical center"))
-        align_center_v.triggered.connect(self._on_align_center_v)
         self._set_action_icon(align_center_v, "align_center_v")
         align_menu.addAction(align_center_v)
 
         align_menu.addSeparator()
 
-        dist_h = QAction(self.tr("&Distribute Horizontal"), self)
+        dist_h = bind_action(
+            self.tr("&Distribute Horizontal"), op="distribute_objects", parent=self,
+            triggered=self._on_distribute_horizontal,
+        )
         dist_h.setStatusTip(self.tr("Distribute selected objects with equal horizontal spacing"))
-        dist_h.triggered.connect(self._on_distribute_horizontal)
         self._set_action_icon(dist_h, "distribute_h")
         align_menu.addAction(dist_h)
 
-        dist_v = QAction(self.tr("D&istribute Vertical"), self)
+        dist_v = bind_action(
+            self.tr("D&istribute Vertical"), op="distribute_objects", parent=self,
+            triggered=self._on_distribute_vertical,
+        )
         dist_v.setStatusTip(self.tr("Distribute selected objects with equal vertical spacing"))
-        dist_v.triggered.connect(self._on_distribute_vertical)
         self._set_action_icon(dist_v, "distribute_v")
         align_menu.addAction(dist_v)
 
@@ -1414,47 +1430,55 @@ class GardenPlannerApp(QMainWindow):
         arrange_menu = menu.addMenu(self.tr("Arra&nge"))
         self._set_action_icon(arrange_menu.menuAction(), "arrange")
 
-        self._arrange_front_action = QAction(self.tr("Bring to &Front"), self)
+        self._arrange_front_action = bind_action(
+            self.tr("Bring to &Front"), op="arrange_objects", parent=self,
+            triggered=self._on_arrange_front,
+        )
         self._arrange_front_action.setShortcuts(
             [QKeySequence("Ctrl+Shift+]"), QKeySequence("Ctrl+Shift+Up")]
         )
         self._arrange_front_action.setStatusTip(
             self.tr("Bring the selected objects to the front of their layer")
         )
-        self._arrange_front_action.triggered.connect(self._on_arrange_front)
         self._set_action_icon(self._arrange_front_action, "arrange_front")
         arrange_menu.addAction(self._arrange_front_action)
 
-        self._arrange_forward_action = QAction(self.tr("Bring F&orward"), self)
+        self._arrange_forward_action = bind_action(
+            self.tr("Bring F&orward"), op="arrange_objects", parent=self,
+            triggered=self._on_arrange_forward,
+        )
         self._arrange_forward_action.setShortcuts(
             [QKeySequence("Ctrl+]"), QKeySequence("Ctrl+Up")]
         )
         self._arrange_forward_action.setStatusTip(
             self.tr("Bring the selected objects one step forward")
         )
-        self._arrange_forward_action.triggered.connect(self._on_arrange_forward)
         self._set_action_icon(self._arrange_forward_action, "arrange_forward")
         arrange_menu.addAction(self._arrange_forward_action)
 
-        self._arrange_backward_action = QAction(self.tr("Send Back&ward"), self)
+        self._arrange_backward_action = bind_action(
+            self.tr("Send Back&ward"), op="arrange_objects", parent=self,
+            triggered=self._on_arrange_backward,
+        )
         self._arrange_backward_action.setShortcuts(
             [QKeySequence("Ctrl+["), QKeySequence("Ctrl+Down")]
         )
         self._arrange_backward_action.setStatusTip(
             self.tr("Send the selected objects one step backward")
         )
-        self._arrange_backward_action.triggered.connect(self._on_arrange_backward)
         self._set_action_icon(self._arrange_backward_action, "arrange_backward")
         arrange_menu.addAction(self._arrange_backward_action)
 
-        self._arrange_back_action = QAction(self.tr("Send to &Back"), self)
+        self._arrange_back_action = bind_action(
+            self.tr("Send to &Back"), op="arrange_objects", parent=self,
+            triggered=self._on_arrange_back,
+        )
         self._arrange_back_action.setShortcuts(
             [QKeySequence("Ctrl+Shift+["), QKeySequence("Ctrl+Shift+Down")]
         )
         self._arrange_back_action.setStatusTip(
             self.tr("Send the selected objects to the back of their layer")
         )
-        self._arrange_back_action.triggered.connect(self._on_arrange_back)
         self._set_action_icon(self._arrange_back_action, "arrange_back")
         arrange_menu.addAction(self._arrange_back_action)
 

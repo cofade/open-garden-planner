@@ -146,6 +146,14 @@ WRITE_TOOL_NAMES = frozenset(
         "set_layer_property",
         # #813: the worked example of the operations layer.
         "reorder_layers",
+        # #817: the seven tools that act on several objects at once.
+        "delete_objects",
+        "move_objects",
+        "group_objects",
+        "ungroup_objects",
+        "align_objects",
+        "distribute_objects",
+        "arrange_objects",
         # #816: the object property table, type change and plant details.
         "set_object_properties",
         "change_object_type",
@@ -227,7 +235,7 @@ def test_registry_gates_exactly_the_hand_written_write_tools() -> None:
 def test_write_tool_names_count() -> None:
     # 32 scene/document writes (reorder_layers since #813, three property writes since
     # #816, set_object_height since #1043) plus the four file tools (#812).
-    assert len(WRITE_TOOL_NAMES) == 36
+    assert len(WRITE_TOOL_NAMES) == 43
 
 
 @pytest.mark.parametrize("name", FILE_TOOL_NAMES)

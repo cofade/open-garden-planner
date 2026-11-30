@@ -60,7 +60,7 @@
     "AddPestLogCommand": 1,
     "AddSoilTestCommand": 1,
     "AddVertexCommand": 1,
-    "AlignItemsCommand": 3,
+    "AlignItemsCommand": 1,
     "ApplySpeciesCommand": 1,
     "ArrangeItemsCommand": 1,
     "ArrayAlongPathCommand": 1,
@@ -70,7 +70,7 @@
     "ChangeObjectTypeCommand": 1,
     "ChangePropertyCommand": 5,
     "CircularArrayCommand": 1,
-    "CompoundCommand": 9,
+    "CompoundCommand": 8,
     "CreateItemCommand": 4,
     "CreateItemsCommand": 6,
     "DeleteCameraTourCommand": 1,
@@ -91,7 +91,7 @@
     "FilletCornerCommand": 1,
     "FoodForestLayersCommand": 1,
     "GridArrayCommand": 1,
-    "GroupCommand": 2,
+    "GroupCommand": 1,
     "GuildMembershipCommand": 4,
     "InsertGuildCommand": 1,
     "LinearArrayCommand": 1,
@@ -116,11 +116,10 @@
     "SplitShapeCommand": 1,
     "TrimPolygonCommand": 1,
     "TrimPolylineCommand": 1,
-    "TrimRectangleCommand": 1,
-    "UngroupCommand": 1
+    "TrimRectangleCommand": 1
   },
   "G1_stack_calls": {
-    "execute": 98,
+    "execute": 93,
     "register_applied": 8,
     "register_applied_with_membership": 9
   },
@@ -210,11 +209,11 @@
   },
   "G3_constructions": {},
   "g7": {
-    "qaction": 115,
+    "qaction": 102,
     "qshortcut": 1,
     "add_action_text": 83,
     "connect:clicked": 144,
-    "connect:triggered": 132,
+    "connect:triggered": 120,
     "connect:toggled": 29,
     "connect:activated": 2,
     "connect:currentIndexChanged": 48,
@@ -253,22 +252,10 @@
     "key:CalloutTool.key_press": [
       "Key_Escape"
     ],
-    "key:CanvasView._move_selected_items": [
-      "Key_Down",
-      "Key_Left",
-      "Key_Right",
-      "Key_Up"
-    ],
     "key:CanvasView.keyPressEvent": [
       "Key_C",
       "Key_D",
-      "Key_Delete",
-      "Key_Down",
       "Key_Escape",
-      "Key_G",
-      "Key_Left",
-      "Key_Right",
-      "Key_Up",
       "Key_V",
       "Key_X"
     ],

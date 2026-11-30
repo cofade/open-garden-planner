@@ -6026,6 +6026,13 @@
         "set_object_position",
         "delete_object",
         "arrange_object",
+        "delete_objects",
+        "move_objects",
+        "group_objects",
+        "ungroup_objects",
+        "align_objects",
+        "distribute_objects",
+        "arrange_objects",
         "get_geometry",
         "resize_object",
         "rotate_object",
@@ -6502,6 +6509,123 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
+          "description": "Align several objects to the edge or centre of the whole set in ONE undoable step.\n\n        There is no anchor object: the reference is the bounding box of ALL the\n        listed objects, and each object slides along one axis only. Compass meaning\n        of each mode, measured in the plan's frame (x east, y north):\n        'LEFT' aligns every object's WEST edge to the westernmost edge of the set;\n        'RIGHT' aligns every EAST edge to the easternmost edge;\n        'CENTER_H' puts every object's centre on the set's central north-south line\n        (objects slide east or west);\n        'TOP' aligns every object's SOUTH edge to the southernmost edge of the set --\n        the lowest edge on screen, NOT the northern one the word suggests, because\n        the app's Align Top works on the smallest y;\n        'BOTTOM' aligns every NORTH edge to the northernmost edge of the set (the\n        highest on screen);\n        'CENTER_V' puts every object's centre on the set's central east-west line\n        (objects slide north or south).\n        Rotated objects and groups use their outer frame. Each object's move is\n        clamped so it stays on the canvas, and a bed's plants and bound reference\n        points go with it.\n\n        Fails, changing nothing, if fewer than 2 ids are given, if the list names an\n        object twice, if an id is invalid, unknown, a group member, a journal pin or\n        on a locked layer, if any object (or a member of a group) takes part in a\n        geometric constraint (inspect with get_geometry, remove it in the app), or\n        if nothing would move because the objects are already aligned.\n\n        Args:\n            item_ids: Stable UUIDs of the objects (from list_objects), at least 2,\n                each at most once.\n            mode: 'LEFT', 'RIGHT', 'TOP', 'BOTTOM', 'CENTER_H' or 'CENTER_V', as\n                described above.\n        ",
+          "inputSchema": {
+            "properties": {
+              "item_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              },
+              "mode": {
+                "enum": [
+                  "LEFT",
+                  "RIGHT",
+                  "TOP",
+                  "BOTTOM",
+                  "CENTER_H",
+                  "CENTER_V"
+                ],
+                "title": "Mode",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_ids",
+              "mode"
+            ],
+            "title": "align_objectsArguments",
+            "type": "object"
+          },
+          "name": "align_objects",
+          "outputSchema": {
+            "description": "Result of a write tool that acts on SEVERAL objects at once (#817).\n\nThe seven selection tools (``delete_objects``, ``move_objects``, ``group_objects``,\n``ungroup_objects``, ``align_objects``, ``distribute_objects``, ``arrange_objects``)\nreturn it. Its own model rather than ``WriteResult`` actions, so the shared write\nresult's schema (and every other write tool's published output schema) stays\nunchanged; a field that does not apply to a tool keeps its zero or null default.",
+            "properties": {
+              "action": {
+                "description": "The mutation performed.",
+                "enum": [
+                  "delete_objects",
+                  "move_objects",
+                  "group_objects",
+                  "ungroup_objects",
+                  "align_objects",
+                  "distribute_objects",
+                  "arrange_objects"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "children_moved": {
+                "default": 0,
+                "description": "move_objects: how many EXTRA objects moved with the ones asked for (the plants a moved bed, container or trellis carries). 0 for every other tool.",
+                "title": "Children Moved",
+                "type": "integer"
+              },
+              "constraints_removed": {
+                "default": 0,
+                "description": "delete_objects: how many geometric constraints were removed because they referenced a deleted object (restored by the same undo). 0 otherwise.",
+                "title": "Constraints Removed",
+                "type": "integer"
+              },
+              "created_ids": {
+                "description": "Ids of objects the call created: group_objects returns the new group's id here. Empty for every other tool.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Created Ids",
+                "type": "array"
+              },
+              "deleted_count": {
+                "default": 0,
+                "description": "delete_objects: how many objects were removed in all, counting the ones it took along (contained plants when contained_plants='delete', a house's linked roof ridge). 0 for every other tool.",
+                "title": "Deleted Count",
+                "type": "integer"
+              },
+              "item_ids": {
+                "description": "The objects acted on. For ungroup_objects, the members the groups released (the group ids are gone); for every other tool, the ids that were passed in.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              },
+              "layer_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The layer the result ended on: group_objects moves every member onto the new group's layer (the first member's) and returns it here; ungroup_objects returns the layer the freed members were put on when all the groups shared it. Null for the other tools.",
+                "title": "Layer Id"
+              },
+              "undo_description": {
+                "description": "What one undo (Ctrl+Z, or the undo tool) reverses: the whole call, every object together.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "item_ids"
+            ],
+            "title": "ObjectsWriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
           "description": "Bring to front / bring forward / send backward / send to back.\n\n            Reorders one object within its OWN layer only — never across\n            layers. 'bring_to_front'/'send_to_back' move it to the top/bottom\n            of its layer; 'bring_forward'/'send_backward' step it past the\n            single nearest object in its layer whose bounding box OVERLAPS it\n            (a non-overlapping neighbour is skipped entirely).\n\n            A ground surface without a height (a lawn, path, terrace,\n            driveway, pond or in-ground bed) is always drawn below the other\n            objects, so it is arranged among the ground surfaces of its layer\n            only, and any other object among the rest only: at the edge of its\n            group an object is \"already at front/back\". The returned\n            stack_index says where it is drawn.\n\n            A bed/container carries its contained plants along as one block\n            (their relative order among themselves is kept), and a plant can\n            never be arranged below its own bed — 'send_to_back'/\n            'send_backward' on a lone plant stops just above its bed rather\n            than reaching further down, which correctly reports as a refusal\n            (\"already at back\") when the plant is already there. An\n            in-ground bed without a height moves alone, among the ground\n            surfaces: its plants are drawn in the other group and stay where\n            they are.\n\n            Fails (raises, nothing changed) when the object is already at the\n            front/back of its layer, or when bring_forward/send_backward finds\n            no overlapping object to step past. Also fails, like every D2\n            write tool, if the object is on a locked layer, is a journal pin,\n            or is a member of a group. Exactly one undo step.\n\n            Args:\n                item_id: The object's stable UUID (from list_objects/get_object).\n                action: One of 'bring_to_front', 'bring_forward',\n                    'send_backward', 'send_to_back'.\n            ",
           "inputSchema": {
             "properties": {
@@ -6813,6 +6937,121 @@
               "undo_description"
             ],
             "title": "WriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Bring several objects to the front / forward, or send them backward / to the\n        back, in ONE undoable step.\n\n        Reorders the listed objects within their OWN layer only, never across layers;\n        objects on different layers are each arranged in their own layer. The listed\n        objects move together as a block and keep their order among themselves.\n        'bring_to_front'/'send_to_back' move them to the top/bottom of their layer;\n        'bring_forward'/'send_backward' step them past the single nearest object of\n        the layer that OVERLAPS them and is not listed (a non-overlapping neighbour is\n        skipped entirely). A ground surface without a height (lawn, path, terrace,\n        pond, in-ground bed) is always drawn below the other objects and is arranged\n        among the ground surfaces only. A bed carries its plants along, and a plant\n        never goes below its own bed.\n\n        Fails, changing nothing, if the list is empty or names an object twice, if an\n        id is invalid, unknown, a group member, a journal pin or on a locked layer,\n        or if the order would not change; the error then names the outcome word:\n        already_at_front, already_at_back, no_overlap_above, no_overlap_below, or\n        nothing_selected (no listed object is on a layer that can be arranged).\n\n        Args:\n            item_ids: Stable UUIDs of the objects (from list_objects), each at most\n                once.\n            action: 'bring_to_front', 'bring_forward', 'send_backward' or\n                'send_to_back'.\n        ",
+          "inputSchema": {
+            "properties": {
+              "action": {
+                "enum": [
+                  "bring_to_front",
+                  "bring_forward",
+                  "send_backward",
+                  "send_to_back"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "item_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              }
+            },
+            "required": [
+              "item_ids",
+              "action"
+            ],
+            "title": "arrange_objectsArguments",
+            "type": "object"
+          },
+          "name": "arrange_objects",
+          "outputSchema": {
+            "description": "Result of a write tool that acts on SEVERAL objects at once (#817).\n\nThe seven selection tools (``delete_objects``, ``move_objects``, ``group_objects``,\n``ungroup_objects``, ``align_objects``, ``distribute_objects``, ``arrange_objects``)\nreturn it. Its own model rather than ``WriteResult`` actions, so the shared write\nresult's schema (and every other write tool's published output schema) stays\nunchanged; a field that does not apply to a tool keeps its zero or null default.",
+            "properties": {
+              "action": {
+                "description": "The mutation performed.",
+                "enum": [
+                  "delete_objects",
+                  "move_objects",
+                  "group_objects",
+                  "ungroup_objects",
+                  "align_objects",
+                  "distribute_objects",
+                  "arrange_objects"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "children_moved": {
+                "default": 0,
+                "description": "move_objects: how many EXTRA objects moved with the ones asked for (the plants a moved bed, container or trellis carries). 0 for every other tool.",
+                "title": "Children Moved",
+                "type": "integer"
+              },
+              "constraints_removed": {
+                "default": 0,
+                "description": "delete_objects: how many geometric constraints were removed because they referenced a deleted object (restored by the same undo). 0 otherwise.",
+                "title": "Constraints Removed",
+                "type": "integer"
+              },
+              "created_ids": {
+                "description": "Ids of objects the call created: group_objects returns the new group's id here. Empty for every other tool.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Created Ids",
+                "type": "array"
+              },
+              "deleted_count": {
+                "default": 0,
+                "description": "delete_objects: how many objects were removed in all, counting the ones it took along (contained plants when contained_plants='delete', a house's linked roof ridge). 0 for every other tool.",
+                "title": "Deleted Count",
+                "type": "integer"
+              },
+              "item_ids": {
+                "description": "The objects acted on. For ungroup_objects, the members the groups released (the group ids are gone); for every other tool, the ids that were passed in.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              },
+              "layer_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The layer the result ended on: group_objects moves every member onto the new group's layer (the first member's) and returns it here; ungroup_objects returns the layer the freed members were put on when all the groups shared it. Null for the other tools.",
+                "title": "Layer Id"
+              },
+              "undo_description": {
+                "description": "What one undo (Ctrl+Z, or the undo tool) reverses: the whole call, every object together.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "item_ids"
+            ],
+            "title": "ObjectsWriteResult",
             "type": "object"
           }
         },
@@ -8428,6 +8667,119 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
+          "description": "Delete several objects from the plan in ONE undoable step.\n\n        Everything the single delete_object does, for a list: a house's linked roof\n        ridge is deleted with it, and every geometric constraint that references a\n        deleted object is removed. One undo (Ctrl+Z) restores all of it together:\n        the objects, their links and the constraints.\n\n        contained_plants answers the question the app asks when a bed, container or\n        trellis that holds plants is deleted: 'keep' (the default) leaves the plants\n        in the plan and detaches them from the bed (they have no parent bed\n        afterwards; undo re-links them); 'delete' deletes the plants too. The\n        result's deleted_count counts every object removed, including such plants\n        and ridges.\n\n        Fails, changing nothing, if the list is empty or names an object twice, if\n        any id is invalid or unknown, is a member of a group (address the group\n        itself), is a journal pin (not supported) or is on a locked layer (unlock\n        it first with set_layer_property(layer_id, locked=False)).\n\n        Args:\n            item_ids: Stable UUIDs of the objects to delete (from list_objects),\n                each at most once.\n            contained_plants: 'keep' or 'delete', as described above.\n        ",
+          "inputSchema": {
+            "properties": {
+              "contained_plants": {
+                "default": "keep",
+                "enum": [
+                  "keep",
+                  "delete"
+                ],
+                "title": "Contained Plants",
+                "type": "string"
+              },
+              "item_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              }
+            },
+            "required": [
+              "item_ids"
+            ],
+            "title": "delete_objectsArguments",
+            "type": "object"
+          },
+          "name": "delete_objects",
+          "outputSchema": {
+            "description": "Result of a write tool that acts on SEVERAL objects at once (#817).\n\nThe seven selection tools (``delete_objects``, ``move_objects``, ``group_objects``,\n``ungroup_objects``, ``align_objects``, ``distribute_objects``, ``arrange_objects``)\nreturn it. Its own model rather than ``WriteResult`` actions, so the shared write\nresult's schema (and every other write tool's published output schema) stays\nunchanged; a field that does not apply to a tool keeps its zero or null default.",
+            "properties": {
+              "action": {
+                "description": "The mutation performed.",
+                "enum": [
+                  "delete_objects",
+                  "move_objects",
+                  "group_objects",
+                  "ungroup_objects",
+                  "align_objects",
+                  "distribute_objects",
+                  "arrange_objects"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "children_moved": {
+                "default": 0,
+                "description": "move_objects: how many EXTRA objects moved with the ones asked for (the plants a moved bed, container or trellis carries). 0 for every other tool.",
+                "title": "Children Moved",
+                "type": "integer"
+              },
+              "constraints_removed": {
+                "default": 0,
+                "description": "delete_objects: how many geometric constraints were removed because they referenced a deleted object (restored by the same undo). 0 otherwise.",
+                "title": "Constraints Removed",
+                "type": "integer"
+              },
+              "created_ids": {
+                "description": "Ids of objects the call created: group_objects returns the new group's id here. Empty for every other tool.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Created Ids",
+                "type": "array"
+              },
+              "deleted_count": {
+                "default": 0,
+                "description": "delete_objects: how many objects were removed in all, counting the ones it took along (contained plants when contained_plants='delete', a house's linked roof ridge). 0 for every other tool.",
+                "title": "Deleted Count",
+                "type": "integer"
+              },
+              "item_ids": {
+                "description": "The objects acted on. For ungroup_objects, the members the groups released (the group ids are gone); for every other tool, the ids that were passed in.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              },
+              "layer_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The layer the result ended on: group_objects moves every member onto the new group's layer (the first member's) and returns it here; ungroup_objects returns the layer the freed members were put on when all the groups shared it. Null for the other tools.",
+                "title": "Layer Id"
+              },
+              "undo_description": {
+                "description": "What one undo (Ctrl+Z, or the undo tool) reverses: the whole call, every object together.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "item_ids"
+            ],
+            "title": "ObjectsWriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
           "description": "Delete one polygon/polyline vertex (exactly one undo step).\n\n            A polygon must retain at least three vertices and a polyline at\n            least two; a deletion that would cross that minimum is refused with\n            no scene or history change. Call ``get_geometry`` first and refuse\n            constrained objects.\n\n            Args:\n                item_id: Polygon or polyline UUID.\n                index: Existing zero-based vertex index to remove.\n            ",
           "inputSchema": {
             "properties": {
@@ -8733,6 +9085,119 @@
               "undo_description"
             ],
             "title": "WriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Space several objects at equal intervals in ONE undoable step.\n\n        The objects are sorted by the position of their centres along one axis. The\n        two outermost stay where they are and every object between them is moved\n        along that axis so the CENTRES are equally spaced (the gaps between edges are\n        equal only when the objects have the same size). 'HORIZONTAL' works along\n        the west-east axis: the westernmost and easternmost object stay and the\n        others slide east or west. 'VERTICAL' works along the south-north axis: the\n        southernmost and northernmost object stay and the others slide north or\n        south. The result does not depend on which end is called first. Each move is\n        clamped so the object stays on the canvas, and a bed's plants go with it.\n\n        Fails, changing nothing, if fewer than 3 ids are given, if the list names an\n        object twice, if an id is invalid, unknown, a group member, a journal pin or\n        on a locked layer, if any object (or a member of a group) takes part in a\n        geometric constraint (inspect with get_geometry, remove it in the app), or\n        if nothing would move because the centres are already equally spaced.\n\n        Args:\n            item_ids: Stable UUIDs of the objects (from list_objects), at least 3,\n                each at most once.\n            mode: 'HORIZONTAL' (west-east) or 'VERTICAL' (south-north).\n        ",
+          "inputSchema": {
+            "properties": {
+              "item_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              },
+              "mode": {
+                "enum": [
+                  "HORIZONTAL",
+                  "VERTICAL"
+                ],
+                "title": "Mode",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_ids",
+              "mode"
+            ],
+            "title": "distribute_objectsArguments",
+            "type": "object"
+          },
+          "name": "distribute_objects",
+          "outputSchema": {
+            "description": "Result of a write tool that acts on SEVERAL objects at once (#817).\n\nThe seven selection tools (``delete_objects``, ``move_objects``, ``group_objects``,\n``ungroup_objects``, ``align_objects``, ``distribute_objects``, ``arrange_objects``)\nreturn it. Its own model rather than ``WriteResult`` actions, so the shared write\nresult's schema (and every other write tool's published output schema) stays\nunchanged; a field that does not apply to a tool keeps its zero or null default.",
+            "properties": {
+              "action": {
+                "description": "The mutation performed.",
+                "enum": [
+                  "delete_objects",
+                  "move_objects",
+                  "group_objects",
+                  "ungroup_objects",
+                  "align_objects",
+                  "distribute_objects",
+                  "arrange_objects"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "children_moved": {
+                "default": 0,
+                "description": "move_objects: how many EXTRA objects moved with the ones asked for (the plants a moved bed, container or trellis carries). 0 for every other tool.",
+                "title": "Children Moved",
+                "type": "integer"
+              },
+              "constraints_removed": {
+                "default": 0,
+                "description": "delete_objects: how many geometric constraints were removed because they referenced a deleted object (restored by the same undo). 0 otherwise.",
+                "title": "Constraints Removed",
+                "type": "integer"
+              },
+              "created_ids": {
+                "description": "Ids of objects the call created: group_objects returns the new group's id here. Empty for every other tool.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Created Ids",
+                "type": "array"
+              },
+              "deleted_count": {
+                "default": 0,
+                "description": "delete_objects: how many objects were removed in all, counting the ones it took along (contained plants when contained_plants='delete', a house's linked roof ridge). 0 for every other tool.",
+                "title": "Deleted Count",
+                "type": "integer"
+              },
+              "item_ids": {
+                "description": "The objects acted on. For ungroup_objects, the members the groups released (the group ids are gone); for every other tool, the ids that were passed in.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              },
+              "layer_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The layer the result ended on: group_objects moves every member onto the new group's layer (the first member's) and returns it here; ungroup_objects returns the layer the freed members were put on when all the groups shared it. Null for the other tools.",
+                "title": "Layer Id"
+              },
+              "undo_description": {
+                "description": "What one undo (Ctrl+Z, or the undo tool) reverses: the whole call, every object together.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "item_ids"
+            ],
+            "title": "ObjectsWriteResult",
             "type": "object"
           }
         },
@@ -11602,6 +12067,110 @@
         },
         {
           "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Group two or more objects into one movable unit in ONE undoable step.\n\n        The new group's id is returned in created_ids; address the group by that id\n        from now on (its members are no longer addressable one by one). IMPORTANT:\n        the group takes the layer of the FIRST member (in the order of item_ids)\n        that is on a layer, and EVERY member, everything inside a member that is\n        itself a group, and each member house's linked roof ridge is moved onto that\n        layer in the same step. The result's layer_id is the layer everything ended\n        up on. Undo (Ctrl+Z) dissolves the group and puts every object back on its\n        own layer.\n\n        Fails, changing nothing, if fewer than 2 ids are given, if the list names an\n        object twice, if an id is invalid or unknown, is a member of a group, a\n        journal pin or on a locked layer, or if an id names a roof ridge (a ridge\n        belongs to its house: pass the house instead).\n\n        Args:\n            item_ids: Stable UUIDs of the top-level objects to group (from\n                list_objects), at least 2, each at most once. The first one decides\n                the layer.\n        ",
+          "inputSchema": {
+            "properties": {
+              "item_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              }
+            },
+            "required": [
+              "item_ids"
+            ],
+            "title": "group_objectsArguments",
+            "type": "object"
+          },
+          "name": "group_objects",
+          "outputSchema": {
+            "description": "Result of a write tool that acts on SEVERAL objects at once (#817).\n\nThe seven selection tools (``delete_objects``, ``move_objects``, ``group_objects``,\n``ungroup_objects``, ``align_objects``, ``distribute_objects``, ``arrange_objects``)\nreturn it. Its own model rather than ``WriteResult`` actions, so the shared write\nresult's schema (and every other write tool's published output schema) stays\nunchanged; a field that does not apply to a tool keeps its zero or null default.",
+            "properties": {
+              "action": {
+                "description": "The mutation performed.",
+                "enum": [
+                  "delete_objects",
+                  "move_objects",
+                  "group_objects",
+                  "ungroup_objects",
+                  "align_objects",
+                  "distribute_objects",
+                  "arrange_objects"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "children_moved": {
+                "default": 0,
+                "description": "move_objects: how many EXTRA objects moved with the ones asked for (the plants a moved bed, container or trellis carries). 0 for every other tool.",
+                "title": "Children Moved",
+                "type": "integer"
+              },
+              "constraints_removed": {
+                "default": 0,
+                "description": "delete_objects: how many geometric constraints were removed because they referenced a deleted object (restored by the same undo). 0 otherwise.",
+                "title": "Constraints Removed",
+                "type": "integer"
+              },
+              "created_ids": {
+                "description": "Ids of objects the call created: group_objects returns the new group's id here. Empty for every other tool.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Created Ids",
+                "type": "array"
+              },
+              "deleted_count": {
+                "default": 0,
+                "description": "delete_objects: how many objects were removed in all, counting the ones it took along (contained plants when contained_plants='delete', a house's linked roof ridge). 0 for every other tool.",
+                "title": "Deleted Count",
+                "type": "integer"
+              },
+              "item_ids": {
+                "description": "The objects acted on. For ungroup_objects, the members the groups released (the group ids are gone); for every other tool, the ids that were passed in.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              },
+              "layer_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The layer the result ended on: group_objects moves every member onto the new group's layer (the first member's) and returns it here; ungroup_objects returns the layer the freed members were put on when all the groups shared it. Null for the other tools.",
+                "title": "Layer Id"
+              },
+              "undo_description": {
+                "description": "What one undo (Ctrl+Z, or the undo tool) reverses: the whole call, every object together.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "item_ids"
+            ],
+            "title": "ObjectsWriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
             "destructiveHint": false,
             "idempotentHint": true,
             "openWorldHint": false,
@@ -13408,6 +13977,120 @@
               "undo_description"
             ],
             "title": "WriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Move several objects by one relative offset in ONE undoable step.\n\n        The canvas is CAD Y-up: a positive dy moves the objects NORTH (up on\n        screen), a negative dy moves them SOUTH (down); a positive dx moves them\n        east (right), a negative dx west. Offsets are in scene centimetres, the same\n        frame the read tools report, so to move objects south pass a NEGATIVE dy.\n\n        This is the arrow-key nudge with an explicit offset. Moving a bed, container\n        or trellis carries the plants it holds along (the result's children_moved\n        counts those extra objects); a plant that is listed too moves once. Every\n        object moves by the same offset, which is CLAMPED so that the whole set\n        stays on the canvas: an offset that would push any object off the plan is\n        trimmed for all of them.\n\n        Fails, changing nothing, if the list is empty or names an object twice, if\n        any id is invalid, unknown, a group member (address the group itself), a\n        journal pin or on a locked layer, if any object (or a plant it carries, or a\n        member of a group being moved) takes part in a geometric constraint (call\n        get_geometry to inspect it, then remove or edit it in the app), if dx and dy\n        are both 0, or if the clamp reduces the move to nothing because the objects\n        are already at the canvas edge.\n\n        Args:\n            item_ids: Stable UUIDs of the objects (from list_objects), each at most\n                once.\n            dx: Horizontal offset in scene cm: positive east (right), negative west.\n            dy: Vertical offset in scene cm: positive NORTH (up on screen), negative\n                SOUTH (down). To move objects south, pass a negative dy.\n        ",
+          "inputSchema": {
+            "properties": {
+              "dx": {
+                "title": "Dx",
+                "type": "number"
+              },
+              "dy": {
+                "title": "Dy",
+                "type": "number"
+              },
+              "item_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              }
+            },
+            "required": [
+              "item_ids",
+              "dx",
+              "dy"
+            ],
+            "title": "move_objectsArguments",
+            "type": "object"
+          },
+          "name": "move_objects",
+          "outputSchema": {
+            "description": "Result of a write tool that acts on SEVERAL objects at once (#817).\n\nThe seven selection tools (``delete_objects``, ``move_objects``, ``group_objects``,\n``ungroup_objects``, ``align_objects``, ``distribute_objects``, ``arrange_objects``)\nreturn it. Its own model rather than ``WriteResult`` actions, so the shared write\nresult's schema (and every other write tool's published output schema) stays\nunchanged; a field that does not apply to a tool keeps its zero or null default.",
+            "properties": {
+              "action": {
+                "description": "The mutation performed.",
+                "enum": [
+                  "delete_objects",
+                  "move_objects",
+                  "group_objects",
+                  "ungroup_objects",
+                  "align_objects",
+                  "distribute_objects",
+                  "arrange_objects"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "children_moved": {
+                "default": 0,
+                "description": "move_objects: how many EXTRA objects moved with the ones asked for (the plants a moved bed, container or trellis carries). 0 for every other tool.",
+                "title": "Children Moved",
+                "type": "integer"
+              },
+              "constraints_removed": {
+                "default": 0,
+                "description": "delete_objects: how many geometric constraints were removed because they referenced a deleted object (restored by the same undo). 0 otherwise.",
+                "title": "Constraints Removed",
+                "type": "integer"
+              },
+              "created_ids": {
+                "description": "Ids of objects the call created: group_objects returns the new group's id here. Empty for every other tool.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Created Ids",
+                "type": "array"
+              },
+              "deleted_count": {
+                "default": 0,
+                "description": "delete_objects: how many objects were removed in all, counting the ones it took along (contained plants when contained_plants='delete', a house's linked roof ridge). 0 for every other tool.",
+                "title": "Deleted Count",
+                "type": "integer"
+              },
+              "item_ids": {
+                "description": "The objects acted on. For ungroup_objects, the members the groups released (the group ids are gone); for every other tool, the ids that were passed in.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              },
+              "layer_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The layer the result ended on: group_objects moves every member onto the new group's layer (the first member's) and returns it here; ungroup_objects returns the layer the freed members were put on when all the groups shared it. Null for the other tools.",
+                "title": "Layer Id"
+              },
+              "undo_description": {
+                "description": "What one undo (Ctrl+Z, or the undo tool) reverses: the whole call, every object together.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "item_ids"
+            ],
+            "title": "ObjectsWriteResult",
             "type": "object"
           }
         },
@@ -19782,6 +20465,110 @@
               "can_redo"
             ],
             "title": "HistoryResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Dissolve one or more groups into their members in ONE undoable step.\n\n        The freed members become independent top-level objects and are returned in\n        item_ids (the group ids are gone afterwards). Each member ends up on its\n        GROUP's layer, not the layer it had before it was grouped. Undo (Ctrl+Z)\n        restores every group and each member's previous layer. The result's layer_id\n        is that layer when all the groups were on the same one, otherwise null. Only\n        the groups listed are dissolved; a group inside a group stays a group.\n\n        Fails, changing nothing, if the list is empty or names a group twice, if an\n        id is invalid or unknown, is a member of another group (address the outer\n        group), is on a locked layer, or is not a group at all; and if a group has a\n        transform or a member it cannot hand back (such a group stays grouped: move\n        or rotate it as a whole).\n\n        Args:\n            group_ids: Stable UUIDs of top-level groups (group_objects returns them\n                in created_ids; list_objects shows them), each at most once.\n        ",
+          "inputSchema": {
+            "properties": {
+              "group_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Group Ids",
+                "type": "array"
+              }
+            },
+            "required": [
+              "group_ids"
+            ],
+            "title": "ungroup_objectsArguments",
+            "type": "object"
+          },
+          "name": "ungroup_objects",
+          "outputSchema": {
+            "description": "Result of a write tool that acts on SEVERAL objects at once (#817).\n\nThe seven selection tools (``delete_objects``, ``move_objects``, ``group_objects``,\n``ungroup_objects``, ``align_objects``, ``distribute_objects``, ``arrange_objects``)\nreturn it. Its own model rather than ``WriteResult`` actions, so the shared write\nresult's schema (and every other write tool's published output schema) stays\nunchanged; a field that does not apply to a tool keeps its zero or null default.",
+            "properties": {
+              "action": {
+                "description": "The mutation performed.",
+                "enum": [
+                  "delete_objects",
+                  "move_objects",
+                  "group_objects",
+                  "ungroup_objects",
+                  "align_objects",
+                  "distribute_objects",
+                  "arrange_objects"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "children_moved": {
+                "default": 0,
+                "description": "move_objects: how many EXTRA objects moved with the ones asked for (the plants a moved bed, container or trellis carries). 0 for every other tool.",
+                "title": "Children Moved",
+                "type": "integer"
+              },
+              "constraints_removed": {
+                "default": 0,
+                "description": "delete_objects: how many geometric constraints were removed because they referenced a deleted object (restored by the same undo). 0 otherwise.",
+                "title": "Constraints Removed",
+                "type": "integer"
+              },
+              "created_ids": {
+                "description": "Ids of objects the call created: group_objects returns the new group's id here. Empty for every other tool.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Created Ids",
+                "type": "array"
+              },
+              "deleted_count": {
+                "default": 0,
+                "description": "delete_objects: how many objects were removed in all, counting the ones it took along (contained plants when contained_plants='delete', a house's linked roof ridge). 0 for every other tool.",
+                "title": "Deleted Count",
+                "type": "integer"
+              },
+              "item_ids": {
+                "description": "The objects acted on. For ungroup_objects, the members the groups released (the group ids are gone); for every other tool, the ids that were passed in.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              },
+              "layer_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The layer the result ended on: group_objects moves every member onto the new group's layer (the first member's) and returns it here; ungroup_objects returns the layer the freed members were put on when all the groups shared it. Null for the other tools.",
+                "title": "Layer Id"
+              },
+              "undo_description": {
+                "description": "What one undo (Ctrl+Z, or the undo tool) reverses: the whole call, every object together.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "item_ids"
+            ],
+            "title": "ObjectsWriteResult",
             "type": "object"
           }
         }

@@ -5122,6 +5122,19 @@ documented as returning/reading objects **bottom→top in stacking order**
 computed from. `get_diagnostics` is explicitly **not** in that order — it
 walks the live scene's badge state directly and was not changed by #338.
 
+**Several objects at once (#817, ADR-084 addendum, FR-AGENT-42).** `delete_objects`,
+`move_objects`, `group_objects`, `ungroup_objects`, `align_objects`, `distribute_objects` and
+`arrange_objects` take a list of ids and are ONE undo step each (`ui/operations/selection.py`,
+`agent_api/tools/selection.py`, result `ObjectsWriteResult`). The id list goes through one
+resolver (`resolve_targets`: not empty, no id twice, then `resolve_item`'s group-member,
+journal-pin and locked-layer refusals); the body under each operation takes live items and is
+the one the GUI's Group, Ungroup, Align, Distribute, Arrange and Delete entries and the nudge
+share. A GUI selection can hold items without an id and, in drill-down, group members, so the
+GUI never passes ids. Compass facts an agent needs, pinned by
+`tests/unit/test_selection_operations.py`: `align_objects` mode `TOP` aligns the SOUTH edges and
+`BOTTOM` the NORTH edges (the scene is Y-up and the menu works on the smallest y), `LEFT` and
+`RIGHT` the west and east edges; `distribute_objects` keeps the two outermost objects.
+
 **i18n.** MCP tool/resource/prompt descriptions are an English API contract
 (exempt). Only the Settings UI strings go through `tr()`.
 
