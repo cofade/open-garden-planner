@@ -564,8 +564,8 @@ def test_a_receiver_bound_only_to_something_else_is_not_the_store(
     assert check(copy) == [], label
 
 
-@pytest.mark.xfail(strict=True, reason="known hole (§8.38): a module that never names the "
-                   "store cannot be told apart from an unrelated .add/.save")
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason="known hole (§8.38): a "
+                   "module that never names the store cannot be told apart from .add/.save")
 def test_known_hole_a_common_mutator_in_a_module_not_naming_the_store(copy: Path) -> None:
     plant(copy, "ui/planted.py", INVENTORY_PLANT)
     assert check(copy) != []
@@ -727,7 +727,7 @@ def test_every_dialog_name_is_caught_as_a_module_attribute(name: str) -> None:
 HOLE = "known hole, listed in §8.38 and the ADR-084 #814 addendum"
 
 
-@pytest.mark.xfail(strict=True, reason=HOLE)
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=HOLE)
 def test_known_hole_a_command_class_held_in_a_dict(copy: Path) -> None:
     plant(
         copy, "ui/planted.py",
@@ -738,13 +738,13 @@ def test_known_hole_a_command_class_held_in_a_dict(copy: Path) -> None:
     assert check(copy) != []
 
 
-@pytest.mark.xfail(strict=True, reason=HOLE)
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=HOLE)
 def test_known_hole_a_setting_written_through_setattr(copy: Path) -> None:
     plant(copy, "ui/planted.py", "def f():\n    setattr(get_settings(), 'language', 'de')\n")
     assert check(copy) != []
 
 
-@pytest.mark.xfail(strict=True, reason=HOLE)
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=HOLE)
 def test_known_hole_a_getattr_with_a_computed_name(copy: Path) -> None:
     plant(
         copy, "ui/planted.py",
@@ -753,7 +753,7 @@ def test_known_hole_a_getattr_with_a_computed_name(copy: Path) -> None:
     assert check(copy) != []
 
 
-@pytest.mark.xfail(strict=True, reason=HOLE)
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=HOLE)
 def test_known_hole_a_store_written_through_a_helper_of_another_name(copy: Path) -> None:
     plant(
         copy, "services/notes.py",
@@ -764,13 +764,13 @@ def test_known_hole_a_store_written_through_a_helper_of_another_name(copy: Path)
     assert check(copy) != []
 
 
-@pytest.mark.xfail(strict=True, reason=HOLE)
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=HOLE)
 def test_known_hole_a_factory_parameter_called_as_a_class(copy: Path) -> None:
     plant(copy, "ui/planted.py", "def make(cls, scene, item):\n    return cls(scene, item, 'x')\n")
     assert check(copy) != []
 
 
-@pytest.mark.xfail(strict=True, reason=HOLE)
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=HOLE)
 def test_known_hole_a_dialog_from_a_helper_shown_in_an_operation(copy: Path) -> None:
     plant(
         copy, "ui/operations/planted.py",
@@ -779,7 +779,7 @@ def test_known_hole_a_dialog_from_a_helper_shown_in_an_operation(copy: Path) -> 
     assert check(copy) != []
 
 
-@pytest.mark.xfail(strict=True, reason=HOLE)
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=HOLE)
 def test_known_hole_a_net_zero_move_of_a_push(copy: Path) -> None:
     """Counts are keyed by method name, not by site: removing one old ``execute`` push
     and adding a new one elsewhere leaves the count, and the gate, unchanged."""

@@ -42,6 +42,10 @@ NOT_A_GUARD: dict[str, str] = {
     "tests/parity/test_parity_scenarios.py::test_domain_scenarios": (
         "a product scenario run with a real app and server; the repository read only "
         "cross-checks G4's static tool map against the live dispatch"),
+    "tests/parity/test_harness_self.py::test_the_harness_fails_on_every_planted_break": (
+        "runs the scenario harness on a real app with planted operation breaks; the "
+        "repository read is G4's static tool map, which run_scenario uses to decide whether "
+        "to mark the document clean before a one-step call"),
     # Render-tier product tests (skipped without OGP_RENDER3D).
     "tests/integration/test_view3d_default_render.py::test_a_held_date_key_regrows_at_most_twice_a_second": (
         "render-tier product test; the workspace-gate helper reads its own log"),
