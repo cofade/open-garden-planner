@@ -295,30 +295,41 @@ class FindReplacePanel(QWidget):
             replace_species_items,
         )
 
+        from open_garden_planner.ui.operations.resolve import item_is_locked
+
         view = self._canvas_view
         ctx = view.operation_context
         graph = ctx.scene.constraint_graph
-        # Plants that have a species, loose in the plan (not a group member) and free of
-        # constraints (a species change resizes the footprint).
-        plants = [
+        # Plants that have a species, loose in the plan (not a group member). The ones
+        # with a constraint (a species change resizes the footprint) or on a locked layer
+        # are left alone, as the agent's replace_species refuses them, and counted.
+        candidates = [
             item
             for item in self._eligible_matches()
             if is_plant_type(getattr(item, "object_type", None))
             and isinstance(getattr(item, "metadata", None), dict)
             and item.metadata.get("plant_species") is not None
             and item.parentItem() is None
-            and not graph.get_item_constraints(item.item_id)
         ]
+        locked = [item for item in candidates if item_is_locked(ctx, item)]
+        constrained = [
+            item for item in candidates
+            if item not in locked and graph.get_item_constraints(item.item_id)
+        ]
+        plants = [item for item in candidates if item not in locked and item not in constrained]
         if not plants:
             view.set_status_message(self.tr("No matching plant can take a new species"))
             return
         try:
             record = lookup_bundled_species(new_species)
         except OperationRefused:
+            # Only the bundled database is searched here (ADR-084 addendum of #832): a
+            # species found online in the plant search dialog is not offered.
             view.set_status_message(
-                self.tr("No species named \"{name}\" in the plant database").format(
-                    name=new_species
-                )
+                self.tr(
+                    "No species named \"{name}\" in the bundled plant database (online "
+                    "species are not searched here)"
+                ).format(name=new_species)
             )
             return
         try:
@@ -326,9 +337,14 @@ class FindReplacePanel(QWidget):
         except OperationRefused:
             view.set_status_message(self.tr("The matching plants already have that species"))
             return
-        view.set_status_message(
-            self.tr("Replaced the species of {count} plant(s)").format(count=len(outcome.changed))
+        message = self.tr("Replaced the species of {count} plant(s)").format(
+            count=len(outcome.changed)
         )
+        if locked or constrained:
+            message += " " + self.tr(
+                "(skipped {constrained} with constraints and {locked} on locked layers)"
+            ).format(constrained=len(constrained), locked=len(locked))
+        view.set_status_message(message)
 
     def _eligible_matches(self) -> list[Any]:
         """Revalidate date presence; matched wrappers keep these temporary ids

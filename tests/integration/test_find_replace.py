@@ -201,7 +201,8 @@ class TestSpeciesReplace:
         panel._on_search()
         panel._replace_species_edit.setText("Moon cheese")
         panel._on_replace_species()
-        assert said == ['No species named "Moon cheese" in the plant database']
+        assert len(said) == 1 and '"Moon cheese"' in said[0]
+        assert "bundled" in said[0], "the message says only the bundled database is searched"
         assert plant.metadata["plant_species"]["scientific_name"] == "Lactuca sativa"
         assert canvas.command_manager.undo_depth == 0
 
@@ -236,6 +237,38 @@ class TestSpeciesReplace:
         assert free.metadata["plant_species"]["scientific_name"] == "Spinacia oleracea"
         for stuck in (held, partner):
             assert stuck.metadata["plant_species"]["scientific_name"] == "Lactuca sativa"
+
+    def test_a_plant_on_a_locked_layer_is_skipped_and_reported(
+        self, canvas: CanvasView, qtbot: object, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The agent's replace_species refuses a locked-layer plant; the panel skips it
+        and says how many it skipped, with the constrained ones (package-2 review)."""
+        from open_garden_planner.core.constraints import AnchorRef
+        from open_garden_planner.core.measure_snapper import AnchorType
+        from open_garden_planner.models.layer import Layer
+
+        scene = canvas._canvas_scene
+        free = _plant(canvas, "Lettuce", 200.0)
+        held, partner = _plant(canvas, "Lettuce", 600.0), _plant(canvas, "Lettuce", 900.0)
+        scene.constraint_graph.add_constraint(
+            AnchorRef(held.item_id, AnchorType.CENTER),
+            AnchorRef(partner.item_id, AnchorType.CENTER), 300.0)
+        locked_layer = Layer(name="Locked")
+        scene.add_layer(locked_layer)
+        shut = _plant(canvas, "Lettuce", 1200.0)
+        shut.layer_id = locked_layer.id
+        locked_layer.locked = True
+        said: list[str] = []
+        monkeypatch.setattr(canvas, "set_status_message", said.append)
+        panel = _panel(canvas)
+        qtbot.addWidget(panel)
+        panel._on_search()
+        panel._replace_species_edit.setText("Spinach")
+        panel._on_replace_species()
+        assert free.metadata["plant_species"]["scientific_name"] == "Spinacia oleracea"
+        assert shut.metadata["plant_species"]["scientific_name"] == "Lactuca sativa"
+        assert said and "2" in said[-1] and "1" in said[-1], said
+        assert "locked" in said[-1] and "constrain" in said[-1], said
 
     def test_plants_that_already_have_the_species_push_no_step(
         self, canvas: CanvasView, qtbot: object, monkeypatch: pytest.MonkeyPatch
