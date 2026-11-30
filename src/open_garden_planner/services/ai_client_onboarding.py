@@ -1853,6 +1853,18 @@ def install_to_client(
             f"take a URL with two parameters. Add '&{TOOLSETS_PARAM}={toolsets}' to "
             f"the URL in its config by hand to keep it."
         )
+        if any("&" in arg for arg in add_args):
+            # The URL itself carries a second parameter (it is the caller's, not
+            # ours), so even the unfiltered argv would be split by cmd.exe: refuse
+            # rather than register a half URL.
+            return InstallResult(
+                client_id=client_id,
+                success=False,
+                detail=(
+                    f"{target.display_name}'s command is a Windows batch file, which "
+                    f"cannot take a URL with two parameters. Use the manual snippet."
+                ),
+            )
 
     # Every module docstring/ADR-035 promise is "a failed install never raises
     # into the UI" — the CLI can hang (first-run login prompt, network stall)
