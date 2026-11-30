@@ -1473,7 +1473,10 @@ def replace_species(
     override that conflicts with the database: false keeps the user's value. A plant that
     already has the species is left alone and reported.
     """
-    from open_garden_planner.ui.operations.resolve import require_unconstrained, resolve_plant
+    from open_garden_planner.ui.operations.resolve import (
+        require_unconstrained_items,
+        resolve_plant,
+    )
 
     if not isinstance(apply_database_size, bool):
         raise OperationRefused(
@@ -1485,9 +1488,9 @@ def replace_species(
         tool="replace_species",
         resolver=lambda ctx_, item_id: resolve_plant(ctx_, item_id, "replace_species"),
     )
-    for plant in plants:
-        # Assigning a species RESIZES the footprint, so it clears the gate resize_object does.
-        require_unconstrained(ctx, plant, str(plant.item_id), "replace_species")
+    # Assigning a species RESIZES the footprint, so it clears the constraint gate (the
+    # shared multi-object preflight, code ``constrained``).
+    require_unconstrained_items(ctx, plants, tool="replace_species")
     species_dict = lookup_bundled_species(species)
     outcome = replace_species_items(
         ctx, plants, species_dict, apply_database_size=apply_database_size

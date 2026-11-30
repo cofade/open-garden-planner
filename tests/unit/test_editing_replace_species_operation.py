@@ -156,8 +156,9 @@ def test_a_constrained_plant_is_refused(ctx: OpContext) -> None:
     a, b = _plant(ctx, "Lettuce", 300.0), _plant(ctx, "Lettuce", 900.0)
     ctx.scene.constraint_graph.add_constraint(
         AnchorRef(a.item_id, AnchorType.CENTER), AnchorRef(b.item_id, AnchorType.CENTER), 600.0)
-    with pytest.raises(ValueError, match="constraint"):
+    with pytest.raises(OperationRefused, match="constraint") as refused:
         replace_species(ctx, item_ids=_ids(a), species="Spinach")
+    assert refused.value.code == "constrained"  # the shared preflight's code
     assert _key(a) == "Lactuca sativa" and _depth(ctx) == 0
 
 

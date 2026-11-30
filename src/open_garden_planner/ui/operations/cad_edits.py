@@ -113,7 +113,9 @@ def trim_object(ctx: OpContext, *, item_id: str, x: Any, y: Any) -> dict[str, An
     from open_garden_planner.ui.canvas.items.polyline_item import PolylineItem
     from open_garden_planner.ui.canvas.items.rectangle_item import RectangleItem
 
-    item = resolve_item(ctx, item_id)
+    # Curves and helper geometry are found, so a kind the tool cannot edit is refused by
+    # name, not as an unknown id (dogfood B).
+    item = resolve_item(ctx, item_id, include_curves=True)
     if not isinstance(item, (PolylineItem, PolygonItem, RectangleItem)):
         raise OperationRefused(
             "not_trimmable",
@@ -268,7 +270,9 @@ def extend_object(ctx: OpContext, *, item_id: str, end: Any) -> dict[str, Any]:
             "invalid_end",
             f"end must be 'start' or 'end' (the polyline's first or last point), got {end!r}.",
         )
-    item = resolve_item(ctx, item_id)
+    # Curves and helper geometry are found, so a kind the tool cannot edit is refused by
+    # name, not as an unknown id (dogfood B).
+    item = resolve_item(ctx, item_id, include_curves=True)
     if not isinstance(item, PolylineItem):
         raise OperationRefused(
             "not_a_polyline",
@@ -498,7 +502,9 @@ def offset_object(
     from open_garden_planner.ui.canvas.items.polyline_item import PolylineItem
     from open_garden_planner.ui.canvas.roof_ridge_link import build_copy_ridges
 
-    item = resolve_item(ctx, item_id)
+    # Curves and helper geometry are found, so a kind the tool cannot edit is refused by
+    # name, not as an unknown id (dogfood B).
+    item = resolve_item(ctx, item_id, include_curves=True)
     if not _is_offsettable(item):
         raise OperationRefused(
             "not_offsettable",
@@ -669,7 +675,9 @@ def corner_edit(
     )
 
     field = "radius_cm" if kind == "fillet" else "distance_cm"
-    item = resolve_item(ctx, item_id)
+    # Curves and helper geometry are found, so a kind the tool cannot edit is refused by
+    # name, not as an unknown id (dogfood B).
+    item = resolve_item(ctx, item_id, include_curves=True)
     target = _corner_target(item, item_id, vertex_index)
     size = cad_edits.length_in_range(
         value, field, low=cad_edits.MIN_CORNER_CM, high=cad_edits.MAX_CORNER_CM

@@ -123,3 +123,31 @@ def test_a_curve_id_is_found_and_handled(ctx: OpContext, tool: str, kind: str) -
         assert ctx.command_manager.undo_depth == depth + 1, (tool, kind)
         ctx.command_manager.undo()
         assert ctx.command_manager.undo_depth == depth
+
+
+SINGLE: dict[str, tuple[Callable[[OpContext, str], Any], str]] = {
+    "trim_object": (lambda c, k: cad_edits.trim_object(c, item_id=k, x=800.0, y=900.0),
+                    "not_trimmable"),
+    "extend_object": (lambda c, k: cad_edits.extend_object(c, item_id=k, end="end"),
+                      "not_a_polyline"),
+    "offset_object": (lambda c, k: cad_edits.offset_object(
+        c, item_id=k, distance_cm=10.0, direction="outward"), "not_offsettable"),
+    "fillet_corner": (lambda c, k: cad_edits.corner_edit(
+        c, kind="fillet", item_id=k, vertex_index=1, value=5.0), "unsupported_type"),
+    "chamfer_corner": (lambda c, k: cad_edits.corner_edit(
+        c, kind="chamfer", item_id=k, vertex_index=1, value=5.0), "unsupported_type"),
+}
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("tool", sorted(SINGLE))
+def test_the_one_object_drawing_tools_name_a_curve_they_cannot_edit(
+    ctx: OpContext, tool: str, kind: str
+) -> None:
+    """The #818 tools refuse a curve or helper geometry by its kind, not as unknown."""
+    curve, _a, _b = _setup(ctx, kind)
+    call, code = SINGLE[tool]
+    with pytest.raises(OperationRefused) as refused:
+        call(ctx, curve)
+    assert refused.value.code == code, (tool, kind, str(refused.value))
+    assert ctx.command_manager.undo_depth == 0
