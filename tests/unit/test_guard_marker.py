@@ -975,6 +975,9 @@ def test_module_with_both_ordinary_and_root_only_helpers_keeps_both(tmp_path: Pa
         "    assert wrapper(ROOT) == []\n",
         encoding="utf-8",
     )
+    helpers, _scripts, root_helpers = _walking_helpers(tmp_path)
+    assert "Scanner.recursive" in helpers.get("scripts.mixed", set())
+    assert "Scanner.flat" in root_helpers.get("scripts.mixed", set())
     assert unmarked_walkers(tmp_path) == {"tests/test_mixed.py": ["test_calls_wrapper"]}
 
 

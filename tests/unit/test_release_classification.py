@@ -365,5 +365,33 @@ def test_is_version_sync_diff_rejects_deleted_dunder_version_and_foreign_lock_bu
             assert is_version_sync_diff("git", "commit123") is False
 
 
+def test_lock_version_bump_rejects_type_change_and_non_semver() -> None:
+    """#1111 review: uv.lock comparison must be type-sensitive (1 != True) and enforce semver."""
+    lock_diff = "--- a/uv.lock\n+++ b/uv.lock\n@@ -1 +1 @@\n-version = \"1.44.0\"\n+version = \"1.45.0\"\n"
+    base_lock = (
+        'version = 1\n[[package]]\nname = "open-garden-planner"\n'
+        'version = "1.44.0"\nsource = { editable = "." }\n'
+    )
+    bad_type_lock = (
+        'version = true\n[[package]]\nname = "open-garden-planner"\n'
+        'version = "1.45.0"\nsource = { editable = "." }\n'
+    )
+    bad_semver_lock = (
+        'version = 1\n[[package]]\nname = "open-garden-planner"\n'
+        'version = "invalid"\nsource = { editable = "." }\n'
+    )
+    for after_lock in (bad_type_lock, bad_semver_lock):
+        def fake_run(
+            cmd: list[str], *args: Any, _after: str = after_lock, **kwargs: Any
+        ) -> subprocess.CompletedProcess[str]:
+            if "show" in cmd:
+                body = base_lock if cmd[-1].endswith("~1:uv.lock") else _after
+                return subprocess.CompletedProcess(cmd, 0, stdout=body, stderr="")
+            return subprocess.CompletedProcess(cmd, 0, stdout=lock_diff, stderr="")
+
+        with patch("subprocess.run", side_effect=fake_run):
+            assert is_version_sync_diff("git", "commit123") is False
+
+
 
 

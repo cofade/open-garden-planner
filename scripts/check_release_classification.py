@@ -49,6 +49,24 @@ def is_executable_path(path: str) -> bool:
     return norm in ("pyproject.toml", "uv.lock", "pylock.toml")
 
 
+_SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+$")
+
+
+def _exact_equal(left: Any, right: Any) -> bool:
+    """Type-sensitive structural equality (so ``1``, ``1.0`` and ``True`` differ)."""
+    if type(left) is not type(right):
+        return False
+    if isinstance(left, dict):
+        if left.keys() != right.keys():
+            return False
+        return all(_exact_equal(left[k], right[k]) for k in left)
+    if isinstance(left, list):
+        return len(left) == len(right) and all(
+            _exact_equal(a, b) for a, b in zip(left, right, strict=True)
+        )
+    return bool(left == right)
+
+
 def _is_editable_project_lock_version_bump(
     git_cmd: str, left: str, commit_sha: str, cwd: Path
 ) -> bool:
@@ -73,10 +91,11 @@ def _is_editable_project_lock_version_bump(
         return False
     before = tomllib.loads(before_proc.stdout)
     after = tomllib.loads(after_proc.stdout)
-    # Every top-level key other than `package` must be identical.
-    if {k: v for k, v in before.items() if k != "package"} != {
-        k: v for k, v in after.items() if k != "package"
-    }:
+    # Every top-level key other than `package` must be type-sensitively identical.
+    if not _exact_equal(
+        {k: v for k, v in before.items() if k != "package"},
+        {k: v for k, v in after.items() if k != "package"},
+    ):
         return False
     before_pkgs = before.get("package", [])
     after_pkgs = after.get("package", [])
@@ -84,24 +103,28 @@ def _is_editable_project_lock_version_bump(
         return False
     bumped = 0
     for old_pkg, new_pkg in zip(before_pkgs, after_pkgs, strict=True):
-        if old_pkg == new_pkg:
+        if _exact_equal(old_pkg, new_pkg):
             continue
         if (
             old_pkg.get("name") != "open-garden-planner"
             or new_pkg.get("name") != "open-garden-planner"
-            or old_pkg.get("source") != {"editable": "."}
-            or new_pkg.get("source") != {"editable": "."}
+            or not _exact_equal(old_pkg.get("source"), {"editable": "."})
+            or not _exact_equal(new_pkg.get("source"), {"editable": "."})
         ):
             return False
         old_rest = {k: v for k, v in old_pkg.items() if k != "version"}
         new_rest = {k: v for k, v in new_pkg.items() if k != "version"}
-        if old_rest != new_rest:
+        if not _exact_equal(old_rest, new_rest):
             return False
-        if not isinstance(old_pkg.get("version"), str) or not isinstance(
-            new_pkg.get("version"), str
+        old_ver = old_pkg.get("version")
+        new_ver = new_pkg.get("version")
+        if (
+            not isinstance(old_ver, str)
+            or not isinstance(new_ver, str)
+            or not _SEMVER_RE.match(old_ver)
+            or not _SEMVER_RE.match(new_ver)
+            or old_ver == new_ver
         ):
-            return False
-        if old_pkg["version"] == new_pkg["version"]:
             return False
         bumped += 1
     return bumped == 1
