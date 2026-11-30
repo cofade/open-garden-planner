@@ -202,6 +202,7 @@ src/open_garden_planner/
 │   ├── cad_geometry.py           # arc_from_three_points, fillet_corner, chamfer_corner,
 │   │                             #   reflect_point/reflect_angle_deg/snap_point_to_axis_step (US-B4)
 │   ├── mirror_geometry.py        # build_mirrored_item — per-type reflection rebuild (US-B4, ADR-026)
+│   ├── polygon_limits.py         # MAX_POLYGON_VERTICES, Qt-free: the load ceiling the split/boolean refusals and tool texts quote (ADR-084)
 │   ├── item_look.py              # an item's look in one place: copy_visual_style, restore_stored_look, adopt_pen, style_gaps (#438/#441/#469/#470)
 │   ├── coordinate_input/         # Typed coordinate pipeline (ADR-021, Package A US-A1/A2/A4)
 │   │   ├── parser.py             #   parse(@dx,dy / @dist<angle / x,y), smart decimal
@@ -222,6 +223,7 @@ src/open_garden_planner/
 │       ├── arc_tool.py           # 3-point arc drawing (Package B US-B2)
 │       ├── bezier_tool.py        # Cubic Bezier pen tool (Package B US-B1)
 │       ├── corner_edit_base.py   # Shared corner-picking for Fillet / Chamfer
+│       ├── refusal_messages.py   # An operation's refusal code -> the tool's translated status text (common_messages, message_for; ADR-084)
 │       ├── fillet_tool.py        # Round-corner tool (Package B US-B3)
 │       ├── chamfer_tool.py       # Bevel-corner tool (Package B US-B3)
 │       ├── mirror_tool.py        # Mirror selection across an axis (Package B US-B4)

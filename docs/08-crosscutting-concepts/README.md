@@ -4715,9 +4715,10 @@ tested on a rotated item. A fillet or chamfer keeps the object's id, so its corn
 is the one `get_geometry` shows (a rectangle, which it lists without vertices, counts 0
 south-west, 1 south-east, 2 north-east, 3 north-west before it turns). Arcs, bezier curves and
 the helper lines and circles are not `GardenItemMixin` items; `resolve_item(...,
-include_curves=True)` finds them for `delete_object`, `get_geometry` and `set_curve_geometry`
-only, and `resolve_targets(..., include_curves=True)` for `delete_objects` (#817, since the
-package-2 merge).
+include_curves=True)` finds them for `delete_object`, `get_geometry`, `set_curve_geometry` and
+the drawing-board tools (which refuse a kind they cannot edit by name), and
+`resolve.resolve_ids(..., include_curves=True)` for every package-2 list tool (the package-2
+review: the master single-object tools such as `move_object` still do not find them).
 
 **The object property table (#816, ADR-084).** Every property the Properties panel
 edits is one `PropertySpec` row in the Qt-free `core/object_properties.py` (tool key,
@@ -5171,8 +5172,9 @@ walks the live scene's badge state directly and was not changed by #338.
 `move_objects`, `group_objects`, `ungroup_objects`, `align_objects`, `distribute_objects` and
 `arrange_objects` take a list of ids and are ONE undo step each (`ui/operations/selection.py`,
 `agent_api/tools/selection.py`, result `ObjectsWriteResult`). The id list goes through one
-resolver (`resolve_targets`: not empty, no id twice, then `resolve_item`'s group-member,
-journal-pin and locked-layer refusals); the body under each operation takes live items and is
+resolver (`resolve.resolve_ids`, shared with every package-2 list tool: a list, not empty, no
+id twice compared as UUIDs, then `resolve_item`'s group-member, journal-pin and locked-layer
+refusals and the duplicate-UUID guard); the body under each operation takes live items and is
 the one the GUI's Group, Ungroup, Align, Distribute, Arrange and Delete entries and the nudge
 share. A GUI selection can hold items without an id and, in drill-down, group members, so the
 GUI never passes ids. Compass facts an agent needs, pinned by
