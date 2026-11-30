@@ -18,17 +18,13 @@ venv/Scripts/python.exe -m pytest tests/ -v
 # `-m perf` (or addopts' `-m 'not perf'` wins and nothing runs), and
 # `-n 0` (running these across workers is what the split exists to prevent).
 venv/Scripts/python.exe -m pytest tests/ -m perf -n 0
-# One file or a few tests: `-n 0` avoids paying worker start-up. Measured on the
-# file below (24 tests): 12.2s serial against 17.0s under `-n auto`.
+# One file or a few tests: `-n 0` skips worker start-up (24 tests: 12.2 s vs 17.0 s).
 venv/Scripts/python.exe -m pytest tests/unit/test_i18n.py -v -n 0
 # 3D render tier on a GPU in phases, under a lock (#1052, §8.10.8)
 venv/Scripts/python.exe scripts/run_render_tier.py --tier ci
 
 # Lint
 venv/Scripts/python.exe -m ruff check src/ tests/ scripts/
-
-# Agent parity gates G1-G4, G6, G7 (stdlib); G5 is pytest tests/parity (ADR-084)
-venv/Scripts/python.exe scripts/check_agent_parity.py
 
 # Security scan
 venv/Scripts/python.exe -m bandit -r src/ --severity-level high
@@ -88,21 +84,21 @@ Architecture documentation follows arc42 in `docs/`. This project uses **continu
 
 ### Finding Information
 
-| Need                                 | Location                                              |
-| ------------------------------------ | ----------------------------------------------------- |
-| User stories, acceptance criteria    | `docs/roadmap.md`                                     |
-| Module structure, project tree       | `docs/05-building-block-view/`                        |
-| CI/CD, installer, release process    | `docs/07-deployment-view/`                            |
-| i18n rules, translation how-to       | `docs/08-crosscutting-concepts/` section 8.3          |
-| QGraphicsView widget patterns        | `docs/08-crosscutting-concepts/` section 8.9          |
-| Integration test policy (MANDATORY)  | `docs/08-crosscutting-concepts/` section 8.10         |
-| Security scanning / SAST (Bandit)    | `docs/08-crosscutting-concepts/` section 8.11         |
-| Known pitfalls                       | `docs/11-risks-and-technical-debt/pitfalls/` (index in pitfalls/index/; ADR-061) |
-| Debt register, latest repo audit     | `docs/11-risks-and-technical-debt/` §11.3 + `audits/2026-10/audit-2026-10.md` (ADR-047) |
-| **Bed-only features (menu, badge, …) — READ FIRST before adding any bed feature** | `docs/08-crosscutting-concepts/` § 8.14 + ADR-017     |
-| Functional requirements (FR-*)       | `docs/functional-requirements/` (generated index)     |
-| Architecture decisions (ADRs)        | `docs/09-architecture-decisions/`                     |
-| Glossary                             | `docs/12-glossary/README.md`                          |
+| Need | Location |
+| --- | --- |
+| User stories, acceptance criteria | `docs/roadmap.md` |
+| Module structure, project tree | `docs/05-building-block-view/` |
+| CI/CD, installer, release process | `docs/07-deployment-view/` |
+| i18n rules, translation how-to | `docs/08-crosscutting-concepts/` section 8.3 |
+| QGraphicsView widget patterns | `docs/08-crosscutting-concepts/` section 8.9 |
+| Integration test policy (MANDATORY) | `docs/08-crosscutting-concepts/` section 8.10 |
+| Security scanning / SAST (Bandit) | `docs/08-crosscutting-concepts/` section 8.11 |
+| Known pitfalls | `docs/11-risks-and-technical-debt/pitfalls/` (index in pitfalls/index/; ADR-061) |
+| Debt register, latest repo audit | `docs/11-risks-and-technical-debt/` §11.3 + `audits/2026-10/audit-2026-10.md` (ADR-047) |
+| **Bed-only features (menu, badge, …) — READ FIRST before adding any bed feature** | `docs/08-crosscutting-concepts/` § 8.14 + ADR-017 |
+| Functional requirements (FR-*) | `docs/functional-requirements/` (generated index) |
+| Architecture decisions (ADRs) | `docs/09-architecture-decisions/` |
+| Glossary | `docs/12-glossary/README.md` |
 | GitHub wiki sources and publication | `docs/wiki/README.md` (sources in `docs/wiki/`; separate checkout `../open-garden-planner.wiki/`) |
 
 ### Skill Library (`.claude/skills/` and `.agents/skills/`)
@@ -175,7 +171,6 @@ drift instead of overwriting either agent's native file format.
 | New user-facing capability | `docs/functional-requirements/` — add `- **FR-<PREFIX>-nn**:` to the prefix's topic file, run `scripts/generate_doc_indexes.py` |
 | Architecture decision | new `docs/09-architecture-decisions/ADR-nnn-<slug>.md`, then `scripts/generate_doc_indexes.py` (ADR-083) |
 | New domain term | `docs/12-glossary/` — add definition |
-| New user action | operation + MCP tool + parity scenario; `scripts/check_agent_parity.py` (ADR-084) |
 
 **Completed work leaves a one-line row, not a narrative.** When a user story or package ships, replace its design and acceptance detail in `docs/roadmap.md` with one status row and delete the rest; the code, tests, ADR/FR, GitHub release and issue are the record. Do not add release history to this file or create archive files.
 
@@ -227,7 +222,7 @@ any pre-existing file blind.
 | 4 | Run quality checks | Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`, then the commands it prints. Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the translation gate. Push and open the draft pull request only after a clean senior-reviewer pass. CI runs the full suite, the perf set and the coverage floors. A pull request is not ready while a required check is red or has not reported. When the tool prints `FULL (harness)`, run `pytest tests/ -v` before the push; when it prints `FULL (closure)`, run the direct commands it prints and leave the rest to CI's full run. A change that is visible in 3D also needs the render tier on a GPU. |
 | 4a | Update translations | Run `scripts/update_translations.py`, complete every registered target locale, compile, then pass `scripts/check_translations.py`; new source and new locale additions use the same gate (#496) |
 | 5 | **Write integration test** in `tests/integration/test_<feature>.py` | **Mandatory** — end-to-end UI workflow. See `docs/08-crosscutting-concepts/` 8.10 |
-| 5a | **Agent parity** | Add the operation, the tool and the scenario (`tests/parity/scenarios/`); run `scripts/check_agent_parity.py` (`ogp-agent-parity`) |
+| 5a | **Agent parity** | Operation + tool + scenario; `scripts/check_agent_parity.py` (`ogp-agent-parity`, §8.38) |
 | 6 | Build & verify exe | See Quick Reference |
 | 7 | **Run senior-reviewer pass** | Launch the `senior-reviewer` agent in a fresh worktree against the branch diff. Address any P0/P1 findings before proceeding. Re-run after fixes for a clean re-review. The `finalize-us` skill repeats this step pre-PR. A change visible in 3D first passes `ogp-3d-creator` → `ogp-3d-reviewer` with no P0/P1. |
 | 8 | Provide testing checklist | Surface a manual-testing checklist alongside the work |
@@ -242,9 +237,8 @@ any pre-existing file blind.
 > (epic #810, ADR-084): same outcome, same undo granularity as the GUI. Never change an
 > existing tool's name, parameters or description unless the issue names it;
 > `tests/data/agent_api_surface.json` (`scripts/snapshot_agent_surface.py`) shows every change.
-> New GUI entries declare `op=`/`view_only=` via `ui/operations/binding.py` (gate G7).
-> Gates G1-G7 enforce it (`scripts/check_agent_parity.py`, `tests/parity/`, §8.38). Never
-> raise a baseline number; agents never apply the `agent-parity-exemption` label.
+> GUI entries declare `op=`/`view_only=` (G7). Gates G1-G7: §8.38. Never raise a baseline
+> number; agents never apply the `agent-parity-exemption` label.
 
 ## Translation (i18n)
 
