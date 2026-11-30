@@ -67,19 +67,36 @@ def is_version_sync_diff(
         if proc.returncode != 0:
             return False
         diff = proc.stdout
-        # Every added line in __init__.py and pyproject.toml should be a version line or comments
+        # Every added AND removed content line in __init__.py and pyproject.toml
+        # must be a version declaration or comment, and at least one version
+        # line must actually be replaced (#1111: prevents deletion-only changes
+        # such as removing a dependency from passing as VERSION_SYNC_CHORE).
         added_lines = [
             line[1:].strip()
             for line in diff.splitlines()
             if line.startswith("+") and not line.startswith("+++")
         ]
+        removed_lines = [
+            line[1:].strip()
+            for line in diff.splitlines()
+            if line.startswith("-") and not line.startswith("---")
+        ]
         version_pattern = re.compile(r'^(version|__version__)\s*=\s*["\']\d+\.\d+\.\d+["\']$')
+        added_versions = 0
         for line in added_lines:
             if not line or line.startswith("#"):
                 continue
             if not version_pattern.match(line):
                 return False
-        return True
+            added_versions += 1
+        removed_versions = 0
+        for line in removed_lines:
+            if not line or line.startswith("#"):
+                continue
+            if not version_pattern.match(line):
+                return False
+            removed_versions += 1
+        return added_versions > 0 and removed_versions > 0
     except Exception:
         return False
 
@@ -89,27 +106,32 @@ def classify_commit(
     git_cmd: str | None = None,
     cwd: Path = ROOT,
     base_ref: str | None = None,
+    subject_override: str | None = None,
 ) -> dict[str, Any]:
     """Classify the release category of a commit."""
     git = git_cmd or shutil.which("git") or "git"
 
-    # Get subject
-    sub_proc = subprocess.run(
-        [git, "log", "-1", "--format=%s", commit_sha],
-        cwd=cwd,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    subject = sub_proc.stdout.strip()
+    # Get subject (on GitHub PRs, HEAD is a synthetic `Merge ... into ...` commit,
+    # so CI passes the PR title via --subject, #1111).
+    if subject_override is not None:
+        subject = subject_override.strip()
+    else:
+        sub_proc = subprocess.run(
+            [git, "log", "-1", "--format=%s", commit_sha],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        subject = sub_proc.stdout.strip()
     is_chore_title = subject.startswith("chore:") or subject.startswith("chore(")
 
-    # Get changed files (#1111: when --base is given, diff base..commit so a
-    # depth-1 merge commit on a PR still reports all changed files; without
-    # --base, fail closed if a shallow clone hides the commit's parents).
+    # Get changed files (#1111: --no-renames ensures a rename out of src/ still
+    # reports the removed src/ path; --base diffs base..commit on shallow PRs;
+    # without --base, fail closed if a shallow clone hides the commit's parents).
     if base_ref:
         files_proc = subprocess.run(
-            [git, "diff", "--name-only", base_ref, commit_sha],
+            [git, "diff", "--no-renames", "--name-only", base_ref, commit_sha],
             cwd=cwd,
             capture_output=True,
             text=True,
@@ -117,7 +139,7 @@ def classify_commit(
         )
     else:
         files_proc = subprocess.run(
-            [git, "diff-tree", "--no-commit-id", "--name-only", "-r", "-m", commit_sha],
+            [git, "diff-tree", "--no-renames", "--no-commit-id", "--name-only", "-r", "-m", commit_sha],
             cwd=cwd,
             capture_output=True,
             text=True,
@@ -189,12 +211,13 @@ def classify_commit(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--commit", default="HEAD", help="Commit SHA to classify (default: HEAD)")
-    parser.add_argument("--base", default=None, help="Optional base ref to diff against (e.g. origin/master on shallow PR clones)")
+    parser.add_argument("--base", default=None, help="Optional base ref/SHA to diff against (e.g. PR base SHA)")
+    parser.add_argument("--subject", default=None, help="Optional commit/PR title override (for PR synthetic merge commits)")
     parser.add_argument("--json", action="store_true", help="Print json output")
     parser.add_argument("--enforce", action="store_true", help="Fail with exit code 1 on policy violation")
     args = parser.parse_args(argv)
 
-    result = classify_commit(args.commit, base_ref=args.base)
+    result = classify_commit(args.commit, base_ref=args.base, subject_override=args.subject)
     if args.json:
         print(json.dumps(result, indent=2))
     else:

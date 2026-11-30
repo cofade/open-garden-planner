@@ -195,7 +195,11 @@ def test_shallow_merge_commit_fails_closed_without_base_and_classifies_with_base
     git(origin, "commit", "-m", "docs: base")
 
     git(origin, "checkout", "-b", "pr-merge")
-    git(origin, "merge", "--no-ff", "feature", "-m", "chore: synthetic merge commit")
+    git(origin, "merge", "--no-ff", "feature", "-m", "Merge feature into master")
+
+    base_sha = subprocess.run(
+        ["git", "rev-parse", "master"], cwd=origin, check=True, capture_output=True, text=True
+    ).stdout.strip()
 
     shallow = tmp_path / "shallow"
     git(tmp_path, "clone", "--depth=1", "--branch", "pr-merge", origin.as_uri(), str(shallow))
@@ -204,11 +208,62 @@ def test_shallow_merge_commit_fails_closed_without_base_and_classifies_with_base
     with pytest.raises(RuntimeError, match="shallow clone"):
         classify_commit("HEAD", cwd=shallow)
 
-    # Fetch base tip with depth=1 (as CI does) and classify with --base origin/master.
-    git(shallow, "fetch", "--no-tags", "--depth=1", "origin", "+refs/heads/master:refs/remotes/origin/master")
-    res = classify_commit("HEAD", cwd=shallow, base_ref="origin/master")
+    # Fetch immutable base SHA with depth=1 (as CI does) and classify with --base + --subject.
+    git(shallow, "fetch", "--no-tags", "--depth=1", "origin", base_sha)
+    res = classify_commit(
+        "HEAD",
+        cwd=shallow,
+        base_ref=base_sha,
+        subject_override="chore: conceal executable change behind PR title",
+    )
     assert res["classification"] == "EXECUTABLE_RELEASE"
     assert "src/open_garden_planner/app.py" in res["executable_files"]
     assert res["policy_violation"] is True
+
+
+def test_is_version_sync_diff_rejects_deletion_only_change() -> None:
+    """#1111 review: removing a dependency from pyproject.toml must not pass as version sync."""
+    diff_output = """
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -20,2 +20,1 @@
+-    "requests>=2.31",
+"""
+
+    def fake_run(cmd: list[str], *args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(cmd, 0, stdout=diff_output, stderr="")
+
+    with patch("subprocess.run", side_effect=fake_run):
+        assert is_version_sync_diff("git", "commit123") is False
+
+
+def test_rename_out_of_src_is_still_classified_executable(tmp_path: Any) -> None:
+    """#1111 review: --no-renames ensures moving src/foo.py -> docs/foo.md reports src/foo.py."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+
+    def git(*args: str) -> None:
+        subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True)
+
+    git("init", "-b", "master")
+    git("config", "user.email", "test@example.com")
+    git("config", "user.name", "Test")
+    (repo / "src" / "open_garden_planner").mkdir(parents=True)
+    (repo / "src" / "open_garden_planner" / "moved.py").write_text("value = 42\n" * 10, encoding="utf-8")
+    git("add", ".")
+    git("commit", "-m", "init")
+    base_sha = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=repo, check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+    (repo / "docs").mkdir()
+    git("mv", "src/open_garden_planner/moved.py", "docs/moved.md")
+    git("commit", "-m", "chore: move file to docs")
+
+    res = classify_commit("HEAD", cwd=repo, base_ref=base_sha, subject_override="chore: move file to docs")
+    assert res["classification"] == "EXECUTABLE_RELEASE"
+    assert "src/open_garden_planner/moved.py" in res["executable_files"]
+    assert res["policy_violation"] is True
+
 
 

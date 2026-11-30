@@ -1121,7 +1121,9 @@ class ProjectManager(QObject):
             file_path: Path to save to
         """
         self.before_save.emit()
-        data = self._build_project_data(scene, sync_journal=True)
+        data = self._build_project_data(
+            scene, sync_journal=True, repair_ownership=True
+        )
         file_path = file_path.with_suffix(".ogp")
 
         write_plan(file_path, data.to_dict())
@@ -1135,7 +1137,11 @@ class ProjectManager(QObject):
         get_settings().add_recent_file(str(file_path))
 
     def _build_project_data(
-        self, scene: QGraphicsScene, *, sync_journal: bool = True
+        self,
+        scene: QGraphicsScene,
+        *,
+        sync_journal: bool = True,
+        repair_ownership: bool = False,
     ) -> ProjectData:
         """Build an in-memory ``ProjectData`` snapshot of the scene + metadata.
 
@@ -1147,8 +1153,12 @@ class ProjectManager(QObject):
             sync_journal: When ``True``, reconcile dragged journal-pin positions
                 into the note dicts (needed before persisting). Read-only callers
                 pass ``False`` so the snapshot never mutates project state.
+            repair_ownership: When ``True`` (persistence paths), repair any
+                Python-owned document items via ``sip.transferto`` in release
+                builds; read-only snapshots pass ``False`` so they never mutate
+                SIP ownership (#1100 review).
         """
-        data = self._serialize_scene(scene)
+        data = self._serialize_scene(scene, repair_ownership=repair_ownership)
         data.location = self._location
         data.north_angle_deg = self._north_angle_deg
         data.task_completions = sorted(self._task_completions)
@@ -1190,7 +1200,9 @@ class ProjectManager(QObject):
         It must not mark the document clean, replace its filename, or add a recent file.
         """
         self.before_save.emit()
-        return self._build_project_data(scene, sync_journal=True).to_dict()
+        return self._build_project_data(
+            scene, sync_journal=True, repair_ownership=True
+        ).to_dict()
 
     def snapshot_dict(self, scene: QGraphicsScene, *,
                       as_of_date: date | None = None) -> dict[str, Any]:
@@ -1326,7 +1338,9 @@ class ProjectManager(QObject):
                 "ProjectManager", "Choose a template filename outside the current project and bundled examples."
             ))
         self.before_save.emit()
-        data = self._build_project_data(scene, sync_journal=False)
+        data = self._build_project_data(
+            scene, sync_journal=False, repair_ownership=True
+        )
         write_plan(destination, template_plan(data.to_dict()))
 
     def load(
@@ -1474,7 +1488,7 @@ class ProjectManager(QObject):
             keep_plants: Whether to copy plant objects to the new season
         """
         # Serialize the current scene
-        current_data = self._serialize_scene(scene)
+        current_data = self._serialize_scene(scene, repair_ownership=True)
         current_data.auto_assign_permaculture_layers = self.auto_assign_permaculture_layers
         current_data.location = self._location
         current_data.weather = self._plan_weather
@@ -1707,9 +1721,11 @@ class ProjectManager(QObject):
             import logging
             logging.getLogger(__name__).warning(f"Failed to sync custom plants: {e}")
 
-    def _serialize_scene(self, scene: QGraphicsScene) -> ProjectData:
+    def _serialize_scene(
+        self, scene: QGraphicsScene, *, repair_ownership: bool = False
+    ) -> ProjectData:
         """Convert scene objects to ProjectData."""
-        audit_scene_ownership(scene)
+        audit_scene_ownership(scene, repair=repair_ownership)
         objects = []
         layers = []
         constraints: list[dict[str, Any]] = []
@@ -3192,6 +3208,7 @@ def audit_scene_ownership(
     scene: QGraphicsScene,
     *,
     strict: bool | None = None,
+    repair: bool = True,
 ) -> list[QGraphicsItem]:
     """Check that no document item listed by *scene* is Python-owned (#1100).
 
@@ -3201,8 +3218,9 @@ def audit_scene_ownership(
 
     In strict mode (default under pytest or ``OGP_STRICT_OWNERSHIP=1``), raises
     ``RuntimeError`` loudly. In release builds (``strict=False``), logs an error
-    and repairs ownership via ``sip.transferto`` before save so user data is
-    never lost.
+    and — when ``repair=True`` (persistence paths) — repairs ownership via
+    ``sip.transferto`` before save so user data is never lost; read-only
+    snapshots pass ``repair=False`` so they never mutate SIP ownership.
     """
     if strict is None:
         strict = ("pytest" in sys.modules) or (
@@ -3223,6 +3241,12 @@ def audit_scene_ownership(
         raise RuntimeError(
             f"Scene contains Python-owned document item(s) before save (#1100): {summary}"
         )
+    if not repair:
+        logging.getLogger(__name__).error(
+            "Detected Python-owned scene document item(s) during read-only snapshot (#1100): %s",
+            summary,
+        )
+        return offenders
     logging.getLogger(__name__).error(
         "Repaired Python-owned scene document item(s) before save (#1100): %s",
         summary,

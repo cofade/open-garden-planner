@@ -89,3 +89,24 @@ def test_python_owned_group_child_is_caught_and_repaired(qtbot: object) -> None:
     repaired = audit_scene_ownership(scene, strict=False)
     assert repaired == [child]
     assert not sip.ispyowned(child)
+
+
+def test_read_only_snapshot_does_not_mutate_sip_ownership(
+    qtbot: object, caplog: pytest.LogCaptureFixture
+) -> None:
+    """#1100 review: read-only snapshots (repair=False) log but never transfer SIP ownership."""
+    scene = CanvasScene(1000, 800)
+    rect = RectangleItem(10, 10, 100, 100, object_type=ObjectType.GARDEN_BED)
+    scene.addItem(rect)
+    sip.transferback(rect)
+    assert sip.ispyowned(rect)
+
+    with caplog.at_level(logging.ERROR):
+        found = audit_scene_ownership(scene, strict=False, repair=False)
+
+    assert found == [rect]
+    assert sip.ispyowned(rect)
+    assert "read-only snapshot" in caplog.text
+
+    # Restore ownership so Qt teardown is clean.
+    sip.transferto(rect, scene)

@@ -2619,17 +2619,35 @@ class PropertiesPanel(QWidget):
         # Calculate delta in scene coordinates and clamp through the single
         # shared canvas_bounds rule (#1044/#1119).
         canvas_rect = scene.canvas_rect  # QRectF(0, 0, width_cm, height_cm)
+        req_dx = new_scene_x - old_scene_x
+        req_dy = new_scene_y - old_scene_y
         clamped_dx, clamped_dy = clamp_delta_within_canvas(
             [scene_frame_tuple(item)],
-            new_scene_x - old_scene_x,
-            new_scene_y - old_scene_y,
+            req_dx,
+            req_dy,
             canvas_rect.width(),
             canvas_rect.height(),
         )
+        was_clamped = (
+            abs(clamped_dx - req_dx) > 1e-6 or abs(clamped_dy - req_dy) > 1e-6
+        )
         delta = QPointF(clamped_dx, clamped_dy)
 
-        # Skip if no movement
+        def _sync_spins_if_clamped() -> None:
+            if not was_clamped:
+                return
+            actual_x, actual_y = self._position_xy(item)
+            x_spin.blockSignals(True)
+            x_spin.setValue(actual_x)
+            x_spin.blockSignals(False)
+            y_spin.blockSignals(True)
+            y_spin.setValue(actual_y)
+            y_spin.blockSignals(False)
+
+        # Skip if no movement (still write back clamped value so a focused
+        # field never keeps showing the rejected coordinate, #1119 review).
         if abs(delta.x()) < 0.01 and abs(delta.y()) < 0.01:
+            _sync_spins_if_clamped()
             return
 
         # A drilled-down group member lives in its group's frame: a scene-space
@@ -2680,12 +2698,14 @@ class PropertiesPanel(QWidget):
                             )
                             if self._command_manager:
                                 self._command_manager.execute(command)
+                            _sync_spins_if_clamped()
                             return
 
         # No constraints or no propagation - simple move
         command = MoveItemsCommand([item], move_delta, delta_frame="local")
         if self._command_manager:
             self._command_manager.execute(command)
+        _sync_spins_if_clamped()
 
     def _refuse_rigid_edge_length_resize(
         self,

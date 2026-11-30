@@ -149,12 +149,23 @@ def test_typed_x_next_to_the_edge_is_not_held_back_by_the_ring(shown, qtbot):
         (frame.left(), frame.top()), abs=0.5
     )
 
-    # Type an X past the right edge (1480 > max 1400): must clamp flush to 1500.
+    # Type an X past the right edge (1480 > max 1400) while focused: must clamp
+    # flush to 1500 AND write 1400 back to the focused field (#1119 review).
+    panel.show()
+    qtbot.waitExposed(panel)
+    x_spin.setFocus()
     x_spin.setValue(1480.0)
     assert _frame_right(plant) == pytest.approx(1500.0, abs=0.5)
     assert scene_frame_rect(plant).left() == pytest.approx(1400.0, abs=0.5)
+    assert x_spin.value() == pytest.approx(1400.0, abs=0.5)
+
+    # A second attempt past the same edge (delta == 0) must still restore 1400.
+    x_spin.setValue(1490.0)
+    assert scene_frame_rect(plant).left() == pytest.approx(1400.0, abs=0.5)
+    assert x_spin.value() == pytest.approx(1400.0, abs=0.5)
 
     # Type an X past the left edge (-50 < 0): must clamp flush to 0 even though
-    # the 800 cm spacing ring extends to -350.
+    # the 800 cm spacing ring extends to -350, and restore 0 in the field.
     x_spin.setValue(-50.0)
     assert scene_frame_rect(plant).left() == pytest.approx(0.0, abs=0.5)
+    assert x_spin.value() == pytest.approx(0.0, abs=0.5)
