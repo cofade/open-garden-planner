@@ -27,6 +27,9 @@ venv/Scripts/python.exe scripts/run_render_tier.py --tier ci
 # Lint
 venv/Scripts/python.exe -m ruff check src/ tests/ scripts/
 
+# Agent parity gates G1-G4, G6, G7 (stdlib); G5 is pytest tests/parity (ADR-084)
+venv/Scripts/python.exe scripts/check_agent_parity.py
+
 # Security scan
 venv/Scripts/python.exe -m bandit -r src/ --severity-level high
 
@@ -172,6 +175,7 @@ drift instead of overwriting either agent's native file format.
 | New user-facing capability | `docs/functional-requirements/` — add `- **FR-<PREFIX>-nn**:` to the prefix's topic file, run `scripts/generate_doc_indexes.py` |
 | Architecture decision | new `docs/09-architecture-decisions/ADR-nnn-<slug>.md`, then `scripts/generate_doc_indexes.py` (ADR-083) |
 | New domain term | `docs/12-glossary/` — add definition |
+| New user action | operation + MCP tool + parity scenario; `scripts/check_agent_parity.py` (ADR-084) |
 
 **Completed work leaves a one-line row, not a narrative.** When a user story or package ships, replace its design and acceptance detail in `docs/roadmap.md` with one status row and delete the rest; the code, tests, ADR/FR, GitHub release and issue are the record. Do not add release history to this file or create archive files.
 
@@ -205,11 +209,9 @@ drift instead of overwriting either agent's native file format.
 
 ## Plan Mode
 
-**Avoid the recurring "File has not been read yet" Write failure on the plan file.**
-Plan mode pre-creates the plan file, so `Write` (and `Edit`) reject it until it's been read this
-session. Build the plan with the **`Edit`** tool (incremental edits — what plan mode tells you to
-do). If you must overwrite it wholesale, **`Read` the plan file once first, then `Write`.** Never
-`Write`/`Edit` a pre-existing file blind — the same rule applies to any file you didn't create this session.
+Plan mode pre-creates the plan file, so `Write`/`Edit` reject it until it is read this session:
+build the plan with `Edit`, or `Read` it once before a wholesale `Write`. Never `Write`/`Edit`
+any pre-existing file blind.
 
 ## Workflow
 
@@ -225,6 +227,7 @@ do). If you must overwrite it wholesale, **`Read` the plan file once first, then
 | 4 | Run quality checks | Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`, then the commands it prints. Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the translation gate. Push and open the draft pull request only after a clean senior-reviewer pass. CI runs the full suite, the perf set and the coverage floors. A pull request is not ready while a required check is red or has not reported. When the tool prints `FULL (harness)`, run `pytest tests/ -v` before the push; when it prints `FULL (closure)`, run the direct commands it prints and leave the rest to CI's full run. A change that is visible in 3D also needs the render tier on a GPU. |
 | 4a | Update translations | Run `scripts/update_translations.py`, complete every registered target locale, compile, then pass `scripts/check_translations.py`; new source and new locale additions use the same gate (#496) |
 | 5 | **Write integration test** in `tests/integration/test_<feature>.py` | **Mandatory** — end-to-end UI workflow. See `docs/08-crosscutting-concepts/` 8.10 |
+| 5a | **Agent parity** | Add the operation, the tool and the scenario (`tests/parity/scenarios/`); run `scripts/check_agent_parity.py` (`ogp-agent-parity`) |
 | 6 | Build & verify exe | See Quick Reference |
 | 7 | **Run senior-reviewer pass** | Launch the `senior-reviewer` agent in a fresh worktree against the branch diff. Address any P0/P1 findings before proceeding. Re-run after fixes for a clean re-review. The `finalize-us` skill repeats this step pre-PR. A change visible in 3D first passes `ogp-3d-creator` → `ogp-3d-reviewer` with no P0/P1. |
 | 8 | Provide testing checklist | Surface a manual-testing checklist alongside the work |
@@ -240,6 +243,8 @@ do). If you must overwrite it wholesale, **`Read` the plan file once first, then
 > existing tool's name, parameters or description unless the issue names it;
 > `tests/data/agent_api_surface.json` (`scripts/snapshot_agent_surface.py`) shows every change.
 > New GUI entries declare `op=`/`view_only=` via `ui/operations/binding.py` (gate G7).
+> Gates G1-G7 enforce it (`scripts/check_agent_parity.py`, `tests/parity/`, §8.38). Never
+> raise a baseline number; agents never apply the `agent-parity-exemption` label.
 
 ## Translation (i18n)
 

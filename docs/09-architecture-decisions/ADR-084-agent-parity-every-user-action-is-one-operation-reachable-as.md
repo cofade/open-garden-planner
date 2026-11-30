@@ -240,6 +240,52 @@ Issue #813 implements the "Operations layer" row. Decisions taken on the way:
   fallback was rejected, because it would hide a misspelt operation name.
 
 
+## ADR-084 addendum: gates G1 to G6, the exemption label and the scenario suite (#814)
+
+How the gates in the decision table were built (§8.38 is the how-to; the tests are
+`tests/unit/test_agent_parity.py`, `tests/unit/test_agent_parity_tools.py` and `tests/parity/`).
+
+- **Static gates, standard library only.** G1-G4 and G6 read the source with `ast`
+  (`scripts/agent_parity_sources.py`, `scripts/agent_parity_tools.py`) and run in the "Agent
+  context parity" job without a project environment, and again inside the "Test" job. A receiver
+  that might be the command manager or a store and that no table explains fails closed. Counts
+  are keyed by class and method name, never by file, so moving code does not trip a gate.
+- **G4 reads the agent surface.** A tool's operation is the literal first argument of
+  `providers.call("<operation>", ...)`. An operation counts as reached when any tool, resource or
+  prompt calls it: `get_plant_lists` is read only through the resource `garden://plant-lists`,
+  and an exemption (whose categories fit none of that) would misstate it. Arguments bind by
+  name only, as `OperationSpec.bind` does; a parameter no call passes must have a default and
+  stand in the shrink-only `gui_only_parameters` table with a reason and an issue. The one entry is
+  `delete_object.delete_contained_plants`: the single-object tool keeps its #813 parameters and
+  #817's `delete_objects` carries the answer. A runtime test pins the static scan to the live
+  registrar and `OPERATIONS` (names and parameters), and each scenario checks that the operations
+  its call dispatched are the ones the scan reads.
+- **Live-preview exceptions.** Six entries (the four items' resize-handle releases, the rectangle
+  corner handle, the rotate handle's `register_rotation_command`), each valid only because
+  `resize_object` and `rotate_object` push the same class. The vertex handles push commands built
+  by `geometry_apply.py` (they construct nothing themselves); the curve edit's
+  `SetCurveGeometryCommand` and the property table's `ChangePropertyCommand` are pushed by no
+  operation yet. Those sites stay counted in the baseline instead.
+- **The label.** `agent-parity-exemption` ("Owner approved a new GUI-only exemption (agents never
+  apply this)"). `ci.yml`'s `pull_request` trigger lists `opened, synchronize, reopened, labeled,
+  unlabeled`, so applying the label re-runs the check. An added exemption or live-preview
+  exception needs the label; a raised baseline number or an added GUI-only parameter fails
+  whatever the labels. The label is a visible barrier, not a lock; the owner's manual merge is the
+  control that counts.
+- **G5, one app per domain test.** One harness per domain (a real app, a real server with writes
+  on and a token, one MCP client session in one thread), all of that domain's scenarios as
+  subtests. A pytest-session app was rejected: the root conftest deletes every top-level widget
+  after each test, `--dist worksteal` runs other tests on the worker in between, and the
+  integration conftest warns about a server that outlives a test. The harness asserts the undo
+  contract from the operation's declaration, so a scenario author cannot leave it out.
+  `observed_commands.json` records the Command classes per tool (a `CompoundCommand` unpacked)
+  and is rewritten only by `tests/parity/regenerate_observed.py`, never by a flag of the suite.
+  Measured on 2026-11-30: 59 tools, 8 domain tests, about 18 s under `-n 6`. No tool broke the
+  one-undo-step contract in the scenarios, including the variants built to catch it (a bed with
+  its plant moved, resized, rotated, deleted or moved to another layer; a house with its ridge).
+- **`render_3d_view`** is proven by its refusal: the suite runs under the offscreen platform,
+  where Qt Quick 3D does not render; the render tier proves the picture.
+
 ## ADR-084 addendum: gate G7, a GUI entry point declares its operation (#815)
 
 Gates G1 to G6 anchor on where data changes. A GUI entry that changes only the view (zoom, an

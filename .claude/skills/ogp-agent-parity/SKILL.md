@@ -265,6 +265,33 @@ async def body(ctx: Any) -> None:
 error that changes nothing, and that ONE undo restores the plan. Also test the GUI handler
 (step 3) as one undo step, as `tests/integration/test_reorder_layers.py` does.
 
+### Step 6b. Write the parity scenario (gate G5)
+
+Add an entry to `SCENARIOS` in `tests/parity/scenarios/<domain>.py`, the domain being the
+tool's module under `agent_api/tools/` (a test pins the pairing and that every tool has one):
+
+```python
+"reorder_layers": Scenario(
+    setup=_two_layers,                                 # set-up through real tool calls
+    call=lambda bag: {"layer_ids": bag["layers"]},
+    check=_check_order,                                # what is particular to the tool
+    refusals=(Refusal(lambda bag: {"layer_ids": bag["layers"][::-1]}, "already"),),
+),
+```
+
+State only what is particular. The harness (`tests/parity/harness.py`) adds the rest from
+the operation's declaration: for `one_step`, depth +1, one undo equals the plan before
+(`ProjectManager.snapshot_dict`), one redo equals the plan after; for a read, nothing
+changes; for every `Refusal`, the plan, the depth and the pushes are unchanged. Add a
+`Variant` for the case one undo step most easily gets wrong (a bed with plants, a building
+with its ridge). Then record the Command classes your tool pushes and review the diff:
+
+```
+venv/Scripts/python.exe -m tests.parity.regenerate_observed
+git diff tests/parity/observed_commands.json
+venv/Scripts/python.exe -m pytest tests/parity -n 0
+```
+
 ### Step 7. Update the snapshot; the difference must be only your tool
 
 ```
@@ -310,6 +337,25 @@ The description is the docstring; it is published byte for byte. Model it on
 English only, never translated. Never reformat an existing tool's docstring: indentation
 is part of the published text, and the snapshot test fails on any change.
 
+### Reading a gate failure, and the baseline rule
+
+`venv/Scripts/python.exe scripts/check_agent_parity.py` runs G1-G4, G6 and G7 (§8.38 of
+`docs/08-crosscutting-concepts/README.md`). Every line is `file:line: G<n>: what it found.
+Fix: what to do`.
+
+- `G1: X is constructed N times outside ui/operations/, baseline M`: build the command in your
+  operation and call the operation from the GUI. `G2: ... is written`: the same for a store or
+  settings write.
+- `G4: the operation X has no tool` / `the tool X reaches no operation` / `does not pass X's
+  required parameter`: steps 2 and 4 are not paired; tools pass every argument by name.
+- `the tool X has no parity scenario`: step 6b.
+- `... lower the baseline with --update-baseline`: you removed old sites; run
+  `scripts/check_agent_parity.py --update-baseline` and commit the lowered numbers.
+
+**Never raise a baseline number, never add a `gui_only_parameters` entry, and never add an
+exemption.** Those are owner decisions (the label `agent-parity-exemption`, which agents never
+apply); stop and ask on the issue instead.
+
 ---
 
 ## Checklist before opening the pull request
@@ -325,6 +371,8 @@ is part of the published text, and the snapshot test fails on any change.
       `AgentHost` shim, no forwarder added.
 - [ ] Unit tests, the real-MCP integration test and the GUI-path test pass, and each was
       seen failing once.
+- [ ] The parity scenario (step 6b) passes, `observed_commands.json` is regenerated and
+      its diff reviewed, and `scripts/check_agent_parity.py` passes with no number raised.
 - [ ] The snapshot diff is only the new tool; existing tools' text is unchanged.
 - [ ] New files have zero mypy errors (`scripts/check_mypy_baseline.py`); no number raised.
       A file moved from elsewhere keeps the allowance it carried, never more.

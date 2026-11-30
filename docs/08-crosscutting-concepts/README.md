@@ -1564,6 +1564,9 @@ The Garden menu (`_setup_garden_menu` in `app/application.py`) is the worked exa
 
 ## 8.10 Integration Test Policy
 
+> **Agent parity (§8.38).** A new user action also needs its parity scenario in
+> `tests/parity/scenarios/<domain>.py`; the harness proves its undo step over real MCP.
+
 **Worker responsiveness.** Control an in-flight interval instead of counting timer
 ticks over an uncontrolled computation duration. Hold the real worker at an Event,
 assert GUI heartbeat delivery and a different execution thread while the request
@@ -4320,6 +4323,9 @@ The generic bounded arithmetic evaluator that the format used survives as
 Smart-Symbol API.
 
 ## 8.19 Agent API — Embedded MCP Server & Thread Marshaling (US-D1.1–D1.6, D2.0–D2.6, D3.1–D3.4, ADR-033/034/035/036)
+
+> **Every tool runs through an operation** (ADR-084), and gates G1-G7 enforce that a
+> new GUI action ships with its tool and scenario: see §8.38.
 
 The app can host an **MCP server over streamable-HTTP** so AI agents read the
 plan currently open in the GUI and, behind the D2 write gate, edit it (epic
@@ -11105,3 +11111,63 @@ any machine: `tests/integration/test_sun_overlay_cache.py` (including `TestTimel
 `tests/integration/test_sprite_cache_teardown.py`, `TestPanIsCheap` and
 `TestALargeViewportKeepsItsSprites` in `tests/integration/test_canvas_sharpness.py`
 and `TestViewportChangesDoNotRender` in `tests/unit/test_minimap_widget.py`.
+
+## 8.38 Agent parity gates (#814, #815, ADR-084)
+
+Every user action is one operation in `ui/operations/` that the GUI handler and its MCP
+tool both call. Seven gates make the build enforce it; each has planted-violation tests
+(`tests/unit/test_agent_parity.py`, `tests/unit/test_agent_parity_tools.py`) and none can
+be switched off by a flag, a variable or a marker.
+
+| Gate | Checks | Where |
+|---|---|---|
+| G1 | `Command` constructions and `execute`/`register_applied`/`register_applied_with_membership` calls outside `ui/operations/`, counted per class and method | `scripts/check_agent_parity.py` |
+| G2 | writes that bypass the undo stack outside `ui/operations/` (`ProjectManager` mutators, `mark_dirty`, the app-wide stores, `AppSettings` setters); a new store class fails until listed | same |
+| G3 | `ChangePropertyCommand` constructions (frozen) | same |
+| G4 | every tool names a registered operation; every operation is reached by a tool, resource or prompt, or exempted; no dead exemption; every operation parameter is passed by name by the tool, or listed in `gui_only_parameters` | `scripts/agent_parity_tools.py` |
+| G5 | every registered tool has a scenario that proves it over real MCP | `tests/parity/` |
+| G6 | no dialog class and no `.exec(` inside `ui/operations/` | `scripts/check_agent_parity.py` |
+| G7 | new GUI entry points declare `op=` or `view_only=` (§8.9.23) | `scripts/agent_parity_gui_sources.py` |
+
+**Baselines only shrink.** `quality/agent-parity-baseline.json` holds G1-G3 and G7's counts of
+old sites, keyed by class or method name, never by file. A count above its number fails; a
+count below fails until `python scripts/check_agent_parity.py --update-baseline`, which never
+raises a number. The same file holds two lists:
+
+- `live_preview_exceptions`: a drag that has already changed the item and registers its command
+  at mouse release (the resize and rotate handles today). An entry names one function and the
+  command classes it constructs, and is valid only for a class some operation also pushes
+  (built under `ui/operations/` or recorded in `tests/parity/observed_commands.json`). The vertex
+  handles, the curve edit and the property spin-box merge do not construct their command
+  themselves or push a class no operation pushes yet, so they stay counted.
+- `gui_only_parameters`: an operation parameter no tool passes yet, with the reason and the
+  issue that exposes it (`delete_object`'s `delete_contained_plants`, #817). Shrink-only: a
+  dead entry fails, and `--exemptions-vs-base` refuses an added one whatever the labels.
+
+**Exemptions.** `quality/agent-parity-exemptions.json` lists operations that deliberately have
+no tool, with a category from the closed list `security`, `os_dialog`, `help`, `process` and a
+reason. In a pull request the CI step `check_agent_parity.py --exemptions-vs-base` fails when an
+entry is added without the label `agent-parity-exemption`. The label is a visible barrier, not a
+lock: the control that counts is that the owner merges by hand. Agents never apply it.
+
+**The scenario harness (G5).** `tests/parity/harness.py` builds one real `GardenPlannerApp` per
+domain test, serves its production provider graph with writes on and a token, and keeps one
+MCP client session in one thread. Each scenario (set-up, call, checks, declared refusals,
+optional variants) states only what is particular to its tool; the harness asserts what the
+operation's declaration implies: for `one_step`, depth +1, one undo restores the
+`ProjectManager.snapshot_dict` plan and one redo reapplies it; for `not_undoable`, no push (a
+read also leaves the plan and depth alone); for a refusal, the plan, the depth and the pushes
+are unchanged. Two snapshot keys are ignored, each with its reason (`agent_meta.is_dirty`,
+`metadata.modified`). The Command classes each tool pushed are compared with the committed
+`tests/parity/observed_commands.json`; regenerate it with
+`python -m tests.parity.regenerate_observed` and review the diff. Why one app per domain test
+and not per session: the root conftest deletes every top-level widget after each test and
+`--dist worksteal` interleaves other tests on the worker. The suite takes about 18 s under
+`-n 6` (the longest domain test about 7 s).
+
+**Reading a failure.** Each line names the file and line, the gate, what it found and the
+fix. `has no tool`: add the tool in the same pull request (`ogp-agent-parity`). `is constructed
+N times outside ui/operations/, baseline M`: move the change into an operation; never raise
+the number. `has no parity scenario`: add it under `tests/parity/scenarios/`. `one undo did not
+restore the plan` lists the JSON paths that differ: that is a product defect, not a test to
+loosen.

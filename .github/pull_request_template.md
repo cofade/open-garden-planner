@@ -27,6 +27,8 @@ When dependencies require a combined PR, explain why and list per-slice evidence
 
 ## Documentation and translations
 
+- [ ] Agent parity: a new user action has its operation, its MCP tool and its parity scenario (`tests/parity/scenarios/`), and `scripts/check_agent_parity.py` passes with no baseline number raised; or not applicable.
+
 <!-- For wrapped UI or locale changes, run scripts/update_translations.py, complete every registered target locale, compile, and pass scripts/check_translations.py. Equal counts alone do not prove coverage. -->
 
 <!-- Identify updated docs/wiki sources. For application strings, record translation checks.
