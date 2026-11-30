@@ -311,7 +311,9 @@ How the gates in the decision table were built (§8.38 is the how-to; the tests 
   apply this)"). `ci.yml`'s `pull_request` trigger lists `opened, synchronize, reopened, labeled,
   unlabeled`, so applying the label re-runs the check. An added exemption or live-preview
   exception needs the label; a raised baseline number fails whatever the labels. The label is a visible barrier, not a lock; the owner's manual merge is the
-  control that counts.
+  control that counts. Bootstrap: on the pull request whose base has no baseline file, the
+  six live-preview exceptions (categories #814 names, so pre-authorised) are listed in a printed
+  notice instead of being label-checked; the check applies from the next pull request.
 - **G5, one app per domain test.** One harness per domain (a real app, a real server with writes
   on and a token, one MCP client session in one thread), all of that domain's scenarios as
   subtests. A pytest-session app was rejected: the root conftest deletes every top-level widget

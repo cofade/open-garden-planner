@@ -11175,7 +11175,10 @@ There is no exemption table for parameters (owner decision, ADR-084 #814 addendu
 no tool, with a category from the closed list `security`, `os_dialog`, `help`, `process` and a
 reason. In a pull request the CI step `check_agent_parity.py --exemptions-vs-base` fails when an
 entry is added without the label `agent-parity-exemption`. The label is a visible barrier, not a
-lock: the control that counts is that the owner merges by hand. Agents never apply it.
+lock: the control that counts is that the owner merges by hand. Agents never apply it. A base
+with no baseline file (the pull request that introduces the gates; #814 named its handle
+categories, so the owner pre-authorised them) prints a bootstrap notice that lists the
+live-preview exceptions it establishes; from the next pull request a new one needs the label.
 
 **The scenario harness (G5).** `tests/parity/harness.py` builds one real `GardenPlannerApp` per
 domain test, serves its production provider graph with writes on and a token, and keeps one

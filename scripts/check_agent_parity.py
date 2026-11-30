@@ -1,4 +1,4 @@
-"""Agent parity gates G1, G2, G3 and G6, and the exemption label check (#814, ADR-084).
+"""Agent parity gates G1-G4, G6 and G7, and the exemption label check (#814, ADR-084).
 
 Every user action is one operation in ``src/open_garden_planner/ui/operations/``
 that the GUI and the MCP tool both call. These gates make the build enforce it:
@@ -36,7 +36,10 @@ with the pull request's base branch: a new exemption (or live-preview exception)
 needs the owner's label ``agent-parity-exemption``; a raised baseline number fails
 whatever the labels. The label is a visible barrier, not a lock: the control that
 counts is that the owner merges by hand. On any event other than a pull request
-the comparison does nothing.
+the comparison does nothing. When the base has no baseline file (the pull request
+that introduces the gates) there is nothing to compare the baseline with: the run
+prints a bootstrap notice that names the live-preview exceptions the pull request
+establishes, and the label check on them takes effect from the next pull request.
 
 Standard library only (the "Agent context parity" CI job has no project
 environment). No flag, variable or marker switches a gate off.
@@ -977,7 +980,9 @@ def compare_with_base(
     """The pull-request rules: new exemptions need the label; numbers never rise.
 
     ``None`` stands for a file absent on that side. An entry whose text changed is
-    a new entry (its old approval does not cover the new category or reason).
+    a new entry (its old approval does not cover the new category or reason). A
+    base without a baseline file has nothing to compare it with: the baseline half
+    is skipped here and :func:`bootstrap_notice` says so in the run's output.
     """
     errors: list[str] = []
     labelled = LABEL in labels
@@ -1026,6 +1031,29 @@ def compare_with_base(
                 f"Only the owner approves it, by applying the label {LABEL}"
             )
     return errors
+
+
+def bootstrap_notice(head_baseline: str | None, base: str) -> str:
+    """The notice of a pull request whose base has no baseline file yet.
+
+    That pull request establishes the baseline, so its live-preview exceptions are
+    not compared with anything (#814 names their categories, so the owner
+    pre-authorised them). The notice lists them, so they are seen, and says that
+    from the next pull request a new entry needs the label.
+    """
+    data, _ = _entries(head_baseline, BASELINE)
+    entries = data.get("live_preview_exceptions") if isinstance(data, dict) else None
+    names = [
+        str(entry.get("function")) if isinstance(entry, dict) else str(entry)
+        for entry in (entries if isinstance(entries, list) else [])
+    ]
+    listed = "".join(f"\n  - {name}" for name in names) or " none."
+    return (
+        f"Bootstrap: {base} has no {BASELINE}; this pull request establishes the baseline. "
+        f"It introduces {len(names)} live-preview exception(s):{listed}\n"
+        f"The label check on live-preview exceptions ({LABEL}) takes effect from the next "
+        "pull request."
+    )
 
 
 def _g7_raised(then: Any, now: Any, base: str) -> list[str]:
@@ -1107,6 +1135,8 @@ def against_base(root: Path, environ: Mapping[str, str]) -> tuple[list[str], str
         base_exemptions, head_exemptions, base_baseline, head_baseline, labels, ref
     )
     note = f"Base comparison against {ref}: labels {labels}."
+    if base_baseline is None:
+        note += "\n" + bootstrap_notice(head_baseline, ref)
     return errors, note
 
 

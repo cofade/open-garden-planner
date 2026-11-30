@@ -51,7 +51,7 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: git fetch --no-tags --depth=1 origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
 
-      # Gates G1-G3 and G6, and the exemption list against the base: a new
+      # Gates G1-G4, G6 and G7, and the exemption list against the base: a new
       # exemption needs the owner's agent-parity-exemption label (#814, ADR-084).
       # The labels reach the script through env, never interpolated into run.
       - name: Check agent parity

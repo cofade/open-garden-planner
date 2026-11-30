@@ -1239,6 +1239,47 @@ def test_against_the_real_git_base_without_and_with_the_label(repo: Path) -> Non
     assert errors == [] and "origin/master" in note
 
 
+def test_a_base_without_a_baseline_file_prints_the_bootstrap_notice(repo: Path) -> None:
+    """The pull request that introduces the gates (its base has no baseline file):
+    its live-preview exceptions pass without the label, and the run SAYS so, naming
+    each one, so they are seen rather than passed in silence (#814)."""
+    (repo / BASELINE).write_text(
+        json.dumps({"live_preview_exceptions": [ENTRY]}), encoding="utf-8"
+    )
+    (repo / EXEMPTIONS).write_text("[]\n", encoding="utf-8")
+    errors, note = against_base(repo, _env([]))
+    assert errors == []
+    assert note.splitlines()[1:] == [
+        f"Bootstrap: origin/master has no {BASELINE}; this pull request establishes the "
+        "baseline. It introduces 1 live-preview exception(s):",
+        "  - Handle.release",
+        f"The label check on live-preview exceptions ({LABEL}) takes effect from the next "
+        "pull request.",
+    ]
+
+
+def test_a_base_with_a_baseline_file_needs_the_label_for_a_new_live_preview_entry(
+    repo: Path,
+) -> None:
+    """Once the base has the file, the bootstrap is over: a new entry without the
+    label fails, and no bootstrap notice is printed."""
+    (repo / BASELINE).write_text(json.dumps({"live_preview_exceptions": []}), encoding="utf-8")
+    _git(repo, *GIT_ID, "add", ".")
+    _git(repo, *GIT_ID, "commit", "-q", "-m", "baseline")
+    _git(repo, "update-ref", "refs/remotes/origin/master", "HEAD")
+    (repo / BASELINE).write_text(
+        json.dumps({"live_preview_exceptions": [ENTRY]}), encoding="utf-8"
+    )
+    errors, note = against_base(repo, _env([]))
+    assert errors == [
+        f"{BASELINE}: the live-preview exception for 'Handle.release' is new against "
+        f"origin/master. Only the owner approves it, by applying the label {LABEL}"
+    ]
+    assert "Bootstrap" not in note
+    errors, _note = against_base(repo, _env([LABEL]))
+    assert errors == []
+
+
 def test_against_base_fails_closed(repo: Path) -> None:
     errors, _ = against_base(repo, {**_env([]), "OGP_PR_BASE_REF": "nope"})
     assert errors == ["origin/nope is not available; the CI step must fetch the base branch first"]
