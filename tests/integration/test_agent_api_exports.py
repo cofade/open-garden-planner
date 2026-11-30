@@ -315,6 +315,39 @@ def test_save_plan_first_save_reports_null_previous_file(
         server.stop()
 
 
+def test_save_plan_with_a_relative_subfolder_path_repeats_onto_the_same_file(
+    canvas: Any, qtbot: Any, tmp_path: Path
+) -> None:
+    """``save_plan`` is declared idempotent (#812). A relative path resolves against
+    the open file's folder and a save moves the open file, so a naive repeat of
+    ``sub/x.ogp`` aims at ``sub/sub/x.ogp``. The decoy folder exists, so a repeat
+    that aimed there would write (not just be refused)."""
+    scene = canvas.scene()
+    project_manager = ProjectManager()
+    original = tmp_path / "original.ogp"
+    project_manager.save(scene, original)
+    (tmp_path / "sub" / "sub").mkdir(parents=True)
+    soil_service = SoilService(project_manager)
+    server = _start(scene, project_manager, soil_service)
+
+    results: list[Any] = []
+
+    async def body(session: Any) -> None:
+        for _ in range(2):
+            results.append(await session.call_tool("save_plan", {"file_path": "sub/x.ogp"}))
+
+    try:
+        _run(server, qtbot, {}, body)
+    finally:
+        server.stop()
+    target = tmp_path / "sub" / "x.ogp"
+    assert [r.isError for r in results] == [False, False]
+    assert [r.structuredContent["file_path"] for r in results] == [str(target)] * 2
+    assert target.is_file()
+    assert list((tmp_path / "sub" / "sub").iterdir()) == []
+    assert project_manager.current_file == target
+
+
 # ---------------------------------------------------------------------------
 # export_pdf
 # ---------------------------------------------------------------------------

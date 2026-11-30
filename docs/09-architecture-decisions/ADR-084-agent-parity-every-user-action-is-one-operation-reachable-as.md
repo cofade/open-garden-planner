@@ -123,7 +123,9 @@ Issue #812 implements the "Tool metadata" row and the "File-writing tools" decis
   `edit_manual_task`, `delete_manual_task`, `set_species`,
   `set_parent_bed`, `resize_object`, `set_vertex`, `set_object_layer`, `rename_layer`,
   `delete_layer`, `set_active_layer`, `set_layer_property`, `set_object_position`,
-  `delete_object`. Not idempotent: `move_object`, `rotate_object` (`relative=True`),
+  `delete_object`. (`save_plan` with a relative path: the path resolves against the open file's
+  folder and the first save moves the open file, so a relative path that is already the tail of
+  the open file is taken as that file and a repeat lands on the same file.) Not idempotent: `move_object`, `rotate_object` (`relative=True`),
   `arrange_object` (`bring_forward`), `add_vertex`, `delete_vertex` (the index then names the
   next vertex), the three additive tools, `create_layer`, `undo`, `redo`, `new_plan` (a fresh
   plan gets fresh layer ids), `open_plan` (a file without layers gets fresh default layers and a

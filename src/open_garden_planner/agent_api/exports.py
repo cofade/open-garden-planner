@@ -21,6 +21,7 @@ a surprise directory tree.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -138,6 +139,28 @@ def validate_open_plan(file_path: str) -> Path:
     return path
 
 
+def _current_file_if_repeated(requested: str, current_file: Path | None) -> Path | None:
+    """``current_file`` when a RELATIVE ``requested`` names it, else ``None``.
+
+    A relative path resolves against the folder of the open file, and a save
+    moves the open file, so repeating ``save_plan("sub/x.ogp")`` would aim at
+    ``sub/sub/x.ogp`` (``save_plan`` is declared idempotent, #812). A relative
+    path that is already the tail of the open file is that file: the repeat
+    lands where the first call did. A deliberately nested ``sub/sub/x.ogp`` is
+    still reachable with an absolute path.
+    """
+    if current_file is None:
+        return None
+    relative = Path(requested).expanduser()
+    if relative.is_absolute() or ".." in relative.parts or not relative.name:
+        return None
+    parts = relative.with_suffix(".ogp").parts
+    tail = Path(current_file).parts[-len(parts):]
+    if [os.path.normcase(p) for p in tail] == [os.path.normcase(p) for p in parts]:
+        return Path(current_file)
+    return None
+
+
 def save_plan_file(
     scene: CanvasScene,
     project_manager: ProjectManager,
@@ -166,7 +189,9 @@ def save_plan_file(
             )
         resolved = previous_file_path
     else:
-        resolved = resolve_export_path(file_path, suffix=".ogp", project_manager=project_manager)
+        resolved = _current_file_if_repeated(file_path, previous_file_path) or resolve_export_path(
+            file_path, suffix=".ogp", project_manager=project_manager
+        )
     ShoppingListService(scene, soil_service, project_manager).prune_stale_prices()
     project_manager.save(scene, resolved)
     final_path = project_manager.current_file
