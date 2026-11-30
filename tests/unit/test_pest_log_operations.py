@@ -7,7 +7,6 @@ plan, the undo stack and the disk untouched.
 from __future__ import annotations
 
 import datetime
-
 from pathlib import Path
 from typing import Any
 
@@ -31,7 +30,6 @@ from tests.records_helpers import (
     save_plan,
     write_image,
 )
-
 
 #: "Today" for the record tools, pinned apart from the plan date: an add without a date
 #: takes TODAY, as the dialogs do (package-2 review), not the plan date.

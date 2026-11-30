@@ -5,7 +5,6 @@ derives it, the linked journal note kept in step, every refusal changing nothing
 from __future__ import annotations
 
 import datetime
-
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -24,7 +23,6 @@ from open_garden_planner.ui.operations.garden import (
 )
 from open_garden_planner.ui.operations.records import harvest_species_for_target
 from tests.records_helpers import (
-    PLAN_DATE,
     add_bed,
     add_plant,
     make_context,

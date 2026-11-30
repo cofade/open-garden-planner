@@ -294,7 +294,6 @@ class FindReplacePanel(QWidget):
             lookup_bundled_species,
             replace_species_items,
         )
-
         from open_garden_planner.ui.operations.resolve import item_is_locked
 
         view = self._canvas_view

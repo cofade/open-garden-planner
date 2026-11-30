@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 import datetime
-
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -24,14 +23,12 @@ from open_garden_planner.ui.operations.garden import (
 )
 from open_garden_planner.ui.operations.objects import move_object, set_object_position
 from tests.records_helpers import (
-    PLAN_DATE,
     add_bed,
     add_plant,
     make_context,
     save_plan,
     write_image,
 )
-
 
 #: "Today" for the record tools, pinned apart from the plan date: an add without a date
 #: takes TODAY, as the dialogs do (package-2 review), not the plan date.

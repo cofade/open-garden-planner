@@ -8,6 +8,9 @@ either does what the GUI does with the kind, or refuses it by a named code; none
 ``unknown_object``.
 """
 
+# The tool table passes every call the same (ctx, curve, a, b); most use only some.
+# ruff: noqa: ARG005
+
 from __future__ import annotations
 
 from collections.abc import Callable

@@ -88,7 +88,7 @@ def test_conflicting_distance_refused_without_history(qtbot, monkeypatch):
 
     asked = []
     monkeypatch.setattr(ConstraintConflictDialog, "ask",
-                        staticmethod(lambda rows, parent=None: asked.append(rows)))
+                        staticmethod(lambda rows, *_a, **_k: asked.append(rows)))
     for a in selected_points("distance", items):
         click(tool, a.point)
     assert asked and [row[0] for row in asked[0]] == [existing.constraint_id]
