@@ -893,22 +893,22 @@ def trait_command(item: Any, field: str, value: Any, *, checked: bool = True) ->
     Raises:
         PropertyRefused: ``unknown_property`` or ``invalid_value``.
     """
-    allowed = TRAIT_VALUES.get(field)
-    if not checked:
-        pass
-    elif allowed is None:
-        raise PropertyRefused("unknown_property", f"{field!r} is not a plant trait; "
-                              f"use one of {', '.join(sorted(TRAIT_VALUES))}.")
-    values = value if field == "functions" else [value]
-    if checked and allowed is not None and (
-        (field == "functions" and not isinstance(value, list))
-        or not all(isinstance(v, str) and v in allowed for v in values)
-    ):
-        shape = "a list of" if field == "functions" else "one of"
-        raise PropertyRefused("invalid_value",
-                              f"{field} must be {shape} {', '.join(sorted(allowed))}.")
-    if checked and field == "functions":
-        value = list(dict.fromkeys(value))  # a repeated function is stored once, first place
+    if checked:
+        allowed = TRAIT_VALUES.get(field)
+        if allowed is None:
+            raise PropertyRefused("unknown_property", f"{field!r} is not a plant trait; "
+                                  f"use one of {', '.join(sorted(TRAIT_VALUES))}.")
+        values = value if field == "functions" else [value]
+        if (field == "functions" and not isinstance(value, list)) or not all(
+            isinstance(v, str) and v in allowed for v in values
+        ):
+            shape = "a list of" if field == "functions" else "one of"
+            raise PropertyRefused("invalid_value",
+                                  f"{field} must be {shape} {', '.join(sorted(allowed))}.")
+    if field == "functions" and isinstance(value, list) and all(isinstance(v, str) for v in value):
+        # a repeated function is stored once, first place: the same on both paths (the
+        # GUI's checkbox rows are unique, so for it this changes nothing)
+        value = list(dict.fromkeys(value))
     species = item.metadata.get("plant_species")
     if not isinstance(species, dict):
         return None

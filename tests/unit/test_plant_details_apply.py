@@ -91,3 +91,29 @@ def test_the_panels_single_field_edit(plant: Any) -> None:
     assert command is not None
     command.execute()
     assert "notes" not in plant.metadata["plant_instance"]
+
+
+@pytest.mark.parametrize("checked", [True, False])
+def test_both_trait_paths_store_a_repeated_function_once(plant: Any, checked: bool) -> None:
+    """The agent's checked path and the GUI's unchecked one (``plant_traits.change_trait``)
+    apply the same normalisation: a repeated function is stored once, in first place."""
+    from open_garden_planner.ui.object_property_apply import trait_command
+
+    command = trait_command(
+        plant, "functions", ["nitrogen_fixer", "pollinator_attractor", "nitrogen_fixer"],
+        checked=checked,
+    )
+    assert command is not None
+    command.execute()
+    assert plant.metadata["plant_species"]["functions"] == ["nitrogen_fixer", "pollinator_attractor"]
+
+
+def test_the_unchecked_trait_path_leaves_other_fields_alone(plant: Any) -> None:
+    """Only ``functions`` lists are normalised; any other species-snapshot field the GUI
+    writes unchecked is stored as given."""
+    from open_garden_planner.ui.object_property_apply import trait_command
+
+    command = trait_command(plant, "sun_requirement", "full_shade", checked=False)
+    assert command is not None
+    command.execute()
+    assert plant.metadata["plant_species"]["sun_requirement"] == "full_shade"
