@@ -68,7 +68,7 @@ from tests.integration.test_view3d_workspace_widget import Bench, FakeHost
 
 SPLIT = WorkspaceMode.SPLIT
 PLAN = WorkspaceMode.PLAN
-BERLIN = {"latitude": 52.52, "longitude": 13.40,
+BERLIN = {"latitude": 52.52, "longitude": 13.40, "timezone": "Europe/Berlin",
           "frost_dates": {"last_spring_frost": "04-15", "first_fall_frost": "10-20"}}
 WIDTH, DEPTH = 2000.0, 1500.0
 LUT = build_sun_lut()

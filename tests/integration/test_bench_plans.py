@@ -99,6 +99,7 @@ class TestBenchLarge:
         assert plants >= 300
 
 
+@pytest.mark.guard
 def test_generator_reproduces_committed_fixtures(qtbot, tmp_path) -> None:
     """Regenerating writes the same plans (modulo the save timestamp)."""
     spec = importlib.util.spec_from_file_location(
@@ -146,6 +147,7 @@ def test_the_built_world_plan_holds_every_object_and_every_roof_style(qtbot) -> 
     assert roofs == {None, *ROOF_STYLES} - {"gable"}  # the house's gable is the automatic one
 
 
+@pytest.mark.guard
 def test_the_older_bench_plans_keep_their_path_widths(qtbot) -> None:
     """L4 gave paths real widths; bench_small and bench_large keep the ones they were
     made with, so every number measured on them stays measured on the same plan."""

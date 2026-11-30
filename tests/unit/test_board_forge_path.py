@@ -3,6 +3,8 @@
 import ast
 from pathlib import Path
 
+import pytest
+
 
 def test_board_fps_and_frames_share_the_forged_scene_upgrade():
     root = Path(__file__).resolve().parents[2]
@@ -32,6 +34,7 @@ def _forges(call: ast.Call) -> bool:
     return False
 
 
+@pytest.mark.guard
 def test_every_board_frame_renders_the_forged_plants():
     """#808: the ``--analysis`` frames called ``render_records`` without a plant date, so
     they showed the synchronous placeholder plants, not the forged trees every other

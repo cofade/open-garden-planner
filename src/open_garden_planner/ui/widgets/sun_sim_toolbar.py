@@ -748,3 +748,21 @@ class SunSimToolbar(QToolBar):
             for view in self._scene.views():
                 view.ensureVisible(ancestor)
             return
+
+    def _on_sim_instant_changed(self, change: Any) -> None:
+        """Show any new sim instant silently (no write-back echo)."""
+        self.set_datetime_local(change.current.wall)
+
+
+def wire_toolbar_to_clock(toolbar: SunSimToolbar, clock: Any) -> None:
+    """Connect *toolbar* and *clock* bidirectionally (#1102).
+
+    Single source of truth shared by ``GardenPlannerApp`` and the ``PlanAndSun``
+    test harness so toolbar-to-clock wiring cannot drift between them.
+    """
+    from open_garden_planner.ui.sim_clock_subscription import connect_qobject
+
+    toolbar.set_datetime_local(clock.wall)
+    toolbar.datetime_changed.connect(clock.set_datetime)
+    toolbar.date_requested.connect(clock.set_date)
+    connect_qobject(clock.instant_changed, toolbar._on_sim_instant_changed)

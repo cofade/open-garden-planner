@@ -8,6 +8,8 @@ from __future__ import annotations
 import contextlib
 import logging
 import math
+import os
+import sys
 from collections.abc import Iterable
 from copy import deepcopy
 from dataclasses import dataclass, field
@@ -16,6 +18,7 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
+from PyQt6 import sip
 from PyQt6.QtCore import QObject, QPointF, pyqtSignal
 from PyQt6.QtGui import QColor, QTransform
 from PyQt6.QtWidgets import QGraphicsItem, QGraphicsScene
@@ -1706,6 +1709,7 @@ class ProjectManager(QObject):
 
     def _serialize_scene(self, scene: QGraphicsScene) -> ProjectData:
         """Convert scene objects to ProjectData."""
+        audit_scene_ownership(scene)
         objects = []
         layers = []
         constraints: list[dict[str, Any]] = []
@@ -3182,3 +3186,51 @@ class ProjectManager(QObject):
                     )
             return item
         return None
+
+
+def audit_scene_ownership(
+    scene: QGraphicsScene,
+    *,
+    strict: bool | None = None,
+) -> list[QGraphicsItem]:
+    """Check that no document item listed by *scene* is Python-owned (#1100).
+
+    Follow-up of #1095: a member that left a top-level group without transferring
+    Qt ownership back to the scene remained Python-owned, so garbage collection
+    could delete it silently before save.
+
+    In strict mode (default under pytest or ``OGP_STRICT_OWNERSHIP=1``), raises
+    ``RuntimeError`` loudly. In release builds (``strict=False``), logs an error
+    and repairs ownership via ``sip.transferto`` before save so user data is
+    never lost.
+    """
+    if strict is None:
+        strict = ("pytest" in sys.modules) or (
+            os.environ.get("OGP_STRICT_OWNERSHIP") == "1"
+        )
+    offenders: list[QGraphicsItem] = [
+        item
+        for item in list(scene.items())
+        if hasattr(item, "item_id") and sip.ispyowned(item)
+    ]
+    if not offenders:
+        return []
+    summary = ", ".join(
+        f"{type(it).__name__}(item_id={getattr(it, 'item_id', None)})"
+        for it in offenders
+    )
+    if strict:
+        raise RuntimeError(
+            f"Scene contains Python-owned document item(s) before save (#1100): {summary}"
+        )
+    logging.getLogger(__name__).error(
+        "Repaired Python-owned scene document item(s) before save (#1100): %s",
+        summary,
+    )
+    for item in offenders:
+        parent = item.parentItem()
+        if parent is not None:
+            sip.transferto(item, parent)
+        else:
+            sip.transferto(item, scene)
+    return offenders

@@ -163,3 +163,52 @@ def test_main_enforce_fails_on_violation() -> None:
 
     assert code == 1
 
+
+def test_shallow_merge_commit_fails_closed_without_base_and_classifies_with_base(
+    tmp_path: Any,
+) -> None:
+    """#1111: on a depth-1 clone of a PR merge commit, diff-tree is empty.
+    Without --base the script must refuse instead of classifying METADATA_OR_DOCS;
+    with --base origin/master it must see every modified executable file."""
+    origin = tmp_path / "origin"
+    origin.mkdir()
+
+    def git(cwd: Any, *args: str) -> None:
+        subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True)
+
+    git(origin, "init", "-b", "master")
+    git(origin, "config", "user.email", "test@example.com")
+    git(origin, "config", "user.name", "Test")
+    (origin / "src" / "open_garden_planner").mkdir(parents=True)
+    (origin / "src" / "open_garden_planner" / "app.py").write_text("x = 1\n", encoding="utf-8")
+    git(origin, "add", ".")
+    git(origin, "commit", "-m", "init")
+
+    git(origin, "checkout", "-b", "feature")
+    (origin / "src" / "open_garden_planner" / "app.py").write_text("x = 2\n", encoding="utf-8")
+    git(origin, "add", ".")
+    git(origin, "commit", "-m", "feat: change app")
+
+    git(origin, "checkout", "master")
+    (origin / "README.md").write_text("base\n", encoding="utf-8")
+    git(origin, "add", "README.md")
+    git(origin, "commit", "-m", "docs: base")
+
+    git(origin, "checkout", "-b", "pr-merge")
+    git(origin, "merge", "--no-ff", "feature", "-m", "chore: synthetic merge commit")
+
+    shallow = tmp_path / "shallow"
+    git(tmp_path, "clone", "--depth=1", "--branch", "pr-merge", origin.as_uri(), str(shallow))
+
+    # Without --base: shallow merge commit has no parents in clone -> must fail closed.
+    with pytest.raises(RuntimeError, match="shallow clone"):
+        classify_commit("HEAD", cwd=shallow)
+
+    # Fetch base tip with depth=1 (as CI does) and classify with --base origin/master.
+    git(shallow, "fetch", "--no-tags", "--depth=1", "origin", "+refs/heads/master:refs/remotes/origin/master")
+    res = classify_commit("HEAD", cwd=shallow, base_ref="origin/master")
+    assert res["classification"] == "EXECUTABLE_RELEASE"
+    assert "src/open_garden_planner/app.py" in res["executable_files"]
+    assert res["policy_violation"] is True
+
+

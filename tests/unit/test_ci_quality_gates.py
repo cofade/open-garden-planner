@@ -266,6 +266,7 @@ def test_documented_ci_inventory_matches_workflow_keys() -> None:
     assert documented == jobs and len(jobs) == 13
 
 
+@pytest.mark.guard
 def test_finalization_has_no_bypass_and_uses_version_sync_prs() -> None:
     root = Path(__file__).resolve().parents[2]
     for tree in (".agents", ".claude"):

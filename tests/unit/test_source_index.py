@@ -130,3 +130,35 @@ def test_a_rewritten_file_is_read_again_and_a_deleted_file_raises(
         source_index.text(planted)
     with pytest.raises(FileNotFoundError):
         source_index.tree(planted)
+
+
+def test_warm_populates_text_cache_and_keeps_ast_parsing_lazy(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """#1106: warm() fills file listings and text caches without eagerly parsing ASTs."""
+    (tmp_path / "src").mkdir()
+    py_file = tmp_path / "src" / "sample.py"
+    py_file.write_text("VALUE = 1\n", encoding="utf-8")
+    (tmp_path / "README.md").write_text("# Sample\n", encoding="utf-8")
+    (tmp_path / "build").mkdir()
+    (tmp_path / "build" / "ignored.md").write_text("# Ignored\n", encoding="utf-8")
+
+    monkeypatch.setattr(source_index, "REPO", tmp_path)
+    monkeypatch.setattr(source_index, "WARM_ROOTS", ("src",))
+    monkeypatch.setattr(source_index, "SKIPPED_PATHS", frozenset())
+    source_index._files.cache_clear()
+    source_index._text.cache_clear()
+    source_index._tree.cache_clear()
+
+    source_index.warm()
+
+    # Text is cached for src/sample.py and README.md, build/ignored.md is skipped,
+    # and AST parsing stayed lazy (0 entries in _tree until tree() is called).
+    assert source_index._text.cache_info().currsize == 2
+    assert source_index._tree.cache_info().currsize == 0
+    assert isinstance(source_index.tree(py_file), ast.Module)
+    assert source_index._tree.cache_info().currsize == 1
+
+    # Clear so later tests in the same process see the real REPO caches cleanly.
+    source_index._files.cache_clear()
+    source_index._text.cache_clear()
+    source_index._tree.cache_clear()

@@ -86,7 +86,7 @@ from tests.integration.test_view3d_workspace import Engines, build_app3d
 
 REPO = Path(__file__).resolve().parents[2]
 PLANS = REPO / "tests" / "fixtures" / "plans"
-BERLIN = {"latitude": 52.52, "longitude": 13.405}
+BERLIN = {"latitude": 52.52, "longitude": 13.405, "timezone": "Europe/Berlin"}
 PLAN, VIEW3D, SPLIT = WorkspaceMode.PLAN, WorkspaceMode.VIEW3D, WorkspaceMode.SPLIT
 #: What this run measured — printed with the module, for the report.
 MEASURED: dict[str, Any] = {}

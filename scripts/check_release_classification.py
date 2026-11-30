@@ -48,11 +48,17 @@ def is_executable_path(path: str) -> bool:
     return norm in ("pyproject.toml", "uv.lock", "pylock.toml")
 
 
-def is_version_sync_diff(git_cmd: str, commit_sha: str, cwd: Path = ROOT) -> bool:
+def is_version_sync_diff(
+    git_cmd: str,
+    commit_sha: str,
+    cwd: Path = ROOT,
+    base_ref: str | None = None,
+) -> bool:
     """Verify that changes in version-sync files are strictly version bumps."""
     try:
+        left = base_ref if base_ref else f"{commit_sha}~1"
         proc = subprocess.run(
-            [git_cmd, "diff", f"{commit_sha}~1", commit_sha, "--", "src/open_garden_planner/__init__.py", "pyproject.toml"],
+            [git_cmd, "diff", left, commit_sha, "--", "src/open_garden_planner/__init__.py", "pyproject.toml"],
             cwd=cwd,
             capture_output=True,
             text=True,
@@ -82,6 +88,7 @@ def classify_commit(
     commit_sha: str,
     git_cmd: str | None = None,
     cwd: Path = ROOT,
+    base_ref: str | None = None,
 ) -> dict[str, Any]:
     """Classify the release category of a commit."""
     git = git_cmd or shutil.which("git") or "git"
@@ -97,21 +104,50 @@ def classify_commit(
     subject = sub_proc.stdout.strip()
     is_chore_title = subject.startswith("chore:") or subject.startswith("chore(")
 
-    # Get changed files
-    files_proc = subprocess.run(
-        [git, "diff-tree", "--no-commit-id", "--name-only", "-r", "-m", commit_sha],
-        cwd=cwd,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
+    # Get changed files (#1111: when --base is given, diff base..commit so a
+    # depth-1 merge commit on a PR still reports all changed files; without
+    # --base, fail closed if a shallow clone hides the commit's parents).
+    if base_ref:
+        files_proc = subprocess.run(
+            [git, "diff", "--name-only", base_ref, commit_sha],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+    else:
+        files_proc = subprocess.run(
+            [git, "diff-tree", "--no-commit-id", "--name-only", "-r", "-m", commit_sha],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
     changed_files = [line.strip() for line in files_proc.stdout.splitlines() if line.strip()]
+
+    if not changed_files and not base_ref:
+        shallow_proc = subprocess.run(
+            [git, "rev-parse", "--is-shallow-repository"],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if shallow_proc.returncode == 0 and shallow_proc.stdout.strip() == "true":
+            raise RuntimeError(
+                f"Cannot classify {commit_sha} in a shallow clone without parent history "
+                "or --base (empty diff-tree would be vacuous, #1111)."
+            )
 
     executable_files = [f for f in changed_files if is_executable_path(f)]
     non_executable_files = [f for f in changed_files if not is_executable_path(f)]
 
     is_sync = False
-    if executable_files and all(f in VERSION_SYNC_FILES for f in executable_files) and is_version_sync_diff(git, commit_sha, cwd=cwd):
+    if (
+        executable_files
+        and all(f in VERSION_SYNC_FILES for f in executable_files)
+        and is_version_sync_diff(git, commit_sha, cwd=cwd, base_ref=base_ref)
+    ):
         is_sync = True
 
     if not executable_files:
@@ -153,11 +189,12 @@ def classify_commit(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--commit", default="HEAD", help="Commit SHA to classify (default: HEAD)")
+    parser.add_argument("--base", default=None, help="Optional base ref to diff against (e.g. origin/master on shallow PR clones)")
     parser.add_argument("--json", action="store_true", help="Print json output")
     parser.add_argument("--enforce", action="store_true", help="Fail with exit code 1 on policy violation")
     args = parser.parse_args(argv)
 
-    result = classify_commit(args.commit)
+    result = classify_commit(args.commit, base_ref=args.base)
     if args.json:
         print(json.dumps(result, indent=2))
     else:

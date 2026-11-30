@@ -50,6 +50,10 @@ def window(qtbot, monkeypatch):
     win.resize(1500, 950)
     qtbot.waitExposed(win)
     win._load_project_file(str(REFERENCE))
+    # Pin plan timezone so 15:00 wall time is Berlin afternoon on any host TZ (#1073).
+    loc = dict(win._project_manager.location or {})
+    loc.setdefault("timezone", "Europe/Berlin")
+    win._project_manager.set_location(loc)
     win._sim_clock.set_date(DAY)
     win._sim_clock.set_time_of_day(time(15))
     win.canvas_view.fit_in_view()

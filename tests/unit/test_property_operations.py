@@ -800,23 +800,38 @@ def _exactness_rows() -> list[Any]:
     return rows
 
 
-#: A rectangle HEDGE_SECTION is a legacy record: loading migrates it to a HEDGE_POLYGON
-#: polygon (``ProjectManager._deserialize_item``), which cannot become a GENERIC_RECTANGLE.
-_RELOADS_AS_ANOTHER_KIND = {"type-rectangle-HEDGE_SECTION-to-GENERIC_RECTANGLE"}
-
-
 @pytest.mark.parametrize(("make", "write"), _exactness_rows())
 def test_one_undo_restores_the_saved_item_exactly(
     ctx: OpContext, make: Callable[[], Any], write: Callable[[OpContext, Any], Any],
-    request: pytest.FixtureRequest,
 ) -> None:
     fresh, reloaded = _add(ctx, make()), _reloaded(ctx, make())
-    variants = [("fresh", fresh), ("reloaded", reloaded)]
-    if type(reloaded) is not type(fresh):
-        assert request.node.callspec.id in _RELOADS_AS_ANOTHER_KIND, type(reloaded)
-        variants = variants[:1]
-    for variant, item in variants:
+    assert type(reloaded) is type(fresh), (
+        f"reloaded item class {type(reloaded).__name__} != {type(fresh).__name__}"
+    )
+    for variant, item in [("fresh", fresh), ("reloaded", reloaded)]:
         _check_exact(ctx, item, write, variant)
+
+
+def test_rectangle_cannot_change_to_legacy_hedge_section(ctx: OpContext) -> None:
+    """#1115: HEDGE_SECTION is excluded from rectangle types; every allowed rectangle
+    type change survives save and reload as the same item class and object_type."""
+    from open_garden_planner.core.object_types import get_valid_types_for_shape
+
+    rect_types = get_valid_types_for_shape("rectangle")
+    assert ObjectType.HEDGE_SECTION not in rect_types
+
+    rect = _add(ctx, RectangleItem(0, 0, 200, 100, object_type=ObjectType.GENERIC_RECTANGLE))
+    with pytest.raises(PropertyRefused):
+        _retype("HEDGE_SECTION")(ctx, rect)
+
+    for target in rect_types:
+        if target is ObjectType.GENERIC_RECTANGLE:
+            continue
+        item = _add(ctx, RectangleItem(0, 0, 200, 100, object_type=ObjectType.GENERIC_RECTANGLE))
+        _retype(target.name)(ctx, item)
+        reloaded = _reloaded(ctx, item)
+        assert type(reloaded) is RectangleItem, target.name
+        assert reloaded.object_type is target, target.name
 
 
 def _check_exact(ctx: OpContext, item: Any, write: Callable[[OpContext, Any], Any],
