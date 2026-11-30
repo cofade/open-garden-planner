@@ -150,6 +150,13 @@ WRITE_TOOL_NAMES = frozenset(
         "set_object_properties",
         "change_object_type",
         "set_plant_details",
+        # #818: curves, helper geometry and text.
+        "create_construction_line",
+        "create_construction_circle",
+        "create_text",
+        "create_arc",
+        "create_bezier",
+        "set_curve_geometry",
         # issue #365: document lifecycle. These REPLACE the open document and
         # can discard unsaved work, so they are gated exactly like
         # delete_object rather than sitting ungated beside save_plan.
@@ -225,9 +232,10 @@ def test_registry_gates_exactly_the_hand_written_write_tools() -> None:
 
 
 def test_write_tool_names_count() -> None:
-    # 32 scene/document writes (reorder_layers since #813, three property writes since
-    # #816, set_object_height since #1043) plus the four file tools (#812).
-    assert len(WRITE_TOOL_NAMES) == 36
+    # 38 scene/document writes (reorder_layers since #813, three property writes since
+    # #816, set_object_height since #1043, six curve/helper/text tools since #818) plus
+    # the four file tools (#812).
+    assert len(WRITE_TOOL_NAMES) == 42
 
 
 @pytest.mark.parametrize("name", FILE_TOOL_NAMES)

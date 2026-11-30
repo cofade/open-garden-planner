@@ -108,7 +108,6 @@
     "RenameLayerCommand": 1,
     "ResizeItemCommand": 1,
     "SaveCameraTourCommand": 1,
-    "SetCurveGeometryCommand": 1,
     "SetLayerPropertyCommand": 4,
     "SetParentBedCommand": 1,
     "SetPlanNorthCommand": 1,
@@ -122,7 +121,7 @@
   "G1_stack_calls": {
     "execute": 98,
     "register_applied": 8,
-    "register_applied_with_membership": 9
+    "register_applied_with_membership": 8
   },
   "G2_writes": {
     "AppSettings.add_recent_file": 2,

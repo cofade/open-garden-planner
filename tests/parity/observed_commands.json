@@ -14,12 +14,27 @@
     "CompoundCommand"
   ],
   "check_placement": [],
+  "create_arc": [
+    "CreateItemCommand"
+  ],
+  "create_bezier": [
+    "CreateItemCommand"
+  ],
+  "create_construction_circle": [
+    "CreateItemCommand"
+  ],
+  "create_construction_line": [
+    "CreateItemCommand"
+  ],
   "create_layer": [
     "AddLayerCommand"
   ],
   "create_object": [
     "CreateItemCommand",
     "CreateItemsCommand"
+  ],
+  "create_text": [
+    "CreateItemCommand"
   ],
   "delete_layer": [
     "DeleteLayerCommand"
@@ -101,6 +116,9 @@
   ],
   "save_plan": [],
   "set_active_layer": [],
+  "set_curve_geometry": [
+    "SetCurveGeometryCommand"
+  ],
   "set_layer_property": [
     "SetLayerPropertyCommand"
   ],

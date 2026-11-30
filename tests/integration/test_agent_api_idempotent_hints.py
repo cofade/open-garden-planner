@@ -354,6 +354,15 @@ async def _case_set_object_height(session: Any, _tmp: Path, _gui: Gui) -> Case:
     return "set_object_height", {"item_id": house, "height_cm": 520}, [house], []
 
 
+async def _case_set_curve_geometry(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    arc = str((await _ok(session, "create_arc", {
+        "start_x": 600.0, "start_y": 500.0, "through_x": 500.0, "through_y": 600.0,
+        "end_x": 400.0, "end_y": 500.0}))["item_id"])
+    args = {"item_id": arc, "start": [1000.0, 1000.0], "through": [1100.0, 1100.0],
+            "end": [1200.0, 1000.0]}
+    return "set_curve_geometry", args, [arc], []
+
+
 #: The cases, by ``tool`` or ``tool:variant`` (a tool may have several).
 _REST: dict[str, Setup] = {
     "set_species": _case_set_species,
@@ -371,9 +380,12 @@ _REST: dict[str, Setup] = {
     "change_object_type": _case_change_object_type,
     "set_plant_details": _case_set_plant_details,
     "set_object_height": _case_set_object_height,
+    "set_curve_geometry": _case_set_curve_geometry,
 }
 #: The property tools refuse a repeat as ``unchanged`` (ADR-084 addendum, #816).
-_REFUSES_REPEAT = {"set_object_properties", "change_object_type", "set_plant_details"}
+_REFUSES_REPEAT = {
+    "set_object_properties", "change_object_type", "set_plant_details", "set_curve_geometry",
+}
 
 
 def _tool(case: str) -> str:

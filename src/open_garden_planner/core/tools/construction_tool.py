@@ -111,11 +111,14 @@ class ConstructionLineTool(BaseTool):
             self._preview = None
 
         if self._start is not None and QLineF(self._start, end).length() > 0.5:
-            from open_garden_planner.ui.canvas.items.construction_item import (
-                ConstructionLineItem,
+            # The same operation the agent's create_construction_line runs (#818).
+            self._view.run_operation(
+                "create_construction_line",
+                x1=self._start.x(),
+                y1=self._start.y(),
+                x2=end.x(),
+                y2=end.y(),
             )
-            item = ConstructionLineItem(self._start, end)
-            self._view.add_item(item, "construction_line")
 
         self._start = None
 
@@ -217,12 +220,12 @@ class ConstructionCircleTool(BaseTool):
         if self._center is not None:
             radius = QLineF(self._center, rim).length()
             if radius > 0.5:
-                from open_garden_planner.ui.canvas.items.construction_item import (
-                    ConstructionCircleItem,
+                # The same operation the agent's create_construction_circle runs (#818).
+                self._view.run_operation(
+                    "create_construction_circle",
+                    x=self._center.x(),
+                    y=self._center.y(),
+                    radius_cm=radius,
                 )
-                item = ConstructionCircleItem(
-                    self._center.x(), self._center.y(), radius
-                )
-                self._view.add_item(item, "construction_circle")
 
         self._center = None

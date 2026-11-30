@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from open_garden_planner.core.operations import operation
+from open_garden_planner.core.operations import OperationRefused, operation
 from open_garden_planner.ui.operations.resolve import (
     item_center,
     item_constraints,
@@ -31,7 +31,7 @@ def get_geometry(ctx: OpContext, *, item_id: str) -> dict[str, Any]:
     """Main-thread body of the unauthenticated ``get_geometry`` read."""
     from open_garden_planner.ui.canvas.geometry_inspect import describe_geometry
 
-    item = resolve_read_item(ctx, item_id)
+    item = resolve_read_item(ctx, item_id, include_curves=True)
     require_unique_items(ctx, [item], action="get_geometry")
     center = item_center(ctx, item)
     constraints = item_constraints(ctx, item)
@@ -420,4 +420,153 @@ def vertex_result(
         "vertex_x_cm": float(actual.x()),
         "vertex_y_cm": float(actual.y()),
         "vertex_count": int(item._get_vertex_count()),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Curves, helper geometry and text (#818, ADR-084 addendum 4)
+#
+# The bodies live in ``curve_edits``; each operation here is the declaration the GUI
+# tool and the MCP tool both reach by name.
+# ---------------------------------------------------------------------------
+
+
+@operation(domain="geometry", effect="plan_write", gate="write_token")
+def create_construction_line(
+    ctx: OpContext, *, x1: float, y1: float, x2: float, y2: float
+) -> dict[str, Any]:
+    """Draw one helper (construction) line between two scene points: ONE undo step.
+
+    The same line the Construction Line tool draws: a dashed light-blue segment that is
+    not printed or exported. It sits on no layer (a helper has none). Refuses a line not
+    longer than 0.5 cm, the tool's own limit.
+    """
+    from open_garden_planner.ui.operations import curve_edits
+
+    return curve_edits.create_construction_line(ctx, x1=x1, y1=y1, x2=x2, y2=y2)
+
+
+@operation(domain="geometry", effect="plan_write", gate="write_token")
+def create_construction_circle(
+    ctx: OpContext, *, x: float, y: float, radius_cm: float
+) -> dict[str, Any]:
+    """Draw one helper (construction) circle: ONE undo step. Radius must exceed 0.5 cm."""
+    from open_garden_planner.ui.operations import curve_edits
+
+    return curve_edits.create_construction_circle(ctx, x=x, y=y, radius_cm=radius_cm)
+
+
+@operation(domain="geometry", effect="plan_write", gate="write_token")
+def create_text(
+    ctx: OpContext, *, x: float, y: float, text: str, font_size_cm: float | None = None
+) -> dict[str, Any]:
+    """Place one text note with its words already in it: ONE undo step.
+
+    The Text tool places an EMPTY note and lets the user type into it (its own
+    placement-then-edit gesture, which stays in the GUI); this is the typed-in-one-go
+    form, built by the same ``TextItem`` constructor. Refuses empty text.
+    """
+    from open_garden_planner.ui.operations import curve_edits
+
+    return curve_edits.create_text(ctx, x=x, y=y, text=text, font_size_cm=font_size_cm)
+
+
+@operation(domain="geometry", effect="plan_write", gate="write_token")
+def create_arc(
+    ctx: OpContext,
+    *,
+    start_x: float,
+    start_y: float,
+    through_x: float,
+    through_y: float,
+    end_x: float,
+    end_y: float,
+) -> dict[str, Any]:
+    """Draw a circular arc from a start point to an end point through a third point.
+
+    ONE undo step. The arc goes on the active layer. Refuses three points on one line
+    (no circle passes through them) and a radius under 0.5 cm.
+    """
+    from open_garden_planner.ui.operations import curve_edits
+
+    return curve_edits.create_arc(
+        ctx,
+        start_x=start_x,
+        start_y=start_y,
+        through_x=through_x,
+        through_y=through_y,
+        end_x=end_x,
+        end_y=end_y,
+    )
+
+
+@operation(domain="geometry", effect="plan_write", gate="write_token")
+def create_bezier(
+    ctx: OpContext,
+    *,
+    anchors: list[list[float]],
+    handles_in: list[list[float]] | None = None,
+    handles_out: list[list[float]] | None = None,
+) -> dict[str, Any]:
+    """Draw a multi-segment cubic bezier curve on the active layer: ONE undo step.
+
+    An anchor whose two handles lie ON it is smoothed with the Bezier tool's own
+    tangents; an anchor with a handle away from it keeps the tangent it was given.
+    """
+    from open_garden_planner.ui.operations import curve_edits
+
+    return curve_edits.create_bezier(
+        ctx, anchors=anchors, handles_in=handles_in, handles_out=handles_out
+    )
+
+
+@operation(domain="geometry", effect="plan_write", gate="write_token")
+def set_curve_geometry(
+    ctx: OpContext,
+    *,
+    item_id: str,
+    start: list[float] | None = None,
+    through: list[float] | None = None,
+    end: list[float] | None = None,
+    anchors: list[list[float]] | None = None,
+    handles_in: list[list[float]] | None = None,
+    handles_out: list[list[float]] | None = None,
+) -> dict[str, Any]:
+    """Replace an arc's or a bezier curve's geometry: ONE ``SetCurveGeometryCommand``.
+
+    The item keeps its id, layer and look. An arc is given by ``start``, ``through`` and
+    ``end``; a bezier curve by ``anchors``, ``handles_in`` and ``handles_out``. Refuses
+    any other object, a constrained curve (the GUI's live solver is not emulated, as for
+    every geometry write), invalid geometry and a request that changes nothing.
+    """
+    from open_garden_planner.ui.operations import curve_edits
+
+    item = resolve_item(ctx, item_id, include_curves=True)
+    require_unique_items(ctx, [item], action="set_curve_geometry")
+    kind = curve_edits.curve_kind(item)
+    if kind is None:
+        raise OperationRefused(
+            "not_a_curve",
+            f"{item_id} is a {object_type_name(item)}, not an arc or a bezier curve, so "
+            "set_curve_geometry does not apply. Polygon and polyline vertices are moved "
+            "with set_vertex; a rectangle or circle with resize_object.",
+        )
+    require_unconstrained(ctx, item, item_id, "set_curve_geometry")
+    state, facts = curve_edits.build_curve_state(
+        ctx,
+        item,
+        start=start,
+        through=through,
+        end=end,
+        anchors=anchors,
+        handles_in=handles_in,
+        handles_out=handles_out,
+    )
+    command = curve_edits.set_curve_geometry(ctx, item, state)
+    return {
+        "action": "set_curve_geometry",
+        "undo_description": command.description,
+        "item_id": item_id,
+        "kind": kind,
+        **facts,
     }

@@ -185,6 +185,9 @@ from open_garden_planner.ui.canvas.sun_legend import (
     sun_legend_picture,
     sun_legend_size,
 )
+from open_garden_planner.ui.operations import (  # noqa: F401  (registers the CAD operations)
+    geometry as _geometry_operations,
+)
 from open_garden_planner.ui.operations.context import OpContext
 from open_garden_planner.ui.operations.objects import (
     bed_link_command,
@@ -4070,6 +4073,18 @@ class CanvasView(QGraphicsView):
         if self.op_context is not None:
             return self.op_context
         return OpContext(SimpleNamespace(canvas_scene=self._canvas_scene, canvas_view=self))
+
+    def run_operation(self, name: str, **params: Any) -> dict[str, Any]:
+        """Run the registered operation ``name`` with this view's context (#818).
+
+        The way a drawing tool (``core/tools``, which may not import ``ui`` at module
+        level) reaches the SAME operation the agent's MCP tool of that name runs: one
+        undo step, one set of refusals. Raises ``OperationRefused`` (a ``ValueError``)
+        when the operation refuses; the plan is then untouched.
+        """
+        from open_garden_planner.core.operations import OPERATIONS
+
+        return OPERATIONS[name].fn(self.operation_context, **params)  # type: ignore[no-any-return]
 
     def _move_selected_items(self, event: QKeyEvent) -> None:
         """Move selected items based on arrow key with undo support.

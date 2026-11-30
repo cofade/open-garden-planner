@@ -6032,6 +6032,12 @@
         "set_vertex",
         "add_vertex",
         "delete_vertex",
+        "create_construction_line",
+        "create_construction_circle",
+        "create_text",
+        "create_arc",
+        "create_bezier",
+        "set_curve_geometry",
         "list_object_properties",
         "get_plant_details",
         "set_object_properties",
@@ -7005,6 +7011,694 @@
         },
         {
           "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Draw a circular arc from a start point to an end point through a third point.\n\n            The arc starts at (start_x, start_y), ends at (end_x, end_y) and passes through\n            (through_x, through_y); the through point also decides WHICH of the two arcs\n            joining the ends you get, and stays the curve's draggable bulge handle in the\n            app. All coordinates are scene centimetres, CAD Y-up (a positive y is NORTH).\n            The arc goes on the active layer. The result reports its radius and its signed\n            sweep (positive is COUNTER-CLOCKWISE); get_geometry returns the full curve.\n            One undo removes the arc.\n\n            Fails if the three points lie on one straight line (no circle passes through\n            them; create a polyline instead with create_object FENCE or PATH), if the\n            radius would be under 0.5 cm, if the active layer is locked, or if a\n            coordinate is not finite or lies more than one plan width or height outside\n            the plan.\n\n            Args:\n                start_x: Start point x, scene cm.\n                start_y: Start point y, scene cm.\n                through_x: Through point x, scene cm.\n                through_y: Through point y, scene cm.\n                end_x: End point x, scene cm.\n                end_y: End point y, scene cm.\n            ",
+          "inputSchema": {
+            "properties": {
+              "end_x": {
+                "title": "End X",
+                "type": "number"
+              },
+              "end_y": {
+                "title": "End Y",
+                "type": "number"
+              },
+              "start_x": {
+                "title": "Start X",
+                "type": "number"
+              },
+              "start_y": {
+                "title": "Start Y",
+                "type": "number"
+              },
+              "through_x": {
+                "title": "Through X",
+                "type": "number"
+              },
+              "through_y": {
+                "title": "Through Y",
+                "type": "number"
+              }
+            },
+            "required": [
+              "start_x",
+              "start_y",
+              "through_x",
+              "through_y",
+              "end_x",
+              "end_y"
+            ],
+            "title": "create_arcArguments",
+            "type": "object"
+          },
+          "name": "create_arc",
+          "outputSchema": {
+            "description": "Result of the creation and reshaping tools of curves, helper geometry and text.",
+            "properties": {
+              "action": {
+                "description": "The change performed.",
+                "enum": [
+                  "create_arc",
+                  "create_bezier",
+                  "set_curve_geometry",
+                  "create_construction_line",
+                  "create_construction_circle",
+                  "create_text"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "anchor_count": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Bezier: the anchor count.",
+                "title": "Anchor Count"
+              },
+              "font_size_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Text: the height of the font's em on the plan, in centimetres (the unit create_text and the Properties panel's Size field take).",
+                "title": "Font Size Cm"
+              },
+              "item_id": {
+                "description": "Stable UUID of the object created or reshaped.",
+                "title": "Item Id",
+                "type": "string"
+              },
+              "kind": {
+                "description": "What kind of object item_id is.",
+                "enum": [
+                  "arc",
+                  "bezier",
+                  "construction_line",
+                  "construction_circle",
+                  "text"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "length_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Construction line: its length.",
+                "title": "Length Cm"
+              },
+              "radius_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Arc or construction circle: the radius.",
+                "title": "Radius Cm"
+              },
+              "span_deg": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Arc: the signed sweep in degrees, positive COUNTER-CLOCKWISE.",
+                "title": "Span Deg"
+              },
+              "text": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Text: the content stored.",
+                "title": "Text"
+              },
+              "undo_description": {
+                "description": "What one undo (Ctrl+Z, or the undo tool) reverses.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "item_id",
+              "kind"
+            ],
+            "title": "DrawResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Draw a cubic bezier curve through two or more anchor points (one undoable step).\n\n            anchors is a list of [x, y] points in scene centimetres, CAD Y-up (a positive y\n            is NORTH), in drawing order, at least two. handles_in and handles_out are\n            optional lists of the SAME length: the tangent control point before and after\n            each anchor, as absolute [x, y] points (not offsets). Leave them out for a\n            smooth curve through the anchors, the Bezier tool's own smoothing. An anchor\n            whose two handles both lie ON it is smoothed the same way; give an anchor a\n            handle away from it to keep your tangent. For a sharp corner give the two\n            handles of that anchor different points on each side of it. The curve goes on\n            the active layer; read it back with get_geometry and reshape it with\n            set_curve_geometry. One undo removes the curve.\n\n            Fails if there are fewer than two anchors or more than 1000, if every anchor is\n            at one point, if handles_in or handles_out does not have exactly one point per\n            anchor, if the active layer is locked, or if a coordinate is not finite or lies\n            more than one plan width or height outside the plan.\n\n            Args:\n                anchors: [[x, y], ...] anchor points, scene cm.\n                handles_in: Optional [[x, y], ...], one incoming handle per anchor.\n                handles_out: Optional [[x, y], ...], one outgoing handle per anchor.\n            ",
+          "inputSchema": {
+            "properties": {
+              "anchors": {
+                "items": {
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array"
+                },
+                "title": "Anchors",
+                "type": "array"
+              },
+              "handles_in": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "items": {
+                        "type": "number"
+                      },
+                      "type": "array"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Handles In"
+              },
+              "handles_out": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "items": {
+                        "type": "number"
+                      },
+                      "type": "array"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Handles Out"
+              }
+            },
+            "required": [
+              "anchors"
+            ],
+            "title": "create_bezierArguments",
+            "type": "object"
+          },
+          "name": "create_bezier",
+          "outputSchema": {
+            "description": "Result of the creation and reshaping tools of curves, helper geometry and text.",
+            "properties": {
+              "action": {
+                "description": "The change performed.",
+                "enum": [
+                  "create_arc",
+                  "create_bezier",
+                  "set_curve_geometry",
+                  "create_construction_line",
+                  "create_construction_circle",
+                  "create_text"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "anchor_count": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Bezier: the anchor count.",
+                "title": "Anchor Count"
+              },
+              "font_size_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Text: the height of the font's em on the plan, in centimetres (the unit create_text and the Properties panel's Size field take).",
+                "title": "Font Size Cm"
+              },
+              "item_id": {
+                "description": "Stable UUID of the object created or reshaped.",
+                "title": "Item Id",
+                "type": "string"
+              },
+              "kind": {
+                "description": "What kind of object item_id is.",
+                "enum": [
+                  "arc",
+                  "bezier",
+                  "construction_line",
+                  "construction_circle",
+                  "text"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "length_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Construction line: its length.",
+                "title": "Length Cm"
+              },
+              "radius_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Arc or construction circle: the radius.",
+                "title": "Radius Cm"
+              },
+              "span_deg": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Arc: the signed sweep in degrees, positive COUNTER-CLOCKWISE.",
+                "title": "Span Deg"
+              },
+              "text": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Text: the content stored.",
+                "title": "Text"
+              },
+              "undo_description": {
+                "description": "What one undo (Ctrl+Z, or the undo tool) reverses.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "item_id",
+              "kind"
+            ],
+            "title": "DrawResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Draw one helper (construction) circle (one undoable step).\n\n            A construction circle is a dashed light-blue guide, for example \"3 m around\n            the tree\"; it is not printed or exported and carries no layer. x and y are\n            the CENTRE in scene centimetres, CAD Y-up (a positive y is NORTH). The\n            result's item_id works with delete_object, get_geometry and get_object; one\n            undo removes the circle.\n\n            Fails if the radius is not more than 0.5 cm (the Construction Circle tool's\n            own limit) or implausibly large for the plan, or if the centre is not\n            finite or lies more than one plan width or height outside the plan.\n\n            Args:\n                x: Centre x in scene cm.\n                y: Centre y in scene cm.\n                radius_cm: Radius in cm; more than 0.5.\n            ",
+          "inputSchema": {
+            "properties": {
+              "radius_cm": {
+                "title": "Radius Cm",
+                "type": "number"
+              },
+              "x": {
+                "title": "X",
+                "type": "number"
+              },
+              "y": {
+                "title": "Y",
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "radius_cm"
+            ],
+            "title": "create_construction_circleArguments",
+            "type": "object"
+          },
+          "name": "create_construction_circle",
+          "outputSchema": {
+            "description": "Result of the creation and reshaping tools of curves, helper geometry and text.",
+            "properties": {
+              "action": {
+                "description": "The change performed.",
+                "enum": [
+                  "create_arc",
+                  "create_bezier",
+                  "set_curve_geometry",
+                  "create_construction_line",
+                  "create_construction_circle",
+                  "create_text"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "anchor_count": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Bezier: the anchor count.",
+                "title": "Anchor Count"
+              },
+              "font_size_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Text: the height of the font's em on the plan, in centimetres (the unit create_text and the Properties panel's Size field take).",
+                "title": "Font Size Cm"
+              },
+              "item_id": {
+                "description": "Stable UUID of the object created or reshaped.",
+                "title": "Item Id",
+                "type": "string"
+              },
+              "kind": {
+                "description": "What kind of object item_id is.",
+                "enum": [
+                  "arc",
+                  "bezier",
+                  "construction_line",
+                  "construction_circle",
+                  "text"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "length_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Construction line: its length.",
+                "title": "Length Cm"
+              },
+              "radius_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Arc or construction circle: the radius.",
+                "title": "Radius Cm"
+              },
+              "span_deg": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Arc: the signed sweep in degrees, positive COUNTER-CLOCKWISE.",
+                "title": "Span Deg"
+              },
+              "text": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Text: the content stored.",
+                "title": "Text"
+              },
+              "undo_description": {
+                "description": "What one undo (Ctrl+Z, or the undo tool) reverses.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "item_id",
+              "kind"
+            ],
+            "title": "DrawResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Draw one helper (construction) line between two points (one undoable step).\n\n            A construction line is a dashed light-blue guide for placing things; it is\n            not printed or exported and carries no layer. Coordinates are scene\n            centimetres in the CAD Y-up frame (a positive y is NORTH). The result's\n            item_id works with delete_object, get_geometry and get_object; one undo\n            removes the line.\n\n            Fails if the line is not longer than 0.5 cm (the Construction Line tool's\n            own limit), or if a coordinate is not finite or lies more than one plan\n            width or height outside the plan.\n\n            Args:\n                x1: Start point x in scene cm.\n                y1: Start point y in scene cm.\n                x2: End point x in scene cm.\n                y2: End point y in scene cm.\n            ",
+          "inputSchema": {
+            "properties": {
+              "x1": {
+                "title": "X1",
+                "type": "number"
+              },
+              "x2": {
+                "title": "X2",
+                "type": "number"
+              },
+              "y1": {
+                "title": "Y1",
+                "type": "number"
+              },
+              "y2": {
+                "title": "Y2",
+                "type": "number"
+              }
+            },
+            "required": [
+              "x1",
+              "y1",
+              "x2",
+              "y2"
+            ],
+            "title": "create_construction_lineArguments",
+            "type": "object"
+          },
+          "name": "create_construction_line",
+          "outputSchema": {
+            "description": "Result of the creation and reshaping tools of curves, helper geometry and text.",
+            "properties": {
+              "action": {
+                "description": "The change performed.",
+                "enum": [
+                  "create_arc",
+                  "create_bezier",
+                  "set_curve_geometry",
+                  "create_construction_line",
+                  "create_construction_circle",
+                  "create_text"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "anchor_count": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Bezier: the anchor count.",
+                "title": "Anchor Count"
+              },
+              "font_size_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Text: the height of the font's em on the plan, in centimetres (the unit create_text and the Properties panel's Size field take).",
+                "title": "Font Size Cm"
+              },
+              "item_id": {
+                "description": "Stable UUID of the object created or reshaped.",
+                "title": "Item Id",
+                "type": "string"
+              },
+              "kind": {
+                "description": "What kind of object item_id is.",
+                "enum": [
+                  "arc",
+                  "bezier",
+                  "construction_line",
+                  "construction_circle",
+                  "text"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "length_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Construction line: its length.",
+                "title": "Length Cm"
+              },
+              "radius_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Arc or construction circle: the radius.",
+                "title": "Radius Cm"
+              },
+              "span_deg": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Arc: the signed sweep in degrees, positive COUNTER-CLOCKWISE.",
+                "title": "Span Deg"
+              },
+              "text": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Text: the content stored.",
+                "title": "Text"
+              },
+              "undo_description": {
+                "description": "What one undo (Ctrl+Z, or the undo tool) reverses.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "item_id",
+              "kind"
+            ],
+            "title": "DrawResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
             "destructiveHint": true,
             "idempotentHint": false,
             "openWorldHint": false,
@@ -7742,6 +8436,177 @@
               "undo_description"
             ],
             "title": "WriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Place a text note with its words in it (one undoable step).\n\n            (x, y) is the note's NORTH-WEST corner in scene centimetres, CAD Y-up: the\n            text starts at x and hangs SOUTH of y, so to put a label beside an object\n            pass the object's coordinates and a y at the label's top edge. The note goes\n            on the active layer and uses the default font; font_size_cm is the height of\n            the font's em ON THE PLAN in centimetres (the unit the Size field of the\n            Properties panel and set_object_properties' font_size_cm take; it snaps to a\n            whole point, and the result reports what was stored). Without it the note\n            gets the default 28 pt, an em of about 37 cm. Change the words later with\n            set_object_properties(text_content=...). One undo removes the note.\n\n            Fails if text is empty or only spaces, if font_size_cm is outside 4..3780, if\n            the active layer is locked, or if a coordinate is not finite or lies more than\n            one plan width or height outside the plan.\n\n            Args:\n                x: West edge of the note, scene cm.\n                y: North edge of the note, scene cm.\n                text: The words to show; not empty.\n                font_size_cm: Optional em height in cm on the plan.\n            ",
+          "inputSchema": {
+            "properties": {
+              "font_size_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Font Size Cm"
+              },
+              "text": {
+                "title": "Text",
+                "type": "string"
+              },
+              "x": {
+                "title": "X",
+                "type": "number"
+              },
+              "y": {
+                "title": "Y",
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "text"
+            ],
+            "title": "create_textArguments",
+            "type": "object"
+          },
+          "name": "create_text",
+          "outputSchema": {
+            "description": "Result of the creation and reshaping tools of curves, helper geometry and text.",
+            "properties": {
+              "action": {
+                "description": "The change performed.",
+                "enum": [
+                  "create_arc",
+                  "create_bezier",
+                  "set_curve_geometry",
+                  "create_construction_line",
+                  "create_construction_circle",
+                  "create_text"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "anchor_count": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Bezier: the anchor count.",
+                "title": "Anchor Count"
+              },
+              "font_size_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Text: the height of the font's em on the plan, in centimetres (the unit create_text and the Properties panel's Size field take).",
+                "title": "Font Size Cm"
+              },
+              "item_id": {
+                "description": "Stable UUID of the object created or reshaped.",
+                "title": "Item Id",
+                "type": "string"
+              },
+              "kind": {
+                "description": "What kind of object item_id is.",
+                "enum": [
+                  "arc",
+                  "bezier",
+                  "construction_line",
+                  "construction_circle",
+                  "text"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "length_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Construction line: its length.",
+                "title": "Length Cm"
+              },
+              "radius_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Arc or construction circle: the radius.",
+                "title": "Radius Cm"
+              },
+              "span_deg": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Arc: the signed sweep in degrees, positive COUNTER-CLOCKWISE.",
+                "title": "Span Deg"
+              },
+              "text": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Text: the content stored.",
+                "title": "Text"
+              },
+              "undo_description": {
+                "description": "What one undo (Ctrl+Z, or the undo tool) reverses.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "item_id",
+              "kind"
+            ],
+            "title": "DrawResult",
             "type": "object"
           }
         },
@@ -16638,6 +17503,254 @@
               "undo_description"
             ],
             "title": "WriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Replace an arc's or a bezier curve's geometry (one undoable step).\n\n            Read the current geometry with get_geometry first. For an ARC pass start,\n            through and end, each an [x, y] point in scene centimetres, CAD Y-up (a\n            positive y is NORTH); the arc is rebuilt through those three points exactly as\n            create_arc does. For a BEZIER curve pass all of anchors, handles_in and\n            handles_out (lists of [x, y], one handle per anchor, absolute points); there\n            is no automatic smoothing here, what you pass is what is stored. The curve\n            keeps its id, layer and look. Passing the other kind's parameters is refused.\n            One undo restores the previous shape.\n\n            Fails if the object is not an arc or a bezier curve (move polygon and\n            polyline vertices with set_vertex), if it participates in a geometric\n            constraint, if it is a group member or on a locked layer, if the arc's three\n            points lie on one line or give a radius under 0.5 cm, if the bezier lists are\n            not one point per anchor, if a coordinate is not finite or lies more than one\n            plan width or height outside the plan, or if the curve already has exactly\n            that geometry.\n\n            Args:\n                item_id: The arc's or bezier curve's UUID (from list_objects).\n                start: Arc start point [x, y], scene cm.\n                through: Arc through point [x, y], scene cm.\n                end: Arc end point [x, y], scene cm.\n                anchors: Bezier anchor points [[x, y], ...], scene cm.\n                handles_in: Bezier incoming handles [[x, y], ...], one per anchor.\n                handles_out: Bezier outgoing handles [[x, y], ...], one per anchor.\n            ",
+          "inputSchema": {
+            "properties": {
+              "anchors": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "items": {
+                        "type": "number"
+                      },
+                      "type": "array"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Anchors"
+              },
+              "end": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "number"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "End"
+              },
+              "handles_in": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "items": {
+                        "type": "number"
+                      },
+                      "type": "array"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Handles In"
+              },
+              "handles_out": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "items": {
+                        "type": "number"
+                      },
+                      "type": "array"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Handles Out"
+              },
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              },
+              "start": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "number"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Start"
+              },
+              "through": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "number"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Through"
+              }
+            },
+            "required": [
+              "item_id"
+            ],
+            "title": "set_curve_geometryArguments",
+            "type": "object"
+          },
+          "name": "set_curve_geometry",
+          "outputSchema": {
+            "description": "Result of the creation and reshaping tools of curves, helper geometry and text.",
+            "properties": {
+              "action": {
+                "description": "The change performed.",
+                "enum": [
+                  "create_arc",
+                  "create_bezier",
+                  "set_curve_geometry",
+                  "create_construction_line",
+                  "create_construction_circle",
+                  "create_text"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "anchor_count": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Bezier: the anchor count.",
+                "title": "Anchor Count"
+              },
+              "font_size_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Text: the height of the font's em on the plan, in centimetres (the unit create_text and the Properties panel's Size field take).",
+                "title": "Font Size Cm"
+              },
+              "item_id": {
+                "description": "Stable UUID of the object created or reshaped.",
+                "title": "Item Id",
+                "type": "string"
+              },
+              "kind": {
+                "description": "What kind of object item_id is.",
+                "enum": [
+                  "arc",
+                  "bezier",
+                  "construction_line",
+                  "construction_circle",
+                  "text"
+                ],
+                "title": "Kind",
+                "type": "string"
+              },
+              "length_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Construction line: its length.",
+                "title": "Length Cm"
+              },
+              "radius_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Arc or construction circle: the radius.",
+                "title": "Radius Cm"
+              },
+              "span_deg": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Arc: the signed sweep in degrees, positive COUNTER-CLOCKWISE.",
+                "title": "Span Deg"
+              },
+              "text": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Text: the content stored.",
+                "title": "Text"
+              },
+              "undo_description": {
+                "description": "What one undo (Ctrl+Z, or the undo tool) reverses.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "item_id",
+              "kind"
+            ],
+            "title": "DrawResult",
             "type": "object"
           }
         },
