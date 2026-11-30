@@ -225,7 +225,11 @@ def describe_geometry(
     elif isinstance(item, ConstructionCircleItem):
         payload["radius_cm"] = float(item.radius)
     elif isinstance(item, GroupItem):
-        payload["child_count"] = len(item.childItems())
+        from open_garden_planner.ui.canvas.group_poses import document_members
+
+        # The members only: a fresh, selected group also holds its runtime selection
+        # frame/handles as Qt children, which counted one too many (dogfood F).
+        payload["child_count"] = len(document_members(item))
     elif isinstance(item, BackgroundImageItem):
         scene_rect = item.mapRectToScene(item.boundingRect())
         payload["width_cm"] = float(scene_rect.width())

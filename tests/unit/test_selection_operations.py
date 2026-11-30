@@ -588,3 +588,18 @@ def test_delete_refuses_a_journal_pin(ctx: OpContext) -> None:
     pin = JournalPinItem(x=10.0, y=20.0, note_id=__import__("uuid").uuid4())
     ctx.scene.addItem(pin)
     refuses(ctx, "journal_pin", lambda: delete_objects(ctx, item_ids=[sid(pin)]))
+
+
+def test_get_geometry_counts_a_fresh_groups_members_only(ctx: OpContext) -> None:
+    """Dogfood F: right after grouping, child_count was one too many (a non-document
+    child such as a selection handle counted); after undo and redo it was right."""
+    from open_garden_planner.ui.operations.geometry import get_geometry
+
+    a, b = rect(ctx, 0, 0), rect(ctx, 200, 0)
+    group_id = group_objects(ctx, item_ids=[sid(a), sid(b)])["created_ids"][0]
+    group = ctx.scene.find_item_by_id(__import__("uuid").UUID(group_id))
+    group.setSelected(True)
+    assert get_geometry(ctx, item_id=group_id)["child_count"] == 2
+    ctx.command_manager.undo()
+    ctx.command_manager.redo()
+    assert get_geometry(ctx, item_id=group_id)["child_count"] == 2
