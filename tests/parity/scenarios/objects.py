@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from tests.parity.harness import Harness, Result
-from tests.parity.scenario import Bag, Refusal, Scenario
-from tests.parity.scenarios._common import bed, plant, rectangle
+from tests.parity.scenario import Bag, Refusal, Scenario, Variant
+from tests.parity.scenarios._common import bed, make, plant, polygon, rectangle
 
 UNKNOWN = "00000000-0000-0000-0000-000000000000"
 NO_OBJECT = "No object with id"
@@ -17,6 +17,21 @@ def _rect(h: Harness, bag: Bag) -> None:
 def _bed_with_plant(h: Harness, bag: Bag) -> None:
     bed(h, bag)
     plant(h, bag)
+
+
+def _house(h: Harness, bag: Bag) -> None:
+    make(h, bag, "house", object_type="HOUSE", x=1500.0, y=1500.0, width=800.0, height=600.0)
+
+
+def _shapes(h: Harness, bag: Bag) -> None:
+    polygon(h, bag)
+    plant(h, bag, x=2000.0, y=2000.0)
+
+
+def _three_overlapping(h: Harness, bag: Bag) -> None:
+    rectangle(h, bag, "below", x=300.0, y=300.0)
+    rectangle(h, bag, "middle", x=310.0, y=310.0)
+    rectangle(h, bag, "above", x=320.0, y=320.0)
 
 
 def _two_overlapping(h: Harness, bag: Bag) -> None:
@@ -87,26 +102,60 @@ SCENARIOS: dict[str, Scenario] = {
     "create_object": Scenario(
         call={"object_type": "TREE", "x": 800.0, "y": 600.0, "radius": 45.0},
         check=_check_created,
+        variants=(
+            Variant({"object_type": "HOUSE", "x": 900.0, "y": 900.0, "width": 800.0,
+                     "height": 600.0}),
+            Variant({"object_type": "RAISED_BED", "x": 400.0, "y": 400.0, "width": 300.0,
+                     "height": 120.0}),
+            Variant({"object_type": "PATH", "points": [[0.0, 0.0], [300.0, 200.0]]}),
+            Variant({"object_type": "GENERIC_CALLOUT", "x": 200.0, "y": 200.0, "text": "Look"}),
+            Variant(lambda bag: {"object_type": "PERENNIAL", "x": 500.0, "y": 500.0,
+                                 "radius": 20.0, "species": "Basil"}, setup=_bed_with_plant),
+        ),
         refusals=(Refusal({"object_type": "NO_SUCH_TYPE", "x": 1.0, "y": 1.0}, "NO_SUCH_TYPE"),),
     ),
     "move_object": Scenario(
         setup=_rect,
         call=lambda bag: {"item_id": bag["rect"], "dx": 50.0, "dy": -20.0},
+        variants=(
+            Variant(lambda bag: {"item_id": bag["bed"], "dx": 100.0, "dy": 40.0},
+                    setup=_bed_with_plant),
+            Variant(lambda bag: {"item_id": bag["plant"], "dx": 700.0, "dy": 0.0},
+                    setup=_bed_with_plant),
+            Variant(lambda bag: {"item_id": bag["house"], "dx": 100.0, "dy": 0.0}, setup=_house),
+        ),
         refusals=(Refusal({"item_id": UNKNOWN, "dx": 1.0, "dy": 1.0}, NO_OBJECT),),
     ),
     "set_object_position": Scenario(
         setup=_rect,
         call=lambda bag: {"item_id": bag["rect"], "x": 700.0, "y": 400.0},
+        variants=(
+            Variant(lambda bag: {"item_id": bag["bed"], "x": 900.0, "y": 900.0},
+                    setup=_bed_with_plant),
+        ),
         refusals=(Refusal({"item_id": UNKNOWN, "x": 1.0, "y": 1.0}, NO_OBJECT),),
     ),
     "delete_object": Scenario(
         setup=_bed_with_plant,
         call=lambda bag: {"item_id": bag["bed"]},
+        variants=(
+            Variant(lambda bag: {"item_id": bag["plant"]}, setup=_bed_with_plant),
+            Variant(lambda bag: {"item_id": bag["house"]}, setup=_house),
+            Variant(lambda bag: {"item_id": bag["poly"]}, setup=_shapes),
+        ),
         refusals=(Refusal({"item_id": UNKNOWN}, NO_OBJECT),),
     ),
     "arrange_object": Scenario(
         setup=_two_overlapping,
         call=lambda bag: {"item_id": bag["below"], "action": "bring_to_front"},
+        variants=(
+            Variant(lambda bag: {"item_id": bag["above"], "action": "send_to_back"},
+                    setup=_three_overlapping),
+            Variant(lambda bag: {"item_id": bag["middle"], "action": "bring_forward"},
+                    setup=_three_overlapping),
+            Variant(lambda bag: {"item_id": bag["middle"], "action": "send_backward"},
+                    setup=_three_overlapping),
+        ),
         refusals=(
             Refusal(lambda bag: {"item_id": bag["below"], "action": "sideways"}, "sideways"),
             Refusal({"item_id": UNKNOWN, "action": "bring_to_front"}, NO_OBJECT),

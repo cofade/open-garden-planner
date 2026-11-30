@@ -16,8 +16,8 @@ What the gate checks:
   ``garden://plant-lists``), or it is listed in ``quality/agent-parity-exemptions.json``;
 - every **exemption** names an operation that exists and that no handler reaches
   (a dead exemption fails);
-- every **parameter** of an operation reaches the agent: each call binds it
-  (by position, in the operation's order, or by name), unless it has a default
+- every **parameter** of an operation reaches the agent: each call binds it by
+  name (``OperationSpec.bind`` refuses a positional argument, so G4 does too), unless it has a default
   and is listed in the baseline file's ``gui_only_parameters`` table with a
   reason and the issue that will expose it. That table may only shrink: an entry
   whose parameter is now bound by every call is dead and fails, and
@@ -363,19 +363,20 @@ def _bind(
     site: str,
     bound: dict[tuple[str, str], list[bool]],
 ) -> list[str]:
-    """Bind the call's arguments the way ``OperationSpec.bind`` does."""
+    """Bind the call's arguments the way ``OperationSpec.bind`` does: by name only."""
     names = [p.name for p in spec.params]
     if call.star:
         for name in names:
             bound.setdefault((spec.name, name), []).append(True)
         return []
     errors: list[str] = []
-    if call.positional > len(names):
+    if call.positional:
         errors.append(
-            f"{site}: G4: {handler.name} passes {call.positional} positional arguments to "
-            f"{spec.name}, which takes {len(names)} ({', '.join(names)})"
+            f"{site}: G4: {handler.name} passes {call.positional} positional argument(s) to "
+            f"{spec.name}; OperationSpec.bind takes arguments by name only "
+            f"({', '.join(names)}). Fix: pass each one as name=value"
         )
-    given = set(names[: call.positional])
+    given: set[str] = set()
     for keyword in call.keywords:
         if keyword not in names:
             errors.append(

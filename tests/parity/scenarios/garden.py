@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from tests.parity.harness import Harness, Result
-from tests.parity.scenario import Bag, Refusal, Scenario
+from tests.parity.scenario import Bag, Refusal, Scenario, Variant
 from tests.parity.scenarios._common import bed, plant, rectangle
 
 UNKNOWN = "00000000-0000-0000-0000-000000000000"
@@ -35,6 +35,11 @@ def _bed_and_loose_plant(h: Harness, bag: Bag) -> None:
     bed(h, bag)
     plant(h, bag, x=1500.0, y=1500.0)
     rectangle(h, bag)
+
+
+def _planned_bed(h: Harness, bag: Bag) -> None:
+    bed(h, bag)
+    h.setup("set_succession_plan", {"bed_id": bag["bed"], "entries": [SLOT], "year": YEAR})
 
 
 def _task(h: Harness, bag: Bag) -> None:
@@ -84,6 +89,10 @@ SCENARIOS: dict[str, Scenario] = {
     "set_succession_plan": Scenario(
         setup=_bed,
         call=lambda bag: {"bed_id": bag["bed"], "entries": [SLOT], "year": YEAR},
+        variants=(
+            Variant(lambda bag: {"bed_id": bag["bed"], "entries": [], "year": YEAR},
+                    setup=_planned_bed),
+        ),
         refusals=(
             Refusal(
                 lambda bag: {"bed_id": bag["bed"], "entries": [SLOT, SLOT], "year": YEAR},
@@ -114,11 +123,17 @@ SCENARIOS: dict[str, Scenario] = {
         call=lambda bag: {
             "bed_id": bag["bed"], "ph": 6.5, "n_level": 2, "test_date": "2026-04-01"
         },
+        variants=(Variant({"ph": 7.1, "test_date": "2026-05-01"}),),
         refusals=(Refusal(lambda bag: {"bed_id": bag["bed"], "n_level": 40}, "0-4"),),
     ),
     "set_species": Scenario(
         setup=_plant_and_rect,
         call=lambda bag: {"item_id": bag["plant"], "species": "Basil"},
+        variants=(
+            Variant(lambda bag: {"item_id": bag["plant"], "species": "Basil",
+                                 "apply_database_size": True}),
+            Variant(lambda bag: {"item_id": bag["plant"], "species": None}),
+        ),
         refusals=(
             Refusal(lambda bag: {"item_id": bag["rect"], "species": "Basil"}, "plant"),
         ),
@@ -126,6 +141,9 @@ SCENARIOS: dict[str, Scenario] = {
     "set_parent_bed": Scenario(
         setup=_bed_and_loose_plant,
         call=lambda bag: {"item_id": bag["plant"], "bed_id": bag["bed"]},
+        variants=(
+            Variant(lambda bag: {"item_id": bag["plant"], "bed_id": None}, setup=_bed_with_plant),
+        ),
         refusals=(
             Refusal(lambda bag: {"item_id": bag["plant"], "bed_id": bag["rect"]}, "bed"),
         ),

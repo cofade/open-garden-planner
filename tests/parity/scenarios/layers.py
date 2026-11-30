@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from tests.parity.harness import Harness, Result
-from tests.parity.scenario import Bag, Refusal, Scenario
-from tests.parity.scenarios._common import layer_ids, new_layer, rectangle
+from tests.parity.scenario import Bag, Refusal, Scenario, Variant
+from tests.parity.scenarios._common import bed, layer_ids, new_layer, plant, rectangle
 
 UNKNOWN = "00000000-0000-0000-0000-000000000000"
 
@@ -16,6 +16,13 @@ def _two_layers(h: Harness, bag: Bag) -> None:
 
 def _object_and_layer(h: Harness, bag: Bag) -> None:
     rectangle(h, bag)
+    new_layer(h, bag, name="Paths")
+    bag["first"] = layer_ids(h)[-1]
+
+
+def _garden_on_first_layer(h: Harness, bag: Bag) -> None:
+    bed(h, bag)
+    plant(h, bag)
     new_layer(h, bag, name="Paths")
     bag["first"] = layer_ids(h)[-1]
 
@@ -54,6 +61,9 @@ SCENARIOS: dict[str, Scenario] = {
     "delete_layer": Scenario(
         setup=_object_and_layer,
         call=lambda bag: {"layer_id": bag["first"]},
+        variants=(
+            Variant(lambda bag: {"layer_id": bag["first"]}, setup=_garden_on_first_layer),
+        ),
         refusals=(
             Refusal(lambda bag: {"layer_id": bag["only"]}, "only", setup=_only_layer),
             Refusal({"layer_id": UNKNOWN}, "No layer with id"),
@@ -68,6 +78,10 @@ SCENARIOS: dict[str, Scenario] = {
     "set_layer_property": Scenario(
         setup=_two_layers,
         call=lambda bag: {"layer_id": bag["layer"], "opacity": 0.5},
+        variants=(
+            Variant(lambda bag: {"layer_id": bag["layer"], "locked": True}),
+            Variant(lambda bag: {"layer_id": bag["layer"], "visible": False}),
+        ),
         refusals=(
             Refusal(lambda bag: {"layer_id": bag["layer"]}, "nothing to change"),
             Refusal(
@@ -91,6 +105,10 @@ SCENARIOS: dict[str, Scenario] = {
     "set_object_layer": Scenario(
         setup=_object_and_layer,
         call=lambda bag: {"item_id": bag["rect"], "layer_id": bag["layer"]},
+        variants=(
+            Variant(lambda bag: {"item_id": bag["bed"], "layer_id": bag["layer"]},
+                    setup=_garden_on_first_layer),
+        ),
         refusals=(
             Refusal(lambda bag: {"item_id": bag["rect"], "layer_id": bag["first"]}, "already"),
             Refusal(lambda bag: {"item_id": UNKNOWN, "layer_id": bag["layer"]}, "No object with id"),

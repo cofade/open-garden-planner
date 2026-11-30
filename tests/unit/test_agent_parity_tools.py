@@ -157,7 +157,7 @@ def test_a_tool_without_an_operation_fails(copy: Path) -> None:
 
 def test_a_tool_naming_an_unknown_operation_fails(copy: Path) -> None:
     plant(copy, "agent_api/tools/probe.py", TOOL_MODULE.format(
-        body="return providers.call('no_such_operation', item_id)"
+        body="return providers.call('no_such_operation', item_id=item_id)"
     ))
     assert check(copy) == [
         f"{PKG}/agent_api/tools/probe.py:4: G4: tool probe_tool names the operation "
@@ -178,7 +178,7 @@ def test_a_non_literal_operation_name_fails(copy: Path) -> None:
 
 def test_a_missing_required_parameter_fails(copy: Path) -> None:
     plant(copy, "agent_api/tools/probe.py", TOOL_MODULE.format(
-        body="return providers.call('rename_layer', item_id)"
+        body="return providers.call('rename_layer', layer_id=item_id)"
     ))
     assert check(copy) == [
         f"{PKG}/agent_api/tools/probe.py:4: G4: probe_tool does not pass rename_layer's "
@@ -186,15 +186,18 @@ def test_a_missing_required_parameter_fails(copy: Path) -> None:
     ]
 
 
-def test_an_unknown_keyword_and_too_many_positions_fail(copy: Path) -> None:
+def test_an_unknown_keyword_and_a_positional_argument_fail(copy: Path) -> None:
     plant(copy, "agent_api/tools/probe.py", TOOL_MODULE.format(
-        body="return providers.call('rename_layer', item_id, 'n', 'x', colour='red')"
+        body="return providers.call('rename_layer', item_id, name='n', colour='red')"
     ))
     assert check(copy) == [
-        f"{PKG}/agent_api/tools/probe.py:4: G4: probe_tool passes 3 positional arguments to "
-        "rename_layer, which takes 2 (layer_id, name)",
+        f"{PKG}/agent_api/tools/probe.py:4: G4: probe_tool passes 1 positional argument(s) to "
+        "rename_layer; OperationSpec.bind takes arguments by name only (layer_id, name). "
+        "Fix: pass each one as name=value",
         f"{PKG}/agent_api/tools/probe.py:4: G4: probe_tool passes colour= to rename_layer, "
         "which has no such parameter",
+        f"{PKG}/agent_api/tools/probe.py:4: G4: probe_tool does not pass rename_layer's "
+        "required parameter layer_id",
     ]
 
 
@@ -216,11 +219,10 @@ def test_an_unlisted_gui_only_parameter_fails(copy: Path) -> None:
 def test_a_dead_gui_only_parameter_fails(copy: Path) -> None:
     path = copy / PKG / "agent_api/tools/objects.py"
     text = path.read_text(encoding="utf-8")
-    old = 'providers.call("delete_object", item_id)'
+    old = 'providers.call("delete_object", item_id=item_id)'
     assert old in text
-    path.write_text(
-        text.replace(old, 'providers.call("delete_object", item_id, True)'), encoding="utf-8"
-    )
+    new = 'providers.call("delete_object", item_id=item_id, delete_contained_plants=True)'
+    path.write_text(text.replace(old, new), encoding="utf-8")
     assert check(copy) == [
         f"{BASELINE}: gui_only_parameters names delete_object.delete_contained_plants, which "
         "every tool now passes; drop the dead entry"

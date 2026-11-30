@@ -13,7 +13,8 @@
     "AddLayerCommand"
   ],
   "create_object": [
-    "CreateItemCommand"
+    "CreateItemCommand",
+    "CreateItemsCommand"
   ],
   "delete_layer": [
     "DeleteLayerCommand"
@@ -51,7 +52,10 @@
   "list_objects": [],
   "measure_distance": [],
   "move_object": [
-    "MoveItemsCommand"
+    "AlignItemsCommand",
+    "CompoundCommand",
+    "MoveItemsCommand",
+    "SetParentBedCommand"
   ],
   "nearest_objects": [],
   "new_plan": [],
@@ -87,6 +91,7 @@
     "MoveToLayerCommand"
   ],
   "set_object_position": [
+    "AlignItemsCommand",
     "MoveItemsCommand"
   ],
   "set_parent_bed": [

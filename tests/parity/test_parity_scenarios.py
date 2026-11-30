@@ -19,11 +19,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from scripts.agent_parity_tools import scan_surface, tool_operation_map
 
 from tests.parity.harness import OBSERVED_PATH, harness
 from tests.parity.scenario import Scenario, coverage, run_scenario
 from tests.parity.scenarios import all_scenarios, domains
 
+REPO = Path(__file__).resolve().parents[2]
 #: The plugin ``regenerate_observed.py`` registers to collect what each tool pushed.
 COLLECTOR_ATTRIBUTE = "parity_observed"
 
@@ -106,12 +108,17 @@ def test_domain_scenarios(
     scenarios = domains()[domain]
     expected = _observed_file()
     collector = _collector(request)
+    static = tool_operation_map(scan_surface(REPO))
     with harness(qtbot, monkeypatch, tmp_path) as h:
         listed = h.client.tool_names()
         assert set(scenarios) <= listed, sorted(set(scenarios) - listed)
         for tool, scenario in scenarios.items():
             with subtests.test(tool=tool):
-                observed = run_scenario(h, tool, scenario)
+                ran: set[str] = set()
+                observed = run_scenario(h, tool, scenario, ran)
+                # G4's static map is not blind: what the call really dispatched is
+                # what the scan of agent_api/tools says the tool names.
+                assert ran <= set(static.get(tool, ())), (tool, ran, static.get(tool))
                 if collector is not None:
                     collector[tool] = observed
                 assert observed == expected.get(tool), (

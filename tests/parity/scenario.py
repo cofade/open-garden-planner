@@ -11,7 +11,7 @@ forget the undo and redo proof.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 from tests.parity.harness import Harness, Result, plan_diff
@@ -37,6 +37,17 @@ class Refusal:
 
 
 @dataclass(frozen=True)
+class Variant:
+    """A further successful call of the same tool, from its own set-up, with the
+    same generic assertions as the main call (a bed with plants, a building with
+    its ridge: the cases where one undo step is easiest to get wrong)."""
+
+    args: Args
+    setup: SetUp | None = None
+    check: Check | None = None
+
+
+@dataclass(frozen=True)
 class Scenario:
     """One tool's proof. ``call`` is None only when the tool cannot succeed in the
     test environment at all (``render_3d_view`` under the offscreen platform);
@@ -47,8 +58,7 @@ class Scenario:
     check: Check | None = None
     refusals: tuple[Refusal, ...] = ()
     why: str = ""
-    #: Command classes the call may push that are not a fixed set (none so far).
-    notes: str = field(default="", compare=False)
+    variants: tuple[Variant, ...] = ()
 
     def __post_init__(self) -> None:
         if self.call is None and not (self.why and self.refusals):
@@ -73,10 +83,12 @@ def _same(h: Harness, before: dict[str, Any], what: str) -> None:
         raise AssertionError(f"{what}; the plan differs at: {plan_diff(before, now)}")
 
 
-def run_scenario(h: Harness, tool: str, scenario: Scenario) -> list[str]:
-    """Run ``scenario`` for ``tool``; return the Command classes its call pushed."""
-    from open_garden_planner.core.operations import OPERATIONS
+def run_scenario(
+    h: Harness, tool: str, scenario: Scenario, dispatched: set[str] | None = None
+) -> list[str]:
+    """Run ``scenario`` for ``tool``; return the Command classes its call pushed.
 
+    ``dispatched``, when given, receives the operations the successful call ran."""
     observed: set[str] = set()
     for index, refusal in enumerate(scenario.refusals):
         bag = _prepare(h, refusal.setup or scenario.setup)
@@ -90,36 +102,58 @@ def run_scenario(h: Harness, tool: str, scenario: Scenario) -> list[str]:
         _same(h, before, f"{where} changed the plan")
     if scenario.call is None:
         return []
-    bag = _prepare(h, scenario.setup)
+    calls = [(scenario.call, scenario.setup, scenario.check, tool)] + [
+        (v.args, v.setup or scenario.setup, v.check, f"{tool} variant {i}")
+        for i, v in enumerate(scenario.variants)
+    ]
+    for args, setup, check, where in calls:
+        observed.update(_succeed(h, where, args, setup, check, dispatched))
+    return sorted(observed)
+
+
+def _succeed(
+    h: Harness,
+    tool_label: str,
+    args: Args,
+    setup: SetUp | None,
+    check: Check | None,
+    dispatched: set[str] | None,
+) -> list[str]:
+    from open_garden_planner.core.operations import OPERATIONS
+
+    tool = tool_label.split(" ", 1)[0]
+    bag = _prepare(h, setup)
     before, depth = h.plan(), h.depth()
-    result = h.call(tool, resolve(scenario.call, bag))
-    assert not result.is_error, f"{tool}: the call was refused: {result.text}"
-    assert result.operations, f"{tool}: the call dispatched no operation"
+    result = h.call(tool, resolve(args, bag))
+    label = tool_label
+    assert not result.is_error, f"{label}: the call was refused: {result.text}"
+    assert result.operations, f"{label}: the call dispatched no operation"
+    if dispatched is not None:
+        dispatched.update(result.operations)
     specs = [OPERATIONS[name] for name in result.operations]
     one_step = [spec for spec in specs if spec.undo == "one_step"]
-    if scenario.check is not None:
-        scenario.check(h, bag, result)
-    observed.update(result.commands)
+    if check is not None:
+        check(h, bag, result)
     if one_step:
-        assert len(one_step) == 1, f"{tool}: dispatched several one-step operations {result.operations}"
-        assert result.pushes == 1, f"{tool}: pushed {result.pushes} commands {result.commands}"
-        assert h.depth() == depth + 1, f"{tool}: the undo depth went {depth} -> {h.depth()}"
+        assert len(one_step) == 1, f"{label}: dispatched several one-step operations {result.operations}"
+        assert result.pushes == 1, f"{label}: pushed {result.pushes} commands {result.commands}"
+        assert h.depth() == depth + 1, f"{label}: the undo depth went {depth} -> {h.depth()}"
         after = h.plan()
         if after == before:
-            raise AssertionError(f"{tool}: the one undo step changed nothing in the plan")
+            raise AssertionError(f"{label}: the one undo step changed nothing in the plan")
         h.commands.undo()
-        _same(h, before, f"{tool}: one undo did not restore the plan")
+        _same(h, before, f"{label}: one undo did not restore the plan")
         h.commands.redo()
-        _same(h, after, f"{tool}: one redo did not reapply the call")
+        _same(h, after, f"{label}: one redo did not reapply the call")
     else:
         assert result.pushes == 0, (
-            f"{tool}: a not_undoable operation pushed {result.commands} "
+            f"{label}: a not_undoable operation pushed {result.commands} "
             f"({result.operations})"
         )
         if all(spec.effect == "read" for spec in specs):
-            assert h.depth() == depth, f"{tool}: a read changed the undo depth"
-            _same(h, before, f"{tool}: a read changed the plan")
-    return sorted(observed)
+            assert h.depth() == depth, f"{label}: a read changed the undo depth"
+            _same(h, before, f"{label}: a read changed the plan")
+    return list(result.commands)
 
 
 def coverage(scenarios: Mapping[str, Scenario], tools: set[str]) -> list[str]:
