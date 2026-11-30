@@ -575,6 +575,38 @@ def test_planted_new_store_module_fails(copy: Path) -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    ("label", "source", "reach", "write"),
+    [
+        ("Path.home() and an atomic-write helper",
+         "from pathlib import Path\nfrom x import _atomic_write\n\n"
+         "class NoteStore:\n    def save(self, text):\n"
+         "        _atomic_write(Path.home() / '.ogp-notes', text)\n",
+         "home", "_atomic_write"),
+        ("expanduser and a file object's write",
+         "import os\n\nclass NoteStore:\n    def save(self, f, text):\n"
+         "        target = os.path.expanduser('~/.ogp-notes')\n        f.write(text)\n",
+         "expanduser", "write"),
+        ("APPDATA through environ",
+         "import os, json\n\nclass NoteStore:\n    def save(self, data):\n"
+         "        folder = os.environ['APPDATA']\n        json.dump(data, folder)\n",
+         "environ", "dump"),
+        ("APPDATA through getenv",
+         "import os, json\n\nclass NoteStore:\n    def save(self, data):\n"
+         "        folder = os.getenv('APPDATA')\n        json.dump(data, folder)\n",
+         "getenv", "dump"),
+    ],
+)
+def test_a_new_store_in_the_home_folder_or_appdata_fails(
+    copy: Path, label: str, source: str, reach: str, write: str
+) -> None:
+    plant(copy, "services/notes.py", source)
+    [error] = check(copy)
+    assert f"G2: this module reaches an app-wide location ({reach}) and writes ({write} at" in (
+        error
+    ), label
+
+
 def test_planted_new_public_store_method_fails(copy: Path) -> None:
     path = copy / PKG / "models/seed_inventory.py"
     text = path.read_text(encoding="utf-8")
@@ -669,6 +701,17 @@ def test_known_hole_a_getattr_with_a_computed_name(copy: Path) -> None:
     plant(
         copy, "ui/planted.py",
         "def push(view, cmd, name='execute'):\n    getattr(view.command_manager, name)(cmd)\n",
+    )
+    assert check(copy) != []
+
+
+@pytest.mark.xfail(strict=True, reason=HOLE)
+def test_known_hole_a_store_written_through_a_helper_of_another_name(copy: Path) -> None:
+    plant(
+        copy, "services/notes.py",
+        "from pathlib import Path\nfrom x import persist\n\n"
+        "class NoteStore:\n    def save(self, text):\n"
+        "        persist(Path.home() / '.ogp-notes', text)\n",
     )
     assert check(copy) != []
 

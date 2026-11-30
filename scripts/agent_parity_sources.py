@@ -220,17 +220,26 @@ SURFACE_TOKENS = frozenset(
 )
 
 #: Names that reach a per-user, app-wide location. A module that names one of
-#: these AND writes (see ``WRITE_CALLS``) persists app-wide data.
+#: these AND writes (see ``WRITE_CALLS``) persists app-wide data. ``home`` and
+#: ``expanduser`` reach the user's home folder; ``getenv`` and ``environ`` read a
+#: location such as ``APPDATA`` (they also match unrelated environment reads, each
+#: of which is then classified in NOT_STORE_MODULES with its reason).
 PERSISTENCE_NAMES = frozenset(
-    {"get_app_data_dir", "create_qsettings", "QStandardPaths", "QSettings", "user_data_dir"}
+    {
+        "get_app_data_dir", "create_qsettings", "QStandardPaths", "QSettings", "user_data_dir",
+        "home", "expanduser", "getenv", "environ",
+    }
 )
 #: Calls that write to disk or to a settings store, by trailing name. ``open`` is
-#: a write only with a mode containing w, a, x or +.
+#: a write only with a mode containing w, a, x or +. ``write`` is a file object's;
+#: ``atomic_write``/``_atomic_write`` are the helpers this code base writes a store
+#: through (``PlantListStore._atomic_write``). A helper of another name imported from
+#: another module is NOT seen: that limit is listed in §8.38.
 WRITE_CALLS = frozenset(
     {
         "dump", "write_text", "write_bytes", "replace", "rename", "setValue",
         "NamedTemporaryFile", "mkstemp", "copy", "copy2", "copyfile", "move", "unlink",
-        "rmtree",
+        "rmtree", "write", "atomic_write", "_atomic_write",
     }
 )
 
@@ -257,6 +266,20 @@ NOT_STORE_MODULES: dict[str, str] = {
     "services/weather_service.py": "a cache of downloaded forecasts",
     "services/companion_cache.py": "a cache of downloaded companion data",
     "services/plant_api/thumbnail_loader.py": "a cache of downloaded plant thumbnails",
+    # Flagged since #814 added home/expanduser/getenv/environ to PERSISTENCE_NAMES:
+    "app/application.py": "reads the OGP_GOOGLE_MAPS_KEY environment fallback; its "
+    "'writes' are a progress dialog's setValue and str.replace, and its store writes go "
+    "through the counted surfaces",
+    "services/ai_client_onboarding.py": "writes an AI assistant's OWN configuration file in "
+    "the home folder (Connect AI assistant); no plan or app data, and handing it to an "
+    "agent would let the agent configure its own access (ADR-084, never exposed)",
+    "services/google_maps_service.py": "reads the OGP_GOOGLE_MAPS_KEY environment fallback; "
+    "its only 'write' is str.replace scrubbing the key out of an error text",
+    "ui/dialogs/preferences_dialog.py": "reads the environment key for a placeholder text; "
+    "its setValue calls fill spin boxes, and its settings writes are AppSettings setters "
+    "(counted)",
+    "ui/view3d/quick3d/selftest.py": "--selftest writes its own log where OGP_SELFTEST_LOG "
+    "says and throw-away frames; no user data",
 }
 
 # --------------------------------------------------------------------------- G6
