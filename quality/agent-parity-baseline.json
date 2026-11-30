@@ -1,7 +1,56 @@
 {
   "_comment": "Shrink-only counts of the agent parity gates G1-G3 (#814) and G7 (#815, the g7 section), ADR-084. Generated with `python scripts/check_agent_parity.py --update-baseline`, which only ever lowers a number. Never raise one: build the change inside an operation, or declare a GUI entry through ui/operations/binding.py. Regenerated after #813's operations layer and #816's property applicator were merged in.",
   "schema_version": 1,
-  "live_preview_exceptions": [],
+  "live_preview_exceptions": [
+    {
+      "file": "src/open_garden_planner/ui/canvas/items/circle_item.py",
+      "function": "CircleItem._on_resize_end",
+      "commands": [
+        "ResizeItemCommand"
+      ],
+      "reason": "A resize-handle drag has already resized the item live; the command is only registered at mouse release so the drag is one undo step. The agent path is the resize_object operation, which pushes the same ResizeItemCommand."
+    },
+    {
+      "file": "src/open_garden_planner/ui/canvas/items/ellipse_item.py",
+      "function": "EllipseItem._on_resize_end",
+      "commands": [
+        "ResizeItemCommand"
+      ],
+      "reason": "A resize-handle drag has already resized the item live; the command is only registered at mouse release so the drag is one undo step. The agent path is the resize_object operation, which pushes the same ResizeItemCommand."
+    },
+    {
+      "file": "src/open_garden_planner/ui/canvas/items/polygon_item.py",
+      "function": "PolygonItem._on_resize_end",
+      "commands": [
+        "ResizeItemCommand"
+      ],
+      "reason": "A resize-handle drag has already resized the item live; the command is only registered at mouse release so the drag is one undo step. The agent path is the resize_object operation, which pushes the same ResizeItemCommand."
+    },
+    {
+      "file": "src/open_garden_planner/ui/canvas/items/rectangle_item.py",
+      "function": "RectangleItem._on_resize_end",
+      "commands": [
+        "ResizeItemCommand"
+      ],
+      "reason": "A resize-handle drag has already resized the item live; the command is only registered at mouse release so the drag is one undo step. The agent path is the resize_object operation, which pushes the same ResizeItemCommand."
+    },
+    {
+      "file": "src/open_garden_planner/ui/canvas/items/vertex_handles.py",
+      "function": "RectVertexEditMixin._on_corner_move_end",
+      "commands": [
+        "ResizeItemCommand"
+      ],
+      "reason": "A rectangle corner-handle drag has already reshaped the item live; the command is registered at mouse release so the drag is one undo step. The agent path is the resize_object operation, which pushes the same ResizeItemCommand."
+    },
+    {
+      "file": "src/open_garden_planner/ui/canvas/geometry_apply.py",
+      "function": "register_rotation_command",
+      "commands": [
+        "RotateItemCommand"
+      ],
+      "reason": "A rotate-handle drag has already turned the item live; the command is registered at mouse release so the drag is one undo step. The agent path is the rotate_object operation, which pushes the same RotateItemCommand."
+    }
+  ],
   "gui_only_parameters": [
     {
       "operation": "delete_object",
@@ -65,8 +114,7 @@
     "RemoveConstraintCommand": 3,
     "RenameCameraTourCommand": 1,
     "RenameLayerCommand": 1,
-    "ResizeItemCommand": 6,
-    "RotateItemCommand": 1,
+    "ResizeItemCommand": 1,
     "SaveCameraTourCommand": 1,
     "SetCurveGeometryCommand": 1,
     "SetLayerPropertyCommand": 4,
@@ -81,8 +129,8 @@
   },
   "G1_stack_calls": {
     "execute": 99,
-    "register_applied": 10,
-    "register_applied_with_membership": 14
+    "register_applied": 9,
+    "register_applied_with_membership": 9
   },
   "G2_writes": {
     "AppSettings.add_recent_file": 2,

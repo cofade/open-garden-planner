@@ -39,6 +39,7 @@ from scripts.check_agent_parity import (
     LABEL,
     OBSERVED,
     _count,
+    _live_preview,
     against_base,
     check,
     compare_with_base,
@@ -66,7 +67,9 @@ def project(tmp_path: Path) -> Path:
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(path, target)
     (root / "quality").mkdir()
-    for rel in (BASELINE, EXEMPTIONS):
+    (root / OBSERVED).parent.mkdir(parents=True)
+    # The observed scenario commands validate the live-preview exceptions.
+    for rel in (BASELINE, EXEMPTIONS, OBSERVED):
         shutil.copyfile(REPO / rel, root / rel)
     return root
 
@@ -607,7 +610,7 @@ def test_a_missing_baseline_fails_and_update_writes_it(copy: Path) -> None:
 
 
 def _unpushed_command() -> str:
-    """A real command class that no operation constructs today.
+    """A real command class that no operation constructs or is observed pushing today.
 
     The live-preview tests first used ``ResizeItemCommand``; since #813 the
     ``resize_object`` operation pushes it, so an entry for it is valid. The class is
@@ -619,6 +622,8 @@ def _unpushed_command() -> str:
         site.name for module in tree.operations() for site in module.calls
         if site.name in commands
     }
+    observed = json.loads((REPO / OBSERVED).read_text(encoding="utf-8"))
+    pushed |= {name for names in observed.values() for name in names}
     return sorted(set(commands) - pushed)[0]
 
 
@@ -634,8 +639,12 @@ def _live_preview_project(copy: Path, entry: dict) -> None:
         "        self._command_manager.register_applied(cmd)\n",
     )
     data = baseline(copy)
-    data["live_preview_exceptions"] = [entry]
+    # Appended after the committed entries, so its index is len(committed).
+    data["live_preview_exceptions"] = [*data["live_preview_exceptions"], entry]
     write_baseline(copy, data)
+
+
+LIVE = len(json.loads((REPO / BASELINE).read_text(encoding="utf-8"))["live_preview_exceptions"])
 
 
 ENTRY = {
@@ -646,11 +655,22 @@ ENTRY = {
 }
 
 
+def test_every_committed_live_preview_exception_validates() -> None:
+    """The resize and rotate handles (#814 part 2): each entry names a class an
+    operation pushes, constructed by the function it names."""
+    tree = sources.scan(REPO)
+    entries = baseline(REPO)["live_preview_exceptions"]
+    valid, errors = _live_preview(tree, entries, tree.command_classes(), REPO)
+    assert errors == []
+    assert len(valid) == len(entries) >= 6
+    assert {c for e in entries for c in e["commands"]} == {"ResizeItemCommand", "RotateItemCommand"}
+
+
 def test_a_live_preview_exception_needs_an_operation_that_pushes_the_class(copy: Path) -> None:
     _live_preview_project(copy, ENTRY)
     errors = check(copy)
     assert errors[0] == (
-        f"{BASELINE}: live_preview_exceptions[0]: {UNPUSHED} is pushed by no operation; "
+        f"{BASELINE}: live_preview_exceptions[{LIVE}]: {UNPUSHED} is pushed by no operation; "
         "an entry is allowed only for a command class that some operation also pushes (built "
         f"under {PKG}/ui/operations/ or observed in {OBSERVED})"
     )
@@ -675,8 +695,9 @@ def test_a_live_preview_exception_holds_once_an_operation_pushes_it(copy: Path) 
 def test_observed_scenario_commands_also_validate_an_exception(copy: Path) -> None:
     _live_preview_project(copy, ENTRY)
     path = copy / OBSERVED
-    path.parent.mkdir(parents=True)
-    path.write_text(json.dumps({"resize_object": [UNPUSHED]}), encoding="utf-8")
+    observed = json.loads(path.read_text(encoding="utf-8"))
+    observed["resize_object"] = sorted({*observed["resize_object"], UNPUSHED})
+    path.write_text(json.dumps(observed), encoding="utf-8")
     assert check(copy) == []
 
 
@@ -684,7 +705,7 @@ def test_a_dead_live_preview_exception_fails(copy: Path) -> None:
     _live_preview_project(copy, {**ENTRY, "function": "Handle.press"})
     errors = check(copy)
     assert errors[0] == (
-        f"{BASELINE}: live_preview_exceptions[0]: Handle.press in {PKG}/ui/canvas/"
+        f"{BASELINE}: live_preview_exceptions[{LIVE}]: Handle.press in {PKG}/ui/canvas/"
         f"planted_handle.py no longer constructs {UNPUSHED}; drop the dead exception"
     )
 
