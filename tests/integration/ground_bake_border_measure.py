@@ -6,7 +6,9 @@ Run: ``python -m tests.integration.ground_bake_border_measure`` (needs the workt
 
 from __future__ import annotations
 
+import gc
 import sys
+import time
 from typing import Any
 
 import numpy as np
@@ -106,13 +108,38 @@ def time_cases() -> dict[str, Any]:
             "ONE comb polygon, translucent": lambda: combed(True)}
 
 
-def pass_times(scene: CanvasScene) -> tuple[list[float], int]:
+def pass_times(scene: CanvasScene, collector: dict[str, float] | None = None
+               ) -> tuple[list[float], int]:
     """The product's baker (budget on): the time of every ``bake`` call - the pass's
-    painting, without the snapshot around it - until nothing is pending."""
+    painting, without the snapshot around it - until nothing is pending.
+
+    #1094: the objects alive before the bake are collected once and then frozen out of
+    Python's cyclic collector for the passes. Under ``pytest tests/ -m perf`` they are
+    the whole collected suite - about 900,000 objects for 27,864 items - and ONE full
+    collection over them measured 163 to 514 ms on the dev box (Windows) and 208 to
+    246 ms in WSL Ubuntu. Unfrozen, such a collection is charged to whichever pass
+    crosses the collector's threshold. The app has no such heap. The bake's own objects
+    are still collected as usual: only the older objects are left out.
+
+    ``collector``, when given, receives what the collector did: ``collect_ms`` (the
+    collection before the passes, untimed), ``frozen`` (objects left out) and
+    ``full_collections`` (generation-2 collections during the passes)."""
     baker = TimedBaker()
     bake = Bake(scene, baker=baker)
-    bake.step()
-    bake.finish()
+    started = time.perf_counter()
+    gc.collect()
+    collect_ms = (time.perf_counter() - started) * 1000.0
+    gc.freeze()
+    full_before = gc.get_stats()[2]["collections"]
+    try:
+        bake.step()
+        bake.finish()
+    finally:
+        full_during = gc.get_stats()[2]["collections"] - full_before
+        if collector is not None:
+            collector.update(collect_ms=collect_ms, frozen=float(gc.get_freeze_count()),
+                             full_collections=float(full_during))
+        gc.unfreeze()
     times = [ms / 1000.0 for ms in baker.milliseconds]
     return times, len(times)
 
