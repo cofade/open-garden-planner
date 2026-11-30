@@ -185,20 +185,41 @@ def test_each_idempotent_layer_and_object_tool_changes_nothing_on_a_repeat(
 Case = tuple[str, dict[str, Any], list[str], list[Path]]
 Setup = Callable[[Any, Path], Awaitable[Case]]
 
-_TIMESTAMP = re.compile(
-    rb"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?"
-    rb"|D:\d{14}[^)]*|/ID\s*\[[^\]]*\]"
-    # A drawing's creation/update times (Julian dates) and its GUIDs, an XMP document id.
-    rb"|(?<=\$TDCREATE)\s+40\s+[\d.]+|(?<=\$TDUPDATE)\s+40\s+[\d.]+"
-    rb"|(?<=\$TDUCREATE)\s+40\s+[\d.]+|(?<=\$TDUUPDATE)\s+40\s+[\d.]+"
-    rb"|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
-)
+_ISO_TIME = rb"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?"
+_UUID = rb"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+
+#: What a repeat is allowed to differ in, per file suffix, and nothing else: a mask
+#: that covered ids as well would let a tool that re-mints them pass. A drawing's
+#: creation/update times are Julian dates, it carries GUIDs and ezdxf's own ISO
+#: version stamp ("1.4.5 @ <time>"); a PDF writes a ``D:`` creation date, a trailer
+#: ``/ID`` (the hex of its XMP document id, whose ``uuid:`` is the one id masked) and
+#: XMP times; a CSV has no embedded time, so it is compared byte for byte. ``.ogp`` has no entry on purpose: its
+#: only repeat case was ``save_plan``, which is not idempotent (a relative path
+#: resolves against the open file and a save moves it, #812), and a file with no
+#: entry here is refused rather than compared unmasked.
+_MASKS: dict[str, re.Pattern[bytes]] = {
+    ".dxf": re.compile(
+        rb"(?<=\$TDCREATE)\s+40\s+[\d.]+|(?<=\$TDUPDATE)\s+40\s+[\d.]+"
+        rb"|(?<=\$TDUCREATE)\s+40\s+[\d.]+|(?<=\$TDUUPDATE)\s+40\s+[\d.]+|"
+        + _ISO_TIME + rb"|" + _UUID
+    ),
+    ".pdf": re.compile(
+        rb"D:\d{14}[^)]*|/ID\s*\[[^\]]*\]|" + _ISO_TIME
+        + rb'|(?<=xmpMM:DocumentID="uuid:)' + _UUID
+    ),
+    ".csv": re.compile(rb"(?!)"),  # matches nothing: a CSV is compared as written
+}
+
+
+def _masked(path: Path) -> bytes:
+    """The file's bytes without the times its suffix allows to differ."""
+    return _MASKS[path.suffix.lower()].sub(b"<t>", path.read_bytes())
 
 
 def _file_state(files: list[Path], root: Path) -> tuple[Any, ...]:
     """The folder's file set, and each written file's bytes without embedded times."""
     names = sorted(p.name for p in root.iterdir())
-    return (names, [_TIMESTAMP.sub(b"<t>", p.read_bytes()) for p in files if p.is_file()])
+    return (names, [_masked(p) for p in files if p.is_file()])
 
 
 async def _plan_state(session: Any, ids: list[str]) -> tuple[Any, ...]:
@@ -310,7 +331,9 @@ def test_every_other_idempotent_tool_changes_nothing_on_a_repeat(
             assert all(p.is_file() and p.stat().st_size > 0 for p in files)
         else:
             assert after_first != before, f"{name}'s first call changed nothing"
-        await session.call_tool(name, args)  # may be refused: that is no change
+        repeat = await session.call_tool(name, args)  # may be refused: that is no change
+        if tool in _FILE_TOOLS:
+            assert repeat.isError is False, (name, repeat.content)  # a file write is not refused
         assert await _plan_state(session, ids) == after_first, f"{name} is not idempotent"
         assert _file_state(files, tmp_path) == files_first, f"{name} is not idempotent"
         out["tool"] = name
