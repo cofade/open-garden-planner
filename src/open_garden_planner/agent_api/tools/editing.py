@@ -7,7 +7,7 @@ body the GUI's menu entry, dialog or tool runs too: one call is one undo step, e
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import anyio
 
@@ -25,6 +25,9 @@ from open_garden_planner.core.polygon_limits import MAX_POLYGON_VERTICES
 if TYPE_CHECKING:
     from open_garden_planner.agent_api.providers import AgentProviders
     from open_garden_planner.agent_api.registry import Registrar
+
+# The answers to the GUI's "Delete Bed" question, as ``delete_objects`` spells them.
+ContainedPlants = Literal["keep", "delete"]
 
 
 def register(r: Registrar, providers: AgentProviders) -> None:
@@ -128,7 +131,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         @r.tool(effect="plan_write", gate="write_token", toolset="core",
                 additive=False, idempotent=False)
         async def cut_objects(
-            item_ids: list[str], contained_plants: str = "keep"
+            item_ids: list[str], contained_plants: ContainedPlants = "keep"
         ) -> ClipboardResult:
             """Copy objects into the app's clipboard, then delete them (one undoable step).
 

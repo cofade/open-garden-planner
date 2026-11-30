@@ -1,10 +1,13 @@
 """Agent API tools: several objects at once (delete, move, group, ungroup, align,
 distribute, arrange; #817).
 
-Each tool calls the operation of the same name in ``ui/operations/selection.py``; the GUI's
-Delete key, nudge, Group, Ungroup, Align, Distribute and Arrange entries run the same
-bodies, so a call here and the same gesture in the window cannot drift. Every call is ONE
-undo step.
+Each tool calls the operation of the same name in ``ui/operations/selection.py``. The GUI's
+Delete key, Group, Ungroup, Align, Distribute and Arrange entries run the same bodies, so a
+call here and the same gesture in the window cannot drift. The arrow-key nudge is the one
+exception (ADR-084 addendum of #817): it keeps its own branches (a drilled-down member, the
+solver for a constrained object) and shares only the helpers (``carried_plants``, the
+bed-link change); ``move_objects`` refuses where the nudge would let the solver move. Every
+call is ONE undo step.
 """
 
 from __future__ import annotations

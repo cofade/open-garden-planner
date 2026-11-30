@@ -552,7 +552,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             Deleting a bed/container detaches its contained plants (kept, not
             deleted); a HOUSE's linked roof ridge is deleted along with it; any
             geometric constraint referencing the object is removed. Undo
-            restores the object and all of the above together.
+            restores the object and all of the above together. A helper
+            (construction) line or circle, an arc or a bezier curve is deleted the same way.
 
             Fails if the object is a journal pin — not supported yet.
 
