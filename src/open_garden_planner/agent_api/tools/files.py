@@ -44,7 +44,9 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 path, this becomes the project's file going forward, same as
                 File > Save As.
         """
-        result = await anyio.to_thread.run_sync(lambda: providers.call("save_plan", file_path))
+        result = await anyio.to_thread.run_sync(
+            lambda: providers.call("save_plan", file_path=file_path)
+        )
         return ExportResult(**result)
 
     @r.tool(effect="file", gate="write_token", toolset="files", additive=False, idempotent=True)
@@ -62,7 +64,9 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             orientation: 'landscape' or 'portrait'.
         """
         result = await anyio.to_thread.run_sync(
-            lambda: providers.call("export_pdf", file_path, paper_size, orientation)
+            lambda: providers.call(
+                "export_pdf", file_path=file_path, paper_size=paper_size, orientation=orientation
+            )
         )
         return ExportResult(**result)
 
@@ -74,7 +78,9 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             file_path: Optional destination path. Omit for a default name next
                 to the open project (or the app's Documents folder).
         """
-        result = await anyio.to_thread.run_sync(lambda: providers.call("export_dxf", file_path))
+        result = await anyio.to_thread.run_sync(
+            lambda: providers.call("export_dxf", file_path=file_path)
+        )
         return ExportResult(**result)
 
     @r.tool(effect="file", gate="write_token", toolset="files", additive=False, idempotent=True)
@@ -91,7 +97,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 to the open project (or the app's Documents folder).
         """
         result = await anyio.to_thread.run_sync(
-            lambda: providers.call("export_csv", kind, file_path)
+            lambda: providers.call("export_csv", kind=kind, file_path=file_path)
         )
         return ExportResult(**result)
 
@@ -131,7 +137,9 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 force: Discard unsaved changes instead of refusing.
             """
             result = await anyio.to_thread.run_sync(
-                lambda: providers.call("new_plan", width_cm, height_cm, force)
+                lambda: providers.call(
+                    "new_plan", width_cm=width_cm, height_cm=height_cm, force=force
+                )
             )
             return PlanLifecycleResult(**result)
 
@@ -166,6 +174,6 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 force: Discard unsaved changes instead of refusing.
             """
             result = await anyio.to_thread.run_sync(
-                lambda: providers.call("open_plan", file_path, force)
+                lambda: providers.call("open_plan", file_path=file_path, force=force)
             )
             return PlanLifecycleResult(**result)

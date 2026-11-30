@@ -22,11 +22,11 @@ from open_garden_planner.core.agent.creates import list_creatable_types
 class OperationDispatcher:
     """The app's operation dispatcher, as the tool handlers reach it (#813, ADR-084).
 
-    ``run(operation, *args, **kwargs)`` looks ``operation`` up in
+    ``run(operation, **params)`` looks ``operation`` up in
     ``core.operations.OPERATIONS``, hops to the Qt main thread once (with the
-    operation's own ``timeout_s`` and waits) and returns the body's result. Positional
-    arguments bind to the operation's parameters in order, so a handler keeps the
-    argument shape it always had.
+    operation's own ``timeout_s`` and waits) and returns the body's result. The
+    arguments are by name, the body's own parameter names; an unknown name is a
+    ``TypeError`` before anything runs.
 
     Its own class, not a bare callable, on purpose: tests and ``--selftest`` build
     bundles field by field (``AgentProviders(**dict.fromkeys(fields, stub))``), which
@@ -432,19 +432,23 @@ class AgentProviders:
     plan_date: Callable[[], str] | None = None
     operations: OperationDispatcher | None = None
 
-    def call(self, operation: str, /, *args: Any, **params: Any) -> Any:
+    def call(self, operation: str, /, **params: Any) -> Any:
         """Run ``operation`` by name: what every tool handler calls (#813).
+
+        Arguments are by name only, the body's own parameter names: a positional
+        argument would bind by order and could swap two values of one type silently
+        (``tests/unit/test_agent_api_providers_call.py`` scans every handler).
 
         With the app's :class:`OperationDispatcher` in ``operations`` the call goes
         straight to the operation (``app/agent_host.AgentHost.dispatch``). Without
         one (a bundle built by hand in a test, or ``--selftest``'s), the bundle's
-        field of the same name answers with the same arguments: the adapter
+        field of the same name answers with the same named arguments: the adapter
         that keeps those bundles working until issue #826 removes the fields. An
         operation added after #813 has no field; only :data:`STATIC_READS` (a read of
         a static, Qt-free table) answers for one there.
         """
         if isinstance(self.operations, OperationDispatcher):
-            return self.operations.run(operation, *args, **params)
+            return self.operations.run(operation, **params)
         legacy = getattr(self, operation, None)
         if legacy is None:
             legacy = STATIC_READS.get(operation)
@@ -453,7 +457,7 @@ class AgentProviders:
                 f"This provider bundle has no operation dispatcher and no {operation!r} "
                 "field; the app's own bundle has the dispatcher."
             )
-        return legacy(*args, **params)
+        return legacy(**params)
 
 
 #: Operations a bundle without the dispatcher answers although it has no field for

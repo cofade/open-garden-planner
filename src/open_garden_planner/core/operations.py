@@ -158,27 +158,23 @@ class OperationSpec:
         return tuple(names[1:])
 
     def bind(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
-        """The call's arguments by name: positional ones bind to :attr:`params` in order.
+        """The call's arguments, checked against :attr:`params`; by name only.
 
-        A tool handler keeps the argument shape it always had (some pass positions,
-        some names); the body takes keyword-only parameters. Raises ``TypeError`` for
-        too many positions, a name given twice, or an unknown name, before anything
-        runs.
+        A positional argument is refused: binding by order is how two values of one
+        type (``kind`` and ``file_path``, ``year`` and ``today``) get swapped silently.
+        Raises ``TypeError`` for a positional argument or an unknown name, before
+        anything runs.
         """
-        names = self.params
-        if len(args) > len(names):
+        if args:
             raise TypeError(
-                f"{self.name} takes {len(names)} arguments ({', '.join(names)}); "
+                f"{self.name} takes its arguments by name ({', '.join(self.params)}); "
                 f"got {len(args)} positional."
             )
-        bound = dict(zip(names, args, strict=False))
-        for key, value in kwargs.items():
-            if key in bound:
-                raise TypeError(f"{self.name}: {key!r} is given twice.")
-            if key not in names:
-                raise TypeError(f"{self.name} has no parameter {key!r}.")
-            bound[key] = value
-        return bound
+        names = self.params
+        unknown = sorted(set(kwargs) - set(names))
+        if unknown:
+            raise TypeError(f"{self.name} has no parameter {unknown[0]!r}.")
+        return dict(kwargs)
 
 
 class OperationRegistry(Mapping[str, OperationSpec]):

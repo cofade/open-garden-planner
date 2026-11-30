@@ -41,7 +41,9 @@ def register(r: Registrar, providers: AgentProviders) -> None:
     async def canvas_png_resource() -> bytes:
         """A PNG render of the full live canvas (no region/layer filtering)."""
         result = await anyio.to_thread.run_sync(
-            lambda: providers.call("render", None, None, DEFAULT_IMAGE_PX)
+            lambda: providers.call(
+                "render", region=None, layers=None, image_width_px=DEFAULT_IMAGE_PX
+            )
         )
         png: bytes = result["png_bytes"]
         return png
