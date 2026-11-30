@@ -28,6 +28,11 @@ def _shapes(h: Harness, bag: Bag) -> None:
     plant(h, bag, x=2000.0, y=2000.0)
 
 
+def _journal_pin(h: Harness, bag: Bag) -> None:
+    """A journal pin made by the add_journal_note tool; ``bag["pin"]`` is its object id (#820)."""
+    bag["pin"] = h.setup("add_journal_note", {"x": 400.0, "y": 300.0, "text": "Frogs"})["pin_id"]
+
+
 def _three_overlapping(h: Harness, bag: Bag) -> None:
     rectangle(h, bag, "below", x=300.0, y=300.0)
     rectangle(h, bag, "middle", x=310.0, y=310.0)
@@ -132,6 +137,13 @@ def _check_heights(h: Harness, bag: Bag, result: Result) -> None:
     assert rows and rows[0]["item_id"] == bag["house"], rows
 
 
+def _check_pin_at_target(h: Harness, bag: Bag, result: Result) -> None:
+    """The result and list_journal_notes agree on the pin's place, exactly."""
+    value = result.value()
+    note = h.setup("list_journal_notes")["notes"][0]
+    assert (value["x"], value["y"]) == (note["x"], note["y"]) == (1234.5, 678.25)
+
+
 SCENARIOS: dict[str, Scenario] = {
     "list_objects": Scenario(call={}, setup=_bed_with_plant, check=_check_lists_both),
     "get_object": Scenario(
@@ -190,6 +202,9 @@ SCENARIOS: dict[str, Scenario] = {
             Variant(lambda bag: {"item_id": bag["plant"], "dx": 700.0, "dy": 0.0},
                     setup=_bed_with_plant),
             Variant(lambda bag: {"item_id": bag["house"], "dx": 100.0, "dy": 0.0}, setup=_house),
+            # a journal pin moves like any object (#820): one step, and one undo restores it
+            Variant(lambda bag: {"item_id": bag["pin"], "dx": 60.0, "dy": -40.0},
+                    setup=_journal_pin),
         ),
         refusals=(
             Refusal({"item_id": UNKNOWN, "dx": 1.0, "dy": 1.0}, NO_OBJECT),
@@ -204,6 +219,8 @@ SCENARIOS: dict[str, Scenario] = {
         variants=(
             Variant(lambda bag: {"item_id": bag["bed"], "x": 900.0, "y": 900.0},
                     setup=_bed_with_plant),
+            Variant(lambda bag: {"item_id": bag["pin"], "x": 1234.5, "y": 678.25},
+                    setup=_journal_pin, check=_check_pin_at_target),
         ),
         refusals=(Refusal({"item_id": UNKNOWN, "x": 1.0, "y": 1.0}, NO_OBJECT),),
     ),

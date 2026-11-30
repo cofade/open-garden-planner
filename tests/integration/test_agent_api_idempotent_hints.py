@@ -244,7 +244,7 @@ async def _plan_state(session: Any, ids: list[str]) -> tuple[Any, ...]:
     tasks = await session.call_tool("get_tasks", {})
     assert not tasks.isError, tasks.content
     parts.append(tasks.structuredContent)
-    for records_read in ("list_pest_logs", "list_harvest_records", "list_soil_tests"):  # the garden records (#820)
+    for records_read in ("list_pest_logs", "list_harvest_records", "list_soil_tests", "list_journal_notes"):  # the garden records (#820)
         listed = await session.call_tool(records_read, {})
         assert not listed.isError, listed.content
         parts.append(listed.structuredContent)
@@ -323,12 +323,15 @@ async def _case_edit_soil_test(session: Any, _tmp: Path, _gui: Gui) -> Case:
 
 
 async def _case_delete_soil_test(session: Any, _tmp: Path, _gui: Gui) -> Case:
-    bed = await _create(
-        session, object_type="RAISED_BED", x=800.0, y=600.0, width=400.0, height=300.0
-    )
-    await _ok(session, "record_soil_test", {"bed_id": bed, "ph": 6.5})
-    record = (await _ok(session, "list_soil_tests", {"bed_id": bed}))["records"][0]["record_id"]
-    return "delete_soil_test", {"bed_id": bed, "record_id": record}, [bed], []
+    # the plan-wide default test: list_soil_tests() with no bed is part of the compared state
+    await _ok(session, "record_soil_test", {"ph": 6.5})
+    record = (await _ok(session, "list_soil_tests", {}))["records"][0]["record_id"]
+    return "delete_soil_test", {"record_id": record}, [], []
+
+
+async def _case_delete_journal_note(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    note = await _ok(session, "add_journal_note", {"x": 500.0, "y": 400.0, "text": "Frogs"})
+    return "delete_journal_note", {"note_id": note["record_id"]}, [], []
 
 
 async def _file_case(session: Any, tmp: Path, tool: str, name: str, **extra: Any) -> Case:
@@ -405,6 +408,7 @@ _REST: dict[str, Setup] = {
     "delete_harvest_record": _case_delete_harvest_record,
     "edit_soil_test": _case_edit_soil_test,
     "delete_soil_test": _case_delete_soil_test,
+    "delete_journal_note": _case_delete_journal_note,
     "export_pdf": _case_export_pdf,
     "export_dxf": _case_export_dxf,
     "export_csv": _case_export_csv,

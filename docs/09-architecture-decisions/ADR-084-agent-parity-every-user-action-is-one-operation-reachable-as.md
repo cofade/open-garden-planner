@@ -497,3 +497,64 @@ unchanged; only the #812 declarations are added.
 - **The gravel colour row (#1046)** of the Properties panel is bound with `bind_signal`: the
   preset combo as `op="set_object_properties"` (a preset is a fill or stroke colour edit
   through the table), the row's visibility refresh as `view_only`. No G7 number was raised.
+
+
+## Addendum: the garden records (#820)
+
+Fifteen tools for soil tests, pest and disease logs, harvest entries and journal notes
+(FR-AGENT-42 to 46). Decisions:
+
+- **Two layers per kind: a record helper and an operation.** A dialog hands over a whole
+  record that a tool refuses on purpose: a lab-mode soil test, a pest entry without a name,
+  a harvest of zero (the user confirmed each). Registering a GUI-only variant of every
+  operation would give G4 operations without a tool. So `ui/operations/records.py` holds
+  the record-level helpers (the ONE place that constructs the twelve commands, runs the
+  refreshes and shapes the result), and the operations in `ui/operations/garden.py` take
+  the tool's flat values, refuse what an agent must not do and call the same helper. The
+  dialogs and the main window call the helper with the record the dialog built. G1 for the
+  twelve command classes fell to zero outside `ui/operations/` (the canvas's delete builder
+  for a journal note moved into `records.py` with the rest).
+- **The dialog keeps what the tool refuses.** The tools refuse an empty pest name, a harvest
+  quantity that is not above 0 and a laboratory soil test edit; the dialogs still let the
+  user confirm the first two and edit the third. This asymmetry is deliberate.
+- **Edits.** Pest, harvest and journal edits change only the fields given (`None` keeps).
+  `edit_soil_test` REPLACES the kit readings, texture and notes (the issue's wording:
+  "replaces ... same validation as `record_soil_test`"), because `None` could not tell "keep"
+  from "no reading"; its description says so. The date stays unless `test_date` is given.
+  Every edit that would change nothing is refused (`unchanged`), so no undo step is empty.
+- **Targets.** `add_pest_log` and `add_harvest_record` need a live bed, container, trellis or
+  plant: `is_plant_parent_type` or `is_plant_type`, the objects whose context menu offers the
+  dialog. Soil keeps `is_bed_type` (`soil_target`). A list, an edit and a delete are resolved
+  against the stored histories: a harvest history deliberately outlives its plant. Ids are
+  normalised to the lower-case UUID the plan stores.
+- **Photos.** `photo_file` is an absolute path; it must be an existing file with an extension
+  the dialogs offer AND an image `QImageReader` can read (an arbitrary file copied next to the
+  plan would be a way to copy secrets), and the plan must have been saved. The copy
+  (`core/record_photos.copy_photo_into_project`, extracted from the three dialogs) is the last
+  step, so a refusal leaves no file; undo does not delete a copy, as cancelling the dialog does
+  not. An edit with `photo_file` is therefore not idempotent. `remove_photo` drops the
+  reference only.
+- **Dates.** An omitted date is the plan date (`ctx.plan_date()`); `_parse_agent_date` refuses
+  a malformed one. Only the soil tools refuse a future date (their checks are
+  `record_soil_test`'s own, against the real today).
+- **Journal.** `add_journal_note` refuses a point off the canvas and a locked active layer
+  (`creation_target_layer`); the pin tool now refuses a locked layer too, with a status message
+  (the one GUI behaviour change besides the next). A delete refuses a note without a pin, a pin
+  in a group (its undo would restore it outside the group; the panel's delete shows a status
+  message) and a pin on a locked layer. `RecordWriteResult` has a fifth field, `pin_id`, which
+  the issue's four did not have (the issue also asks for the pin id).
+- **Moving a pin.** `resolve_item` takes `allow_journal_pin=True` from the two move operations
+  only. A pin's centre is its tip (`pos()`): its bounding rect is in screen pixels, so
+  `item_center` and the canvas clamp read the point instead (`objects.clamp_frame`).
+- **Refreshes.** Only soil needs explicit refreshes (nothing listens to `soil_tests_changed`);
+  they are in `records.refresh_after_soil_write`, which `record_soil_test` now shares (its
+  result and wording are unchanged, as the issue requires). The other kinds refresh through the
+  `ProjectManager` signals.
+- **Moved.** `_harvest_species_for_target` left the main window for
+  `records.harvest_species_for_target`; the dialog's unit-label to key mapping moved to
+  `core/harvest_units.stored_unit_key`; the dialogs take `operation_context=` in place of
+  `command_manager=`.
+- **Differences from the issue's text.** `_parse_agent_date` and `build_soil_record_for_agent`
+  were already below `ui/operations` on this base (no move needed). `core/harvest_units`
+  now offers kg, g, lb, oz, pcs, bunch and L; the agent's default unit is the fixed "kg",
+  while the dialog's default follows the mass profile.

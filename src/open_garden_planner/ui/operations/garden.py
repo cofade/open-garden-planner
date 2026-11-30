@@ -1707,3 +1707,120 @@ def delete_soil_test(ctx: OpContext, *, record_id: str, bed_id: str | None) -> d
     from open_garden_planner.ui.operations import records
 
     return records.delete_soil_record(ctx, _record_soil_target(ctx, bed_id), record_id)
+
+
+@operation(domain="garden", effect="read", gate="open")
+def list_journal_notes(ctx: OpContext) -> dict[str, Any]:
+    """Main-thread body of the read-only ``list_journal_notes`` tool (#820).
+
+    A pin's position is read from the LIVE pin: the note's own ``scene_x``/``scene_y`` are
+    copied from the pin only when the plan is saved."""
+    from open_garden_planner.ui.operations import records
+
+    return {"notes": records.journal_entries(ctx)}
+
+
+@operation(domain="garden", effect="plan_write", gate="write_token")
+def add_journal_note(
+    ctx: OpContext,
+    *,
+    x: float,
+    y: float,
+    text: str,
+    date: str | None,
+    photo_file: str | None,
+) -> dict[str, Any]:
+    """Main-thread body of the token-gated ``add_journal_note`` tool (#820).
+
+    One ``AddJournalNoteCommand`` creates the pin on the active layer and stores the note.
+    Everything is checked before the photo is copied and the command built."""
+    from PyQt6.QtCore import QPointF
+
+    from open_garden_planner.core.agent import edits
+    from open_garden_planner.core.operations import OperationRefused
+    from open_garden_planner.models.journal_note import JournalNote
+    from open_garden_planner.ui.operations import records
+    from open_garden_planner.ui.operations.resolve import creation_target_layer
+
+    canvas = ctx.scene.canvas_rect
+    px, py = edits.validate_scene_point(
+        x, y, canvas_width_cm=canvas.width(), canvas_height_cm=canvas.height()
+    )
+    if not canvas.contains(QPointF(px, py)):
+        raise OperationRefused(
+            "outside_canvas",
+            f"({px:g}, {py:g}) is outside the canvas, which spans x 0 to "
+            f"{canvas.width():g} and y 0 to {canvas.height():g} cm (y grows to the north). "
+            "Pass a point on the plan.",
+        )
+    body = records.require_text(text, "text").rstrip()
+    if not body.strip():
+        raise OperationRefused("empty_text", "text must say what the note is about.")
+    date_text = _parse_agent_date(date, ctx.plan_date(), "date").isoformat()
+    try:
+        creation_target_layer(ctx)  # a locked active layer refuses before the photo is copied
+    except ValueError as exc:
+        raise OperationRefused("locked_layer", str(exc)) from exc
+    photo = None if photo_file is None else records.check_photo_file(ctx, photo_file)
+    photo_path = None if photo is None else records.store_photo(ctx, photo, "journal")
+    note = JournalNote(
+        date=date_text, text=body, photo_path=photo_path, scene_x=px, scene_y=py
+    )
+    return records.add_journal_note(ctx, note)
+
+
+@operation(domain="garden", effect="plan_write", gate="write_token")
+def edit_journal_note(
+    ctx: OpContext,
+    *,
+    note_id: str,
+    text: str | None,
+    date: str | None,
+    photo_file: str | None,
+    remove_photo: bool,
+) -> dict[str, Any]:
+    """Main-thread body of the token-gated ``edit_journal_note`` tool (#820).
+
+    Only the fields given change; the note keeps its id, tags and place. A call that
+    changes nothing is refused."""
+    import dataclasses
+
+    from open_garden_planner.core.operations import OperationRefused
+    from open_garden_planner.ui.operations import records
+
+    existing = ctx.project_manager.get_journal_note(records.require_text(note_id, "note_id"))
+    if existing is None:
+        raise records.no_journal_note(note_id)
+    changes: dict[str, Any] = {}
+    if text is not None:
+        body = records.require_text(text, "text").rstrip()
+        if not body.strip():
+            raise OperationRefused("empty_text", "text must say what the note is about.")
+        changes["text"] = body
+    if date is not None:
+        changes["date"] = _parse_agent_date(date, ctx.plan_date(), "date").isoformat()
+    photo = records.plan_photo_change(ctx, photo_file, remove_photo, existing.photo_path, changes)
+    if not changes and photo is None:
+        raise OperationRefused(
+            "nothing_to_change",
+            "Pass at least one field to change (text, date, photo_file or remove_photo).",
+        )
+    changed = dataclasses.replace(existing, **changes)
+    if photo is None and changed == existing:
+        raise OperationRefused("unchanged", "The note already has those values; nothing to change.")
+    if photo is not None:
+        changed = dataclasses.replace(
+            changed, photo_path=records.store_photo(ctx, photo, "journal")
+        )
+    return records.edit_journal_note(ctx, changed)
+
+
+@operation(domain="garden", effect="plan_write", gate="write_token")
+def delete_journal_note(ctx: OpContext, *, note_id: str) -> dict[str, Any]:
+    """Main-thread body of the token-gated ``delete_journal_note`` tool (#820).
+
+    One ``DeleteJournalNoteCommand`` removes the note and its pin. The main window's
+    delete runs it after its own confirmation question."""
+    from open_garden_planner.ui.operations import records
+
+    return records.delete_journal_pin_note(ctx, records.require_text(note_id, "note_id"))

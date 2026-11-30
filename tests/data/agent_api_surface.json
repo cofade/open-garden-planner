@@ -144,6 +144,7 @@
         "list_pest_logs",
         "list_harvest_records",
         "list_soil_tests",
+        "list_journal_notes",
         "render_canvas_image",
         "render_3d_view"
       ],
@@ -2940,6 +2941,135 @@
               "records"
             ],
             "title": "HarvestListView",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "List the garden journal notes, newest first (#820).\n\n        Every note of the plan with its `note_id`, date, text and tags. A note with a pin\n        also carries `pin_id` (the object id move_object and set_object_position take) and\n        the pin's CURRENT position `x`, `y` in scene centimetres (a larger y is further\n        north): the position a user may just have moved it to, which is the truth between\n        saves. A note with `has_pin` false is the one the app keeps for a harvest entry\n        (tagged 'harvest'); it has no position, and is edited through that harvest entry\n        (list_harvest_records, journal_note_id) rather than deleted on its own.\n\n        Read-only; no token required.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "list_journal_notesArguments",
+            "type": "object"
+          },
+          "name": "list_journal_notes",
+          "outputSchema": {
+            "$defs": {
+              "JournalNoteEntry": {
+                "description": "One garden journal note.",
+                "properties": {
+                  "date": {
+                    "description": "ISO date 'YYYY-MM-DD'.",
+                    "title": "Date",
+                    "type": "string"
+                  },
+                  "has_pin": {
+                    "description": "False for a note without a pin: the one the app keeps for a harvest entry. It is edited and deleted through its harvest entry.",
+                    "title": "Has Pin",
+                    "type": "boolean"
+                  },
+                  "note_id": {
+                    "description": "Stable id of the note; edit_journal_note takes it.",
+                    "title": "Note Id",
+                    "type": "string"
+                  },
+                  "photo_path": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The attached photo, relative to the plan's folder, or null.",
+                    "title": "Photo Path"
+                  },
+                  "pin_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The pin's object id (what move_object takes), or null without a pin.",
+                    "title": "Pin Id"
+                  },
+                  "tags": {
+                    "description": "Tags; the app tags the pin-less note of a harvest entry 'harvest'.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "title": "Tags",
+                    "type": "array"
+                  },
+                  "text": {
+                    "description": "The note's text.",
+                    "title": "Text",
+                    "type": "string"
+                  },
+                  "x": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The pin's CURRENT x in scene cm (east is larger), or null without a pin.",
+                    "title": "X"
+                  },
+                  "y": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The pin's CURRENT y in scene cm (north is larger), or null without a pin.",
+                    "title": "Y"
+                  }
+                },
+                "required": [
+                  "note_id",
+                  "date",
+                  "text",
+                  "tags",
+                  "has_pin"
+                ],
+                "title": "JournalNoteEntry",
+                "type": "object"
+              }
+            },
+            "description": "Every journal note, newest first.",
+            "properties": {
+              "notes": {
+                "description": "Newest first (date, then insertion).",
+                "items": {
+                  "$ref": "#/$defs/JournalNoteEntry"
+                },
+                "title": "Notes",
+                "type": "array"
+              }
+            },
+            "required": [
+              "notes"
+            ],
+            "title": "JournalNoteListView",
             "type": "object"
           }
         },
@@ -6648,6 +6778,7 @@
         "list_pest_logs",
         "list_harvest_records",
         "list_soil_tests",
+        "list_journal_notes",
         "set_succession_plan",
         "add_manual_task",
         "edit_manual_task",
@@ -6663,6 +6794,9 @@
         "delete_harvest_record",
         "edit_soil_test",
         "delete_soil_test",
+        "add_journal_note",
+        "edit_journal_note",
+        "delete_journal_note",
         "save_plan",
         "export_pdf",
         "export_dxf",
@@ -6746,6 +6880,130 @@
             "type": "object"
           },
           "name": "add_harvest_record",
+          "outputSchema": {
+            "description": "Outcome of a write on a soil, pest, harvest or journal record.",
+            "properties": {
+              "action": {
+                "description": "The tool that ran, for example 'add_pest_log' or 'delete_soil_test'.",
+                "title": "Action",
+                "type": "string"
+              },
+              "pin_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Journal tools only: the id of the note's pin on the canvas, the id move_object and set_object_position take. Null for every other record.",
+                "title": "Pin Id"
+              },
+              "record_id": {
+                "description": "Id of the record the call added, changed or deleted. For the journal tools it is the note id.",
+                "title": "Record Id",
+                "type": "string"
+              },
+              "target_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Id of the bed or plant the record belongs to; 'global' for the plan-wide soil test; null for a journal note (a note belongs to no object).",
+                "title": "Target Id"
+              },
+              "undo_description": {
+                "description": "The label of the ONE undo step the call pushed (the command's own label, in the user's language), for example 'Add pest/disease log'.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "record_id"
+            ],
+            "title": "RecordWriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Pin a garden journal note to a place on the plan (#820).\n\n            Creates the note and its map pin on the ACTIVE layer, as the Journal Pin tool\n            does. ONE call is ONE undo step: a single Ctrl+Z removes the pin and the note.\n            The note shows in the Journal panel at once and is saved with the plan. The\n            result carries `record_id` (the note id) and `pin_id`; move the pin later with\n            move_object or set_object_position.\n\n            The position is in the plan's scene frame, centimetres: x grows to the east, y\n            grows to the NORTH, origin at the south-west corner, the same frame\n            list_objects reports. It must lie on the canvas. `date` is ISO YYYY-MM-DD and\n            defaults to the plan's current date.\n\n            `photo_file` is the absolute path of an image (png, jpg, jpeg, gif, bmp or\n            webp); the app COPIES it into a journal_photos folder next to the plan, so the\n            plan must have been saved once. Undoing the note does not delete the copy.\n\n            Refused, leaving the plan, the undo stack and the disk untouched, when x or y is\n            not a finite number or the point is off the canvas; text is empty; date is not\n            an ISO date; the active layer is locked (unlock it with set_layer_property or\n            make another layer active with set_active_layer); or photo_file is not an\n            absolute path to a readable image, or the plan has never been saved (call\n            save_plan first).\n\n            This is a write tool and requires the Agent API token.\n\n            Args:\n                x: East coordinate in scene cm, on the canvas.\n                y: North coordinate in scene cm (larger is further north), on the canvas.\n                text: The note. Required.\n                date: ISO date; defaults to the plan's current date.\n                photo_file: Absolute path of an image to attach, or omit.\n            ",
+          "inputSchema": {
+            "properties": {
+              "date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Date"
+              },
+              "photo_file": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Photo File"
+              },
+              "text": {
+                "title": "Text",
+                "type": "string"
+              },
+              "x": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ],
+                "title": "X"
+              },
+              "y": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ],
+                "title": "Y"
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "text"
+            ],
+            "title": "add_journal_noteArguments",
+            "type": "object"
+          },
+          "name": "add_journal_note",
           "outputSchema": {
             "description": "Outcome of a write on a soil, pest, harvest or journal record.",
             "properties": {
@@ -8685,6 +8943,82 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
+          "description": "Delete a journal note together with its pin (#820).\n\n            ONE call is ONE undo step: a single Ctrl+Z brings back the pin and the note. An\n            attached photo file stays on disk. The app asks the user to confirm first;\n            asking is your client's job.\n\n            Refused, leaving the plan and the undo stack untouched, when no note has that id\n            (see list_journal_notes); the note has no pin (it belongs to a harvest entry and\n            goes when that entry is deleted: delete_harvest_record); its pin is a member of a\n            group (delete_object the group, or ungroup it in the app); or its pin is on a\n            locked layer (set_layer_property(layer_id, locked=False) first). A repeat of the\n            same call is therefore refused and changes nothing.\n\n            This is a write tool and requires the Agent API token.\n\n            Args:\n                note_id: The note's note_id from list_journal_notes.\n            ",
+          "inputSchema": {
+            "properties": {
+              "note_id": {
+                "title": "Note Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "note_id"
+            ],
+            "title": "delete_journal_noteArguments",
+            "type": "object"
+          },
+          "name": "delete_journal_note",
+          "outputSchema": {
+            "description": "Outcome of a write on a soil, pest, harvest or journal record.",
+            "properties": {
+              "action": {
+                "description": "The tool that ran, for example 'add_pest_log' or 'delete_soil_test'.",
+                "title": "Action",
+                "type": "string"
+              },
+              "pin_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Journal tools only: the id of the note's pin on the canvas, the id move_object and set_object_position take. Null for every other record.",
+                "title": "Pin Id"
+              },
+              "record_id": {
+                "description": "Id of the record the call added, changed or deleted. For the journal tools it is the note id.",
+                "title": "Record Id",
+                "type": "string"
+              },
+              "target_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Id of the bed or plant the record belongs to; 'global' for the plan-wide soil test; null for a journal note (a note belongs to no object).",
+                "title": "Target Id"
+              },
+              "undo_description": {
+                "description": "The label of the ONE undo step the call pushed (the command's own label, in the user's language), for example 'Add pest/disease log'.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "record_id"
+            ],
+            "title": "RecordWriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
           "description": "Delete a layer — its objects SURVIVE on a sibling layer.\n\n            Deleting a layer never deletes the objects on it: they are moved\n            to a replacement layer (the topmost remaining one), and the layer\n            removal plus every object reassignment is ONE undo step. The\n            result's objects_moved reports how many objects were reassigned.\n\n            Fails if the layer is locked (unlock it first with\n            set_layer_property(layer_id, locked=False) — a locked layer's\n            objects are protected, but the lock itself is agent-writable since\n            issue #365), if it is the plan's only layer, or if the id is\n            unknown.\n\n            Args:\n                layer_id: The layer's stable UUID (from list_layers).\n            ",
           "inputSchema": {
             "properties": {
@@ -9945,6 +10279,123 @@
             "type": "object"
           },
           "name": "edit_harvest_record",
+          "outputSchema": {
+            "description": "Outcome of a write on a soil, pest, harvest or journal record.",
+            "properties": {
+              "action": {
+                "description": "The tool that ran, for example 'add_pest_log' or 'delete_soil_test'.",
+                "title": "Action",
+                "type": "string"
+              },
+              "pin_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Journal tools only: the id of the note's pin on the canvas, the id move_object and set_object_position take. Null for every other record.",
+                "title": "Pin Id"
+              },
+              "record_id": {
+                "description": "Id of the record the call added, changed or deleted. For the journal tools it is the note id.",
+                "title": "Record Id",
+                "type": "string"
+              },
+              "target_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Id of the bed or plant the record belongs to; 'global' for the plan-wide soil test; null for a journal note (a note belongs to no object).",
+                "title": "Target Id"
+              },
+              "undo_description": {
+                "description": "The label of the ONE undo step the call pushed (the command's own label, in the user's language), for example 'Add pest/disease log'.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "record_id"
+            ],
+            "title": "RecordWriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Change the text, date or photo of one journal note (#820).\n\n            Only the fields you pass change; the note keeps its id, tags and place, and its\n            pin does not move (move it with move_object). ONE call is ONE undo step: a\n            single Ctrl+Z restores the note exactly. The Journal panel refreshes at once.\n\n            photo_file replaces the photo with a COPY of that image (the plan must have been\n            saved; the earlier copy stays on disk); remove_photo=True drops the reference\n            only. Passing both is refused. Because a photo is copied again every time, a\n            call with photo_file is not idempotent. The note the app keeps for a harvest\n            entry can be edited here too, but the harvest entry rewrites its text when that\n            entry changes.\n\n            Refused, leaving the plan, the undo stack and the disk untouched, when no note\n            has that id (see list_journal_notes); no field is passed; every value passed\n            equals the stored one; text is passed empty; date is not an ISO date; or the\n            photo is invalid (see add_journal_note).\n\n            This is a write tool and requires the Agent API token.\n\n            Args:\n                note_id: The note's note_id from list_journal_notes.\n                text: New text, or omit to keep.\n                date: ISO date, or omit to keep.\n                photo_file: Absolute path of an image to attach instead, or omit.\n                remove_photo: True to detach the photo.\n            ",
+          "inputSchema": {
+            "properties": {
+              "date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Date"
+              },
+              "note_id": {
+                "title": "Note Id",
+                "type": "string"
+              },
+              "photo_file": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Photo File"
+              },
+              "remove_photo": {
+                "default": false,
+                "title": "Remove Photo",
+                "type": "boolean"
+              },
+              "text": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Text"
+              }
+            },
+            "required": [
+              "note_id"
+            ],
+            "title": "edit_journal_noteArguments",
+            "type": "object"
+          },
+          "name": "edit_journal_note",
           "outputSchema": {
             "description": "Outcome of a write on a soil, pest, harvest or journal record.",
             "properties": {
@@ -13448,6 +13899,135 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
+          "description": "List the garden journal notes, newest first (#820).\n\n        Every note of the plan with its `note_id`, date, text and tags. A note with a pin\n        also carries `pin_id` (the object id move_object and set_object_position take) and\n        the pin's CURRENT position `x`, `y` in scene centimetres (a larger y is further\n        north): the position a user may just have moved it to, which is the truth between\n        saves. A note with `has_pin` false is the one the app keeps for a harvest entry\n        (tagged 'harvest'); it has no position, and is edited through that harvest entry\n        (list_harvest_records, journal_note_id) rather than deleted on its own.\n\n        Read-only; no token required.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "list_journal_notesArguments",
+            "type": "object"
+          },
+          "name": "list_journal_notes",
+          "outputSchema": {
+            "$defs": {
+              "JournalNoteEntry": {
+                "description": "One garden journal note.",
+                "properties": {
+                  "date": {
+                    "description": "ISO date 'YYYY-MM-DD'.",
+                    "title": "Date",
+                    "type": "string"
+                  },
+                  "has_pin": {
+                    "description": "False for a note without a pin: the one the app keeps for a harvest entry. It is edited and deleted through its harvest entry.",
+                    "title": "Has Pin",
+                    "type": "boolean"
+                  },
+                  "note_id": {
+                    "description": "Stable id of the note; edit_journal_note takes it.",
+                    "title": "Note Id",
+                    "type": "string"
+                  },
+                  "photo_path": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The attached photo, relative to the plan's folder, or null.",
+                    "title": "Photo Path"
+                  },
+                  "pin_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The pin's object id (what move_object takes), or null without a pin.",
+                    "title": "Pin Id"
+                  },
+                  "tags": {
+                    "description": "Tags; the app tags the pin-less note of a harvest entry 'harvest'.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "title": "Tags",
+                    "type": "array"
+                  },
+                  "text": {
+                    "description": "The note's text.",
+                    "title": "Text",
+                    "type": "string"
+                  },
+                  "x": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The pin's CURRENT x in scene cm (east is larger), or null without a pin.",
+                    "title": "X"
+                  },
+                  "y": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The pin's CURRENT y in scene cm (north is larger), or null without a pin.",
+                    "title": "Y"
+                  }
+                },
+                "required": [
+                  "note_id",
+                  "date",
+                  "text",
+                  "tags",
+                  "has_pin"
+                ],
+                "title": "JournalNoteEntry",
+                "type": "object"
+              }
+            },
+            "description": "Every journal note, newest first.",
+            "properties": {
+              "notes": {
+                "description": "Newest first (date, then insertion).",
+                "items": {
+                  "$ref": "#/$defs/JournalNoteEntry"
+                },
+                "title": "Notes",
+                "type": "array"
+              }
+            },
+            "required": [
+              "notes"
+            ],
+            "title": "JournalNoteListView",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
           "description": "List the plan's layers, top of the stack first (US-D2.4).\n\n        Each layer carries its stable id (address layers by this — names are\n        not unique), visibility, lock state, opacity, z-order, whether it is\n        the ACTIVE layer new objects land on, and its top-level object count.\n        The same list is embedded in get_plan_summary's 'layers' field.\n\n        A locked layer protects its OBJECTS: while it is locked, the write\n        tools refuse to edit objects on it, move objects onto it, or delete\n        it. The lock itself IS agent-writable via set_layer_property\n        (issue #365), so an agent that needs to edit a locked layer unlocks it\n        first and edits second — two calls, two undo steps, both visible.\n        ",
           "inputSchema": {
             "properties": {},
@@ -15332,7 +15912,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Move one object by a relative offset.\n\n            The canvas is CAD Y-up: a positive dy moves the object NORTH (up on\n            screen), a negative dy moves it SOUTH (down); a positive dx moves it\n            east (right), a negative dx west. Offsets are in the same scene frame\n            the read tools report, so to move an object south you pass a NEGATIVE\n            dy.\n\n            Moving a bed/container/trellis carries its contained plants along.\n            Moving a plant re-evaluates its bed membership afterward — crossing\n            into or out of a bed reparents it. This is usually one undo step;\n            it becomes two only when reparenting happens (see the result's\n            children_moved/bed_membership_changed/new_parent_bed_id).\n\n            The move is CLAMPED to the canvas: an offset that would push the\n            object (or a plant it carries) fully off-plan is trimmed so the\n            object stays at the canvas edge instead. An object that is ALREADY\n            off-plan is snapped fully back onto the plan, whatever direction\n            was requested.\n\n            Fails if the object (or a plant it contains) participates in a\n            geometric constraint. This refusal is permanent for one-shot agent\n            moves: call get_geometry on the blocking object to inspect the\n            constraint, then remove/edit it in the app. Journal pins also remain\n            unsupported by scene writes.\n\n            Args:\n                item_id: The object's stable UUID (from list_objects/get_object).\n                dx: Horizontal offset in scene cm: a positive dx moves the object\n                    east (right), a negative dx moves it west (left).\n                dy: Vertical offset in scene cm. The canvas is CAD Y-up, so a\n                    positive dy moves the object NORTH (up on screen) and a\n                    negative dy moves it SOUTH (down). This is the SAME frame the\n                    read tools report positions in (a larger y is further north),\n                    so you can move relative to a position you just read without\n                    flipping any axis. To move an object SOUTH, pass a NEGATIVE dy.\n            ",
+          "description": "Move one object by a relative offset.\n\n            The canvas is CAD Y-up: a positive dy moves the object NORTH (up on\n            screen), a negative dy moves it SOUTH (down); a positive dx moves it\n            east (right), a negative dx west. Offsets are in the same scene frame\n            the read tools report, so to move an object south you pass a NEGATIVE\n            dy.\n\n            Moving a bed/container/trellis carries its contained plants along.\n            Moving a plant re-evaluates its bed membership afterward — crossing\n            into or out of a bed reparents it. This is usually one undo step;\n            it becomes two only when reparenting happens (see the result's\n            children_moved/bed_membership_changed/new_parent_bed_id).\n\n            The move is CLAMPED to the canvas: an offset that would push the\n            object (or a plant it carries) fully off-plan is trimmed so the\n            object stays at the canvas edge instead. An object that is ALREADY\n            off-plan is snapped fully back onto the plan, whatever direction\n            was requested.\n\n            Fails if the object (or a plant it contains) participates in a\n            geometric constraint. This refusal is permanent for one-shot agent\n            moves: call get_geometry on the blocking object to inspect the\n            constraint, then remove/edit it in the app.\n\n            A garden journal pin (its id is the pin_id of list_journal_notes) moves like\n            any object: its position is the pin's tip, one undo step, clamped to the\n            canvas. The note keeps its text; its stored position follows when the plan\n            is saved.\n\n            Args:\n                item_id: The object's stable UUID (from list_objects/get_object).\n                dx: Horizontal offset in scene cm: a positive dx moves the object\n                    east (right), a negative dx moves it west (left).\n                dy: Vertical offset in scene cm. The canvas is CAD Y-up, so a\n                    positive dy moves the object NORTH (up on screen) and a\n                    negative dy moves it SOUTH (down). This is the SAME frame the\n                    read tools report positions in (a larger y is further north),\n                    so you can move relative to a position you just read without\n                    flipping any axis. To move an object SOUTH, pass a NEGATIVE dy.\n            ",
           "inputSchema": {
             "properties": {
               "dx": {
@@ -19690,7 +20270,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Set one object's absolute centre in scene centimetres.\n\n            This is the absolute counterpart to ``move_object``. The centre is\n            exactly the coordinate reported by ``get_object`` and the result's\n            x/y, in the native CAD Y-up frame. Moving a bed/container/trellis\n            carries its contained plants; moving a plant re-evaluates bed\n            membership, so those cases inherit ``move_object``'s one-or-two\n            undo-step contract.\n\n            Call ``get_geometry`` first for a constrained object. This tool\n            permanently refuses constrained geometry rather than silently\n            skipping the GUI's multi-item live solver. It also refuses group\n            members, journal pins, and objects on locked layers.\n\n            The resulting position is CLAMPED to the canvas, so the object\n            cannot be placed fully off-plan.\n\n            Args:\n                item_id: Stable UUID from list_objects/get_object.\n                x: Absolute centre X in scene cm.\n                y: Absolute centre Y in scene cm; larger is further north.\n            ",
+          "description": "Set one object's absolute centre in scene centimetres.\n\n            This is the absolute counterpart to ``move_object``. The centre is\n            exactly the coordinate reported by ``get_object`` and the result's\n            x/y, in the native CAD Y-up frame. Moving a bed/container/trellis\n            carries its contained plants; moving a plant re-evaluates bed\n            membership, so those cases inherit ``move_object``'s one-or-two\n            undo-step contract.\n\n            Call ``get_geometry`` first for a constrained object. This tool\n            permanently refuses constrained geometry rather than silently\n            skipping the GUI's multi-item live solver. It also refuses group\n            members and objects on locked layers. A garden journal pin (the pin_id\n            of list_journal_notes) can be placed: its \"centre\" is the pin's tip.\n\n            The resulting position is CLAMPED to the canvas, so the object\n            cannot be placed fully off-plan.\n\n            Args:\n                item_id: Stable UUID from list_objects/get_object.\n                x: Absolute centre X in scene cm.\n                y: Absolute centre Y in scene cm; larger is further north.\n            ",
           "inputSchema": {
             "properties": {
               "item_id": {
@@ -22165,6 +22745,7 @@
         "list_pest_logs",
         "list_harvest_records",
         "list_soil_tests",
+        "list_journal_notes",
         "render_canvas_image",
         "render_3d_view"
       ],
@@ -24961,6 +25542,135 @@
               "records"
             ],
             "title": "HarvestListView",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "List the garden journal notes, newest first (#820).\n\n        Every note of the plan with its `note_id`, date, text and tags. A note with a pin\n        also carries `pin_id` (the object id move_object and set_object_position take) and\n        the pin's CURRENT position `x`, `y` in scene centimetres (a larger y is further\n        north): the position a user may just have moved it to, which is the truth between\n        saves. A note with `has_pin` false is the one the app keeps for a harvest entry\n        (tagged 'harvest'); it has no position, and is edited through that harvest entry\n        (list_harvest_records, journal_note_id) rather than deleted on its own.\n\n        Read-only; no token required.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "list_journal_notesArguments",
+            "type": "object"
+          },
+          "name": "list_journal_notes",
+          "outputSchema": {
+            "$defs": {
+              "JournalNoteEntry": {
+                "description": "One garden journal note.",
+                "properties": {
+                  "date": {
+                    "description": "ISO date 'YYYY-MM-DD'.",
+                    "title": "Date",
+                    "type": "string"
+                  },
+                  "has_pin": {
+                    "description": "False for a note without a pin: the one the app keeps for a harvest entry. It is edited and deleted through its harvest entry.",
+                    "title": "Has Pin",
+                    "type": "boolean"
+                  },
+                  "note_id": {
+                    "description": "Stable id of the note; edit_journal_note takes it.",
+                    "title": "Note Id",
+                    "type": "string"
+                  },
+                  "photo_path": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The attached photo, relative to the plan's folder, or null.",
+                    "title": "Photo Path"
+                  },
+                  "pin_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The pin's object id (what move_object takes), or null without a pin.",
+                    "title": "Pin Id"
+                  },
+                  "tags": {
+                    "description": "Tags; the app tags the pin-less note of a harvest entry 'harvest'.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "title": "Tags",
+                    "type": "array"
+                  },
+                  "text": {
+                    "description": "The note's text.",
+                    "title": "Text",
+                    "type": "string"
+                  },
+                  "x": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The pin's CURRENT x in scene cm (east is larger), or null without a pin.",
+                    "title": "X"
+                  },
+                  "y": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The pin's CURRENT y in scene cm (north is larger), or null without a pin.",
+                    "title": "Y"
+                  }
+                },
+                "required": [
+                  "note_id",
+                  "date",
+                  "text",
+                  "tags",
+                  "has_pin"
+                ],
+                "title": "JournalNoteEntry",
+                "type": "object"
+              }
+            },
+            "description": "Every journal note, newest first.",
+            "properties": {
+              "notes": {
+                "description": "Newest first (date, then insertion).",
+                "items": {
+                  "$ref": "#/$defs/JournalNoteEntry"
+                },
+                "title": "Notes",
+                "type": "array"
+              }
+            },
+            "required": [
+              "notes"
+            ],
+            "title": "JournalNoteListView",
             "type": "object"
           }
         },

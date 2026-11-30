@@ -57,6 +57,7 @@ def _check_value(h: Harness, bag: Bag, result: Result) -> None:
 NO_PEST = "has no pest or disease entry with id"
 NO_HARVEST = "has no harvest entry with id"
 NO_SOIL = "has no soil test with id"
+NO_NOTE = f"No journal note has id {UNKNOWN}"
 
 
 def _bed_with_pest(h: Harness, bag: Bag) -> None:
@@ -90,6 +91,36 @@ def _check_soil_listed(h: Harness, bag: Bag, result: Result) -> None:
     value = result.value()
     assert [r["ph"] for r in value["records"]] == [6.5]
     assert value["records"][0]["record_id"] == bag["soil"]
+
+
+def _journal_note(h: Harness, bag: Bag) -> None:
+    added = h.setup("add_journal_note", {"x": 400.0, "y": 300.0, "text": "Frogs",
+                                         "date": "2026-05-01"})
+    bag["note"], bag["pin"] = added["record_id"], added["pin_id"]
+
+
+def _journal_note_and_harvest(h: Harness, bag: Bag) -> None:
+    """A pinned note, and the pin-less note a harvest entry keeps (``bag["harvest_note"]``)."""
+    _journal_note(h, bag)
+    bed(h, bag)
+    h.setup("add_harvest_record", {"target_id": bag["bed"], "quantity": 2, "date": "2026-06-01"})
+    bag["harvest_note"] = h.setup("list_harvest_records", {})["records"][0]["journal_note_id"]
+
+
+def _check_journal_listed(h: Harness, bag: Bag, result: Result) -> None:
+    notes = result.value()["notes"]
+    pinned = [n for n in notes if n["has_pin"]]
+    assert [(n["note_id"], n["pin_id"], n["x"], n["y"]) for n in pinned] == [
+        (bag["note"], bag["pin"], 400.0, 300.0)]
+    assert len(notes) - len(pinned) == (1 if "harvest_note" in bag else 0)  # the pin-less one
+
+
+def _check_journal_added(h: Harness, bag: Bag, result: Result) -> None:
+    value = result.value()
+    assert value["pin_id"] and value["target_id"] is None
+    [note] = h.setup("list_journal_notes")["notes"]
+    assert (note["note_id"], note["pin_id"], note["x"], note["y"]) == (
+        value["record_id"], value["pin_id"], 400.0, 300.0)
 
 
 def _check_pest_listed(h: Harness, bag: Bag, result: Result) -> None:
@@ -330,5 +361,45 @@ SCENARIOS: dict[str, Scenario] = {
         check=_check_record_result,
         refusals=(Refusal(lambda bag: {"bed_id": bag["bed"], "record_id": UNKNOWN},
                           NO_SOIL, setup=_bed_with_soil_test),),
+    ),
+    # -- garden records (#820): journal notes -----------------------------------------
+    "list_journal_notes": Scenario(
+        setup=_journal_note,
+        call={},
+        check=_check_journal_listed,
+        variants=(Variant({}, setup=_journal_note_and_harvest),),
+    ),
+    "add_journal_note": Scenario(
+        call={"x": 400.0, "y": 300.0, "text": "Frogs returned", "date": "2026-05-01"},
+        check=_check_journal_added,
+        refusals=(
+            Refusal({"x": 400.0, "y": 300.0, "text": "  "}, "text must say what the note is about",
+                    redo=True),
+            Refusal({"x": -50.0, "y": 300.0, "text": "Frogs"}, "is outside the canvas"),
+            Refusal({"x": 400.0, "y": 300.0, "text": "Frogs", "date": "May"}, "is not an ISO date"),
+        ),
+    ),
+    "edit_journal_note": Scenario(
+        setup=_journal_note,
+        call=lambda bag: {"note_id": bag["note"], "text": "Frogs and a heron"},
+        check=_check_record_result,
+        variants=(Variant(lambda bag: {"note_id": bag["note"], "date": "2026-07-01"}),),
+        refusals=(
+            Refusal({"note_id": UNKNOWN, "text": "x"}, NO_NOTE,
+                    setup=_journal_note, redo=True),
+            Refusal(lambda bag: {"note_id": bag["note"]}, "Pass at least one field to change"),
+            Refusal(lambda bag: {"note_id": bag["note"], "text": "Frogs"},
+                    "already has those values"),
+        ),
+    ),
+    "delete_journal_note": Scenario(
+        setup=_journal_note,
+        call=lambda bag: {"note_id": bag["note"]},
+        check=_check_record_result,
+        refusals=(
+            Refusal({"note_id": UNKNOWN}, NO_NOTE, setup=_journal_note),
+            Refusal(lambda bag: {"note_id": bag["harvest_note"]}, "has no pin",
+                    setup=_journal_note_and_harvest),
+        ),
     ),
 }

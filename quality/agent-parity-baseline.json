@@ -53,7 +53,6 @@
   ],
   "G1_constructions": {
     "AddConstraintCommand": 14,
-    "AddJournalNoteCommand": 1,
     "AddLayerCommand": 1,
     "AddManualTaskCommand": 1,
     "AddVertexCommand": 1,
@@ -71,12 +70,10 @@
     "CreateItemCommand": 4,
     "CreateItemsCommand": 6,
     "DeleteCameraTourCommand": 1,
-    "DeleteJournalNoteCommand": 2,
     "DeleteLayerCommand": 1,
     "DeleteManualTaskCommand": 1,
     "DeleteVertexCommand": 1,
     "EditConstraintDistanceCommand": 1,
-    "EditJournalNoteCommand": 1,
     "EditManualTaskCommand": 1,
     "ExtendPolylineCommand": 1,
     "FilletCornerCommand": 1,
@@ -111,7 +108,7 @@
     "UngroupCommand": 1
   },
   "G1_stack_calls": {
-    "execute": 89,
+    "execute": 86,
     "register_applied": 8,
     "register_applied_with_membership": 9
   },

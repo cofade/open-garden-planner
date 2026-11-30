@@ -2,6 +2,9 @@
   "add_harvest_record": [
     "AddHarvestRecordCommand"
   ],
+  "add_journal_note": [
+    "AddJournalNoteCommand"
+  ],
   "add_manual_task": [
     "AddManualTaskCommand"
   ],
@@ -30,6 +33,9 @@
   "delete_harvest_record": [
     "DeleteHarvestRecordCommand"
   ],
+  "delete_journal_note": [
+    "DeleteJournalNoteCommand"
+  ],
   "delete_layer": [
     "DeleteLayerCommand"
   ],
@@ -52,6 +58,9 @@
   ],
   "edit_harvest_record": [
     "EditHarvestRecordCommand"
+  ],
+  "edit_journal_note": [
+    "EditJournalNoteCommand"
   ],
   "edit_manual_task": [
     "EditManualTaskCommand"
@@ -82,6 +91,7 @@
   "get_tasks": [],
   "list_creatable_types": [],
   "list_harvest_records": [],
+  "list_journal_notes": [],
   "list_layers": [],
   "list_object_heights": [],
   "list_object_properties": [],

@@ -50,11 +50,15 @@ def resolve_read_item(ctx: OpContext, item_id: str) -> Any:
     return item
 
 
-def resolve_item(ctx: OpContext, item_id: str) -> Any:
+def resolve_item(ctx: OpContext, item_id: str, *, allow_journal_pin: bool = False) -> Any:
     """Look up a scene item by UUID string for a write tool, or raise.
 
     Raising here surfaces to the agent as a failed tool call (the bridge
     propagates the exception across the main-thread hop).
+
+    A journal pin is refused unless ``allow_journal_pin``: only ``move_object`` and
+    ``set_object_position`` pass it (#820; a user can drag a pin, so an agent may move
+    one). Every other write tool still refuses a pin.
     """
     from uuid import UUID
 
@@ -78,7 +82,7 @@ def resolve_item(ctx: OpContext, item_id: str) -> Any:
             f"{item_id} is a member of a group; address the group itself "
             "(its own id) rather than an individual member."
         )
-    if isinstance(item, JournalPinItem):
+    if isinstance(item, JournalPinItem) and not allow_journal_pin:
         # Journal pins have their own ProjectData-linked delete path
         # (DeleteJournalNoteCommand prunes the note dict; a plain
         # DeleteItemsCommand would remove the pin but silently orphan the
@@ -278,7 +282,12 @@ def item_center(ctx: OpContext, item: Any) -> tuple[float, float]:
     Falls back to the bounding-rect centre only if the item can't serialise.
     """
     from open_garden_planner.core.agent import queries
+    from open_garden_planner.ui.canvas.items.journal_pin_item import JournalPinItem
 
+    if isinstance(item, JournalPinItem):
+        # A pin's anchor is its tip, ``pos()``: its bounding rect is in screen pixels
+        # (it ignores transformations), so a centre derived from it would be wrong.
+        return item.pos().x(), item.pos().y()
     data = ctx.project_manager._serialize_item(item)
     if data is not None:
         return queries.object_center(data)

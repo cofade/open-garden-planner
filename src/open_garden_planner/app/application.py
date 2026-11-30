@@ -6705,14 +6705,12 @@ class GardenPlannerApp(QMainWindow):
         """Open dialog for a new pin placed at ``(scene_x, scene_y)``."""
         from PyQt6.QtWidgets import QDialog
 
-        from open_garden_planner.core import AddJournalNoteCommand
+        from open_garden_planner.core.operations import OperationRefused
         from open_garden_planner.models.journal_note import JournalNote
-        from open_garden_planner.ui.canvas.items.journal_pin_item import (
-            JournalPinItem,
-        )
         from open_garden_planner.ui.dialogs.journal_note_dialog import (
             JournalNoteDialog,
         )
+        from open_garden_planner.ui.operations.records import add_journal_note
 
         note = JournalNote(scene_x=scene_x, scene_y=scene_y)
         dialog = JournalNoteDialog(
@@ -6723,36 +6721,25 @@ class GardenPlannerApp(QMainWindow):
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
-        result = dialog.result_note()
-        scene = (
-            getattr(self.canvas_view, "_canvas_scene", None)
-            or self.canvas_view.scene()
-        )
-        if scene is None:
+        try:
+            # One undo step: the pin on the active layer and its note (the operation the
+            # agent's add_journal_note runs). A locked active layer refuses it.
+            add_journal_note(self._agent_host.op_context, dialog.result_note())
+        except OperationRefused:
+            self.statusBar().showMessage(
+                self.tr("The active layer is locked; unlock it to add a journal note"), 5000
+            )
             return
-        layer_id = (
-            scene.active_layer.id
-            if hasattr(scene, "active_layer") and scene.active_layer
-            else None
-        )
-        pin = JournalPinItem(
-            x=result.scene_x,
-            y=result.scene_y,
-            note_id=result.id,
-            layer_id=layer_id,
-        )
-        cmd = AddJournalNoteCommand(self._project_manager, scene, pin, result)
-        self.canvas_view.command_manager.execute(cmd)
         self.statusBar().showMessage(self.tr("Journal note added"), 3000)
 
     def _on_journal_note_edit(self, note_id: str) -> None:
         """Open the dialog to edit an existing journal note."""
         from PyQt6.QtWidgets import QDialog
 
-        from open_garden_planner.core import EditJournalNoteCommand
         from open_garden_planner.ui.dialogs.journal_note_dialog import (
             JournalNoteDialog,
         )
+        from open_garden_planner.ui.operations.records import edit_journal_note
 
         note = self._project_manager.get_journal_note(note_id)
         if note is None:
@@ -6765,18 +6752,14 @@ class GardenPlannerApp(QMainWindow):
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
-        updated = dialog.result_note()
-        cmd = EditJournalNoteCommand(self._project_manager, updated)
-        self.canvas_view.command_manager.execute(cmd)
+        edit_journal_note(self._agent_host.op_context, dialog.result_note())
 
     def _on_journal_note_delete(self, note_id: str) -> None:
         """Confirm + remove the pin and its note."""
         from PyQt6.QtWidgets import QMessageBox
 
-        from open_garden_planner.core import DeleteJournalNoteCommand
-        from open_garden_planner.ui.canvas.items.journal_pin_item import (
-            JournalPinItem,
-        )
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.garden import delete_journal_note
 
         reply = QMessageBox.question(
             self,
@@ -6787,55 +6770,27 @@ class GardenPlannerApp(QMainWindow):
         )
         if reply != QMessageBox.StandardButton.Yes:
             return
-        scene = (
-            getattr(self.canvas_view, "_canvas_scene", None)
-            or self.canvas_view.scene()
-        )
-        if scene is None:
-            return
-        for item in scene.items():
-            if isinstance(item, JournalPinItem) and item.note_id == note_id:
-                cmd = DeleteJournalNoteCommand(self._project_manager, scene, item)
-                self.canvas_view.command_manager.execute(cmd)
+        try:
+            delete_journal_note(self._agent_host.op_context, note_id=note_id)
+        except OperationRefused as refused:
+            logger.warning("Journal note delete refused: %s", refused)
+            if refused.code == "pin_in_group":
+                text = self.tr("This journal pin is part of a group; ungroup it first")
+            elif refused.code == "locked_layer":
+                text = self.tr("This journal pin is on a locked layer; unlock the layer first")
+            else:
                 return
+            self.statusBar().showMessage(text, 5000)
 
     def _journal_note_commands_for(self, note_ids: list[str]) -> list[Any]:
         """Build (but do not execute) the ProjectData-linked delete commands.
 
-        The canvas view wraps these with the item delete in one compound, so a
-        grouped pin and its note undo together. ``remove_pin=False`` for a
-        nested pin: the group's own delete owns its placement.
+        The canvas view wraps these with the item delete in one compound, so a grouped pin
+        and its note undo together (the builder lives in ``ui/operations/records.py``).
         """
-        from open_garden_planner.core import DeleteJournalNoteCommand
-        from open_garden_planner.ui.canvas.items.journal_pin_item import (
-            JournalPinItem,
-        )
+        from open_garden_planner.ui.operations.records import journal_delete_commands
 
-        scene = (
-            getattr(self.canvas_view, "_canvas_scene", None)
-            or self.canvas_view.scene()
-        )
-        if scene is None:
-            return []
-        pins_by_id: dict[str, JournalPinItem] = {
-            item.note_id: item
-            for item in scene.items()
-            if isinstance(item, JournalPinItem)
-        }
-        commands: list[Any] = []
-        for note_id in note_ids:
-            pin = pins_by_id.get(note_id)
-            if pin is None:
-                continue
-            commands.append(
-                DeleteJournalNoteCommand(
-                    self._project_manager,
-                    scene,
-                    pin,
-                    remove_pin=pin.parentItem() is None,
-                )
-            )
-        return commands
+        return journal_delete_commands(self._agent_host.op_context, note_ids)
 
     def _on_journal_notes_batch_delete(self, note_ids: list[str]) -> None:
         """Fallback for a view with no command factory: execute note commands.

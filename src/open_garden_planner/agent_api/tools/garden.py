@@ -13,6 +13,7 @@ from pydantic import StrictFloat, StrictInt
 
 from open_garden_planner.core.agent.records_schema import (
     HarvestListView,
+    JournalNoteListView,
     PestLogListView,
     RecordWriteResult,
     SoilTestListView,
@@ -642,6 +643,24 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             lambda: providers.call("list_soil_tests", bed_id=bed_id)
         )
         return SoilTestListView(**result)
+
+    # [journal] read tools
+    @r.tool(effect="read", gate="open", toolset="garden")
+    async def list_journal_notes() -> JournalNoteListView:
+        """List the garden journal notes, newest first (#820).
+
+        Every note of the plan with its `note_id`, date, text and tags. A note with a pin
+        also carries `pin_id` (the object id move_object and set_object_position take) and
+        the pin's CURRENT position `x`, `y` in scene centimetres (a larger y is further
+        north): the position a user may just have moved it to, which is the truth between
+        saves. A note with `has_pin` false is the one the app keeps for a harvest entry
+        (tagged 'harvest'); it has no position, and is edited through that harvest entry
+        (list_harvest_records, journal_note_id) rather than deleted on its own.
+
+        Read-only; no token required.
+        """
+        result = await anyio.to_thread.run_sync(lambda: providers.call("list_journal_notes"))
+        return JournalNoteListView(**result)
 
     if r.writes_active:
 
@@ -1390,5 +1409,130 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             """
             result = await anyio.to_thread.run_sync(
                 lambda: providers.call("delete_soil_test", record_id=record_id, bed_id=bed_id)
+            )
+            return RecordWriteResult(**result)
+
+        # [journal] write tools
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=True, idempotent=False)
+        async def add_journal_note(
+            x: StrictFloat | StrictInt,
+            y: StrictFloat | StrictInt,
+            text: str,
+            date: str | None = None,
+            photo_file: str | None = None,
+        ) -> RecordWriteResult:
+            """Pin a garden journal note to a place on the plan (#820).
+
+            Creates the note and its map pin on the ACTIVE layer, as the Journal Pin tool
+            does. ONE call is ONE undo step: a single Ctrl+Z removes the pin and the note.
+            The note shows in the Journal panel at once and is saved with the plan. The
+            result carries `record_id` (the note id) and `pin_id`; move the pin later with
+            move_object or set_object_position.
+
+            The position is in the plan's scene frame, centimetres: x grows to the east, y
+            grows to the NORTH, origin at the south-west corner, the same frame
+            list_objects reports. It must lie on the canvas. `date` is ISO YYYY-MM-DD and
+            defaults to the plan's current date.
+
+            `photo_file` is the absolute path of an image (png, jpg, jpeg, gif, bmp or
+            webp); the app COPIES it into a journal_photos folder next to the plan, so the
+            plan must have been saved once. Undoing the note does not delete the copy.
+
+            Refused, leaving the plan, the undo stack and the disk untouched, when x or y is
+            not a finite number or the point is off the canvas; text is empty; date is not
+            an ISO date; the active layer is locked (unlock it with set_layer_property or
+            make another layer active with set_active_layer); or photo_file is not an
+            absolute path to a readable image, or the plan has never been saved (call
+            save_plan first).
+
+            This is a write tool and requires the Agent API token.
+
+            Args:
+                x: East coordinate in scene cm, on the canvas.
+                y: North coordinate in scene cm (larger is further north), on the canvas.
+                text: The note. Required.
+                date: ISO date; defaults to the plan's current date.
+                photo_file: Absolute path of an image to attach, or omit.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "add_journal_note", x=x, y=y, text=text, date=date, photo_file=photo_file
+                )
+            )
+            return RecordWriteResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=False, idempotent=False)
+        async def edit_journal_note(
+            note_id: str,
+            text: str | None = None,
+            date: str | None = None,
+            photo_file: str | None = None,
+            remove_photo: bool = False,
+        ) -> RecordWriteResult:
+            """Change the text, date or photo of one journal note (#820).
+
+            Only the fields you pass change; the note keeps its id, tags and place, and its
+            pin does not move (move it with move_object). ONE call is ONE undo step: a
+            single Ctrl+Z restores the note exactly. The Journal panel refreshes at once.
+
+            photo_file replaces the photo with a COPY of that image (the plan must have been
+            saved; the earlier copy stays on disk); remove_photo=True drops the reference
+            only. Passing both is refused. Because a photo is copied again every time, a
+            call with photo_file is not idempotent. The note the app keeps for a harvest
+            entry can be edited here too, but the harvest entry rewrites its text when that
+            entry changes.
+
+            Refused, leaving the plan, the undo stack and the disk untouched, when no note
+            has that id (see list_journal_notes); no field is passed; every value passed
+            equals the stored one; text is passed empty; date is not an ISO date; or the
+            photo is invalid (see add_journal_note).
+
+            This is a write tool and requires the Agent API token.
+
+            Args:
+                note_id: The note's note_id from list_journal_notes.
+                text: New text, or omit to keep.
+                date: ISO date, or omit to keep.
+                photo_file: Absolute path of an image to attach instead, or omit.
+                remove_photo: True to detach the photo.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "edit_journal_note",
+                    note_id=note_id,
+                    text=text,
+                    date=date,
+                    photo_file=photo_file,
+                    remove_photo=remove_photo,
+                )
+            )
+            return RecordWriteResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=False, idempotent=True)
+        async def delete_journal_note(note_id: str) -> RecordWriteResult:
+            """Delete a journal note together with its pin (#820).
+
+            ONE call is ONE undo step: a single Ctrl+Z brings back the pin and the note. An
+            attached photo file stays on disk. The app asks the user to confirm first;
+            asking is your client's job.
+
+            Refused, leaving the plan and the undo stack untouched, when no note has that id
+            (see list_journal_notes); the note has no pin (it belongs to a harvest entry and
+            goes when that entry is deleted: delete_harvest_record); its pin is a member of a
+            group (delete_object the group, or ungroup it in the app); or its pin is on a
+            locked layer (set_layer_property(layer_id, locked=False) first). A repeat of the
+            same call is therefore refused and changes nothing.
+
+            This is a write tool and requires the Agent API token.
+
+            Args:
+                note_id: The note's note_id from list_journal_notes.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call("delete_journal_note", note_id=note_id)
             )
             return RecordWriteResult(**result)

@@ -504,3 +504,129 @@ def test_soil_dialog_add_and_history_buttons_run_the_helpers(
     assert window._soil_service.get_history(bed).records == []
     manager.undo()
     assert len(window._soil_service.get_history(bed).records) == 1
+
+
+# =============================================================================
+# Journal notes and pins
+# =============================================================================
+
+
+def test_journal_over_mcp_add_move_edit_delete_each_one_undo_step(
+    window: GardenPlannerApp, qtbot: Any
+) -> None:
+    start, depth = _snapshot(window), _depth(window)
+
+    results = _calls(window, qtbot, [
+        ("add_journal_note", {"x": 500.0, "y": 400.0, "text": "Frogs returned at the pond"}),
+        lambda r: ("set_object_position", {"item_id": r[0].structuredContent["pin_id"],
+                                           "x": 700.0, "y": 650.0}),
+        ("list_journal_notes", {}),
+        lambda r: ("edit_journal_note", {"note_id": r[0].structuredContent["record_id"],
+                                         "text": "Frogs and a heron"}),
+        lambda r: ("delete_journal_note", {"note_id": r[0].structuredContent["record_id"]}),
+        ("undo", {}),
+        ("undo", {}),
+        ("undo", {}),
+        ("undo", {}),
+    ])
+    added, moved, listed, edited, deleted, *undone = results
+    assert not any(r.isError for r in results), [_text(r) for r in results]
+    assert added.structuredContent["undo_description"] == "Add garden journal note"
+    assert (moved.structuredContent["x"], moved.structuredContent["y"]) == (700.0, 650.0)
+    note = listed.structuredContent["notes"][0]
+    assert (note["x"], note["y"], note["pin_id"]) == (700.0, 650.0, added.structuredContent["pin_id"])
+    assert edited.structuredContent["undo_description"] == "Edit garden journal note"
+    assert deleted.structuredContent["undo_description"] == "Delete garden journal note"
+    assert [u.structuredContent["command_description"] for u in undone] == [
+        "Delete garden journal note", "Edit garden journal note", "Move item",
+        "Add garden journal note"]
+    assert _depth(window) == depth and _snapshot(window) == start
+
+
+def test_a_note_an_agent_wrote_shows_in_the_journal_panel_and_survives_save_and_reload(
+    window: GardenPlannerApp, qtbot: Any, tmp_path: Path
+) -> None:
+    [added, moved] = _calls(window, qtbot, [
+        ("add_journal_note", {"x": 500.0, "y": 400.0, "text": "Put a note at the pond"}),
+        lambda r: ("move_object", {"item_id": r[0].structuredContent["pin_id"],
+                                   "dx": 25.0, "dy": 25.0}),
+    ])
+    assert not added.isError and not moved.isError, (_text(added), _text(moved))
+    note_id = added.structuredContent["record_id"]
+    panel = window.journal_panel._list
+    assert any("Put a note at the pond" in panel.item(i).text() for i in range(panel.count()))
+    assert window._project_manager.get_journal_note(note_id).text == "Put a note at the pond"
+
+    reloaded = _reload(window, tmp_path)
+    note = reloaded.get_journal_note(note_id)
+    assert (note.text, note.scene_x, note.scene_y) == ("Put a note at the pond", 525.0, 425.0)
+
+
+def test_refused_journal_calls_over_mcp_change_nothing(window: GardenPlannerApp, qtbot: Any) -> None:
+    start, depth = _snapshot(window), _depth(window)
+    results = _calls(window, qtbot, [
+        ("add_journal_note", {"x": 500.0, "y": 400.0, "text": ""}),
+        ("add_journal_note", {"x": -900.0, "y": 400.0, "text": "off the plan"}),
+        ("edit_journal_note", {"note_id": "nope", "text": "x"}),
+        ("delete_journal_note", {"note_id": "nope"}),
+    ])
+    assert all(r.isError for r in results)
+    assert "text must say what the note is about" in _text(results[0])
+    assert "is outside the canvas" in _text(results[1]) or "unreachable" in _text(results[1]).lower()
+    assert "No journal note has id" in _text(results[2])
+    assert _depth(window) == depth and _snapshot(window) == start
+
+
+def test_main_window_journal_handlers_run_the_operations(
+    window: GardenPlannerApp, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from open_garden_planner.ui.dialogs.journal_note_dialog import JournalNoteDialog
+
+    manager = window.canvas_view.command_manager
+    state: dict[str, str] = {"text": "Placed by the pin tool"}
+
+    def accept(self: JournalNoteDialog) -> QDialog.DialogCode:
+        self.set_values(text=state["text"])
+        return QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(JournalNoteDialog, "exec", accept)
+    depth = _depth(window)
+    window._on_journal_note_placement(300.0, 200.0)
+    assert _depth(window) == depth + 1
+    assert manager.undo_description == "Add garden journal note"
+    [note_id] = list(window._project_manager.garden_journal_notes)
+
+    state["text"] = "Edited in the dialog"
+    window._on_journal_note_edit(note_id)
+    assert _depth(window) == depth + 2
+    assert window._project_manager.get_journal_note(note_id).text == "Edited in the dialog"
+
+    monkeypatch.setattr(
+        QMessageBox, "question", lambda *_a, **_k: QMessageBox.StandardButton.Yes)
+    window._on_journal_note_delete(note_id)
+    assert _depth(window) == depth + 3
+    assert window._project_manager.garden_journal_notes == {}
+    manager.undo()
+    assert note_id in window._project_manager.garden_journal_notes
+
+    # a locked active layer refuses the placement, with a status message and no step
+    manager.undo()
+    manager.undo()
+    window.canvas_scene.active_layer.locked = True
+    before = _depth(window)
+    window._on_journal_note_placement(300.0, 200.0)
+    assert _depth(window) == before
+    assert "locked" in window.statusBar().currentMessage()
+
+
+def test_the_canvas_group_delete_path_still_gets_its_note_commands(window: GardenPlannerApp) -> None:
+    """``_journal_note_commands_for`` feeds the canvas's delete compound (not an operation)."""
+    from open_garden_planner.models.journal_note import JournalNote
+    from open_garden_planner.ui.canvas.items.journal_pin_item import JournalPinItem
+    from open_garden_planner.ui.operations.records import add_journal_note
+
+    note = JournalNote(text="x", scene_x=100.0, scene_y=100.0)
+    add_journal_note(window._agent_host.op_context, note)
+    commands = window._journal_note_commands_for([note.id, "unknown"])
+    assert len(commands) == 1
+    assert any(isinstance(i, JournalPinItem) for i in window.canvas_scene.items())
