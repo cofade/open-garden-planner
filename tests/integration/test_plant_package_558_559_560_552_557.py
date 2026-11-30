@@ -185,7 +185,7 @@ def test_instance_field_edit_is_one_undo_step(
 
     manager.undo()
     # a plant that had no instance data has none again (#816), not an empty dict
-    assert "variety_cultivar" not in item.metadata.get("plant_instance", {})
+    assert "plant_instance" not in item.metadata
     manager.redo()
     assert item.metadata["plant_instance"]["variety_cultivar"] == "Crimson"
 
