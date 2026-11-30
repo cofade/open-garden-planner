@@ -375,7 +375,11 @@ def test_the_properties_panel_clamps_a_position_move_to_the_canvas(qtbot, canvas
     x_spin.setValue(4980.0)
     QTest.qWait(20)
 
-    assert item.sceneBoundingRect().right() <= 5000.0 + 1e-6
+    # clamped by the object's geometric frame (#1044), the same rule as a drag or a nudge: the
+    # item stops flush with the plan edge, its pen overflowing rather than holding it back
+    from open_garden_planner.core.item_geometry import scene_frame_rect
+
+    assert scene_frame_rect(item).right() == pytest.approx(5000.0, abs=1e-6)
 
 
 def test_arrow_keys_move_the_focused_member(canvas) -> None:

@@ -2484,7 +2484,7 @@ class CanvasView(QGraphicsView):
         return QPointF(x, y)
 
     def _clamp_items_to_canvas(self, items: list[QGraphicsItem]) -> None:
-        """Push items back so their combined bounding rect stays inside the canvas.
+        """Push items back so their combined object frame stays inside the canvas.
 
         Computes how far the selection overflows each edge and shifts all items
         together by the smallest correction needed.
@@ -2494,6 +2494,7 @@ class CanvasView(QGraphicsView):
             items: The items to constrain.
         """
         from open_garden_planner.core.canvas_bounds import clamp_shift_within_canvas
+        from open_garden_planner.core.item_geometry import scene_frame_tuple
         from open_garden_planner.ui.canvas.items import BackgroundImageItem
 
         # Filter out background images — they should move freely beyond the canvas
@@ -2502,10 +2503,7 @@ class CanvasView(QGraphicsView):
             return
 
         canvas = self._canvas_scene.canvas_rect
-        rects = [
-            (r.left(), r.top(), r.right(), r.bottom())
-            for r in (item.sceneBoundingRect() for item in clampable)
-        ]
+        rects = [scene_frame_tuple(item) for item in clampable]
         dx, dy = clamp_shift_within_canvas(rects, canvas.width(), canvas.height())
 
         if dx != 0 or dy != 0:
@@ -2527,6 +2525,7 @@ class CanvasView(QGraphicsView):
             A clamped delta that keeps all items within the canvas boundary.
         """
         from open_garden_planner.core.canvas_bounds import clamp_delta_within_canvas
+        from open_garden_planner.core.item_geometry import scene_frame_tuple
         from open_garden_planner.ui.canvas.items import BackgroundImageItem
 
         clampable = [i for i in items if not isinstance(i, BackgroundImageItem)]
@@ -2534,10 +2533,7 @@ class CanvasView(QGraphicsView):
             return delta
 
         canvas = self._canvas_scene.canvas_rect
-        rects = [
-            (r.left(), r.top(), r.right(), r.bottom())
-            for r in (item.sceneBoundingRect() for item in clampable)
-        ]
+        rects = [scene_frame_tuple(item) for item in clampable]
         dx, dy = clamp_delta_within_canvas(
             rects, delta.x(), delta.y(), canvas.width(), canvas.height()
         )
@@ -6389,13 +6385,13 @@ class CanvasView(QGraphicsView):
             Clamped list of (item, delta) tuples.
         """
         from open_garden_planner.core.canvas_bounds import clamp_delta_within_canvas
+        from open_garden_planner.core.item_geometry import scene_frame_tuple
 
         canvas = self._canvas_scene.canvas_rect
         result: list[tuple[QGraphicsItem, QPointF]] = []
         for item, delta in item_deltas:
-            rect = item.sceneBoundingRect()
             dx, dy = clamp_delta_within_canvas(
-                [(rect.left(), rect.top(), rect.right(), rect.bottom())],
+                [scene_frame_tuple(item)],
                 delta.x(),
                 delta.y(),
                 canvas.width(),

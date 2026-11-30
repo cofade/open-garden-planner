@@ -34,7 +34,7 @@ ADR-083 addendum; `--check` runs in the test suite.
 | [garden-records.md](garden-records.md) | Garden records | FR-SOIL, FR-HARVEST, FR-PEST, FR-JOURNAL, FR-SHOP, FR-TASK | 56 |
 | [objects-layers.md](objects-layers.md) | Objects and layers | FR-OBJ, FR-LAYER, FR-STACK, FR-BED, FR-CONTAINER | 43 |
 | [plants.md](plants.md) | Plants | FR-PLANT, FR-GUILD, FR-LIB, FR-TIMELINE | 42 |
-| [precision.md](precision.md) | Precision | FR-SNAP, FR-INPUT, FR-REF, FR-MEAS | 32 |
+| [precision.md](precision.md) | Precision | FR-SNAP, FR-INPUT, FR-REF, FR-MEAS | 33 |
 | [sun-shade.md](sun-shade.md) | Sun and shade | FR-SUN | 17 |
 | [ui-look.md](ui-look.md) | User interface and look | FR-UI, FR-UI-THEME, FR-UI-ICON, FR-UI-PREF, FR-UI-SIDEBAR, FR-ICON-3C, FR-VIS, FR-PLANT-ART, FR-OBJ-ART, FR-TEX, FR-I18N | 78 |
 
@@ -86,7 +86,7 @@ ADR-083 addendum; `--check` runs in the test suite.
 | FR-REF | [precision.md](precision.md) | 6 | FR-REF-07 |
 | FR-SAFETY | [files-export.md](files-export.md) | 4 | FR-SAFETY-05 |
 | FR-SHOP | [garden-records.md](garden-records.md) | 8 | FR-SHOP-09 |
-| FR-SNAP | [precision.md](precision.md) | 12 | FR-SNAP-13 |
+| FR-SNAP | [precision.md](precision.md) | 13 | FR-SNAP-14 |
 | FR-SOIL | [garden-records.md](garden-records.md) | 13 | FR-SOIL-14 |
 | FR-SPLIT | [editing.md](editing.md) | 3 | FR-SPLIT-04 |
 | FR-STACK | [objects-layers.md](objects-layers.md) | 10 | FR-STACK-11 |
