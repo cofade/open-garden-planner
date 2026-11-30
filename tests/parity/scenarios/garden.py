@@ -56,6 +56,7 @@ def _check_value(h: Harness, bag: Bag, result: Result) -> None:
 # -- garden records (#820) ----------------------------------------------------------
 NO_PEST = "has no pest or disease entry with id"
 NO_HARVEST = "has no harvest entry with id"
+NO_SOIL = "has no soil test with id"
 
 
 def _bed_with_pest(h: Harness, bag: Bag) -> None:
@@ -76,6 +77,19 @@ def _check_harvest_listed(h: Harness, bag: Bag, result: Result) -> None:
     value = result.value()
     assert [r["quantity"] for r in value["records"]] == [2.0]
     assert value["records"][0]["record_id"] == bag["harvest"]
+
+
+def _bed_with_soil_test(h: Harness, bag: Bag) -> None:
+    bed(h, bag)
+    h.setup("record_soil_test",
+            {"bed_id": bag["bed"], "ph": 6.5, "n_level": 2, "test_date": "2026-04-01"})
+    bag["soil"] = h.setup("list_soil_tests", {"bed_id": bag["bed"]})["records"][0]["record_id"]
+
+
+def _check_soil_listed(h: Harness, bag: Bag, result: Result) -> None:
+    value = result.value()
+    assert [r["ph"] for r in value["records"]] == [6.5]
+    assert value["records"][0]["record_id"] == bag["soil"]
 
 
 def _check_pest_listed(h: Harness, bag: Bag, result: Result) -> None:
@@ -284,5 +298,37 @@ SCENARIOS: dict[str, Scenario] = {
         check=_check_record_result,
         refusals=(Refusal(lambda bag: {"target_id": bag["bed"], "record_id": UNKNOWN},
                           NO_HARVEST, setup=_bed_with_harvest),),
+    ),
+    # -- garden records (#820): soil tests --------------------------------------------
+    "list_soil_tests": Scenario(
+        setup=_bed_with_soil_test,
+        call=lambda bag: {"bed_id": bag["bed"]},
+        check=_check_soil_listed,
+        refusals=(Refusal({"bed_id": UNKNOWN}, "exists in this plan"),),
+    ),
+    "edit_soil_test": Scenario(
+        setup=_bed_with_soil_test,
+        call=lambda bag: {"bed_id": bag["bed"], "record_id": bag["soil"], "ph": 7.2, "n_level": 3},
+        check=_check_record_result,
+        variants=(
+            Variant(lambda bag: {"bed_id": bag["bed"], "record_id": bag["soil"],
+                                 "k_level": 4, "soil_texture": "loamy", "test_date": "2026-04-20"}),
+        ),
+        refusals=(
+            Refusal(lambda bag: {"bed_id": bag["bed"], "record_id": UNKNOWN, "ph": 7.0},
+                    NO_SOIL, setup=_bed_with_soil_test, redo=True),
+            Refusal(lambda bag: {"bed_id": bag["bed"], "record_id": bag["soil"], "n_level": 40},
+                    "is outside the Rapitest kit scale (0-4)"),
+            Refusal(lambda bag: {"bed_id": bag["bed"], "record_id": bag["soil"], "ph": 6.5,
+                                 "n_level": 2},
+                    "already has those values"),
+        ),
+    ),
+    "delete_soil_test": Scenario(
+        setup=_bed_with_soil_test,
+        call=lambda bag: {"bed_id": bag["bed"], "record_id": bag["soil"]},
+        check=_check_record_result,
+        refusals=(Refusal(lambda bag: {"bed_id": bag["bed"], "record_id": UNKNOWN},
+                          NO_SOIL, setup=_bed_with_soil_test),),
     ),
 }

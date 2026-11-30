@@ -6473,8 +6473,8 @@ class GardenPlannerApp(QMainWindow):
         """Open the soil test dialog and execute AddSoilTestCommand on accept."""
         from PyQt6.QtWidgets import QDialog
 
-        from open_garden_planner.core import AddSoilTestCommand
         from open_garden_planner.ui.dialogs import SoilTestDialog
+        from open_garden_planner.ui.operations.records import add_soil_record
 
         history = self._soil_service.get_history(target_id)
         existing = history.latest
@@ -6499,7 +6499,7 @@ class GardenPlannerApp(QMainWindow):
             existing_default_history=default_history,
             bed_area_m2=bed_area_m2,
             project_manager=self._project_manager,
-            command_manager=self.canvas_view.command_manager,
+            operation_context=self._agent_host.op_context,
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
@@ -6509,17 +6509,10 @@ class GardenPlannerApp(QMainWindow):
         if _should_skip_add_after_dialog(record, existing, latest_after):
             self.statusBar().showMessage(self.tr("No changes"), 3000)
             return
-        cmd = AddSoilTestCommand(self._project_manager, target_id, record)
-        self.canvas_view.command_manager.execute(cmd)
+        # One undo step; the helper also repaints the soil overlay and refreshes the
+        # mismatch borders, the reminder badges, the calendar and the Tasks tab.
+        add_soil_record(self._agent_host.op_context, target_id, record)
         self.statusBar().showMessage(self.tr("Soil test recorded"), 3000)
-        # Refresh the soil overlay if it's currently visible.
-        if self.canvas_view.soil_overlay_visible:
-            self.canvas_view.viewport().update()
-        # Recompute mismatch borders and dashboard cards (US-12.10d).
-        self.canvas_view.refresh_soil_mismatches()
-        # Recompute seasonal reminder badges (US-12.10e).
-        self.canvas_view.refresh_soil_badges()
-        self.calendar_view.refresh()
 
     def _on_pest_log_requested(self, target_id: str, display_name: str) -> None:
         """Open PestLogDialog for a bed/plant (US-12.7)."""

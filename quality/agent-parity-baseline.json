@@ -56,7 +56,6 @@
     "AddJournalNoteCommand": 1,
     "AddLayerCommand": 1,
     "AddManualTaskCommand": 1,
-    "AddSoilTestCommand": 1,
     "AddVertexCommand": 1,
     "AlignItemsCommand": 3,
     "ApplySpeciesCommand": 1,
@@ -75,12 +74,10 @@
     "DeleteJournalNoteCommand": 2,
     "DeleteLayerCommand": 1,
     "DeleteManualTaskCommand": 1,
-    "DeleteSoilTestCommand": 1,
     "DeleteVertexCommand": 1,
     "EditConstraintDistanceCommand": 1,
     "EditJournalNoteCommand": 1,
     "EditManualTaskCommand": 1,
-    "EditSoilTestCommand": 1,
     "ExtendPolylineCommand": 1,
     "FilletCornerCommand": 1,
     "FoodForestLayersCommand": 1,
@@ -114,7 +111,7 @@
     "UngroupCommand": 1
   },
   "G1_stack_calls": {
-    "execute": 92,
+    "execute": 89,
     "register_applied": 8,
     "register_applied_with_membership": 9
   },

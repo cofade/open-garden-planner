@@ -15,6 +15,7 @@ from open_garden_planner.core.agent.records_schema import (
     HarvestListView,
     PestLogListView,
     RecordWriteResult,
+    SoilTestListView,
 )
 from open_garden_planner.core.agent.schema import (
     AmendmentPlanView,
@@ -613,6 +614,34 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             lambda: providers.call("list_harvest_records", target_id=target_id)
         )
         return HarvestListView(**result)
+
+    # [soil] read tools
+    @r.tool(effect="read", gate="open", toolset="garden")
+    async def list_soil_tests(bed_id: str | None = None) -> SoilTestListView:
+        """List the soil tests of one bed, or of the plan-wide default (#820).
+
+        Newest first, each with the `record_id` that edit_soil_test and delete_soil_test
+        take, its `mode` and every reading. Omit bed_id for the plan-wide default tests
+        (the target the Garden menu's 'Set default soil test' writes); pass a bed id for
+        that bed's own tests. Beds without tests of their own are rated from the default
+        by get_soil_status; this tool lists only what was recorded on the target you name.
+
+        `mode` is 'kit' (categorical Rapitest levels: n/p 0-4, k 1-4, ca/mg/s 0-2) or
+        'lab' (the `*_ppm` fields hold the readings). `soil_texture` is 'sandy', 'loamy',
+        'clayey', 'compacted' or null. A null reading was not entered.
+
+        Fails if bed_id is not a valid id, is not in the plan, or names an object that
+        holds no soil (a TRELLIS is a plant parent but holds no soil).
+
+        Read-only; no token required.
+
+        Args:
+            bed_id: Soil-capable bed UUID, or omit for the plan-wide default.
+        """
+        result = await anyio.to_thread.run_sync(
+            lambda: providers.call("list_soil_tests", bed_id=bed_id)
+        )
+        return SoilTestListView(**result)
 
     if r.writes_active:
 
@@ -1254,5 +1283,112 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 lambda: providers.call(
                     "delete_harvest_record", target_id=target_id, record_id=record_id
                 )
+            )
+            return RecordWriteResult(**result)
+
+        # [soil] write tools
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=False, idempotent=True)
+        async def edit_soil_test(
+            record_id: str,
+            bed_id: str | None = None,
+            ph: StrictFloat | None = None,
+            n_level: StrictInt | None = None,
+            p_level: StrictInt | None = None,
+            k_level: StrictInt | None = None,
+            ca_level: StrictInt | None = None,
+            mg_level: StrictInt | None = None,
+            s_level: StrictInt | None = None,
+            soil_texture: str | None = None,
+            test_date: str | None = None,
+            notes: str | None = None,
+        ) -> RecordWriteResult:
+            """Replace the kit readings of one recorded soil test (#820).
+
+            This REPLACES the test's readings, texture and notes with exactly the values you
+            pass: a reading you leave out is CLEARED, not kept. To change one value, read
+            the test with list_soil_tests and pass every reading you want to keep. The
+            test's id stays, and so does its date unless you pass test_date. ONE call is
+            ONE undo step: a single Ctrl+Z restores the test exactly. The soil mismatch
+            borders, the reminder badges, the planting calendar and the Tasks tab refresh.
+
+            The values are checked as record_soil_test checks them, on the Rapitest KIT
+            scale: n_level, p_level 0-4; k_level 1-4 (no zero for K); ca_level, mg_level,
+            s_level 0-2; ph 0.0-14.0; soil_texture one of sandy, loamy, clayey, compacted;
+            test_date ISO YYYY-MM-DD and not in the future; at least one reading. Lab ppm
+            values are not accepted.
+
+            Refused, leaving the plan and the undo stack untouched, when the test is not
+            found (see list_soil_tests); its mode is 'lab' (a test entered from a
+            laboratory report: its ppm values are edited in the Soil Test dialog; delete it
+            and record the kit readings instead); a value is invalid; bed_id is unknown or
+            names an object that holds no soil; or the values equal the stored ones.
+
+            Pass bed_id=None for a plan-wide default test, as in record_soil_test.
+
+            This is a write tool and requires the Agent API token.
+
+            Args:
+                record_id: The test's record_id from list_soil_tests.
+                bed_id: Soil-capable bed UUID, or omit for the plan-wide default.
+                ph: Measured pH, 0.0-14.0.
+                n_level: Nitrogen kit level, 0-4.
+                p_level: Phosphorus kit level, 0-4.
+                k_level: Potassium kit level, 1-4.
+                ca_level: Calcium kit level, 0-2.
+                mg_level: Magnesium kit level, 0-2.
+                s_level: Sulfur kit level, 0-2.
+                soil_texture: sandy, loamy, clayey or compacted.
+                test_date: ISO date; omit to keep the test's date.
+                notes: Free-text detail.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "edit_soil_test",
+                    record_id=record_id,
+                    bed_id=bed_id,
+                    ph=ph,
+                    n_level=n_level,
+                    p_level=p_level,
+                    k_level=k_level,
+                    ca_level=ca_level,
+                    mg_level=mg_level,
+                    s_level=s_level,
+                    soil_texture=soil_texture,
+                    test_date=test_date,
+                    notes=notes,
+                )
+            )
+            return RecordWriteResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=False, idempotent=True)
+        async def delete_soil_test(
+            record_id: str, bed_id: str | None = None
+        ) -> RecordWriteResult:
+            """Delete one recorded soil test (#820).
+
+            ONE call is ONE undo step: a single Ctrl+Z brings the test back at its place.
+            The soil mismatch borders, the reminder badges, the planting calendar and the
+            Tasks tab refresh. Works on a kit or a lab test. The Soil Test dialog's History
+            tab runs the same operation after asking the user to confirm; asking is your
+            client's job.
+
+            Refused, leaving the plan and the undo stack untouched, when the test is not
+            found on that bed (see list_soil_tests) or bed_id is unknown or names an object
+            that holds no soil. A repeat of the same call is therefore refused and changes
+            nothing.
+
+            Pass bed_id=None for a plan-wide default test.
+
+            This is a write tool and requires the Agent API token.
+
+            Args:
+                record_id: The test's record_id from list_soil_tests.
+                bed_id: Soil-capable bed UUID, or omit for the plan-wide default.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call("delete_soil_test", record_id=record_id, bed_id=bed_id)
             )
             return RecordWriteResult(**result)

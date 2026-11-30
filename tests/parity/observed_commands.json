@@ -44,6 +44,9 @@
   "delete_pest_log": [
     "DeletePestLogCommand"
   ],
+  "delete_soil_test": [
+    "DeleteSoilTestCommand"
+  ],
   "delete_vertex": [
     "DeleteVertexCommand"
   ],
@@ -55,6 +58,9 @@
   ],
   "edit_pest_log": [
     "EditPestLogCommand"
+  ],
+  "edit_soil_test": [
+    "EditSoilTestCommand"
   ],
   "export_csv": [],
   "export_dxf": [],
@@ -81,6 +87,7 @@
   "list_object_properties": [],
   "list_objects": [],
   "list_pest_logs": [],
+  "list_soil_tests": [],
   "measure_area": [],
   "measure_clearance": [],
   "measure_distance": [],

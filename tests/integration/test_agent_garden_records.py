@@ -381,3 +381,126 @@ def test_harvest_dialog_and_history_buttons_run_the_operations(
     assert window._project_manager.get_journal_note(record.journal_note_id) is None
     manager.undo()
     assert window._project_manager.get_journal_note(record.journal_note_id) is not None
+
+
+# =============================================================================
+# Soil tests
+# =============================================================================
+
+
+def test_soil_tests_over_mcp_record_edit_delete_each_one_undo_step(
+    window: GardenPlannerApp, qtbot: Any
+) -> None:
+    bed = _add_bed(window)
+    start, depth = _snapshot(window), _depth(window)
+
+    results = _calls(window, qtbot, [
+        ("record_soil_test", {"bed_id": bed, "ph": 6.5, "n_level": 2, "test_date": "2026-04-01"}),
+        ("list_soil_tests", {"bed_id": bed}),
+        lambda r: ("edit_soil_test", {"bed_id": bed,
+                                      "record_id": r[1].structuredContent["records"][0]["record_id"],
+                                      "ph": 7.2, "n_level": 3}),
+        lambda r: ("delete_soil_test", {"bed_id": bed,
+                                        "record_id": r[1].structuredContent["records"][0]["record_id"]}),
+        ("undo", {}),
+        ("undo", {}),
+        ("undo", {}),
+    ])
+    recorded, listed, edited, deleted, *undone = results
+    assert not any(r.isError for r in results), [_text(r) for r in results]
+    assert listed.structuredContent["records"][0]["mode"] == "kit"
+    assert edited.structuredContent["undo_description"] == "Edit soil test"
+    assert deleted.structuredContent["undo_description"] == "Delete soil test"
+    assert [u.structuredContent["command_description"] for u in undone] == [
+        "Delete soil test", "Edit soil test", "Add soil test"]
+    assert recorded.structuredContent["action"] == "record_soil_test"
+    assert _depth(window) == depth and _snapshot(window) == start
+
+
+def test_an_edit_over_mcp_refreshes_the_canvas_and_a_lab_test_is_refused(
+    window: GardenPlannerApp, qtbot: Any
+) -> None:
+    from open_garden_planner.models.soil_test import SoilTestRecord
+    from open_garden_planner.ui.operations.records import add_soil_record
+
+    bed = _add_bed(window)
+    lab = SoilTestRecord(date="2026-04-01", ph=6.0, n_level=2, n_ppm=40.0, mode="lab")
+    add_soil_record(window._agent_host.op_context, bed, lab)
+    window.canvas_view.command_manager.clear()
+    start = _snapshot(window)
+    refused, listed = _calls(window, qtbot, [
+        ("edit_soil_test", {"bed_id": bed, "record_id": lab.id, "ph": 7.0, "n_level": 2}),
+        ("list_soil_tests", {"bed_id": bed}),
+    ])
+    assert refused.isError and "laboratory report" in _text(refused)
+    assert listed.structuredContent["records"][0]["mode"] == "lab"
+    assert listed.structuredContent["records"][0]["n_ppm"] == 40.0
+    assert _depth(window) == 0 and _snapshot(window) == start
+
+
+def test_a_soil_test_an_agent_wrote_shows_in_the_dialog_and_survives_save_and_reload(
+    window: GardenPlannerApp, qtbot: Any, tmp_path: Path
+) -> None:
+    from open_garden_planner.ui.dialogs import SoilTestDialog
+
+    bed = _add_bed(window)
+    [recorded] = _calls(window, qtbot, [
+        ("record_soil_test", {"bed_id": bed, "ph": 6.5, "n_level": 2, "test_date": "2026-04-01"})])
+    assert not recorded.isError
+    history = window._soil_service.get_history(bed)
+    dialog = SoilTestDialog(
+        parent=window, target_id=bed, target_name="South bed",
+        existing_latest=history.latest, existing_history=history,
+        project_manager=window._project_manager,
+        operation_context=window._agent_host.op_context,
+    )
+    qtbot.addWidget(dialog)
+    assert dialog.result_record().ph == 6.5
+
+    from open_garden_planner.services.soil_service import SoilService
+
+    reloaded = _reload(window, tmp_path)
+    assert SoilService(reloaded).get_history(bed).records[0].ph == 6.5
+
+
+def test_soil_dialog_add_and_history_buttons_run_the_helpers(
+    window: GardenPlannerApp, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from open_garden_planner.ui.dialogs import SoilTestDialog
+
+    bed = _add_bed(window)
+    manager = window.canvas_view.command_manager
+
+    def accept(self: SoilTestDialog) -> QDialog.DialogCode:
+        self.set_values(ph=7.4 if self._edit_mode else 6.8, n_level=2)
+        return QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(SoilTestDialog, "exec", accept)
+    depth = _depth(window)
+    window._open_soil_test_dialog(bed, "South bed")
+    assert _depth(window) == depth + 1
+    assert manager.undo_description == "Add soil test"
+    history = window._soil_service.get_history(bed)
+    assert history.records[0].ph == 6.8
+    record = history.records[0]
+
+    dialog = SoilTestDialog(
+        parent=window, target_id=bed, existing_latest=record, existing_history=history,
+        project_manager=window._project_manager,
+        operation_context=window._agent_host.op_context,
+    )
+    qtbot.addWidget(dialog)
+    dialog._on_edit_record(record)
+    assert _depth(window) == depth + 2
+    assert window._soil_service.get_history(bed).records[0].ph == 7.4
+    manager.undo()
+    assert window._soil_service.get_history(bed).records[0].ph == 6.8
+    manager.redo()
+
+    monkeypatch.setattr(
+        QMessageBox, "question", lambda *_a, **_k: QMessageBox.StandardButton.Yes)
+    dialog._on_delete_record(record)
+    assert _depth(window) == depth + 3
+    assert window._soil_service.get_history(bed).records == []
+    manager.undo()
+    assert len(window._soil_service.get_history(bed).records) == 1

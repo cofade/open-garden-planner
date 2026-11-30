@@ -244,7 +244,7 @@ async def _plan_state(session: Any, ids: list[str]) -> tuple[Any, ...]:
     tasks = await session.call_tool("get_tasks", {})
     assert not tasks.isError, tasks.content
     parts.append(tasks.structuredContent)
-    for records_read in ("list_pest_logs", "list_harvest_records"):  # the garden records (#820)
+    for records_read in ("list_pest_logs", "list_harvest_records", "list_soil_tests"):  # the garden records (#820)
         listed = await session.call_tool(records_read, {})
         assert not listed.isError, listed.content
         parts.append(listed.structuredContent)
@@ -310,6 +310,25 @@ async def _case_delete_harvest_record(session: Any, _tmp: Path, _gui: Gui) -> Ca
     )
     entry = await _ok(session, "add_harvest_record", {"target_id": bed, "quantity": 2})
     return "delete_harvest_record", {"target_id": bed, "record_id": entry["record_id"]}, [bed], []
+
+
+async def _case_edit_soil_test(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    bed = await _create(
+        session, object_type="RAISED_BED", x=800.0, y=600.0, width=400.0, height=300.0
+    )
+    await _ok(session, "record_soil_test", {"bed_id": bed, "ph": 6.5, "n_level": 2})
+    record = (await _ok(session, "list_soil_tests", {"bed_id": bed}))["records"][0]["record_id"]
+    args = {"bed_id": bed, "record_id": record, "ph": 7.2, "n_level": 3}
+    return "edit_soil_test", args, [bed], []
+
+
+async def _case_delete_soil_test(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    bed = await _create(
+        session, object_type="RAISED_BED", x=800.0, y=600.0, width=400.0, height=300.0
+    )
+    await _ok(session, "record_soil_test", {"bed_id": bed, "ph": 6.5})
+    record = (await _ok(session, "list_soil_tests", {"bed_id": bed}))["records"][0]["record_id"]
+    return "delete_soil_test", {"bed_id": bed, "record_id": record}, [bed], []
 
 
 async def _file_case(session: Any, tmp: Path, tool: str, name: str, **extra: Any) -> Case:
@@ -384,6 +403,8 @@ _REST: dict[str, Setup] = {
     "delete_manual_task": _case_delete_manual_task,
     "delete_pest_log": _case_delete_pest_log,
     "delete_harvest_record": _case_delete_harvest_record,
+    "edit_soil_test": _case_edit_soil_test,
+    "delete_soil_test": _case_delete_soil_test,
     "export_pdf": _case_export_pdf,
     "export_dxf": _case_export_dxf,
     "export_csv": _case_export_csv,

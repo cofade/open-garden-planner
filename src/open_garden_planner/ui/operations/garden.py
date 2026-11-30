@@ -1024,11 +1024,11 @@ def record_soil_test(
     """
 
     from open_garden_planner.core.agent.schema import WriteResult
-    from open_garden_planner.core.commands import AddSoilTestCommand
     from open_garden_planner.services.agent.domain import (
         SoilTestError,
         build_soil_record_for_agent,
     )
+    from open_garden_planner.ui.operations.records import add_soil_record
 
     target_id, _name, _is_global = soil_target(ctx, bed_id)
     try:
@@ -1048,13 +1048,9 @@ def record_soil_test(
     except SoilTestError as exc:
         raise ValueError(str(exc)) from exc
 
-    ctx.command_manager.execute(
-        AddSoilTestCommand(ctx.project_manager, target_id, record)
-    )
-    ctx.view.refresh_soil_mismatches()
-    ctx.view.refresh_soil_badges()
-    ctx.calendar_view.refresh()
-    ctx.tasks_view.schedule_refresh()
+    # The one soil-add path (the Soil Test dialog's OK runs it too): the command, then
+    # the overlay, mismatch, badge, calendar and Tasks refreshes (#820).
+    add_soil_record(ctx, target_id, record)
     return WriteResult(
         action="record_soil_test",
         undo_description=QCoreApplication.translate("GardenPlannerApp", "Remove soil test"),
@@ -1612,3 +1608,102 @@ def delete_harvest_record(ctx: OpContext, *, target_id: str, record_id: str) -> 
     from open_garden_planner.ui.operations import records
 
     return records.delete_harvest_record(ctx, records.canonical_id(target_id), record_id)
+
+
+def _record_soil_target(ctx: OpContext, bed_id: str | None) -> str:
+    """The soil-test target id in the form the plan stores it: ``"global"`` or the bed's
+    lower-case UUID (``soil_target`` refuses an unknown or soil-less object first)."""
+    target_id, _name, is_global = soil_target(ctx, bed_id)
+    return target_id if is_global else str(UUID(target_id))
+
+
+@operation(domain="garden", effect="read", gate="open")
+def list_soil_tests(ctx: OpContext, *, bed_id: str | None) -> dict[str, Any]:
+    """Main-thread body of the read-only ``list_soil_tests`` tool (#820)."""
+    from open_garden_planner.ui.operations import records
+
+    target_id = _record_soil_target(ctx, bed_id)
+    return {
+        "bed_id": None if bed_id is None else target_id,
+        "is_plan_default": bed_id is None,
+        "records": records.soil_entries(ctx, target_id),
+    }
+
+
+@operation(domain="garden", effect="plan_write", gate="write_token")
+def edit_soil_test(
+    ctx: OpContext,
+    *,
+    record_id: str,
+    bed_id: str | None,
+    ph: float | None,
+    n_level: int | None,
+    p_level: int | None,
+    k_level: int | None,
+    ca_level: int | None,
+    mg_level: int | None,
+    s_level: int | None,
+    soil_texture: str | None,
+    test_date: str | None,
+    notes: str | None,
+) -> dict[str, Any]:
+    """Main-thread body of the token-gated ``edit_soil_test`` tool (#820).
+
+    REPLACES the kit readings, the texture and the notes of one record with the values
+    given (a value left out is cleared, as when the test was recorded); the date stays
+    unless ``test_date`` is given. The checks are ``record_soil_test``'s own
+    (``build_soil_record_for_agent``). A laboratory test is refused: the ppm values stay
+    with the dialog (a recorded decision), and rewriting its kit levels would leave them
+    contradicting the ppm.
+    """
+    import dataclasses
+
+    from open_garden_planner.core.operations import OperationRefused
+    from open_garden_planner.services.agent.domain import (
+        SoilTestError,
+        build_soil_record_for_agent,
+    )
+    from open_garden_planner.ui.operations import records
+
+    target_id = _record_soil_target(ctx, bed_id)
+    existing = records.find_record(ctx.soil_service.get_history(target_id).records, record_id)
+    if existing is None:
+        raise records.no_soil_record(target_id, record_id)
+    if existing.mode == "lab":
+        raise OperationRefused(
+            "lab_record",
+            "This soil test was entered from a laboratory report (mode 'lab'). Its ppm "
+            "values are edited in the Soil Test dialog's History tab; edit_soil_test only "
+            "changes kit readings. To replace it, delete_soil_test it and record_soil_test "
+            "the kit readings.",
+        )
+    try:
+        built = build_soil_record_for_agent(
+            ph=ph, n_level=n_level, p_level=p_level, k_level=k_level, ca_level=ca_level,
+            mg_level=mg_level, s_level=s_level, soil_texture=soil_texture,
+            test_date=test_date, notes=notes, today=datetime.date.today(),
+        )
+    except SoilTestError as exc:
+        raise ValueError(str(exc)) from exc
+    replacement = dataclasses.replace(
+        built,
+        id=existing.id,
+        date=built.date if test_date else existing.date,
+        n_ppm=existing.n_ppm, p_ppm=existing.p_ppm, k_ppm=existing.k_ppm,
+        ca_ppm=existing.ca_ppm, mg_ppm=existing.mg_ppm, s_ppm=existing.s_ppm,
+    )
+    if replacement.to_dict() == existing.to_dict():
+        raise OperationRefused(
+            "unchanged", "The soil test already has those values; nothing to change."
+        )
+    return records.edit_soil_record(ctx, target_id, replacement)
+
+
+@operation(domain="garden", effect="plan_write", gate="write_token")
+def delete_soil_test(ctx: OpContext, *, record_id: str, bed_id: str | None) -> dict[str, Any]:
+    """Main-thread body of the token-gated ``delete_soil_test`` tool (#820).
+
+    Also what the Soil Test dialog's History tab runs after its own confirmation."""
+    from open_garden_planner.ui.operations import records
+
+    return records.delete_soil_record(ctx, _record_soil_target(ctx, bed_id), record_id)
