@@ -619,6 +619,51 @@ def test_main_window_journal_handlers_run_the_operations(
     assert "locked" in window.statusBar().currentMessage()
 
 
+def test_a_locked_layer_refuses_the_pin_before_the_dialog_opens(
+    window: GardenPlannerApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The lock is checked BEFORE the dialog (package-2 review P1.6): the user types no
+    text that is then thrown away, and no photo is copied into journal_photos/ for a
+    note that is never added."""
+    from open_garden_planner.ui.dialogs.journal_note_dialog import JournalNoteDialog
+
+    opened: list[bool] = []
+
+    def exec_(self: JournalNoteDialog) -> QDialog.DialogCode:
+        opened.append(True)
+        return QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(JournalNoteDialog, "exec", exec_)
+    window.canvas_scene.active_layer.locked = True
+    before = _depth(window)
+    window._on_journal_note_placement(300.0, 200.0)
+    assert opened == [], "the dialog opened on a locked layer"
+    assert _depth(window) == before
+    assert "locked" in window.statusBar().currentMessage()
+
+
+def test_a_refusal_after_the_dialog_is_not_reported_as_a_lock(
+    window: GardenPlannerApp, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Each refusal code has its own text; only ``locked_layer`` says "locked"."""
+    from open_garden_planner.core.operations import OperationRefused
+    from open_garden_planner.ui.dialogs.journal_note_dialog import JournalNoteDialog
+    from open_garden_planner.ui.operations import records
+
+    def accept(self: JournalNoteDialog) -> QDialog.DialogCode:
+        self.set_values(text="A note")
+        return QDialog.DialogCode.Accepted
+
+    def refuse(_ctx: Any, _note: Any) -> Any:
+        raise OperationRefused("outside_canvas", "off the plan")
+
+    monkeypatch.setattr(JournalNoteDialog, "exec", accept)
+    monkeypatch.setattr(records, "add_journal_note", refuse)
+    window._on_journal_note_placement(300.0, 200.0)
+    message = window.statusBar().currentMessage()
+    assert message and "locked" not in message
+
+
 def test_the_canvas_group_delete_path_still_gets_its_note_commands(window: GardenPlannerApp) -> None:
     """``_journal_note_commands_for`` feeds the canvas's delete compound (not an operation)."""
     from open_garden_planner.models.journal_note import JournalNote

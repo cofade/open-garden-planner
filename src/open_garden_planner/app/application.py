@@ -6776,8 +6776,15 @@ class GardenPlannerApp(QMainWindow):
         from open_garden_planner.ui.dialogs.journal_note_dialog import (
             JournalNoteDialog,
         )
-        from open_garden_planner.ui.operations.records import add_journal_note
+        from open_garden_planner.ui.operations import records
 
+        locked = self.tr("The active layer is locked; unlock it to add a journal note")
+        layer = self.canvas_scene.active_layer
+        if layer is not None and layer.locked:
+            # Checked BEFORE the dialog: the user types nothing that is then thrown
+            # away, and no photo is copied for a note that is never added.
+            self.statusBar().showMessage(locked, 5000)
+            return
         note = JournalNote(scene_x=scene_x, scene_y=scene_y)
         dialog = JournalNoteDialog(
             parent=self,
@@ -6789,12 +6796,15 @@ class GardenPlannerApp(QMainWindow):
             return
         try:
             # One undo step: the pin on the active layer and its note (the operation the
-            # agent's add_journal_note runs). A locked active layer refuses it.
-            add_journal_note(self._agent_host.op_context, dialog.result_note())
-        except OperationRefused:
-            self.statusBar().showMessage(
-                self.tr("The active layer is locked; unlock it to add a journal note"), 5000
+            # agent's add_journal_note runs). The layer can still be locked meanwhile.
+            records.add_journal_note(self._agent_host.op_context, dialog.result_note())
+        except OperationRefused as refused:
+            message = (
+                locked
+                if refused.code == "locked_layer"
+                else self.tr("The journal note could not be added; nothing changed")
             )
+            self.statusBar().showMessage(message, 5000)
             return
         self.statusBar().showMessage(self.tr("Journal note added"), 3000)
 
