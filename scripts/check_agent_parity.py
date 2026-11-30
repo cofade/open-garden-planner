@@ -318,8 +318,9 @@ def _live_preview(
     """Validate the standing live-preview exception list of the baseline file.
 
     An entry exempts, inside ONE function, the constructions of the command
-    classes it names and the stack pushes of that function: a drag that has
-    already changed the item and only registers its command at mouse release.
+    classes it names and only the stack pushes whose command is visibly built from
+    one of them there (``_pushed_classes``): a drag that has already changed the item
+    and only registers its command at mouse release.
     An entry is allowed only for a command class that some operation also pushes
     (constructed under ``ui/operations/`` or observed by the parity scenarios in
     ``tests/parity/observed_commands.json``), so every exempted gesture has an

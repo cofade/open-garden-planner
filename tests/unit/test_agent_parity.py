@@ -791,6 +791,37 @@ def test_known_hole_a_dialog_from_a_helper_shown_in_an_operation(copy: Path) -> 
 
 
 @pytest.mark.xfail(strict=True, raises=AssertionError, reason=HOLE)
+@pytest.mark.parametrize(
+    "source",
+    [
+        # A Protocol or alias annotation names no surface class, so it reads as "another type".
+        "def f(inv: InventoryLike, x):\n    inv.add(x)\n",
+        # A CamelCase wrapper reads as another class's constructor.
+        "def f(x):\n    inv = Wrapper(get_seed_inventory())\n    inv.add(x)\n",
+        # Bindings are per module and by name: a set elsewhere hides this parameter.
+        "def a():\n    seen = set()\n\ndef b(seen, x):\n    seen.add(x)\n",
+        # FOREIGN_RECEIVERS is checked first and applies to every module.
+        "def f():\n    image = get_seed_inventory()\n    image.save()\n",
+    ],
+)
+def test_known_hole_a_common_mutator_on_a_receiver_read_as_something_else(
+    copy: Path, source: str
+) -> None:
+    plant(copy, "ui/planted.py", "from x import get_seed_inventory\n" + source)
+    assert check(copy) != []
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=HOLE)
+def test_known_hole_a_common_mutator_inside_the_stores_own_module(copy: Path) -> None:
+    path = copy / PKG / "models/seed_inventory.py"
+    path.write_text(
+        path.read_text(encoding="utf-8") + "\n\ndef _helper(thing, x):\n    thing.add(x)\n",
+        encoding="utf-8",
+    )
+    assert check(copy) != []
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=HOLE)
 def test_known_hole_a_net_zero_move_of_a_push(copy: Path) -> None:
     """Counts are keyed by method name, not by site: removing one old ``execute`` push
     and adding a new one elsewhere leaves the count, and the gate, unchanged."""

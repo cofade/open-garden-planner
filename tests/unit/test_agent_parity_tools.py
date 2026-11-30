@@ -234,6 +234,17 @@ def test_an_exemption_for_no_operation_fails(copy: Path) -> None:
     ]
 
 
+@pytest.mark.xfail(
+    strict=True, raises=AssertionError,
+    reason="known hole (§8.38): a call that spreads **kwargs is not checked statically",
+)
+def test_known_hole_a_call_spreading_kwargs(copy: Path) -> None:
+    plant(copy, "agent_api/tools/probe.py", TOOL_MODULE.format(
+        body="return providers.call('rename_layer', **{'colour': item_id})"
+    ))
+    assert check(copy) != []
+
+
 def test_a_resource_reaching_a_write_operation_fails(copy: Path) -> None:
     """A resource or prompt may only read; ``rename_layer`` is a plan write."""
     plant(copy, "agent_api/tools/probe.py", (

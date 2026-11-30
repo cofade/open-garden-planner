@@ -265,7 +265,11 @@ How the gates in the decision table were built (§8.38 is the how-to; the tests 
   - `getattr(x, name)` with a computed name;
   - a push or write moved from one site to another: counts are per class or method name, so
     one removed and one added cancel out;
-  - a common store mutator (`add`, `save`) in a module that never names the store;
+  - a common store mutator (`add`, `save`) in a module that never names the store, or on a
+    receiver read as something else (a Protocol or alias annotation, a CamelCase wrapper, a name
+    shared with a set or list elsewhere in the module, the globally foreign `image`);
+  - a common store mutator inside the store's own module;
+  - a `providers.call(...)` that spreads `**kwargs` (G4 does not check it);
   - a store written through a helper of another name imported from another module (the
     detector knows `write`, `atomic_write`, `_atomic_write` and the standard write calls);
   - a factory parameter called as a class (`def f(cls): cls(...)`);
@@ -313,7 +317,8 @@ How the gates in the decision table were built (§8.38 is the how-to; the tests 
   contract from the operation's declaration, so a scenario author cannot leave it out.
   `observed_commands.json` records the Command classes per tool (a `CompoundCommand` unpacked)
   and is rewritten only by `tests/parity/regenerate_observed.py`, never by a flag of the suite.
-  Measured on 2026-11-30: 59 tools, 8 domain tests, about 18 s under `-n 6`. The harness proves
+  Measured on 2026-11-30: 59 tools, 8 domain tests, 10-18 s under `-n 6` (10 s at the last
+  measurement, the harness self-test included). The harness proves
   itself: `tests/parity/test_harness_self.py` breaks a real operation once per failure mode (an
   undo that does nothing, two pushes, a refusal that changes the plan or clears the redo stack, a
   `not_undoable` operation that pushes, a one-step call that leaves the document clean) and
