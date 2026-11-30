@@ -15,6 +15,7 @@ bed-capable shape exposes all bed actions
 """
 
 import contextlib
+import logging
 import uuid
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
@@ -532,6 +533,9 @@ def handle_item_change(
             refresh(item)
 
 
+_log = logging.getLogger(__name__)
+
+
 class PositionLockMixin:
     """Shared FIXED constraint actions and derived badge for every canvas item."""
 
@@ -662,7 +666,9 @@ class PositionLockMixin:
             else:
                 refused = view.run_constraint_operation(lock_item, item=self)
             if refused is not None:
-                return True  # Nothing to change (already in that state); no step.
+                # Nothing changed and no step was pushed; never raised out of a menu.
+                _log.info("Lock position not changed: %s", refused)
+                return True
 
             with contextlib.suppress(Exception):
                 self.refresh_lock_badge()

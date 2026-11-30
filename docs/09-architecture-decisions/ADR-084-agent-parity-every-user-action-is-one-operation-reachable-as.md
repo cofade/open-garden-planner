@@ -547,9 +547,13 @@ and the "Lock position" menu entry their operations and tools. Decisions taken o
   tool's edge picker orders them. An anchor's object must be selectable (the pickers skip
   hidden and locked layers). `list_anchors` adds a compass word measured on the plan: a
   rectangle's local "top" (EDGE_TOP, corners 0 and 1) is its SOUTH side when unrotated.
-- **The lock.** `lock_object_position` refuses an already locked object (the Fix tool ignores
-  it silently, the menu offers Unlock), construction geometry and a locked layer (the menu
-  entry is disabled there); FIXED through `add_constraint` follows the anchor rule instead.
+- **The lock.** `lock_object_position` and `unlock_object_position` address every object
+  that offers the menu entry (`PositionLockMixin`: garden items, arcs and Bezier curves). Lock
+  refuses an already locked object (the Fix tool ignores it silently, the menu offers
+  Unlock), construction geometry and an object on a locked layer, as every write tool does.
+  The menu entry means to be disabled on a locked layer, but its check asks the scene for
+  `is_layer_locked`, which `CanvasScene` does not have, so it never fires (a found dead
+  check, left as is). FIXED through `add_constraint` follows the anchor rule instead.
   `target_x/target_y` stay `pos()`, never called a centre.
 - **`satisfied` is the panel's test (known debt).** `ConstraintsPanel._is_satisfied` moved to
   `ui/constraint_presentation.constraint_satisfied`; the panel and `list_constraints` call it.

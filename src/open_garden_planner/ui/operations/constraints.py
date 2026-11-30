@@ -984,14 +984,23 @@ def _constraint_type(name: Any) -> ConstraintType:
 
 
 def _garden_item(ctx: OpContext, item_id: Any) -> Any:
-    from open_garden_planner.ui.canvas.items import GardenItemMixin
+    """An object that offers "Lock position": every ``PositionLockMixin`` item (garden
+    items, and the arcs and Bezier curves that are not ``GardenItemMixin``)."""
+    from open_garden_planner.ui.canvas.items.garden_item import PositionLockMixin
 
-    item = _scene_item(ctx, item_id, "item_id")
-    if not isinstance(item, GardenItemMixin):
-        raise OperationRefused(
-            "not_lockable", "Construction geometry is always fixed; it cannot be locked."
-        )
-    return item
+    if not isinstance(item_id, str):
+        raise OperationRefused("invalid_id", "item_id needs an object id string (list_objects).")
+    try:
+        uid = uuid.UUID(item_id)
+    except ValueError:
+        raise OperationRefused("invalid_id", f"Not a valid object id: {item_id!r}.") from None
+    for item in ctx.scene.items():
+        if getattr(item, "item_id", None) == uid and isinstance(item, PositionLockMixin):
+            return item
+    _scene_item(ctx, item_id, "item_id")  # a construction item, or no item: its refusal
+    raise OperationRefused(
+        "not_lockable", "Construction geometry is always fixed; it cannot be locked."
+    )
 
 
 def _require_unlocked_layer(ctx: OpContext, item: Any) -> None:

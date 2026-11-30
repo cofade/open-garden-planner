@@ -287,3 +287,46 @@ def test_a_gui_gesture_after_an_agent_constraint_sees_it(canvas: Any, monkeypatc
     click(tool, anchor(items[0], AnchorType.CENTER).point)
     assert len(canvas.scene().constraint_graph.constraints) == 1
     assert canvas.command_manager.undo_depth == 1
+
+
+def _lockable_items() -> dict[str, Any]:
+    from PyQt6.QtCore import QPointF
+
+    from open_garden_planner.ui.canvas.items import ArcItem, BezierItem, CircleItem, TextItem
+
+    return {
+        "rectangle": lambda: RectangleItem(0, 0, 200, 100),
+        "circle": lambda: CircleItem(500.0, 500.0, 60.0),
+        "text": lambda: TextItem(300, 300, content="Lockable"),
+        "arc": lambda: ArcItem(QPointF(300.0, 220.0), 80.0, 20.0, 120.0, name="Arc"),
+        "bezier": lambda: BezierItem(
+            [QPointF(600.0, 120.0), QPointF(700.0, 260.0)],
+            [QPointF(570.0, 160.0), QPointF(650.0, 210.0)],
+            [QPointF(630.0, 90.0), QPointF(730.0, 280.0)],
+            name="Bezier",
+        ),
+    }
+
+
+@pytest.mark.parametrize("kind", sorted(_lockable_items()))
+def test_every_lock_menu_item_locks_and_unlocks(canvas: Any, kind: str) -> None:
+    """Arcs and Bezier curves are PositionLockMixin but not GardenItemMixin: the menu
+    and the agent must reach them both ways (a lock that cannot be undone by the
+    menu would strand the user)."""
+    from PyQt6.QtWidgets import QMenu
+
+    item = _lockable_items()[kind]()
+    canvas.scene().addItem(item)
+    manager = canvas.command_manager
+    lock = item.build_lock_context_menu(QMenu())
+    assert item.dispatch_lock_action(lock, lock)
+    assert item.is_position_locked() and manager.undo_depth == 1
+    unlock = item.build_lock_context_menu(QMenu())
+    assert item.dispatch_lock_action(unlock, unlock)
+    assert not item.is_position_locked() and manager.undo_depth == 2
+
+    ctx = OpContext(SimpleNamespace(canvas_scene=canvas.scene(), canvas_view=canvas))
+    ops.lock_object_position(ctx, item_id=str(item.item_id))
+    assert item.is_position_locked()
+    ops.unlock_object_position(ctx, item_id=str(item.item_id))
+    assert not item.is_position_locked()

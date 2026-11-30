@@ -202,6 +202,10 @@ SCENARIOS: dict[str, Scenario] = {
                     "conflicts with existing constraints", setup=_conflicting),
             Refusal(lambda bag: {"constraint_type": "FIXED", "a_item_id": bag["rect"]},
                     "position is already locked", setup=_locked),
+            # The rectangle is resized on trial, then refused: the probe restores it.
+            Refusal(lambda bag: {"constraint_type": "EDGE_LENGTH", "a_item_id": bag["rect"],
+                                 "a_anchor_type": "EDGE_TOP", "value": 320.0},
+                    "conflicts with the rectangle's lock", setup=_locked),
         ),
     ),
     "edit_constraint_value": Scenario(

@@ -343,6 +343,11 @@ def _refusal_cases(ctx: OpContext, case: str) -> tuple[Any, dict[str, Any], str]
         ops.lock_object_position(ctx, item_id=b)
         return add, {"constraint_type": "DISTANCE", "a_item_id": a, "b_item_id": b,
                      "value": 250.0}, "not_feasible"
+    if case == "edge_length_locked_rectangle":
+        # The only refusal that resizes on trial first: the probe must restore it.
+        ops.lock_object_position(ctx, item_id=a)
+        return add, {"constraint_type": "EDGE_LENGTH", "a_item_id": a,
+                     "a_anchor_type": "EDGE_TOP", "value": 320.0}, "not_feasible"
     if case == "edit_unknown":
         return ops.edit_constraint_value, {
             "constraint_id": "00000000-0000-0000-0000-000000000000", "value": 10.0}, \
@@ -393,7 +398,8 @@ REFUSAL_CASES = [
     "angle_range", "unexpected_value", "same_anchor", "bad_id", "unknown_item",
     "unknown_anchor", "unknown_anchor_type", "not_an_edge", "point_on_edge_not_an_edge",
     "not_a_circle", "equal_same_edge", "parallel_adjacent", "already_parallel",
-    "intraobject_rectangle", "already_locked", "not_feasible", "edit_unknown",
+    "intraobject_rectangle", "already_locked", "not_feasible",
+    "edge_length_locked_rectangle", "edit_unknown",
     "edit_unchanged", "edit_not_editable", "edit_rigid", "edit_range", "remove_nothing",
     "remove_both", "remove_all_empty", "remove_twice", "unlock_not_locked",
     "lock_locked_layer", "add_on_locked_layer",
