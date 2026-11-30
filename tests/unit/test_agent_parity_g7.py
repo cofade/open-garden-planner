@@ -23,6 +23,9 @@ from scripts import agent_parity_gui_sources as g7
 
 ROOT = Path(__file__).resolve().parents[2]
 
+#: Every test here reads source trees (the real one or a planted copy).
+pytestmark = pytest.mark.guard
+
 
 # --- a small project ----------------------------------------------------------------
 
@@ -277,7 +280,6 @@ def test_every_count_key_has_a_planted_violation() -> None:
     assert set(PLANTED) == set(g7.COUNT_KEYS)
 
 
-@pytest.mark.guard
 @pytest.mark.parametrize("key", sorted(PLANTED))
 def test_a_new_undeclared_site_fails_the_gate(tmp_path: Path, key: str) -> None:
     root = make_project(tmp_path, {"base.py": "X = 1\n"})
@@ -292,7 +294,6 @@ def test_a_new_undeclared_site_fails_the_gate(tmp_path: Path, key: str) -> None:
     ]
 
 
-@pytest.mark.guard
 def test_a_new_key_in_a_handler_fails_with_its_line(tmp_path: Path) -> None:
     handler = (
         "from PyQt6.QtCore import Qt\n"
@@ -321,7 +322,6 @@ def test_a_new_key_in_a_handler_fails_with_its_line(tmp_path: Path) -> None:
     assert g7.check_g7(root) == []
 
 
-@pytest.mark.guard
 def test_a_new_key_handler_fails(tmp_path: Path) -> None:
     root = make_project(tmp_path, {"base.py": "X = 1\n"})
     plant(root, "tool.py", "class T:\n    def key_press(self, e):\n        return e.key() == Qt.Key.Key_Escape\n")
@@ -329,7 +329,6 @@ def test_a_new_key_handler_fails(tmp_path: Path) -> None:
     assert error.startswith("tool.py:3: G7 key:T.key_press tests Qt.Key.Key_Escape")
 
 
-@pytest.mark.guard
 def test_a_count_below_the_baseline_fails_until_lowered(tmp_path: Path) -> None:
     root = make_project(
         tmp_path,
@@ -346,7 +345,6 @@ def test_a_count_below_the_baseline_fails_until_lowered(tmp_path: Path) -> None:
     assert json.loads((root / g7.BASELINE).read_text(encoding="utf-8"))["counts"]["qaction"] == 0
 
 
-@pytest.mark.guard
 def test_a_key_no_longer_tested_fails_until_lowered(tmp_path: Path) -> None:
     two = "class V:\n    def keyPressEvent(self, e):\n        return e.key() in (Qt.Key.Key_A, Qt.Key.Key_B)\n"
     root = make_project(tmp_path, {"v.py": two})
@@ -359,7 +357,6 @@ def test_a_key_no_longer_tested_fails_until_lowered(tmp_path: Path) -> None:
     assert g7.check_g7(root) == []
 
 
-@pytest.mark.guard
 def test_update_baseline_never_raises_a_number(tmp_path: Path) -> None:
     root = make_project(tmp_path, {"m.py": "def f(self):\n    QAction('x', self)\n"})
     before = (root / g7.BASELINE).read_text(encoding="utf-8")
@@ -398,7 +395,6 @@ def test_a_tree_with_no_python_file_is_blind(tmp_path: Path) -> None:
 # --- malformed declarations --------------------------------------------------------
 
 
-@pytest.mark.guard
 @pytest.mark.parametrize(
     "call,message",
     [
@@ -445,7 +441,6 @@ def test_declared_operations_reads_the_registry_from_the_source(tmp_path: Path) 
     assert g7.declared_operations(root) == {"record_soil_test", "renamed"}
 
 
-@pytest.mark.guard
 def test_an_op_that_names_no_operation_fails(tmp_path: Path) -> None:
     menu = 'def f(self):\n    bind_action("x", op="{name}", parent=self)\n'
     root = make_project(tmp_path, {**REGISTRY, "menu.py": menu.format(name="record_soil_test")})
@@ -465,12 +460,10 @@ def real_scan() -> g7.Scan:
     return g7.scan(ROOT)
 
 
-@pytest.mark.guard
 def test_the_real_tree_passes_the_gate() -> None:
     assert g7.check_g7(ROOT) == []
 
 
-@pytest.mark.guard
 def test_the_scan_is_not_blind(real_scan: g7.Scan) -> None:
     counts = g7.counts(real_scan)
     assert real_scan.python_files > 400
@@ -506,7 +499,6 @@ def _known_operations() -> set[str]:
     return {tool["name"] for tool in tools}
 
 
-@pytest.mark.guard
 def test_every_declared_operation_exists(real_scan: g7.Scan) -> None:
     known = _known_operations()
     assert "record_soil_test" in known or (ROOT / g7.REGISTRY_MODULE).exists()
@@ -524,7 +516,6 @@ def test_the_garden_menu_is_the_worked_example(real_scan: g7.Scan) -> None:
     assert all(d.op or (d.view_only and d.view_only.strip()) for d in garden)
 
 
-@pytest.mark.guard
 @pytest.mark.parametrize("key", ["qaction", "add_action_text", "connect:clicked", "qml_input"])
 def test_a_planted_site_beside_the_real_tree_fails(
     tmp_path: Path, real_scan: g7.Scan, key: str
