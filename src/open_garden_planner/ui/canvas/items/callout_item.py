@@ -247,9 +247,12 @@ class CalloutItem(RotationHandleMixin, GardenItemMixin, QGraphicsItem):
         ``undoable``: the finished edit is one undo step ("Change text content",
         #816); the placing tool passes ``False`` (see ``TextItem.start_editing``).
         """
+        if not self._editing:
+            # a second double-click while editing keeps the edit's own rule and
+            # start (a placement's editor stays part of the placement)
+            self._edit_undoable = undoable
+            self._edit_initial_content = self._content
         self._editing = True
-        self._edit_undoable = undoable
-        self._edit_initial_content = self._content
         self._edit_initial_display_text = self._text_child.toPlainText()
         self._text_child.setTextInteractionFlags(Qt.TextInteractionFlag.TextEditorInteraction)
         # Restore widget focus to the canvas view so key events reach the scene

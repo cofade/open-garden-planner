@@ -599,6 +599,26 @@ def register_live_edit(item: Any, key: str, value: Any, old: Any) -> bool:
     return True
 
 
+def _stroke_commands(item: Any, normalised: Mapping[str, Any]) -> list[Command]:
+    """The request's other keys, against the item as the preset leaves it."""
+    out: list[Command] = []
+    grouped: dict[str, Any] = {}
+    for key, value in normalised.items():
+        if key == "path_fence_style":
+            continue
+        if BY_KEY[key].group is not None:
+            grouped[key] = value
+            continue
+        command = property_command(item, key, value)
+        if command is not None:
+            out.append(command)
+    if grouped:
+        command = _group_command(item, "fill_transform", grouped, item_facts(item))
+        if command is not None:
+            out.append(command)
+    return out
+
+
 def _dedupe(items: Iterable[Any]) -> list[Any]:
     seen: set[int] = set()
     out = []
@@ -635,6 +655,18 @@ def apply_object_properties(items: Iterable[QGraphicsItem], values: Mapping[str,
     commands: list[Command] = []
     for item, facts, normalised in checked:
         grouped: dict[str, dict[str, Any]] = {}
+        if "path_fence_style" in normalised:
+            # A preset sets the line's colour and width too, so it goes first and
+            # the stroke values of the same request are written over it: the
+            # result does not depend on the order of the keys.
+            preset = property_command(item, "path_fence_style", normalised["path_fence_style"])
+            if preset is not None:
+                commands.append(preset)
+                preset.execute()  # the stroke commands below read the preset's look
+                stroke = _stroke_commands(item, normalised)
+                preset.undo()
+                commands.extend(stroke)
+                continue
         for key, value in normalised.items():
             spec = BY_KEY[key]
             if spec.group is not None:
@@ -825,6 +857,8 @@ def lifetime_date_command(
     if value is not None and parsed is None:
         raise PropertyRefused("invalid_value", "invalid ISO date")
     old = (item.metadata.get("plant_instance") or {}).get(field)
+    if old == value and instance is None:
+        return None  # before the range checks, as before: a legacy date stays editable
     if parsed is not None and not MIN_PLAN_DATE <= parsed <= MAX_PLAN_DATE:
         raise PropertyRefused("out_of_range", "date outside supported plan range")
     start = instance_date(candidate, "planting_date")

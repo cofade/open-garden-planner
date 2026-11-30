@@ -144,7 +144,7 @@ EXPECTED_RANGES: dict[str, tuple[float, float]] = {
     "fill_pattern_angle_deg": (-360.0, 360.0), "fill_pattern_scale": (0.1, 20.0),
     "fill_pattern_offset_x_cm": (-10000.0, 10000.0),
     "fill_pattern_offset_y_cm": (-10000.0, 10000.0),
-    "stroke_width": (0.5, 20.0), "grid_spacing_cm": (1.0, 200.0), "soil_depth_cm": (1, 200),
+    "stroke_width": (0.5, 20.0), "grid_spacing_cm": (1.0, 200.0), "soil_depth_cm": (1.0, 200.0),
     "container_height_cm": (1.0, 300.0), "container_soil_volume_l": (0.0, 100000.0),
     "object_height_cm": (0.0, 5000.0), "roof_pitch_deg": (5.0, 60.0),
     "roof_overhang_cm": (0.0, 150.0), "spacing_radius_cm": (0.0, 10000.0),
@@ -189,12 +189,9 @@ def test_null_is_refused_where_the_value_cannot_be_automatic() -> None:
         BY_KEY["grid_spacing_cm"].validate(POSITIVE["grid_spacing_cm"], 0)
 
 
-def test_whole_numbers_only_for_soil_depth() -> None:
+def test_soil_depth_takes_an_imperial_fields_centimetres() -> None:
     bed = POSITIVE["soil_depth_cm"]
-    assert BY_KEY["soil_depth_cm"].validate(bed, 45.0) == 45
-    with pytest.raises(PropertyRefused) as refused:
-        BY_KEY["soil_depth_cm"].validate(bed, 45.5)
-    assert refused.value.code == "invalid_value"
+    assert BY_KEY["soil_depth_cm"].validate(bed, 45.72) == 45.72  # 18 in
 
 
 @pytest.mark.parametrize("text", ["#1A2B3C", "#1a2b3c", "#1A2B3C80"])

@@ -216,3 +216,20 @@ def test_a_cancelled_colour_dialog_pushes_no_undo_entry(canvas: CanvasView, qtbo
     button.set_color(QColor(1, 2, 3))
     panel._on_color_changed(item, "fill_color", button)
     assert canvas.command_manager.undo_depth == depth + 1
+
+
+def test_a_double_click_on_a_note_being_placed_keeps_it_one_step(canvas: CanvasView) -> None:
+    from open_garden_planner.core.tools import ToolType
+
+    manager = canvas.command_manager
+    canvas.set_active_tool(ToolType.TEXT)
+    tool = canvas.tool_manager.active_tool
+    depth = manager.undo_depth
+    press = MagicMock()
+    press.button.return_value = Qt.MouseButton.LeftButton
+    tool.mouse_press(press, QPointF(300, 300))
+    note = next(i for i in canvas.scene().items() if isinstance(i, TextItem))
+    note.start_editing()  # what a double-click on the note being typed calls
+    note.document().setPlainText("Typed")
+    tool.cancel()
+    assert manager.undo_depth == depth + 1, "the placement stays the one step"

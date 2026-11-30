@@ -372,9 +372,10 @@ PROPERTIES: Final[tuple[PropertySpec, ...]] = (
     PropertySpec("grid_enabled", "grid", "bool", _is_bed, "Whether the bed shows its planting grid."),
     PropertySpec("grid_spacing_cm", "grid spacing", "number", _is_bed,
                  "The planting grid's cell size, in cm.", minimum=1.0, maximum=200.0),
-    PropertySpec("soil_depth_cm", "soil depth", "integer", _is_soil_bed,
+    # a number, not a whole one: an imperial field sends 18 in as 45.72 cm
+    PropertySpec("soil_depth_cm", "soil depth", "number", _is_soil_bed,
                  "The bed's soil fill depth in cm (soil volume in the shopping list).",
-                 minimum=1, maximum=200),
+                 minimum=1.0, maximum=200.0),
     PropertySpec("container_material", "container material", "choice", _is_container,
                  "The container's material.", choices=container_model.MATERIALS),
     PropertySpec("container_drainage", "container drainage", "bool", _is_container,

@@ -270,9 +270,12 @@ class TextItem(RotationHandleMixin, GardenItemMixin, QGraphicsTextItem):
         part of its placement, which the tool commits or withdraws as ONE step
         (#827/#909).
         """
+        if not self._editing:
+            # a second double-click while editing keeps the edit's own rule and
+            # start (a placement's editor stays part of the placement)
+            self._edit_undoable = undoable
+            self._edit_initial_content = self._content
         self._editing = True
-        self._edit_undoable = undoable
-        self._edit_initial_content = self._content
         self._edit_initial_display_text = self.toPlainText()
         self.setTextInteractionFlags(Qt.TextInteractionFlag.TextEditorInteraction)
         self.setFocus(Qt.FocusReason.MouseFocusReason)

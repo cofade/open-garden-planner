@@ -282,3 +282,31 @@ def test_a_type_change_is_refused_for_a_foreign_type_or_kind(scene: CanvasScene)
             object_type_command(items, kind)
         assert refused.value.code == code
     assert rect.object_type is ObjectType.GENERIC_RECTANGLE
+
+
+@pytest.mark.parametrize("order", ["preset_first", "width_first"])
+def test_a_preset_and_a_width_in_one_request_do_not_depend_on_key_order(
+    scene: CanvasScene, order: str
+) -> None:
+    path = _add(scene, MAKERS["path"]())
+    values = {"path_fence_style": "GRAVEL_PATH", "stroke_width": 120}
+    if order == "width_first":
+        values = dict(reversed(list(values.items())))
+    manager = CommandManager()
+    old_width = path.stroke_width
+    manager.execute(apply_object_properties([path], values))
+    assert path.path_fence_style.name == "GRAVEL_PATH"
+    assert path.stroke_width == 120.0, "the request's width wins over the preset's"
+    assert manager.undo_depth == 1
+    manager.undo()
+    assert path.path_fence_style.name == "NONE" and path.stroke_width == old_width
+
+
+def test_an_unchanged_legacy_date_stays_editable(scene: CanvasScene) -> None:
+    from open_garden_planner.ui.object_property_apply import lifetime_date_command
+
+    plant = _add(scene, CircleItem(0, 0, 30, object_type=ObjectType.SHRUB, metadata={
+        "plant_instance": {"planting_date": "1500-01-01"}}))
+    assert lifetime_date_command(plant, "planting_date", "1500-01-01") is None
+    with pytest.raises(PropertyRefused):
+        lifetime_date_command(plant, "planting_date", "1501-01-01")
