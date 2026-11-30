@@ -193,6 +193,16 @@ def test_toolchain_move_with_changed_surface_is_refused_not_diffed(
     assert "+++ live surface" not in message
 
 
+def test_a_tool_order_difference_is_labelled_as_the_order(
+    committed: dict[str, Any], live: dict[str, Any]
+) -> None:
+    """The short summary points at what differs: the listing order, not the server block."""
+    planted = copy.deepcopy(committed)
+    order = planted["configurations"]["writes_on"]["tool_order"]
+    order[0], order[1] = order[1], order[0]
+    assert snap._differing(planted, live) == ["writes_on/tool_order"]
+
+
 def test_file_without_stamp_is_refused_as_wrong_layout(
     committed: dict[str, Any], live: dict[str, Any], tmp_path: Path
 ) -> None:

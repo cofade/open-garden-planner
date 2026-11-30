@@ -164,7 +164,7 @@ def _differing(committed: dict[str, Any], current: dict[str, Any]) -> list[str]:
         for kind in sorted(set(a) | set(b)):
             if kind in ("server", "tool_order"):
                 if a.get(kind) != b.get(kind):
-                    out.append(f"{cfg}/server")
+                    out.append(f"{cfg}/{kind}")
                 continue
             ea = {e["name"]: e for e in a.get(kind, [])}
             eb = {e["name"]: e for e in b.get(kind, [])}
