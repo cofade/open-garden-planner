@@ -161,8 +161,8 @@ itself. It makes forgetting impossible; it cannot prove the declaration true.
   the scanner's own source read of the `@operation` decorators agrees with it); the helpers do
   not look the registry up at run time, so a menu never fails to build over it.
 - **Measured on 2026-11-30**, against the figures of 2026-11-09: 119 `QAction(` (117), 446
-  listed-signal connections in 71 files (about 470 in 66), 58 key handlers and tables with 102
-  key names (15 `keyPressEvent` definitions: the count also covers every tool's `key_press`,
+  listed-signal connections in 71 files (about 470 in 66), 58 key handlers and key tables testing 110
+  key names in all (15 `keyPressEvent` definitions: the count also covers every tool's `key_press`,
   helpers and key tables) and 0 QML input handlers. `add_action_text` is 83 in 25 files; the
   issue's "about 200 in 29 files" counted every `addAction(` call (206 in 30 files), 123 of
   which add an existing `QAction` and are not counted.

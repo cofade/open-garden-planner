@@ -506,7 +506,15 @@ def test_every_declared_operation_exists(real_scan: g7.Scan) -> None:
 
 
 def test_the_garden_menu_is_the_worked_example(real_scan: g7.Scan) -> None:
-    garden = [d for d in real_scan.declarations if d.file == "app/application.py"]
+    """The four Garden entries are declared; later conversions in the file may add more."""
+    source = (ROOT / g7.PACKAGE / "app/application.py").read_text(encoding="utf-8")
+    lines = source.splitlines()
+    start = next(i for i, line in enumerate(lines) if "def _setup_garden_menu" in line)
+    end = next(i for i in range(start + 1, len(lines)) if lines[i].lstrip().startswith("def "))
+    garden = [
+        d for d in real_scan.declarations
+        if d.file == "app/application.py" and start < d.line <= end
+    ]
     assert [(d.helper, d.op) for d in garden] == [
         ("bind_action", "record_soil_test"),
         ("bind_action", None),
