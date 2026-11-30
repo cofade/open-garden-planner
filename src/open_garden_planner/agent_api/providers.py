@@ -15,6 +15,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
+from open_garden_planner.core.agent.creates import list_creatable_types
+
 
 @dataclass(frozen=True)
 class OperationDispatcher:
@@ -430,22 +432,35 @@ class AgentProviders:
     plan_date: Callable[[], str] | None = None
     operations: OperationDispatcher | None = None
 
-    def call(self, operation: str, /, *args: Any, **kwargs: Any) -> Any:
+    def call(self, operation: str, /, *args: Any, **params: Any) -> Any:
         """Run ``operation`` by name: what every tool handler calls (#813).
 
         With the app's :class:`OperationDispatcher` in ``operations`` the call goes
         straight to the operation (``app/agent_host.AgentHost.dispatch``). Without
         one (a bundle built by hand in a test, or ``--selftest``'s), the bundle's
-        field of the same name answers, called with exactly these arguments: the
-        adapter that keeps those bundles working until issue #826 removes the
-        fields. An operation added after #813 has no field, only the dispatcher.
+        field of the same name answers with the same arguments: the adapter
+        that keeps those bundles working until issue #826 removes the fields. An
+        operation added after #813 has no field; only :data:`STATIC_READS` (a read of
+        a static, Qt-free table) answers for one there.
         """
         if isinstance(self.operations, OperationDispatcher):
-            return self.operations.run(operation, *args, **kwargs)
+            return self.operations.run(operation, *args, **params)
         legacy = getattr(self, operation, None)
+        if legacy is None:
+            legacy = STATIC_READS.get(operation)
         if legacy is None:
             raise LookupError(
                 f"This provider bundle has no operation dispatcher and no {operation!r} "
                 "field; the app's own bundle has the dispatcher."
             )
-        return legacy(*args, **kwargs)
+        return legacy(*args, **params)
+
+
+#: Operations a bundle without the dispatcher answers although it has no field for
+#: them (#813): reads of a static, Qt-free table, which need neither the plan nor the
+#: main thread. The app's own bundle never uses this; its dispatcher runs the
+#: operation, whose body calls the same function. Do not grow it: a read of the plan
+#: belongs behind the dispatcher (``tests/unit/test_agent_api_providers_call.py``).
+STATIC_READS: dict[str, Callable[..., Any]] = {
+    "list_creatable_types": list_creatable_types,
+}
