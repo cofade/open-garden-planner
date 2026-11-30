@@ -1596,3 +1596,78 @@ class SoilMismatchBedsView(BaseModel):
         description="Per-bed results keyed by bed UUID; each carries its own "
         "coverage, total and mismatches. Sorted by bed UUID.",
     )
+
+
+class ClipboardResult(BaseModel):
+    """Result of ``copy_objects`` and ``cut_objects`` (#832): what the clipboard now holds."""
+
+    action: Literal["copy_objects", "cut_objects"] = Field(description="The action performed.")
+    stored: int = Field(
+        description="How many top-level objects the clipboard holds now. The plants of a "
+        "copied bed travel with it and are counted in it, not separately."
+    )
+    dropped: int = Field(
+        description="How many of the asked-for objects (or the plants that travel with a bed) "
+        "were left out because their kind cannot be copied."
+    )
+    undo_description: str | None = Field(
+        description="What one undo reverses: the delete of a cut. Null for copy_objects, "
+        "which changes nothing in the plan and is not an undo step."
+    )
+
+
+class CopiesResult(BaseModel):
+    """Result of a tool that adds new objects: paste, duplicate, an array, a mirror (#832)."""
+
+    action: Literal[
+        "paste_objects",
+        "duplicate_objects",
+        "create_linear_array",
+        "create_grid_array",
+        "create_circular_array",
+        "create_array_along_path",
+        "mirror_objects",
+    ] = Field(description="The action performed.")
+    item_ids: list[str] = Field(
+        description="The ids of the NEW objects, in the order they were made (a mirror in "
+        "Move mode reports the originals' ids, which the reflected objects keep). A roof "
+        "ridge built beside a copied house is not listed."
+    )
+    count: int = Field(description="How many objects item_ids holds.")
+    undo_description: str = Field(description="What one undo reverses: the whole call.")
+    constraints_added: int = Field(
+        default=0,
+        description="Distance constraints created between the copies (arrays with "
+        "create_constraints only).",
+    )
+    skipped: int = Field(
+        default=0,
+        description="Objects left out because their kind cannot be mirrored (mirror_objects "
+        "refuses them instead; this is for the GUI's skip-and-report mode and stays 0 here).",
+    )
+
+
+class BooleanResult(BaseModel):
+    """Result of ``boolean_objects`` (#832): the one polygon that replaced the inputs."""
+
+    action: Literal["boolean_objects"] = Field(description="The action performed.")
+    operation: str = Field(description="'union', 'intersect' or 'subtract'.")
+    item_id: str = Field(description="The id of the new polygon.")
+    removed_item_ids: list[str] = Field(
+        description="The ids of the objects that were combined and are gone (undo brings "
+        "them back)."
+    )
+    vertex_count: int = Field(description="How many vertices the new polygon has.")
+    undo_description: str = Field(description="What one undo reverses: the whole call.")
+
+
+class ReplaceSpeciesResult(BaseModel):
+    """Result of ``replace_species`` (#832)."""
+
+    action: Literal["replace_species"] = Field(description="The action performed.")
+    species_key: str = Field(description="The species the plants now have (its scientific name).")
+    item_ids: list[str] = Field(description="The plants that were changed.")
+    skipped_item_ids: list[str] = Field(
+        description="Plants that already had that species and were left alone."
+    )
+    undo_description: str = Field(description="What one undo reverses: the whole call.")

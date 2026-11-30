@@ -1297,34 +1297,50 @@ class GardenPlannerApp(QMainWindow):
         menu.addSeparator()
 
         # Cut
-        cut_action = QAction(self.tr("Cu&t"), self)
-        cut_action.setShortcut(QKeySequence("Ctrl+X"))
+        cut_action = bind_action(
+            self.tr("Cu&t"),
+            op="cut_objects",
+            shortcut="Ctrl+X",
+            parent=self,
+            triggered=self._on_cut,
+        )
         cut_action.setStatusTip(self.tr("Cut selected objects"))
-        cut_action.triggered.connect(self._on_cut)
         self._set_action_icon(cut_action, "cut")
         menu.addAction(cut_action)
 
         # Copy
-        copy_action = QAction(self.tr("&Copy"), self)
-        copy_action.setShortcut(QKeySequence("Ctrl+C"))
+        copy_action = bind_action(
+            self.tr("&Copy"),
+            op="copy_objects",
+            shortcut="Ctrl+C",
+            parent=self,
+            triggered=self._on_copy,
+        )
         copy_action.setStatusTip(self.tr("Copy selected objects"))
-        copy_action.triggered.connect(self._on_copy)
         self._set_action_icon(copy_action, "copy")
         menu.addAction(copy_action)
 
         # Paste
-        paste_action = QAction(self.tr("&Paste"), self)
-        paste_action.setShortcut(QKeySequence("Ctrl+V"))
+        paste_action = bind_action(
+            self.tr("&Paste"),
+            op="paste_objects",
+            shortcut="Ctrl+V",
+            parent=self,
+            triggered=self._on_paste,
+        )
         paste_action.setStatusTip(self.tr("Paste objects from clipboard"))
-        paste_action.triggered.connect(self._on_paste)
         self._set_action_icon(paste_action, "paste")
         menu.addAction(paste_action)
 
         # Duplicate
-        duplicate_action = QAction(self.tr("Dupl&icate"), self)
-        duplicate_action.setShortcut(QKeySequence("Ctrl+D"))
+        duplicate_action = bind_action(
+            self.tr("Dupl&icate"),
+            op="duplicate_objects",
+            shortcut="Ctrl+D",
+            parent=self,
+            triggered=self._on_duplicate,
+        )
         duplicate_action.setStatusTip(self.tr("Duplicate selected objects"))
-        duplicate_action.triggered.connect(self._on_duplicate)
         self._set_action_icon(duplicate_action, "duplicate")
         menu.addAction(duplicate_action)
 

@@ -14,12 +14,16 @@
     "CompoundCommand"
   ],
   "check_placement": [],
+  "copy_objects": [],
   "create_layer": [
     "AddLayerCommand"
   ],
   "create_object": [
     "CreateItemCommand",
     "CreateItemsCommand"
+  ],
+  "cut_objects": [
+    "DeleteItemsCommand"
   ],
   "delete_layer": [
     "DeleteLayerCommand"
@@ -34,6 +38,9 @@
   ],
   "delete_vertex": [
     "DeleteVertexCommand"
+  ],
+  "duplicate_objects": [
+    "CreateItemsCommand"
   ],
   "edit_manual_task": [
     "EditManualTaskCommand"
@@ -79,6 +86,9 @@
   "objects_in": [],
   "objects_in_region": [],
   "open_plan": [],
+  "paste_objects": [
+    "CreateItemsCommand"
+  ],
   "plants_in_bed": [],
   "recommend_amendments": [],
   "record_soil_test": [

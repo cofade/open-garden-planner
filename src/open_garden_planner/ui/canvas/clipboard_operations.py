@@ -1,7 +1,6 @@
 """ClipboardOperations: one responsibility extracted from CanvasView."""
 from __future__ import annotations
 
-import contextlib
 import logging
 from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any, cast
@@ -12,9 +11,6 @@ from PyQt6.QtWidgets import QGraphicsItem
 
 from open_garden_planner.core import reference_points as ref
 from open_garden_planner.core.grid_offsets import grid_offsets
-from open_garden_planner.core.object_types import (
-    is_plant_parent_type,
-)
 
 if TYPE_CHECKING:
     from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
@@ -239,231 +235,106 @@ class ClipboardOperations:
     def copy_selected(self) -> None:
         """Copy selected items to clipboard (auto-includes plant-parent children)."""
         host = self._host
-        from open_garden_planner.ui.canvas.items import GardenItemMixin
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.editing import copy_items
 
         selected = list(cast("CanvasScene", host.scene()).selectedItems())
         if not selected:
             return
-
-        # Auto-include children of selected plant-parents (beds/containers/trellises)
-        selected_ids = {
-            item.item_id for item in selected if isinstance(item, GardenItemMixin)
-        }
-        for item in list(selected):
-            if isinstance(item, GardenItemMixin) and is_plant_parent_type(
-                item.object_type
-            ):
-                for child_id in item.child_item_ids:
-                    if child_id not in selected_ids:
-                        child = host._canvas_scene.find_item_by_id(child_id)
-                        if child is not None and child.parentItem() is None:
-                            selected.append(child)
-                            selected_ids.add(child_id)
-
-        # Sort bottom-to-top by current z before serializing so paste
-        # recreates the same relative stacking order (issue #338) --
-        # CreateItemsCommand adds items in list order, and each addItem
-        # ranks a new item above whatever's already been added.
-        selected.sort(key=lambda item: item.zValue())
-
-        from open_garden_planner.ui.guild_copy import scene_guild_member_ids
-
-        host._clipboard_guild_members = scene_guild_member_ids(cast("CanvasScene", host.scene()))
-        # Serialize selected items
-        host._clipboard = []
-        for item in selected:
-            obj_data = host._serialize_item(item)
-            if obj_data:
-                host._clipboard.append(obj_data)
-        host._clipboard = _normalized_copy_forest(host._clipboard)
-
-        # Show status message
-        if len(host._clipboard) > 0:
-            host.set_status_message(
-                QCoreApplication.translate("CanvasView", "Copied {count} item(s)").format(count=len(host._clipboard))
+        try:
+            outcome = copy_items(host.operation_context, selected)
+        except OperationRefused:
+            return  # nothing copyable: the clipboard keeps what it held
+        host.set_status_message(
+            QCoreApplication.translate("CanvasView", "Copied {count} item(s)").format(
+                count=outcome.stored
             )
-
+        )
 
     def cut_selected(self) -> None:
-        """Cut selected items (copy then delete)."""
+        """Cut selected items (copy then delete, ONE undo step)."""
         host = self._host
-        selected = cast("CanvasScene", host.scene()).selectedItems()
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.canvas.items.group_item import top_level_selection
+        from open_garden_planner.ui.operations.editing import cut_items
+
+        selected = top_level_selection(list(cast("CanvasScene", host.scene()).selectedItems()))
         if not selected:
             return
-
-        # Copy first
-        host.copy_selected()
-
-        # Then delete
-        if host._clipboard:
-            host._delete_selected_items()
-            host.set_status_message(
-                QCoreApplication.translate("CanvasView", "Cut {count} item(s)").format(count=len(host._clipboard))
+        # The "Delete Bed" question first: a cancelled cut copies nothing.
+        delete_plants = host._ask_delete_contained_plants(selected)
+        if delete_plants is None:
+            return
+        try:
+            outcome = cut_items(
+                host.operation_context,
+                selected,
+                delete_contained_plants=delete_plants,
+                note_commands=host._journal_note_commands,
             )
-
+        except OperationRefused:
+            return
+        host.set_status_message(
+            QCoreApplication.translate("CanvasView", "Cut {count} item(s)").format(
+                count=outcome.stored
+            )
+        )
 
     def paste(self) -> None:
         """Paste items from clipboard."""
-        item: QGraphicsItem | None
         host = self._host
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.editing import paste_clipboard
 
+        scene = cast("CanvasScene", host.scene())
         if not host._clipboard:
             host.set_status_message(QCoreApplication.translate("CanvasView", "Nothing to paste"))
             return
-
-        # Deselect all items
-        for item in cast("CanvasScene", host.scene()).selectedItems():
+        for item in scene.selectedItems():
             item.setSelected(False)
-
-        # Create new items from clipboard
-        pasted_items: list[QGraphicsItem] = []
-        from open_garden_planner.ui.guild_copy import copy_guild_records
-
-        records = _normalized_copy_forest(
-            copy_guild_records(
-                cast("CanvasScene", host.scene()),
-                host._clipboard,
-                getattr(host, "_clipboard_guild_members", None),
+        try:
+            outcome = paste_clipboard(host.operation_context, host._paste_offset, host._paste_offset)
+        except OperationRefused:
+            host.set_status_message(QCoreApplication.translate("CanvasView", "Nothing to paste"))
+            return
+        for item in outcome.items:
+            item.setSelected(True)
+        host.set_status_message(
+            QCoreApplication.translate("CanvasView", "Pasted {count} item(s)").format(
+                count=len(outcome.items)
             )
         )
-        new_ids = _new_item_ids(records)
-        for obj_data in records:
-            # Apply offset to position and strip item_ids so new UUIDs are minted (AUD-002)
-            obj_copy = _strip_item_ids(
-                _offset_item_dict(obj_data, host._paste_offset, host._paste_offset), new_ids
-            )
-
-            # Deserialize the item (gets a new UUID)
-            item = host._deserialize_item(obj_copy)
-            if item:
-                host._restore_layer_id(item, obj_copy)
-                pasted_items.append(item)
-
-        # Rebuild parent-child relationships with new UUIDs
-        if pasted_items:
-            # Links were already remapped through the whole copied tree by
-            # ``_strip_item_ids``; clearing and rebuilding them only for
-            # top-level items would split a nested bed's claim from its plant
-            # (#1022 review). CreateItemsCommand reconciles copied plants from
-            # geometry and records the restored prior link for undo.
-            from open_garden_planner.core import CreateItemsCommand
-
-            created = _with_house_ridges(pasted_items)
-            if not created:
-                # A lone ROOF_RIDGE is derived geometry and is dropped with its
-                # owner link; reporting "Pasted 1" and pushing an empty command
-                # would both lie and add a no-op undo step (round-7 review P2).
-                host.set_status_message(
-                    QCoreApplication.translate("CanvasView", "Nothing to paste")
-                )
-                return
-            command = CreateItemsCommand(
-                cast("CanvasScene", host.scene()), created, "pasted objects"
-            )
-            host._command_manager.execute(command)
-
-            # Select the pasted items
-            for item in pasted_items:
-                item.setSelected(True)
-
-            host.set_status_message(
-                QCoreApplication.translate("CanvasView", "Pasted {count} item(s)").format(count=len(pasted_items))
-            )
-
 
     def duplicate_selected(self) -> None:
         """Duplicate selected items (copy and paste in one action)."""
-        item: QGraphicsItem | None
         host = self._host
-        from open_garden_planner.ui.canvas.items import GardenItemMixin
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.editing import duplicate_items
 
-        selected = list(cast("CanvasScene", host.scene()).selectedItems())
+        scene = cast("CanvasScene", host.scene())
+        selected = list(scene.selectedItems())
         if not selected:
             host.set_status_message(QCoreApplication.translate("CanvasView", "Nothing to duplicate"))
             return
-
-        # Auto-include children of selected plant-parents (beds/containers/trellises)
-        selected_ids = {
-            item.item_id for item in selected if isinstance(item, GardenItemMixin)
-        }
-        for item in list(selected):
-            if isinstance(item, GardenItemMixin) and is_plant_parent_type(
-                item.object_type
-            ):
-                for child_id in item.child_item_ids:
-                    if child_id not in selected_ids:
-                        child = host._canvas_scene.find_item_by_id(child_id)
-                        if child is not None and child.parentItem() is None:
-                            selected.append(child)
-                            selected_ids.add(child_id)
-
-        # Sort bottom-to-top by current z before serializing so the
-        # duplicates keep the same relative stacking order (issue #338) --
-        # CreateItemsCommand adds items in list order, and each addItem
-        # ranks a new item above whatever's already been added.
-        selected.sort(key=lambda item: item.zValue())
-
-        # Serialize selected items directly (don't modify clipboard)
-        source_data: list[dict[str, Any]] = []
-        for item in selected:
-            obj_data = host._serialize_item(item)
-            if obj_data:
-                source_data.append(obj_data)
-
-        if not source_data:
-            return
-
-        # Deselect all items
-        for item in cast("CanvasScene", host.scene()).selectedItems():
-            item.setSelected(False)
-
-        # Create new items with offset
-        duplicated_items: list[QGraphicsItem] = []
-        from open_garden_planner.ui.guild_copy import copy_guild_records
-
-        source_data = _normalized_copy_forest(
-            copy_guild_records(cast("CanvasScene", host.scene()), source_data)
-        )
-        new_ids = _new_item_ids(source_data)
-        for obj_data in source_data:
-            obj_copy = _strip_item_ids(
-                _offset_item_dict(obj_data, host._paste_offset, host._paste_offset), new_ids
+        try:
+            outcome = duplicate_items(
+                host.operation_context, selected, host._paste_offset, host._paste_offset
             )
-
-            # Deserialize the item
-            item = host._deserialize_item(obj_copy)
-            if item:
-                host._restore_layer_id(item, obj_copy)
-                duplicated_items.append(item)
-
-        # Rebuild parent-child relationships with new UUIDs
-        if duplicated_items:
-            # The whole-tree remap already owns both link fields; rebuilding
-            # them from top-level records only would corrupt a nested pair
-            # (#1022 review).
-            from open_garden_planner.core import CreateItemsCommand
-
-            created = _with_house_ridges(duplicated_items)
-            if not created:
+        except OperationRefused as refused:
+            if refused.code != "nothing_copyable":
                 host.set_status_message(
                     QCoreApplication.translate("CanvasView", "Nothing to duplicate")
                 )
-                return
-            command = CreateItemsCommand(
-                cast("CanvasScene", host.scene()), created, "duplicated objects"
+            return
+        for item in scene.selectedItems():
+            item.setSelected(False)
+        for item in outcome.items:
+            item.setSelected(True)
+        host.set_status_message(
+            QCoreApplication.translate("CanvasView", "Duplicated {count} item(s)").format(
+                count=len(outcome.items)
             )
-            host._command_manager.execute(command)
-
-            # Select the duplicated items
-            for item in duplicated_items:
-                item.setSelected(True)
-
-            host.set_status_message(
-                QCoreApplication.translate("CanvasView", "Duplicated {count} item(s)").format(
-                    count=len(duplicated_items)
-                )
-            )
-
+        )
 
     def create_linear_array(self) -> None:
         """Create a linear array from the single selected item."""
@@ -1018,33 +889,11 @@ class ClipboardOperations:
     def _restore_layer_id(self, item: QGraphicsItem, obj: dict[str, Any]) -> None:
         """Apply a clipboard dict's ``layer_id`` (if any) onto *item*.
 
-        The clipboard's ``layer_id`` can outlive its source: paste after a
-        File -> New Plan (fresh layer UUIDs), or paste into a different
-        scene, means the copied id no longer resolves. Applying it blindly
-        would give the pasted item a dangling ``layer_id`` -- invisible to
-        the layer's visibility/lock, filtered out of stacking/arrange, and
-        written to disk as an orphan reference. Only apply it when it still
-        resolves in the *target* scene; otherwise fall back to the active
-        layer (if any), else leave the item layer-less.
+        The one rule lives in ``ui.operations.editing.restore_layer_id``.
         """
-        host = self._host
-        from uuid import UUID
+        from open_garden_planner.ui.operations.editing import restore_layer_id
 
-        from open_garden_planner.ui.canvas.items import GardenItemMixin
-
-        if not isinstance(item, GardenItemMixin):
-            return
-        scene = cast("CanvasScene", host.scene())
-        layer_id_str = obj.get("layer_id")
-        resolved: UUID | None = None
-        if layer_id_str:
-            with contextlib.suppress(ValueError, TypeError):
-                candidate = UUID(layer_id_str)
-                if scene is not None and scene.get_layer_by_id(candidate) is not None:
-                    resolved = candidate
-        if resolved is None and scene is not None and scene.active_layer is not None:
-            resolved = scene.active_layer.id
-        item.layer_id = resolved
+        restore_layer_id(cast("CanvasScene", self._host.scene()), item, obj)
 
 
     def _serialize_item_core(self, item: QGraphicsItem) -> dict[str, Any] | None:

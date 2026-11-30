@@ -887,8 +887,7 @@ DERIVING: dict[str, dict[str, str]] = {
     "ui/canvas/items/polyline_item.py": {"clone_with_points": "clone_with_points"},
     "ui/canvas/canvas_view.py": {"boolean_operation": "boolean merge"},
     "ui/canvas/clipboard_operations.py": {
-        "paste": "clipboard", "duplicate_selected": "duplicate", "create_linear_array": "arrays",
-        "create_grid_array": "arrays", "create_circular_array": "arrays",
+        "create_linear_array": "arrays", "create_grid_array": "arrays", "create_circular_array": "arrays",
         "create_array_along_path": "arrays",
     },
 }

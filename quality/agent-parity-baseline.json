@@ -72,7 +72,7 @@
     "CircularArrayCommand": 1,
     "CompoundCommand": 9,
     "CreateItemCommand": 4,
-    "CreateItemsCommand": 6,
+    "CreateItemsCommand": 4,
     "DeleteCameraTourCommand": 1,
     "DeleteHarvestRecordCommand": 1,
     "DeleteJournalNoteCommand": 2,
@@ -120,7 +120,7 @@
     "UngroupCommand": 1
   },
   "G1_stack_calls": {
-    "execute": 98,
+    "execute": 96,
     "register_applied": 8,
     "register_applied_with_membership": 9
   },
@@ -210,11 +210,11 @@
   },
   "G3_constructions": {},
   "g7": {
-    "qaction": 115,
+    "qaction": 111,
     "qshortcut": 1,
     "add_action_text": 83,
     "connect:clicked": 144,
-    "connect:triggered": 132,
+    "connect:triggered": 128,
     "connect:toggled": 29,
     "connect:activated": 2,
     "connect:currentIndexChanged": 48,
@@ -260,17 +260,13 @@
       "Key_Up"
     ],
     "key:CanvasView.keyPressEvent": [
-      "Key_C",
-      "Key_D",
       "Key_Delete",
       "Key_Down",
       "Key_Escape",
       "Key_G",
       "Key_Left",
       "Key_Right",
-      "Key_Up",
-      "Key_V",
-      "Key_X"
+      "Key_Up"
     ],
     "key:ChamferTool.key_press": [
       "Key_D"

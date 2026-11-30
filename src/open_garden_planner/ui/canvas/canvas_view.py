@@ -185,6 +185,7 @@ from open_garden_planner.ui.canvas.sun_legend import (
     sun_legend_picture,
     sun_legend_size,
 )
+from open_garden_planner.ui.operations.binding import declare_key
 from open_garden_planner.ui.operations.context import OpContext
 from open_garden_planner.ui.operations.objects import (
     bed_link_command,
@@ -3714,7 +3715,8 @@ class CanvasView(QGraphicsView):
 
         # Handle Copy (Ctrl+C)
         if (
-            event.key() == Qt.Key.Key_C
+            event.key()
+            == declare_key("CanvasView.keyPressEvent", Qt.Key.Key_C, op="copy_objects")
             and event.modifiers() & Qt.KeyboardModifier.ControlModifier
         ):
             self.copy_selected()
@@ -3723,7 +3725,8 @@ class CanvasView(QGraphicsView):
 
         # Handle Cut (Ctrl+X)
         if (
-            event.key() == Qt.Key.Key_X
+            event.key()
+            == declare_key("CanvasView.keyPressEvent", Qt.Key.Key_X, op="cut_objects")
             and event.modifiers() & Qt.KeyboardModifier.ControlModifier
         ):
             self.cut_selected()
@@ -3732,7 +3735,8 @@ class CanvasView(QGraphicsView):
 
         # Handle Paste (Ctrl+V)
         if (
-            event.key() == Qt.Key.Key_V
+            event.key()
+            == declare_key("CanvasView.keyPressEvent", Qt.Key.Key_V, op="paste_objects")
             and event.modifiers() & Qt.KeyboardModifier.ControlModifier
         ):
             self.paste()
@@ -3741,7 +3745,8 @@ class CanvasView(QGraphicsView):
 
         # Handle Duplicate (Ctrl+D)
         if (
-            event.key() == Qt.Key.Key_D
+            event.key()
+            == declare_key("CanvasView.keyPressEvent", Qt.Key.Key_D, op="duplicate_objects")
             and event.modifiers() & Qt.KeyboardModifier.ControlModifier
         ):
             self.duplicate_selected()
@@ -4000,41 +4005,9 @@ class CanvasView(QGraphicsView):
         if not selected:
             return
 
-        # Check for plant-parents (beds/containers/trellises) with children
-        beds_with_children = [
-            item
-            for item in iter_plant_parents(selected)
-            if item.has_children
-        ]
-
-        delete_contained_plants = False
-        if beds_with_children:
-            from PyQt6.QtWidgets import QMessageBox
-
-            msg = QMessageBox(self)
-            msg.setWindowTitle(self.tr("Delete Bed"))
-            msg.setText(
-                self.tr(
-                    "The selected bed(s) contain plants. What would you like to do?"
-                )
-            )
-            delete_all_btn = msg.addButton(
-                self.tr("Delete bed and plants"),
-                QMessageBox.ButtonRole.DestructiveRole,
-            )
-            msg.addButton(
-                self.tr("Keep plants"),
-                QMessageBox.ButtonRole.AcceptRole,
-            )
-            cancel_btn = msg.addButton(QMessageBox.StandardButton.Cancel)
-            msg.exec()
-
-            clicked = msg.clickedButton()
-            if clicked == cancel_btn:
-                return
-            # "Keep plants": DeleteItemsCommand detaches the children on execute
-            # and reattaches them on undo.
-            delete_contained_plants = clicked == delete_all_btn
+        delete_contained_plants = self._ask_delete_contained_plants(selected)
+        if delete_contained_plants is None:
+            return
 
         delete_items(
             self.operation_context,
@@ -4042,6 +4015,45 @@ class CanvasView(QGraphicsView):
             delete_contained_plants=delete_contained_plants,
             note_commands=self._journal_note_commands,
         )
+
+    def _ask_delete_contained_plants(self, selected: list[Any]) -> bool | None:
+        """The "Delete Bed" question for a delete or a cut: ``True`` deletes the plants too.
+
+        Asked only when a selected plant-parent (bed, container, trellis) holds plants.
+        Returns ``False`` for "Keep plants" (``DeleteItemsCommand`` detaches the children
+        on execute and reattaches them on undo), and ``None`` when the user cancels.
+        """
+        beds_with_children = [
+            item
+            for item in iter_plant_parents(selected)
+            if item.has_children
+        ]
+        if not beds_with_children:
+            return False
+        from PyQt6.QtWidgets import QMessageBox
+
+        msg = QMessageBox(self)
+        msg.setWindowTitle(self.tr("Delete Bed"))
+        msg.setText(
+            self.tr(
+                "The selected bed(s) contain plants. What would you like to do?"
+            )
+        )
+        delete_all_btn = msg.addButton(
+            self.tr("Delete bed and plants"),
+            QMessageBox.ButtonRole.DestructiveRole,
+        )
+        msg.addButton(
+            self.tr("Keep plants"),
+            QMessageBox.ButtonRole.AcceptRole,
+        )
+        cancel_btn = msg.addButton(QMessageBox.StandardButton.Cancel)
+        msg.exec()
+
+        clicked = msg.clickedButton()
+        if clicked == cancel_btn:
+            return None
+        return bool(clicked == delete_all_btn)
 
     def _journal_note_commands(self, pins: list[Any]) -> list[Any]:
         """The ProjectData-linked note commands for deleted journal pins.

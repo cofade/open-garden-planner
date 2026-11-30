@@ -6075,7 +6075,11 @@
         "new_plan",
         "open_plan",
         "render_canvas_image",
-        "render_3d_view"
+        "render_3d_view",
+        "duplicate_objects",
+        "copy_objects",
+        "cut_objects",
+        "paste_objects"
       ],
       "tools": [
         {
@@ -7006,6 +7010,76 @@
         {
           "annotations": {
             "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Copy objects into the app's clipboard, as Edit > Copy does (not an undo step).\n\n            The clipboard is the app's own list, not the system clipboard: the plan\n            does not change, nothing is added to the undo history, and a second call\n            REPLACES what the clipboard held. The plants of a copied bed, container or\n            trellis travel with it. Paste with paste_objects.\n\n            Returns how many top-level objects the clipboard holds (stored) and how\n            many were left out because their kind cannot be copied (dropped).\n\n            Fails if item_ids is empty or names an object twice, if an id is unknown,\n            a group member (address the group), a journal pin or on a locked layer,\n            or if none of the objects can be copied (the clipboard is then unchanged).\n\n            Args:\n                item_ids: Ids of the objects to copy (from list_objects).\n            ",
+          "inputSchema": {
+            "properties": {
+              "item_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              }
+            },
+            "required": [
+              "item_ids"
+            ],
+            "title": "copy_objectsArguments",
+            "type": "object"
+          },
+          "name": "copy_objects",
+          "outputSchema": {
+            "description": "Result of ``copy_objects`` and ``cut_objects`` (#832): what the clipboard now holds.",
+            "properties": {
+              "action": {
+                "description": "The action performed.",
+                "enum": [
+                  "copy_objects",
+                  "cut_objects"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "dropped": {
+                "description": "How many of the asked-for objects (or the plants that travel with a bed) were left out because their kind cannot be copied.",
+                "title": "Dropped",
+                "type": "integer"
+              },
+              "stored": {
+                "description": "How many top-level objects the clipboard holds now. The plants of a copied bed travel with it and are counted in it, not separately.",
+                "title": "Stored",
+                "type": "integer"
+              },
+              "undo_description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "What one undo reverses: the delete of a cut. Null for copy_objects, which changes nothing in the plan and is not an undo step.",
+                "title": "Undo Description"
+              }
+            },
+            "required": [
+              "action",
+              "stored",
+              "dropped",
+              "undo_description"
+            ],
+            "title": "ClipboardResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
             "idempotentHint": false,
             "openWorldHint": false,
             "readOnlyHint": false
@@ -7742,6 +7816,81 @@
               "undo_description"
             ],
             "title": "WriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Copy objects into the app's clipboard, then delete them (one undoable step).\n\n            Edit > Cut: copy_objects followed by delete_object for every object. Their\n            linked roof ridges, constraints and journal notes go with them, all in one\n            step. One undo brings the objects back; it does not empty the clipboard\n            (a clipboard is not plan data).\n\n            contained_plants answers the GUI's \"Delete Bed\" question for a bed,\n            container or trellis that holds plants: \"keep\" detaches the plants and\n            leaves them in the plan, \"delete\" deletes them too. The clipboard holds\n            the bed WITH its plants either way. Paste with paste_objects.\n\n            Fails (nothing changes, the clipboard is unchanged) if item_ids is empty\n            or names an object twice, if an id is unknown, a group member (address\n            the group), a journal pin or on a locked layer, if contained_plants is\n            neither \"keep\" nor \"delete\", or if none of the objects can be copied.\n\n            Args:\n                item_ids: Ids of the objects to cut (from list_objects).\n                contained_plants: \"keep\" (default) or \"delete\": what happens to the\n                    plants of a cut bed.\n            ",
+          "inputSchema": {
+            "properties": {
+              "contained_plants": {
+                "default": "keep",
+                "title": "Contained Plants",
+                "type": "string"
+              },
+              "item_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              }
+            },
+            "required": [
+              "item_ids"
+            ],
+            "title": "cut_objectsArguments",
+            "type": "object"
+          },
+          "name": "cut_objects",
+          "outputSchema": {
+            "description": "Result of ``copy_objects`` and ``cut_objects`` (#832): what the clipboard now holds.",
+            "properties": {
+              "action": {
+                "description": "The action performed.",
+                "enum": [
+                  "copy_objects",
+                  "cut_objects"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "dropped": {
+                "description": "How many of the asked-for objects (or the plants that travel with a bed) were left out because their kind cannot be copied.",
+                "title": "Dropped",
+                "type": "integer"
+              },
+              "stored": {
+                "description": "How many top-level objects the clipboard holds now. The plants of a copied bed travel with it and are counted in it, not separately.",
+                "title": "Stored",
+                "type": "integer"
+              },
+              "undo_description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "What one undo reverses: the delete of a cut. Null for copy_objects, which changes nothing in the plan and is not an undo step.",
+                "title": "Undo Description"
+              }
+            },
+            "required": [
+              "action",
+              "stored",
+              "dropped",
+              "undo_description"
+            ],
+            "title": "ClipboardResult",
             "type": "object"
           }
         },
@@ -8733,6 +8882,99 @@
               "undo_description"
             ],
             "title": "WriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Duplicate objects, placing the copies (dx, dy) cm from the originals (one undoable step).\n\n            Edit > Duplicate (Ctrl+D): new ids, the same layer, the plants of a\n            duplicated bed, container or trellis copied with it and re-linked to the\n            copy, a fresh roof ridge for every copied house. The in-app clipboard is\n            not touched.\n\n            The offset is in scene centimetres, CAD Y-up: a positive dx moves the\n            copy EAST, a positive dy moves it NORTH (up the plan). The defaults\n            (20, 20) put the copy up and to the right, as Ctrl+D does. The offset\n            is not cumulative: two duplicates with the same offset sit on the same\n            spot. To place a copy SOUTH pass a NEGATIVE dy.\n\n            Fails (nothing changes) if item_ids is empty or names an object twice,\n            if an id is unknown, a group member (address the group), a journal pin\n            or on a locked layer, or if an object's kind cannot be copied (the\n            message names it). One undo removes every copy.\n\n            Args:\n                item_ids: Ids of the objects to duplicate (from list_objects).\n                dx: Eastward offset of the copies in cm (negative = west).\n                dy: Northward offset of the copies in cm (negative = south).\n            ",
+          "inputSchema": {
+            "properties": {
+              "dx": {
+                "default": 20.0,
+                "title": "Dx",
+                "type": "number"
+              },
+              "dy": {
+                "default": 20.0,
+                "title": "Dy",
+                "type": "number"
+              },
+              "item_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              }
+            },
+            "required": [
+              "item_ids"
+            ],
+            "title": "duplicate_objectsArguments",
+            "type": "object"
+          },
+          "name": "duplicate_objects",
+          "outputSchema": {
+            "description": "Result of a tool that adds new objects: paste, duplicate, an array, a mirror (#832).",
+            "properties": {
+              "action": {
+                "description": "The action performed.",
+                "enum": [
+                  "paste_objects",
+                  "duplicate_objects",
+                  "create_linear_array",
+                  "create_grid_array",
+                  "create_circular_array",
+                  "create_array_along_path",
+                  "mirror_objects"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "constraints_added": {
+                "default": 0,
+                "description": "Distance constraints created between the copies (arrays with create_constraints only).",
+                "title": "Constraints Added",
+                "type": "integer"
+              },
+              "count": {
+                "description": "How many objects item_ids holds.",
+                "title": "Count",
+                "type": "integer"
+              },
+              "item_ids": {
+                "description": "The ids of the NEW objects, in the order they were made (a mirror in Move mode reports the originals' ids, which the reflected objects keep). A roof ridge built beside a copied house is not listed.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              },
+              "skipped": {
+                "default": 0,
+                "description": "Objects left out because their kind cannot be mirrored (mirror_objects refuses them instead; this is for the GUI's skip-and-report mode and stays 0 here).",
+                "title": "Skipped",
+                "type": "integer"
+              },
+              "undo_description": {
+                "description": "What one undo reverses: the whole call.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "item_ids",
+              "count",
+              "undo_description"
+            ],
+            "title": "CopiesResult",
             "type": "object"
           }
         },
@@ -14186,6 +14428,89 @@
               "was_dirty"
             ],
             "title": "PlanLifecycleResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Paste the app's clipboard, (dx, dy) cm from where it was copied (one undoable step).\n\n            Edit > Paste: new ids, each copy on the layer it was copied from (the\n            active layer if that layer is gone), plants re-linked to their copied bed,\n            a fresh roof ridge for every copied house. Fill the clipboard first with\n            copy_objects or cut_objects; the clipboard stays filled, so it can be\n            pasted again.\n\n            The offset is in scene centimetres, CAD Y-up, measured from the ORIGINAL\n            positions: a positive dx moves the copy EAST, a positive dy moves it NORTH\n            (up the plan); pass a NEGATIVE dy to paste south. It is not cumulative:\n            pasting twice with the same offset puts both copies on the same spot.\n\n            Fails (nothing changes) if the clipboard is empty. One undo removes every\n            pasted object.\n\n            Args:\n                dx: Eastward offset of the pasted objects in cm (negative = west).\n                dy: Northward offset of the pasted objects in cm (negative = south).\n            ",
+          "inputSchema": {
+            "properties": {
+              "dx": {
+                "default": 20.0,
+                "title": "Dx",
+                "type": "number"
+              },
+              "dy": {
+                "default": 20.0,
+                "title": "Dy",
+                "type": "number"
+              }
+            },
+            "title": "paste_objectsArguments",
+            "type": "object"
+          },
+          "name": "paste_objects",
+          "outputSchema": {
+            "description": "Result of a tool that adds new objects: paste, duplicate, an array, a mirror (#832).",
+            "properties": {
+              "action": {
+                "description": "The action performed.",
+                "enum": [
+                  "paste_objects",
+                  "duplicate_objects",
+                  "create_linear_array",
+                  "create_grid_array",
+                  "create_circular_array",
+                  "create_array_along_path",
+                  "mirror_objects"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "constraints_added": {
+                "default": 0,
+                "description": "Distance constraints created between the copies (arrays with create_constraints only).",
+                "title": "Constraints Added",
+                "type": "integer"
+              },
+              "count": {
+                "description": "How many objects item_ids holds.",
+                "title": "Count",
+                "type": "integer"
+              },
+              "item_ids": {
+                "description": "The ids of the NEW objects, in the order they were made (a mirror in Move mode reports the originals' ids, which the reflected objects keep). A roof ridge built beside a copied house is not listed.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              },
+              "skipped": {
+                "default": 0,
+                "description": "Objects left out because their kind cannot be mirrored (mirror_objects refuses them instead; this is for the GUI's skip-and-report mode and stays 0 here).",
+                "title": "Skipped",
+                "type": "integer"
+              },
+              "undo_description": {
+                "description": "What one undo reverses: the whole call.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "item_ids",
+              "count",
+              "undo_description"
+            ],
+            "title": "CopiesResult",
             "type": "object"
           }
         },
