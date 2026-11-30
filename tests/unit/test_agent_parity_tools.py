@@ -91,6 +91,7 @@ def test_the_static_operations_equal_the_live_registry() -> None:
     assert set(surface.operations) == set(OPERATIONS)
     for name, decl in surface.operations.items():
         assert tuple(p.name for p in decl.params) == OPERATIONS[name].params, name
+        assert decl.effect == OPERATIONS[name].effect, name
 
 
 def test_the_delete_object_gap_is_a_known_gap_not_an_exemption() -> None:
@@ -231,6 +232,21 @@ def test_an_exemption_for_no_operation_fails(copy: Path) -> None:
     assert check(copy) == [
         "quality/agent-parity-exemptions.json: no_such_op is exempted but is not an "
         "operation; drop the entry"
+    ]
+
+
+def test_a_resource_reaching_a_write_operation_fails(copy: Path) -> None:
+    """A resource or prompt may only read; ``rename_layer`` is a plan write."""
+    plant(copy, "agent_api/tools/probe.py", (
+        "async def register(r, providers):\n"
+        "    @r.resource('garden://probe')\n"
+        "    async def probe_resource() -> dict:\n"
+        "        return providers.call('rename_layer', layer_id='x', name='y')\n"
+    ))
+    assert check(copy) == [
+        f"{PKG}/agent_api/tools/probe.py:4: G4: the resource garden://probe reaches the "
+        "operation rename_layer, whose effect is 'plan_write'. Fix: only a tool may reach an "
+        "operation that changes something; a resource or prompt may only read"
     ]
 
 

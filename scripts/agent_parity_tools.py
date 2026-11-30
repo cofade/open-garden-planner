@@ -14,6 +14,8 @@ What the gate checks:
 - every **operation** is reached by at least one tool, resource or prompt (the
   whole agent-facing surface: the plant lists are read through the resource
   ``garden://plant-lists``), or it is listed in ``quality/agent-parity-exemptions.json``;
+  a resource or prompt may reach only a READ operation (``effect="read"``): one that
+  reaches a write fails, and does not count as reaching it;
 - every **exemption** names an operation that exists and that no handler reaches
   (a dead exemption fails);
 - every call binds its arguments the way ``OperationSpec.bind`` does: by name only
@@ -62,6 +64,8 @@ class OpDecl:
     rel: str
     line: int
     params: tuple[Param, ...]
+    #: The decorator's ``effect=`` literal; None when it is not a literal.
+    effect: str | None = None
 
 
 @dataclass(frozen=True)
@@ -201,7 +205,10 @@ def scan_surface(root: Path) -> Surface:
                         f"twice (also {PACKAGE}/{operations[name].rel}:{operations[name].line})"
                     )
                     continue
-                operations[name] = OpDecl(name, rel, node.lineno, _params(node, skip_first=True))
+                operations[name] = OpDecl(
+                    name, rel, node.lineno, _params(node, skip_first=True),
+                    _literal(_keyword(found[1], "effect")),
+                )
     handlers: list[Handler] = []
     tool_files = list(_files(base / TOOLS_DIR))
     for path in tool_files:
@@ -258,6 +265,14 @@ def check_g4(surface: Surface, exemptions: Any) -> list[str]:
                     f"{site}: G4: {handler.kind} {handler.name} names the operation "
                     f"{call.operation!r}, which is not registered. Fix: declare it with "
                     f"@operation in {PACKAGE}/{OPERATIONS_DIR}/, or call an existing one"
+                )
+                continue
+            if handler.kind != "tool" and spec.effect != "read":
+                errors.append(
+                    f"{site}: G4: the {handler.kind} {handler.name} reaches the operation "
+                    f"{call.operation}, whose effect is {spec.effect!r}. Fix: only a tool may "
+                    "reach an operation that changes something; a resource or prompt may "
+                    "only read"
                 )
                 continue
             reached.setdefault(call.operation, []).append(handler)
