@@ -176,7 +176,9 @@ def plant_details_command(item: Any, values: Mapping[str, Any]) -> Command:
     instance_command, new = _instance_edit(item, instance_changes)
     commands: list[Command] = [] if instance_command is None else [instance_command]
     # each date is checked against the instance as it will be after this request
-    dates = {key: values[key] for key in DATE_FIELDS if key in values}
+    # an empty text removes a date, as it removes an instance field
+    dates = {key: (None if values[key] == "" else values[key])
+             for key in DATE_FIELDS if key in values}
     after = dict(new)
     after.update({key: value for key, value in dates.items() if value is not None})
     for key in [k for k, v in dates.items() if v is None]:

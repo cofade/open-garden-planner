@@ -403,6 +403,21 @@ def test_plant_details_of_a_non_plant_are_refused(ctx: OpContext) -> None:
         ops.set_plant_details(ctx, item_id=_id(bed), details={"notes": "x"})
 
 
+@pytest.mark.parametrize("empty", [None, ""])
+def test_an_empty_text_or_null_removes_a_date(ctx: OpContext, tree: Any, empty: Any) -> None:
+    """The description says null or an empty text removes a value, dates included."""
+    ops.set_plant_details(ctx, item_id=_id(tree), details={
+        "planting_date": "2026-05-01", "removal_date": "2026-09-01"})
+    # the removal is also what the cross-date check sees: a later planting is no
+    # conflict with a removal this same call takes away
+    ops.set_plant_details(ctx, item_id=_id(tree), details={
+        "removal_date": empty, "planting_date": "2026-10-01"})
+    assert ops.get_plant_details(ctx, item_id=_id(tree))["dates"] == {
+        "planting_date": "2026-10-01", "removal_date": None}
+    ops.set_plant_details(ctx, item_id=_id(tree), details={"planting_date": empty})
+    assert "planting_date" not in tree.metadata["plant_instance"]
+
+
 def test_the_same_plant_details_again_are_refused(ctx: OpContext, tree: Any) -> None:
     details = {"notes": "prune in March", "planting_date": "2026-03-01"}
     ops.set_plant_details(ctx, item_id=_id(tree), details=details)
