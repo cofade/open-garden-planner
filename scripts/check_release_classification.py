@@ -49,7 +49,7 @@ def is_executable_path(path: str) -> bool:
     return norm in ("pyproject.toml", "uv.lock", "pylock.toml")
 
 
-_SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+$")
+_SEMVER_RE = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+", re.ASCII)
 
 
 def _exact_equal(left: Any, right: Any) -> bool:
@@ -121,8 +121,8 @@ def _is_editable_project_lock_version_bump(
         if (
             not isinstance(old_ver, str)
             or not isinstance(new_ver, str)
-            or not _SEMVER_RE.match(old_ver)
-            or not _SEMVER_RE.match(new_ver)
+            or _SEMVER_RE.fullmatch(old_ver) is None
+            or _SEMVER_RE.fullmatch(new_ver) is None
             or old_ver == new_ver
         ):
             return False
@@ -160,9 +160,11 @@ def is_version_sync_diff(
             return False
         diff = proc.stdout
         patterns = {
-            "pyproject.toml": re.compile(r'^version\s*=\s*["\']\d+\.\d+\.\d+["\']$'),
+            "pyproject.toml": re.compile(
+                r'version\s*=\s*["\'][0-9]+\.[0-9]+\.[0-9]+["\']', re.ASCII
+            ),
             "src/open_garden_planner/__init__.py": re.compile(
-                r'^__version__\s*=\s*["\']\d+\.\d+\.\d+["\']$'
+                r'__version__\s*=\s*["\'][0-9]+\.[0-9]+\.[0-9]+["\']', re.ASCII
             ),
         }
         # Split unified diff per file so each changed file must replace its own
@@ -204,14 +206,14 @@ def is_version_sync_diff(
                     raw = line[1:].rstrip()
                     if not raw or raw.lstrip().startswith("#"):
                         continue
-                    if not pat.match(raw):
+                    if pat.fullmatch(raw) is None:
                         return False
                     added += 1
                 elif line.startswith("-"):
                     raw = line[1:].rstrip()
                     if not raw or raw.lstrip().startswith("#"):
                         continue
-                    if not pat.match(raw):
+                    if pat.fullmatch(raw) is None:
                         return False
                     removed += 1
             if added == 0 or added != removed:

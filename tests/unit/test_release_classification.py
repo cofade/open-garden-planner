@@ -380,7 +380,15 @@ def test_lock_version_bump_rejects_type_change_and_non_semver() -> None:
         'version = 1\n[[package]]\nname = "open-garden-planner"\n'
         'version = "invalid"\nsource = { editable = "." }\n'
     )
-    for after_lock in (bad_type_lock, bad_semver_lock):
+    bad_newline_lock = (
+        'version = 1\n[[package]]\nname = "open-garden-planner"\n'
+        'version = "1.45.0\\n"\nsource = { editable = "." }\n'
+    )
+    bad_unicode_lock = (
+        'version = 1\n[[package]]\nname = "open-garden-planner"\n'
+        'version = "\u0661.45.0"\nsource = { editable = "." }\n'
+    )
+    for after_lock in (bad_type_lock, bad_semver_lock, bad_newline_lock, bad_unicode_lock):
         def fake_run(
             cmd: list[str], *args: Any, _after: str = after_lock, **kwargs: Any
         ) -> subprocess.CompletedProcess[str]:
