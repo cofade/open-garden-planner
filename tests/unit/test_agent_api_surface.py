@@ -64,6 +64,46 @@ def test_live_surface_matches_snapshot(live: dict[str, Any]) -> None:
     assert ok, message
 
 
+#: Capitals in a description that look like a type name but are not one, each for
+#: its reason: prose ("a resize of a BED", "a DISPLAY STRING"), a codebase constant
+#: named as one, and a date format.
+_NOT_TYPE_NAMES = frozenset({"BED", "STRING", "SEASON_SEGMENTS", "YYYY"})
+
+
+def _descriptions(node: Any) -> list[str]:
+    if isinstance(node, dict):
+        out = [v for k, v in node.items() if k == "description" and isinstance(v, str)]
+        return out + [d for v in node.values() for d in _descriptions(v)]
+    if isinstance(node, list):
+        return [d for v in node for d in _descriptions(v)]
+    return []
+
+
+def test_every_type_name_a_description_mentions_is_a_real_one(live: dict[str, Any]) -> None:
+    """A capitalised word that looks like an enum member name is one (#816 review:
+    change_object_type's example named "TERRACE", which is TERRACE_PATIO).
+
+    It looks like one when it holds an underscore, is quoted, or is one word of an
+    ``ObjectType`` member's name (TERRACE of TERRACE_PATIO). It must then be a member
+    of ``ObjectType`` or of the published choice lists (fill pattern, stroke style,
+    path/fence style), or be one of the few listed exceptions.
+    """
+    from open_garden_planner.core import object_properties as op
+    from open_garden_planner.core.object_types import ObjectType
+
+    members = set(ObjectType.__members__)
+    known = members | set(op.FILL_PATTERNS) | set(op.STROKE_STYLES) | set(op.PATH_FENCE_STYLES)
+    words = {part for name in members for part in name.split("_")}
+    wrong = set()
+    for text in set(_descriptions(live)):
+        for match in re.finditer(r"[A-Z][A-Z0-9_]{2,}", text):
+            token, before = match.group(), text[match.start() - 1: match.start()]
+            looks_like = "_" in token or before in ("'", '"') or token in words
+            if looks_like and token not in known and token not in _NOT_TYPE_NAMES:
+                wrong.add((token, text[max(0, match.start() - 50): match.end()]))
+    assert not wrong, sorted(wrong)
+
+
 def test_committed_file_is_canonical() -> None:
     """The file is exactly what ``--update`` writes: sorted keys, LF, final newline."""
     raw = snap.SNAPSHOT_PATH.read_bytes()

@@ -110,9 +110,10 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             WARNING: a shape's fill and stroke are reset to the new type's
             default style, exactly as when the user changes the type in the app;
             a custom colour or pattern is lost (one undo brings it back). A line
-            takes the new type's line look. A shape that becomes a HOUSE or
-            GREENHOUSE gains its linked roof ridge in the same step, and one that
-            stops being one loses it.
+            takes the new type's line look. A shape that becomes a ridge-bearing
+            building (list_creatable_types' notes name those types) gains its
+            linked roof ridge in the same step, and one that stops being one
+            loses it.
 
             The allowed types depend on the object's shape: list_object_properties
             names them ('object_types'). Objects that already have the type are
@@ -123,7 +124,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
 
             Args:
                 item_ids: The objects' stable UUIDs (from list_objects/get_object).
-                object_type: The new type's name, for example "TERRACE" or "LAWN".
+                object_type: The new type's name, one of the object's
+                    'object_types' from list_object_properties.
             """
             result = await anyio.to_thread.run_sync(
                 lambda: providers.call(
