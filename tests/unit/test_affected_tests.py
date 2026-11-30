@@ -285,6 +285,10 @@ def test_a_computed_import_with_no_literal_prefix_makes_a_source_change_full(
     assert not selected(repo, "tests/helper.py").full  # only src/ changes
 
 
+@pytest.mark.slow_ok(reason=(
+    "scans the real repository with the selection tool's Repository.scan: it parses "
+    "every module and builds each test's import closure"
+))
 def test_the_real_unit_dialog_test_reaches_the_location_dialog() -> None:
     """``tests/ui/test_unit_dialogs.py`` imports ``"open_garden_planner.ui.dialogs." + module``."""
     repo = at.Repository.scan(ROOT)
@@ -527,6 +531,10 @@ def test_a_test_ci_never_runs_joins_the_direct_set(tmp_path: Path) -> None:
     assert "tests/unit/test_win.py" in result.direct
 
 
+@pytest.mark.slow_ok(reason=(
+    "scans the real repository with the selection tool's Repository.scan: it parses "
+    "every module and builds each test's import closure"
+))
 def test_the_native_pixel_test_is_direct_for_a_text_item_change() -> None:
     repo = at.Repository.scan(ROOT)
     result = at.select(repo, ["src/open_garden_planner/ui/canvas/items/text_item.py"])

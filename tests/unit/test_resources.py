@@ -59,6 +59,7 @@ class TestResourceFiles:
             assert header[:4] == b"\x89PNG"
 
 
+@pytest.mark.guard  # reads the root README.md (#1060)
 class TestReadmeTop:
     """What the README opens with. US-1.9 put the static banner first; #564 replaced it
     with the title, the download button and a picture of the app itself

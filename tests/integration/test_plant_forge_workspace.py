@@ -7,6 +7,7 @@ import json
 import subprocess
 import sys
 import threading
+import uuid
 from dataclasses import replace
 from pathlib import Path
 
@@ -24,6 +25,8 @@ from tests.integration.quick3d_render_support import render_alone
 #: fast machine returns at once; the cap only bounds a real hang (the file's own
 #: budget is 900 s).
 FORGE_UPGRADE_TIMEOUT_MS = 60_000
+#: A seed whose forged cherry has 152 wood vertices at LOD 2 (the live-regrowth test, #1097).
+FORGED_CHERRY_ID = uuid.UUID("8dd11f06-876c-45ce-856a-d80af34b852e")
 
 
 def tree(item_id: str = "oak") -> Record:
@@ -286,7 +289,14 @@ def test_live_regrowth_never_downgrades_forged_tree_to_v0_silhouette(qtbot, monk
         },
     )
     item.plant_species = "Cherry Tree"
+    # The item's id seeds the forged tree (record param "seed"), so a random id gave a
+    # random tree: about 1 in 65 seeds forge a cherry whose LOD 2 wood has 52-60 vertices,
+    # and the wait below for more than 100 timed out after 60 s (#1097, PR #1093 run 1;
+    # reproduced 3/3 with seed 3eae932a-..., 0 hangs with this one). A fixed id makes
+    # the forged tree the same tree in every run.
+    item._item_id = FORGED_CHERRY_ID  # noqa: SLF001 - the seed under test
     window.canvas_view.command_manager.execute(CreateItemCommand(window.canvas_scene, item, "tree"))
+    assert str(item.item_id) == str(FORGED_CHERRY_ID)
     workspace.set_mode(WorkspaceMode.VIEW3D)
     first_pass(workspace, qtbot)
     worker = workspace._forge_worker
@@ -422,9 +432,17 @@ def _run_forge_renderer(tmp_path, *, slow_refresh=False):
     return result
 
 
+@pytest.fixture(scope="module")
+def forge_run(tmp_path_factory):
+    """One forge driver run (default arguments) for both readers below (#1053): they asked
+    for the same arguments and the same environment. The perf test keeps runs of its own:
+    a measurement shares no process with other work."""
+    return _run_forge_renderer(tmp_path_factory.mktemp("forge_render"))
+
+
 @render_alone("its driver also times 45 scrub callbacks")
-def test_real_engine_scrubs_the_same_forged_models(tmp_path):
-    result = _run_forge_renderer(tmp_path)
+def test_real_engine_scrubs_the_same_forged_models(forge_run):
+    result = forge_run
     assert result["summer"] == result["summer_again"] == 1.
     assert result["winter"] == 0.
     assert result["changed_channels"] > 3000
@@ -433,11 +451,11 @@ def test_real_engine_scrubs_the_same_forged_models(tmp_path):
 
 
 @render_alone("its driver also times 45 scrub callbacks")
-def test_a_forged_tree_regrown_in_place_draws_what_a_fresh_build_draws(tmp_path):
+def test_a_forged_tree_regrown_in_place_draws_what_a_fresh_build_draws(forge_run):
     """#531 on the engine: LOD0 -> LOD1 keeps the tree's Models (their geometry objects
     take the new buffers) and the frame equals the frame of fresh Models with the same
     parts, channel for channel. ADR-069 withdrew an in-place path that drew nothing."""
-    result = _run_forge_renderer(tmp_path)
+    result = forge_run
     assert result["regrow_reused"] >= 2 and result["regrow_reused"] == result["regrow_models"]
     assert result["regrow_destroyed"] == 0, result
     assert result["regrow_changed_channels"] > 1000, "LOD1 must look different from LOD0"

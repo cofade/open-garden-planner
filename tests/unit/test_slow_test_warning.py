@@ -2,17 +2,22 @@
 
 from __future__ import annotations
 
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 
 import pytest
 
 from tests import slow_test_warning
 from tests.slow_test_warning import (
     GUARD_PROPERTY,
+    OK_PROPERTY,
     SlowTestWarning,
+    budget_seconds,
     guard_seconds,
     is_slow,
     marker_seconds,
+    ok_reason,
+    over_budget_line,
+    reason_problem,
     warning_line,
 )
 
@@ -159,3 +164,208 @@ def test_a_run_without_slow_tests_prints_nothing() -> None:
 def test_the_line_names_the_test_the_time_and_its_guard() -> None:
     line = warning_line("t.py::x", 124.4, 900.0, github=False)
     assert "t.py::x" in line and "124 s" in line and "its 900 s" in line and "#918" in line
+
+
+# ── the duration budget (#1059) ───────────────────────────────────────────────
+
+
+def test_the_budget_is_off_unless_the_option_sets_it(pytestconfig) -> None:
+    assert budget_seconds(_Config(option=None)) is None
+    assert budget_seconds(_Config(option=20.0)) == 20.0
+    # This repository's conftest adds the option; a run that does not give it has none.
+    if pytestconfig.getoption("duration_budget") is None:
+        assert budget_seconds(pytestconfig) is None
+
+
+@pytest.mark.parametrize(
+    ("mark", "reason"),
+    [
+        (pytest.mark.slow_ok(reason="runs the whole sweep in a child"), "runs the whole sweep in a child"),
+        (pytest.mark.slow_ok("runs the whole sweep in a child"), "runs the whole sweep in a child"),
+        (pytest.mark.slow_ok, ""),
+        (pytest.mark.slow_ok(reason=3), ""),
+        (None, None),
+    ],
+)
+def test_the_marker_reason_is_read_from_the_keyword_or_the_argument(mark, reason) -> None:
+    item = SimpleNamespace(get_closest_marker=lambda _name: mark.mark if mark else None)
+    assert ok_reason(item) == reason
+
+
+@pytest.mark.parametrize(
+    ("reason", "accepted"),
+    [("", False), ("   ", False), ("slow", False), ("a slow test", False),
+     ("starts two measurement scripts as children", True)],
+)
+def test_a_reason_must_name_a_cause(reason: str, accepted: bool) -> None:
+    assert (reason_problem(reason) is None) is accepted
+
+
+def test_a_test_over_the_budget_is_listed_unless_it_is_allowed() -> None:
+    plugin = SlowTestWarning(180.0, budget=20.0)
+    plugin.pytest_runtest_logreport(_report("a.py::under", 19.9))
+    plugin.pytest_runtest_logreport(_report("a.py::exactly", 20.0))
+    plugin.pytest_runtest_logreport(_report("a.py::over", 20.1))
+    plugin.pytest_runtest_logreport(
+        _report("a.py::allowed", 50.0, properties=[(OK_PROPERTY, "a named cause here")]))
+    # the three phases together, as for the hang guard; the marker arrives on any phase
+    plugin.pytest_runtest_logreport(_report("a.py::phases", 12.0, when="setup"))
+    plugin.pytest_runtest_logreport(_report("a.py::phases", 9.0, when="call"))
+    plugin.pytest_runtest_logreport(_report("a.py::phases", 0.5))
+    plugin.pytest_runtest_logreport(
+        _report("a.py::allowed_phases", 30.0, when="setup", properties=[(OK_PROPERTY, "x y z w")]))
+    plugin.pytest_runtest_logreport(_report("a.py::allowed_phases", 1.0))
+    assert plugin.over_budget == [("a.py::over", 20.1), ("a.py::phases", 21.5)]
+
+
+def test_without_a_budget_nothing_is_over_it() -> None:
+    plugin = SlowTestWarning(180.0)
+    plugin.pytest_runtest_logreport(_report("a.py::long", 85.0))
+    assert plugin.over_budget == []
+
+
+def _session(exitstatus, *, worker: bool = False):
+    config = SimpleNamespace(workerinput={}) if worker else SimpleNamespace()
+    return SimpleNamespace(exitstatus=exitstatus, config=config)
+
+
+def test_a_test_over_the_budget_fails_the_session_in_the_controller_only() -> None:
+    plugin = SlowTestWarning(180.0, budget=20.0)
+    plugin.pytest_runtest_logreport(_report("a.py::over", 25.0))
+    session = _session(pytest.ExitCode.OK)
+    plugin.pytest_sessionfinish(session)
+    assert session.exitstatus == pytest.ExitCode.TESTS_FAILED
+    worker = _session(pytest.ExitCode.OK, worker=True)
+    plugin.pytest_sessionfinish(worker)
+    assert worker.exitstatus == pytest.ExitCode.OK
+    interrupted = _session(pytest.ExitCode.INTERRUPTED)
+    plugin.pytest_sessionfinish(interrupted)
+    assert interrupted.exitstatus == pytest.ExitCode.INTERRUPTED  # a worse status is kept
+    quiet = SlowTestWarning(180.0, budget=20.0)
+    clean = _session(pytest.ExitCode.OK)
+    quiet.pytest_sessionfinish(clean)
+    assert clean.exitstatus == pytest.ExitCode.OK
+
+
+def test_the_budget_summary_is_a_github_error_under_github_actions(monkeypatch) -> None:
+    plugin = SlowTestWarning(180.0, budget=20.0)
+    plugin.pytest_runtest_logreport(_report("a.py::b", 21.0))
+    plugin.pytest_runtest_logreport(_report("a.py::c", 40.0))
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    terminal = _Terminal()
+    plugin.pytest_terminal_summary(terminal)
+    assert terminal.sections == ["Tests over the duration budget"]
+    assert terminal.lines[0].startswith("::error title=Over the duration budget::a.py::c took 40.0 s")
+    assert terminal.lines[1].startswith("::error title=Over the duration budget::a.py::b took 21.0 s")
+    monkeypatch.delenv("GITHUB_ACTIONS")
+    line = over_budget_line("t.py::x", 21.04, 20.0, github=False)
+    assert line.startswith("OVER BUDGET: t.py::x took 21.0 s, over the 20 s") and "slow_ok" in line
+
+
+def _item(module=None, *, guard: bool = False):
+    marker = SimpleNamespace() if guard else None
+    return SimpleNamespace(
+        module=module,
+        get_closest_marker=lambda name: marker if name == "guard" else None)
+
+
+@pytest.mark.guard  # it calls the warm-up, which fills the source index for a guard item
+def test_the_warm_up_fills_each_cache_once_per_process_and_only_when_needed(
+        monkeypatch, capsys) -> None:
+    from tests import source_index
+
+    filled, called = [], []
+    monkeypatch.setattr(source_index, "warm", lambda: filled.append(True))
+    monkeypatch.setattr(slow_test_warning, "_WARMED", set())
+    monkeypatch.setattr(slow_test_warning, "_PENDING", [])
+    gc_calls: list[str] = []
+    monkeypatch.setattr(slow_test_warning.gc, "collect", lambda: gc_calls.append("collect"))
+    monkeypatch.setattr(slow_test_warning.gc, "freeze", lambda: gc_calls.append("freeze"))
+    hooked, failing, plain = (ModuleType(name) for name in ("hooked", "failing", "plain"))
+    hooked.warm_shared_caches = lambda: called.append("hooked")  # type: ignore[attr-defined]
+
+    def broken():
+        raise RuntimeError("no plan file here")
+
+    failing.warm_shared_caches = broken  # type: ignore[attr-defined]
+    for item in (_item(hooked), _item(hooked), _item(failing), _item(failing), _item(plain),
+                 _item(None)):
+        slow_test_warning.warm_shared_caches(item)
+    assert called == ["hooked"] and filled == [], "no guard yet: the index stays cold"
+    err = capsys.readouterr().err
+    assert err.count("the warm-up warm::failing failed: RuntimeError('no plan file here')") == 1
+    # each warm-up is timed once, under its pseudo node ID, with its module's reason
+    assert [label for label, _, _ in slow_test_warning._PENDING] == [
+        "warm::hooked", "warm::failing"]
+    # each filled cache is collected and frozen, so later collections skip it (#1093 run 1:
+    # unfrozen, a gc.collect()-heavy test went from 4 s to 21.5 s)
+    assert gc_calls == ["collect", "freeze"] * 2
+    slow_test_warning.warm_shared_caches(_item(plain, guard=True))
+    slow_test_warning.warm_shared_caches(_item(plain, guard=True))
+    assert filled == [True], "the first guard of the process fills it, once"
+
+
+def test_the_repository_conftest_warms_a_budgeted_run_before_each_test_protocol() -> None:
+    """The wiring: the repository's conftest (not only ``-p``, which the inner run pins)
+    calls the warm-up from a ``pytest_runtest_protocol`` wrapper, outside the timed
+    phases, and only when the budget is set."""
+    import inspect
+
+    from tests import conftest
+
+    source = inspect.getsource(conftest.pytest_runtest_protocol)
+    assert "slow_test_warning.warm_shared_caches(item)" in source
+    assert "budget_seconds(item.config) is not None" in source
+    assert conftest.pytest_runtest_protocol.pytest_impl["wrapper"] is True
+
+
+@pytest.mark.parametrize("text", ["nan", "inf", "-inf", "0", "-1", "twenty", ""])
+def test_the_budget_must_be_a_finite_number_of_seconds_above_zero(text: str) -> None:
+    import argparse
+
+    with pytest.raises(argparse.ArgumentTypeError):
+        slow_test_warning.budget_value(text)
+
+
+def test_a_budget_value_is_parsed() -> None:
+    assert slow_test_warning.budget_value("20") == 20.0
+    assert slow_test_warning.budget_value("0.5") == 0.5
+
+
+def _warm_report(label: str, seconds: float, reason, node: str = "a.py::first"):
+    return _report(node, 0.1, when="setup",
+                   properties=[(slow_test_warning.WARM_PROPERTY, (label, seconds, reason))])
+
+
+def test_a_warm_up_is_held_to_the_budget_unless_its_module_gives_a_reason() -> None:
+    plugin = SlowTestWarning(180.0, budget=20.0)
+    plugin.pytest_runtest_logreport(_warm_report("warm::fast", 3.0, None))
+    plugin.pytest_runtest_logreport(_warm_report("warm::slow", 25.0, None))
+    plugin.pytest_runtest_logreport(_warm_report("warm::named", 40.0, "parses every file once"))
+    plugin.pytest_runtest_logreport(_warm_report("warm::blank", 1.0, "   "))
+    assert plugin.warm_ups == [("warm::fast", 3.0), ("warm::slow", 25.0), ("warm::named", 40.0),
+                               ("warm::blank", 1.0)]
+    assert plugin.over_budget == [("warm::slow", 25.0)]
+    assert plugin.bad_warm_reasons == ["warm::blank: WARM_REASON has no reason"]
+    session = _session(pytest.ExitCode.OK)
+    plugin.pytest_sessionfinish(session)
+    assert session.exitstatus == pytest.ExitCode.TESTS_FAILED
+
+
+def test_a_warm_up_is_reported_as_a_duration_line_without_a_budget() -> None:
+    from scripts.measure_test_suite_latency import DURATION_LINE
+
+    plugin = SlowTestWarning(180.0)
+    plugin.pytest_runtest_logreport(_warm_report("warm::tests.unit.test_x", 7.25, None))
+    assert plugin.over_budget == [] and plugin.bad_warm_reasons == []
+    terminal = _Terminal()
+    plugin.pytest_terminal_summary(terminal)
+    assert terminal.sections == ["warm-ups of shared caches (#1059)"]
+    match = DURATION_LINE.match(terminal.lines[0].strip())
+    assert match and match.group("node") == "warm::tests.unit.test_x"
+    assert float(match.group("secs")) == 7.25
+
+
+def test_the_over_budget_line_of_a_warm_up_names_its_own_allowance() -> None:
+    line = over_budget_line("warm::source index", 31.0, 20.0, github=False)
+    assert "WARM_REASON" in line and "slow_ok" not in line

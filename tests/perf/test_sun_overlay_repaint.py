@@ -95,16 +95,20 @@ def test_overlay_repaint_ratio(qtbot) -> None:
     )
 
 
-#: An active timeline scrub step (recompute + viewport repaint) against a
-#: settled feathered step on family-garden at fit zoom (#846): measured 0.42-0.47x.
-SCRUB_STEP_RATIO = 0.75
-#: CI's Coverage job (branch tracing) read 0.7526 and 0.7608 here (#1066) where
-#: the untraced job passes; not reproduced locally (0.50 traced, 0.46 untraced),
-#: so the cause is attributed to tracing overhead narrowing the gap, not proven.
-#: A multiplicative factor like the budgets' is meaningless on a ratio (0.75 x 10),
-#: so a tracer gets a tripwire at 0.9 instead: a scrub step with no saving would
-#: read near 1.0. The real 0.75 bound is asserted by every untraced run.
-SCRUB_STEP_RATIO_TRACED = 0.9
+#: An active timeline scrub step (recompute + viewport repaint) against a settled
+#: feathered step on family-garden at fit zoom (#846). The saving IS the soft-edge
+#: pass, and how large a share of a step that pass is depends on the machine:
+#: 0.45-0.47 on the Windows dev box (ten runs, #1107), 0.75-0.83 on CI's Linux
+#: runners, every round of a run alike (#1066: 0.7526 traced; #1107: 0.829 untraced).
+#: A single-run ratio is therefore no noise problem but a platform's cost split, and
+#: a 0.75 bound calibrated on one machine flaked on the other. What #846 must keep is
+#: now counted, not timed: a settled step feathers, a scrub step neither feathers nor
+#: walks the casters. The timing stays as a backstop for any NEW cost of a scrub step:
+#: a scrub step with no saving reads near 1.0, so 0.9 catches it on every platform
+#: measured (0.83 is the highest healthy reading); a tracer narrows the gap further,
+#: so it gets 0.95.
+SCRUB_STEP_RATIO = 0.9
+SCRUB_STEP_RATIO_TRACED = 0.95
 
 
 def scrub_step_ratio_bound() -> float:
@@ -113,20 +117,40 @@ def scrub_step_ratio_bound() -> float:
 
 
 @pytest.mark.parametrize(("tracing", "ratio", "passes"), [
-    (False, 0.75, True), (False, 0.7526, False), (True, 0.7608, True),
-    (True, 0.9, True), (True, 0.95, False),
+    (False, 0.829, True), (False, 0.9, True), (False, 0.95, False),
+    (True, 0.95, True), (True, 0.97, False),
 ])
-def test_the_scrub_ratio_stays_075_and_only_tracing_gets_an_allowance(
+def test_the_scrub_ratio_backstop_and_its_tracing_allowance(
         monkeypatch, tracing: bool, ratio: float, passes: bool) -> None:
-    """The logic around the gate (no timing): `traced()` picks the bound."""
+    """The logic around the gate (no timing): `traced()` picks the bound, and the
+    healthiest CI reading so far (0.829, #1107) passes the untraced one."""
     monkeypatch.setitem(globals(), "traced", lambda: tracing)
     assert (ratio <= scrub_step_ratio_bound()) is passes
 
 
+class _Calls:
+    """Counts the calls of a module function and still makes them."""
+
+    def __init__(self, function: object) -> None:
+        self.function = function
+        self.count = 0
+
+    def __call__(self, *args: object, **kwargs: object) -> object:
+        self.count += 1
+        return self.function(*args, **kwargs)  # type: ignore[operator]
+
+
 @pytest.mark.perf
-def test_timeline_scrub_step_ratio(qtbot) -> None:
+def test_timeline_scrub_step_ratio(qtbot, monkeypatch) -> None:
     """#846: rapid timeline scrub steps avoid the full soft-edge + caster-walk
     cost of a settled step."""
+    from open_garden_planner.ui.canvas import sun_shadow_controller as module
+
+    feathers = _Calls(module.paint_feather)
+    walks = _Calls(module.collect_shadow_casters)
+    monkeypatch.setattr(module, "paint_feather", feathers)
+    monkeypatch.setattr(module, "collect_shadow_casters", walks)
+
     scene = CanvasScene()
     ProjectManager().load(scene, FAMILY_GARDEN)
     view = CanvasView(scene)
@@ -146,33 +170,50 @@ def test_timeline_scrub_step_ratio(qtbot) -> None:
     viewport = view.viewport()
     ratios: list[float] = []
     readings: list[tuple[float, float]] = []
-    for round_idx in range(5):
-        hour = 11 + round_idx
-        gc.collect()
-        # 1. Settled baseline (reset scrub window so this step runs full walk + feather)
-        controller._last_clock_tick_ns = 0
-        t0 = time.perf_counter()
-        controller.set_sim_datetime(datetime(2026, 6, 21, hour, 0, tzinfo=UTC))
-        viewport.repaint()
-        settled_ms = (time.perf_counter() - t0) * 1000.0
+    work: list[tuple[int, int, int]] = []  # (settled feathers, scrub feathers, scrub walks)
+    gc.collect()
+    gc.disable()  # a collection inside one timed step would land on one side only
+    try:
+        for round_idx in range(5):
+            hour = 11 + round_idx
+            # 1. Settled baseline (reset scrub window so this step runs full walk + feather)
+            controller._last_clock_tick_ns = 0
+            feathers.count = 0
+            t0 = time.perf_counter()
+            controller.set_sim_datetime(datetime(2026, 6, 21, hour, 0, tzinfo=UTC))
+            viewport.repaint()
+            settled_ms = (time.perf_counter() - t0) * 1000.0
+            settled_feathers = feathers.count
 
-        # 2. Active scrub steps (enter scrub on step 1, measure step 2)
-        controller.set_sim_datetime(datetime(2026, 6, 21, hour, 10, tzinfo=UTC))
-        viewport.repaint()
-        t1 = time.perf_counter()
-        controller.set_sim_datetime(datetime(2026, 6, 21, hour, 20, tzinfo=UTC))
-        viewport.repaint()
-        scrub_ms = (time.perf_counter() - t1) * 1000.0
+            # 2. Active scrub steps (enter scrub on step 1, measure step 2)
+            controller.set_sim_datetime(datetime(2026, 6, 21, hour, 10, tzinfo=UTC))
+            viewport.repaint()
+            feathers.count = walks.count = 0
+            t1 = time.perf_counter()
+            controller.set_sim_datetime(datetime(2026, 6, 21, hour, 20, tzinfo=UTC))
+            viewport.repaint()
+            scrub_ms = (time.perf_counter() - t1) * 1000.0
 
-        readings.append((scrub_ms, settled_ms))
-        ratios.append(scrub_ms / max(settled_ms, 1e-6))
+            readings.append((scrub_ms, settled_ms))
+            ratios.append(scrub_ms / max(settled_ms, 1e-6))
+            work.append((settled_feathers, feathers.count, walks.count))
+    finally:
+        gc.enable()
 
     ratio = statistics.median(ratios)
     print(
         "[SCRUB-PERF] scrub/settled ms per round: "
         + " ".join(f"{a:.1f}/{b:.1f}" for a, b in readings)
-        + f" | ratio median {ratio:.2f}"
+        + f" | ratio median {ratio:.2f} | feathers settled/scrub, scrub walks: {work}"
     )
+    # The mechanism, counted: deterministic on every machine.
+    assert all(settled >= 1 for settled, _, _ in work), (
+        f"a settled step painted no soft edge, so the comparison measures nothing: {work}")
+    assert all(scrub == 0 for _, scrub, _ in work), (
+        f"a scrub step painted the soft edge (#846): {work}")
+    assert all(walk == 0 for _, _, walk in work), (
+        f"a scrub step walked the shadow casters again (#846): {work}")
+    # The backstop, timed: catches a scrub step that costs what a settled one does.
     bound = scrub_step_ratio_bound()
     assert ratio <= bound, (
         f"a timeline scrub step costs {ratio:.4f}x a settled step "

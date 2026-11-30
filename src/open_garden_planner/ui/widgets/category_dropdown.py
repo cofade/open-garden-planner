@@ -4,9 +4,17 @@ Opens directly under a toolbar category button. Supports click-to-activate
 and drag-to-canvas, plus an in-popup search field that filters thumbnails.
 """
 
+import logging
 from typing import TYPE_CHECKING
 
-from PyQt6.QtCore import QCoreApplication, QMimeData, QPoint, QSignalBlocker, Qt, pyqtSignal
+from PyQt6.QtCore import (
+    QCoreApplication,
+    QMimeData,
+    QPoint,
+    QSignalBlocker,
+    Qt,
+    pyqtSignal,
+)
 from PyQt6.QtGui import (
     QContextMenuEvent,
     QDrag,
@@ -33,6 +41,7 @@ from open_garden_planner.ui.widgets.gallery_data import (
     GalleryCategory,
     GalleryItem,
     gallery_matches,
+    safe_thumbnail,
 )
 
 if TYPE_CHECKING:
@@ -78,11 +87,9 @@ class _ThumbnailButton(QToolButton):
         thumb_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         thumb_label.setFixedSize(THUMB_SIZE, THUMB_SIZE)
         self._thumb_label = thumb_label
-        if item.thumbnail and not item.thumbnail.isNull():
-            self.update_thumbnail()
-        else:
-            thumb_label.setText("?")
-            thumb_label.setStyleSheet("font-size: 20px;")
+        # The picture is pulled when this tile is first shown (#1057): rendering
+        # all 130 sprites while the 11 dropdowns were built was most of a window build.
+        self._thumbnail_loaded = False
         layout.addWidget(thumb_label)
 
         star_badge = QLabel(thumb_label)
@@ -112,8 +119,32 @@ class _ThumbnailButton(QToolButton):
         self.clicked.connect(lambda: self.clicked_item.emit(self._item))
 
     def showEvent(self, event: QShowEvent | None) -> None:
+        if not self._thumbnail_loaded:
+            self._load_thumbnail()
         super().showEvent(event)
         self._update_favorite_state()
+
+    def _load_thumbnail(self) -> None:
+        try:
+            thumbnail = self._item.thumbnail
+        except Exception:
+            # A broken sprite must not raise out of a Qt virtual; the tile shows
+            # "?" as it does for a missing one, and the next show tries again.
+            logging.getLogger(__name__).exception(
+                "gallery thumbnail of %r failed", self._item.name)
+            thumbnail = None
+        else:
+            self._thumbnail_loaded = True
+        if thumbnail is None or thumbnail.isNull():
+            self._thumb_label.setText("?")
+            self._thumb_label.setStyleSheet("font-size: 20px;")
+        else:
+            self.update_thumbnail()
+
+    @property
+    def thumbnail_loaded(self) -> bool:
+        """True once the tile has pulled its picture (on its first show)."""
+        return self._thumbnail_loaded
 
     def _on_store_changed(self) -> None:
         """Update favorite star badge and tooltip when store changes."""
@@ -217,10 +248,17 @@ class _ThumbnailButton(QToolButton):
         return self._item
 
     def update_thumbnail(self) -> None:
-        """Refresh the pixmap from the (possibly re-rendered) gallery item."""
-        if self._item.thumbnail is None or self._item.thumbnail.isNull():
+        """Refresh the pixmap from the (possibly re-rendered) gallery item.
+
+        A tile not shown yet has nothing to refresh: its first show pulls the
+        current picture, so a theme switch before then must not render it.
+        """
+        if not self._thumbnail_loaded:
             return
-        scaled = self._item.thumbnail.scaled(
+        thumbnail = self._item.thumbnail
+        if thumbnail is None or thumbnail.isNull():
+            return
+        scaled = thumbnail.scaled(
             THUMB_SIZE - 4,
             THUMB_SIZE - 4,
             Qt.AspectRatioMode.KeepAspectRatio,
@@ -249,8 +287,9 @@ class _ThumbnailButton(QToolButton):
         mime_data.setText(drag_data)
         drag.setMimeData(mime_data)
 
-        if self._item.thumbnail and not self._item.thumbnail.isNull():
-            drag_pixmap = self._item.thumbnail.scaled(
+        thumbnail = safe_thumbnail(self._item)
+        if thumbnail is not None and not thumbnail.isNull():
+            drag_pixmap = thumbnail.scaled(
                 48, 48,
                 Qt.AspectRatioMode.KeepAspectRatio,
                 Qt.TransformationMode.SmoothTransformation,

@@ -111,18 +111,43 @@
   },
   "1052": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "3D render tier: run correctness tests in parallel on a GPU, keep the measuring tests alone"
+  },
+  "1053": {
+    "is_pr": false,
+    "state": "CLOSED",
+    "title": "3D render tier: start fewer driver processes and find the slow modules"
   },
   "1054": {
     "is_pr": false,
     "state": "OPEN",
     "title": "CI is the full-suite gate: select local tests by changed files"
   },
+  "1055": {
+    "is_pr": false,
+    "state": "CLOSED",
+    "title": "Guard tests: one shared, cached source index"
+  },
+  "1059": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Per-test duration budget on CI, and repair the slowest tests"
+  },
+  "1060": {
+    "is_pr": false,
+    "state": "CLOSED",
+    "title": "Documents-only pull requests run the guard set on CI"
+  },
   "1061": {
     "is_pr": false,
     "state": "OPEN",
     "title": "3D backlog package follow-ups: one LOD selector, carried owner state, memory pre-flight"
+  },
+  "1095": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Flaky: test_ungrouping_a_loaded_nested_group_survives_save_and_reload loses one item after reload"
   },
   "114": {
     "is_pr": true,
