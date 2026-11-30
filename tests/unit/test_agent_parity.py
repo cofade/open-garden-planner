@@ -188,7 +188,15 @@ def test_the_scan_actually_covers_the_package() -> None:
     defined_in = {rel for rel, _line in tree.command_classes().values()}
     assert set(sources.COMMAND_MODULES) <= defined_in
     sections = report.counts.sections
-    assert sum(sections["G1_constructions"].values()) > 100
+    # The construction sites of the whole package, inside ui/operations/ or not: the G1
+    # count (outside only) shrinks by design as actions move into operations (64 after
+    # package 2, #817-#820/#832), so it cannot carry the anti-vacuity bound.
+    classes = set(tree.command_classes())
+    every_site = sum(
+        site.name in classes for module in tree.modules.values() for site in module.calls
+    )
+    assert every_site > 100, f"only {every_site} command construction sites found"
+    assert sum(sections["G1_constructions"].values()) > 0
     assert sections["G1_stack_calls"].keys() == {
         "execute", "register_applied", "register_applied_with_membership",
     }

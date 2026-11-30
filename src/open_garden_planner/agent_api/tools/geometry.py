@@ -596,7 +596,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             of radius_cm (0.01 to 100000), baked into the shape's own vertex list; the
             object KEEPS ITS ID. vertex_index numbers the corners: for a polygon or
             polyline it is the index get_geometry lists (a polyline's corners are its
-            INNER vertices 1 to n-2, its two ends have no corner); for a RECTANGLE, which
+            INNER vertices 1 to n-2, its two ends have no corner); for a rectangle, which
             get_geometry lists without vertices, 0 is the south-west corner, 1 south-east,
             2 north-east, 3 north-west, turning with the rectangle if it is rotated. The
             result gives the corner's scene position before the edit; check it. A

@@ -885,6 +885,8 @@ DERIVING: dict[str, dict[str, str]] = {
         "_trim_polyline": "trim (clone_with_points)", "_trim_closed": "trim",
         "make_split_piece": "split (#664)",
     },
+    # #832: the Boolean result takes its source's look in the operations layer
+    "ui/operations/editing.py": {"apply_boolean": "boolean (copy_visual_style)"},
     "ui/canvas/items/polyline_item.py": {"clone_with_points": "clone_with_points"},
 }
 
@@ -977,6 +979,7 @@ def test_the_map_of_item_from_item_operations_is_current() -> None:
     # the loader, the wrapper that IS the primitive and the helper itself are not derivations
     found.get("ui/canvas/clipboard_operations.py", set()).discard("_deserialize_item")
     found.get("ui/canvas/canvas_view.py", set()).discard("_deserialize_item")
+    found.get("ui/operations/editing.py", set()).discard("_deserialize")  # #832's wrapper
     found.pop("core/project.py", None)
     found.pop("core/item_look.py", None)
     found = {module: names for module, names in found.items() if names}
