@@ -27,6 +27,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         'Chamfer corner': 'Achaflanar esquina',
         'Change food-forest auto-assignment': 'Cambiar asignación automática de bosque de alimentos',
         'Change guild membership': 'Cambiar pertenencia al gremio',
+        'Change properties': 'Cambiar propiedades',
         'Change {property}': 'Cambiar {property}',
         'Change type': 'Cambiar tipo',
         'fill pattern transform': 'transformación del patrón de relleno',

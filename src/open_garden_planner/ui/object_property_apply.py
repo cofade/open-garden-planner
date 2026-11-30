@@ -34,6 +34,7 @@ from dataclasses import dataclass
 from functools import partial
 from typing import Any
 
+from PyQt6.QtCore import QCoreApplication
 from PyQt6.QtGui import QColor, QPen
 from PyQt6.QtWidgets import QGraphicsItem
 
@@ -789,7 +790,13 @@ def apply_object_properties(items: Iterable[QGraphicsItem], values: Mapping[str,
         raise PropertyRefused(
             "unchanged", "Every object already has these values; nothing was changed."
         )
-    return commands[0] if len(commands) == 1 else CompoundCommand(commands)
+    if len(commands) == 1:
+        return commands[0]
+    # several properties: a generic label (the first key's alone would misname the
+    # step); one property on several objects keeps that property's own label
+    several = len({command.description for command in commands}) > 1
+    label = QCoreApplication.translate("Commands", "Change properties") if several else None
+    return CompoundCommand(commands, label)
 
 
 

@@ -66,6 +66,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "X: {x}  Y: {y}": "X : {x}  Y : {y}",
     },
     "Commands": {
+        "Change properties": "Modifier les propriétés",
         "Change type": "Changer de type",
         "Delete camera tour": "Supprimer la visite de caméra",
         "Edit plant details": "Modifier les détails de la plante",

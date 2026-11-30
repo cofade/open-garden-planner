@@ -71,6 +71,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "Move item": "Objekt verschieben",
         "Move {count} items": "{count} Objekte verschieben",
         "Change {property}": "{property} ändern",
+        "Change properties": "Eigenschaften ändern",
         # Property fragments interpolated into "Change {property}" by
         # ChangePropertyCommand.description — registered here so the whole label
         # localizes (e.g. "Textinhalt ändern" not "text content ändern"). #210.

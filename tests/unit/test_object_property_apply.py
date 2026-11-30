@@ -139,6 +139,18 @@ def test_three_objects_two_properties_are_one_undo_step(scene: CanvasScene) -> N
     assert {color_to_text(b.fill_color) for b in beds} != {"#00FF00"}
 
 
+def test_the_undo_label_names_one_property_or_says_properties(scene: CanvasScene) -> None:
+    """Live dogfood of #816: a two-key edit was labelled with its first key alone
+    ("Change name"). Several properties get the generic label; one property on
+    several objects keeps that property's own."""
+    beds = [_add(scene, MAKERS["bed"]()) for _ in range(2)]
+    two_keys = apply_object_properties(beds[:1], {"name": "North", "fill_color": "#00FF00"})
+    assert two_keys.description == "Change properties"
+    one_key = apply_object_properties(beds, {"name": "North"})
+    assert isinstance(one_key, CompoundCommand)
+    assert one_key.description == f"Change {BY_KEY['name'].undo_label}"
+
+
 def test_the_four_pattern_values_are_one_command(scene: CanvasScene) -> None:
     rect = _add(scene, MAKERS["rect"]())
     command = apply_object_properties([rect], {
