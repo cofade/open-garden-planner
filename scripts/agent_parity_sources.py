@@ -203,11 +203,10 @@ SURFACES: tuple[Surface, ...] = (
 
 #: Receivers that are never a G2 surface although they carry a surface's method
 #: names, each with the reason. A call on one of them is neither counted nor an
-#: unresolved receiver.
-FOREIGN_RECEIVERS: dict[str, str] = {
-    "providers": "AgentProviders, the agent tool adapter: its fields are callables into the "
-    "host, which makes the write (and is counted there)",
-}
+#: unresolved receiver. Empty since #813: the agent tools reach the host through
+#: ``providers.call(name, ...)``, so ``providers`` no longer carries a surface's method
+#: names (its entry was dropped at the package integration).
+FOREIGN_RECEIVERS: dict[str, str] = {}
 
 #: Names that reach a per-user, app-wide location. A module that names one of
 #: these AND writes (see ``WRITE_CALLS``) persists app-wide data.

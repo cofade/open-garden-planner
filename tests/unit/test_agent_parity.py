@@ -173,7 +173,13 @@ def test_the_scan_actually_covers_the_package() -> None:
     assert sections["G1_stack_calls"].keys() == {
         "execute", "register_applied", "register_applied_with_membership",
     }
-    assert sections["G3_constructions"]["ChangePropertyCommand"] > 10
+    # Since #816 the property table's one applicator is the only constructor; the
+    # scanner must see every one of its sites and none elsewhere.
+    g3_sites = report.counts.sites[("G3_constructions", "ChangePropertyCommand")]
+    assert len(g3_sites) == sections["G3_constructions"]["ChangePropertyCommand"] >= 3
+    assert {site.rsplit(":", 1)[0] for site in g3_sites} == {
+        f"{PKG}/ui/object_property_apply.py"
+    }
     owners = {key.split(".")[0] for key in sections["G2_writes"]}
     assert {
         "ProjectManager", "AppSettings", "SeedInventoryStore", "PlantListStore",
@@ -222,15 +228,17 @@ def test_every_manager_receiver_is_still_used(receiver: str) -> None:
     assert uses, f"{receiver} is no longer a command-manager receiver; drop it"
 
 
-@pytest.mark.parametrize("receiver", sorted(sources.FOREIGN_RECEIVERS))
-def test_every_foreign_receiver_is_still_needed(receiver: str) -> None:
+def test_every_foreign_receiver_is_still_needed() -> None:
+    """A loop, not a parametrisation: the list is empty since #813, and an empty
+    parameter set would turn into a skip."""
     tree = sources.scan(REPO)
     mutators = {name for surface in sources.SURFACES for name in surface.mutators}
-    assert any(
-        site.receiver == receiver and site.name in mutators
-        for module in tree.modules.values()
-        for site in module.calls
-    ), f"{receiver} no longer calls a surface's method name; drop it from FOREIGN_RECEIVERS"
+    for receiver in sorted(sources.FOREIGN_RECEIVERS):
+        assert any(
+            site.receiver == receiver and site.name in mutators
+            for module in tree.modules.values()
+            for site in module.calls
+        ), f"{receiver} no longer calls a surface's method name; drop it from FOREIGN_RECEIVERS"
 
 
 def test_the_store_detector_finds_every_known_store() -> None:
@@ -405,8 +413,6 @@ def test_write_detector_counts(copy: Path, label: str, source: str, key: str) ->
          "class C(Command):\n    def execute(self):\n        self._pm.set_location(None)\n"),
         ("a foreign object's own method",
          "class Sync:\n    def mark_dirty(self): ...\n    def f(self):\n        self.mark_dirty()\n"),
-        ("the agent adapter",
-         "def f(providers):\n    providers.set_succession_plan('a', {})\n"),
         # Known limit: a non-distinctive name (here `save`, which many classes
         # define) on a receiver no table explains is not counted.
         ("non-distinctive name, unknown receiver (known limit)",
@@ -427,6 +433,17 @@ def test_a_distinctive_write_on_an_unknown_receiver_fails_closed(copy: Path) -> 
         "or one of project_manager, _project_manager, _pm, pm in this module, or add the "
         "receiver name to the ProjectManager entry of SURFACES in scripts/agent_parity_sources.py"
     ]
+
+
+def test_the_agent_adapter_is_no_longer_a_foreign_receiver(copy: Path) -> None:
+    """``providers`` was exempt while the tools called ``providers.<field>(...)``; since
+    #813 they call ``providers.call(name, ...)``, so a mutator name on it fails closed."""
+    plant(copy, "ui/planted.py", "def f(providers):\n    providers.set_succession_plan('a', {})\n")
+    [error] = check(copy)
+    assert error.startswith(
+        f"{PKG}/ui/planted.py:2: G2: cannot tell whether providers.set_succession_plan(...) "
+        "writes ProjectManager."
+    )
 
 
 def test_planted_new_store_module_fails(copy: Path) -> None:
@@ -476,8 +493,8 @@ def test_planted_property_command_counts_even_inside_an_operation(copy: Path) ->
     assert len(errors) == 1, errors
     assert (
         f"G3: ChangePropertyCommand is constructed {before + 1} times, baseline {before}. "
-        "Fix: set the property through an existing operation; issue #816 moves every "
-        "property change into one property table"
+        "Fix: set the property through the object property table and its one applicator, "
+        "ui/object_property_apply.py (#816)"
     ) in errors[0]
 
 
@@ -485,14 +502,14 @@ def test_planted_property_command_counts_even_inside_an_operation(copy: Path) ->
 
 
 def test_planted_dialog_in_an_operation_fails(copy: Path) -> None:
-    plant(copy, "ui/operations/__init__.py", "")
     plant(
         copy, "ui/operations/planted.py",
         "from PyQt6.QtWidgets import QMessageBox\n\n"
         "def ask(ctx):\n    box = QMessageBox()\n    return box.exec()\n",
     )
     report = run(copy)
-    assert report.operations_modules == 2
+    operations = list(sources.python_files(copy / PKG / sources.OPERATIONS_DIR))
+    assert report.operations_modules == len(operations) >= 2  # #813's modules + the plant
     where = f"{PKG}/ui/operations/planted.py"
     assert report.errors == [
         f"{where}:1: G6: an operation references QMessageBox. Fix: an operation never opens a "
@@ -575,12 +592,31 @@ def test_a_missing_baseline_fails_and_update_writes_it(copy: Path) -> None:
 # ------------------------------------------------------- live-preview list
 
 
+def _unpushed_command() -> str:
+    """A real command class that no operation constructs today.
+
+    The live-preview tests first used ``ResizeItemCommand``; since #813 the
+    ``resize_object`` operation pushes it, so an entry for it is valid. The class is
+    chosen from the tree, so the next migrated command cannot make the test vacuous.
+    """
+    tree = sources.scan(REPO)
+    commands = tree.command_classes()
+    pushed = {
+        site.name for module in tree.operations() for site in module.calls
+        if site.name in commands
+    }
+    return sorted(set(commands) - pushed)[0]
+
+
+UNPUSHED = _unpushed_command()
+
+
 def _live_preview_project(copy: Path, entry: dict) -> None:
     plant(
         copy, "ui/canvas/planted_handle.py",
-        "from open_garden_planner.core.commands import ResizeItemCommand\n\n"
+        f"from open_garden_planner.core.commands import {UNPUSHED}\n\n"
         "class Handle:\n    def release(self, item, old, new, apply):\n"
-        "        cmd = ResizeItemCommand(item, old, new, apply)\n"
+        f"        cmd = {UNPUSHED}(item, old, new, apply)\n"
         "        self._command_manager.register_applied(cmd)\n",
     )
     data = baseline(copy)
@@ -591,7 +627,7 @@ def _live_preview_project(copy: Path, entry: dict) -> None:
 ENTRY = {
     "file": f"{PKG}/ui/canvas/planted_handle.py",
     "function": "Handle.release",
-    "commands": ["ResizeItemCommand"],
+    "commands": [UNPUSHED],
     "reason": "the drag already resized the item; the command is registered at release",
 }
 
@@ -600,13 +636,13 @@ def test_a_live_preview_exception_needs_an_operation_that_pushes_the_class(copy:
     _live_preview_project(copy, ENTRY)
     errors = check(copy)
     assert errors[0] == (
-        f"{BASELINE}: live_preview_exceptions[0]: ResizeItemCommand is pushed by no operation; "
+        f"{BASELINE}: live_preview_exceptions[0]: {UNPUSHED} is pushed by no operation; "
         "an entry is allowed only for a command class that some operation also pushes (built "
         f"under {PKG}/ui/operations/ or observed in {OBSERVED})"
     )
     # The rejected entry exempts nothing: both sites are still counted.
     assert len(errors) == 3
-    assert "G1: ResizeItemCommand is constructed" in errors[1]
+    assert f"G1: {UNPUSHED} is constructed" in errors[1]
     assert "G1: register_applied is called" in errors[2]
 
 
@@ -615,9 +651,9 @@ def test_a_live_preview_exception_holds_once_an_operation_pushes_it(copy: Path) 
     plant(copy, "ui/operations/__init__.py", "")
     plant(
         copy, "ui/operations/planted.py",
-        "from open_garden_planner.core.commands import ResizeItemCommand\n\n"
+        f"from open_garden_planner.core.commands import {UNPUSHED}\n\n"
         "def resize(ctx, item, old, new, apply):\n"
-        "    ctx.command_manager.execute(ResizeItemCommand(item, old, new, apply))\n",
+        f"    ctx.command_manager.execute({UNPUSHED}(item, old, new, apply))\n",
     )
     assert check(copy) == []
 
@@ -626,7 +662,7 @@ def test_observed_scenario_commands_also_validate_an_exception(copy: Path) -> No
     _live_preview_project(copy, ENTRY)
     path = copy / OBSERVED
     path.parent.mkdir(parents=True)
-    path.write_text(json.dumps({"resize_object": ["ResizeItemCommand"]}), encoding="utf-8")
+    path.write_text(json.dumps({"resize_object": [UNPUSHED]}), encoding="utf-8")
     assert check(copy) == []
 
 
@@ -635,7 +671,7 @@ def test_a_dead_live_preview_exception_fails(copy: Path) -> None:
     errors = check(copy)
     assert errors[0] == (
         f"{BASELINE}: live_preview_exceptions[0]: Handle.press in {PKG}/ui/canvas/"
-        "planted_handle.py no longer constructs ResizeItemCommand; drop the dead exception"
+        f"planted_handle.py no longer constructs {UNPUSHED}; drop the dead exception"
     )
 
 

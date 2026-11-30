@@ -102,15 +102,16 @@ SECTION_FIX = {
     f"{PACKAGE}/{OPERATIONS_DIR}/ and call that operation from here (ADR-084)",
     "G2_writes": "make the change inside an operation in "
     f"{PACKAGE}/{OPERATIONS_DIR}/ and call that operation from here (ADR-084)",
-    "G3_constructions": "set the property through an existing operation; issue #816 "
-    "moves every property change into one property table",
+    "G3_constructions": "set the property through the object property table and its "
+    "one applicator, ui/object_property_apply.py (#816)",
 }
 BASELINE_COMMENT = (
-    "Shrink-only counts of the agent parity gates G1-G3 (#814, ADR-084). Generated "
-    "with `python scripts/check_agent_parity.py --update-baseline`, which only ever "
-    "lowers a number. Never raise one: build the change inside an operation instead. "
-    "Generated before #813's operations layer reached this branch; it is regenerated "
-    "with the same command after #813 is merged in."
+    "Shrink-only counts of the agent parity gates G1-G3 (#814) and G7 (#815, the g7 "
+    "section), ADR-084. Generated with `python scripts/check_agent_parity.py "
+    "--update-baseline`, which only ever lowers a number. Never raise one: build the "
+    "change inside an operation, or declare a GUI entry through "
+    "ui/operations/binding.py. Regenerated after #813's operations layer and #816's "
+    "property applicator were merged in."
 )
 LIVE_PREVIEW_KEYS = {"file", "function", "commands", "reason"}
 
