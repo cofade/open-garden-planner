@@ -347,6 +347,10 @@ IDEMPOTENT_WRITES = frozenset(
         "replace_species",
         # #818: the same geometry again is refused ("already has exactly that geometry")
         "set_curve_geometry",
+        # #817: the same align / distribute again moves nothing (within the round-trip
+        # tolerance) and is refused ("already aligned" / "already equally spaced")
+        "align_objects",
+        "distribute_objects",
         # #819: a repeat is refused (already locked / not locked / unchanged value /
         # unknown id after the removal), plan untouched
         "edit_constraint_value",

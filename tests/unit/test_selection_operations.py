@@ -374,6 +374,45 @@ def test_align_and_distribute_refusals(ctx: OpContext) -> None:
     refuses(ctx, "unchanged", lambda: distribute_objects(ctx, item_ids=ids, mode="HORIZONTAL"))
 
 
+def _awkward(ctx: OpContext, rotation: float, count: int) -> list[Any]:
+    """Objects at fractional positions and sizes, turned by ``rotation`` (+1 degree each)."""
+    spots = [(100.137, 200.71), (433.3331, 517.29), (812.07, 931.913), (1201.3, 77.1)]
+    items = []
+    for i, (x, y) in enumerate(spots[:count]):
+        item = rect(ctx, x, y, 123.457 + i, 77.77 + i)
+        item.moveBy(0.1 * i, 0.3)
+        if rotation:
+            item._apply_rotation(rotation + i)
+        items.append(item)
+    return items
+
+
+@pytest.mark.parametrize("rotation", [0.0, 33.3])
+@pytest.mark.parametrize("mode", [m.name for m in AlignMode])
+def test_a_repeated_align_is_refused_not_a_ghost_step(
+    ctx: OpContext, mode: str, rotation: float
+) -> None:
+    """The same align right after the first changes nothing: refused ``unchanged``, no
+    undo step of ~1e-13 cm (package-2 review P1.2), rotated or not."""
+    ids = [sid(i) for i in _awkward(ctx, rotation, 3)]
+    align_objects(ctx, item_ids=ids, mode=mode)
+    after, start = plan(ctx), depth(ctx)
+    refuses(ctx, "unchanged", lambda: align_objects(ctx, item_ids=ids, mode=mode))
+    assert plan(ctx) == after and depth(ctx) == start
+
+
+@pytest.mark.parametrize("rotation", [0.0, 33.3])
+@pytest.mark.parametrize("mode", [m.name for m in DistributeMode])
+def test_a_repeated_distribute_is_refused_not_a_ghost_step(
+    ctx: OpContext, mode: str, rotation: float
+) -> None:
+    ids = [sid(i) for i in _awkward(ctx, rotation, 4)]
+    distribute_objects(ctx, item_ids=ids, mode=mode)
+    after, start = plan(ctx), depth(ctx)
+    refuses(ctx, "unchanged", lambda: distribute_objects(ctx, item_ids=ids, mode=mode))
+    assert plan(ctx) == after and depth(ctx) == start
+
+
 def _constrain(ctx: OpContext, a: Any, b: Any) -> None:
     ctx.scene.constraint_graph.add_constraint(
         AnchorRef(item_id=a.item_id, anchor_type=AnchorType.CENTER),

@@ -444,6 +444,40 @@ async def _case_replace_species(session: Any, _tmp: Path, _gui: Gui) -> Case:
     return "replace_species", {"item_ids": trees, "species": "Tomato"}, trees, []
 
 
+async def _awkward_rects(session: Any, count: int, *, turned: bool) -> list[str]:
+    """Rectangles at fractional positions and sizes, optionally turned: the inputs whose
+    repeated align once pushed a ghost step of about 1e-13 cm (package-2 review)."""
+    spots = [(100.137, 200.71), (433.3331, 517.29), (812.07, 931.913), (1201.3, 77.1)]
+    ids = []
+    for i, (x, y) in enumerate(spots[:count]):
+        rect = await _create(session, object_type="GENERIC_RECTANGLE", x=x, y=y,
+                             width=123.457 + i, height=77.77 + i)
+        if turned:
+            await _ok(session, "rotate_object", {"item_id": rect, "angle": 33.3 + i})
+        ids.append(rect)
+    return ids
+
+
+async def _case_align_objects(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    ids = await _awkward_rects(session, 3, turned=False)
+    return "align_objects", {"item_ids": ids, "mode": "CENTER_H"}, ids, []
+
+
+async def _case_align_objects_turned(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    ids = await _awkward_rects(session, 3, turned=True)
+    return "align_objects", {"item_ids": ids, "mode": "LEFT"}, ids, []
+
+
+async def _case_distribute_objects(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    ids = await _awkward_rects(session, 4, turned=False)
+    return "distribute_objects", {"item_ids": ids, "mode": "VERTICAL"}, ids, []
+
+
+async def _case_distribute_objects_turned(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    ids = await _awkward_rects(session, 4, turned=True)
+    return "distribute_objects", {"item_ids": ids, "mode": "HORIZONTAL"}, ids, []
+
+
 #: The cases, by ``tool`` or ``tool:variant`` (a tool may have several).
 _REST: dict[str, Setup] = {
     "set_species": _case_set_species,
@@ -468,6 +502,10 @@ _REST: dict[str, Setup] = {
     "set_object_height": _case_set_object_height,
     "set_curve_geometry": _case_set_curve_geometry,
     "replace_species": _case_replace_species,
+    "align_objects": _case_align_objects,
+    "align_objects:turned": _case_align_objects_turned,
+    "distribute_objects": _case_distribute_objects,
+    "distribute_objects:turned": _case_distribute_objects_turned,
     "edit_constraint_value": _case_edit_constraint_value,
     "remove_constraints": _case_remove_constraints,
     "lock_object_position": _case_lock_object_position,
@@ -476,7 +514,7 @@ _REST: dict[str, Setup] = {
 #: The property tools refuse a repeat as ``unchanged`` (ADR-084 addendum, #816).
 _REFUSES_REPEAT = {
     "set_object_properties", "change_object_type", "set_plant_details", "set_curve_geometry",
-    "replace_species",
+    "replace_species", "align_objects", "distribute_objects",
 }
 
 

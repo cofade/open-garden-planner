@@ -364,14 +364,18 @@ def distribute_description(mode: DistributeMode) -> str:
 def _move_by_deltas(
     ctx: OpContext, deltas: list[tuple[Any, QPointF]], description: str
 ) -> Command | None:
-    """Clamp ``deltas`` per item, drop the zero ones and run the rest as ONE step.
+    """Clamp ``deltas`` per item, drop the ones that move nothing and run the rest as ONE step.
 
-    ``None`` (and nothing run) when no item would move.
+    ``None`` (and nothing run) when no item would move. "Nothing" is the round-trip
+    tolerance ``move_objects`` uses (``GEOMETRY_ROUNDTRIP_EPS_CM``), not exact zero: a
+    repeated align computes deltas of about 1e-13 cm, which must not become an undo step.
     """
     from open_garden_planner.core.commands import AlignItemsCommand
+    from open_garden_planner.ui.canvas.geometry_apply import GEOMETRY_ROUNDTRIP_EPS_CM
 
+    eps = GEOMETRY_ROUNDTRIP_EPS_CM
     clamped = clamp_individual_deltas(ctx, deltas)
-    non_zero = [(item, d) for item, d in clamped if d.x() != 0 or d.y() != 0]
+    non_zero = [(item, d) for item, d in clamped if abs(d.x()) > eps or abs(d.y()) > eps]
     if not non_zero:
         return None
     command = AlignItemsCommand(non_zero, description, delta_frame="scene")

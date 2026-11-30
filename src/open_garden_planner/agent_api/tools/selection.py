@@ -165,7 +165,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         return ObjectsWriteResult(**result)
 
     @r.tool(effect="plan_write", gate="write_token", toolset="cad",
-            additive=False, idempotent=False)
+            additive=False, idempotent=True)
     async def align_objects(item_ids: list[str], mode: AlignModeName) -> ObjectsWriteResult:
         """Align several objects to the edge or centre of the whole set in ONE undoable step.
 
@@ -191,7 +191,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         object twice (in any spelling of its id), if an id is invalid, unknown, a group member, a journal pin or
         on a locked layer, if any object (or a member of a group) takes part in a
         geometric constraint (inspect with get_geometry, remove it in the app), or
-        if nothing would move because the objects are already aligned.
+        if nothing would move because the objects are already aligned (so a repeat
+        of the same call is refused and changes nothing).
 
         Args:
             item_ids: Stable UUIDs of the objects (from list_objects), at least 2,
@@ -205,7 +206,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         return ObjectsWriteResult(**result)
 
     @r.tool(effect="plan_write", gate="write_token", toolset="cad",
-            additive=False, idempotent=False)
+            additive=False, idempotent=True)
     async def distribute_objects(
         item_ids: list[str], mode: DistributeModeName
     ) -> ObjectsWriteResult:
@@ -225,7 +226,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         object twice (in any spelling of its id), if an id is invalid, unknown, a group member, a journal pin or
         on a locked layer, if any object (or a member of a group) takes part in a
         geometric constraint (inspect with get_geometry, remove it in the app), or
-        if nothing would move because the centres are already equally spaced.
+        if nothing would move because the centres are already equally spaced (so a
+        repeat of the same call is refused and changes nothing).
 
         Args:
             item_ids: Stable UUIDs of the objects (from list_objects), at least 3,
