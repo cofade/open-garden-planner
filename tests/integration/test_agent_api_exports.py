@@ -60,8 +60,8 @@ def _providers(
         diagnostics=lambda: bridge.run_on_main(
             lambda: project_manager.diagnostics_snapshot(scene)
         ),
-        render=lambda region, layers, width_px: bridge.run_on_main(
-            lambda: render_canvas_image(scene, region, layers, width_px)
+        render=lambda region, layers, image_width_px: bridge.run_on_main(
+            lambda: render_canvas_image(scene, region, layers, image_width_px)
         ),
         save_plan=lambda file_path: bridge.run_on_main(
             lambda: save_plan_file(scene, project_manager, soil_service, file_path)
@@ -71,8 +71,8 @@ def _providers(
         # These tests cover the export tools, so the providers are registered
         # but never invoked; they get their own coverage in
         # test_agent_api_default_on.py.
-        new_plan=lambda *_a: {},
-        open_plan=lambda *_a: {},
+        new_plan=lambda *_a, **_k: {},
+        open_plan=lambda *_a, **_k: {},
         export_pdf=lambda file_path, paper_size, orientation: bridge.run_on_main(
             lambda: export_pdf_file(
                 scene, project_manager, file_path, paper_size, orientation

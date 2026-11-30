@@ -107,7 +107,7 @@ def test_delete_object_through_the_dispatcher_is_one_undo_step(window: GardenPla
     depth = window.canvas_view.command_manager.undo_depth
     providers = window._agent_host._build_agent_providers()
 
-    result = providers.call("delete_object", str(box.item_id))
+    result = providers.call("delete_object", item_id=str(box.item_id))
 
     assert result["constraints_removed"] == 3
     _assert_one_step_restores_everything(window, box, before, depth)

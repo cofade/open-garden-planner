@@ -109,7 +109,9 @@ class OperationSpec:
         timeout_s: How long the dispatcher waits for the main thread to run it.
         waits_for_sun_map: The body paints the sun map (a render or a PDF), so the
             dispatcher runs it behind the sun-map export gate, which first lets a
-            running sun-map calculation finish (``ui/sun_export_gate.py``).
+            running sun-map calculation finish (``ui/sun_export_gate.py``). The gate
+            keeps its own wait, so this refuses ``retry_codes`` and a ``timeout_s``
+            other than the default.
         retry_codes: Refusal codes that mean "not yet" rather than "no": when the body
             raises an exception whose ``code`` is in this set, the dispatcher asks
             again, from its worker thread, until a bounded wait runs out. The 3D view's
@@ -150,6 +152,13 @@ class OperationSpec:
             raise OperationError(f"{self.name}: a read pushes no undo step.")
         if not self.timeout_s > 0:
             raise OperationError(f"{self.name}: timeout_s must be positive.")
+        if self.waits_for_sun_map and (self.retry_codes or self.timeout_s != DEFAULT_TIMEOUT_S):
+            # The sun-map gate keeps its own wait (SunExportGate.run_worker): the
+            # dispatcher would ignore these fields without a word.
+            raise OperationError(
+                f"{self.name}: waits_for_sun_map takes neither retry_codes nor its own "
+                "timeout_s; the sun-map gate keeps its own wait."
+            )
 
     @property
     def params(self) -> tuple[str, ...]:
@@ -158,27 +167,23 @@ class OperationSpec:
         return tuple(names[1:])
 
     def bind(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
-        """The call's arguments by name: positional ones bind to :attr:`params` in order.
+        """The call's arguments, checked against :attr:`params`; by name only.
 
-        A tool handler keeps the argument shape it always had (some pass positions,
-        some names); the body takes keyword-only parameters. Raises ``TypeError`` for
-        too many positions, a name given twice, or an unknown name, before anything
-        runs.
+        A positional argument is refused: binding by order is how two values of one
+        type (``kind`` and ``file_path``, ``year`` and ``today``) get swapped silently.
+        Raises ``TypeError`` for a positional argument or an unknown name, before
+        anything runs.
         """
-        names = self.params
-        if len(args) > len(names):
+        if args:
             raise TypeError(
-                f"{self.name} takes {len(names)} arguments ({', '.join(names)}); "
+                f"{self.name} takes its arguments by name ({', '.join(self.params)}); "
                 f"got {len(args)} positional."
             )
-        bound = dict(zip(names, args, strict=False))
-        for key, value in kwargs.items():
-            if key in bound:
-                raise TypeError(f"{self.name}: {key!r} is given twice.")
-            if key not in names:
-                raise TypeError(f"{self.name} has no parameter {key!r}.")
-            bound[key] = value
-        return bound
+        names = self.params
+        unknown = sorted(set(kwargs) - set(names))
+        if unknown:
+            raise TypeError(f"{self.name} has no parameter {unknown[0]!r}.")
+        return dict(kwargs)
 
 
 class OperationRegistry(Mapping[str, OperationSpec]):

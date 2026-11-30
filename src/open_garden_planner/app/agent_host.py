@@ -109,9 +109,9 @@ class AgentHost:
                     raise
             time.sleep(AGENT_POLL_S)
 
-    def call_operation(self, operation: str, /, *args: Any, **kwargs: Any) -> Any:
-        """:meth:`dispatch` with the arguments a tool handler passes (bound by name)."""
-        return self.dispatch(operation, OPERATIONS[operation].bind(*args, **kwargs))
+    def call_operation(self, operation: str, /, **params: Any) -> Any:
+        """:meth:`dispatch` with a tool handler's named arguments, checked first."""
+        return self.dispatch(operation, OPERATIONS[operation].bind(**params))
 
     def run_operation(self, operation: str, /, **params: Any) -> Any:
         """Run ``operation`` inline on the calling thread (the main thread)."""

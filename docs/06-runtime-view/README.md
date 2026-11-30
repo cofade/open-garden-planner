@@ -319,24 +319,57 @@ When the Static worker fails with a classifiable EEA 403 (issue #346), the dialo
 
 ## 6.3.2 Agent API reads/writes: layers, shapes, geometry, and history
 
+Every tool reaches its operation by name through one dispatcher (#813, ADR-084):
+
 ```mermaid
 sequenceDiagram
     participant A as MCP client
-    participant S as Agent API server thread
-    participant B as MainThreadBridge
-    participant Q as Qt main thread
+    participant H as Tool handler (server thread)
+    participant P as AgentProviders.call
+    participant D as AgentHost.dispatch
+    participant R as OPERATIONS registry
+    participant G as run_on_main / SunExportGate / retry
+    participant Q as Operation body (Qt main thread)
     participant U as Undo stack
 
-    A->>S: get_geometry / create_object / geometry write / history
-    S->>S: authenticate write calls (get_geometry reads stay open)
-    S->>B: run_on_main(provider)
-    B->>Q: queued callable
-    Q->>Q: inspect live Qt state or validate + load
-    Q->>U: execute one existing command (or pop/push one)
-    U-->>Q: result / undo metadata
-    Q-->>B: GeometryResult or WriteResult / HistoryResult
-    B-->>S: result or exception
-    S-->>A: curated schema / tool error
+    A->>H: tools/call (write tools: token checked first)
+    H->>P: call("name", **params) via anyio.to_thread
+    P->>D: OperationDispatcher.run(name, **params)
+    D->>R: OPERATIONS[name] -> OperationSpec
+    alt waits_for_sun_map (render, export_pdf)
+        D->>G: SunExportGate.run_worker(bridge, body)
+    else retry_codes (render_3d: warming_up)
+        D->>G: run_on_main(body, timeout_s), asked again until AGENT_BUILD_WAIT_S
+    else every other operation
+        D->>G: run_on_main(body, timeout=spec.timeout_s)
+    end
+    G->>Q: spec.fn(op_context, **params)
+    Q->>U: execute ONE command (none for a read or a declared not_undoable)
+    U-->>Q: undo metadata
+    Q-->>G: plain dict / OperationRefused
+    G-->>H: result or exception
+    H-->>A: curated schema / tool error
+```
+
+A hand-built provider bundle (tests, `--selftest`) has no dispatcher; `AgentProviders.call`
+then answers from the bundle's own field of that name, or for `list_creatable_types` from
+`providers.STATIC_READS`.
+
+The GUI's Delete key runs the same body, `ui/operations/objects.delete_items`, as
+`delete_object`, and it is ONE undo step:
+
+```mermaid
+sequenceDiagram
+    participant V as CanvasView._delete_selected_items
+    participant O as objects.delete_items
+    participant C as CommandManager
+
+    V->>V: top-level selection, then ask "Delete bed and plants / Keep plants"
+    V->>O: delete_items(ctx, items, delete_contained_plants, note_commands)
+    O->>O: add contained plants (if asked) and linked roof ridges
+    O->>O: walk selection_tree: constraints of every member with an item_id, journal pins
+    O->>C: execute(CompoundCommand[RemoveConstraintCommand..., DeleteItemsCommand, DeleteJournalNoteCommand...])
+    Note over C: named after the delete, one Ctrl+Z restores items, constraints and notes
 ```
 
 Layer reads are unauthenticated and expose stable UUIDs. Layer mutations use
@@ -1109,17 +1142,20 @@ estimate labels and first-deployment setup; no runtime app dependency is involve
 ```mermaid
 sequenceDiagram
     participant Client as MCP client
-    participant Server as Agent API
-    participant Host as Application compatibility methods / AgentHost
-    participant Bridge as MainThreadBridge
-    participant Commands as Canonical commands
-    Client->>Server: authorized operation
-    Server->>Host: production provider
-    Host->>Bridge: run_on_main
-    Bridge->>Host: validated main-thread body
-    Host->>Commands: one existing operation path
-    Commands-->>Host: document / history result
-    Host-->>Client: existing transport schema
+    participant Server as Agent API tool handler
+    participant Providers as AgentProviders.call
+    participant Host as AgentHost.dispatch
+    participant Registry as OPERATIONS[name]
+    participant Bridge as run_on_main / SunExportGate / retry
+    participant Body as Operation body (ui/operations)
+    Client->>Server: authorized tool call
+    Server->>Providers: call("name", **params)
+    Providers->>Host: OperationDispatcher.run
+    Host->>Registry: look the spec up
+    Host->>Bridge: one hop with the spec's timeout_s / waits / retry_codes
+    Bridge->>Body: spec.fn(op_context, **params)
+    Body-->>Bridge: one command executed, plain dict returned
+    Bridge-->>Client: existing transport schema
 ```
 
 On close, the application calls the adapter: abort queued main-thread hops first,
