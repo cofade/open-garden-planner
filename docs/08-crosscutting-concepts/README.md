@@ -1556,7 +1556,7 @@ All integration tests live in `tests/integration/`. Shared fixtures are in `test
 
 Every test runs under `pytest-timeout` (`timeout = 180` in `pyproject.toml`; dev dependency). A hung full-app test therefore fails loudly instead of silently freezing the battery (§11.4, 2026-08-17). If a legitimate test needs longer, mark it `@pytest.mark.timeout(N)` with a comment saying why — do not raise the global value.
 
-**Under branch coverage a test runs slower, by a factor that depends on how much of its work is Python** (about 1.4x for Qt painting, §8.10.10; 9x in one pure-Python measurement, §8.10.5). The Coverage partitions (§8.10.4) trace every non-perf test, and their result feeds the required Coverage check. A test that took 33-76 s in the Test job took 124-157 s there for days, then crossed 180 s on some runs and blocked merges (#918). `tests/slow_test_warning.py`, registered by `tests/conftest.py` for every run, names each test whose setup, call and teardown together take more than half of the limit that applies to it (pytest-timeout times all three): its own `timeout` marker, else `--timeout`, else `PYTEST_TIMEOUT`, else the ini value. Under GitHub Actions the line is a `::warning` annotation on the run. It fails nothing, so it cannot be flaky. Only a warning from a Coverage partition is an early warning: a test named in the untraced Test job may be close to the guard, or past it, under coverage already. Treat the warning as a defect: cut the test's work, or give the test a `timeout` marker with a comment saying why, and the warning then measures against that marker.
+**Under branch coverage a test runs slower, by a factor that depends on how much of its work is Python** (about 1.4x for Qt painting, §8.10.10; 9x in one pure-Python measurement, §8.10.5). The Coverage partitions (§8.10.4) trace every non-perf test, and their result feeds the required Coverage check. A test that took 33-76 s in the Test job took 124-157 s there for days, then crossed 180 s on some runs and blocked merges (#918). `tests/slow_test_warning.py`, registered by `tests/conftest.py` for every run, names each test whose setup, call and teardown together take more than half of the limit that applies to it (pytest-timeout times all three): its own `timeout` marker, else `--timeout`, else `PYTEST_TIMEOUT`, else the ini value. Under GitHub Actions the line is a `::warning` annotation on the run. This warning fails nothing, so it cannot be flaky (the duration budget below is the part of the plug-in that fails a run). Only a warning from a Coverage partition is an early warning: a test named in the untraced Test job may be close to the guard, or past it, under coverage already. Treat the warning as a defect: cut the test's work, or give the test a `timeout` marker with a comment saying why, and the warning then measures against that marker.
 
 **A scene query on a labelled plan is linear in the plan.** A plan label ignores the view's transform, so Qt's BSP index cannot place it, and every `itemAt`, `items(point)` or `items(rect)` checks every labelled object and its labels in Python: 5 to 6 ms per query untraced on the 853-object plan of `tests/large_plan.py` (#919). Test hit behaviour with one shape query over the area (`scene.items(area, IntersectsItemShape, …, view.transform())` finds an item only where its shape meets the area; for an item that ignores the view's transform, such as a label, a point query runs the same `collidesWithPath`, while for other items it calls `contains()`, so an item that overrides `contains()` would make the two disagree) plus point queries where they matter, not a grid of thousands of them. `test_no_point_of_a_large_plan_is_a_label_nobody_can_see` went from 4,335 point queries to one area query and 623 point queries: 4 to 5 times faster back to back on one machine, and 17.7 s in Coverage partition (0), where green runs had taken 124-157 s. An untransformable item is returned by `itemAt` when its shape is not empty, whatever PF-CAN-40's wording suggests (#923).
 
@@ -2035,8 +2035,8 @@ mandatory producer inputs and their failure propagation;
 `test_the_test_partitions_and_their_aggregate_are_pinned` and
 `test_test_topology_pin_rejects_a_partition_that_cannot_fail_test` do the same for
 `Test` (#1051), including a `--shard` total that differs from the matrix length.
-`scripts/replay_gate_mutations.py` replays 38 workflow mutations against the perf,
-Test, change-scope and coverage-floor pins. The report-only steps of `Test` are the only advisory steps
+`scripts/replay_gate_mutations.py` replays 40 workflow mutations against the perf,
+Test, change-scope, coverage-floor and duration-budget (#1059) pins. The report-only steps of `Test` are the only advisory steps
 (`continue-on-error`) in the required jobs.
 The phenology 300-plant gate keeps 16 ms in uninstrumented runs, including CI.
 Under coverage it uses the existing snapshot-budget tracer factor (10×) without
@@ -2129,6 +2129,63 @@ is nothing to distribute: one 11-test file measured 2.85 s serially against 5.48
 `-n auto`. Pass **`-n 0`** for a single file or a handful of tests. The asymmetry is
 deliberate (517 s saved on a full run against 2.6 s added to a small one) but it is a
 real cost, and `-n 0` is the documented escape rather than something to discover.
+
+**One test has a duration budget of 20 s on CI (#1059, ADR-058 addendum).** The Test
+partitions run pytest with `--duration-budget 20` (`tests/slow_test_warning.py`). A test whose
+setup, call and teardown together take more than 20 s, and that has no
+`@pytest.mark.slow_ok(reason="…")` marker, is listed under "Tests over the duration budget"
+and its partition fails. A `slow_ok` marker with no reason, or with a reason of fewer than four
+words, is a collection error: the reason names the cause ("starts two measurement scripts as
+child processes"), not the symptom ("slow"). The option is off by default, so a local run
+never fails on time. It is not on the Coverage partitions (tracing slows each test by a factor
+of its own) and not on the perf runs (they have their own bounds);
+`test_only_the_test_partitions_carry_the_duration_budget` in `test_gate_commands.py` pins both, and
+`scripts/replay_gate_mutations.py` replays the option's removal. The total run time is not a
+gate, because runner speed varies by 37 to 63 % with no code change: when the total is more
+than 10 % above the last green master run's, `scripts/compare_test_durations.py` writes one
+`::warning` line with both totals and the 10 tests that added the most time, and exits 0.
+
+When a test crosses the budget, repair it before marking it. Run it alone three times
+(`-n 0 --durations=5`, take the median), profile it (`python -m cProfile -o t.prof -m pytest
+"<id>" -n 0 -q`, then the 30 largest cumulative entries), and choose one of these repairs:
+a fixed `qWait` becomes `qtbot.waitUntil(<condition>, timeout=<the old wait>)` when the code
+has a condition to read; a child pytest over a whole file runs only the tests its control
+needs (with an assertion that the selected tests exist); a Python loop over many points in the
+test's own check becomes a numpy operation with the same tolerance; a child process that
+repeats another test's work runs once in a module-scoped fixture. Keep the repair when the
+median falls by 30 % or more and every assertion stays. Never delete a test or a case, or
+shrink a hostile input below what proves the bound, to meet the budget. When no repair fits,
+or the cost is product code, mark the test `slow_ok` and name the cost.
+
+A cost that several tests of a process share (the source index of #1055, a module's
+`functools.cache`) is paid by whichever test reaches it first in its worker, and under
+`--dist worksteal` that test changes from run to run: a budget on it would measure the
+schedule (on master one guard read 21.8 s in one run and 6.7 s in the next). So a budgeted
+run fills such a cache before the timed phases of the first test that needs it: a
+`pytest_runtest_protocol` wrapper in `tests/conftest.py` calls `warm_shared_caches` of
+`tests/slow_test_warning.py`, which fills the source index before the first guard test of the
+process and calls the `warm_shared_caches()` function of a test's module before the first test
+of that module (`test_guard_marker.py`, `test_pitfall_catalogue.py`,
+`test_status_literals_are_translated.py`, `test_scene3d_shadow_agreement.py`). pytest times
+setup, call and teardown inside the protocol, so the warm-up is in no test's duration (it can
+fall inside pytest-timeout's hang guard, which times the protocol). It is lazy: only a worker that runs
+such a test pays it, as before #1059 (the source index alone measured 12-15 s and about 1 GB on
+the dev box). A module that adds a process cache used by several of its tests defines that
+function too, and keeps it pure: no Qt objects, no settings, no network and no fixtures, because
+it runs outside every fixture, before the session's isolation fixtures on a worker's first test. A costly module or session fixture still lands on its first test. A failed
+warm-up writes one line to stderr and leaves the error to the test. Moved work stays in
+sight: each warm-up is timed and printed as a duration line of its own, `warm::<module>` or
+`warm::source index` (section "warm-ups of shared caches"), which the CI duration report
+sums into the total, and it is held to the same budget: over it, the run fails unless the
+cache's module declares a module-level `WARM_REASON` string that names the cause (a blank one
+is an error; `tests/source_index.py` declares one). Every `slow_ok` marker that applies to a
+test is checked, not only the closest: a blank class-level reason is an error even under a
+good method-level one. `--duration-budget` takes a finite number of seconds above 0 only. A test over the budget still reads `passed` in pytest's summary line: the budget's section and the exit code are the verdict.
+
+Measured on the day of the change: the broken-QML control of `test_quick3d_host.py` 29.0 s →
+5.1 s (its child runs `TestSceneFile`, not the whole file), the four precocious-bloomer cases
+of `test_plant_forge_bloom.py` 70.4 s → 4.4 s (#1058's cell-grid nearest-wood search);
+8 tests carry `slow_ok`.
 
 **Which run is the gate (#1054, ADR-085).** CI is the only full run. The rule:
 

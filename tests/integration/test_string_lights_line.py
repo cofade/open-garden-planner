@@ -237,6 +237,10 @@ def test_it_survives_save_and_load_as_a_line(qtbot) -> None:
     assert item.pen().widthF() == pytest.approx(12.0)
 
 
+@pytest.mark.slow_ok(reason=(
+    "paints the crafted 20,000-point line (2 km) twice into a 200,000 px wide image at 1 px "
+    "per cm; Qt's antialiased stroke over that image is the cost"
+))
 def test_a_crafted_line_of_twenty_thousand_points_is_bounded(qtbot, monkeypatch) -> None:
     """Security review of #389: a plan file can hold a string with any number of points.
     The layout stands it on ``MAX_POSTS`` posts, a paint draws that layout from the

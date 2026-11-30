@@ -587,6 +587,76 @@ decision to run part of the lifecycle matrix beside other work.
 **Pins.** `tests/unit/test_run_render_tier.py` (the cache folder per run, the link per worker
 that outlives the profile (Windows)), `tests/unit/test_render_tier_declarations.py` (the new lists).
 
+## ADR-058 addendum: a per-test duration budget on CI (#1059, 29 November 2026)
+
+**Status.** Chore, package 4 of #1049, item e. No product code.
+
+**Context.** The Test job on master grew from 10 minutes (2026-10-29) to 24 (2026-11-28), and
+nothing reported a pull request that added a slow test: `tests/slow_test_warning.py` named a
+test only past half of its 180 s hang guard. A gate on the total cannot work (runner speed
+varies by 37 to 63 % with no code change); one test's time against a wide budget is a stable
+signal.
+
+**Decision.**
+
+- **A budget of 20 s per test, on the Test partitions only.** `--duration-budget 20` makes a
+  test whose setup, call and teardown together take longer, and that has no
+  `slow_ok(reason=...)` marker, fail its partition. The Coverage partitions (tracing) and the
+  perf runs do not carry it. Off by default, so no local run fails on time.
+- **The marker names the cause.** A `slow_ok` without a reason of at least four words is a
+  collection error. Under xdist the worker sends the marker with each report
+  (`user_properties`, beside the hang guard) and the controller decides.
+- **Repair before marking**, by four permitted repairs only (§8.10.4); a test is never deleted
+  or weakened to meet the budget.
+- **The total only warns**: more than 10 % above the last green master run's total gives one
+  `::warning` line with the 10 tests that added the most (`scripts/compare_test_durations.py`).
+
+**Choosing the budget.** For each test, the largest setup + call + teardown over the
+`test-durations-linux` artifacts of the last five green master runs (46298347987, 46282960889,
+46266947882, 46220140723, 46093485109): 13 tests above 20 s before the repairs, 10 after them
+(the issue's limit is 25), so the budget stays 20 s.
+
+- **A shared cost is paid outside the timed phases.** Several of the 13 were guards whose
+  time was mostly the cold source index (#1055) or a module's own process cache, paid by
+  whichever test reached it first in its worker: `test_the_exemptions_are_exact` read 21.8 s in
+  one run and 6.7 s in the next, and a `test_settings_chokepoint.py` guard 12.6-17.2 s in five
+  runs and 25.6 s in a sixth. A budget there measures the schedule, which the issue's stop rule
+  forbids. A budgeted run therefore fills such a cache in a `pytest_runtest_protocol` wrapper
+  before the timed phases of the first test that needs it (`warm_shared_caches`, §8.10.4). It
+  is lazy, so only a worker that runs a guard pays the index (12-15 s, about 1 GB, dev box), as
+  before; filling it for every worker at collection was review round 1's version and was
+  dropped for that cost. Warm, those guards take 1-5 s on the dev box and carry no marker.
+  The moved work is not hidden: each warm-up is timed, printed as its own duration line
+  (`warm::<module>`, summed by the CI report) and held to the same budget unless its module
+  declares a `WARM_REASON` (the source index does), so a cache that grows to a minute fails
+  the run like a test would (independent review of #1093).
+- **8 tests carry `slow_ok` on the day of the change**, each for its own work: one test of
+  `test_retracted_figures.py` that runs both task-window sweeps as child processes, the
+  translation gate of `test_i18n.py` (its own AST inventory), the 32-path edit matrix of
+  `test_view3d_plan_revision.py`, the two repository scans of `test_affected_tests.py`, the
+  sun-map export of `test_svg_export_fidelity.py`, the painted 20,000-point line of
+  `test_string_lights_line.py` and the clone-distribution test of `test_scene3d_plants.py`
+  (19.7-19.8 s on CI: all recipes' silhouette pairs when no per-recipe test filled the cache). A test under the budget carries no marker: a marker on a
+  test far under it would silence the gate if that test grew.
+
+**Repaired** (median of three runs alone, `-n 0`, dev box): the broken-QML control of
+`test_quick3d_host.py` 29.0 s → 5.1 s (its child pytest runs `TestSceneFile`, 39 host errors,
+instead of the whole file); the four precocious-bloomer cases of `test_plant_forge_bloom.py`
+70.4 s → 4.4 s, by #1058's cell-grid nearest-wood search (this change's own matrix-product
+repair was dropped for it).
+Examined and kept: the fixed 2 s wait of `scripts/benchmark_audit_performance.py` (no condition
+for the view to read; the test is under the budget) and the 4.3 s timer of
+`test_plan_sun_controls.py` (the time past `QProgressDialog`'s 4 s force-show timer is what the
+test proves).
+
+**Pins.** `tests/integration/test_slow_test_warning_run.py` (a test over the budget fails a real
+run, `slow_ok` lets it pass, a bare `slow_ok` is an error, `-n 2` decides like `-n 0`),
+`tests/unit/test_slow_test_warning.py`,
+`test_only_the_test_partitions_carry_the_duration_budget` in `tests/unit/test_gate_commands.py` and the exact partition command,
+`scripts/replay_gate_mutations.py` (29 mutations, four pins: the option removed from a Test
+partition and added to a Coverage partition are both caught),
+`tests/unit/test_compare_test_durations.py` (the warning).
+
 ## ADR-058 addendum: documents-only pull requests run the guard set (#1060, 30 November 2026)
 
 **Status.** Chore, package 4 of #1049 (item f). No product code, no protection change.

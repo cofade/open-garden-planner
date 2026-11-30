@@ -541,3 +541,10 @@ def test_gate_detects_missing_navigation_entry() -> None:
     index_targets = {"pitfalls/index/01-canvas-geometry.md"}  # missing other 11
     expected = {f"pitfalls/index/{f.name}" for f in index_files()}
     assert expected - index_targets, "missing navigation entries must be detected"
+
+
+def warm_shared_caches() -> None:
+    """Fill this module's per-process cache (every line of every scanned text file)
+    before the first test of a budgeted run: no test of the module pays it for the
+    others (#1059)."""
+    scanned_text()

@@ -69,6 +69,10 @@ class TestSupportedLanguages:
 class TestTranslationFiles:
     """Tests for the existence of translation files."""
 
+    @pytest.mark.slow_ok(reason=(
+        "runs scripts/check_translations.check over the real tree: an AST inventory of "
+        "every source module, all five .ts catalogs and their compiled lookups"
+    ))
     @pytest.mark.guard
     def test_registered_languages_cover_current_source_and_binary(self, qtbot) -> None:
         """Both new UI keys and newly registered locales must pass the same gate."""

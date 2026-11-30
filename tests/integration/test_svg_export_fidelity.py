@@ -442,6 +442,10 @@ def test_cosmetic_one_pixel_pen_scales_to_svg_units_without_non_scaling_stroke(
     assert widths and widths[0] == pytest.approx(expected_width, rel=1e-3), widths
 
 
+@pytest.mark.slow_ok(reason=(
+    "computes a real hours-of-sun map of the family-garden example in its worker, then "
+    "exports and rasterises the plan as a 300 dpi PNG and as an SVG"
+))
 def test_sun_heatmap_contours_export_consistently_in_300_dpi_png_and_svg(
     qtbot, tmp_path: Path
 ) -> None:

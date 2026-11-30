@@ -146,6 +146,37 @@ def text_or_read(path: Path) -> str:
     return text(path) if in_repository(path) else path.read_text(encoding="utf-8")
 
 
+#: The folders whose Python files :func:`warm` parses: what the guards parse (#1059).
+WARM_ROOTS = ("src", "tests", "scripts", "installer")
+#: Why :func:`warm` may exceed the per-test duration budget (``tests/slow_test_warning.py``).
+WARM_REASON = (
+    "parses every Python file of src, tests, scripts and installer (about 1,440) and reads "
+    "every Markdown file, once per process, for all the guard tests of that process"
+)
+
+
+def warm() -> None:
+    """Fill the caches before the first test of a process (#1059).
+
+    The per-test duration budget charges a cold cache to whichever test reaches it first
+    in its xdist worker, which changes from run to run; ``tests/slow_test_warning.py``
+    calls this once per process in a budgeted run so that every guard pays only its own
+    work. A file that does not parse or decode is left to the guard that reads it, which
+    then reports it.
+    """
+    for root in WARM_ROOTS:
+        for path in files(root):
+            try:
+                tree(path)
+            except (SyntaxError, UnicodeDecodeError, ValueError):
+                continue
+    for path in files("", "*.md"):
+        try:
+            text(path)
+        except (UnicodeDecodeError, ValueError):
+            continue
+
+
 def _version(path: Path) -> tuple[int, int]:
     """The cache key beside the path: modification time (ns) and size."""
     stat = path.stat()
