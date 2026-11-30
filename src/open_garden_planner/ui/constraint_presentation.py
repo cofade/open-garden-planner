@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Any
+from typing import TYPE_CHECKING
 
 from PyQt6.QtCore import QT_TR_NOOP, QCoreApplication, QLineF
 
@@ -13,6 +13,10 @@ from open_garden_planner.core.constraints import ConstraintType
 from open_garden_planner.core.i18n import LocalizedNumber
 from open_garden_planner.core.measurement_display import length_text
 from open_garden_planner.core.units import LengthStyle
+
+if TYPE_CHECKING:
+    from open_garden_planner.core.constraints import Constraint
+    from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
 
 _PAIR = QT_TR_NOOP("{a} – {b}   {detail}")
 _SINGLE = QT_TR_NOOP("{a}   {detail}")
@@ -118,7 +122,7 @@ def descriptor_for_name(name: str) -> ConstraintDescriptor:
     return CONSTRAINT_DESCRIPTORS[kind]
 
 
-def constraint_satisfied(scene: Any, constraint: Any) -> bool:
+def constraint_satisfied(scene: CanvasScene | None, constraint: Constraint) -> bool:
     """Whether ``constraint`` holds now, within the Constraints panel's tolerances.
 
     The ONE satisfied test: the panel paints its rows with it and the agent's
@@ -160,9 +164,9 @@ def constraint_satisfied(scene: Any, constraint: Any) -> bool:
         return False
 
     if constraint.constraint_type == ConstraintType.HORIZONTAL:
-        return abs(pos_b.y() - pos_a.y()) < 1.0
+        return bool(abs(pos_b.y() - pos_a.y()) < 1.0)
     if constraint.constraint_type == ConstraintType.VERTICAL:
-        return abs(pos_b.x() - pos_a.x()) < 1.0
+        return bool(abs(pos_b.x() - pos_a.x()) < 1.0)
     if constraint.constraint_type == ConstraintType.EDGE_LENGTH:
         current_dist = QLineF(pos_a, pos_b).length()
         return abs(current_dist - constraint.target_distance) < 1.0
@@ -205,7 +209,7 @@ def constraint_satisfied(scene: Any, constraint: Any) -> bool:
         )
         if alpha_a is None or alpha_b is None:
             return False
-        return abs((alpha_a - alpha_b + 90.0) % 180.0 - 90.0) < 0.5
+        return bool(abs((alpha_a - alpha_b + 90.0) % 180.0 - 90.0) < 0.5)
     if constraint.constraint_type == ConstraintType.PERPENDICULAR:
         alpha_a = dlm._compute_edge_angle_for_anchor(
             constraint.anchor_a.item_id,
@@ -220,7 +224,7 @@ def constraint_satisfied(scene: Any, constraint: Any) -> bool:
         if alpha_a is None or alpha_b is None:
             return False
         diff = abs(alpha_a - alpha_b) % 180.0
-        return abs(diff - 90.0) < 0.5
+        return bool(abs(diff - 90.0) < 0.5)
     if constraint.constraint_type == ConstraintType.EQUAL:
         dim_a = dlm._compute_equal_dim_for_anchor(
             constraint.anchor_a.item_id,
@@ -234,17 +238,17 @@ def constraint_satisfied(scene: Any, constraint: Any) -> bool:
         )
         if dim_a is None or dim_b is None:
             return False
-        return abs(dim_a - dim_b) < 1.0
+        return bool(abs(dim_a - dim_b) < 1.0)
 
     if constraint.constraint_type == ConstraintType.FIXED:
         # FIXED is always considered satisfied (the solver enforces it)
         return True
 
     if constraint.constraint_type == ConstraintType.HORIZONTAL_DISTANCE:
-        return abs(abs(pos_b.x() - pos_a.x()) - constraint.target_distance) < 1.0
+        return bool(abs(abs(pos_b.x() - pos_a.x()) - constraint.target_distance) < 1.0)
 
     if constraint.constraint_type == ConstraintType.VERTICAL_DISTANCE:
-        return abs(abs(pos_b.y() - pos_a.y()) - constraint.target_distance) < 1.0
+        return bool(abs(abs(pos_b.y() - pos_a.y()) - constraint.target_distance) < 1.0)
 
     if constraint.constraint_type in INCIDENCE_TYPES:
         # #669: the panel had no branch for these, so a satisfied

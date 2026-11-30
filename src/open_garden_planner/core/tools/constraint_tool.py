@@ -1736,7 +1736,7 @@ def _plan_edge_rotation(
     return None
 
 
-def _compute_edge_scene_angle(edge_anchor):
+def _compute_edge_scene_angle(edge_anchor: AnchorPoint) -> float | None:
     """Compute the scene angle (degrees [0, 180)) of the edge identified by edge_anchor.
 
     Works for rectangles (EDGE_* anchors), polygons and polylines

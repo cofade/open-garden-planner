@@ -683,7 +683,7 @@ def find_conflicts(
         is_construction = isinstance(item, (ConstructionLineItem, ConstructionCircleItem))
         if not (is_garden or is_construction):
             continue
-        uid = item.item_id  # type: ignore[union-attr]
+        uid = item.item_id  # type: ignore[attr-defined]
         item_map[uid] = item
         pos = item.pos()
         item_positions[uid] = (pos.x(), pos.y())
@@ -1138,7 +1138,7 @@ def edit_constraint_value(ctx: OpContext, *, constraint_id: str, value: float) -
     if constraint.constraint_type == _CT.EDGE_LENGTH:
         # A rigid shape cannot change its own edge length through the positional
         # solver (round-4 review P0); a rectangle is resized instead.
-        item = view._find_any_item(constraint.anchor_a.item_id)
+        item: Any = view._find_any_item(constraint.anchor_a.item_id)
         if item is None or not is_vertex_deformable(item):
             raise OperationRefused(
                 "rigid_edge_length",
