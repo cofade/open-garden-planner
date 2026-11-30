@@ -102,6 +102,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         'functions': 'funciones',
         'italic': 'cursiva',
         'label visibility': 'visibilidad de etiqueta',
+        'area label visibility': 'visibilidad de la etiqueta de área',
         'name': 'nombre',
         'object height': 'altura del objeto',
         'path/fence style': 'estilo de camino/valla',
