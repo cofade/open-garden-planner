@@ -644,6 +644,11 @@ def delete_items(
     # in the scene), then the delete, then the notes. The graph is read from the
     # scene now: opening a plan replaces it.
     graph = scene.constraint_graph
+    # The graph finds an item's constraints through a set, whose order changes from run
+    # to run. Newest first, so that the undo (which re-adds in reverse) puts them back in
+    # the graph's own order and one undo restores the plan exactly.
+    position = {cid: n for n, cid in enumerate(graph.constraints)}
+    constraints.sort(key=lambda c: position.get(c.constraint_id, len(position)), reverse=True)
     commands: list[Command] = [RemoveConstraintCommand(graph, c) for c in constraints]
     delete_command: Command | None = DeleteItemsCommand(scene, deleted) if deleted else None
     if delete_command is not None:

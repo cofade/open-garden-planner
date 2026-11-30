@@ -1282,6 +1282,64 @@ class LayerOrderResult(BaseModel):
     )
 
 
+class ObjectsWriteResult(BaseModel):
+    """Result of a write tool that acts on SEVERAL objects at once (#817).
+
+    The seven selection tools (``delete_objects``, ``move_objects``, ``group_objects``,
+    ``ungroup_objects``, ``align_objects``, ``distribute_objects``, ``arrange_objects``)
+    return it. Its own model rather than ``WriteResult`` actions, so the shared write
+    result's schema (and every other write tool's published output schema) stays
+    unchanged; a field that does not apply to a tool keeps its zero or null default.
+    """
+
+    action: Literal[
+        "delete_objects",
+        "move_objects",
+        "group_objects",
+        "ungroup_objects",
+        "align_objects",
+        "distribute_objects",
+        "arrange_objects",
+    ] = Field(description="The mutation performed.")
+    undo_description: str = Field(
+        description="What one undo (Ctrl+Z, or the undo tool) reverses: the whole call, "
+        "every object together."
+    )
+    item_ids: list[str] = Field(
+        description="The objects acted on. For ungroup_objects, the members the groups "
+        "released (the group ids are gone); for every other tool, the ids that were "
+        "passed in."
+    )
+    created_ids: list[str] = Field(
+        default_factory=list,
+        description="Ids of objects the call created: group_objects returns the new "
+        "group's id here. Empty for every other tool.",
+    )
+    deleted_count: int = Field(
+        default=0,
+        description="delete_objects: how many objects were removed in all, counting the "
+        "ones it took along (contained plants when contained_plants='delete', a "
+        "house's linked roof ridge). 0 for every other tool.",
+    )
+    children_moved: int = Field(
+        default=0,
+        description="move_objects: how many EXTRA objects moved with the ones asked for "
+        "(the plants a moved bed, container or trellis carries). 0 for every other tool.",
+    )
+    constraints_removed: int = Field(
+        default=0,
+        description="delete_objects: how many geometric constraints were removed because "
+        "they referenced a deleted object (restored by the same undo). 0 otherwise.",
+    )
+    layer_id: str | None = Field(
+        default=None,
+        description="The layer the result ended on: group_objects moves every member onto "
+        "the new group's layer (the first member's) and returns it here; ungroup_objects "
+        "returns the layer the freed members were put on when all the groups shared it. "
+        "Null for the other tools.",
+    )
+
+
 class ObjectProperty(BaseModel):
     """One property of one object, from the object property table (#816)."""
 

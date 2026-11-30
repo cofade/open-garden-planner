@@ -146,6 +146,14 @@ WRITE_TOOL_NAMES = frozenset(
         "set_layer_property",
         # #813: the worked example of the operations layer.
         "reorder_layers",
+        # #817: the seven tools that act on several objects at once.
+        "delete_objects",
+        "move_objects",
+        "group_objects",
+        "ungroup_objects",
+        "align_objects",
+        "distribute_objects",
+        "arrange_objects",
         # #816: the object property table, type change and plant details.
         "set_object_properties",
         "change_object_type",

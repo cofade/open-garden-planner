@@ -62,15 +62,12 @@ from PyQt6.QtWidgets import (
 
 from open_garden_planner.core import (
     AddConstraintCommand,
-    AlignItemsCommand,
     CommandManager,
     CreateItemCommand,
 )
 from open_garden_planner.core.alignment import (
     AlignMode,
     DistributeMode,
-    align_items,
-    distribute_items,
 )
 from open_garden_planner.core.commands import (
     iter_plant_parents,
@@ -185,12 +182,18 @@ from open_garden_planner.ui.canvas.sun_legend import (
     sun_legend_picture,
     sun_legend_size,
 )
+from open_garden_planner.ui.operations.binding import declare_key
 from open_garden_planner.ui.operations.context import OpContext
 from open_garden_planner.ui.operations.objects import (
     bed_link_command,
     contained_plants,
     delete_items,
     move_command,
+)
+from open_garden_planner.ui.operations.selection import (
+    align_selection,
+    arrange_items,
+    distribute_selection,
 )
 from open_garden_planner.ui.theme import theme_qcolor
 from open_garden_planner.ui.units_notifier import units_notifier
@@ -3749,8 +3752,10 @@ class CanvasView(QGraphicsView):
             return
 
         # Handle Group (Ctrl+G) / Ungroup (Ctrl+Shift+G)
+        # (Ctrl+Shift+G is ungroup_objects: the same key with Shift.)
         if (
-            event.key() == Qt.Key.Key_G
+            event.key() == declare_key("CanvasView.keyPressEvent", Qt.Key.Key_G,
+                                       op="group_objects")
             and event.modifiers() & Qt.KeyboardModifier.ControlModifier
         ):
             if event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
@@ -3828,17 +3833,18 @@ class CanvasView(QGraphicsView):
             return
 
         # Handle Delete key
-        if event.key() == Qt.Key.Key_Delete:
+        if event.key() == declare_key("CanvasView.keyPressEvent", Qt.Key.Key_Delete,
+                                      op="delete_objects"):
             self._delete_selected_items()
             event.accept()
             return
 
         # Handle arrow keys for moving selected items
         if event.key() in (
-            Qt.Key.Key_Left,
-            Qt.Key.Key_Right,
-            Qt.Key.Key_Up,
-            Qt.Key.Key_Down,
+            declare_key("CanvasView.keyPressEvent", Qt.Key.Key_Left, op="move_objects"),
+            declare_key("CanvasView.keyPressEvent", Qt.Key.Key_Right, op="move_objects"),
+            declare_key("CanvasView.keyPressEvent", Qt.Key.Key_Up, op="move_objects"),
+            declare_key("CanvasView.keyPressEvent", Qt.Key.Key_Down, op="move_objects"),
         ):
             self._move_selected_items(event)
             event.accept()
@@ -4138,13 +4144,21 @@ class CanvasView(QGraphicsView):
         # Determine direction (scene Y increases downward, but we want
         # Up arrow to move items up visually, which means negative Y)
         dx, dy = 0.0, 0.0
-        if event.key() == Qt.Key.Key_Left:
+        if event.key() == declare_key(
+            "CanvasView._move_selected_items", Qt.Key.Key_Left, op="move_objects"
+        ):
             dx = -distance
-        elif event.key() == Qt.Key.Key_Right:
+        elif event.key() == declare_key(
+            "CanvasView._move_selected_items", Qt.Key.Key_Right, op="move_objects"
+        ):
             dx = distance
-        elif event.key() == Qt.Key.Key_Up:
+        elif event.key() == declare_key(
+            "CanvasView._move_selected_items", Qt.Key.Key_Up, op="move_objects"
+        ):
             dy = distance  # Up arrow = positive Y (up in our flipped view)
-        elif event.key() == Qt.Key.Key_Down:
+        elif event.key() == declare_key(
+            "CanvasView._move_selected_items", Qt.Key.Key_Down, op="move_objects"
+        ):
             dy = -distance  # Down arrow = negative Y (down in our flipped view)
 
         # Clamp delta to keep items inside the canvas
@@ -5788,8 +5802,8 @@ class CanvasView(QGraphicsView):
         one every context menu asks — so the shortcut and the menu can never
         disagree about whether Group is available (issue #674).
         """
-        from open_garden_planner.core.commands import GroupCommand
         from open_garden_planner.ui.canvas.items.group_item import groupable_selection
+        from open_garden_planner.ui.operations.selection import group_items
 
         selected = groupable_selection(list(self.scene().selectedItems()))
         # Need at least 2 items (or 1 group child) — sensible minimum is 2
@@ -5797,8 +5811,8 @@ class CanvasView(QGraphicsView):
             self.set_status_message(self.tr("Select 2 or more items to group"))
             return
 
-        command = GroupCommand(self.scene(), selected)
-        self._command_manager.execute(command)
+        # The one body Ctrl+G and the agent's group_objects share (#817).
+        group_items(self.operation_context, selected)
         self.set_status_message(self.tr("Grouped {n} items").format(n=len(selected)))
 
     def ungroup_selected(self) -> None:
@@ -5810,8 +5824,8 @@ class CanvasView(QGraphicsView):
         a single group still uses the plain command so its undo label and
         stack entry are unchanged.
         """
-        from open_garden_planner.core.commands import CompoundCommand, UngroupCommand
         from open_garden_planner.ui.canvas.items.group_item import ungroupable_groups
+        from open_garden_planner.ui.operations.selection import ungroup_groups
 
         groups = ungroupable_groups(list(self.scene().selectedItems()))
         if not groups:
@@ -5833,20 +5847,12 @@ class CanvasView(QGraphicsView):
             else:
                 self.set_status_message(self.tr("No group selected"))
             return
-        commands = [UngroupCommand(self.scene(), group) for group in groups]
-        command = (
-            commands[0]
-            if len(commands) == 1
-            else CompoundCommand(
-                commands,
-                description=self.tr("Ungroup {n} groups").format(n=len(commands)),
-            )
-        )
-        self._command_manager.execute(command)
+        # The one body Ctrl+Shift+G and the agent's ungroup_objects share (#817).
+        ungroup_groups(self.operation_context, groups)
         self.set_status_message(
             self.tr("Ungrouped")
-            if len(commands) == 1
-            else self.tr("Ungrouped {n} groups").format(n=len(commands))
+            if len(groups) == 1
+            else self.tr("Ungrouped {n} groups").format(n=len(groups))
         )
 
     def copy_selected(self) -> None:
@@ -6280,37 +6286,6 @@ class CanvasView(QGraphicsView):
                 else self.tr("Invalid distance. Enter a length such as 12' 6\" or 150 in.")
             )
 
-    def _clamp_individual_deltas(
-        self,
-        item_deltas: list[tuple[QGraphicsItem, QPointF]],
-    ) -> list[tuple[QGraphicsItem, QPointF]]:
-        """Clamp per-item deltas so each item stays inside the canvas.
-
-        Uses the same shared math as ``_clamp_delta_to_canvas`` so the two GUI
-        paths and the agent path cannot drift (issue #380; review P2-1).
-
-        Args:
-            item_deltas: List of (item, delta) tuples.
-
-        Returns:
-            Clamped list of (item, delta) tuples.
-        """
-        from open_garden_planner.core.canvas_bounds import clamp_delta_within_canvas
-        from open_garden_planner.core.item_geometry import scene_frame_tuple
-
-        canvas = self._canvas_scene.canvas_rect
-        result: list[tuple[QGraphicsItem, QPointF]] = []
-        for item, delta in item_deltas:
-            dx, dy = clamp_delta_within_canvas(
-                [scene_frame_tuple(item)],
-                delta.x(),
-                delta.y(),
-                canvas.width(),
-                canvas.height(),
-            )
-            result.append((item, QPointF(dx, dy)))
-        return result
-
     def align_selected(self, mode: AlignMode) -> None:
         """Align selected items using the given mode.
 
@@ -6322,27 +6297,11 @@ class CanvasView(QGraphicsView):
             self.set_status_message(self.tr("Select at least 2 objects to align"))
             return
 
-        deltas = align_items(selected, mode)
-        deltas = self._clamp_individual_deltas(deltas)
-        # Filter out zero-movement items
-        non_zero = [(item, d) for item, d in deltas if d.x() != 0 or d.y() != 0]
-        if not non_zero:
-            return
-
-        align_labels = {
-            "LEFT": QCoreApplication.translate("Commands", "Align left"),
-            "RIGHT": QCoreApplication.translate("Commands", "Align right"),
-            "TOP": QCoreApplication.translate("Commands", "Align top"),
-            "BOTTOM": QCoreApplication.translate("Commands", "Align bottom"),
-            "CENTER_H": QCoreApplication.translate("Commands", "Align center horizontally"),
-            "CENTER_V": QCoreApplication.translate("Commands", "Align center vertically"),
-        }
-        desc = align_labels.get(
-            mode.name, QCoreApplication.translate("Commands", "Align items")
-        )
-        command = AlignItemsCommand(non_zero, desc, delta_frame="scene")
-        self._command_manager.execute(command)
-        self.set_status_message(desc)
+        # The one body the Align menu and the agent's align_objects share (#817);
+        # nothing to move is a silent no-op here, a refusal for the agent.
+        command = align_selection(self.operation_context, list(selected), mode)
+        if command is not None:
+            self.set_status_message(command.description)
 
     def arrange_selected(self, mode: ArrangeMode) -> None:
         """Arrange the selected items' stacking order within their layer(s).
@@ -6351,10 +6310,11 @@ class CanvasView(QGraphicsView):
             mode: Which of the four arrange gestures to perform (bring to
                 front/forward, send backward/to back).
         """
-        from open_garden_planner.ui.canvas.arrange import build_arrange_command
-
-        selected = self.scene().selectedItems()
-        command, outcome = build_arrange_command(self.scene(), selected, mode)
+        # The one body every arrange surface and the agent's arrange_objects share (#817).
+        result = arrange_items(
+            self.operation_context, list(self.scene().selectedItems()), mode
+        )
+        command, outcome = result.command, result.outcome
         if command is None:
             messages = {
                 ArrangeOutcome.NOTHING_SELECTED: self.tr("Select an object to arrange"),
@@ -6368,7 +6328,6 @@ class CanvasView(QGraphicsView):
             )
             return
 
-        self._command_manager.execute(command)
         self.set_status_message(command.description)
 
     def distribute_selected(self, mode: DistributeMode) -> None:
@@ -6382,22 +6341,9 @@ class CanvasView(QGraphicsView):
             self.set_status_message(self.tr("Select at least 3 objects to distribute"))
             return
 
-        deltas = distribute_items(selected, mode)
-        deltas = self._clamp_individual_deltas(deltas)
-        non_zero = [(item, d) for item, d in deltas if d.x() != 0 or d.y() != 0]
-        if not non_zero:
-            return
-
-        distribute_labels = {
-            "HORIZONTAL": QCoreApplication.translate("Commands", "Distribute horizontally"),
-            "VERTICAL": QCoreApplication.translate("Commands", "Distribute vertically"),
-        }
-        desc = distribute_labels.get(
-            mode.name, QCoreApplication.translate("Commands", "Distribute items")
-        )
-        command = AlignItemsCommand(non_zero, desc, delta_frame="scene")
-        self._command_manager.execute(command)
-        self.set_status_message(desc)
+        command = distribute_selection(self.operation_context, list(selected), mode)
+        if command is not None:
+            self.set_status_message(command.description)
 
     def set_status_message(self, message: str) -> None:
         """Ask the main window to show ``message`` in its status bar.

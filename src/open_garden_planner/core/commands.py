@@ -3314,6 +3314,11 @@ class GroupCommand(Command):
         self._original_layers: list[tuple[QGraphicsItem, UUID | None]] = []
 
     @property
+    def group(self) -> QGraphicsItem | None:
+        """The group this command made; ``None`` until the first ``execute`` (#817)."""
+        return self._group
+
+    @property
     def description(self) -> str:
         return QCoreApplication.translate("Commands", "Group {count} items").format(
             count=len(self._items)

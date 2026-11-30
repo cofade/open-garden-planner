@@ -5,7 +5,13 @@
   "add_vertex": [
     "AddVertexCommand"
   ],
+  "align_objects": [
+    "AlignItemsCommand"
+  ],
   "arrange_object": [
+    "ArrangeItemsCommand"
+  ],
+  "arrange_objects": [
     "ArrangeItemsCommand"
   ],
   "change_object_type": [
@@ -32,8 +38,16 @@
     "DeleteItemsCommand",
     "RemoveConstraintCommand"
   ],
+  "delete_objects": [
+    "CompoundCommand",
+    "DeleteItemsCommand",
+    "RemoveConstraintCommand"
+  ],
   "delete_vertex": [
     "DeleteVertexCommand"
+  ],
+  "distribute_objects": [
+    "AlignItemsCommand"
   ],
   "edit_manual_task": [
     "EditManualTaskCommand"
@@ -56,6 +70,9 @@
   "get_succession_plan": [],
   "get_task_calendar": [],
   "get_tasks": [],
+  "group_objects": [
+    "GroupCommand"
+  ],
   "list_creatable_types": [],
   "list_layers": [],
   "list_object_heights": [],
@@ -73,6 +90,9 @@
     "CompoundCommand",
     "MoveItemsCommand",
     "SetParentBedCommand"
+  ],
+  "move_objects": [
+    "MoveItemsCommand"
   ],
   "nearest_objects": [],
   "new_plan": [],
@@ -138,5 +158,9 @@
   "site_extents": [],
   "suggest_companions": [],
   "suggest_succession": [],
-  "undo": []
+  "undo": [],
+  "ungroup_objects": [
+    "CompoundCommand",
+    "UngroupCommand"
+  ]
 }
