@@ -207,19 +207,36 @@ def test_a_cheap_record_is_one_slice_and_not_banded(qtbot: Any) -> None:
 
 
 @pytest.mark.perf
-def test_one_pass_over_a_comb_holds_the_gui_thread_for_the_budget_and_one_slice(qtbot: Any) -> None:
+def test_one_pass_over_a_comb_holds_the_gui_thread_for_the_budget_and_one_slice(
+        qtbot: Any, capsys: pytest.CaptureFixture[str]) -> None:
     """Real clock (perf). Before: ONE pass of 1.86 s under a comb polygon of 16,384
     vertices. Now each pass is the budget plus one slice; the longest is the first —
-    the admission and the recording of the record (measured 34 to 47 ms) — and every
-    later pass is the budget plus one band (measured 13 to 16 ms)."""
-    times, passes = pass_times(time_cases()["ONE comb polygon of 16,384 vertices"]())
+    the admission and the recording of the record (measured 22 to 47 ms) — and every
+    later pass is the budget plus one band (median 11.7 to 12.2 ms on the dev box and
+    in WSL Ubuntu, 10.4 and 12.6 ms on CI).
+
+    #1094: CI read a first pass of 547 and 586 ms while every later pass stayed near
+    12 ms. ``pass_times`` now runs the passes with the objects that existed before the
+    bake frozen out of Python's cyclic collector: in a ``pytest tests/ -m perf``
+    process that is the collected suite, about 900,000 objects, and one full collection
+    over them costs 163 to 514 ms here. The readings, with what the collector did, are
+    printed in every serial run's log."""
+    collector: dict[str, float] = {}
+    times, passes = pass_times(time_cases()["ONE comb polygon of 16,384 vertices"](), collector)
     shown = [round(t * 1000.0, 1) for t in times]
+    later = sorted(times[1:])
+    with capsys.disabled():   # in every serial (-n 0) run's log: the readings #1094 needs
+        print(f"\ncomb bake: {passes} passes; first {times[0] * 1000.0:.1f} ms, later median "
+              f"{later[len(later) // 2] * 1000.0:.1f} ms, max {later[-1] * 1000.0:.1f} ms; "
+              f"collection before {collector['collect_ms']:.1f} ms over "
+              f"{collector['frozen']:.0f} frozen objects, "
+              f"{collector['full_collections']:.0f} full collections during the passes")
     assert passes > 10
     # The longest of ~160 passes on a shared CI runner: 0.271 s once on ubuntu-24.04 (30 ms
     # here), so one scheduler stall decides it. The bound keeps the 1.86 s pass out by 3.7x;
     # the median below is what says each pass is the budget plus one slice.
     assert max(times) < 0.5, shown
-    assert sorted(times[1:])[len(times[1:]) // 2] < 0.05, shown
+    assert later[len(later) // 2] < 0.05, shown
 
 
 def test_on_a_coarse_grid_an_ordinary_pen_is_a_hairline_and_still_the_canvas(qtbot: Any) -> None:

@@ -140,3 +140,56 @@ def test_four_joined_xdist_sections_are_one_report(tmp_path: Path, capsys) -> No
     out = capsys.readouterr().out
     assert "4 timed tests." in out
     assert "| call | 10.0 |" in out and "| setup | 0.4 |" in out
+
+
+# ── the warning for the total (#1059) ─────────────────────────────────────────
+
+
+def _rows(count: int, seconds: float, prefix: str = "test_") -> list[tuple[float, str, str]]:
+    return [(seconds, "call", f"tests/unit/test_t.py::{prefix}{n:02d}") for n in range(count)]
+
+
+def test_a_total_more_than_ten_percent_up_is_a_warning_with_the_ten_that_added_most(
+        tmp_path: Path, capsys) -> None:
+    base_rows = _rows(12, 10.0)                                       # 120 s
+    now_rows = [(10.0 + n, phase, node) for n, (_, phase, node) in enumerate(base_rows)]
+    now_rows.append((1.0, "setup", "tests/unit/test_t.py::test_11"))  # setup counts too
+    now_rows.append((0.5, "call", "tests/unit/test_t.py::test_new"))  # 66 + 1.5 s added
+    baseline = _report(tmp_path / "base.txt", base_rows)
+    current = _report(tmp_path / "now.txt", now_rows)
+    assert main(["--current", str(current), "--baseline", str(baseline)]) == 0
+    captured = capsys.readouterr()
+    assert "::warning" not in captured.out, "stdout is the job summary; the line goes to the log"
+    (line,) = captured.err.splitlines()
+    assert line.startswith("::warning title=Test durations::the tests took 188 s against the "
+                           "baseline's 120 s, 56 %25 more")
+    added = line.split("added the most time: ", 1)[1].split("; ")
+    assert len(added) == 10
+    assert added[0] == "tests/unit/test_t.py::test_11 +12.0 s"
+    assert added[-1] == "tests/unit/test_t.py::test_02 +2.0 s"
+
+
+@pytest.mark.parametrize(("now", "warned"), [(110.0, False), (110.5, True), (90.0, False)])
+def test_the_warning_starts_above_ten_percent(tmp_path: Path, capsys, now: float,
+                                              warned: bool) -> None:
+    baseline = _report(tmp_path / "base.txt", [(100.0, "call", "tests/unit/test_t.py::test_a")])
+    current = _report(tmp_path / "now.txt", [(now, "call", "tests/unit/test_t.py::test_a")])
+    assert main(["--current", str(current), "--baseline", str(baseline)]) == 0
+    assert ("::warning" in capsys.readouterr().err) is warned
+
+
+def test_no_baseline_no_warning(tmp_path: Path, capsys) -> None:
+    current = _report(tmp_path / "now.txt", _rows(3, 100.0))
+    assert main(["--current", str(current), "--baseline", str(tmp_path / "missing.txt")]) == 0
+    assert capsys.readouterr().err == ""
+
+
+def test_the_warning_names_no_baseline_node_and_stays_one_line(tmp_path: Path, capsys) -> None:
+    """The baseline is untrusted: its node IDs are lookup keys only. A current node ID
+    cannot break the workflow command over two lines or smuggle a ``%`` escape."""
+    baseline = _report(tmp_path / "base.txt", [(1.0, "call", "tests/unit/test_t.py::test_gone")])
+    current = _report(tmp_path / "now.txt", [(9.0, "call", "tests/unit/test_t.py::test_x[100%]")])
+    assert main(["--current", str(current), "--baseline", str(baseline)]) == 0
+    err = capsys.readouterr().err
+    assert len(err.splitlines()) == 1 and "test_gone" not in err
+    assert "test_x[100%25] +9.0 s" in err

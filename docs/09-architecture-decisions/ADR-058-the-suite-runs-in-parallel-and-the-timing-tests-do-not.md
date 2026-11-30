@@ -541,3 +541,203 @@ so the table is the classification of that day (135 ALONE / 150 PARALLEL):
 **Pins.** `tests/unit/test_render_tier_declarations.py`, `tests/unit/test_run_render_tier.py`,
 `tests/unit/test_quick3d_packaging.py::TestRenderJob` (the workspace module is render tier and
 alone).
+
+## ADR-058 addendum: fewer driver starts, a shared Qt cache, the measured worker default (#1053, #1052, 29 November 2026)
+
+**Status.** Chore, package 2 of #1049, second half. No product code; CI's Render 3D job is
+unchanged.
+
+**Decision.**
+
+- **Split by the costly fixture, not by its reader.** The ground's three keep-alive scenarios,
+  which sample memory, run in a driver of their own (`memory` in
+  `test_scene3d_ground_render.py`); its picture and count tests run in phase A. Qt's messages of
+  that run are judged in its fixture, with the check `test_qt_said_nothing_wrong_while_the_
+  ground_was_shown` applies to the other run.
+- **One child for two readers with the same arguments**: the default-adapter self-test and the
+  plant forge's correctness run (a perf test keeps runs of its own).
+- **A warm Qt cache across test processes, on Windows.** `OGP_RENDER3D_CACHE_DIR` makes each
+  profile's Qt cache location a junction to `<dir>/<xdist worker>` (`gw0` without workers;
+  `quick3d_render_support.share_qt_cache`), so that phases B, C and D continue phase A's first
+  worker's cache (one test process's children shared one profile already). Settings and
+  application data stay in the temporary profile. `scripts/run_render_tier.py` sets one folder
+  per run under its lock. Unset, and on Linux (Qt names the location after the driver script
+  there; not measured), nothing changes.
+- **`--workers` stays 3, provisionally**: one run per worker count and two at 3, on a machine
+  shared with other test runs. An idle-machine re-measure is owed (#1052).
+
+**Measured** (dev box, RTX 4070, Direct3D 11, `--tier ci`; the table and the items are in
+§8.10.8 and on #1053). The render driver's scenarios took 67 s with a cold cache and 21 s with a
+warm one (WARP: 69 s and 23 s), also in a new process linked to the first one's cache. The
+runner at 3 workers went from 1637 s (A 307, B 911, C 420; one run) to 1376 s and 1108 s (A
+276 / 359, B 737 / 613, C 364 / 136; two runs, other agents' test runs on the machine, the
+second beside another process holding 11.5 GB of the GPU). The cache's own share of that was
+not measured apart; the issue's criterion for it (warm below 0.9 of cold) was met at 0.32. Not kept, under the
+issue's 10 % rule: the director's cut's scenarios in shared drivers (-6.5 %), `flat_roof_fill`
+in the module driver, the engine driver's 30-edit loop out of phase A (0.6 s of 37 s).
+
+**Outcome for the worker sweep.** Phase B stays above half of the wall time at 3 and 4 workers:
+`test_quick3d_lifecycle.py` (one child per call order, so that a killing order kills only
+itself) and the workspace file (the whole app, maximised on a fresh store) are alone by rule,
+about 555 s together. Phase A gains little past three workers, because one module
+(`test_built_materials_render.py`, 205 s, 32 fresh sky light probes in the product's
+`render_records`) is its floor. Further gains need a product change there (#1053, item 5) or a
+decision to run part of the lifecycle matrix beside other work.
+
+**Pins.** `tests/unit/test_run_render_tier.py` (the cache folder per run, the link per worker
+that outlives the profile (Windows)), `tests/unit/test_render_tier_declarations.py` (the new lists).
+
+## ADR-058 addendum: a per-test duration budget on CI (#1059, 29 November 2026)
+
+**Status.** Chore, package 4 of #1049, item e. No product code.
+
+**Context.** The Test job on master grew from 10 minutes (2026-10-29) to 24 (2026-11-28), and
+nothing reported a pull request that added a slow test: `tests/slow_test_warning.py` named a
+test only past half of its 180 s hang guard. A gate on the total cannot work (runner speed
+varies by 37 to 63 % with no code change); one test's time against a wide budget is a stable
+signal.
+
+**Decision.**
+
+- **A budget of 20 s per test, on the Test partitions only.** `--duration-budget 20` makes a
+  test whose setup, call and teardown together take longer, and that has no
+  `slow_ok(reason=...)` marker, fail its partition. The Coverage partitions (tracing) and the
+  perf runs do not carry it. Off by default, so no local run fails on time.
+- **The marker names the cause.** A `slow_ok` without a reason of at least four words is a
+  collection error. Under xdist the worker sends the marker with each report
+  (`user_properties`, beside the hang guard) and the controller decides.
+- **Repair before marking**, by four permitted repairs only (§8.10.4); a test is never deleted
+  or weakened to meet the budget.
+- **The total only warns**: more than 10 % above the last green master run's total gives one
+  `::warning` line with the 10 tests that added the most (`scripts/compare_test_durations.py`).
+
+**Choosing the budget.** For each test, the largest setup + call + teardown over the
+`test-durations-linux` artifacts of the last five green master runs (46298347987, 46282960889,
+46266947882, 46220140723, 46093485109): 13 tests above 20 s before the repairs, 10 after them
+(the issue's limit is 25), so the budget stays 20 s.
+
+- **A shared cost is paid outside the timed phases.** Several of the 13 were guards whose
+  time was mostly the cold source index (#1055) or a module's own process cache, paid by
+  whichever test reached it first in its worker: `test_the_exemptions_are_exact` read 21.8 s in
+  one run and 6.7 s in the next, and a `test_settings_chokepoint.py` guard 12.6-17.2 s in five
+  runs and 25.6 s in a sixth. A budget there measures the schedule, which the issue's stop rule
+  forbids. A budgeted run therefore fills such a cache in a `pytest_runtest_protocol` wrapper
+  before the timed phases of the first test that needs it (`warm_shared_caches`, §8.10.4). It
+  is lazy, so only a worker that runs a guard pays the index (12-15 s, about 1 GB, dev box), as
+  before; filling it for every worker at collection was review round 1's version and was
+  dropped for that cost. Warm, those guards take 1-5 s on the dev box and carry no marker.
+  The moved work is not hidden: each warm-up is timed, printed as its own duration line
+  (`warm::<module>`, summed by the CI report) and held to the same budget unless its module
+  declares a `WARM_REASON` (the source index does), so a cache that grows to a minute fails
+  the run like a test would (independent review of #1093).
+- **8 tests carry `slow_ok` on the day of the change**, each for its own work: one test of
+  `test_retracted_figures.py` that runs both task-window sweeps as child processes, the
+  translation gate of `test_i18n.py` (its own AST inventory), the 32-path edit matrix of
+  `test_view3d_plan_revision.py`, the two repository scans of `test_affected_tests.py`, the
+  sun-map export of `test_svg_export_fidelity.py`, the painted 20,000-point line of
+  `test_string_lights_line.py` and the clone-distribution test of `test_scene3d_plants.py`
+  (19.7-19.8 s on CI: all recipes' silhouette pairs when no per-recipe test filled the cache). A test under the budget carries no marker: a marker on a
+  test far under it would silence the gate if that test grew.
+
+**Repaired** (median of three runs alone, `-n 0`, dev box): the broken-QML control of
+`test_quick3d_host.py` 29.0 s → 5.1 s (its child pytest runs `TestSceneFile`, 39 host errors,
+instead of the whole file); the four precocious-bloomer cases of `test_plant_forge_bloom.py`
+70.4 s → 4.4 s, by #1058's cell-grid nearest-wood search (this change's own matrix-product
+repair was dropped for it).
+Examined and kept: the fixed 2 s wait of `scripts/benchmark_audit_performance.py` (no condition
+for the view to read; the test is under the budget) and the 4.3 s timer of
+`test_plan_sun_controls.py` (the time past `QProgressDialog`'s 4 s force-show timer is what the
+test proves).
+
+**Pins.** `tests/integration/test_slow_test_warning_run.py` (a test over the budget fails a real
+run, `slow_ok` lets it pass, a bare `slow_ok` is an error, `-n 2` decides like `-n 0`),
+`tests/unit/test_slow_test_warning.py`,
+`test_only_the_test_partitions_carry_the_duration_budget` in `tests/unit/test_gate_commands.py` and the exact partition command,
+`scripts/replay_gate_mutations.py` (29 mutations, four pins: the option removed from a Test
+partition and added to a Coverage partition are both caught),
+`tests/unit/test_compare_test_durations.py` (the warning).
+
+## ADR-058 addendum: documents-only pull requests run the guard set (#1060, 30 November 2026)
+
+**Status.** Chore, package 4 of #1049 (item f). No product code, no protection change.
+
+**Context.** On 27 November 2026 the documents-only pull request for #1035 ran the whole CI
+three times to completion (28 to 32 minutes each) and twice more until cancelled. A
+documents-only change cannot change the behaviour of product code; it can break a guard test
+(44 test files read documents, skills and workflow files).
+
+**Decision.**
+
+- **Documents-only change**: every changed file matches `docs/**` or is a `*.md` file in the
+  repository root (no `/` in its path, after `posixpath.normpath`). No other file is changed. A
+  change under `.claude/`, `.agents/`, `.codex/`, `.github/`, `tests/`, `scripts/`, `src/`,
+  `quality/` or `installer/` is not a documents-only change.
+- A new job `changes` runs `scripts/ci_change_scope.py`, which prints `scope=docs` only when the
+  event is `pull_request`, the list of changed files between the merge base and the head is not
+  empty, and every file is a documents-only file. Every other case, also a failing git command,
+  gives `scope=full`. The decision depends only on the list of changed files, never on a label, a
+  title or a commit message. The list comes from `git diff --raw -z --no-renames`: with rename
+  detection only the new path is listed, so a move from `src/` to `docs/` would read as
+  documents-only; a symbolic link (mode `120000`) or a submodule (`160000`) on either side gives
+  `full`, because a link under `docs/` can point at any file; `-z` keeps a non-ASCII name such as
+  `docs/café.md` unquoted.
+- **The base commit's copy decides.** The job runs
+  `git show "${BASE_SHA}:scripts/ci_change_scope.py"` into `$RUNNER_TEMP` and runs that copy,
+  never the pull request's own, so a pull request that edits the rule cannot choose its own
+  scope. `BASE_SHA` is the event's immutable `github.event.pull_request.base.sha`, passed through
+  `env` and never interpolated into the script; the local `origin/master` ref is not used,
+  because a step could move it. When the SHA is empty (a push), the base commit has no copy (the
+  first pull request, this one) or `git show` fails, the step prints `scope=full`. The pin
+  allows exactly the job's three steps (checkout, setup-python, the scope step): an extra step
+  could move a ref or write the output first.
+- **No `defaults`.** Neither the workflow nor any job may carry `defaults`: a
+  `defaults.run.shell` such as `true {0}` would turn every pinned `run:` into a no-op while
+  each pinned string stays. This gap predates #1060 and is closed here.
+- `merge_group` is not handled: the repository has no merge queue.
+- The Test partitions need `changes` and always run; their marker is
+  `${{ needs.changes.outputs.scope == 'docs' && 'guard and not perf' || 'not perf' }}`.
+- `test-perf`, the Coverage partitions, `coverage-perf` and `render3d` carry
+  `if: needs.changes.outputs.scope == 'full'`, the one job condition the pins permit.
+- `Test` and `Coverage` keep `if: always()`. Their first line is
+  `test "${{ needs.changes.result }}" = success`; a skippable dependency is accepted as
+  `success`, or as `skipped` when the scope is `docs`. `Coverage` prints "documents-only change:
+  coverage is not measured" for `docs` and skips every later step by a step condition; the floor
+  and its upload keep `always()` beside the scope.
+- A push to `master` runs every job.
+
+**Deviation from the issue's text, measured.** The issue's line was
+`test R = success || { test S = docs && test R = skipped; }`. Under GitHub's
+`bash --noprofile --norc -eo pipefail`, a failure on the left of `&&` runs with errexit ignored,
+the group returns 1 without ending the script, and only the LAST line decides the step. In
+`Coverage` the `coverage` line is not the last, so `coverage` skipped under `scope=full` passed
+(6 wrong verdicts of 192 in `test_the_require_lines_hold_under_bash`). The groups use `;`
+instead: `{ test S = docs; test R = skipped; }`, where the first failing `test` ends the script.
+The test runs both steps under bash over every combination of the dependency results and the
+scope.
+
+**Alternatives.** A `paths:`/`paths-ignore:` filter on the trigger: a required check that never
+starts never reports, and the pull request cannot merge. `if:` on `Test` or `Coverage`: a skipped
+required check reports as passing. A label or title switch: anyone could set it on a code change.
+
+**Pins.** `tests/unit/test_gate_commands.py::_assert_change_scope_topology` (no trigger filter;
+`changes` without `if`, `needs`, `env` or `continue-on-error`; its checkout with
+`fetch-depth: 0`; the one script step exactly; every job condition of the workflow exactly;
+`changes` in the `needs` of every gated job and of the partitions, `Test` and `Coverage`; the
+marker string; the `Require …` lines; the complete step sequence of `changes` and its base-commit script step; no `defaults`) with 37 mutations in
+`test_change_scope_pin_rejects_a_docs_path_that_leaks`; `test_the_require_lines_hold_under_bash`;
+the permitted condition in `_assert_test_topology`, `_assert_coverage_topology`,
+`test_ci_runs_the_whole_perf_set_serially` and `TestRenderJob`; `tests/unit/test_ci_change_scope.py`
+for the rule; `scripts/replay_gate_mutations.py` (38 mutations, five pins).
+
+**Guard completeness.** The documents-only path is only as safe as the `guard` marker. Two
+sweeps back it: `tests/unit/test_guard_marker.py` (walking shapes, #1054) and
+`tests/unit/test_guard_documents_backstop.py` (any unmarked test that reaches the repository
+root and names `docs/` or a root `*.md`; an exemption may not start a process or a repository
+script, because a reader behind a subprocess cannot be seen from the test's source:
+`scripts/audit_metrics.py` opened every `docs/*.md` while its test was exempted). The change
+marked 26 tests and `tests/integration/test_wiki_publication.py` that read documents and were
+not guards; #1096 tracks the shape scan's gaps.
+
+**Measured.** Not yet. The mixed pull request (this change) runs with `scope=full`; the
+documents-only run time and the planted-figure proof come from the issue's Step 4, a separate
+draft pull request after this one merges, and are owed to this addendum and to #1060.

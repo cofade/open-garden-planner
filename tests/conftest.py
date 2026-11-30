@@ -361,17 +361,75 @@ def _restore_settings_guard_environment():
             os.environ[name] = value
 
 
+#: The counting wrapper `_reset_app_settings` installs for the current test, and the
+#: factory it wraps (#1056). Held here, not as attributes of the wrapper:
+#: `functools.wraps` copies a function's attributes into a redirect that wraps it, and
+#: `_uncounted_store()` must recognise the wrapper itself by identity, never a redirect.
+ACTIVE_COUNTER: dict[str, object] = {"wrapper": None, "factory": None}
+
+
+def guard_store_values() -> dict[str, bool]:
+    """What `_reset_app_settings` leaves in the test store, and nothing else.
+
+    Both are False: no Agent API server (#509) and no Welcome dialog (§11.4).
+    """
+    from open_garden_planner.app.settings import AppSettings
+
+    return {AppSettings.KEY_AGENT_API_ENABLED: False, AppSettings.KEY_SHOW_WELCOME: False}
+
+
+def _holds_exactly(store, values: dict[str, bool]) -> bool:
+    """True when ``store`` has exactly the keys of ``values``, each stored False.
+
+    Fallbacks are switched off first, so only this process's own application key
+    is read. With them on, ``allKeys()`` and ``value()`` also see the shared
+    organization-level store, and guard values planted there would pass for this
+    process's own. The raw value is compared, not a ``type=bool`` read: that read also gives False
+    for ``0``, ``""`` or ``"no"``, and the reset is skipped only for the very value
+    `setValue(key, False)` stores (``"false"`` in the registry and in INI files).
+    """
+    store.setFallbacksEnabled(False)
+    if set(store.allKeys()) != set(values):
+        return False
+    return all(not value and store.value(key) in (False, "false") for key, value in values.items())
+
+
+def _uncounted_store():
+    """The test store, built past `_reset_app_settings`' counting wrapper (#1056).
+
+    For the root guard fixtures only. They set up after `_reset_app_settings` in every
+    test, so a counted build here would make every test look like a settings user and
+    the teardown reset would never be skipped.
+    """
+    import open_garden_planner.app.settings as settings_module
+
+    factory = settings_module.create_qsettings
+    if factory is ACTIVE_COUNTER["wrapper"]:
+        factory = ACTIVE_COUNTER["factory"]
+    return factory()  # type: ignore[operator]
+
+
 @pytest.fixture(autouse=True)
 def _reset_app_settings():
     """Give every test a pristine settings store, independent of run order.
 
-    Clears the isolated test key and resets the lazy singleton both before and
-    after each test, so values written by one test cannot leak into the next
-    (nor survive from a prior crashed session). Because the whole app shares one
-    backend, this also clears the `UiState/` geometry keys.
+    Clears the isolated test key and resets the lazy singleton before each test,
+    so values written by one test cannot leak into the next (nor survive from a
+    prior crashed session). Because the whole app shares one backend, this also
+    clears the `UiState/` geometry keys.
+
+    After the test it resets again only when the test needs it (#1056): when the
+    test built a store through `create_qsettings()`, left a singleton, or earned a
+    verdict below. Each reset ends in a registry `sync()` of about 5.6 ms on
+    Windows, and most tests never open the store. So the state BETWEEN two tests is
+    whatever the last test left. On Windows the reset before the test changes
+    nothing when the store already holds exactly `guard_store_values()`; see
+    `_reset()`. A session-, module- or class-scoped fixture must
+    not read the store and rely on what it finds there; only the reset before each
+    test is a guarantee. A test reads the number of counted builds from
+    `ACTIVE_COUNTER["wrapper"].builds` (pinned by `tests/unit/test_conftest_settings_reset.py`).
     """
     import open_garden_planner.app.settings as settings_module
-    from open_garden_planner.app.settings import AppSettings
 
     def _reset() -> None:
         # Per-key wipe, NOT `clear()`: on the Windows registry backend a
@@ -384,6 +442,19 @@ def _reset_app_settings():
         # TEST_APPLICATION above; this is defence in depth against the same
         # mechanism inside one process.)
         store = settings_module.create_qsettings()
+        guards = guard_store_values()
+        # Change nothing when the store already holds exactly the guard values (#1056).
+        # Windows only, where it was measured: a registry `remove`/`setValue` reaches
+        # the registry at once, so a new store in this process (`allKeys()` here)
+        # sees every write of every live store, synced or not. `sync()` only
+        # flushes the hive, about 2 ms when the wipe below made it dirty and 0.00 ms
+        # on a clean one. So skipping the wipe and the write is what saves the cost.
+        # The guard keys are never absent, which keeps the gap below closed. On the
+        # INI backend a store's view is a process cache that `sync()` writes out,
+        # so there the full reset always runs.
+        if sys.platform == "win32" and _holds_exactly(store, guards):
+            settings_module._settings_instance = None  # type: ignore[attr-defined]
+            return
         for key in store.allKeys():
             store.remove(key)
         # Re-assert the Agent API guard INSIDE the wipe, atomically with it.
@@ -404,8 +475,10 @@ def _reset_app_settings():
         # `OSError: [Errno 10048]` (measured #509 under `pytest -n 8`). The gap
         # was always there — serial runs simply made it microseconds wide against
         # a 1500 ms timer. See `_disable_agent_api_server`, which now asserts
-        # this instead of writing it.
-        store.setValue(AppSettings.KEY_AGENT_API_ENABLED, False)
+        # this instead of writing it. The Welcome flag is written with it, for
+        # the same reason, and `_disable_welcome_dialog` asserts it.
+        for key, value in guards.items():
+            store.setValue(key, value)
         store.sync()
         settings_module._settings_instance = None  # type: ignore[attr-defined]
 
@@ -448,8 +521,30 @@ def _reset_app_settings():
         f"test key {expected} — an earlier import or test rebound them"
     )
     _reset()
+
+    # Count the stores built from here to the end of the test (#1056). A store reached
+    # past the factory (a name bound at module scope, a store an earlier test left
+    # alive) is not counted; the unconditional reset above wipes it before the next test.
+    factory = settings_module.create_qsettings
+
+    def counted_create_qsettings():
+        counted_create_qsettings.builds += 1  # type: ignore[attr-defined]
+        return factory()
+
+    counted_create_qsettings.builds = 0  # type: ignore[attr-defined]
+    ACTIVE_COUNTER.update(wrapper=counted_create_qsettings, factory=factory)
+    settings_module.create_qsettings = counted_create_qsettings
     yield
-    verdict = _probe_black_hole()
+    leaked_patch = settings_module.create_qsettings is not counted_create_qsettings
+    settings_module.create_qsettings = factory
+    ACTIVE_COUNTER.update(wrapper=None, factory=None)
+    verdicts = [_probe_black_hole()]
+    if leaked_patch:
+        verdicts.append(
+            "this test left app.settings.create_qsettings replaced; restore it before "
+            "the test ends (monkeypatch does)"
+        )
+    verdict = "; ".join(v for v in verdicts if v) or None
     drifted = _names()
     if drifted != expected:
         # Restore first, so the rest of the session stays on this process's own
@@ -462,7 +557,10 @@ def _reset_app_settings():
             f"per-process test key {expected}; restore any rebinding before the "
             "test ends (monkeypatch does)"
         )
-    _reset()
+    if (counted_create_qsettings.builds  # type: ignore[attr-defined]
+            or settings_module._settings_instance is not None  # type: ignore[attr-defined]
+            or verdict):
+        _reset()
     if verdict:
         pytest.fail(verdict)
 
@@ -536,9 +634,9 @@ def _disable_agent_api_server(_reset_app_settings):
     name. `type=bool` is how the product itself reads it (`app/settings.py:677-683`),
     so this reads it the same way and asserts `is False` (#509, senior review).
     """
-    from open_garden_planner.app.settings import AppSettings, create_qsettings
+    from open_garden_planner.app.settings import AppSettings
 
-    value = create_qsettings().value(AppSettings.KEY_AGENT_API_ENABLED, True, type=bool)
+    value = _uncounted_store().value(AppSettings.KEY_AGENT_API_ENABLED, True, type=bool)
     assert value is False, (
         f"the Agent API guard reads {value!r}, not False — a test could bind a real "
         "loopback port (the product default is on, and the port default is 8765). "
@@ -661,11 +759,17 @@ def _disable_welcome_dialog(_reset_app_settings):
     """Belt to `_silence_welcome_dialog`'s braces: the store says "no Welcome
     dialog" too, so anything that consults `show_welcome_on_startup` (not just
     the startup path) sees the test-appropriate value. Same ordering contract
-    as `_disable_agent_api_server`.
+    as `_disable_agent_api_server`, and the same shape since #1056: the False is
+    written inside `_reset_app_settings._reset()`, with the same store and the
+    same `sync()`, and this fixture asserts it with a `type=bool` read.
     """
-    from open_garden_planner.app.settings import AppSettings, create_qsettings
+    from open_garden_planner.app.settings import AppSettings
 
-    create_qsettings().setValue(AppSettings.KEY_SHOW_WELCOME, False)
+    value = _uncounted_store().value(AppSettings.KEY_SHOW_WELCOME, True, type=bool)
+    assert value is False, (
+        f"the Welcome guard reads {value!r}, not False. The write belongs in "
+        "_reset_app_settings._reset(), next to the Agent API write (#1056)."
+    )
     yield
 
 
@@ -755,15 +859,37 @@ def get_windows_power_throttling_state() -> tuple[int, int] | None:
         return None
 
 
+def pytest_addoption(parser: pytest.Parser) -> None:
+    """``--duration-budget`` of the slow-test plug-in (#1059), off unless given."""
+    from tests import slow_test_warning
+
+    slow_test_warning.add_option(parser)
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None):
+    """A budgeted run (#1059) fills the caches tests share before a test's timed phases,
+    so that the budget charges each test its own work and not the schedule's."""
+    from tests import slow_test_warning
+
+    if slow_test_warning.budget_seconds(item.config) is not None:
+        slow_test_warning.warm_shared_caches(item)
+    return (yield)
+
+
 def pytest_configure(config: pytest.Config) -> None:
     """Global test configuration hook.
 
     Opts out of Windows power throttling (EcoQoS) on Windows when running tests,
-    preventing 1.8x timing drift on Windows dev machines (#616), and names the
-    tests that use more than half of the hang guard (#918).
+    preventing 1.8x timing drift on Windows dev machines (#616), names the
+    tests that use more than half of the hang guard (#918), and gives FFmpeg's
+    private stderr a handle that pytest's fd capture never closes (#1091).
     """
     if sys.platform == "win32":
         disable_windows_power_throttling()
+        from tests.ffmpeg_stderr import pin_ffmpeg_stderr
+
+        pin_ffmpeg_stderr()
     from tests import slow_test_warning
 
     slow_test_warning.register(config)

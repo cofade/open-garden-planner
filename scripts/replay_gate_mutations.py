@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Replay twenty-seven in-tree perturbations of ``ci.yml`` and assert the gate pins notice.
+"""Replay forty in-tree perturbations of ``ci.yml`` and assert the gate pins notice.
 
 ``tests/unit/test_gate_commands.py::test_ci_runs_the_whole_perf_set_serially`` is the
 pin that keeps the perf gate honest: the ``Test performance`` job (``test-perf``) must run
@@ -8,9 +8,12 @@ them, and the serial coverage job must measure them separately.
 ``test_the_test_partitions_and_their_aggregate_are_pinned`` keeps the required ``Test``
 check honest since #1051: it aggregates the four ``test-shards`` partitions and
 ``test-perf``, and a failed partition must fail it rather than skip it. This harness
-verifies that the two pins catch regressions across 25 perturbations (and continue to
+verifies that the pins catch regressions across 38 perturbations (and continue to
 pass 2 benign controls). ``test_the_coverage_floor_step_is_pinned``
-keeps the floor command whole.
+keeps the floor command whole. ``test_the_change_scope_is_pinned`` and
+``test_the_require_lines_hold_under_bash`` keep the documents-only path (#1060) from
+skipping a gate on any other run, and ``test_only_the_test_partitions_carry_the_duration_budget``
+keeps the per-test duration budget (#1059) on the Test partitions and off Coverage.
 
 Each case edits ``ci.yml``, runs the pin, and records whether the pin failed. A case
 that *should* be caught but is not, or a case that should pass but fails, is a real finding:
@@ -52,6 +55,9 @@ PINS = (
     "tests/unit/test_gate_commands.py::test_ci_runs_the_whole_perf_set_serially",
     "tests/unit/test_gate_commands.py::test_the_test_partitions_and_their_aggregate_are_pinned",
     "tests/unit/test_gate_commands.py::test_the_coverage_floor_step_is_pinned",
+    "tests/unit/test_gate_commands.py::test_the_change_scope_is_pinned",
+    "tests/unit/test_gate_commands.py::test_the_require_lines_hold_under_bash",
+    "tests/unit/test_gate_commands.py::test_only_the_test_partitions_carry_the_duration_budget",
 )
 BACKUP = Path(__file__).resolve().parent / ".replay_gate_mutations.backup"
 LOCK = Path(__file__).resolve().parent / ".replay_gate_mutations.lock"
@@ -62,10 +68,19 @@ _FAILED_IN_PIN = re.compile(
 )
 
 QUIET_STEP = "Run performance budgets on a quiet runner"
+SCOPE_MARKER = "${{ needs.changes.outputs.scope == 'docs' && 'guard and not perf' || 'not perf' }}"
 SHARD_RUN = (
-    "          python -m pytest tests/ -v --durations=0 -p scripts.ci_shard --shard=${{ matrix.shard }}/4"
+    "          python -m pytest tests/ -v --durations=0 --duration-budget 20 -p scripts.ci_shard"
+    " --shard=${{ matrix.shard }}/4"
+    f' -m "{SCOPE_MARKER}"'
     " 2>&1 | tee test-durations.txt"
 )
+TEST_PERF_HEAD = (
+    "  test-perf:\n    name: Test performance\n    runs-on: ubuntu-24.04\n    needs: [changes]\n"
+)
+TEST_PERF_LINE = '          test "${{ needs.test-perf.result }}" = success || '
+SCOPE_GROUP = '{ test "${{ needs.changes.outputs.scope }}" = docs; test "${{ needs.test-perf.result }}" = skipped; }'
+SCOPE_FULL_IF = "    if: needs.changes.outputs.scope == 'full'\n"
 SERIAL_STEP = "Measure the perf tests serially"
 
 
@@ -105,7 +120,7 @@ class Mutation:
 
 
 def _verify_dead_gate(p: dict[str, Any]) -> None:
-    _assert_true(sorted(p["jobs"]["test-perf"]["needs"]) == ["dead-gate"])
+    _assert_true(sorted(p["jobs"]["test-perf"]["needs"]) == ["changes", "dead-gate"])
     _assert_present(p["jobs"]["dead-gate"], "if")
 
 
@@ -166,12 +181,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "test-perf job if:",
         "caught",
-        lambda t: _replace(
-            t,
-            "  test-perf:\n    name: Test performance\n",
-            "  test-perf:\n    if: true\n    name: Test performance\n",
-        ),
-        lambda p: _assert_present(p["jobs"]["test-perf"], "if"),
+        lambda t: _replace(t, TEST_PERF_HEAD + SCOPE_FULL_IF, TEST_PERF_HEAD + "    if: true\n"),
+        lambda p: _assert_true(p["jobs"]["test-perf"]["if"] is True),
     ),
     Mutation(
         "test-shards job continue-on-error",
@@ -207,11 +218,7 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation(
         "Test aggregate tolerates a failed perf job",
         "caught",
-        lambda t: _replace(
-            t,
-            '          test "${{ needs.test-perf.result }}" = success\n',
-            '          test "${{ needs.test-perf.result }}" != failure\n',
-        ),
+        lambda t: _replace(t, TEST_PERF_LINE, TEST_PERF_LINE.replace("= success", "!= failure")),
         lambda p: _assert_true("!= failure" in _step(p, "test", "Require every partition")["run"]),
     ),
     Mutation(
@@ -253,6 +260,24 @@ MUTATIONS: tuple[Mutation, ...] = (
         lambda p: _assert_true("--shard=0/4" in _step(p, "test-shards", "Run tests")["run"]),
     ),
     Mutation(
+        "the duration budget removed from a test partition",
+        "caught",
+        lambda t: _replace(t, f"{SHARD_RUN}\n", SHARD_RUN.replace(" --duration-budget 20", "") + "\n"),
+        lambda p: _assert_true("--duration-budget" not in _step(p, "test-shards", "Run tests")["run"]),
+    ),
+    Mutation(
+        "the duration budget added to a coverage partition",
+        "caught",
+        lambda t: _replace(
+            t,
+            "--shard=${{ matrix.shard }}/4\n          --cov=open_garden_planner --cov-branch --cov-report=\n",
+            "--shard=${{ matrix.shard }}/4\n          --cov=open_garden_planner --cov-branch --cov-report="
+            " --duration-budget 20\n",
+        ),
+        lambda p: _assert_true("--duration-budget" in _step(
+            p, "coverage", "Measure non-perf branch coverage")["run"]),
+    ),
+    Mutation(
         "-k on a test partition",
         "caught",
         lambda t: _replace(t, f"{SHARD_RUN}\n", SHARD_RUN.replace(" 2>&1", " -k nothing 2>&1") + "\n"),
@@ -280,11 +305,7 @@ MUTATIONS: tuple[Mutation, ...] = (
         "needs: a dependency that can never run",
         "caught",
         lambda t: _replace(
-            _replace(
-                t,
-                "  test-perf:\n    name: Test performance\n",
-                "  test-perf:\n    name: Test performance\n    needs: [dead-gate]\n",
-            ),
+            _replace(t, TEST_PERF_HEAD, TEST_PERF_HEAD.replace("[changes]", "[changes, dead-gate]")),
             "  security:\n",
             "  dead-gate:\n    if: false\n    runs-on: ubuntu-latest\n    steps:\n"
             '      - run: "true"\n\n  security:\n',
@@ -355,20 +376,136 @@ MUTATIONS: tuple[Mutation, ...] = (
             _step(p, "test-perf", QUIET_STEP)["env"].get("PYTEST_ADDOPTS") == "--co"
         ),
     ),
+    # #1060: the documents-only path must not leak into any other run.
+    Mutation(
+        "scope == 'docs' on a test partition",
+        "caught",
+        lambda t: _replace(
+            t,
+            "    name: Test partition (${{ matrix.shard }})\n    runs-on: ubuntu-24.04\n"
+            "    needs: [changes]\n",
+            "    name: Test partition (${{ matrix.shard }})\n    runs-on: ubuntu-24.04\n"
+            "    needs: [changes]\n    if: needs.changes.outputs.scope == 'docs'\n",
+        ),
+        lambda p: _assert_true(p["jobs"]["test-shards"].get("if") == "needs.changes.outputs.scope == 'docs'"),
+    ),
+    Mutation(
+        "changes removed from the needs of Test",
+        "caught",
+        lambda t: _replace(t, "    needs: [changes, test-shards, test-perf]\n",
+                           "    needs: [test-shards, test-perf]\n"),
+        lambda p: _assert_true(p["jobs"]["test"]["needs"] == ["test-shards", "test-perf"]),
+    ),
+    Mutation(
+        "changes removed from the needs of a coverage partition",
+        "caught",
+        lambda t: _replace(
+            t,
+            "    name: Coverage partition (${{ matrix.shard }})\n    runs-on: ubuntu-24.04\n"
+            "    needs: [changes]\n",
+            "    name: Coverage partition (${{ matrix.shard }})\n    runs-on: ubuntu-24.04\n",
+        ),
+        lambda p: _assert_true("needs" not in p["jobs"]["coverage"]),
+    ),
+    Mutation(
+        "continue-on-error on changes",
+        "caught",
+        lambda t: _replace(
+            t,
+            "  changes:\n    name: Change scope\n",
+            "  changes:\n    name: Change scope\n    continue-on-error: true\n",
+        ),
+        lambda p: _assert_true(p["jobs"]["changes"].get("continue-on-error") is True),
+    ),
+    Mutation(
+        "the two marker values exchanged",
+        "caught",
+        lambda t: _replace(t, "'guard and not perf' || 'not perf'", "'not perf' || 'guard and not perf'"),
+        lambda p: _assert_true(
+            "'not perf' || 'guard and not perf'" in _step(p, "test-shards", "Run tests")["run"]
+        ),
+    ),
+    Mutation(
+        "Require accepts skipped for the scope full",
+        "caught",
+        lambda t: _replace(
+            t,
+            TEST_PERF_LINE + SCOPE_GROUP,
+            TEST_PERF_LINE + 'test "${{ needs.test-perf.result }}" = skipped',
+        ),
+        lambda p: _assert_true(
+            "= docs" not in _step(p, "test", "Require every partition")["run"]
+        ),
+    ),
+    Mutation(
+        "&& in place of ; in a Coverage Require group",
+        "caught",
+        lambda t: _replace(
+            t,
+            '{ test "${{ needs.changes.outputs.scope }}" = docs; test "${{ needs.coverage.result }}"',
+            '{ test "${{ needs.changes.outputs.scope }}" = docs && test "${{ needs.coverage.result }}"',
+        ),
+        lambda p: _assert_true(
+            "= docs && test" in _step(p, "coverage-floor", "Require every measurement")["run"]
+        ),
+    ),
+    Mutation(
+        "the pull request's own copy of the scope rule",
+        "caught",
+        lambda t: _replace(
+            t,
+            '          python "$RUNNER_TEMP/ci_change_scope.py"\n',
+            "          python scripts/ci_change_scope.py\n",
+        ),
+        lambda p: _assert_true(
+            "python scripts/ci_change_scope.py" in _step(p, "changes", "Decide the scope")["run"]
+        ),
+    ),
+    Mutation(
+        "an extra step in changes that moves origin/master",
+        "caught",
+        lambda t: _replace(
+            t,
+            "      - name: Decide the scope\n",
+            "      - name: Move the base ref\n        run: git update-ref refs/remotes/origin/master HEAD\n\n"
+            "      - name: Decide the scope\n",
+        ),
+        lambda p: _assert_true(len(p["jobs"]["changes"]["steps"]) == 4),
+    ),
+    Mutation(
+        "the scope rule from the mutable origin/<base> ref",
+        "caught",
+        lambda t: _replace(
+            t,
+            'test -n "$BASE_SHA" && git show "${BASE_SHA}:scripts/ci_change_scope.py"',
+            'git show "origin/${GITHUB_BASE_REF}:scripts/ci_change_scope.py"',
+        ),
+        lambda p: _assert_true(
+            "origin/${GITHUB_BASE_REF}" in _step(p, "changes", "Decide the scope")["run"]
+        ),
+    ),
+    Mutation(
+        "defaults.run.shell `true {0}` on Coverage",
+        "caught",
+        lambda t: _replace(
+            t,
+            "  coverage-floor:\n    name: Coverage\n",
+            '  coverage-floor:\n    name: Coverage\n    defaults:\n      run:\n        shell: "true {0}"\n',
+        ),
+        lambda p: _assert_true(p["jobs"]["coverage-floor"]["defaults"]["run"]["shell"] == "true {0}"),
+    ),
     Mutation(
         "DIAMOND in the needs graph (valid YAML, still passes)",
         "passes",
         lambda t: _replace(
             _replace(
-                t,
-                "  test-perf:\n    name: Test performance\n",
-                "  test-perf:\n    name: Test performance\n    needs: [lint, agent-context]\n",
+                t, TEST_PERF_HEAD, TEST_PERF_HEAD.replace("[changes]", "[changes, lint, agent-context]")
             ),
             "  lint:\n    name: Lint\n",
             "  lint:\n    name: Lint\n    needs: [agent-context]\n",
         ),
         lambda p: _assert_true(
-            sorted(p["jobs"]["test-perf"]["needs"]) == ["agent-context", "lint"]
+            sorted(p["jobs"]["test-perf"]["needs"]) == ["agent-context", "changes", "lint"]
             and p["jobs"]["lint"]["needs"] == ["agent-context"]
         ),
     ),

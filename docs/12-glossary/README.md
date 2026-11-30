@@ -4,7 +4,8 @@
 
 | Term | Definition |
 |------|-----------|
-| **Guard test** | A test marked `guard` that reads the repository's files (source, tests, documents, workflows) and fails when a rule is broken; it runs no product code. The guard set runs before every push (`pytest tests/ -m "guard and not perf"`, ADR-085). |
+| **Guard test** | A test marked `guard` that reads the repository's files (source, tests, documents, workflows) and fails when a rule is broken, or a control that proves such a check fires; it runs no product code. The guard set runs before every push (`pytest tests/ -m "guard and not perf"`, ADR-085). |
+| **Source index** | `tests/source_index.py` — the guard tests' one cached view of the repository's files, read and parsed once per process (#1055; rules in §8.10.4, ADR-085 addendum). |
 | **Selection** | The test files `scripts/affected_tests.py` prints for the changed files: those whose import closure reaches a changed file, or `FULL` when no rule decides (ADR-085). |
 | **Unit system** | The display/input system of one quantity (length, area, volume, temperature, precipitation or mass); the profile holds one per quantity, and a preset names a set of them. Stored scene geometry and Agent API values remain centimetres/kilograms/Celsius/millimetres (ADR-078, ADR-081). |
 | **Unit profile** | The six per-quantity display systems held by `UnitPreference` and `AppSettings`; a preset names a set, and Custom may mix any rows. A plan never stores it (ADR-081). |

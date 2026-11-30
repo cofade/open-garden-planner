@@ -20,7 +20,11 @@ default workspace file. ``--tier full`` adds every ``tests/**/*_render.py`` and 
 render-tier file. A phase passes only with exit code 0 AND at least one test that ran (passed
 or failed, read from its JUnit report): an empty or all-skipped phase is a failure, not a
 pass. Each phase's child gets ``OGP_RENDER3D_PHASE`` (``a-parallel`` ...), so report files under
-``OGP_RENDER3D_ARTIFACTS`` land in a folder per phase.
+``OGP_RENDER3D_ARTIFACTS`` land in a folder per phase. ``OGP_RENDER3D_CACHE_DIR`` (unless the
+caller set it) names one folder for the run: on Windows each phase-A worker keeps Qt's shader,
+pipeline and QML caches in a folder of its own there, and phases B, C and D continue the
+first worker's (``quick3d_render_support.share_qt_cache``; #1053: a cold cache cost the
+render driver 67 s against 21 s warm).
 
 The lock is an OS-held lock (``msvcrt.locking`` / ``fcntl.flock``) on one file in the user's
 home (``lock_path``): a second ``run_render_tier.py`` exits with code 2, and the operating
@@ -55,9 +59,14 @@ CI_WORKFLOW = REPO / ".github" / "workflows" / "ci.yml"
 WORKSPACE_FILE = "tests/integration/test_view3d_workspace_render.py"
 SUPPORT = "tests.integration.quick3d_render_support"
 LOCK_NAME = ".ogp-render-tier.lock"
+#: ``quick3d_render_support.share_qt_cache``: later phases continue phase A's warm Qt cache (#1053).
+CACHE_DIR_VARIABLE = "OGP_RENDER3D_CACHE_DIR"
 #: The exit code when another run holds the lock.
 LOCKED = 2
 SOFTWARE_VARIABLES = ("QSG_RHI_PREFER_SOFTWARE_RENDERER", "LIBGL_ALWAYS_SOFTWARE")
+#: Measured (#1053, RTX 4070): phase A took 681 / 417 / 276 / 272 s at 1 / 2 / 3 / 4 workers;
+#: its floor is one module, so a fourth worker only adds a process on the GPU. Provisional:
+#: one run per count on a shared machine; an idle-machine re-measure is owed (#1052).
 DEFAULT_WORKERS = 3
 #: The byte the lock holds on Windows: past the process ID written at the start of the file,
 #: so another run can still read who holds it.
@@ -269,7 +278,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"render tier already runs (pid {holder}); lock file {path}")
         return LOCKED
     try:
-        with tempfile.TemporaryDirectory(prefix="ogp-render-tier-") as folder:
+        # a driver that outlived its test may still hold a cache file: keep the report
+        with tempfile.TemporaryDirectory(prefix="ogp-render-tier-",
+                                         ignore_cleanup_errors=True) as folder:
+            # one Qt cache for the run, a folder per worker under it (the support module
+            # adds the worker); a folder the caller named is kept
+            env.setdefault(CACHE_DIR_VARIABLE, str(Path(folder) / "qt-cache"))
             rows = run_phases(planned, env, Path(folder))
     finally:
         release_lock(path)

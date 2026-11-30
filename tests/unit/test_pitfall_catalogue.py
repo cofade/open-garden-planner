@@ -14,11 +14,14 @@ size budgets.
 
 from __future__ import annotations
 
+import functools
 import re
 from pathlib import Path
 from typing import Any
 
 import pytest
+
+from tests import source_index
 
 ROOT = Path(__file__).resolve().parents[2]
 DOC = ROOT / "docs" / "11-risks-and-technical-debt"
@@ -462,12 +465,16 @@ LEGACY_TOKEN = re.compile(r"\b11\.4\.\d+\b")
 SKIP_SUFFIXES = {".pyc", ".ogp", ".png", ".ico", ".icns", ".qm"}
 
 
-def scanned_text() -> list[tuple[Path, int, str]]:
-    """Every line of every text file a citation could live in, minus the exemptions."""
+@functools.cache
+def scanned_text() -> tuple[tuple[Path, int, str], ...]:
+    """Every line of every text file a citation could live in, minus the exemptions.
+
+    Computed once per process from the shared source index (#1055): two guards read it.
+    """
     lines: list[tuple[Path, int, str]] = []
     candidates = [ROOT / name for name in SCAN_FILES]
     for root in SCAN_ROOTS:
-        candidates += [path for path in (ROOT / root).rglob("*") if path.is_file()]
+        candidates += source_index.files(root, "*")
     for path in sorted(set(candidates)):
         if (
             "__pycache__" in path.parts
@@ -479,7 +486,7 @@ def scanned_text() -> list[tuple[Path, int, str]]:
         if path.is_relative_to(ARCHIVE):
             continue
         try:
-            text = path.read_text(encoding="utf-8")
+            text = source_index.text(path)
         except UnicodeDecodeError:
             continue
         for number, line in enumerate(text.split("\n"), start=1):
@@ -490,7 +497,7 @@ def scanned_text() -> list[tuple[Path, int, str]]:
             if "**Legacy:**" in line:
                 continue
             lines.append((path, number, line))
-    return lines
+    return tuple(lines)
 
 
 @pytest.mark.guard
@@ -522,6 +529,7 @@ def test_gate_detects_duplicate_index_id() -> None:
     assert len(ids) != len(set(ids)), "duplicate ID must be detected"
 
 
+@pytest.mark.guard
 def test_gate_detects_wrong_area_index_row() -> None:
     fake_row = {"id": "PF-CAN-99", "file": INDEX_DIR / "02-lifecycle-threads.md"}
     area = fake_row["id"].split("-")[1]
@@ -534,3 +542,10 @@ def test_gate_detects_missing_navigation_entry() -> None:
     index_targets = {"pitfalls/index/01-canvas-geometry.md"}  # missing other 11
     expected = {f"pitfalls/index/{f.name}" for f in index_files()}
     assert expected - index_targets, "missing navigation entries must be detected"
+
+
+def warm_shared_caches() -> None:
+    """Fill this module's per-process cache (every line of every scanned text file)
+    before the first test of a budgeted run: no test of the module pays it for the
+    others (#1059)."""
+    scanned_text()

@@ -98,6 +98,78 @@ class TestSelfTest:
         assert _run_selftest() == 1
         assert "SELFTEST: FAIL" in capsys.readouterr().out
 
+    def test_the_gallery_block_reads_every_thumbnail(self, monkeypatch, capsys) -> None:
+        """#1057: the window build no longer renders the gallery, so the selftest does."""
+        _stub_3d(monkeypatch)
+        assert _run_selftest() == 0
+        assert "OK   gallery thumbnails (" in capsys.readouterr().out
+
+    def test_a_renamed_furniture_sprite_fails_the_selftest(self, monkeypatch, capsys) -> None:
+        """A missing furniture file still gives a picture (a coloured circle), so the
+        selftest must check the mapped file itself (#1057, review of PR #1105)."""
+        from open_garden_planner.core.object_types import ObjectType
+        from open_garden_planner.ui.widgets import gallery_data
+
+        _stub_3d(monkeypatch)
+        files = {**gallery_data._FURNITURE_FILES, ObjectType.BENCH: "bench_renamed"}
+        monkeypatch.setattr(gallery_data, "_FURNITURE_FILES", files)
+        bench = next(item for item in gallery_data.all_items(
+            gallery_data.build_toolbar_categories()) if item.object_type == ObjectType.BENCH)
+        assert bench.thumbnail is not None and not bench.thumbnail.isNull()  # the circle
+        assert _run_selftest() == 1
+        out = capsys.readouterr().out
+        assert "FAIL gallery thumbnails selftest" in out and "bench_renamed.svg is missing" in out
+        assert "SELFTEST: FAIL" in out
+
+    def test_a_removed_species_sprite_fails_the_selftest(
+        self, monkeypatch, capsys, tmp_path
+    ) -> None:
+        """A missing species file falls back to its category's sprite, which is a
+        valid picture, so the selftest must check the species file itself."""
+        import shutil
+
+        from open_garden_planner.core import plant_renderer
+
+        _stub_3d(monkeypatch)
+        plants = tmp_path / "plants"
+        shutil.copytree(plant_renderer._PLANTS_DIR, plants)
+        (plants / "species" / "apple_tree.svg").unlink()
+        monkeypatch.setattr(plant_renderer, "_PLANTS_DIR", plants)
+        plant_renderer._resolve_svg_path.cache_clear()
+        try:
+            assert _run_selftest() == 1
+        finally:
+            monkeypatch.undo()
+            plant_renderer._resolve_svg_path.cache_clear()
+        out = capsys.readouterr().out
+        assert "apple_tree.svg is missing" in out and "SELFTEST: FAIL" in out
+
+    def test_an_invalid_sprite_and_an_unlisted_fallback_are_problems(
+        self, monkeypatch, tmp_path
+    ) -> None:
+        import shutil
+
+        from open_garden_planner.core import plant_renderer
+        from open_garden_planner.ui.widgets import gallery_data
+
+        assert gallery_data.bundled_sprite_problems(gallery_data.build_toolbar_categories()) == []
+        plants = tmp_path / "plants"
+        shutil.copytree(plant_renderer._PLANTS_DIR, plants)
+        (plants / "species" / "rose.svg").write_text("not an svg", encoding="utf-8")
+        monkeypatch.setattr(plant_renderer, "_PLANTS_DIR", plants)
+        monkeypatch.setattr(gallery_data, "GALLERY_CATEGORY_FALLBACKS",
+                            frozenset({"windmill palm", "tomato"}))
+        plant_renderer._resolve_svg_path.cache_clear()
+        try:
+            problems = gallery_data.bundled_sprite_problems(gallery_data.build_toolbar_categories())
+        finally:
+            monkeypatch.undo()
+            plant_renderer._resolve_svg_path.cache_clear()
+        assert any("rose.svg is not a valid SVG" in p for p in problems), problems
+        assert any("not listed as a fallback" in p and "ornamental_grass" in p
+                   for p in problems), problems
+        assert any(p.startswith("tomato: listed as a fallback") for p in problems), problems
+
     def test_a_mismatched_expected_version_fails_the_selftest(self, monkeypatch, capsys) -> None:
         _stub_3d(monkeypatch)
         monkeypatch.setenv("OGP_EXPECTED_VERSION", "9.9.9")
@@ -154,7 +226,8 @@ def test_the_selftest_names_no_settings_store_and_loads_no_plan() -> None:
 
     root = Path(__file__).resolve().parents[2] / "src" / "open_garden_planner"
     tree = ast.parse((root / "main.py").read_text(encoding="utf-8"))
-    path = {"_run_selftest", "_run_selftest_bounded", "_selftest_quick3d", "_name_application_for_selftest"}
+    path = {"_run_selftest", "_run_selftest_bounded", "_selftest_quick3d", "_selftest_gallery",
+            "_name_application_for_selftest"}
     functions = {node.name: node for node in tree.body if isinstance(node, ast.FunctionDef)}
     assert path <= set(functions)
     taken: set[str] = set()

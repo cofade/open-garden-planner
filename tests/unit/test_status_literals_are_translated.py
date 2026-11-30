@@ -49,9 +49,12 @@ this guard.
 from __future__ import annotations
 
 import ast
+import functools
 from pathlib import Path
 
 import pytest
+
+from tests import source_index
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SRC_ROOT = REPO_ROOT / "src" / "open_garden_planner"
@@ -356,12 +359,18 @@ def _wrapped_sources(path: Path) -> dict[str, str | None]:
     return out
 
 
-def _status_arguments() -> list[tuple[Path, ast.Call, str]]:
-    """``(file, call, verdict)`` for every status-bar call in the source tree."""
+@functools.cache
+def _status_arguments() -> tuple[tuple[Path, ast.Call, str], ...]:
+    """``(file, call, verdict)`` for every status-bar call in the source tree.
+
+    Computed once per process (#1055): five guards read it, and the source tree and
+    the catalogue do not change during a run. The trees come from the shared source
+    index and are only read here.
+    """
     out: list[tuple[Path, ast.Call, str]] = []
-    for path in sorted(SRC_ROOT.rglob("*.py")):
+    for path in source_index.files("src/open_garden_planner"):
         try:
-            tree = ast.parse(path.read_text(encoding="utf-8"))
+            tree = source_index.tree(path)
         except SyntaxError:            # pragma: no cover - would fail CI elsewhere
             continue
         for node in ast.walk(tree):
@@ -378,7 +387,7 @@ def _status_arguments() -> list[tuple[Path, ast.Call, str]]:
                 out.append(
                     (path, node, _verdict(node.args[0], func, tree, _catalogue_entries()))
                 )
-    return out
+    return tuple(out)
 
 
 _CATALOGUE_CACHE: set[tuple[str, str]] | None = None
@@ -901,3 +910,10 @@ class TestTheContextBoundaryIsStatedByTests:
             "the context check flags correct code, which is worse than not checking: "
             f"{failing}"
         )
+
+
+def warm_shared_caches() -> None:
+    """Fill this module's per-process cache (every status-bar call of the source tree)
+    before the first test of a budgeted run: no test of the module pays it for the
+    others (#1059)."""
+    _status_arguments()
