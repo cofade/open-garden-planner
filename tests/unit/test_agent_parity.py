@@ -571,6 +571,17 @@ def test_known_hole_a_common_mutator_in_a_module_not_naming_the_store(copy: Path
     assert check(copy) != []
 
 
+def test_a_distinctive_write_on_a_receiver_of_another_type_still_fails_closed(copy: Path) -> None:
+    """The foreign-binding evidence relaxes only common names: ``set_task_status`` on a
+    ``Widget``-annotated receiver is still an unexplained ProjectManager write."""
+    plant(copy, "ui/planted.py", "def f(thing: Widget):\n    thing.set_task_status('t', 'done')\n")
+    [error] = check(copy)
+    assert error.startswith(
+        f"{PKG}/ui/planted.py:2: G2: cannot tell whether thing.set_task_status(...) writes "
+        "ProjectManager. Fix:"
+    )
+
+
 def test_the_agent_adapter_is_no_longer_a_foreign_receiver(copy: Path) -> None:
     """``providers`` was exempt while the tools called ``providers.<field>(...)``; since
     #813 they call ``providers.call(name, ...)``, so a mutator name on it fails closed."""

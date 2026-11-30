@@ -525,7 +525,12 @@ def _count_writes(tree: Tree, counts: Counts, commands: Mapping[str, object]) ->
                     key = f"{surface.name}.{name}"
                 else:
                     continue
-                verdict = _classify(site, surface, bound, own[surface.name], foreign)
+                # The "bound only to something else" evidence relaxes only the rule for
+                # a COMMON name; a distinctive mutator keeps failing closed on it.
+                verdict = _classify(
+                    site, surface, bound, own[surface.name],
+                    frozenset() if distinctive(surface, name) else foreign,
+                )
                 if verdict == "match":
                     counts.add("G2_writes", key, module.rel, site.line)
                     continue
