@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import anyio
 
-from open_garden_planner.core.agent.cad_schema import DrawResult
+from open_garden_planner.core.agent.cad_schema import DrawResult, ShapeEditResult
 from open_garden_planner.core.agent.schema import GeometryResult, WriteResult
 
 if TYPE_CHECKING:
@@ -448,3 +448,211 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 )
             )
             return DrawResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="cad",
+                additive=False, idempotent=False)
+        async def trim_object(item_id: str, x: float, y: float) -> ShapeEditResult:
+            """Cut away the stretch of an outline nearest a point (one undoable step).
+
+            The Trim tool's click. (x, y) is a point in scene centimetres, CAD Y-up (a
+            positive y is NORTH) within 10 cm of one edge of the object. The EDGE nearest
+            that point is cut at its crossings with every other outline in the plan
+            (polylines, polygons and rectangles on any layer, and the object's own other
+            edges), and the stretch between the two crossings nearest the point is
+            removed. If nothing crosses that edge the WHOLE edge, vertex to vertex, is
+            removed, as the tool does. Read the outline with get_geometry first.
+
+            What is left: a polyline falls into up to two pieces; the first keeps the id,
+            the second is a new object (both are in item_ids). A polygon or rectangle
+            becomes an OPEN FENCE polyline that keeps its id and gives up its fill and
+            its roof ridge. If the whole object is consumed, item_ids is empty and
+            removed_item_ids holds the id. One undo restores everything.
+
+            Fails if the object is not a polyline, polygon or rectangle; if it is a bed,
+            container or trellis (plants belong to it: use split_objects or the vertex
+            tools); if it takes part in a geometric constraint; if it is a group member
+            or on a locked layer; or if the point is more than 10 cm from the object's
+            edges.
+
+            Args:
+                item_id: The object's UUID (from list_objects).
+                x: Point x in scene cm, on the edge to trim.
+                y: Point y in scene cm, on the edge to trim.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call("trim_object", item_id=item_id, x=x, y=y)
+            )
+            return ShapeEditResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="cad",
+                additive=False, idempotent=False)
+        async def extend_object(item_id: str, end: str) -> ShapeEditResult:
+            """Grow one end of a polyline to the next outline in its way (one undoable step).
+
+            The Extend tool's click. end is "start" (the first point) or "end" (the last
+            point). A new vertex is added at that end, on the line the end is already
+            pointing along (the direction of its last segment), where it first meets
+            another polyline, polygon or rectangle edge. The result gives the new end
+            point, the added length and the vertex count. One undo removes the new
+            vertex.
+
+            Fails if the object is not a polyline; if nothing lies in that direction
+            (place something across its line first, or use add_vertex to lengthen it to a
+            chosen point); if end="start" on a polyline with a geometric constraint
+            (the new first vertex would renumber the vertices its anchors name; extend
+            the other end instead); or if it is a group member or on a locked layer.
+
+            Args:
+                item_id: The polyline's UUID (from list_objects).
+                end: "start" or "end".
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call("extend_object", item_id=item_id, end=end)
+            )
+            return ShapeEditResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="cad",
+                additive=False, idempotent=False)
+        async def split_objects(
+            item_ids: list[str], x1: float, y1: float, x2: float, y2: float
+        ) -> ShapeEditResult:
+            """Cut closed shapes in two (or more) along a line (one undoable step).
+
+            The Split tool, scoped to the shapes you name. The line runs from (x1, y1) to
+            (x2, y2) in scene centimetres, CAD Y-up (a positive y is NORTH). Each shape
+            must be CROSSED by that segment (touching a corner or an edge is not a
+            crossing); the cut itself then runs along the line's infinite extension, so
+            the segment only has to reach across the shape. Every listed shape is cut,
+            all in one undo step, and each is replaced by new pieces with new ids
+            (pieces_by_source maps a source id to its pieces; the sources are gone). A
+            bed's plants move to the piece they stand in. A straight cut of a raised bed
+            or hedge section keeps its type and picture; other pieces are polygons.
+
+            All or nothing: if ANY listed shape cannot be cut, nothing is. Fails if a
+            shape is not a polygon, rectangle, circle or ellipse; if the line does not
+            cross it; if a piece would be too small to keep or have over 1000 vertices; if
+            it is a plant, linked to a bed, in a group, on a locked layer, constrained,
+            carries species or guild links, or has garden records (soil, pests, harvest,
+            journal) that a split cannot keep.
+
+            Args:
+                item_ids: UUIDs of the shapes to cut (from list_objects), each at most once.
+                x1: Line start x, scene cm.
+                y1: Line start y, scene cm.
+                x2: Line end x, scene cm.
+                y2: Line end y, scene cm.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "split_objects", item_ids=item_ids, x1=x1, y1=y1, x2=x2, y2=y2
+                )
+            )
+            return ShapeEditResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="cad",
+                additive=True, idempotent=False)
+        async def offset_object(
+            item_id: str, distance_cm: float, direction: str
+        ) -> ShapeEditResult:
+            """Add a parallel copy of one shape, a distance away (one undoable step).
+
+            The Offset tool with a typed distance. The original stays; the copy is a NEW
+            object (its id is in item_ids) with the original's type, layer and look. For
+            a closed shape (rectangle, circle, ellipse, polygon) direction is "outward"
+            (bigger by distance_cm all round) or "inward" (smaller). For an open
+            polyline direction is "left" or "right" as seen walking from its FIRST point
+            to its LAST (in the CAD Y-up frame a line running east has north on its
+            left); the copy is a parallel line, not an area. One undo removes the copy.
+
+            Fails if distance_cm is under 0.5; if the object is not a rectangle, circle,
+            ellipse, polygon or polyline; if the direction does not fit the kind; if an
+            inward offset leaves nothing (use a smaller distance); if it is a polygon and
+            the optional package pyclipper is not installed (rectangles, circles,
+            ellipses and polylines still work); or if it is a group member or on a
+            locked layer.
+
+            Args:
+                item_id: The object's UUID (from list_objects).
+                distance_cm: Offset distance in cm, at least 0.5.
+                direction: "outward" or "inward" for closed shapes, "left" or "right" for
+                    a polyline.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "offset_object",
+                    item_id=item_id, distance_cm=distance_cm, direction=direction,
+                )
+            )
+            return ShapeEditResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="cad",
+                additive=False, idempotent=False)
+        async def fillet_corner(
+            item_id: str, vertex_index: int, radius_cm: float
+        ) -> ShapeEditResult:
+            """Round one corner of a polyline, polygon or rectangle (one undoable step).
+
+            The Fillet tool with a typed radius. The corner is replaced by a tangent arc
+            of radius_cm (0.01 to 100000), baked into the shape's own vertex list; the
+            object KEEPS ITS ID. vertex_index numbers the corners: for a polygon or
+            polyline it is the index get_geometry lists (a polyline's corners are its
+            INNER vertices 1 to n-2, its two ends have no corner); for a RECTANGLE, which
+            get_geometry lists without vertices, 0 is the south-west corner, 1 south-east,
+            2 north-east, 3 north-west, turning with the rectangle if it is rotated. The
+            result gives the corner's scene position before the edit; check it. A
+            rectangle becomes a polygon (a RAISED_BED becomes a GARDEN_BED; the result
+            names the type). The edit adds vertices, so the NUMBERING OF LATER CORNERS
+            SHIFTS: vertex_count is returned, and the next corner edit needs a fresh
+            get_geometry. Plants stay linked to a bed according to the new outline. One
+            undo restores the shape exactly.
+
+            Fails if the object is not a polyline, polygon or rectangle, or has no polygon
+            form; if vertex_index is not a corner; if a geometric constraint is attached
+            to that corner or to its two edges (other corners of the same shape are
+            fine); if the radius does not fit between the corner and its neighbouring
+            vertices; if it is in a group or on a locked layer.
+
+            Args:
+                item_id: The object's UUID (from list_objects).
+                vertex_index: Which corner (see above).
+                radius_cm: Arc radius in cm.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "fillet_corner",
+                    item_id=item_id, vertex_index=vertex_index, radius_cm=radius_cm,
+                )
+            )
+            return ShapeEditResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="cad",
+                additive=False, idempotent=False)
+        async def chamfer_corner(
+            item_id: str, vertex_index: int, distance_cm: float
+        ) -> ShapeEditResult:
+            """Bevel one corner of a polyline, polygon or rectangle (one undoable step).
+
+            The Chamfer tool with a typed distance. The corner is replaced by a straight
+            cut between the points distance_cm (0.01 to 100000) back along each of its
+            two edges; the object KEEPS ITS ID. vertex_index is numbered exactly as in
+            fillet_corner (polygon and polyline: the get_geometry index, a polyline's
+            corners being its inner vertices; rectangle: 0 south-west, 1 south-east,
+            2 north-east, 3 north-west, turning with the rectangle). A rectangle becomes
+            a polygon and the result names its type. The later corners are renumbered
+            (vertex_count is returned). One undo restores the shape exactly.
+
+            Fails under the same conditions as fillet_corner, with "the distance does not
+            fit" in place of the radius: it is longer than one of the two edges.
+
+            Args:
+                item_id: The object's UUID (from list_objects).
+                vertex_index: Which corner (see fillet_corner).
+                distance_cm: Cut-back distance in cm along each edge.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "chamfer_corner",
+                    item_id=item_id, vertex_index=vertex_index, distance_cm=distance_cm,
+                )
+            )
+            return ShapeEditResult(**result)

@@ -58,6 +58,15 @@ class CornerEditRefusal(Enum):
     CONSTRAINT = "constraint"
 
 
+#: The codes the ``fillet_corner`` / ``chamfer_corner`` operations refuse a corner with,
+#: mapped to the refusal the tools translate (``CornerEditRefusal``).
+CORNER_REFUSAL_CODES: dict[str, CornerEditRefusal] = {
+    "grouped": CornerEditRefusal.GROUPED,
+    "unsupported_type": CornerEditRefusal.UNSUPPORTED_TYPE,
+    "constraint": CornerEditRefusal.CONSTRAINT,
+}
+
+
 def _is_corner_editable(item: object) -> bool:
     from open_garden_planner.ui.canvas.items.polygon_item import PolygonItem
     from open_garden_planner.ui.canvas.items.polyline_item import PolylineItem

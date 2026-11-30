@@ -20,10 +20,10 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from enum import Enum, auto
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from PyQt6.QtCore import QT_TR_NOOP, QCoreApplication, QPointF, Qt
-from PyQt6.QtGui import QBrush, QColor, QKeyEvent, QMouseEvent, QPen
+from PyQt6.QtGui import QColor, QKeyEvent, QMouseEvent, QPen
 from PyQt6.QtWidgets import QGraphicsPathItem
 
 from open_garden_planner.core.cad_geometry import (
@@ -35,13 +35,6 @@ from open_garden_planner.core.cad_geometry import (
     polyline_to_scene_segments,
     rectangle_to_scene_segments,
 )
-from open_garden_planner.core.commands import (
-    ExtendPolylineCommand,
-    TrimPolygonCommand,
-    TrimPolylineCommand,
-    TrimRectangleCommand,
-)
-from open_garden_planner.core.item_look import adopt_pen
 from open_garden_planner.core.tools.base_tool import BaseTool, ToolType
 
 if TYPE_CHECKING:
@@ -106,6 +99,132 @@ def _item_to_scene_segs(
     return polygon_to_scene_segments(item)
 
 
+def find_trim_target(
+    scene: Any, cursor: QPointF, *, only_item: object | None = None
+) -> _TrimTarget | None:
+    """The stretch a trim click at ``cursor`` would remove, or ``None``.
+
+    Picks the nearest segment within ``HOVER_TOLERANCE`` (of every trimmable item, or
+    of ``only_item`` alone: the agent names the object it trims) and cuts it at the
+    nearest crossings with every OTHER segment of every trimmable item (and the item's
+    own other segments). With no crossing on the segment, the whole segment is the
+    stretch (``t`` 0..1). Shared by the hover highlight and the ``trim_object``
+    operation, so the preview and the edit cannot disagree.
+    """
+    all_items = [i for i in scene.items() if _is_trimmable(i)]
+
+    # Collect all scene-space segments with metadata
+    all_segs: list[tuple[QPointF, QPointF, object, int]] = []
+    for item in all_items:
+        for seg_i, (p1, p2) in enumerate(_item_to_scene_segs(item)):
+            all_segs.append((p1, p2, item, seg_i))
+
+    # Find the closest segment within tolerance
+    best_dist = HOVER_TOLERANCE
+    best: tuple[QPointF, QPointF, object, int] | None = None
+    best_t_cursor = 0.0
+
+    for p1, p2, item, seg_i in all_segs:
+        if only_item is not None and item is not only_item:
+            continue
+        dist, t = point_to_segment_distance(cursor, p1, p2)
+        if dist < best_dist:
+            best_dist = dist
+            best = (p1, p2, item, seg_i)
+            best_t_cursor = t
+
+    if best is None:
+        return None
+
+    p1, p2, target_item, target_seg_i = best
+
+    # Build "other" segments (everything except the hovered segment itself)
+    other_segs = [
+        (q1, q2)
+        for q1, q2, other_item, other_seg_i in all_segs
+        if not (other_item is target_item and other_seg_i == target_seg_i)
+    ]
+
+    t_cuts = collect_intersections_on_segment(p1, p2, other_segs)
+    cuts = [0.0, *t_cuts, 1.0]
+
+    # Find the sub-interval containing the cursor projection
+    t_start = 0.0
+    t_end = 1.0
+    for i in range(len(cuts) - 1):
+        if cuts[i] <= best_t_cursor <= cuts[i + 1]:
+            t_start = cuts[i]
+            t_end = cuts[i + 1]
+            break
+
+    return _TrimTarget(
+        item=target_item,
+        seg_index=target_seg_i,
+        t_start=t_start,
+        t_end=t_end,
+        p1_scene=p1,
+        p2_scene=p2,
+    )
+
+
+def polyline_end_ray(item: Any, endpoint_index: int) -> tuple[QPointF, QPointF]:
+    """``(end point, outward unit direction)`` of a polyline's start (0) or end (-1), in scene cm."""
+    pts = item.points
+    if endpoint_index == 0:
+        end_s = item.mapToScene(pts[0])
+        neighbour = item.mapToScene(pts[1])
+    else:
+        end_s = item.mapToScene(pts[-1])
+        neighbour = item.mapToScene(pts[-2])
+    dx = end_s.x() - neighbour.x()
+    dy = end_s.y() - neighbour.y()
+    length = math.hypot(dx, dy)
+    direction = QPointF(dx / length, dy / length) if length > 1e-9 else QPointF(1, 0)
+    return end_s, direction
+
+
+def _ray_segment_intersect(
+    ray_o: QPointF, ray_e: QPointF, seg_p1: QPointF, seg_p2: QPointF
+) -> float | None:
+    """Return the t-parameter along ray_o→ray_e where it hits seg_p1→seg_p2."""
+    from open_garden_planner.core.cad_geometry import segment_segment_intersection
+
+    result = segment_segment_intersection(ray_o, ray_e, seg_p1, seg_p2)
+    if result is None:
+        return None
+    t_ray, _ = result
+    # Require a minimum forward distance so the endpoint itself isn't a hit
+    if t_ray < 1e-4:
+        return None
+    return t_ray
+
+
+def find_ray_intersection(
+    scene: Any, origin: QPointF, direction: QPointF, exclude_item: object
+) -> QPointF | None:
+    """Find the nearest point where a ray intersects any scene segment."""
+    # Build a very long segment in the direction
+    ray_len = 1e6
+    ray_end = QPointF(
+        origin.x() + direction.x() * ray_len,
+        origin.y() + direction.y() * ray_len,
+    )
+
+    best_t: float | None = None
+
+    for item in scene.items():
+        if item is exclude_item or not _is_trimmable(item):
+            continue
+        for p1, p2 in _item_to_scene_segs(item):
+            result = _ray_segment_intersect(origin, ray_end, p1, p2)
+            if result is not None and (best_t is None or result < best_t):
+                best_t = result
+
+    if best_t is None:
+        return None
+    return interpolate(origin, ray_end, best_t)
+
+
 # ── TrimExtendTool ────────────────────────────────────────────────────────────
 
 
@@ -128,6 +247,7 @@ class TrimExtendTool(BaseTool):
         self._mode: TrimExtendMode = TrimExtendMode.TRIM
         self._highlight: QGraphicsPathItem | None = None
         self._trim_target: _TrimTarget | None = None
+        self._trim_cursor: QPointF | None = None  # the scene point the target was found at
         self._extend_target: _ExtendTarget | None = None
 
     # ── BaseTool interface ────────────────────────────────────────────────────
@@ -180,6 +300,7 @@ class TrimExtendTool(BaseTool):
                 scene.removeItem(self._highlight)
             self._highlight = None
         self._trim_target = None
+        self._trim_cursor = None
         self._extend_target = None
 
     def _show_highlight(self, path_item: QGraphicsPathItem) -> None:
@@ -202,6 +323,7 @@ class TrimExtendTool(BaseTool):
         if target is None:
             return
         self._trim_target = target
+        self._trim_cursor = QPointF(cursor)
 
         sub_p1 = interpolate(target.p1_scene, target.p2_scene, target.t_start)
         sub_p2 = interpolate(target.p1_scene, target.p2_scene, target.t_end)
@@ -222,59 +344,7 @@ class TrimExtendTool(BaseTool):
         self._show_highlight(hi)
 
     def _find_trim_target(self, cursor: QPointF) -> _TrimTarget | None:
-        scene = self._view.scene()
-        all_items = [i for i in scene.items() if _is_trimmable(i)]
-
-        # Collect all scene-space segments with metadata
-        all_segs: list[tuple[QPointF, QPointF, object, int]] = []
-        for item in all_items:
-            for seg_i, (p1, p2) in enumerate(_item_to_scene_segs(item)):
-                all_segs.append((p1, p2, item, seg_i))
-
-        # Find the closest segment within tolerance
-        best_dist = HOVER_TOLERANCE
-        best: tuple[QPointF, QPointF, object, int] | None = None
-        best_t_cursor = 0.0
-
-        for p1, p2, item, seg_i in all_segs:
-            dist, t = point_to_segment_distance(cursor, p1, p2)
-            if dist < best_dist:
-                best_dist = dist
-                best = (p1, p2, item, seg_i)
-                best_t_cursor = t
-
-        if best is None:
-            return None
-
-        p1, p2, target_item, target_seg_i = best
-
-        # Build "other" segments (everything except the hovered segment itself)
-        other_segs = [
-            (q1, q2)
-            for q1, q2, other_item, other_seg_i in all_segs
-            if not (other_item is target_item and other_seg_i == target_seg_i)
-        ]
-
-        t_cuts = collect_intersections_on_segment(p1, p2, other_segs)
-        cuts = [0.0, *t_cuts, 1.0]
-
-        # Find the sub-interval containing the cursor projection
-        t_start = 0.0
-        t_end = 1.0
-        for i in range(len(cuts) - 1):
-            if cuts[i] <= best_t_cursor <= cuts[i + 1]:
-                t_start = cuts[i]
-                t_end = cuts[i + 1]
-                break
-
-        return _TrimTarget(
-            item=target_item,
-            seg_index=target_seg_i,
-            t_start=t_start,
-            t_end=t_end,
-            p1_scene=p1,
-            p2_scene=p2,
-        )
+        return find_trim_target(self._view.scene(), cursor)
 
     # ── Extend hover ──────────────────────────────────────────────────────────
 
@@ -328,11 +398,7 @@ class TrimExtendTool(BaseTool):
                 best_ep_index = 0
                 best_ep_scene = start_s
                 # Outward direction: pts[0] → pts[1] reversed
-                p1s = item.mapToScene(pts[1])
-                dx = start_s.x() - p1s.x()
-                dy = start_s.y() - p1s.y()
-                length = math.hypot(dx, dy)
-                best_dir = QPointF(dx / length, dy / length) if length > 1e-9 else QPointF(1, 0)
+                best_dir = polyline_end_ray(item, 0)[1]
 
             # End endpoint
             end_s = item.mapToScene(pts[-1])
@@ -343,11 +409,7 @@ class TrimExtendTool(BaseTool):
                 best_ep_index = -1
                 best_ep_scene = end_s
                 # Outward direction: pts[-2] → pts[-1]
-                p2s = item.mapToScene(pts[-2])
-                dx = end_s.x() - p2s.x()
-                dy = end_s.y() - p2s.y()
-                length = math.hypot(dx, dy)
-                best_dir = QPointF(dx / length, dy / length) if length > 1e-9 else QPointF(1, 0)
+                best_dir = polyline_end_ray(item, -1)[1]
 
         if best_item is None:
             return None
@@ -371,264 +433,43 @@ class TrimExtendTool(BaseTool):
         exclude_item: object,
     ) -> QPointF | None:
         """Find the nearest point where a ray intersects any scene segment."""
-        scene = self._view.scene()
-        # Build a very long segment in the direction
-        ray_len = 1e6
-        ray_end = QPointF(
-            origin.x() + direction.x() * ray_len,
-            origin.y() + direction.y() * ray_len,
-        )
-
-        best_t: float | None = None
-
-        for item in scene.items():
-            if item is exclude_item or not _is_trimmable(item):
-                continue
-            for p1, p2 in _item_to_scene_segs(item):
-                result = self._ray_segment_intersect(origin, ray_end, p1, p2)
-                if result is not None and (best_t is None or result < best_t):
-                    best_t = result
-
-        if best_t is None:
-            return None
-        return interpolate(origin, ray_end, best_t)
-
-    @staticmethod
-    def _ray_segment_intersect(
-        ray_o: QPointF,
-        ray_e: QPointF,
-        seg_p1: QPointF,
-        seg_p2: QPointF,
-    ) -> float | None:
-        """Return the t-parameter along ray_o→ray_e where it hits seg_p1→seg_p2."""
-        from open_garden_planner.core.cad_geometry import segment_segment_intersection
-
-        result = segment_segment_intersection(ray_o, ray_e, seg_p1, seg_p2)
-        if result is None:
-            return None
-        t_ray, _ = result
-        # Require a minimum forward distance so the endpoint itself isn't a hit
-        if t_ray < 1e-4:
-            return None
-        return t_ray
+        return find_ray_intersection(self._view.scene(), origin, direction, exclude_item)
 
     # ── Trim execute ──────────────────────────────────────────────────────────
 
-    def _trim_would_orphan(self, item: object) -> bool:
-        """True when replacing *item* with an open line would detach its world.
-
-        A trim is a type change: a closed bed/container/trellis becomes an open
-        ``FENCE`` polyline, and a constrained shape loses the vertices its
-        anchors name.  Keeping the UUID in those cases attaches the bed's
-        records and plants to a fence (#668 review P1), so the edit is refused
-        and the user is told why.
-        """
-        from open_garden_planner.core.object_types import is_plant_parent_type
-
-        if is_plant_parent_type(getattr(item, "object_type", None)):
-            return True
-        if getattr(item, "parentItem", lambda: None)() is not None:
-            # The replacement is added at the top level; a grouped member would
-            # leave its group (round-3 review P2).
-            return True
-        item_id = getattr(item, "item_id", None)
-        if item_id is None:
-            return False
-        graph = getattr(self._view.scene(), "constraint_graph", None)
-        return graph is not None and graph.has_item_constraint(item_id)
-
-    def _notify_trim_refused(self) -> None:
-        from PyQt6.QtCore import QCoreApplication
-
-        msg = QCoreApplication.translate(
-            "TrimExtendTool",
-            "Cannot trim this object: beds and group members cannot become an open line, and a constrained object must be unconstrained first.",
-        )
+    def _notify_trim_refused(self, refused: ValueError) -> None:
+        code = getattr(refused, "code", "")
+        if code in ("plant_parent", "group_member", "constrained"):
+            msg = QCoreApplication.translate(
+                "TrimExtendTool",
+                "Cannot trim this object: beds and group members cannot become an open line, and a constrained object must be unconstrained first.",
+            )
+        elif code == "locked_layer":
+            msg = QCoreApplication.translate("CanvasView", "The shape is on a locked layer")
+        else:
+            msg = QCoreApplication.translate("TrimExtendTool", "Nothing to trim here")
         if hasattr(self._view, "set_status_message"):
             self._view.set_status_message(msg)
 
     def _execute_trim(self) -> bool:
         target = self._trim_target
-        if target is None:
+        cursor = self._trim_cursor
+        if target is None or cursor is None:
             return False
 
-        from open_garden_planner.ui.canvas.items.polygon_item import PolygonItem
-        from open_garden_planner.ui.canvas.items.polyline_item import PolylineItem
-
         self._clear_highlight()
-
-        from open_garden_planner.ui.canvas.items.rectangle_item import RectangleItem
-
-        if isinstance(target.item, PolylineItem):
-            self._trim_polyline(target)
-        elif isinstance(target.item, PolygonItem):
-            self._trim_polygon(target)
-        elif isinstance(target.item, RectangleItem):
-            self._trim_rectangle(target)
+        item_id = getattr(target.item, "item_id", None)
+        if item_id is None:
+            return True
+        # The same operation the agent's trim_object runs (#818): the replacement keeps
+        # the id, the pieces, the refusals and the one undo step.
+        try:
+            self._view.run_operation(
+                "trim_object", item_id=str(item_id), x=cursor.x(), y=cursor.y()
+            )
+        except ValueError as refused:
+            self._notify_trim_refused(refused)
         return True
-
-    def _trim_polyline(self, target: _TrimTarget) -> None:
-        from open_garden_planner.ui.canvas.items.polyline_item import PolylineItem
-
-        item: PolylineItem = target.item  # type: ignore[assignment]
-        if self._trim_would_orphan(item):
-            self._notify_trim_refused()
-            return
-        seg_i = target.seg_index
-        pts = item.points  # item-local, copy
-
-        cut_start_local = item.mapFromScene(
-            interpolate(target.p1_scene, target.p2_scene, target.t_start)
-        )
-        cut_end_local = item.mapFromScene(
-            interpolate(target.p1_scene, target.p2_scene, target.t_end)
-        )
-
-        # Piece A: points from start up to (and including) cut_start
-        if target.t_start < 1e-6:
-            # Cut starts at the very beginning of this segment
-            piece_a_pts = pts[: seg_i + 1]
-        else:
-            piece_a_pts = pts[: seg_i + 1] + [cut_start_local]
-
-        # Piece B: points from cut_end to the end
-        if target.t_end > 1.0 - 1e-6:
-            # Cut ends at the very end of this segment
-            piece_b_pts = pts[seg_i + 1 :]
-        else:
-            piece_b_pts = [cut_end_local] + pts[seg_i + 1 :]
-
-        new_pieces = [
-            item.clone_with_points(p)
-            for p in (piece_a_pts, piece_b_pts)
-            if len(p) >= 2
-        ]
-        if new_pieces:
-            # The first piece continues the original object; the second is new.
-            from open_garden_planner.core.item_look import inherit_item_identity
-
-            inherit_item_identity(item, new_pieces[0])
-            if len(new_pieces) > 1 and hasattr(item, "stack_order"):
-                # An unranked item sorts ABOVE every ranked one (None is the
-                # top), so a bare clone would jump to the front of the layer.
-                # Place the new piece just above its source instead.
-                new_pieces[1].stack_order = (item.stack_order or 0) + 1
-
-        cmd = TrimPolylineCommand(self._view.scene(), item, new_pieces)
-        self._view.command_manager.execute(cmd)
-
-    def _trim_polygon(self, target: _TrimTarget) -> None:
-        from open_garden_planner.core.object_types import ObjectType
-        from open_garden_planner.ui.canvas.items.polygon_item import PolygonItem
-        from open_garden_planner.ui.canvas.items.polyline_item import PolylineItem
-
-        item: PolygonItem = target.item  # type: ignore[assignment]
-        if self._trim_would_orphan(item):
-            self._notify_trim_refused()
-            return
-        seg_i = target.seg_index
-
-        cut_start_local = item.mapFromScene(
-            interpolate(target.p1_scene, target.p2_scene, target.t_start)
-        )
-        cut_end_local = item.mapFromScene(
-            interpolate(target.p1_scene, target.p2_scene, target.t_end)
-        )
-
-        poly = item.polygon()
-        n = poly.count()
-        raw_verts = [poly.at(j) for j in range(n)]
-
-        # Wrap around the perimeter excluding the trimmed segment
-        piece_pts: list[QPointF] = [cut_end_local]
-        idx = (seg_i + 1) % n
-        while idx != seg_i:
-            piece_pts.append(raw_verts[idx])
-            idx = (idx + 1) % n
-        piece_pts.append(cut_start_local)
-
-        if len(piece_pts) < 2:
-            return
-
-        result_polyline = PolylineItem(
-            points=piece_pts,
-            object_type=ObjectType.FENCE,
-        )
-        adopt_pen(result_polyline, item.pen())  # the pen AND the stroke attributes
-        result_polyline.setBrush(QBrush(Qt.BrushStyle.NoBrush))
-        # #668: the trim replaces the shape, so it keeps the source's UUID and
-        # garden bookkeeping — otherwise plants, garden records and constraints
-        # would point at an item that no longer exists.
-        from open_garden_planner.core.item_look import inherit_item_identity
-        from open_garden_planner.ui.canvas.roof_ridge_link import linked_ridge
-
-        inherit_item_identity(item, result_polyline)
-        # The replacement is an open fence: a copied HOUSE ridge link would
-        # name a ridge that no longer has a closed outline to derive from.
-        result_polyline.metadata.pop("ridge_item_id", None)
-        house_ridge = linked_ridge(item)
-
-        cmd = TrimPolygonCommand(
-            self._view.scene(), item, result_polyline, linked_ridge=house_ridge
-        )
-        self._view.command_manager.execute(cmd)
-
-    def _trim_rectangle(self, target: _TrimTarget) -> None:
-        from open_garden_planner.core.object_types import ObjectType
-        from open_garden_planner.ui.canvas.items.polyline_item import PolylineItem
-        from open_garden_planner.ui.canvas.items.rectangle_item import RectangleItem
-
-        item: RectangleItem = target.item  # type: ignore[assignment]
-        if self._trim_would_orphan(item):
-            self._notify_trim_refused()
-            return
-        seg_i = target.seg_index
-
-        cut_start_local = item.mapFromScene(
-            interpolate(target.p1_scene, target.p2_scene, target.t_start)
-        )
-        cut_end_local = item.mapFromScene(
-            interpolate(target.p1_scene, target.p2_scene, target.t_end)
-        )
-
-        rect = item.rect()
-        corners_local = [
-            QPointF(rect.left(), rect.top()),
-            QPointF(rect.right(), rect.top()),
-            QPointF(rect.right(), rect.bottom()),
-            QPointF(rect.left(), rect.bottom()),
-        ]
-        n = len(corners_local)
-
-        # Walk the perimeter excluding the trimmed portion, same logic as polygon trim
-        piece_pts: list[QPointF] = [cut_end_local]
-        idx = (seg_i + 1) % n
-        while idx != seg_i:
-            piece_pts.append(corners_local[idx])
-            idx = (idx + 1) % n
-        piece_pts.append(cut_start_local)
-
-        if len(piece_pts) < 2:
-            return
-
-        result_polyline = PolylineItem(
-            points=piece_pts,
-            object_type=ObjectType.FENCE,
-        )
-        adopt_pen(result_polyline, item.pen())  # the pen AND the stroke attributes
-        result_polyline.setBrush(QBrush(Qt.BrushStyle.NoBrush))
-        # #668: same identity rule as the polygon trim — audit note in the issue.
-        from open_garden_planner.core.item_look import inherit_item_identity
-        from open_garden_planner.ui.canvas.roof_ridge_link import linked_ridge
-
-        inherit_item_identity(item, result_polyline)
-        result_polyline.metadata.pop("ridge_item_id", None)
-        house_ridge = linked_ridge(item)
-
-        cmd = TrimRectangleCommand(
-            self._view.scene(), item, result_polyline, linked_ridge=house_ridge
-        )
-        self._view.command_manager.execute(cmd)
 
     # ── Extend execute ────────────────────────────────────────────────────────
 
@@ -637,13 +478,25 @@ class TrimExtendTool(BaseTool):
         if target is None:
             return False
 
-        from open_garden_planner.ui.canvas.items.polyline_item import PolylineItem
-
-        item: PolylineItem = target.item  # type: ignore[assignment]
-        new_end_local = item.mapFromScene(target.dest_scene)
-
+        item_id = getattr(target.item, "item_id", None)
+        end = "start" if target.endpoint_index == 0 else "end"
         self._clear_highlight()
-
-        cmd = ExtendPolylineCommand(item, target.endpoint_index, new_end_local)
-        self._view.command_manager.execute(cmd)
+        if item_id is None:
+            return True
+        # The same operation the agent's extend_object runs (#818).
+        try:
+            self._view.run_operation("extend_object", item_id=str(item_id), end=end)
+        except ValueError as refused:
+            code = getattr(refused, "code", "")
+            if code == "constrained":
+                msg = QCoreApplication.translate(
+                    "TrimExtendTool",
+                    "Cannot extend the start of a constrained line: its vertices would be renumbered",
+                )
+            elif code == "locked_layer":
+                msg = QCoreApplication.translate("CanvasView", "The shape is on a locked layer")
+            else:
+                msg = QCoreApplication.translate("TrimExtendTool", "Nothing to extend to here")
+            if hasattr(self._view, "set_status_message"):
+                self._view.set_status_message(msg)
         return True

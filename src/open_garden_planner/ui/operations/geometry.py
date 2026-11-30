@@ -570,3 +570,102 @@ def set_curve_geometry(
         "kind": kind,
         **facts,
     }
+
+
+# ---------------------------------------------------------------------------
+# Trim, extend, split, offset, fillet and chamfer (#818, ADR-084 addendum 4)
+#
+# Declarations only: the bodies are in ``cad_edits``, which the GUI tools reach through
+# ``CanvasView.run_operation`` as well.
+# ---------------------------------------------------------------------------
+
+
+@operation(domain="geometry", effect="plan_write", gate="write_token")
+def trim_object(ctx: OpContext, *, item_id: str, x: float, y: float) -> dict[str, Any]:
+    """Remove the stretch of an outline nearest a point: ONE undo step.
+
+    The Trim tool's click. The stretch is the part of the NEAREST edge (within 10 cm of the
+    point) that lies between its crossings with every other outline in the plan, or the
+    whole edge when nothing crosses it. A polyline may fall into two pieces (the first keeps
+    the id); a polygon or rectangle becomes an open fence line that keeps its id.
+    """
+    from open_garden_planner.ui.operations import cad_edits
+
+    return cad_edits.trim_object(ctx, item_id=item_id, x=x, y=y)
+
+
+@operation(domain="geometry", effect="plan_write", gate="write_token")
+def extend_object(ctx: OpContext, *, item_id: str, end: str) -> dict[str, Any]:
+    """Grow one end of a polyline along its own direction to the next outline: ONE undo step.
+
+    The Extend tool's click. ``end`` is ``"start"`` or ``"end"``. Refuses anything but a
+    polyline, a constrained polyline's START (the new vertex renumbers its anchors) and an
+    end with nothing in its way.
+    """
+    from open_garden_planner.ui.operations import cad_edits
+
+    return cad_edits.extend_object(ctx, item_id=item_id, end=end)
+
+
+@operation(domain="geometry", effect="plan_write", gate="write_token")
+def split_objects(
+    ctx: OpContext, *, item_ids: list[str], x1: float, y1: float, x2: float, y2: float
+) -> dict[str, Any]:
+    """Cut the listed closed shapes along one line: ONE undo step for all of them.
+
+    The Split tool's gesture scoped to the named shapes. All or nothing: a shape the line
+    does not cross, or that cannot be split, refuses the whole call.
+    """
+    from open_garden_planner.ui.operations import cad_edits
+
+    return cad_edits.split_objects(ctx, item_ids=item_ids, x1=x1, y1=y1, x2=x2, y2=y2)
+
+
+@operation(domain="geometry", effect="plan_write", gate="write_token")
+def offset_object(
+    ctx: OpContext, *, item_id: str, distance_cm: float, direction: str
+) -> dict[str, Any]:
+    """Add a parallel copy of one shape at a distance: ONE undo step.
+
+    The Offset tool's click with a typed distance. The source stays; the copy is a new
+    object. ``direction`` is ``outward`` or ``inward`` for a closed shape and ``left`` or
+    ``right`` for a polyline.
+    """
+    from open_garden_planner.ui.operations import cad_edits
+
+    return cad_edits.offset_object(
+        ctx, item_id=item_id, distance_cm=distance_cm, direction=direction
+    )
+
+
+@operation(domain="geometry", effect="plan_write", gate="write_token")
+def fillet_corner(
+    ctx: OpContext, *, item_id: str, vertex_index: int, radius_cm: float
+) -> dict[str, Any]:
+    """Round one corner of a polyline, polygon or rectangle: ONE undo step.
+
+    The Fillet tool's click with a typed radius; it writes no "last radius" setting (that
+    memory belongs to the tool's prompt). The shape keeps its id; a rectangle becomes a
+    polygon.
+    """
+    from open_garden_planner.ui.operations import cad_edits
+
+    return cad_edits.corner_edit(
+        ctx, kind="fillet", item_id=item_id, vertex_index=vertex_index, value=radius_cm
+    )
+
+
+@operation(domain="geometry", effect="plan_write", gate="write_token")
+def chamfer_corner(
+    ctx: OpContext, *, item_id: str, vertex_index: int, distance_cm: float
+) -> dict[str, Any]:
+    """Bevel one corner of a polyline, polygon or rectangle: ONE undo step.
+
+    The Chamfer tool's click with a typed distance; it writes no "last distance" setting.
+    The shape keeps its id; a rectangle becomes a polygon.
+    """
+    from open_garden_planner.ui.operations import cad_edits
+
+    return cad_edits.corner_edit(
+        ctx, kind="chamfer", item_id=item_id, vertex_index=vertex_index, value=distance_cm
+    )

@@ -6038,6 +6038,12 @@
         "create_arc",
         "create_bezier",
         "set_curve_geometry",
+        "trim_object",
+        "extend_object",
+        "split_objects",
+        "offset_object",
+        "fillet_corner",
+        "chamfer_corner",
         "list_object_properties",
         "get_plant_details",
         "set_object_properties",
@@ -6819,6 +6825,212 @@
               "undo_description"
             ],
             "title": "WriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Bevel one corner of a polyline, polygon or rectangle (one undoable step).\n\n            The Chamfer tool with a typed distance. The corner is replaced by a straight\n            cut between the points distance_cm (0.01 to 100000) back along each of its\n            two edges; the object KEEPS ITS ID. vertex_index is numbered exactly as in\n            fillet_corner (polygon and polyline: the get_geometry index, a polyline's\n            corners being its inner vertices; rectangle: 0 south-west, 1 south-east,\n            2 north-east, 3 north-west, turning with the rectangle). A rectangle becomes\n            a polygon and the result names its type. The later corners are renumbered\n            (vertex_count is returned). One undo restores the shape exactly.\n\n            Fails under the same conditions as fillet_corner, with \"the distance does not\n            fit\" in place of the radius: it is longer than one of the two edges.\n\n            Args:\n                item_id: The object's UUID (from list_objects).\n                vertex_index: Which corner (see fillet_corner).\n                distance_cm: Cut-back distance in cm along each edge.\n            ",
+          "inputSchema": {
+            "properties": {
+              "distance_cm": {
+                "title": "Distance Cm",
+                "type": "number"
+              },
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              },
+              "vertex_index": {
+                "title": "Vertex Index",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "item_id",
+              "vertex_index",
+              "distance_cm"
+            ],
+            "title": "chamfer_cornerArguments",
+            "type": "object"
+          },
+          "name": "chamfer_corner",
+          "outputSchema": {
+            "$defs": {
+              "GeometryPoint": {
+                "description": "One point in the native scene frame: centimetres, CAD Y-up.",
+                "properties": {
+                  "x_cm": {
+                    "title": "X Cm",
+                    "type": "number"
+                  },
+                  "y_cm": {
+                    "title": "Y Cm",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x_cm",
+                  "y_cm"
+                ],
+                "title": "GeometryPoint",
+                "type": "object"
+              }
+            },
+            "description": "Result of ``trim_object``, ``extend_object``, ``split_objects``,\n``offset_object``, ``fillet_corner`` and ``chamfer_corner``.",
+            "properties": {
+              "action": {
+                "description": "The edit performed.",
+                "enum": [
+                  "trim_object",
+                  "extend_object",
+                  "split_objects",
+                  "offset_object",
+                  "fillet_corner",
+                  "chamfer_corner"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "corner": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/GeometryPoint"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "fillet_corner / chamfer_corner: the corner's scene position before the edit."
+              },
+              "item_ids": {
+                "description": "Ids of the objects that exist because of this edit, each one addressable with the other tools: the object that kept its id (trim, extend, fillet, chamfer), the new pieces (split, and the second piece of a trimmed polyline) or the new copy (offset). Empty when a trim consumed the whole object.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              },
+              "length_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Centimetres: the stretch removed (trim), the length added (extend) or the offset distance (offset).",
+                "title": "Length Cm"
+              },
+              "new_end": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/GeometryPoint"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "extend_object: the polyline's new end point."
+              },
+              "object_type": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "ObjectType name of the first object in item_ids after the edit. It can differ from the type before: a trimmed polygon or rectangle becomes an open FENCE line, a filleted RAISED_BED becomes a GARDEN_BED polygon.",
+                "title": "Object Type"
+              },
+              "pieces_by_source": {
+                "anyOf": [
+                  {
+                    "additionalProperties": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "split_objects: each source id mapped to the ids of its pieces.",
+                "title": "Pieces By Source"
+              },
+              "removed_from": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/GeometryPoint"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "trim_object: where the removed stretch starts."
+              },
+              "removed_item_ids": {
+                "description": "Ids that no longer exist after the edit (the shapes a split replaced; the object a trim consumed). One undo brings them back.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Removed Item Ids",
+                "type": "array"
+              },
+              "removed_to": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/GeometryPoint"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "trim_object: where the removed stretch ends."
+              },
+              "undo_description": {
+                "description": "What one undo (Ctrl+Z, or the undo tool) reverses: the whole edit.",
+                "title": "Undo Description",
+                "type": "string"
+              },
+              "vertex_count": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Vertices of the edited object afterwards (extend, fillet, chamfer). A fillet or chamfer shifts the numbering of the later vertices: read this and get_geometry again before the next corner edit.",
+                "title": "Vertex Count"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "item_ids"
+            ],
+            "title": "ShapeEditResult",
             "type": "object"
           }
         },
@@ -9967,6 +10179,413 @@
               "format"
             ],
             "title": "ExportResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Grow one end of a polyline to the next outline in its way (one undoable step).\n\n            The Extend tool's click. end is \"start\" (the first point) or \"end\" (the last\n            point). A new vertex is added at that end, on the line the end is already\n            pointing along (the direction of its last segment), where it first meets\n            another polyline, polygon or rectangle edge. The result gives the new end\n            point, the added length and the vertex count. One undo removes the new\n            vertex.\n\n            Fails if the object is not a polyline; if nothing lies in that direction\n            (place something across its line first, or use add_vertex to lengthen it to a\n            chosen point); if end=\"start\" on a polyline with a geometric constraint\n            (the new first vertex would renumber the vertices its anchors name; extend\n            the other end instead); or if it is a group member or on a locked layer.\n\n            Args:\n                item_id: The polyline's UUID (from list_objects).\n                end: \"start\" or \"end\".\n            ",
+          "inputSchema": {
+            "properties": {
+              "end": {
+                "title": "End",
+                "type": "string"
+              },
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_id",
+              "end"
+            ],
+            "title": "extend_objectArguments",
+            "type": "object"
+          },
+          "name": "extend_object",
+          "outputSchema": {
+            "$defs": {
+              "GeometryPoint": {
+                "description": "One point in the native scene frame: centimetres, CAD Y-up.",
+                "properties": {
+                  "x_cm": {
+                    "title": "X Cm",
+                    "type": "number"
+                  },
+                  "y_cm": {
+                    "title": "Y Cm",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x_cm",
+                  "y_cm"
+                ],
+                "title": "GeometryPoint",
+                "type": "object"
+              }
+            },
+            "description": "Result of ``trim_object``, ``extend_object``, ``split_objects``,\n``offset_object``, ``fillet_corner`` and ``chamfer_corner``.",
+            "properties": {
+              "action": {
+                "description": "The edit performed.",
+                "enum": [
+                  "trim_object",
+                  "extend_object",
+                  "split_objects",
+                  "offset_object",
+                  "fillet_corner",
+                  "chamfer_corner"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "corner": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/GeometryPoint"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "fillet_corner / chamfer_corner: the corner's scene position before the edit."
+              },
+              "item_ids": {
+                "description": "Ids of the objects that exist because of this edit, each one addressable with the other tools: the object that kept its id (trim, extend, fillet, chamfer), the new pieces (split, and the second piece of a trimmed polyline) or the new copy (offset). Empty when a trim consumed the whole object.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              },
+              "length_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Centimetres: the stretch removed (trim), the length added (extend) or the offset distance (offset).",
+                "title": "Length Cm"
+              },
+              "new_end": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/GeometryPoint"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "extend_object: the polyline's new end point."
+              },
+              "object_type": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "ObjectType name of the first object in item_ids after the edit. It can differ from the type before: a trimmed polygon or rectangle becomes an open FENCE line, a filleted RAISED_BED becomes a GARDEN_BED polygon.",
+                "title": "Object Type"
+              },
+              "pieces_by_source": {
+                "anyOf": [
+                  {
+                    "additionalProperties": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "split_objects: each source id mapped to the ids of its pieces.",
+                "title": "Pieces By Source"
+              },
+              "removed_from": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/GeometryPoint"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "trim_object: where the removed stretch starts."
+              },
+              "removed_item_ids": {
+                "description": "Ids that no longer exist after the edit (the shapes a split replaced; the object a trim consumed). One undo brings them back.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Removed Item Ids",
+                "type": "array"
+              },
+              "removed_to": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/GeometryPoint"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "trim_object: where the removed stretch ends."
+              },
+              "undo_description": {
+                "description": "What one undo (Ctrl+Z, or the undo tool) reverses: the whole edit.",
+                "title": "Undo Description",
+                "type": "string"
+              },
+              "vertex_count": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Vertices of the edited object afterwards (extend, fillet, chamfer). A fillet or chamfer shifts the numbering of the later vertices: read this and get_geometry again before the next corner edit.",
+                "title": "Vertex Count"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "item_ids"
+            ],
+            "title": "ShapeEditResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Round one corner of a polyline, polygon or rectangle (one undoable step).\n\n            The Fillet tool with a typed radius. The corner is replaced by a tangent arc\n            of radius_cm (0.01 to 100000), baked into the shape's own vertex list; the\n            object KEEPS ITS ID. vertex_index numbers the corners: for a polygon or\n            polyline it is the index get_geometry lists (a polyline's corners are its\n            INNER vertices 1 to n-2, its two ends have no corner); for a RECTANGLE, which\n            get_geometry lists without vertices, 0 is the south-west corner, 1 south-east,\n            2 north-east, 3 north-west, turning with the rectangle if it is rotated. The\n            result gives the corner's scene position before the edit; check it. A\n            rectangle becomes a polygon (a RAISED_BED becomes a GARDEN_BED; the result\n            names the type). The edit adds vertices, so the NUMBERING OF LATER CORNERS\n            SHIFTS: vertex_count is returned, and the next corner edit needs a fresh\n            get_geometry. Plants stay linked to a bed according to the new outline. One\n            undo restores the shape exactly.\n\n            Fails if the object is not a polyline, polygon or rectangle, or has no polygon\n            form; if vertex_index is not a corner; if a geometric constraint is attached\n            to that corner or to its two edges (other corners of the same shape are\n            fine); if the radius does not fit between the corner and its neighbouring\n            vertices; if it is in a group or on a locked layer.\n\n            Args:\n                item_id: The object's UUID (from list_objects).\n                vertex_index: Which corner (see above).\n                radius_cm: Arc radius in cm.\n            ",
+          "inputSchema": {
+            "properties": {
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              },
+              "radius_cm": {
+                "title": "Radius Cm",
+                "type": "number"
+              },
+              "vertex_index": {
+                "title": "Vertex Index",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "item_id",
+              "vertex_index",
+              "radius_cm"
+            ],
+            "title": "fillet_cornerArguments",
+            "type": "object"
+          },
+          "name": "fillet_corner",
+          "outputSchema": {
+            "$defs": {
+              "GeometryPoint": {
+                "description": "One point in the native scene frame: centimetres, CAD Y-up.",
+                "properties": {
+                  "x_cm": {
+                    "title": "X Cm",
+                    "type": "number"
+                  },
+                  "y_cm": {
+                    "title": "Y Cm",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x_cm",
+                  "y_cm"
+                ],
+                "title": "GeometryPoint",
+                "type": "object"
+              }
+            },
+            "description": "Result of ``trim_object``, ``extend_object``, ``split_objects``,\n``offset_object``, ``fillet_corner`` and ``chamfer_corner``.",
+            "properties": {
+              "action": {
+                "description": "The edit performed.",
+                "enum": [
+                  "trim_object",
+                  "extend_object",
+                  "split_objects",
+                  "offset_object",
+                  "fillet_corner",
+                  "chamfer_corner"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "corner": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/GeometryPoint"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "fillet_corner / chamfer_corner: the corner's scene position before the edit."
+              },
+              "item_ids": {
+                "description": "Ids of the objects that exist because of this edit, each one addressable with the other tools: the object that kept its id (trim, extend, fillet, chamfer), the new pieces (split, and the second piece of a trimmed polyline) or the new copy (offset). Empty when a trim consumed the whole object.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              },
+              "length_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Centimetres: the stretch removed (trim), the length added (extend) or the offset distance (offset).",
+                "title": "Length Cm"
+              },
+              "new_end": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/GeometryPoint"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "extend_object: the polyline's new end point."
+              },
+              "object_type": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "ObjectType name of the first object in item_ids after the edit. It can differ from the type before: a trimmed polygon or rectangle becomes an open FENCE line, a filleted RAISED_BED becomes a GARDEN_BED polygon.",
+                "title": "Object Type"
+              },
+              "pieces_by_source": {
+                "anyOf": [
+                  {
+                    "additionalProperties": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "split_objects: each source id mapped to the ids of its pieces.",
+                "title": "Pieces By Source"
+              },
+              "removed_from": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/GeometryPoint"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "trim_object: where the removed stretch starts."
+              },
+              "removed_item_ids": {
+                "description": "Ids that no longer exist after the edit (the shapes a split replaced; the object a trim consumed). One undo brings them back.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Removed Item Ids",
+                "type": "array"
+              },
+              "removed_to": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/GeometryPoint"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "trim_object: where the removed stretch ends."
+              },
+              "undo_description": {
+                "description": "What one undo (Ctrl+Z, or the undo tool) reverses: the whole edit.",
+                "title": "Undo Description",
+                "type": "string"
+              },
+              "vertex_count": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Vertices of the edited object afterwards (extend, fillet, chamfer). A fillet or chamfer shifts the numbering of the later vertices: read this and get_geometry again before the next corner edit.",
+                "title": "Vertex Count"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "item_ids"
+            ],
+            "title": "ShapeEditResult",
             "type": "object"
           }
         },
@@ -14977,6 +15596,212 @@
               "result"
             ],
             "title": "objects_in_regionOutput",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Add a parallel copy of one shape, a distance away (one undoable step).\n\n            The Offset tool with a typed distance. The original stays; the copy is a NEW\n            object (its id is in item_ids) with the original's type, layer and look. For\n            a closed shape (rectangle, circle, ellipse, polygon) direction is \"outward\"\n            (bigger by distance_cm all round) or \"inward\" (smaller). For an open\n            polyline direction is \"left\" or \"right\" as seen walking from its FIRST point\n            to its LAST (in the CAD Y-up frame a line running east has north on its\n            left); the copy is a parallel line, not an area. One undo removes the copy.\n\n            Fails if distance_cm is under 0.5; if the object is not a rectangle, circle,\n            ellipse, polygon or polyline; if the direction does not fit the kind; if an\n            inward offset leaves nothing (use a smaller distance); if it is a polygon and\n            the optional package pyclipper is not installed (rectangles, circles,\n            ellipses and polylines still work); or if it is a group member or on a\n            locked layer.\n\n            Args:\n                item_id: The object's UUID (from list_objects).\n                distance_cm: Offset distance in cm, at least 0.5.\n                direction: \"outward\" or \"inward\" for closed shapes, \"left\" or \"right\" for\n                    a polyline.\n            ",
+          "inputSchema": {
+            "properties": {
+              "direction": {
+                "title": "Direction",
+                "type": "string"
+              },
+              "distance_cm": {
+                "title": "Distance Cm",
+                "type": "number"
+              },
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_id",
+              "distance_cm",
+              "direction"
+            ],
+            "title": "offset_objectArguments",
+            "type": "object"
+          },
+          "name": "offset_object",
+          "outputSchema": {
+            "$defs": {
+              "GeometryPoint": {
+                "description": "One point in the native scene frame: centimetres, CAD Y-up.",
+                "properties": {
+                  "x_cm": {
+                    "title": "X Cm",
+                    "type": "number"
+                  },
+                  "y_cm": {
+                    "title": "Y Cm",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x_cm",
+                  "y_cm"
+                ],
+                "title": "GeometryPoint",
+                "type": "object"
+              }
+            },
+            "description": "Result of ``trim_object``, ``extend_object``, ``split_objects``,\n``offset_object``, ``fillet_corner`` and ``chamfer_corner``.",
+            "properties": {
+              "action": {
+                "description": "The edit performed.",
+                "enum": [
+                  "trim_object",
+                  "extend_object",
+                  "split_objects",
+                  "offset_object",
+                  "fillet_corner",
+                  "chamfer_corner"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "corner": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/GeometryPoint"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "fillet_corner / chamfer_corner: the corner's scene position before the edit."
+              },
+              "item_ids": {
+                "description": "Ids of the objects that exist because of this edit, each one addressable with the other tools: the object that kept its id (trim, extend, fillet, chamfer), the new pieces (split, and the second piece of a trimmed polyline) or the new copy (offset). Empty when a trim consumed the whole object.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              },
+              "length_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Centimetres: the stretch removed (trim), the length added (extend) or the offset distance (offset).",
+                "title": "Length Cm"
+              },
+              "new_end": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/GeometryPoint"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "extend_object: the polyline's new end point."
+              },
+              "object_type": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "ObjectType name of the first object in item_ids after the edit. It can differ from the type before: a trimmed polygon or rectangle becomes an open FENCE line, a filleted RAISED_BED becomes a GARDEN_BED polygon.",
+                "title": "Object Type"
+              },
+              "pieces_by_source": {
+                "anyOf": [
+                  {
+                    "additionalProperties": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "split_objects: each source id mapped to the ids of its pieces.",
+                "title": "Pieces By Source"
+              },
+              "removed_from": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/GeometryPoint"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "trim_object: where the removed stretch starts."
+              },
+              "removed_item_ids": {
+                "description": "Ids that no longer exist after the edit (the shapes a split replaced; the object a trim consumed). One undo brings them back.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Removed Item Ids",
+                "type": "array"
+              },
+              "removed_to": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/GeometryPoint"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "trim_object: where the removed stretch ends."
+              },
+              "undo_description": {
+                "description": "What one undo (Ctrl+Z, or the undo tool) reverses: the whole edit.",
+                "title": "Undo Description",
+                "type": "string"
+              },
+              "vertex_count": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Vertices of the edited object afterwards (extend, fillet, chamfer). A fillet or chamfer shifts the numbering of the later vertices: read this and get_geometry again before the next corner edit.",
+                "title": "Vertex Count"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "item_ids"
+            ],
+            "title": "ShapeEditResult",
             "type": "object"
           }
         },
@@ -20625,6 +21450,225 @@
         },
         {
           "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Cut closed shapes in two (or more) along a line (one undoable step).\n\n            The Split tool, scoped to the shapes you name. The line runs from (x1, y1) to\n            (x2, y2) in scene centimetres, CAD Y-up (a positive y is NORTH). Each shape\n            must be CROSSED by that segment (touching a corner or an edge is not a\n            crossing); the cut itself then runs along the line's infinite extension, so\n            the segment only has to reach across the shape. Every listed shape is cut,\n            all in one undo step, and each is replaced by new pieces with new ids\n            (pieces_by_source maps a source id to its pieces; the sources are gone). A\n            bed's plants move to the piece they stand in. A straight cut of a raised bed\n            or hedge section keeps its type and picture; other pieces are polygons.\n\n            All or nothing: if ANY listed shape cannot be cut, nothing is. Fails if a\n            shape is not a polygon, rectangle, circle or ellipse; if the line does not\n            cross it; if a piece would be too small to keep or have over 1000 vertices; if\n            it is a plant, linked to a bed, in a group, on a locked layer, constrained,\n            carries species or guild links, or has garden records (soil, pests, harvest,\n            journal) that a split cannot keep.\n\n            Args:\n                item_ids: UUIDs of the shapes to cut (from list_objects), each at most once.\n                x1: Line start x, scene cm.\n                y1: Line start y, scene cm.\n                x2: Line end x, scene cm.\n                y2: Line end y, scene cm.\n            ",
+          "inputSchema": {
+            "properties": {
+              "item_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              },
+              "x1": {
+                "title": "X1",
+                "type": "number"
+              },
+              "x2": {
+                "title": "X2",
+                "type": "number"
+              },
+              "y1": {
+                "title": "Y1",
+                "type": "number"
+              },
+              "y2": {
+                "title": "Y2",
+                "type": "number"
+              }
+            },
+            "required": [
+              "item_ids",
+              "x1",
+              "y1",
+              "x2",
+              "y2"
+            ],
+            "title": "split_objectsArguments",
+            "type": "object"
+          },
+          "name": "split_objects",
+          "outputSchema": {
+            "$defs": {
+              "GeometryPoint": {
+                "description": "One point in the native scene frame: centimetres, CAD Y-up.",
+                "properties": {
+                  "x_cm": {
+                    "title": "X Cm",
+                    "type": "number"
+                  },
+                  "y_cm": {
+                    "title": "Y Cm",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x_cm",
+                  "y_cm"
+                ],
+                "title": "GeometryPoint",
+                "type": "object"
+              }
+            },
+            "description": "Result of ``trim_object``, ``extend_object``, ``split_objects``,\n``offset_object``, ``fillet_corner`` and ``chamfer_corner``.",
+            "properties": {
+              "action": {
+                "description": "The edit performed.",
+                "enum": [
+                  "trim_object",
+                  "extend_object",
+                  "split_objects",
+                  "offset_object",
+                  "fillet_corner",
+                  "chamfer_corner"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "corner": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/GeometryPoint"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "fillet_corner / chamfer_corner: the corner's scene position before the edit."
+              },
+              "item_ids": {
+                "description": "Ids of the objects that exist because of this edit, each one addressable with the other tools: the object that kept its id (trim, extend, fillet, chamfer), the new pieces (split, and the second piece of a trimmed polyline) or the new copy (offset). Empty when a trim consumed the whole object.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              },
+              "length_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Centimetres: the stretch removed (trim), the length added (extend) or the offset distance (offset).",
+                "title": "Length Cm"
+              },
+              "new_end": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/GeometryPoint"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "extend_object: the polyline's new end point."
+              },
+              "object_type": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "ObjectType name of the first object in item_ids after the edit. It can differ from the type before: a trimmed polygon or rectangle becomes an open FENCE line, a filleted RAISED_BED becomes a GARDEN_BED polygon.",
+                "title": "Object Type"
+              },
+              "pieces_by_source": {
+                "anyOf": [
+                  {
+                    "additionalProperties": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "split_objects: each source id mapped to the ids of its pieces.",
+                "title": "Pieces By Source"
+              },
+              "removed_from": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/GeometryPoint"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "trim_object: where the removed stretch starts."
+              },
+              "removed_item_ids": {
+                "description": "Ids that no longer exist after the edit (the shapes a split replaced; the object a trim consumed). One undo brings them back.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Removed Item Ids",
+                "type": "array"
+              },
+              "removed_to": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/GeometryPoint"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "trim_object: where the removed stretch ends."
+              },
+              "undo_description": {
+                "description": "What one undo (Ctrl+Z, or the undo tool) reverses: the whole edit.",
+                "title": "Undo Description",
+                "type": "string"
+              },
+              "vertex_count": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Vertices of the edited object afterwards (extend, fillet, chamfer). A fillet or chamfer shifts the numbering of the later vertices: read this and get_geometry again before the next corner edit.",
+                "title": "Vertex Count"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "item_ids"
+            ],
+            "title": "ShapeEditResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
             "destructiveHint": false,
             "idempotentHint": true,
             "openWorldHint": false,
@@ -20843,6 +21887,212 @@
               "result"
             ],
             "title": "suggest_successionOutput",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Cut away the stretch of an outline nearest a point (one undoable step).\n\n            The Trim tool's click. (x, y) is a point in scene centimetres, CAD Y-up (a\n            positive y is NORTH) within 10 cm of one edge of the object. The EDGE nearest\n            that point is cut at its crossings with every other outline in the plan\n            (polylines, polygons and rectangles on any layer, and the object's own other\n            edges), and the stretch between the two crossings nearest the point is\n            removed. If nothing crosses that edge the WHOLE edge, vertex to vertex, is\n            removed, as the tool does. Read the outline with get_geometry first.\n\n            What is left: a polyline falls into up to two pieces; the first keeps the id,\n            the second is a new object (both are in item_ids). A polygon or rectangle\n            becomes an OPEN FENCE polyline that keeps its id and gives up its fill and\n            its roof ridge. If the whole object is consumed, item_ids is empty and\n            removed_item_ids holds the id. One undo restores everything.\n\n            Fails if the object is not a polyline, polygon or rectangle; if it is a bed,\n            container or trellis (plants belong to it: use split_objects or the vertex\n            tools); if it takes part in a geometric constraint; if it is a group member\n            or on a locked layer; or if the point is more than 10 cm from the object's\n            edges.\n\n            Args:\n                item_id: The object's UUID (from list_objects).\n                x: Point x in scene cm, on the edge to trim.\n                y: Point y in scene cm, on the edge to trim.\n            ",
+          "inputSchema": {
+            "properties": {
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              },
+              "x": {
+                "title": "X",
+                "type": "number"
+              },
+              "y": {
+                "title": "Y",
+                "type": "number"
+              }
+            },
+            "required": [
+              "item_id",
+              "x",
+              "y"
+            ],
+            "title": "trim_objectArguments",
+            "type": "object"
+          },
+          "name": "trim_object",
+          "outputSchema": {
+            "$defs": {
+              "GeometryPoint": {
+                "description": "One point in the native scene frame: centimetres, CAD Y-up.",
+                "properties": {
+                  "x_cm": {
+                    "title": "X Cm",
+                    "type": "number"
+                  },
+                  "y_cm": {
+                    "title": "Y Cm",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x_cm",
+                  "y_cm"
+                ],
+                "title": "GeometryPoint",
+                "type": "object"
+              }
+            },
+            "description": "Result of ``trim_object``, ``extend_object``, ``split_objects``,\n``offset_object``, ``fillet_corner`` and ``chamfer_corner``.",
+            "properties": {
+              "action": {
+                "description": "The edit performed.",
+                "enum": [
+                  "trim_object",
+                  "extend_object",
+                  "split_objects",
+                  "offset_object",
+                  "fillet_corner",
+                  "chamfer_corner"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "corner": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/GeometryPoint"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "fillet_corner / chamfer_corner: the corner's scene position before the edit."
+              },
+              "item_ids": {
+                "description": "Ids of the objects that exist because of this edit, each one addressable with the other tools: the object that kept its id (trim, extend, fillet, chamfer), the new pieces (split, and the second piece of a trimmed polyline) or the new copy (offset). Empty when a trim consumed the whole object.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              },
+              "length_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Centimetres: the stretch removed (trim), the length added (extend) or the offset distance (offset).",
+                "title": "Length Cm"
+              },
+              "new_end": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/GeometryPoint"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "extend_object: the polyline's new end point."
+              },
+              "object_type": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "ObjectType name of the first object in item_ids after the edit. It can differ from the type before: a trimmed polygon or rectangle becomes an open FENCE line, a filleted RAISED_BED becomes a GARDEN_BED polygon.",
+                "title": "Object Type"
+              },
+              "pieces_by_source": {
+                "anyOf": [
+                  {
+                    "additionalProperties": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "split_objects: each source id mapped to the ids of its pieces.",
+                "title": "Pieces By Source"
+              },
+              "removed_from": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/GeometryPoint"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "trim_object: where the removed stretch starts."
+              },
+              "removed_item_ids": {
+                "description": "Ids that no longer exist after the edit (the shapes a split replaced; the object a trim consumed). One undo brings them back.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Removed Item Ids",
+                "type": "array"
+              },
+              "removed_to": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/GeometryPoint"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "trim_object: where the removed stretch ends."
+              },
+              "undo_description": {
+                "description": "What one undo (Ctrl+Z, or the undo tool) reverses: the whole edit.",
+                "title": "Undo Description",
+                "type": "string"
+              },
+              "vertex_count": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Vertices of the edited object afterwards (extend, fillet, chamfer). A fillet or chamfer shifts the numbering of the later vertices: read this and get_geometry again before the next corner edit.",
+                "title": "Vertex Count"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "item_ids"
+            ],
+            "title": "ShapeEditResult",
             "type": "object"
           }
         },

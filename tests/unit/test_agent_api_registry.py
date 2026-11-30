@@ -304,6 +304,7 @@ ADDITIVE = frozenset(
         "create_text",
         "create_arc",
         "create_bezier",
+        "offset_object",
     }
 )
 
@@ -355,7 +356,7 @@ def surface() -> Any:
 
 def test_every_tool_states_effect_gate_and_toolset(surface: Any) -> None:
     tools = [x for x in surface.registrations if x.kind == "tool"]
-    assert len(tools) == 80  # reorder_layers (#813), five property tools (#816), ten #1043 tools, six #818 tools
+    assert len(tools) == 86  # reorder_layers (#813), five property tools (#816), ten #1043 tools, twelve #818 tools
     for x in tools:
         assert x.effect in EFFECTS, x
         assert x.gate in GATES, x

@@ -88,6 +88,7 @@ __all__ = [
     "copy_visual_style",
     "fill_brush",
     "inherit_item_identity",
+    "copy_item_transform",
     "line_look_for_preset",
     "line_look_for_type",
     "paints_sprite",
@@ -302,6 +303,16 @@ def inherit_item_identity(source: Any, dest: Any) -> None:
     # A polyline's path/fence preset lives beside the pen, not in it.
     if hasattr(source, "path_fence_style") and hasattr(dest, "path_fence_style"):
         dest.path_fence_style = source.path_fence_style
+    copy_item_transform(source, dest)
+
+
+def copy_item_transform(source: Any, dest: Any) -> None:
+    """Give ``dest`` the position and turn of ``source`` (its frame, not its identity).
+
+    A piece built from the source's LOCAL points (a trimmed polyline's second half, a
+    rebuilt corner) is only where the source was when it has the source's frame too;
+    without this a turned source's piece lands at the origin, unturned (#818).
+    """
     dest.setPos(source.pos())
     dest.setRotation(source.rotation())
     dest.setTransformOriginPoint(source.transformOriginPoint())

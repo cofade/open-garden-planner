@@ -8,6 +8,11 @@
   "arrange_object": [
     "ArrangeItemsCommand"
   ],
+  "chamfer_corner": [
+    "ChamferCornerCommand",
+    "CompoundCommand",
+    "ReconcileBedMembershipCommand"
+  ],
   "change_object_type": [
     "ChangeObjectTypeCommand",
     "ChangePropertyCommand",
@@ -56,6 +61,14 @@
   "export_csv": [],
   "export_dxf": [],
   "export_pdf": [],
+  "extend_object": [
+    "ExtendPolylineCommand"
+  ],
+  "fillet_corner": [
+    "CompoundCommand",
+    "FilletCornerCommand",
+    "ReconcileBedMembershipCommand"
+  ],
   "find_compatible_sets": [],
   "find_sets_for_bed": [],
   "find_succession_gaps": [],
@@ -93,6 +106,9 @@
   "new_plan": [],
   "objects_in": [],
   "objects_in_region": [],
+  "offset_object": [
+    "CreateItemCommand"
+  ],
   "open_plan": [],
   "plants_in_bed": [],
   "recommend_amendments": [],
@@ -154,7 +170,17 @@
     "MoveVertexCommand"
   ],
   "site_extents": [],
+  "split_objects": [
+    "CompoundCommand",
+    "ReconcileBedMembershipCommand",
+    "SplitShapeCommand"
+  ],
   "suggest_companions": [],
   "suggest_succession": [],
+  "trim_object": [
+    "TrimPolygonCommand",
+    "TrimPolylineCommand",
+    "TrimRectangleCommand"
+  ],
   "undo": []
 }

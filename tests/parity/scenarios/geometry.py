@@ -58,6 +58,54 @@ def _check_kind(kind: str) -> Callable[[Harness, Bag, Result], None]:
     return check
 
 
+def _fence(h: Harness, bag: Bag, key: str, points: list[list[float]]) -> None:
+    make(h, bag, key, object_type="FENCE", points=points)
+
+
+def _crossed_fence(h: Harness, bag: Bag) -> None:
+    _fence(h, bag, "fence", [[100.0, 500.0], [1100.0, 500.0]])
+    _fence(h, bag, "w1", [[500.0, 300.0], [500.0, 700.0]])
+    _fence(h, bag, "w2", [[800.0, 300.0], [800.0, 700.0]])
+
+
+def _crossed_polygon(h: Harness, bag: Bag) -> None:
+    polygon(h, bag)
+    _fence(h, bag, "w1", [[200.0, 0.0], [200.0, 400.0]])
+
+
+def _crossed_rectangle(h: Harness, bag: Bag) -> None:
+    rectangle(h, bag)  # 200 x 100 about (300, 300): west edge x = 200
+    _fence(h, bag, "w1", [[300.0, 100.0], [300.0, 500.0]])
+
+
+def _bed(h: Harness, bag: Bag) -> None:
+    bed(h, bag)
+
+
+def _extendable(h: Harness, bag: Bag) -> None:
+    _fence(h, bag, "fence", [[100.0, 500.0], [400.0, 500.0]])
+    _fence(h, bag, "wall", [[700.0, 300.0], [700.0, 700.0]])
+
+
+def _extendable_start(h: Harness, bag: Bag) -> None:
+    _fence(h, bag, "fence", [[600.0, 500.0], [900.0, 500.0]])
+    _fence(h, bag, "wall", [[300.0, 300.0], [300.0, 700.0]])
+
+
+def _alone(h: Harness, bag: Bag) -> None:
+    _fence(h, bag, "fence", [[100.0, 500.0], [400.0, 500.0]])
+
+
+def _two_shapes(h: Harness, bag: Bag) -> None:
+    rectangle(h, bag)
+    rectangle(h, bag, "other", x=300.0, y=700.0)
+
+
+def _bed_cut(h: Harness, bag: Bag) -> None:
+    bed(h, bag)
+    plant(h, bag, x=420.0, y=500.0)
+
+
 SCENARIOS: dict[str, Scenario] = {
     "get_geometry": Scenario(
         setup=_rect,
@@ -186,6 +234,98 @@ SCENARIOS: dict[str, Scenario] = {
             Refusal(lambda bag: {"item_id": bag["arc"], "start": [600.0, 500.0],
                                  "through": [500.0, 600.0], "end": [400.0, 500.0]},
                     "already has exactly that geometry", setup=_an_arc),
+        ),
+    ),
+    "trim_object": Scenario(
+        setup=_crossed_fence,
+        call=lambda bag: {"item_id": bag["fence"], "x": 650.0, "y": 500.0},
+        variants=(
+            Variant(lambda bag: {"item_id": bag["poly"], "x": 150.0, "y": 100.0},
+                    setup=_crossed_polygon),
+            Variant(lambda bag: {"item_id": bag["rect"], "x": 250.0, "y": 250.0},
+                    setup=_crossed_rectangle),
+        ),
+        refusals=(
+            Refusal(lambda bag: {"item_id": bag["fence"], "x": 650.0, "y": 520.0},
+                    "farther than 10 cm from the outline"),
+            Refusal(lambda bag: {"item_id": bag["bed"], "x": 350.0, "y": 500.0},
+                    "a bed or container that plants belong to", setup=_bed),
+        ),
+    ),
+    "extend_object": Scenario(
+        setup=_extendable,
+        call=lambda bag: {"item_id": bag["fence"], "end": "end"},
+        variants=(
+            Variant(lambda bag: {"item_id": bag["fence"], "end": "start"},
+                    setup=_extendable_start),
+        ),
+        refusals=(
+            Refusal(lambda bag: {"item_id": bag["fence"], "end": "end"},
+                    "so there is nothing to extend it to", setup=_alone),
+            Refusal(lambda bag: {"item_id": bag["fence"], "end": "middle"},
+                    "end must be 'start' or 'end'", setup=_alone),
+        ),
+    ),
+    "split_objects": Scenario(
+        setup=_two_shapes,
+        call=lambda bag: {"item_ids": [bag["rect"], bag["other"]], "x1": 300.0, "y1": 100.0,
+                          "x2": 300.0, "y2": 900.0},
+        variants=(
+            Variant(lambda bag: {"item_ids": [bag["bed"]], "x1": 450.0, "y1": 300.0,
+                                 "x2": 450.0, "y2": 700.0}, setup=_bed_cut),
+        ),
+        refusals=(
+            Refusal(lambda bag: {"item_ids": [bag["rect"], bag["other"]], "x1": 300.0,
+                                 "y1": 100.0, "x2": 300.0, "y2": 500.0},
+                    "does not cross", setup=_two_shapes, redo=True),
+        ),
+    ),
+    "offset_object": Scenario(
+        setup=_rect,
+        call=lambda bag: {"item_id": bag["rect"], "distance_cm": 20.0, "direction": "outward"},
+        variants=(
+            Variant(lambda bag: {"item_id": bag["line"], "distance_cm": 40.0,
+                                 "direction": "left"}, setup=_polyline),
+            Variant(lambda bag: {"item_id": bag["poly"], "distance_cm": 15.0,
+                                 "direction": "outward"}, setup=_shapes),
+        ),
+        refusals=(
+            Refusal(lambda bag: {"item_id": bag["rect"], "distance_cm": 0.2,
+                                 "direction": "outward"}, "an offset must be at least 0.5 cm"),
+            Refusal(lambda bag: {"item_id": bag["rect"], "distance_cm": 20.0,
+                                 "direction": "left"}, "a closed shape is offset 'outward'"),
+        ),
+    ),
+    "fillet_corner": Scenario(
+        setup=_shapes,
+        call=lambda bag: {"item_id": bag["poly"], "vertex_index": 2, "radius_cm": 30.0},
+        variants=(
+            Variant(lambda bag: {"item_id": bag["rect"], "vertex_index": 2, "radius_cm": 25.0}),
+            Variant(lambda bag: {"item_id": bag["bed"], "vertex_index": 2, "radius_cm": 40.0},
+                    setup=_bed_with_plant),
+            Variant(lambda bag: {"item_id": bag["line"], "vertex_index": 1, "radius_cm": 50.0},
+                    setup=_polyline),
+        ),
+        refusals=(
+            Refusal(lambda bag: {"item_id": bag["poly"], "vertex_index": 2,
+                                 "radius_cm": 5000.0}, "does not fit corner 2"),
+            Refusal(lambda bag: {"item_id": bag["poly"], "vertex_index": 9, "radius_cm": 5.0},
+                    "is outside 0..3"),
+        ),
+    ),
+    "chamfer_corner": Scenario(
+        setup=_shapes,
+        call=lambda bag: {"item_id": bag["poly"], "vertex_index": 1, "distance_cm": 30.0},
+        variants=(
+            Variant(lambda bag: {"item_id": bag["rect"], "vertex_index": 3, "distance_cm": 25.0}),
+            Variant(lambda bag: {"item_id": bag["bed"], "vertex_index": 0, "distance_cm": 40.0},
+                    setup=_bed_with_plant),
+        ),
+        refusals=(
+            Refusal(lambda bag: {"item_id": bag["poly"], "vertex_index": 1,
+                                 "distance_cm": 5000.0}, "does not fit corner 1"),
+            Refusal(lambda bag: {"item_id": bag["line"], "vertex_index": 0, "distance_cm": 5.0},
+                    "corners are its INNER vertices", setup=_polyline),
         ),
     ),
 }

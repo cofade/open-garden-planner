@@ -5896,6 +5896,35 @@ class CanvasView(QGraphicsView):
     def split_refusal_reason(self, item: QGraphicsItem) -> str | None:
         """Why *item* cannot be split along a line, or None when it can (#664).
 
+        The translated sentence for :meth:`split_refusal_code`'s code: the status bar
+        shows it. The ``split_objects`` operation maps the SAME codes to English
+        sentences for an agent (``ui/operations/cad_edits.SPLIT_REFUSALS``), so a
+        refusal reads in the app's language here and in English there (#818).
+        """
+        code = self.split_refusal_code(item)
+        if code is None:
+            return None
+        return {
+            "not_closed_shape": self.tr(
+                "Only closed shapes (polygon, rectangle, circle, or ellipse) can be split"
+            ),
+            "not_in_plan": self.tr("The shape is no longer in this plan"),
+            "grouped": self.tr("Ungroup the shape before splitting it"),
+            "no_outline": self.tr("This shape has no closed outline to split"),
+            "locked_layer": self.tr("The shape is on a locked layer"),
+            "constrained": self.tr("A constrained shape cannot be split"),
+            "plant_or_linked": self.tr("Plants and linked objects cannot be split"),
+            "ridge_locked_layer": self.tr("The roof ridge is on a locked layer"),
+            "links": self.tr("The shape carries links that a split cannot preserve"),
+            "no_polygon_form": self.tr("This shape type has no polygonal form to split into"),
+            "tracking_records": self.tr(
+                "The shape has tracking records that a split cannot preserve"
+            ),
+        }[code]
+
+    def split_refusal_code(self, item: QGraphicsItem) -> str | None:
+        """Why *item* cannot be split along a line, as a stable code, or None (#664, #818).
+
         The split replaces the source by ordinary polygons, so anything keyed to
         the source's UUID (soil/pest/harvest history, succession, crop rotation,
         journal/task links) would be orphaned. Those references, plus a plant
@@ -5920,15 +5949,13 @@ class CanvasView(QGraphicsView):
         from open_garden_planner.ui.canvas.roof_ridge_link import linked_ridges_under
 
         if not isinstance(item, (PolygonItem, RectangleItem, CircleItem, EllipseItem)):
-            return self.tr(
-                "Only closed shapes (polygon, rectangle, circle, or ellipse) can be split"
-            )
+            return "not_closed_shape"
         if item.scene() is not self._canvas_scene:
-            return self.tr("The shape is no longer in this plan")
+            return "not_in_plan"
         if item.parentItem() is not None:
-            return self.tr("Ungroup the shape before splitting it")
+            return "grouped"
         if item_to_local_painter_path(item) is None:
-            return self.tr("This shape has no closed outline to split")
+            return "no_outline"
 
         layer = (
             self._canvas_scene.get_layer_by_id(item.layer_id)
@@ -5936,27 +5963,27 @@ class CanvasView(QGraphicsView):
             else None
         )
         if layer is not None and layer.locked:
-            return self.tr("The shape is on a locked layer")
+            return "locked_layer"
         if (
             item.item_id is not None
             and self._canvas_scene.constraint_graph.get_item_constraints(item.item_id)
         ):
-            return self.tr("A constrained shape cannot be split")
+            return "constrained"
         if is_plant_type(item.object_type) or item.parent_bed_id is not None:
-            return self.tr("Plants and linked objects cannot be split")
+            return "plant_or_linked"
         # The split removes the building's linked ridge with it, so the ridge
         # is held to the same two rules as the shape itself.
         for ridge in linked_ridges_under(item):
             if self._layer_is_locked_for(ridge):
                 # The shape itself is editable; it is the derived ridge that
                 # keeps the building whole (#829).
-                return self.tr("The roof ridge is on a locked layer")
+                return "ridge_locked_layer"
             ridge_id = getattr(ridge, "item_id", None)
             if (
                 ridge_id is not None
                 and self._canvas_scene.constraint_graph.get_item_constraints(ridge_id)
             ):
-                return self.tr("A constrained shape cannot be split")
+                return "constrained"
         metadata = item.metadata
         if any(
             key in metadata
@@ -5967,9 +5994,9 @@ class CanvasView(QGraphicsView):
                 "owner_polygon_id",
             )
         ):
-            return self.tr("The shape carries links that a split cannot preserve")
+            return "links"
         if polygon_type_for_split(item.object_type) is None:
-            return self.tr("This shape type has no polygonal form to split into")
+            return "no_polygon_form"
 
         manager = getattr(self.window(), "_project_manager", None)
         if (
@@ -5977,7 +6004,7 @@ class CanvasView(QGraphicsView):
             and item.item_id is not None
             and manager.has_item_references(item.item_id)
         ):
-            return self.tr("The shape has tracking records that a split cannot preserve")
+            return "tracking_records"
         return None
 
     def start_split_shape(self, item: QGraphicsItem) -> bool:

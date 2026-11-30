@@ -157,6 +157,13 @@ WRITE_TOOL_NAMES = frozenset(
         "create_arc",
         "create_bezier",
         "set_curve_geometry",
+        # #818: trim, extend, split, offset, fillet and chamfer.
+        "trim_object",
+        "extend_object",
+        "split_objects",
+        "offset_object",
+        "fillet_corner",
+        "chamfer_corner",
         # issue #365: document lifecycle. These REPLACE the open document and
         # can discard unsaved work, so they are gated exactly like
         # delete_object rather than sitting ungated beside save_plan.
@@ -232,10 +239,10 @@ def test_registry_gates_exactly_the_hand_written_write_tools() -> None:
 
 
 def test_write_tool_names_count() -> None:
-    # 38 scene/document writes (reorder_layers since #813, three property writes since
-    # #816, set_object_height since #1043, six curve/helper/text tools since #818) plus
+    # 44 scene/document writes (reorder_layers since #813, three property writes since
+    # #816, set_object_height since #1043, twelve drawing-board tools since #818) plus
     # the four file tools (#812).
-    assert len(WRITE_TOOL_NAMES) == 42
+    assert len(WRITE_TOOL_NAMES) == 48
 
 
 @pytest.mark.parametrize("name", FILE_TOOL_NAMES)

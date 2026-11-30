@@ -463,11 +463,21 @@ def test_corner_edit_keeps_the_bed_identity(
     assert plant.parent_bed_id == old_id
 
 
+def _apply_trim(canvas: CanvasView, item: object, target: object) -> None:
+    """Run the trim body (``ui.operations.cad_edits``) the tool and ``trim_object`` share."""
+    from open_garden_planner.ui.canvas.items.polyline_item import PolylineItem
+    from open_garden_planner.ui.operations import cad_edits
+
+    build = cad_edits._trim_polyline if isinstance(item, PolylineItem) else cad_edits._trim_closed
+    command, _pieces = build(canvas.operation_context, item, target)
+    canvas.command_manager.execute(command)
+
+
 def test_trim_polyline_keeps_the_source_identity_and_a_neighbouring_rank(
     canvas: CanvasView, qtbot: object
 ) -> None:
     """The split keeps the UUID on piece A and places piece B just above it."""
-    from open_garden_planner.core.tools.trim_tool import TrimExtendTool, _TrimTarget
+    from open_garden_planner.core.tools.trim_tool import _TrimTarget
     from open_garden_planner.ui.canvas.items.polyline_item import PolylineItem
 
     scene = canvas.scene()
@@ -480,7 +490,9 @@ def test_trim_polyline_keeps_the_source_identity_and_a_neighbouring_rank(
     scene.addItem(line)
     old_id = line.item_id
 
-    TrimExtendTool(canvas)._trim_polyline(
+    _apply_trim(
+        canvas,
+        line,
         _TrimTarget(
             item=line,
             seg_index=1,
@@ -488,7 +500,7 @@ def test_trim_polyline_keeps_the_source_identity_and_a_neighbouring_rank(
             t_end=0.7,
             p1_scene=QPointF(100.0, 0.0),
             p2_scene=QPointF(200.0, 0.0),
-        )
+        ),
     )
 
     pieces = sorted(
@@ -506,8 +518,8 @@ def test_trim_polyline_keeps_the_source_identity_and_a_neighbouring_rank(
 
 
 def test_trim_refuses_a_referenced_bed(canvas: CanvasView, qtbot: object) -> None:
-    """Trimming a bed would turn it into a fence; the tool must refuse (#668)."""
-    from open_garden_planner.core.tools.trim_tool import TrimExtendTool, _TrimTarget
+    """Trimming a bed would turn it into a fence; the operation must refuse (#668)."""
+    from open_garden_planner.core.operations import OperationRefused
     from open_garden_planner.ui.canvas.items.polyline_item import PolylineItem
 
     scene = canvas.scene()
@@ -515,16 +527,10 @@ def test_trim_refuses_a_referenced_bed(canvas: CanvasView, qtbot: object) -> Non
     old_id = bed.item_id
     records = _Records(old_id)
 
-    tool = TrimExtendTool(canvas)
-    target = _TrimTarget(
-        item=bed,
-        seg_index=0,  # the top edge, from (400, 400) to (800, 400)
-        t_start=0.3,
-        t_end=0.7,
-        p1_scene=QPointF(400.0, 400.0),
-        p2_scene=QPointF(800.0, 400.0),
-    )
-    tool._trim_polygon(target)
+    # the top edge, from (400, 400) to (800, 400): a point on it
+    with pytest.raises(OperationRefused) as refused:
+        canvas.run_operation("trim_object", item_id=str(old_id), x=500.0, y=400.0)
+    assert refused.value.code == "plant_parent"
 
     assert bed.scene() is scene, "the bed must survive a refused trim"
     assert not [
@@ -537,7 +543,7 @@ def test_trim_refuses_a_referenced_bed(canvas: CanvasView, qtbot: object) -> Non
 def test_trim_keeps_a_plain_shape_identity(canvas: CanvasView, qtbot: object) -> None:
     """A plain, unconstrained polygon keeps its UUID through a trim."""
     from open_garden_planner.core.object_types import ObjectType
-    from open_garden_planner.core.tools.trim_tool import TrimExtendTool, _TrimTarget
+    from open_garden_planner.core.tools.trim_tool import _TrimTarget
     from open_garden_planner.ui.canvas.items.polygon_item import PolygonItem
     from open_garden_planner.ui.canvas.items.polyline_item import PolylineItem
 
@@ -556,7 +562,9 @@ def test_trim_keeps_a_plain_shape_identity(canvas: CanvasView, qtbot: object) ->
     scene.addItem(polygon)
     old_id = polygon.item_id
 
-    TrimExtendTool(canvas)._trim_polygon(
+    _apply_trim(
+        canvas,
+        polygon,
         _TrimTarget(
             item=polygon,
             seg_index=0,
@@ -564,7 +572,7 @@ def test_trim_keeps_a_plain_shape_identity(canvas: CanvasView, qtbot: object) ->
             t_end=0.7,
             p1_scene=QPointF(400.0, 400.0),
             p2_scene=QPointF(800.0, 400.0),
-        )
+        ),
     )
 
     assert polygon.scene() is None
@@ -1109,7 +1117,7 @@ def test_a_saved_polygon_raised_bed_loads_as_a_garden_bed(
 
 def test_rotated_trim_keeps_orientation(canvas: CanvasView, qtbot: object) -> None:
     """The trimmed polyline must keep the stored rotation angle too."""
-    from open_garden_planner.core.tools.trim_tool import TrimExtendTool, _TrimTarget
+    from open_garden_planner.core.tools.trim_tool import _TrimTarget
     from open_garden_planner.ui.canvas.items.polygon_item import PolygonItem
     from open_garden_planner.ui.canvas.items.polyline_item import PolylineItem
 
@@ -1128,7 +1136,9 @@ def test_rotated_trim_keeps_orientation(canvas: CanvasView, qtbot: object) -> No
     polygon._apply_rotation(30.0)
     old_id = polygon.item_id
 
-    TrimExtendTool(canvas)._trim_polygon(
+    _apply_trim(
+        canvas,
+        polygon,
         _TrimTarget(
             item=polygon,
             seg_index=0,
@@ -1136,7 +1146,7 @@ def test_rotated_trim_keeps_orientation(canvas: CanvasView, qtbot: object) -> No
             t_end=0.7,
             p1_scene=polygon.mapToScene(QPointF(400.0, 400.0)),
             p2_scene=polygon.mapToScene(QPointF(800.0, 400.0)),
-        )
+        ),
     )
 
     trimmed = next(

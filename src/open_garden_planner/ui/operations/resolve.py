@@ -86,36 +86,39 @@ def resolve_item(ctx: OpContext, item_id: str, *, include_curves: bool = False) 
     """
     from uuid import UUID
 
+    from open_garden_planner.core.operations import OperationRefused
     from open_garden_planner.ui.canvas.items.group_item import GroupItem
     from open_garden_planner.ui.canvas.items.journal_pin_item import JournalPinItem
 
     try:
         uuid = UUID(item_id)
     except (ValueError, TypeError) as exc:
-        raise ValueError(f"Not a valid object id: {item_id!r}") from exc
+        raise OperationRefused("invalid_id", f"Not a valid object id: {item_id!r}") from exc
     item = ctx.scene.find_item_by_id(uuid)
     if item is None and include_curves:
         item = find_curve_or_construction(ctx, uuid)
     if item is None:
-        raise ValueError(f"No object with id {item_id}")
+        raise OperationRefused("unknown_object", f"No object with id {item_id}")
     if isinstance(item.parentItem(), GroupItem):
         # A group member isn't a top-level object (list_objects/get_object
         # skip it; only a raw snapshot exposes its id nested in the group).
         # The GUI never lets you select a lone member — you move/delete the
         # whole group — and moveBy on a QGraphicsItemGroup child would
         # displace it *within* the group. Address the group by its own id.
-        raise ValueError(
+        raise OperationRefused(
+            "group_member",
             f"{item_id} is a member of a group; address the group itself "
-            "(its own id) rather than an individual member."
+            "(its own id) rather than an individual member.",
         )
     if isinstance(item, JournalPinItem):
         # Journal pins have their own ProjectData-linked delete path
         # (DeleteJournalNoteCommand prunes the note dict; a plain
         # DeleteItemsCommand would remove the pin but silently orphan the
         # note record). Not supported by move_object/delete_object yet.
-        raise ValueError(
+        raise OperationRefused(
+            "journal_pin",
             f"{item_id} is a journal pin, not a garden object — the write "
-            "tools don't support journal pins yet."
+            "tools don't support journal pins yet.",
         )
     if item_is_locked(ctx, item):
         # The GUI enforces layer-lock by clearing ItemIsSelectable/
@@ -123,10 +126,11 @@ def resolve_item(ctx: OpContext, item_id: str, *, include_curves: bool = False) 
         # moved, or deleted at all (every GUI edit works off selectedItems()).
         # The agent resolves by UUID, bypassing selection — so honour the
         # lock explicitly here, the one chokepoint every write tool shares.
-        raise ValueError(
+        raise OperationRefused(
+            "locked_layer",
             f"{item_id} is on a locked layer. Unlock it with "
             "set_layer_property(layer_id, locked=False) and then retry — "
-            "each is one undo step."
+            "each is one undo step.",
         )
     return item
 
