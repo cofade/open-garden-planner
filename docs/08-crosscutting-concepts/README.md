@@ -11154,10 +11154,13 @@ lock: the control that counts is that the owner merges by hand. Agents never app
 domain test, serves its production provider graph with writes on and a token, and keeps one
 MCP client session in one thread. Each scenario (set-up, call, checks, declared refusals,
 optional variants) states only what is particular to its tool; the harness asserts what the
-operation's declaration implies: for `one_step`, depth +1, one undo restores the
-`ProjectManager.snapshot_dict` plan and one redo reapplies it; for `not_undoable`, no push (a
-read also leaves the plan and depth alone); for a refusal, the plan, the depth and the pushes
-are unchanged. Two snapshot keys are ignored, each with its reason (`agent_meta.is_dirty`,
+operation's declaration implies: for `one_step`, one push, depth +1, the document (marked clean
+just before) dirty, one undo restores the `ProjectManager.snapshot_dict` plan and one redo
+reapplies it; for `not_undoable`, no push (a read also leaves the plan and depth alone); for a
+refusal, the plan, both stacks (command by command) and the pushes are unchanged, and one
+refusal per domain runs with a step on the redo stack. A refusal's match is a phrase of the
+operation's own sentence, three words or more. `tests/parity/test_harness_self.py` breaks a real
+operation once per assertion and proves the harness fails. Two snapshot keys are ignored, each with its reason (`agent_meta.is_dirty`,
 `metadata.modified`). The Command classes each tool pushed are compared with the committed
 `tests/parity/observed_commands.json`; regenerate it with
 `python -m tests.parity.regenerate_observed` and review the diff. Why one app per domain test

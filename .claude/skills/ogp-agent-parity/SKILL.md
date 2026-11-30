@@ -275,14 +275,18 @@ tool's module under `agent_api/tools/` (a test pins the pairing and that every t
     setup=_two_layers,                                 # set-up through real tool calls
     call=lambda bag: {"layer_ids": bag["layers"]},
     check=_check_order,                                # what is particular to the tool
-    refusals=(Refusal(lambda bag: {"layer_ids": bag["layers"][::-1]}, "already"),),
+    refusals=(Refusal(lambda bag: {"layer_ids": bag["layers"][::-1]},
+                      "The layers are already in that order; nothing to change"),),
 ),
 ```
 
 State only what is particular. The harness (`tests/parity/harness.py`) adds the rest from
-the operation's declaration: for `one_step`, depth +1, one undo equals the plan before
-(`ProjectManager.snapshot_dict`), one redo equals the plan after; for a read, nothing
-changes; for every `Refusal`, the plan, the depth and the pushes are unchanged. Add a
+the operation's declaration: for `one_step`, one push, depth +1, the document dirty, one
+undo equals the plan before (`ProjectManager.snapshot_dict`), one redo equals the plan after;
+for a read, nothing changes; for every `Refusal`, the plan, both stacks and the pushes are
+unchanged. A refusal's `match` is a phrase of the operation's own refusal sentence (three
+words or more, never a bare word or the echoed id); mark one refusal per domain `redo=True`
+so it runs with a step on the redo stack. Add a
 `Variant` for the case one undo step most easily gets wrong (a bed with plants, a building
 with its ridge). Then record the Command classes your tool pushes and review the diff:
 
