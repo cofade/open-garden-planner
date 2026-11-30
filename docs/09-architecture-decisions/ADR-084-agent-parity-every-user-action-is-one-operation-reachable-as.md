@@ -94,7 +94,7 @@ Issue #812 implements the "Tool metadata" row and the "File-writing tools" decis
   (`agent_api/registry.py`). The order clients see in `list_tools` follows the modules (each
   module's reads, then its writes) instead of the old "all reads, then all writes". The golden
   snapshot keeps its entries sorted by name and, since the review of #812, also records that
-  listing order per configuration (`tool_order`), so a reordering is a visible change too.
+  listing order per configuration (`tool_order`), so a reordering is a visible change too. The order changed on purpose in #812: before it, with writes on, `list_tools` gave all reads and then all writes, and from #812 on it is grouped by tool module; `tool_order` in the snapshot pins the new order from now on.
 - **One decorator, three required fields.** `@r.tool(effect=..., gate=..., toolset=...)`
   rather than separate read and write decorators: the gate is then stated, not implied, and the
   same three words reach the operation registry of #813. A tool that changes something also
