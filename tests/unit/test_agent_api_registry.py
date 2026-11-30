@@ -349,6 +349,22 @@ def test_every_tool_states_effect_gate_and_toolset(surface: Any) -> None:
     assert listed == {x.name for x in tools}
 
 
+def test_every_tools_module_registers_into_the_surface(surface: Any) -> None:
+    """Every module in ``agent_api/tools/`` (found on disk, not listed) registers at
+    least one tool, resource or prompt, so a new module cannot be left unwired, and
+    the guards that read the registrations (idempotent repeats, hints) see it."""
+    from pathlib import Path
+
+    import open_garden_planner.agent_api.tools as tools_package
+
+    on_disk = {
+        path.stem for path in Path(tools_package.__file__).parent.glob("*.py")
+        if path.stem != "__init__"
+    }
+    registered = {x.module.rsplit(".", 1)[-1] for x in surface.registrations}
+    assert on_disk == registered
+
+
 def test_resources_and_prompts_are_recorded(surface: Any) -> None:
     kinds = [x.kind for x in surface.registrations]
     assert kinds.count("resource") == 7
