@@ -664,6 +664,29 @@ def test_planted_dialog_in_an_operation_fails(copy: Path) -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    ("label", "body"),
+    [
+        ("constructed and shown", "    dialog = CalibrationDialog(None)\n    dialog.show()\n"),
+        ("constructed and opened", "    CalibrationDialog(None).open()\n"),
+        ("a static helper of the class", "    return CalibrationDialog.ask(None)\n"),
+    ],
+)
+def test_a_package_dialog_class_in_an_operation_fails(copy: Path, label: str, body: str) -> None:
+    """The package's own QDialog subclasses (found by AST) are refused like Qt's
+    dialogs, however the window is then opened (``show``/``open`` are no ``exec``)."""
+    plant(
+        copy, "ui/operations/planted.py",
+        "from open_garden_planner.ui.dialogs.calibration_dialog import CalibrationDialog\n\n"
+        f"def ask(ctx):\n{body}",
+    )
+    assert check(copy) == [
+        f"{PKG}/ui/operations/planted.py:4: G6: an operation uses CalibrationDialog, a dialog "
+        "class of this package. Fix: an operation never opens a window; ask in the GUI handler "
+        "and pass the answer as a parameter"
+    ], label
+
+
 @pytest.mark.parametrize("name", sorted(sources.DIALOG_NAMES))
 def test_every_dialog_name_is_caught_as_a_module_attribute(name: str) -> None:
     facts = sources.module_facts("ui/operations/x.py", f"import w\nw.{name}.getText(1)\n")

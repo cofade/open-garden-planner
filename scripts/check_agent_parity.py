@@ -17,7 +17,8 @@ that the GUI and the MCP tool both call. These gates make the build enforce it:
   prompt) or is exempted, no exemption is dead, and every call names only real
   operation parameters and every required one.
 - **G5** is the parity scenario suite under ``tests/parity/`` (pytest; it needs the app).
-- **G6** forbids dialogs and ``.exec(`` calls inside ``ui/operations/``.
+- **G6** forbids, inside ``ui/operations/``, Qt's dialog classes, the package's own
+  dialog classes (subclasses of ``DIALOG_BASES``, found by AST) and ``.exec(`` calls.
 - **G7** (#815, ``scripts/agent_parity_gui_sources.py``) counts the GUI entry points
   that do not declare their operation through ``ui/operations/binding.py``.
 
@@ -60,6 +61,8 @@ from scripts.agent_parity_gui_sources import check_g7, g7_counts, lower_g7
 from scripts.agent_parity_sources import (
     COMMAND_MODULES,
     COMMAND_ROOT,
+    DIALOG_BASES,
+    DIALOG_NAMES,
     EXEC_NAMES,
     FOREIGN_RECEIVERS,
     MANAGER_RECEIVERS,
@@ -627,6 +630,22 @@ def _partition(tree: Tree) -> list[str]:
 
 def _g6(tree: Tree) -> list[str]:
     errors: list[str] = []
+    # The package's own dialog classes, found by AST (any depth of subclassing).
+    dialogs = set().union(*(tree.subclasses_of(base) for base in DIALOG_BASES)) - set(
+        DIALOG_NAMES
+    )
+    for module in tree.operations():
+        where = f"{PACKAGE}/{module.rel}"
+        for site in module.calls:
+            used = site.name if site.name in dialogs else (
+                site.receiver if site.receiver in dialogs else None
+            )
+            if used is not None:
+                errors.append(
+                    f"{where}:{site.line}: G6: an operation uses {used}, a dialog class of "
+                    "this package. Fix: an operation never opens a window; ask in the GUI "
+                    "handler and pass the answer as a parameter"
+                )
     for module in tree.operations():
         where = f"{PACKAGE}/{module.rel}"
         for line, name in module.dialog_refs:

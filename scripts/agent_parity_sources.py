@@ -287,9 +287,13 @@ NOT_STORE_MODULES: dict[str, str] = {
 DIALOG_NAMES = frozenset(
     {
         "QMessageBox", "QFileDialog", "QInputDialog", "QColorDialog", "QProgressDialog",
-        "QPrintPreviewDialog",
+        "QPrintPreviewDialog", "QDialog", "QWizard", "QFontDialog", "QErrorMessage",
+        "QPrintDialog", "QPageSetupDialog",
     }
 )
+#: The Qt window bases whose subclasses in this package G6 also refuses in an
+#: operation (the repo's own dialogs: ``class SoilTestDialog(QDialog)``).
+DIALOG_BASES = ("QDialog", "QWizard", "QMessageBox", "QFileDialog", "QInputDialog")
 EXEC_NAMES = frozenset({"exec", "exec_"})
 
 #: Method names whose bound reference is recorded as a call (``Site.reference``).
