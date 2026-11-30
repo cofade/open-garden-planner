@@ -20,6 +20,7 @@ from open_garden_planner.core.record_photos import (
 DIALOGS = Path(__file__).resolve().parents[2] / "src" / "open_garden_planner" / "ui" / "dialogs"
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize("dialog", ["pest_log_dialog.py", "harvest_log_dialog.py", "journal_note_dialog.py"])
 def test_every_dialog_offers_exactly_the_extensions_the_tools_accept(dialog: str) -> None:
     text = (DIALOGS / dialog).read_text(encoding="utf-8")
@@ -29,6 +30,7 @@ def test_every_dialog_offers_exactly_the_extensions_the_tools_accept(dialog: str
     assert offered == PHOTO_EXTENSIONS
 
 
+@pytest.mark.guard
 @pytest.mark.parametrize("dialog", ["pest_log_dialog.py", "harvest_log_dialog.py", "journal_note_dialog.py"])
 def test_no_dialog_keeps_its_own_copy_of_the_copy(dialog: str) -> None:
     text = (DIALOGS / dialog).read_text(encoding="utf-8")
