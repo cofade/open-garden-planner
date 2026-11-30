@@ -53,6 +53,12 @@ pushes one undo step. Example: the Layers panel emits `layers_reordered(new_orde
 (`app/application.py`) built `ReorderLayersCommand(scene, new_order)` and returned
 silently when the order was unchanged. There was no tool.
 
+A new property of an object (a Properties panel field) gets NO new tool: add one
+`PropertySpec` row to `core/object_properties.py` and its reader/writer to `_ACCESS` in
+`ui/object_property_apply.py` (the only module that may construct `ChangePropertyCommand`,
+gate G3), and build the panel's command with `property_command`. `list_object_properties`
+and `set_object_properties` then carry it; the table's round-trip tests list every key.
+
 If the GUI does the thing with a dialog, the dialog STAYS in the GUI; its answer becomes a
 parameter of the operation. If two copies of the logic exist (GUI and agent), the operation
 replaces both.
@@ -60,7 +66,8 @@ replaces both.
 ### Step 2. Write the operation
 
 File: `src/open_garden_planner/ui/operations/<domain>.py` (the domain matches the tool
-module: `plan`, `objects`, `geometry`, `layers`, `history`, `garden`, `files`, `render`).
+module: `plan`, `objects`, `geometry`, `properties`, `layers`, `history`, `garden`, `files`,
+`render`).
 The real code from `ui/operations/layers.py`:
 
 ```python

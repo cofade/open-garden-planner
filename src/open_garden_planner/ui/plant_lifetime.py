@@ -8,7 +8,7 @@ def change_lifetime_date(item: Any, field: str, value: str | None) -> bool:
 
     The command and its checks come from
     ``object_property_apply.lifetime_date_command`` (#816); a refusal is a
-    ``ValueError`` (``PropertyRefused``) with the same messages as before.
+    ``ValueError`` (``PropertyRefused``) whose message says what to send instead.
     """
     from open_garden_planner.ui.object_property_apply import lifetime_date_command
 

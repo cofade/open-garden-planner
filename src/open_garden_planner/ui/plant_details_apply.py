@@ -32,7 +32,9 @@ from open_garden_planner.core.object_types import is_plant_type
 from open_garden_planner.ui.object_property_apply import (
     DATE_LABELS,
     TRAIT_VALUES,
+    instance_state,
     lifetime_date_command,
+    plant_instance,
     trait_command,
 )
 
@@ -98,9 +100,13 @@ def _normalise_instance_value(key: str, value: Any) -> Any:
     return dict(value) if value else None
 
 
-def _instance_with(item: Any, changes: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
-    old = dict(item.metadata.get("plant_instance", {}) or {})
-    new = dict(old)
+def _instance_with(
+    item: Any, changes: Mapping[str, Any]
+) -> tuple[dict[str, Any] | None, dict[str, Any]]:
+    """The instance before (``None`` when the plant has no dict there, so the undo
+    puts back what was: no key, or ``null``) and after ``changes``."""
+    old = plant_instance(item.metadata) if instance_state(item.metadata) == "dict" else None
+    new = dict(old or {})
     for key, value in changes.items():
         if value is None:
             new.pop(key, None)
@@ -113,7 +119,10 @@ def _instance_edit(item: Any, changes: Mapping[str, Any]) -> tuple[Command | Non
     """The one ``PlantInstanceEditCommand`` builder (``None`` when nothing changes),
     and the instance dict as it will be after it."""
     old, new = _instance_with(item, changes)
-    return (None if new == old else PlantInstanceEditCommand(item, old, new)), new
+    if new == (old or {}):
+        return None, new
+    null = instance_state(item.metadata) == "other"
+    return PlantInstanceEditCommand(item, old, new, old_null=null), new
 
 
 def plant_instance_command(item: Any, key: str, value: Any) -> Command | None:
@@ -125,7 +134,7 @@ def plant_instance_command(item: Any, key: str, value: Any) -> Command | None:
 def read_plant_details(item: Any) -> dict[str, Any]:
     """Instance fields, dates, traits and the species snapshot of one plant."""
     _require_plant(item)
-    instance = item.metadata.get("plant_instance") or {}
+    instance = plant_instance(item.metadata)
     species = item.metadata.get("plant_species")
     species = species if isinstance(species, dict) else {}
     return {
@@ -154,6 +163,16 @@ def plant_details_command(item: Any, values: Mapping[str, Any]) -> Command:
     _require_plant(item)
     if not values:
         raise PropertyRefused("no_properties", "Name at least one plant detail to set.")
+    if any(key in values for key in TRAIT_FIELDS) and not isinstance(
+        item.metadata.get("plant_species"), dict
+    ):
+        # the traits live on the species snapshot; without one there is nowhere to
+        # write them (trait_command would answer "no change", a misleading refusal)
+        raise PropertyRefused(
+            "not_applicable",
+            "This plant has no species data yet, so it has no traits; give it a species "
+            "with set_species first.",
+        )
     instance_changes = {
         key: _normalise_instance_value(key, value)
         for key, value in values.items() if key not in DATE_FIELDS and key not in TRAIT_FIELDS
@@ -161,7 +180,9 @@ def plant_details_command(item: Any, values: Mapping[str, Any]) -> Command:
     instance_command, new = _instance_edit(item, instance_changes)
     commands: list[Command] = [] if instance_command is None else [instance_command]
     # each date is checked against the instance as it will be after this request
-    dates = {key: values[key] for key in DATE_FIELDS if key in values}
+    # an empty text removes a date, as it removes an instance field
+    dates = {key: (None if values[key] == "" else values[key])
+             for key in DATE_FIELDS if key in values}
     after = dict(new)
     after.update({key: value for key, value in dates.items() if value is not None})
     for key in [k for k, v in dates.items() if v is None]:

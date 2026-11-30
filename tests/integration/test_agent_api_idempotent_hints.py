@@ -99,8 +99,9 @@ async def _ok(session: Any, name: str, args: dict[str, Any]) -> dict[str, Any]:
     return dict(result.structuredContent)
 
 
-def _idempotent_tools_of(module: str) -> set[str]:
-    """The idempotent changing tools a module declares, from the registrar's record."""
+def _idempotent_tools_of(module: str | None) -> set[str]:
+    """The idempotent changing tools a module declares (every module's for ``None``),
+    from the registrar's record."""
     def _never(*_a: Any, **_k: Any) -> Any:
         raise AssertionError("no provider runs while the record is read")
 
@@ -114,7 +115,7 @@ def _idempotent_tools_of(module: str) -> set[str]:
         if x.kind == "tool"
         and x.effect != "read"
         and x.idempotent
-        and x.module == f"open_garden_planner.agent_api.tools.{module}"
+        and (module is None or x.module == f"open_garden_planner.agent_api.tools.{module}")
     }
 
 
@@ -187,7 +188,9 @@ def test_each_idempotent_layer_and_object_tool_changes_nothing_on_a_repeat(
 #: What a case hands back: the repeated call, the objects whose full detail is part of
 #: the compared state, and (file tools) the files that call writes.
 Case = tuple[str, dict[str, Any], list[str], list[Path]]
-Setup = Callable[[Any, Path], Awaitable[Case]]
+#: What the GUI thread prepared before the client runs (a text note: no tool creates one).
+Gui = dict[str, str]
+Setup = Callable[[Any, Path, Gui], Awaitable[Case]]
 
 _ISO_TIME = rb"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?"
 _UUID = rb"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
@@ -227,14 +230,17 @@ def _file_state(files: list[Path], root: Path) -> tuple[Any, ...]:
 
 
 async def _plan_state(session: Any, ids: list[str]) -> tuple[Any, ...]:
-    """Layers, the object list, each named object in full, its geometry and the tasks."""
+    """Layers, the object list, each named object in full (its detail, geometry,
+    properties and plant details: get_object shows no stroke, font or plant notes)
+    and the tasks."""
     parts: list[Any] = list(await _state(session))
     for item in ids:
         detail = await session.call_tool("get_object", {"item_id": item})
         assert not detail.isError, detail.content
         parts.append(detail.structuredContent)
-        geometry = await session.call_tool("get_geometry", {"item_id": item})
-        parts.append(None if geometry.isError else geometry.structuredContent)
+        for read in ("get_geometry", "list_object_properties", "get_plant_details"):
+            answer = await session.call_tool(read, {"item_id": item})
+            parts.append(None if answer.isError else answer.structuredContent)
     tasks = await session.call_tool("get_tasks", {})
     assert not tasks.isError, tasks.content
     parts.append(tasks.structuredContent)
@@ -245,12 +251,12 @@ async def _create(session: Any, **args: Any) -> str:
     return str((await _ok(session, "create_object", args))["item_id"])
 
 
-async def _case_set_species(session: Any, _tmp: Path) -> Case:
+async def _case_set_species(session: Any, _tmp: Path, _gui: Gui) -> Case:
     tree = await _create(session, object_type="TREE", x=800.0, y=600.0, radius=45.0)
     return "set_species", {"item_id": tree, "species": "Tomato"}, [tree], []
 
 
-async def _case_set_parent_bed(session: Any, _tmp: Path) -> Case:
+async def _case_set_parent_bed(session: Any, _tmp: Path, _gui: Gui) -> Case:
     # A plant created inside a bed is linked to it, so the repeated call detaches it.
     bed = await _create(
         session, object_type="RAISED_BED", x=800.0, y=600.0, width=400.0, height=300.0
@@ -259,14 +265,14 @@ async def _case_set_parent_bed(session: Any, _tmp: Path) -> Case:
     return "set_parent_bed", {"item_id": tree, "bed_id": None}, [tree, bed], []
 
 
-async def _case_resize_object(session: Any, _tmp: Path) -> Case:
+async def _case_resize_object(session: Any, _tmp: Path, _gui: Gui) -> Case:
     bed = await _create(
         session, object_type="RAISED_BED", x=800.0, y=600.0, width=400.0, height=300.0
     )
     return "resize_object", {"item_id": bed, "width": 250.0, "height": 150.0}, [bed], []
 
 
-async def _case_set_vertex(session: Any, _tmp: Path) -> Case:
+async def _case_set_vertex(session: Any, _tmp: Path, _gui: Gui) -> Case:
     poly = await _create(
         session,
         object_type="GENERIC_POLYGON",
@@ -275,13 +281,13 @@ async def _case_set_vertex(session: Any, _tmp: Path) -> Case:
     return "set_vertex", {"item_id": poly, "index": 1, "x": 450.0, "y": 80.0}, [poly], []
 
 
-async def _case_edit_manual_task(session: Any, _tmp: Path) -> Case:
+async def _case_edit_manual_task(session: Any, _tmp: Path, _gui: Gui) -> Case:
     task = (await _ok(session, "add_manual_task", {"title": "Order seed"}))["task_id"]
     args = {"task_id": task, "title": "Order seed potatoes", "notes": "Two kilos"}
     return "edit_manual_task", args, [], []
 
 
-async def _case_delete_manual_task(session: Any, _tmp: Path) -> Case:
+async def _case_delete_manual_task(session: Any, _tmp: Path, _gui: Gui) -> Case:
     task = (await _ok(session, "add_manual_task", {"title": "Order seed"}))["task_id"]
     return "delete_manual_task", {"task_id": task}, [], []
 
@@ -292,18 +298,56 @@ async def _file_case(session: Any, tmp: Path, tool: str, name: str, **extra: Any
     return tool, {"file_path": str(target), **extra}, [], [target]
 
 
-async def _case_export_pdf(session: Any, tmp: Path) -> Case:
+async def _case_export_pdf(session: Any, tmp: Path, _gui: Gui) -> Case:
     return await _file_case(session, tmp, "export_pdf", "idem.pdf")
 
 
-async def _case_export_dxf(session: Any, tmp: Path) -> Case:
+async def _case_export_dxf(session: Any, tmp: Path, _gui: Gui) -> Case:
     return await _file_case(session, tmp, "export_dxf", "idem.dxf")
 
 
-async def _case_export_csv(session: Any, tmp: Path) -> Case:
+async def _case_export_csv(session: Any, tmp: Path, _gui: Gui) -> Case:
     return await _file_case(session, tmp, "export_csv", "idem.csv", kind="shopping_list")
 
 
+async def _case_set_object_properties(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    bed = await _create(
+        session, object_type="RAISED_BED", x=800.0, y=600.0, width=400.0, height=300.0
+    )
+    args = {"item_ids": [bed], "properties": {"name": "North", "fill_color": "#4CAF50"}}
+    return "set_object_properties", args, [bed], []
+
+
+async def _case_preset_and_stroke(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    # a preset sets the line's colour and width; the stroke values go on top of it
+    path = await _create(session, object_type="PATH", points=[[100.0, 100.0], [500.0, 100.0]])
+    args = {"item_ids": [path], "properties": {
+        "path_fence_style": "GRAVEL_PATH", "stroke_width": 80, "stroke_color": "#112233"}}
+    return "set_object_properties", args, [path], []
+
+
+async def _case_font_size_snaps(_session: Any, _tmp: Path, gui: Gui) -> Case:
+    # 50 cm is no whole point: the stored size snaps, and the repeat must see that
+    text = gui["text_id"]
+    return "set_object_properties", {"item_ids": [text], "properties": {"font_size_cm": 50}}, \
+        [text], []
+
+
+async def _case_change_object_type(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    rect = await _create(
+        session, object_type="GENERIC_RECTANGLE", x=800.0, y=600.0, width=400.0, height=300.0
+    )
+    return "change_object_type", {"item_ids": [rect], "object_type": "RAISED_BED"}, [rect], []
+
+
+async def _case_set_plant_details(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    tree = await _create(session, object_type="TREE", x=800.0, y=600.0, radius=45.0)
+    args = {"item_id": tree, "details": {"notes": "prune in March",
+                                         "planting_date": "2026-03-01"}}
+    return "set_plant_details", args, [tree], []
+
+
+#: The cases, by ``tool`` or ``tool:variant`` (a tool may have several).
 _REST: dict[str, Setup] = {
     "set_species": _case_set_species,
     "set_parent_bed": _case_set_parent_bed,
@@ -314,16 +358,39 @@ _REST: dict[str, Setup] = {
     "export_pdf": _case_export_pdf,
     "export_dxf": _case_export_dxf,
     "export_csv": _case_export_csv,
+    "set_object_properties": _case_set_object_properties,
+    "set_object_properties:preset+stroke": _case_preset_and_stroke,
+    "set_object_properties:font-size-snap": _case_font_size_snaps,
+    "change_object_type": _case_change_object_type,
+    "set_plant_details": _case_set_plant_details,
 }
+#: The property tools refuse a repeat as ``unchanged`` (ADR-084 addendum, #816).
+_REFUSES_REPEAT = {"set_object_properties", "change_object_type", "set_plant_details"}
+
+
+def _tool(case: str) -> str:
+    return case.split(":", 1)[0]
 _FILE_TOOLS = {"export_pdf", "export_dxf", "export_csv"}
 
 
-@pytest.mark.parametrize("tool", sorted(_REST))
+def _add_text_note(app: GardenPlannerApp) -> Gui:
+    """A text note, added on the GUI thread (no Agent API tool creates one)."""
+    from open_garden_planner.ui.canvas.items import TextItem
+
+    note = TextItem(300, 300, content="Idempotent")
+    app.canvas_scene.addItem(note)
+    return {"text_id": str(note.item_id)}
+
+
+@pytest.mark.parametrize("case", sorted(_REST))
 def test_every_other_idempotent_tool_changes_nothing_on_a_repeat(
-    tool: str, app: GardenPlannerApp, qtbot: Any, tmp_path: Path
+    case: str, app: GardenPlannerApp, qtbot: Any, tmp_path: Path
 ) -> None:
+    tool = _tool(case)
+    gui = _add_text_note(app) if case.endswith("font-size-snap") else {}
+
     async def body(session: Any, out: dict[str, Any]) -> None:
-        name, args, ids, files = await _REST[tool](session, tmp_path)
+        name, args, ids, files = await _REST[case](session, tmp_path, gui)
         assert name == tool
         before = await _plan_state(session, ids)
         files_before = _file_state(files, tmp_path)
@@ -338,6 +405,10 @@ def test_every_other_idempotent_tool_changes_nothing_on_a_repeat(
         repeat = await session.call_tool(name, args)  # may be refused: that is no change
         if tool in _FILE_TOOLS:
             assert repeat.isError is False, (name, repeat.content)  # a file write is not refused
+        if tool in _REFUSES_REPEAT:
+            # the refusal's code does not cross MCP; its message ("... already ...") does
+            text = " ".join(getattr(part, "text", "") for part in repeat.content)
+            assert repeat.isError and "already" in text, (name, repeat.content)
         assert await _plan_state(session, ids) == after_first, f"{name} is not idempotent"
         assert _file_state(files, tmp_path) == files_first, f"{name} is not idempotent"
         out["tool"] = name
@@ -347,13 +418,12 @@ def test_every_other_idempotent_tool_changes_nothing_on_a_repeat(
 
 
 def test_the_parametrised_cases_cover_every_remaining_idempotent_tool() -> None:
-    """A tool declared idempotent in any module is exercised here or in the layer and
-    object test above, so no hint is declared without a repeat being run."""
-    declared: set[str] = set()
-    for module in ("plan", "objects", "geometry", "layers", "history", "garden", "files"):
-        declared |= _idempotent_tools_of(module)
+    """A tool declared idempotent in ANY tools module is exercised here or in the
+    layer and object test above, so no hint is declared without a repeat being run.
+    The modules are not listed: a new one is covered the day it registers a tool."""
+    declared = _idempotent_tools_of(None)
     layer_and_object = {
         "set_object_layer", "rename_layer", "set_layer_property", "set_active_layer",
         "reorder_layers", "set_object_position", "delete_layer", "delete_object",
     }
-    assert declared - layer_and_object == set(_REST)
+    assert declared - layer_and_object == {_tool(case) for case in _REST}

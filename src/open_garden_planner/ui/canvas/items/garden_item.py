@@ -14,6 +14,7 @@ bed-capable shape exposes all bed actions
 `docs/08-crosscutting-concepts/` § 8.12.
 """
 
+import contextlib
 import uuid
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
@@ -54,6 +55,11 @@ from open_garden_planner.ui.canvas.items.halo_text import (
     note_label_changed,
 )
 from open_garden_planner.ui.canvas.layout_font import device_independent
+
+#: A bed's planting grid when its metadata names none: off, 30 cm cells. The
+#: property applicator restores these on the undo of a never-set value (#816).
+DEFAULT_GRID_ENABLED = False
+DEFAULT_GRID_SPACING_CM = 30.0
 
 
 @dataclass(slots=True)
@@ -550,8 +556,6 @@ class PositionLockMixin:
         canvas frame. Positioned at the item's top-left in scene coordinates.
         """
         try:
-            import contextlib
-
             from PyQt6.QtWidgets import QGraphicsItem
 
             locked = self.is_position_locked()
@@ -682,7 +686,6 @@ class PositionLockMixin:
                         manager.execute(add_cmd) if manager is not None else add_cmd.execute()
                 else:
                     manager.execute(add_cmd) if manager is not None else add_cmd.execute()
-            import contextlib
 
             with contextlib.suppress(Exception):
                 self.refresh_lock_badge()
@@ -774,8 +777,8 @@ class GardenItemMixin(PositionLockMixin):
         self._succession_lines: list[tuple[str, bool]] = []
         self._succession_badge_item: SuccessionBadgeItem | None = None
         self._spacing_circles_visible: bool = True  # Global toggle from scene
-        self._grid_enabled: bool = self._metadata.get("grid_enabled", False)
-        self._grid_spacing: float = self._metadata.get("grid_spacing", 30.0)
+        self._grid_enabled: bool = self._metadata.get("grid_enabled", DEFAULT_GRID_ENABLED)
+        self._grid_spacing: float = self._metadata.get("grid_spacing", DEFAULT_GRID_SPACING_CM)
         self._grid_visible_in_export: bool = self._metadata.get(
             "grid_visible_in_export", False,
         )
@@ -1459,7 +1462,6 @@ class GardenItemMixin(PositionLockMixin):
 
     def remove_child_id(self, child_id: uuid.UUID) -> None:
         """Remove a child item UUID (no error if absent)."""
-        import contextlib
         with contextlib.suppress(ValueError):
             self._child_item_ids.remove(child_id)
 
@@ -2187,16 +2189,17 @@ class GardenItemMixin(PositionLockMixin):
     def _dispatch_change_type(self, new_type: object) -> None:
         """Apply an object-type change with full undo support.
 
-        Mirrors :meth:`_dispatch_move_to_layer`: the change and its style are
-        one :class:`ChangeObjectTypeCommand` (which also creates a HOUSE's
-        linked ridge, #690), or one compound step for a same-class
-        multi-selection - lines included, which take the new type's line look
-        (``object_property_apply.object_type_command``, #816). Only items of the
-        same concrete class as *self* are affected (safe for mixed
-        multi-selections).
+        The change and its style are one :class:`ChangeObjectTypeCommand` (which
+        also creates a HOUSE's linked ridge, #690), or ONE compound step for a
+        same-class multi-selection, lines included, which take the new type's
+        line look. The body is the agent's ``change_object_type`` body
+        (``ui/operations/properties.run_object_type_change``, #816), so the menu
+        and the agent have the same result and the same undo granularity
+        (ADR-084). Only items of the same concrete class as *self* are affected
+        (safe for mixed multi-selections).
         """
         from open_garden_planner.core.object_properties import PropertyRefused
-        from open_garden_planner.ui.object_property_apply import object_type_command
+        from open_garden_planner.ui.operations.properties import run_object_type_change
 
         scene = self.scene()  # type: ignore[attr-defined]
         if not scene:
@@ -2208,23 +2211,12 @@ class GardenItemMixin(PositionLockMixin):
         ]
         items = selected if selected else [self]
 
-        # Shapes: one gesture, one undo step (invariant 4), and a HOUSE's ridge
-        # is created inside the same command (#690). Lines keep one command per
-        # line, as pinned by test_line_appearance_history (#816 leaves it as is).
-        from .polyline_item import PolylineItem
-
-        lines = [i for i in items if isinstance(i, PolylineItem)]
-        shapes = [i for i in items if not isinstance(i, PolylineItem)]
-        manager = getattr(scene, "_command_manager", None)
-        for group in [[line] for line in lines] + ([shapes] if shapes else []):
-            try:
-                command = object_type_command(group, new_type)  # type: ignore[arg-type]
-            except PropertyRefused:
-                continue  # already that type
-            if manager:
-                manager.execute(command)
-            else:
-                command.execute()
+        # One gesture, one undo step (invariant 4), lines included (#816: a
+        # several-line change was one step per line before, #545 had kept that).
+        manager = getattr(scene, "_command_manager", None) or None
+        # PropertyRefused: every item already has that type: no step, no message
+        with contextlib.suppress(PropertyRefused):
+            run_object_type_change(manager, items, new_type)  # type: ignore[arg-type]
 
         # Refresh the properties panel by re-emitting the selection signal
         scene.selectionChanged.emit()

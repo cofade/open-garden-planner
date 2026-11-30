@@ -4427,6 +4427,28 @@ and `move_command`, and the Layers panel's drag runs `reorder_layers`. A new
 action follows the `ogp-agent-parity` skill: operation, GUI handler, tool, tests,
 snapshot, docs — no provider field and no `AgentHost` shim.
 
+**The object property table (#816, ADR-084).** Every property the Properties panel
+edits is one `PropertySpec` row in the Qt-free `core/object_properties.py` (tool key,
+undo label, value type, limits or choices, nullable, the rule saying which objects
+have it); `ui/object_property_apply.py` is the Qt half and the ONE module that
+constructs a `ChangePropertyCommand` (gate G3 is a path rule since #816). The panel's
+edits, the canvas's in-place edits and the agent's `set_object_properties` build their
+command there, so a row added to the table reaches the GUI and the agent alike, and
+`list_object_properties` lists it with no other change. Values cross the agent
+boundary as JSON: colours `"#RRGGBB"`/`"#RRGGBBAA"`, choices by name, lengths in
+centimetres whatever the display unit (a shape's `stroke_width` is pixels), `null` =
+automatic where a row allows it. A path/fence preset is applied first, so the request's
+other keys are validated against the line as the preset leaves it. One undo restores
+the saved item exactly, absent keys included. The
+operations (`ui/operations/properties.py`) resolve the agent's ids with the shared
+refusal rules first and then call the same item-level builders the GUI calls with its
+selection: `apply_object_properties` (a whole request validated for every object
+before ONE command is built), `run_object_type_change` (the panel's Type combo, the
+context menu's Change Type and `change_object_type`: a shape's fill and stroke reset to
+the new type's style, a ridge-bearing building's ridge in the same step, several lines
+one step) and `plant_details_command` (instance fields, lifetime dates and traits of
+one plant as one step; species fields wait for #822).
+
 **Lifecycle.** `AgentApiServer` builds a `FastMCP`, takes its
 `streamable_http_app()` ASGI app, and runs a `uvicorn.Server` we own on a
 **daemon `threading.Thread`** with its own asyncio loop. `start()` pre-binds the
@@ -11124,7 +11146,7 @@ mistakes, not deliberate evasion** (Known holes below).
 |---|---|---|
 | G1 | `Command` constructions and `execute`/`register_applied`/`register_applied_with_membership` calls outside `ui/operations/`, counted per class and method | `scripts/check_agent_parity.py` |
 | G2 | writes that bypass the undo stack outside `ui/operations/` (`ProjectManager` mutators, `mark_dirty`, the app-wide stores, `AppSettings` setters); a new store class fails until listed | same |
-| G3 | `ChangePropertyCommand` constructions (frozen) | same |
+| G3 | `ChangePropertyCommand` constructions outside `ui/object_property_apply.py`, the property table's one applicator (a path rule since #816; baseline zero) | same |
 | G4 | every tool names a registered operation; every operation is reached by a tool, resource or prompt, or exempted; no dead exemption; each call names only real operation parameters and every required one (an optional one left out passes: `delete_object`'s `delete_contained_plants` is a known gap, #817; a constant such as `add_manual_task`'s `task_id=None` passes too: G4 proves the name, not that the agent controls the value); a resource or prompt may reach only a read operation | `scripts/agent_parity_tools.py` |
 | G5 | every registered tool has a scenario that proves it over real MCP | `tests/parity/` |
 | G6 | inside `ui/operations/`: no Qt dialog class, no dialog class of the package (QDialog subclasses found by AST) and no `.exec(` | `scripts/check_agent_parity.py` |

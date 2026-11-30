@@ -116,6 +116,8 @@
         "nearest_objects",
         "measure_distance",
         "get_geometry",
+        "list_object_properties",
+        "get_plant_details",
         "list_layers",
         "get_history",
         "suggest_companions",
@@ -1558,6 +1560,81 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
+          "description": "One plant's details, as the app's Plant Details panel shows them.\n\n        'instance' holds this plant's own fields (variety, measured current\n        height and spread in cm, notes, custom fields, seed packet id),\n        'dates' its planting and removal dates, 'traits' its permaculture layer\n        and functions, and 'species' this plant's copy of its species data\n        (read only here). Change the first three with set_plant_details; choose\n        a different species with set_species.\n\n        Fails if the object is not a plant (a TREE, SHRUB or PERENNIAL).\n\n        Args:\n            item_id: The plant's stable UUID (from list_objects/get_object).\n        ",
+          "inputSchema": {
+            "properties": {
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_id"
+            ],
+            "title": "get_plant_detailsArguments",
+            "type": "object"
+          },
+          "name": "get_plant_details",
+          "outputSchema": {
+            "description": "One plant's details, as the Plant Details panel shows them (#816).",
+            "properties": {
+              "dates": {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "description": "planting_date and removal_date, ISO 'YYYY-MM-DD'; null = not set.",
+                "title": "Dates",
+                "type": "object"
+              },
+              "instance": {
+                "additionalProperties": true,
+                "description": "This plant's own fields: variety_cultivar, current_height_cm, current_spread_cm (cm), notes, custom_fields (text to text) and seed_packet_id. null = not set.",
+                "title": "Instance",
+                "type": "object"
+              },
+              "item_id": {
+                "description": "The plant's stable UUID.",
+                "title": "Item Id",
+                "type": "string"
+              },
+              "species": {
+                "additionalProperties": true,
+                "description": "This plant's copy of its species data, read only here; change the species itself with set_species.",
+                "title": "Species",
+                "type": "object"
+              },
+              "traits": {
+                "additionalProperties": true,
+                "description": "permaculture_layer (one value) and functions (a list), stored on this plant's copy of its species data.",
+                "title": "Traits",
+                "type": "object"
+              }
+            },
+            "required": [
+              "item_id",
+              "instance",
+              "dates",
+              "traits",
+              "species"
+            ],
+            "title": "PlantDetails",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
           "description": "Which plants in a bed disagree with its soil, and on what (US-D3.4).\n\n        `get_diagnostics` already reports a soil-mismatch FLAG per bed; this\n        returns the individual conflicting plants and the numbers behind those flags. The two agree by\n        construction — if they ever disagree, that is a bug worth reporting.\n\n        `reason_codes` are stable English machine keys, and they are what you\n        should reason with:\n\n            'ph_low' / 'ph_high'      the soil's pH is outside the plant's range\n            'n_high_demand'           the plant is a heavy N feeder and N is low\n            'p_high_demand'           the plant is a heavy P feeder and P is low\n            'k_high_demand'           the plant is a heavy K feeder and K is low\n\n        `reasons` holds the matching sentences, DISPLAY STRINGS in the user's\n        current UI language, paired positionally with `reason_codes`. Never parse\n        them — the numbers in them are formatted for a human.\n\n        Note the asymmetry the codes make explicit: a pH mismatch is reported for\n        ANY plant whose range the soil falls outside, whereas a nutrient\n        mismatch needs BOTH a heavy feeder AND a low reading. A plant absent from\n        this list is not necessarily happy — it may simply not have declared a\n        requirement that the soil breaks.\n\n        `beds` groups results by bed UUID. Each result has its own `coverage`,\n        `total` and `mismatches`. Per-bed `coverage` is 'no_soil_test' when\n        neither the bed nor the plan has a record: UNTESTED, not 'no disagreements'.\n\n        Top-level `coverage` is 'no_beds' for an empty plan, 'no_soil_test'\n        when all beds are untested, 'partial_soil_tests' when some are untested,\n        or 'ok' when every bed has an effective test. It is not a health rating.\n\n        Omit `bed_id` to check every soil-capable bed.\n\n        Read-only; no token required.\n\n        Args:\n            bed_id: Soil-capable bed UUID, or omit for every bed.\n            today: ISO reference date. Defaults to the real current date.\n        ",
           "inputSchema": {
             "properties": {
@@ -2633,6 +2710,171 @@
               "result"
             ],
             "title": "list_layersOutput",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "Every property this object has, with its current value, type, limits or allowed values.\n\n        These are the properties the app's Properties panel edits (name, label,\n        colours, fill pattern, stroke, grid, soil depth, container, height, roof,\n        spacing, text and font, ...); set them with set_object_properties using\n        the same keys. Colours are '#RRGGBB' or '#RRGGBBAA'. Lengths are in\n        centimetres whatever unit the user displays, except a shape's\n        stroke_width, which is in pixels (a line's is in cm). A null value means\n        automatic where the property allows null. 'object_types' lists the\n        types change_object_type accepts for this object.\n\n        Position, size, rotation, layer, stacking order and the bed link are not\n        listed here; they have their own tools (set_object_position,\n        resize_object, rotate_object, set_object_layer, arrange_object,\n        set_parent_bed). A plant's own details are read with get_plant_details.\n\n        Args:\n            item_id: The object's stable UUID (from list_objects/get_object).\n        ",
+          "inputSchema": {
+            "properties": {
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_id"
+            ],
+            "title": "list_object_propertiesArguments",
+            "type": "object"
+          },
+          "name": "list_object_properties",
+          "outputSchema": {
+            "$defs": {
+              "ObjectProperty": {
+                "description": "One property of one object, from the object property table (#816).",
+                "properties": {
+                  "choices": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The allowed values of a 'choice' property.",
+                    "title": "Choices"
+                  },
+                  "description": {
+                    "description": "What the property means, and its unit.",
+                    "title": "Description",
+                    "type": "string"
+                  },
+                  "exclusive_minimum": {
+                    "default": false,
+                    "description": "True when the minimum itself is not allowed.",
+                    "title": "Exclusive Minimum",
+                    "type": "boolean"
+                  },
+                  "key": {
+                    "description": "The property's key, as set_object_properties takes it.",
+                    "title": "Key",
+                    "type": "string"
+                  },
+                  "maximum": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The greatest allowed number (number and integer only).",
+                    "title": "Maximum"
+                  },
+                  "minimum": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The least allowed number (number and integer only).",
+                    "title": "Minimum"
+                  },
+                  "nullable": {
+                    "default": false,
+                    "description": "True when null is allowed; it means automatic (or not set).",
+                    "title": "Nullable",
+                    "type": "boolean"
+                  },
+                  "type": {
+                    "description": "How the value is written: text, true/false, a number, a whole number, a colour '#RRGGBB' or '#RRGGBBAA', or one of 'choices'.",
+                    "enum": [
+                      "text",
+                      "bool",
+                      "number",
+                      "integer",
+                      "color",
+                      "choice"
+                    ],
+                    "title": "Type",
+                    "type": "string"
+                  },
+                  "value": {
+                    "description": "The current value, in the form 'type' names.",
+                    "title": "Value"
+                  }
+                },
+                "required": [
+                  "key",
+                  "type",
+                  "value",
+                  "description"
+                ],
+                "title": "ObjectProperty",
+                "type": "object"
+              }
+            },
+            "description": "Every property one object has, and the types it can be changed to (#816).",
+            "properties": {
+              "item_id": {
+                "description": "The object's stable UUID.",
+                "title": "Item Id",
+                "type": "string"
+              },
+              "object_type": {
+                "description": "The object's current type.",
+                "title": "Object Type",
+                "type": "string"
+              },
+              "object_types": {
+                "description": "The types change_object_type accepts for this object (empty when its type cannot be changed).",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Object Types",
+                "type": "array"
+              },
+              "properties": {
+                "description": "Every property the object has, in the Properties panel's order.",
+                "items": {
+                  "$ref": "#/$defs/ObjectProperty"
+                },
+                "title": "Properties",
+                "type": "array"
+              }
+            },
+            "required": [
+              "item_id",
+              "object_type",
+              "properties",
+              "object_types"
+            ],
+            "title": "ObjectProperties",
             "type": "object"
           }
         },
@@ -4433,6 +4675,11 @@
         "set_vertex",
         "add_vertex",
         "delete_vertex",
+        "list_object_properties",
+        "get_plant_details",
+        "set_object_properties",
+        "change_object_type",
+        "set_plant_details",
         "list_layers",
         "set_object_layer",
         "create_layer",
@@ -5208,6 +5455,81 @@
               "undo_description"
             ],
             "title": "WriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Change the type of every listed object (one undoable step).\n\n            WARNING: a shape's fill and stroke are reset to the new type's\n            default style, exactly as when the user changes the type in the app;\n            a custom colour or pattern is lost (one undo brings it back). A line\n            takes the new type's line look. A shape that becomes a ridge-bearing\n            building (list_creatable_types' notes name those types) gains its\n            linked roof ridge in the same step, and one that stops being one\n            loses it.\n\n            The allowed types depend on the object's shape: list_object_properties\n            names them ('object_types'). Objects that already have the type are\n            left unchanged. Fails, and nothing changes, if a type is not allowed\n            for one of the objects, every object already has it, or an object is\n            on a locked layer, is a journal pin or is a member of a group.\n            One Ctrl+Z (or the undo tool) undoes the whole call.\n\n            Args:\n                item_ids: The objects' stable UUIDs (from list_objects/get_object).\n                object_type: The new type's name, one of the object's\n                    'object_types' from list_object_properties.\n            ",
+          "inputSchema": {
+            "properties": {
+              "item_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              },
+              "object_type": {
+                "title": "Object Type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_ids",
+              "object_type"
+            ],
+            "title": "change_object_typeArguments",
+            "type": "object"
+          },
+          "name": "change_object_type",
+          "outputSchema": {
+            "description": "Result of set_object_properties, change_object_type or set_plant_details (#816).\n\nIts own model rather than a ``WriteResult`` action, so the shared write result's\nschema (and every other write tool's published output schema) stays unchanged.",
+            "properties": {
+              "action": {
+                "description": "The mutation performed.",
+                "enum": [
+                  "set_object_properties",
+                  "change_object_type",
+                  "set_plant_details"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "changed_item_ids": {
+                "description": "The objects the call changed; an object that already had the values is left out.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Changed Item Ids",
+                "type": "array"
+              },
+              "item_ids": {
+                "description": "Every object the call named.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              },
+              "undo_description": {
+                "description": "The undo menu's text for this step, named after the call's first change (e.g. 'Change name'); one undo (Ctrl+Z, or the undo tool) still reverses the whole call.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "item_ids",
+              "changed_item_ids"
+            ],
+            "title": "PropertyWriteResult",
             "type": "object"
           }
         },
@@ -8737,6 +9059,81 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
+          "description": "One plant's details, as the app's Plant Details panel shows them.\n\n        'instance' holds this plant's own fields (variety, measured current\n        height and spread in cm, notes, custom fields, seed packet id),\n        'dates' its planting and removal dates, 'traits' its permaculture layer\n        and functions, and 'species' this plant's copy of its species data\n        (read only here). Change the first three with set_plant_details; choose\n        a different species with set_species.\n\n        Fails if the object is not a plant (a TREE, SHRUB or PERENNIAL).\n\n        Args:\n            item_id: The plant's stable UUID (from list_objects/get_object).\n        ",
+          "inputSchema": {
+            "properties": {
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_id"
+            ],
+            "title": "get_plant_detailsArguments",
+            "type": "object"
+          },
+          "name": "get_plant_details",
+          "outputSchema": {
+            "description": "One plant's details, as the Plant Details panel shows them (#816).",
+            "properties": {
+              "dates": {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "description": "planting_date and removal_date, ISO 'YYYY-MM-DD'; null = not set.",
+                "title": "Dates",
+                "type": "object"
+              },
+              "instance": {
+                "additionalProperties": true,
+                "description": "This plant's own fields: variety_cultivar, current_height_cm, current_spread_cm (cm), notes, custom_fields (text to text) and seed_packet_id. null = not set.",
+                "title": "Instance",
+                "type": "object"
+              },
+              "item_id": {
+                "description": "The plant's stable UUID.",
+                "title": "Item Id",
+                "type": "string"
+              },
+              "species": {
+                "additionalProperties": true,
+                "description": "This plant's copy of its species data, read only here; change the species itself with set_species.",
+                "title": "Species",
+                "type": "object"
+              },
+              "traits": {
+                "additionalProperties": true,
+                "description": "permaculture_layer (one value) and functions (a list), stored on this plant's copy of its species data.",
+                "title": "Traits",
+                "type": "object"
+              }
+            },
+            "required": [
+              "item_id",
+              "instance",
+              "dates",
+              "traits",
+              "species"
+            ],
+            "title": "PlantDetails",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
           "description": "Which plants in a bed disagree with its soil, and on what (US-D3.4).\n\n        `get_diagnostics` already reports a soil-mismatch FLAG per bed; this\n        returns the individual conflicting plants and the numbers behind those flags. The two agree by\n        construction — if they ever disagree, that is a bug worth reporting.\n\n        `reason_codes` are stable English machine keys, and they are what you\n        should reason with:\n\n            'ph_low' / 'ph_high'      the soil's pH is outside the plant's range\n            'n_high_demand'           the plant is a heavy N feeder and N is low\n            'p_high_demand'           the plant is a heavy P feeder and P is low\n            'k_high_demand'           the plant is a heavy K feeder and K is low\n\n        `reasons` holds the matching sentences, DISPLAY STRINGS in the user's\n        current UI language, paired positionally with `reason_codes`. Never parse\n        them — the numbers in them are formatted for a human.\n\n        Note the asymmetry the codes make explicit: a pH mismatch is reported for\n        ANY plant whose range the soil falls outside, whereas a nutrient\n        mismatch needs BOTH a heavy feeder AND a low reading. A plant absent from\n        this list is not necessarily happy — it may simply not have declared a\n        requirement that the soil breaks.\n\n        `beds` groups results by bed UUID. Each result has its own `coverage`,\n        `total` and `mismatches`. Per-bed `coverage` is 'no_soil_test' when\n        neither the bed nor the plan has a record: UNTESTED, not 'no disagreements'.\n\n        Top-level `coverage` is 'no_beds' for an empty plan, 'no_soil_test'\n        when all beds are untested, 'partial_soil_tests' when some are untested,\n        or 'ok' when every bed has an effective test. It is not a health rating.\n\n        Omit `bed_id` to check every soil-capable bed.\n\n        Read-only; no token required.\n\n        Args:\n            bed_id: Soil-capable bed UUID, or omit for every bed.\n            today: ISO reference date. Defaults to the real current date.\n        ",
           "inputSchema": {
             "properties": {
@@ -9812,6 +10209,171 @@
               "result"
             ],
             "title": "list_layersOutput",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "Every property this object has, with its current value, type, limits or allowed values.\n\n        These are the properties the app's Properties panel edits (name, label,\n        colours, fill pattern, stroke, grid, soil depth, container, height, roof,\n        spacing, text and font, ...); set them with set_object_properties using\n        the same keys. Colours are '#RRGGBB' or '#RRGGBBAA'. Lengths are in\n        centimetres whatever unit the user displays, except a shape's\n        stroke_width, which is in pixels (a line's is in cm). A null value means\n        automatic where the property allows null. 'object_types' lists the\n        types change_object_type accepts for this object.\n\n        Position, size, rotation, layer, stacking order and the bed link are not\n        listed here; they have their own tools (set_object_position,\n        resize_object, rotate_object, set_object_layer, arrange_object,\n        set_parent_bed). A plant's own details are read with get_plant_details.\n\n        Args:\n            item_id: The object's stable UUID (from list_objects/get_object).\n        ",
+          "inputSchema": {
+            "properties": {
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_id"
+            ],
+            "title": "list_object_propertiesArguments",
+            "type": "object"
+          },
+          "name": "list_object_properties",
+          "outputSchema": {
+            "$defs": {
+              "ObjectProperty": {
+                "description": "One property of one object, from the object property table (#816).",
+                "properties": {
+                  "choices": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The allowed values of a 'choice' property.",
+                    "title": "Choices"
+                  },
+                  "description": {
+                    "description": "What the property means, and its unit.",
+                    "title": "Description",
+                    "type": "string"
+                  },
+                  "exclusive_minimum": {
+                    "default": false,
+                    "description": "True when the minimum itself is not allowed.",
+                    "title": "Exclusive Minimum",
+                    "type": "boolean"
+                  },
+                  "key": {
+                    "description": "The property's key, as set_object_properties takes it.",
+                    "title": "Key",
+                    "type": "string"
+                  },
+                  "maximum": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The greatest allowed number (number and integer only).",
+                    "title": "Maximum"
+                  },
+                  "minimum": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The least allowed number (number and integer only).",
+                    "title": "Minimum"
+                  },
+                  "nullable": {
+                    "default": false,
+                    "description": "True when null is allowed; it means automatic (or not set).",
+                    "title": "Nullable",
+                    "type": "boolean"
+                  },
+                  "type": {
+                    "description": "How the value is written: text, true/false, a number, a whole number, a colour '#RRGGBB' or '#RRGGBBAA', or one of 'choices'.",
+                    "enum": [
+                      "text",
+                      "bool",
+                      "number",
+                      "integer",
+                      "color",
+                      "choice"
+                    ],
+                    "title": "Type",
+                    "type": "string"
+                  },
+                  "value": {
+                    "description": "The current value, in the form 'type' names.",
+                    "title": "Value"
+                  }
+                },
+                "required": [
+                  "key",
+                  "type",
+                  "value",
+                  "description"
+                ],
+                "title": "ObjectProperty",
+                "type": "object"
+              }
+            },
+            "description": "Every property one object has, and the types it can be changed to (#816).",
+            "properties": {
+              "item_id": {
+                "description": "The object's stable UUID.",
+                "title": "Item Id",
+                "type": "string"
+              },
+              "object_type": {
+                "description": "The object's current type.",
+                "title": "Object Type",
+                "type": "string"
+              },
+              "object_types": {
+                "description": "The types change_object_type accepts for this object (empty when its type cannot be changed).",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Object Types",
+                "type": "array"
+              },
+              "properties": {
+                "description": "Every property the object has, in the Properties panel's order.",
+                "items": {
+                  "$ref": "#/$defs/ObjectProperty"
+                },
+                "title": "Properties",
+                "type": "array"
+              }
+            },
+            "required": [
+              "item_id",
+              "object_type",
+              "properties",
+              "object_types"
+            ],
+            "title": "ObjectProperties",
             "type": "object"
           }
         },
@@ -14650,6 +15212,82 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
+          "description": "Set one or more properties on every listed object (one undoable step).\n\n            The keys and their allowed values come from list_object_properties,\n            for example {\"name\": \"North bed\", \"fill_color\": \"#4CAF50\"}. Colours\n            are '#RRGGBB' or '#RRGGBBAA'; lengths are centimetres whatever unit\n            the user displays (a shape's stroke_width is pixels); choices are\n            written by name (\"GRASS\"). null means\n            automatic where a property allows it. A path/fence preset\n            (path_fence_style) also sets the line's colour and width; stroke\n            values in the same call are applied on top of the preset.\n\n            The whole call is refused, and nothing changes, if any object lacks\n            any of the keys, any value is invalid or out of range, nothing would\n            change, or an object is on a locked layer (unlock it with\n            set_layer_property(layer_id, locked=False)), is a journal pin or is\n            a member of a group (address the group). One Ctrl+Z (or the undo\n            tool) undoes the whole call, for every object.\n\n            Args:\n                item_ids: The objects' stable UUIDs (from list_objects/get_object).\n                properties: Property keys (from list_object_properties) to new\n                    values; every listed object must have every key.\n            ",
+          "inputSchema": {
+            "properties": {
+              "item_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              },
+              "properties": {
+                "additionalProperties": true,
+                "title": "Properties",
+                "type": "object"
+              }
+            },
+            "required": [
+              "item_ids",
+              "properties"
+            ],
+            "title": "set_object_propertiesArguments",
+            "type": "object"
+          },
+          "name": "set_object_properties",
+          "outputSchema": {
+            "description": "Result of set_object_properties, change_object_type or set_plant_details (#816).\n\nIts own model rather than a ``WriteResult`` action, so the shared write result's\nschema (and every other write tool's published output schema) stays unchanged.",
+            "properties": {
+              "action": {
+                "description": "The mutation performed.",
+                "enum": [
+                  "set_object_properties",
+                  "change_object_type",
+                  "set_plant_details"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "changed_item_ids": {
+                "description": "The objects the call changed; an object that already had the values is left out.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Changed Item Ids",
+                "type": "array"
+              },
+              "item_ids": {
+                "description": "Every object the call named.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              },
+              "undo_description": {
+                "description": "The undo menu's text for this step, named after the call's first change (e.g. 'Change name'); one undo (Ctrl+Z, or the undo tool) still reverses the whole call.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "item_ids",
+              "changed_item_ids"
+            ],
+            "title": "PropertyWriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
           "description": "Link a plant to a bed, or detach it -- WITHOUT moving the plant.\n\n            This changes the relationship only; the plant stays exactly where\n            it is on the canvas. Use it for the case move_object cannot reach:\n            a plant that is already sitting inside a bed but isn't linked to it\n            (which happens whenever a bed is drawn around existing plants).\n            Linking is what makes the plant count towards the bed's capacity,\n            inherit its soil readings, and appear in plants_in_bed.\n\n            The plant does NOT have to be geometrically inside the bed -- the\n            app's own Link action doesn't require it either. The result's\n            link_is_geometric tells you whether the link and the geometry\n            agree, so you can point out a mismatch. (At a bed's edge a\n            warning badge on the plant can tip it: the badge moves the tested\n            point by 1.8 cm along each axis, about 2.5 cm diagonally -- see\n            the field's description.)\n\n            Pass bed_id=None to detach the plant from whatever bed it is in.\n\n            A plant's parent can be a garden bed, raised bed, container, round\n            container, wall planter, or a TRELLIS. Note a trellis holds plants\n            but has no soil, so a plant on one has no soil readings.\n\n            Fails if the object is not a plant, if bed_id names something that\n            cannot hold plants, if the plant is already in that state, if\n            either object is a journal pin or group member, or if either is on\n            a locked layer.\n\n            Args:\n                item_id: The plant's stable UUID (from list_objects/get_object).\n                bed_id: The target bed's stable UUID, or null to detach.\n            ",
           "inputSchema": {
             "properties": {
@@ -14962,6 +15600,79 @@
               "undo_description"
             ],
             "title": "WriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Set one plant's own details, dates and traits (one undoable step).\n\n            Allowed keys: variety_cultivar, notes and seed_packet_id (text);\n            current_height_cm and current_spread_cm (measured size, 0 to 10000\n            cm); custom_fields (an object of text to text, which replaces the\n            plant's custom fields; {} removes them); planting_date and removal_date (ISO\n            'YYYY-MM-DD'; the removal must follow the planting and both must\n            lie in the plan's date range); permaculture_layer (one of canopy,\n            sub_canopy, shrub, herbaceous, ground_cover, root, vine, unknown) and\n            functions (a list, possibly empty, of nitrogen_fixer,\n            dynamic_accumulator, pollinator_attractor, pest_deterrent,\n            ground_cover, mulch_maker, windbreak, hedgerow, animal_feed,\n            medicinal, dye, fiber). For the fields and dates, null, an empty text\n            or 0 for a size removes the value. Species fields (name, spread,\n            needs, ...) cannot be set here; choose a different species with\n            set_species.\n\n            The whole call is refused, and nothing changes, if a key is unknown, a\n            value is invalid, nothing would change, or the object is not a plant\n            (TREE, SHRUB or PERENNIAL) or is on a locked layer. One Ctrl+Z (or the\n            undo tool) undoes the whole call.\n\n            Args:\n                item_id: The plant's stable UUID (from list_objects/get_object).\n                details: Detail keys (listed above) to new values.\n            ",
+          "inputSchema": {
+            "properties": {
+              "details": {
+                "additionalProperties": true,
+                "title": "Details",
+                "type": "object"
+              },
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_id",
+              "details"
+            ],
+            "title": "set_plant_detailsArguments",
+            "type": "object"
+          },
+          "name": "set_plant_details",
+          "outputSchema": {
+            "description": "Result of set_object_properties, change_object_type or set_plant_details (#816).\n\nIts own model rather than a ``WriteResult`` action, so the shared write result's\nschema (and every other write tool's published output schema) stays unchanged.",
+            "properties": {
+              "action": {
+                "description": "The mutation performed.",
+                "enum": [
+                  "set_object_properties",
+                  "change_object_type",
+                  "set_plant_details"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "changed_item_ids": {
+                "description": "The objects the call changed; an object that already had the values is left out.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Changed Item Ids",
+                "type": "array"
+              },
+              "item_ids": {
+                "description": "Every object the call named.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              },
+              "undo_description": {
+                "description": "The undo menu's text for this step, named after the call's first change (e.g. 'Change name'); one undo (Ctrl+Z, or the undo tool) still reverses the whole call.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "item_ids",
+              "changed_item_ids"
+            ],
+            "title": "PropertyWriteResult",
             "type": "object"
           }
         },
@@ -16348,6 +17059,8 @@
         "nearest_objects",
         "measure_distance",
         "get_geometry",
+        "list_object_properties",
+        "get_plant_details",
         "list_layers",
         "get_history",
         "suggest_companions",
@@ -17790,6 +18503,81 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
+          "description": "One plant's details, as the app's Plant Details panel shows them.\n\n        'instance' holds this plant's own fields (variety, measured current\n        height and spread in cm, notes, custom fields, seed packet id),\n        'dates' its planting and removal dates, 'traits' its permaculture layer\n        and functions, and 'species' this plant's copy of its species data\n        (read only here). Change the first three with set_plant_details; choose\n        a different species with set_species.\n\n        Fails if the object is not a plant (a TREE, SHRUB or PERENNIAL).\n\n        Args:\n            item_id: The plant's stable UUID (from list_objects/get_object).\n        ",
+          "inputSchema": {
+            "properties": {
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_id"
+            ],
+            "title": "get_plant_detailsArguments",
+            "type": "object"
+          },
+          "name": "get_plant_details",
+          "outputSchema": {
+            "description": "One plant's details, as the Plant Details panel shows them (#816).",
+            "properties": {
+              "dates": {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "description": "planting_date and removal_date, ISO 'YYYY-MM-DD'; null = not set.",
+                "title": "Dates",
+                "type": "object"
+              },
+              "instance": {
+                "additionalProperties": true,
+                "description": "This plant's own fields: variety_cultivar, current_height_cm, current_spread_cm (cm), notes, custom_fields (text to text) and seed_packet_id. null = not set.",
+                "title": "Instance",
+                "type": "object"
+              },
+              "item_id": {
+                "description": "The plant's stable UUID.",
+                "title": "Item Id",
+                "type": "string"
+              },
+              "species": {
+                "additionalProperties": true,
+                "description": "This plant's copy of its species data, read only here; change the species itself with set_species.",
+                "title": "Species",
+                "type": "object"
+              },
+              "traits": {
+                "additionalProperties": true,
+                "description": "permaculture_layer (one value) and functions (a list), stored on this plant's copy of its species data.",
+                "title": "Traits",
+                "type": "object"
+              }
+            },
+            "required": [
+              "item_id",
+              "instance",
+              "dates",
+              "traits",
+              "species"
+            ],
+            "title": "PlantDetails",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
           "description": "Which plants in a bed disagree with its soil, and on what (US-D3.4).\n\n        `get_diagnostics` already reports a soil-mismatch FLAG per bed; this\n        returns the individual conflicting plants and the numbers behind those flags. The two agree by\n        construction — if they ever disagree, that is a bug worth reporting.\n\n        `reason_codes` are stable English machine keys, and they are what you\n        should reason with:\n\n            'ph_low' / 'ph_high'      the soil's pH is outside the plant's range\n            'n_high_demand'           the plant is a heavy N feeder and N is low\n            'p_high_demand'           the plant is a heavy P feeder and P is low\n            'k_high_demand'           the plant is a heavy K feeder and K is low\n\n        `reasons` holds the matching sentences, DISPLAY STRINGS in the user's\n        current UI language, paired positionally with `reason_codes`. Never parse\n        them — the numbers in them are formatted for a human.\n\n        Note the asymmetry the codes make explicit: a pH mismatch is reported for\n        ANY plant whose range the soil falls outside, whereas a nutrient\n        mismatch needs BOTH a heavy feeder AND a low reading. A plant absent from\n        this list is not necessarily happy — it may simply not have declared a\n        requirement that the soil breaks.\n\n        `beds` groups results by bed UUID. Each result has its own `coverage`,\n        `total` and `mismatches`. Per-bed `coverage` is 'no_soil_test' when\n        neither the bed nor the plan has a record: UNTESTED, not 'no disagreements'.\n\n        Top-level `coverage` is 'no_beds' for an empty plan, 'no_soil_test'\n        when all beds are untested, 'partial_soil_tests' when some are untested,\n        or 'ok' when every bed has an effective test. It is not a health rating.\n\n        Omit `bed_id` to check every soil-capable bed.\n\n        Read-only; no token required.\n\n        Args:\n            bed_id: Soil-capable bed UUID, or omit for every bed.\n            today: ISO reference date. Defaults to the real current date.\n        ",
           "inputSchema": {
             "properties": {
@@ -18865,6 +19653,171 @@
               "result"
             ],
             "title": "list_layersOutput",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "Every property this object has, with its current value, type, limits or allowed values.\n\n        These are the properties the app's Properties panel edits (name, label,\n        colours, fill pattern, stroke, grid, soil depth, container, height, roof,\n        spacing, text and font, ...); set them with set_object_properties using\n        the same keys. Colours are '#RRGGBB' or '#RRGGBBAA'. Lengths are in\n        centimetres whatever unit the user displays, except a shape's\n        stroke_width, which is in pixels (a line's is in cm). A null value means\n        automatic where the property allows null. 'object_types' lists the\n        types change_object_type accepts for this object.\n\n        Position, size, rotation, layer, stacking order and the bed link are not\n        listed here; they have their own tools (set_object_position,\n        resize_object, rotate_object, set_object_layer, arrange_object,\n        set_parent_bed). A plant's own details are read with get_plant_details.\n\n        Args:\n            item_id: The object's stable UUID (from list_objects/get_object).\n        ",
+          "inputSchema": {
+            "properties": {
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_id"
+            ],
+            "title": "list_object_propertiesArguments",
+            "type": "object"
+          },
+          "name": "list_object_properties",
+          "outputSchema": {
+            "$defs": {
+              "ObjectProperty": {
+                "description": "One property of one object, from the object property table (#816).",
+                "properties": {
+                  "choices": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The allowed values of a 'choice' property.",
+                    "title": "Choices"
+                  },
+                  "description": {
+                    "description": "What the property means, and its unit.",
+                    "title": "Description",
+                    "type": "string"
+                  },
+                  "exclusive_minimum": {
+                    "default": false,
+                    "description": "True when the minimum itself is not allowed.",
+                    "title": "Exclusive Minimum",
+                    "type": "boolean"
+                  },
+                  "key": {
+                    "description": "The property's key, as set_object_properties takes it.",
+                    "title": "Key",
+                    "type": "string"
+                  },
+                  "maximum": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The greatest allowed number (number and integer only).",
+                    "title": "Maximum"
+                  },
+                  "minimum": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The least allowed number (number and integer only).",
+                    "title": "Minimum"
+                  },
+                  "nullable": {
+                    "default": false,
+                    "description": "True when null is allowed; it means automatic (or not set).",
+                    "title": "Nullable",
+                    "type": "boolean"
+                  },
+                  "type": {
+                    "description": "How the value is written: text, true/false, a number, a whole number, a colour '#RRGGBB' or '#RRGGBBAA', or one of 'choices'.",
+                    "enum": [
+                      "text",
+                      "bool",
+                      "number",
+                      "integer",
+                      "color",
+                      "choice"
+                    ],
+                    "title": "Type",
+                    "type": "string"
+                  },
+                  "value": {
+                    "description": "The current value, in the form 'type' names.",
+                    "title": "Value"
+                  }
+                },
+                "required": [
+                  "key",
+                  "type",
+                  "value",
+                  "description"
+                ],
+                "title": "ObjectProperty",
+                "type": "object"
+              }
+            },
+            "description": "Every property one object has, and the types it can be changed to (#816).",
+            "properties": {
+              "item_id": {
+                "description": "The object's stable UUID.",
+                "title": "Item Id",
+                "type": "string"
+              },
+              "object_type": {
+                "description": "The object's current type.",
+                "title": "Object Type",
+                "type": "string"
+              },
+              "object_types": {
+                "description": "The types change_object_type accepts for this object (empty when its type cannot be changed).",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Object Types",
+                "type": "array"
+              },
+              "properties": {
+                "description": "Every property the object has, in the Properties panel's order.",
+                "items": {
+                  "$ref": "#/$defs/ObjectProperty"
+                },
+                "title": "Properties",
+                "type": "array"
+              }
+            },
+            "required": [
+              "item_id",
+              "object_type",
+              "properties",
+              "object_types"
+            ],
+            "title": "ObjectProperties",
             "type": "object"
           }
         },

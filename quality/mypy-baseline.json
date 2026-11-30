@@ -234,7 +234,7 @@
         "src/open_garden_planner/ui/panels/layers_panel.py": 5,
         "src/open_garden_planner/ui/panels/plant_database_panel.py": 59,
         "src/open_garden_planner/ui/panels/plant_search_panel.py": 4,
-        "src/open_garden_planner/ui/panels/properties_panel.py": 75,
+        "src/open_garden_planner/ui/panels/properties_panel.py": 73,
         "src/open_garden_planner/ui/theme.py": 1,
         "src/open_garden_planner/ui/views/harvest_view.py": 2,
         "src/open_garden_planner/ui/views/planting_calendar_view.py": 22,

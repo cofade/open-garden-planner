@@ -238,6 +238,14 @@ def test_choices_and_booleans_and_text() -> None:
         BY_KEY["name"].validate(RECT, 5)
 
 
+def test_a_choice_refusal_writes_json_not_python() -> None:
+    """The agent writes null, not None: the refusal names the choices its way."""
+    with pytest.raises(PropertyRefused) as refused:
+        BY_KEY["roof_style"].validate(POSITIVE["roof_style"], "mansard")
+    assert "null" in str(refused.value) and "None" not in str(refused.value)
+    assert '"mansard"' in str(refused.value)
+
+
 def test_a_request_is_checked_as_a_whole() -> None:
     assert validate_request(RECT, {"name": "North", "fill_color": "#00ff00"}) == {
         "name": "North", "fill_color": "#00FF00"}
@@ -319,6 +327,12 @@ NEGATIVE: dict[str, ItemFacts] = {
 }
 
 
+def test_a_callout_has_no_label_switch() -> None:
+    """A callout draws no name label and saves no label_visible (#816 review)."""
+    assert not BY_KEY["label_visible"].applies(CALLOUT)
+    assert BY_KEY["name"].applies(CALLOUT)
+
+
 def test_every_key_has_a_rule_case() -> None:
     assert set(POSITIVE) == set(BY_KEY) == set(NEGATIVE)
 
@@ -335,4 +349,4 @@ def test_a_reference_point_a_group_and_a_text_note_keep_their_own_panels() -> No
     assert properties_for(GROUP) == ()
     assert {s.key for s in properties_for(TEXT)} == {
         "text_content", "font_family", "font_size_cm", "bold", "italic", "text_color"}
-    assert {s.key for s in properties_for(CALLOUT)} == {"name", "label_visible", "text_content"}
+    assert {s.key for s in properties_for(CALLOUT)} == {"name", "text_content"}  # no label: #816

@@ -46,6 +46,27 @@ class TestPropertiesPanel:
         # Panel should show properties
         assert panel._form_layout.rowCount() > 0
 
+    def test_a_callout_offers_no_label_switch(self, qtbot):
+        """A callout draws no name label and does not save one, so the panel offers no
+        "Show label" switch for it (#816 review: the table and the panel agree)."""
+        from open_garden_planner.ui.canvas.items import CalloutItem
+
+        panel = PropertiesPanel()
+        panel.set_selected_items([CalloutItem(QPointF(0, 0), QPointF(80, -60), content="Look")])
+        labels = []
+        for row in range(panel._form_layout.rowCount()):
+            label = panel._form_layout.itemAt(row, QFormLayout.ItemRole.LabelRole)
+            if label is not None and isinstance(label.widget(), QLabel):
+                labels.append(label.widget().text())
+        assert "Label:" not in labels
+        panel.set_selected_items([RectangleItem(0, 0, 100, 50)])
+        assert any(
+            isinstance(w, QLabel) and w.text() == "Label:"
+            for w in (panel._form_layout.itemAt(r, QFormLayout.ItemRole.LabelRole).widget()
+                      for r in range(panel._form_layout.rowCount())
+                      if panel._form_layout.itemAt(r, QFormLayout.ItemRole.LabelRole))
+        )
+
     def test_selected_legacy_null_name_uses_an_empty_editor(self, qtbot):
         from PyQt6.QtWidgets import QLineEdit
 

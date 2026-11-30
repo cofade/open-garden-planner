@@ -34,7 +34,7 @@ from dataclasses import dataclass
 from functools import partial
 from typing import Any
 
-from PyQt6.QtGui import QColor
+from PyQt6.QtGui import QColor, QPen
 from PyQt6.QtWidgets import QGraphicsItem
 
 from open_garden_planner.core import container_model as cm
@@ -56,6 +56,7 @@ from open_garden_planner.core.item_look import (
 )
 from open_garden_planner.core.object_properties import (
     BY_KEY,
+    TEXTURED_PATH_STYLES,
     ItemFacts,
     PropertyRefused,
     PropertySpec,
@@ -88,6 +89,10 @@ from open_garden_planner.ui.canvas.items import (
     RectangleItem,
     TextItem,
 )
+from open_garden_planner.ui.canvas.items.garden_item import (
+    DEFAULT_GRID_ENABLED,
+    DEFAULT_GRID_SPACING_CM,
+)
 from open_garden_planner.ui.canvas.roof_ridge_link import linked_ridge, refresh_ridge_visibility
 from open_garden_planner.ui.plant_traits import apply_trait
 
@@ -97,7 +102,9 @@ __all__ = [
     "color_from_text",
     "color_to_text",
     "item_facts",
+    "instance_state",
     "lifetime_date_command",
+    "plant_instance",
     "reference_point_command",
     "trait_command",
     "object_type_command",
@@ -207,7 +214,35 @@ def _apply_fill_transform(itm: Any, val: Any) -> None:
     itm.setBrush(create_pattern_brush(pattern, color, val))
 
 
+@dataclass(frozen=True)
+class _StrokeState:
+    """A stroke key's undo value: the attribute AND the pen, each as it was.
+
+    A sprite-painted item keeps its type's stroke colour and width in the attribute
+    but paints, and saves, an empty pen (``core/project.py`` writes ``pen()``). The
+    two differ, so the undo restores both instead of writing the attribute into the
+    pen (#816 review round 2).
+    """
+
+    attribute: str
+    value: Any
+    pen: QPen
+
+
+def _stroke_state(attribute: str) -> Callable[[Any], _StrokeState]:
+    return lambda it: _StrokeState(attribute, getattr(it, attribute, None), QPen(it.pen()))
+
+
+def _restore_stroke(itm: Any, state: _StrokeState) -> None:
+    if hasattr(itm, state.attribute):
+        setattr(itm, state.attribute, state.value)
+    itm.setPen(QPen(state.pen))
+
+
 def _apply_stroke_color(itm: Any, val: Any) -> None:
+    if isinstance(val, _StrokeState):
+        _restore_stroke(itm, val)
+        return
     if hasattr(itm, "stroke_color"):
         itm.stroke_color = val
     pen = itm.pen()
@@ -216,6 +251,9 @@ def _apply_stroke_color(itm: Any, val: Any) -> None:
 
 
 def _apply_stroke_width(itm: Any, val: Any) -> None:
+    if isinstance(val, _StrokeState):
+        _restore_stroke(itm, val)
+        return
     if hasattr(itm, "stroke_width"):
         itm.stroke_width = val
     pen = itm.pen()
@@ -266,6 +304,25 @@ def _apply_windows_lit(itm: Any, value: Any) -> None:
     itm.update()
 
 
+def _grid_writer(attribute: str, key: str, default: Any) -> Callable[[Any, Any], None]:
+    """Write a grid attribute; ``None`` (the undo of a never-set value) restores the
+    default AND removes the metadata key the setter writes (#816: a save after the
+    undo is the save before the write)."""
+
+    def apply(itm: Any, value: Any) -> None:
+        if value is None:
+            setattr(itm, attribute, default)
+            itm.metadata.pop(key, None)
+        else:
+            setattr(itm, attribute, value)
+
+    return apply
+
+
+def _grid_undo(key: str, attribute: str) -> Callable[[Any], Any]:
+    return lambda it: getattr(it, attribute) if key in it.metadata else None
+
+
 def _cm_value(value: float) -> int | float:
     return int(value) if float(value).is_integer() else value
 
@@ -288,6 +345,9 @@ class _Access:
     apply: Callable[[Any, Any], None]
     native: Callable[[Any, Any], Any] = lambda _item, value: value
     shown: Callable[[Any], Any] | None = None
+    #: The value the undo restores when it differs from ``stored`` (``None`` for a
+    #: metadata key the item does not hold yet, so the undo removes it again).
+    undo_value: Callable[[Any], Any] | None = None
 
 
 def _enum_native(enum: Any) -> Callable[[Any, Any], Any]:
@@ -348,12 +408,14 @@ _ACCESS: dict[str, _Access] = {
     "stroke_color": _Access(
         stored=_stroke_color, apply=_apply_stroke_color, native=_color_native,
         shown=lambda it: color_to_text(_stroke_color(it)),
+        undo_value=_stroke_state("stroke_color"),
     ),
     "stroke_width": _Access(
         stored=lambda it: it.stroke_width if hasattr(it, "stroke_width") else it.pen().widthF(),
         apply=_apply_stroke_width, native=lambda _it, v: float(v),
         shown=lambda it: (it.stroke_width if getattr(it, "stroke_width", None)
                           else it.pen().widthF()),
+        undo_value=_stroke_state("stroke_width"),
     ),
     "stroke_style": _Access(
         stored=lambda it: it.stroke_style if hasattr(it, "stroke_style") else StrokeStyle.SOLID,
@@ -367,10 +429,16 @@ _ACCESS: dict[str, _Access] = {
         native=_enum_native(PathFenceStyle),
         shown=lambda it: it.path_fence_style.name,
     ),
-    "grid_enabled": _Access(stored=lambda it: it.grid_enabled, apply=_setter("grid_enabled")),
+    "grid_enabled": _Access(
+        stored=lambda it: it.grid_enabled,
+        apply=_grid_writer("grid_enabled", "grid_enabled", DEFAULT_GRID_ENABLED),
+        undo_value=_grid_undo("grid_enabled", "grid_enabled"),
+    ),
     "grid_spacing_cm": _Access(
-        stored=lambda it: it.grid_spacing, apply=_setter("grid_spacing"),
+        stored=lambda it: it.grid_spacing,
+        apply=_grid_writer("grid_spacing", "grid_spacing", DEFAULT_GRID_SPACING_CM),
         native=lambda _it, v: float(v),
+        undo_value=_grid_undo("grid_spacing", "grid_spacing"),
     ),
     "soil_depth_cm": _Access(
         stored=lambda it: it.metadata.get("soil_depth_cm"),
@@ -528,6 +596,8 @@ def property_command(item: Any, key: str, value: Any, *, old: Any = _UNSET) -> C
     before = access.stored(item) if old is _UNSET else old
     if new == before:
         return None
+    if old is _UNSET and access.undo_value is not None:
+        before = access.undo_value(item)
     return _command(item, spec, before, new, access.apply)
 
 
@@ -599,21 +669,25 @@ def register_live_edit(item: Any, key: str, value: Any, old: Any) -> bool:
     return True
 
 
-def _stroke_commands(item: Any, normalised: Mapping[str, Any]) -> list[Command]:
-    """The request's other keys, against the item as the preset leaves it."""
+def _key_commands(item: Any, normalised: Mapping[str, Any]) -> list[Command]:
+    """The commands of a request's keys other than the preset, against the item as it
+    is now (after a preset's trial execute, as the preset leaves it). Keys that share
+    a ``spec.group`` become ONE command per group."""
     out: list[Command] = []
-    grouped: dict[str, Any] = {}
+    grouped: dict[str, dict[str, Any]] = {}
     for key, value in normalised.items():
         if key == "path_fence_style":
             continue
-        if BY_KEY[key].group is not None:
-            grouped[key] = value
+        spec = BY_KEY[key]
+        if spec.group is not None:
+            grouped.setdefault(spec.group, {})[key] = value
             continue
         command = property_command(item, key, value)
         if command is not None:
             out.append(command)
-    if grouped:
-        command = _group_command(item, "fill_transform", grouped, item_facts(item))
+    facts = item_facts(item)
+    for group, group_values in grouped.items():
+        command = _group_command(item, group, group_values, facts)
         if command is not None:
             out.append(command)
     return out
@@ -627,6 +701,35 @@ def _dedupe(items: Iterable[Any]) -> list[Any]:
             seen.add(id(item))
             out.append(item)
     return out
+
+
+def _validate_with_preset(
+    facts: ItemFacts, values: Mapping[str, Any]
+) -> tuple[ItemFacts, dict[str, Any]]:
+    """Validate a request whose keys may depend on the path/fence preset it sets.
+
+    A textured path (``TEXTURED_PATH_STYLES``) carries a pattern transform and a
+    plain line does not, and the preset is applied before the other keys. So
+    ``path_fence_style`` is checked first and every other key against the facts
+    of the line as the preset leaves it. Returns those facts and the values.
+    """
+    if "path_fence_style" not in values:
+        return facts, validate_request(facts, values)
+    preset = validate_request(facts, {"path_fence_style": values["path_fence_style"]})
+    after = dataclasses.replace(facts, path_fence_style=preset["path_fence_style"])
+    others = {key: value for key, value in values.items() if key != "path_fence_style"}
+    # a key the line has now but loses with the preset: say why
+    lost = [key for key in others
+            if key in BY_KEY and BY_KEY[key].applies(facts) and not BY_KEY[key].applies(after)]
+    if lost:
+        raise PropertyRefused(
+            "not_applicable",
+            f"With path_fence_style {preset['path_fence_style']} the line has no "
+            f"{', '.join(lost)}; only {', '.join(sorted(TEXTURED_PATH_STYLES))} carry a "
+            "pattern transform.",
+        )
+    rest = validate_request(after, others)
+    return after, {key: (preset | rest)[key] for key in values}
 
 
 def apply_object_properties(items: Iterable[QGraphicsItem], values: Mapping[str, Any]) -> Command:
@@ -649,12 +752,10 @@ def apply_object_properties(items: Iterable[QGraphicsItem], values: Mapping[str,
         raise PropertyRefused("no_properties", "Name at least one property to set.")
     checked = []
     for item in targets:
-        facts = item_facts(item)
         agent_values = {key: _agent_form(value) for key, value in values.items()}
-        checked.append((item, facts, validate_request(facts, agent_values)))
+        checked.append((item, *_validate_with_preset(item_facts(item), agent_values)))
     commands: list[Command] = []
-    for item, facts, normalised in checked:
-        grouped: dict[str, dict[str, Any]] = {}
+    for item, _facts, normalised in checked:
         if "path_fence_style" in normalised:
             # A preset sets the line's colour and width too, so it goes first and
             # the stroke values of the same request are written over it: the
@@ -663,22 +764,13 @@ def apply_object_properties(items: Iterable[QGraphicsItem], values: Mapping[str,
             if preset is not None:
                 commands.append(preset)
                 preset.execute()  # the stroke commands below read the preset's look
-                stroke = _stroke_commands(item, normalised)
-                preset.undo()
+                try:
+                    stroke = _key_commands(item, normalised)
+                finally:
+                    preset.undo()  # nothing is changed here, also when a build raises
                 commands.extend(stroke)
                 continue
-        for key, value in normalised.items():
-            spec = BY_KEY[key]
-            if spec.group is not None:
-                grouped.setdefault(spec.group, {})[key] = value
-                continue
-            command = property_command(item, key, value)
-            if command is not None:
-                commands.append(command)
-        for group, group_values in grouped.items():
-            command = _group_command(item, group, group_values, facts)
-            if command is not None:
-                commands.append(command)
+        commands.extend(_key_commands(item, normalised))
     if not commands:
         raise PropertyRefused(
             "unchanged", "Every object already has these values; nothing was changed."
@@ -709,8 +801,9 @@ def _apply_type_state(itm: Any, state: dict[str, Any]) -> None:
     """The item derives its own pen and brush from its new type (``_setup_styling``).
 
     A sprite-painted type gets the empty pen and brush a freshly drawn item of that
-    type has (measured for #816: the Properties panel's own path left a solid
-    brush and pen on 30 of 50 shape/type pairs).
+    type has (measured for #816: of the 54 pairs of a filled shape kind and a type
+    ``get_valid_types_for_shape`` allows it, 30 are drawn with no pen and no brush,
+    and the Properties panel's own path left a solid brush and pen on those 30).
     """
     for key, value in state.items():
         if hasattr(itm, key):
@@ -814,22 +907,54 @@ def trait_command(item: Any, field: str, value: Any, *, checked: bool = True) ->
         shape = "a list of" if field == "functions" else "one of"
         raise PropertyRefused("invalid_value",
                               f"{field} must be {shape} {', '.join(sorted(allowed))}.")
+    if checked and field == "functions":
+        value = list(dict.fromkeys(value))  # a repeated function is stored once, first place
     species = item.metadata.get("plant_species")
     if not isinstance(species, dict):
         return None
     old = species.get(field, "unknown" if field == "permaculture_layer" else [])
     if old == value:
         return None
+    # an absent key is restored as absent (``apply_trait`` removes it for None)
+    stored = deepcopy(species[field]) if field in species else None
     return ChangePropertyCommand(
-        item, field, deepcopy(old), deepcopy(value), partial(apply_trait, field=field)
+        item, field, stored, deepcopy(value), partial(apply_trait, field=field)
     )
 
 
-def _apply_date(item: Any, value: str | None, *, field: str) -> None:
+def plant_instance(metadata: Mapping[str, Any]) -> dict[str, Any]:
+    """THE read of a plant's ``plant_instance``: a copy of the dict, or ``{}`` when the
+    key is absent or holds anything else (``null`` in a hand-edited or legacy file)."""
+    value = metadata.get("plant_instance")
+    return dict(value) if isinstance(value, dict) else {}
+
+
+def instance_state(metadata: Mapping[str, Any]) -> str:
+    """How ``plant_instance`` is stored: ``"absent"``, ``"dict"`` or ``"other"`` (a
+    ``null``); an undo that empties the dict puts back what was there."""
+    if "plant_instance" not in metadata:
+        return "absent"
+    return "dict" if isinstance(metadata["plant_instance"], dict) else "other"
+
+
+def _apply_date(item: Any, value: str | None, *, field: str, was: str = "dict") -> None:
+    """Write one lifetime date; ``None`` removes it.
+
+    ``was``: how ``plant_instance`` was stored when the command was built
+    (:func:`instance_state`). A removal that leaves the dict empty restores an
+    absent key or a ``null`` (the undo of a first date restores the item exactly,
+    #816).
+    """
     item.prepareGeometryChange()
-    instance = item.metadata.setdefault("plant_instance", {})
+    instance = item.metadata.get("plant_instance")
+    if not isinstance(instance, dict):
+        instance = item.metadata["plant_instance"] = {}
     if value is None:
         instance.pop(field, None)
+        if not instance and was == "absent":
+            item.metadata.pop("plant_instance", None)
+        elif not instance and was == "other":
+            item.metadata["plant_instance"] = None
     else:
         instance[field] = value
     scene = item.scene()
@@ -849,30 +974,45 @@ def lifetime_date_command(
     Raises:
         PropertyRefused: ``unknown_property``; ``invalid_value`` for a text that is
             no ISO date, a date outside the plan's range, or a removal that does
-            not follow the planting. The message is the one the panel reports.
+            not follow the planting. Each message says what to send instead (the
+            panel shows its own translated text for any of them).
     """
     if field not in DATE_LABELS:
-        raise PropertyRefused("unknown_property", "not a plant lifetime date")
-    current = dict(item.metadata.get("plant_instance") or {}) if instance is None else dict(instance)
+        raise PropertyRefused(
+            "unknown_property", f"{field!r} is not a plant date; use planting_date or removal_date."
+        )
+    current = plant_instance(item.metadata) if instance is None else dict(instance)
     candidate = dict(item.metadata)
     current[field] = value
     candidate["plant_instance"] = current
     parsed = instance_date(candidate, field)
     if value is not None and parsed is None:
-        raise PropertyRefused("invalid_value", "invalid ISO date")
-    old = (item.metadata.get("plant_instance") or {}).get(field)
+        raise PropertyRefused(
+            "invalid_value",
+            f"{field} {value!r} is no date; use YYYY-MM-DD, or null to remove it.",
+        )
+    old = plant_instance(item.metadata).get(field)
     if old == value and instance is None:
         return None  # before the range checks, as before: a legacy date stays editable
     if parsed is not None and not MIN_PLAN_DATE <= parsed <= MAX_PLAN_DATE:
-        raise PropertyRefused("out_of_range", "date outside supported plan range")
+        raise PropertyRefused(
+            "out_of_range",
+            f"{field} {value} is outside the supported plan range; use a date from "
+            f"{MIN_PLAN_DATE.isoformat()} to {MAX_PLAN_DATE.isoformat()}.",
+        )
     start = instance_date(candidate, "planting_date")
     end = instance_date(candidate, "removal_date")
     if start is not None and end is not None and end <= start:
-        raise PropertyRefused("invalid_value", "removal must follow planting")
+        raise PropertyRefused(
+            "invalid_value",
+            f"The removal date must be after the planting date: removal {end.isoformat()} "
+            f"is not after planting {start.isoformat()}.",
+        )
     if old == value:
         return None
     return ChangePropertyCommand(
-        item, DATE_LABELS[field], old, value, partial(_apply_date, field=field)
+        item, DATE_LABELS[field], old, value,
+        partial(_apply_date, field=field, was=instance_state(item.metadata)),
     )
 
 

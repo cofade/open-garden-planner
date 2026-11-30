@@ -41,7 +41,7 @@ checks rather than reviewer memory to keep it that way.
 | Naming | `verb_noun`. A plural noun means the tool takes `item_ids` and is still one undo step. `set_...` tools are idempotent (superseded by the #812 addendum below: idempotency is declared per tool, not read off the name). Parameters are flat and optional; no `oneOf` unions. |
 | Tool budget | About **110 tools** in total (confirmed by the owner, 2026-11-09). One table-driven tool (`set_object_properties`, `set_app_setting`, `set_view_state`) is preferred over many near-identical ones; elsewhere one tool per shape of parameters. |
 | Toolsets | Tools belong to named groups: **core, cad, garden, library, files, view, settings** (names confirmed by the owner, 2026-11-09). A client may ask for a subset in its connect URL; the default is all tools. This is a convenience for small clients, **not a security boundary**. |
-| Gates | Seven gates, each a test in the required "Test" check, each with a test proving it fails on a planted violation. **G1**: commands are constructed and pushed onto the undo stack only inside `ui/operations/`; old sites are counted and the count may only go down. **G2**: the same for changes that bypass the undo stack (`ProjectManager` setters, `mark_dirty`, writes to app-wide libraries and to settings). **G3**: the generic property command is used only from one shared property table. **G4**: every operation has an MCP tool or a listed exemption; every tool's operation exists; unused exemptions fail. **G5**: every tool has a scenario run through a real MCP client; for writes the harness checks one undo step, that undo restores the plan, that redo re-applies it, and which commands really ran. **G6**: operations never reference dialogs or message boxes. **G7**: new menu entries, buttons, widget connections and key handlers declare the operation they trigger, or state that they are view-only and why; old undeclared sites are counted and the count may only go down. |
+| Gates | Seven gates, each a test in the required "Test" check, each with a test proving it fails on a planted violation. **G1**: commands are constructed and pushed onto the undo stack only inside `ui/operations/`; old sites are counted and the count may only go down. **G2**: the same for changes that bypass the undo stack (`ProjectManager` setters, `mark_dirty`, writes to app-wide libraries and to settings). **G3**: the generic property command (`ChangePropertyCommand`) is constructed in one module only, the property table's applicator (a path rule since #816; see that addendum). **G4**: every operation has an MCP tool or a listed exemption; every tool's operation exists; unused exemptions fail. **G5**: every tool has a scenario run through a real MCP client; for writes the harness checks one undo step, that undo restores the plan, that redo re-applies it, and which commands really ran. **G6**: operations never reference dialogs or message boxes. **G7**: new menu entries, buttons, widget connections and key handlers declare the operation they trigger, or state that they are view-only and why; old undeclared sites are counted and the count may only go down. |
 | Limits of the gates | G1 to G6 anchor on where data **changes**, a small countable set of places, so they catch the ordinary mistake of shipping a data change without a tool. They **catch mistakes, not deliberate evasion**: the scan reads names, not types, and its known holes are listed in the #814 addendum. An action that only changes the view (zoom, an overlay, the 3D camera) has no such chokepoint: **G7 only forces a declaration, it cannot prove the declaration true.** |
 | Exemptions | An action that deliberately has no tool needs an entry with a category from a **closed list** and a written reason. CI fails when the list grows unless the pull request carries the GitHub label **`agent-parity-exemption`**, which only the owner applies; agents never apply it. The label is a visible barrier, not a lock: what counts is that the owner merges by hand. |
 | Never exposed | No tool may read or change the Agent API's own settings (enabled, port, allow writes, token) or any stored API key. An agent must never be able to give itself access. |
@@ -377,3 +377,101 @@ itself. It makes forgetting impossible; it cannot prove the declaration true.
   `op="record_soil_test"`; Amendment Plan, Shopping List and Reference point are view-only
   (they open a window or arm a tool; the writes inside are their own, still counted entries).
   `qaction` and `connect:triggered` each fell by 4.
+
+
+## ADR-084 addendum: the object property table, type change and plant details (#816)
+
+Issue #816 implements the "one table-driven tool" preference of the "Tool budget" row and
+gate G3. Decisions taken on the way, in part 1 (the table) and part 2 (the tools):
+
+- **One table, one applicator.** `core/object_properties.py` (Qt-free) holds one
+  `PropertySpec` per property the Properties panel edits: tool key, undo label (a literal
+  the translation scanner reads), value type, limits or choices, nullable, and the rule
+  over `ItemFacts` that says which objects have it. `ui/object_property_apply.py` is the
+  Qt half: it reads a key from an item, turns an agent value into the item's form and
+  builds the command. The issue named `ui/operations/properties.py` for that half; it
+  stayed outside `ui/operations/` because it is a builder the GUI calls with its
+  selection, not an operation, and `ui/operations/properties.py` holds the five
+  operations. Two rows beyond the issue's table: `area_label_visible` (it IS saved in the
+  plan file, so it is an ordinary undoable property and needed no new key; one new undo
+  label, "area label visibility") and `windows_lit` (#806). `font_size_cm` is the font's
+  height on the plan in cm, what the panel shows (#836), not the stored `font_size`; it
+  snaps to whole points. `soil_depth_cm` is a number, not an integer: an imperial field
+  sends 18 in as 45.72 cm. A text note, a group and a reference point have no generic
+  properties (ADR-080: a reference point's own editor stays its only one).
+- **Gate G3 is a path rule.** What the gate enforces: `ChangePropertyCommand(` is
+  constructed only in `ui/object_property_apply.py`; anywhere else is counted against a
+  baseline of zero. It does not check that a construction reads the table, and four of
+  the module's builders do not: `trait_command` and `lifetime_date_command` (the Plant
+  Details panel's traits and dates), `reference_point_command` (ADR-080's own editor)
+  and `object_type_command` (a line's type change carries the whole line look). They
+  live in this module because the class is used for more than the table, and one
+  module that holds every construction is what a path rule can check; a rule that each
+  construction "comes from the table" could not be enforced. G1 still counts the
+  applicator's sites, as it is outside `ui/operations/`.
+- **The five tools.** `list_object_properties` (read, `core`), `set_object_properties`
+  (write, `core`), `change_object_type` (write, `core`), `get_plant_details` (read,
+  `garden`) and `set_plant_details` (write, `garden`), in `agent_api/tools/properties.py`,
+  registered after `geometry`. Each write resolves every id with the shared refusal rules
+  (`resolve_item`; `resolve_plant` for plant details) before a command is built; the reads
+  use `resolve_read_item`, so a locked object can be read. The GUI does not go through
+  the id-resolving operations; it calls the same item-level builders with its selection
+  (as #813's delete does). All three writes are `additive=False, idempotent=True`: a
+  repeat of the same call is refused with the plan untouched. The operation raises
+  `PropertyRefused` with the code `unchanged`, which the in-process callers and tests
+  read; the code does not cross MCP, where an agent sees only the refusal's English
+  message ("... already ..."), as for every other tool. A real MCP
+  client repeats each of them (`test_agent_api_idempotent_hints.py`), including a
+  preset-plus-stroke call and a font height that snaps; that guard reads the idempotent
+  tools from every registration, not a module list, and every module in
+  `agent_api/tools/` must register something. A path/fence preset is applied before the
+  call's other keys, so they are validated against the line as the preset leaves it (a
+  plain line given `GRAVEL_PATH` and a pattern scale is accepted; a gravel line given
+  `NONE` and a pattern scale is refused). Results use new models
+  (`ObjectProperties`, `PlantDetails`, `PropertyWriteResult`), not new `WriteResult.action`
+  values as the issue's step 4 suggested, for #813's reason: no other write tool's
+  published output schema moves. The snapshot diff is the five tools alone.
+- **`set_symbol_parameters` is not built.** Smart Symbols were removed (#1030/#1022);
+  there is no symbol parameter to set and no GUI action to match.
+- **Species fields wait for #822** (owner decision, option (c), 2026-11-29). The GUI writes
+  the app-wide plant library first, which no undo reverses. `set_plant_details` therefore
+  takes one flat `details` object (instance fields, dates, traits) instead of the issue's
+  `instance`/`species` pair; a species key is refused as unknown.
+- **One type-change body; the panel now agrees with the menu.** The Properties panel's
+  Type combo, the context menu's Change Type and `change_object_type` all run
+  `ui/operations/properties.run_object_type_change`. The panel had its own apply path,
+  which left a solid brush and pen on a sprite-painted type (30 of 54 shape/type pairs,
+  measured), where the menu and a freshly drawn item have none. It now gives the same item.
+  The colours a type change sets (the new type's `get_style`) are unchanged; what changes
+  for those 30 pairs is the pen and brush the item paints with (a sprite paints over
+  them) and so the `stroke_color`/`stroke_width` a save writes, which are now a freshly
+  drawn item's.
+- **Several lines: one undo step.** Change Type on several selected lines was one step per
+  line, kept (not chosen) by #545 while shapes were already one step. It is now one step,
+  in the GUI and for the agent, the "same undo granularity" this ADR requires;
+  `test_line_appearance_history` was updated to pin it.
+- **Five canvas edits became undoable** (part 1): Show/Hide Grid, Edit Label, Show Area,
+  editing a text note in place (`TextItem.finish_editing`) and a callout in place each take
+  their command from the table. A placing tool starts the editor with `undoable=False`, so
+  a new note's first typing stays part of its placement step (#827/#909).
+- **Plant details.** `ui/plant_details_apply.plant_details_command` validates instance
+  fields, dates (against the request's own result and the plan range) and traits first,
+  and builds ONE command; the Plant Details panel's single-field edit uses the same rule.
+  Traits on a plant without a species snapshot are refused (`not_applicable`, "give it a
+  species with set_species first"), and the undo of a trait the snapshot never stored
+  removes the key again instead of leaving an empty default. An empty text removes a
+  date as it removes an instance field; a repeated function is stored once, in its first
+  place. One undo restores the saved item exactly: a plant with no `plant_instance` key
+  has none again after the undo (`PlantInstanceEditCommand` takes `None` for an absent
+  instance; a first date's undo removes the emptied dict, and a `null` instance from a
+  hand-edited file is read as `{}` and put back as `null`). One table in
+  `test_property_operations.py` pins this for every builder, from a fresh and a reloaded
+  item, and a sweep writes every table key on every one of 21 kinds it applies to. The
+  sweep found that a stroke key's undo wrote a sprite-painted item's style attribute
+  into its pen (the undo now restores the attribute and the pen separately) and that a
+  callout's label switch saved nothing (a callout no longer lists it, in the table or
+  the panel).
+- **Left as they are.** The undo entry of a multi-key `set_object_properties` is named
+  after its first change ("Change name"), because a new name would be a new translated
+  string for no change in behaviour. The panel's numeric fields still push one step per
+  value change; `merge_from` exists only on the Plant Details commands.

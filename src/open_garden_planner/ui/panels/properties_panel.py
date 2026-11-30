@@ -866,8 +866,12 @@ class PropertiesPanel(QWidget):
                 lambda e=name_edit, it=item: self._load_name_editor(e, it.name),
             )
 
-        # Show Label checkbox
-        if hasattr(item, 'label_visible'):
+        # Show Label checkbox: where the property table says the object has one (a
+        # callout draws no name label, #816)
+        from open_garden_planner.core.object_properties import BY_KEY
+        from open_garden_planner.ui.object_property_apply import item_facts
+
+        if hasattr(item, 'label_visible') and BY_KEY["label_visible"].applies(item_facts(item)):
             label_check = QCheckBox(self.tr("Show label on canvas"))
             label_check.setChecked(item.label_visible)
             label_check.toggled.connect(
@@ -2497,12 +2501,6 @@ class PropertiesPanel(QWidget):
                 spin.blockSignals(False)
 
         self._register_refresh(angle_spin, _refresh_transform)
-
-    def _capture_item_state(self, item: QGraphicsItem) -> dict:
-        return self._property_edits._capture_item_state(item)
-
-    def _apply_item_state(self, item: QGraphicsItem, state: dict) -> None:
-        return self._property_edits._apply_item_state(item, state)
 
     def _on_position_changed(
         self, item: QGraphicsItem, x_spin: QDoubleSpinBox, y_spin: QDoubleSpinBox

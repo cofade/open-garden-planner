@@ -323,6 +323,11 @@ IDEMPOTENT_WRITES = frozenset(
         "reorder_layers",  # #813; the same order again is refused ("unchanged")
         "set_object_position",
         "delete_object",
+        # #816: a repeat of the same call is refused ("unchanged"), plan untouched
+        # (pinned by tests/unit/test_property_operations.py)
+        "set_object_properties",
+        "change_object_type",
+        "set_plant_details",
     }
 )
 
@@ -334,7 +339,7 @@ def surface() -> Any:
 
 def test_every_tool_states_effect_gate_and_toolset(surface: Any) -> None:
     tools = [x for x in surface.registrations if x.kind == "tool"]
-    assert len(tools) == 59  # reorder_layers joined in #813
+    assert len(tools) == 64  # reorder_layers joined in #813, the five property tools in #816
     for x in tools:
         assert x.effect in EFFECTS, x
         assert x.gate in GATES, x
@@ -342,6 +347,22 @@ def test_every_tool_states_effect_gate_and_toolset(surface: Any) -> None:
         assert x.module.startswith("open_garden_planner.agent_api.tools."), x
     listed = {t.name for t in asyncio.run(surface.list_tools())}
     assert listed == {x.name for x in tools}
+
+
+def test_every_tools_module_registers_into_the_surface(surface: Any) -> None:
+    """Every module in ``agent_api/tools/`` (found on disk, not listed) registers at
+    least one tool, resource or prompt, so a new module cannot be left unwired, and
+    the guards that read the registrations (idempotent repeats, hints) see it."""
+    from pathlib import Path
+
+    import open_garden_planner.agent_api.tools as tools_package
+
+    on_disk = {
+        path.stem for path in Path(tools_package.__file__).parent.glob("*.py")
+        if path.stem != "__init__"
+    }
+    registered = {x.module.rsplit(".", 1)[-1] for x in surface.registrations}
+    assert on_disk == registered
 
 
 def test_resources_and_prompts_are_recorded(surface: Any) -> None:

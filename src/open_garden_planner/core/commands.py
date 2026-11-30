@@ -1601,6 +1601,11 @@ class ChangePropertyCommand(Command):
         self._apply_func = apply_func
 
     @property
+    def item(self) -> QGraphicsItem:
+        """The one item this command writes (``changed_item_ids`` of a #816 tool)."""
+        return self._item
+
+    @property
     def description(self) -> str:
         """Human-readable description.
 
@@ -1705,6 +1710,11 @@ class ChangeObjectTypeCommand(Command):
         self._old_ridge_id = (
             metadata.get("ridge_item_id") if isinstance(metadata, dict) else None
         )
+
+    @property
+    def item(self) -> QGraphicsItem:
+        """The one item this command writes (``changed_item_ids`` of a #816 tool)."""
+        return self._item
 
     @property
     def description(self) -> str:
@@ -2242,6 +2252,11 @@ class PlantInstanceEditCommand(Command):
     (``current_spread_cm``, ``current_height_cm``, ``planting_date``) trigger
     ``prepareGeometryChange`` before the write so the scene index does not
     keep the old rect.
+
+    ``old_instance`` is ``None`` when the plant had no ``plant_instance`` key: the
+    undo then removes the key again, so a save after the undo is the save before
+    the edit (#816). ``old_null``: the key held ``null`` (a hand-edited or legacy
+    file; a reload keeps it), which the undo writes back.
     """
 
     _GEOMETRY_KEYS = frozenset(
@@ -2251,26 +2266,39 @@ class PlantInstanceEditCommand(Command):
     def __init__(
         self,
         item: QGraphicsItem,
-        old_instance: dict[str, Any],
+        old_instance: dict[str, Any] | None,
         new_instance: dict[str, Any],
+        *,
+        old_null: bool = False,
     ) -> None:
         self._item = item
         self._old_instance = deepcopy(old_instance)
         self._new_instance = deepcopy(new_instance)
+        self._old_null = old_null and old_instance is None
+
+    @property
+    def item(self) -> QGraphicsItem:
+        """The one item this command writes (``changed_item_ids`` of a #816 tool)."""
+        return self._item
 
     @property
     def description(self) -> str:
         """Human-readable description."""
         return QCoreApplication.translate("Commands", "Edit plant details")
 
-    def _apply(self, instance: dict[str, Any]) -> None:
+    def _apply(self, instance: dict[str, Any] | None) -> None:
         metadata = self._item.metadata  # type: ignore[attr-defined]
         try:
             if hasattr(self._item, "prepareGeometryChange"):
                 self._item.prepareGeometryChange()
         except Exception:
             pass
-        metadata["plant_instance"] = deepcopy(instance)
+        if instance is None and self._old_null:
+            metadata["plant_instance"] = None
+        elif instance is None:
+            metadata.pop("plant_instance", None)
+        else:
+            metadata["plant_instance"] = deepcopy(instance)
         try:
             if hasattr(self._item, "update"):
                 self._item.update()
