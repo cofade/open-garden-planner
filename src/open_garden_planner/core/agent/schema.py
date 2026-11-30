@@ -1074,6 +1074,23 @@ class TaskCalendarView(BaseModel):
     )
 
 
+class LayerOrderResult(BaseModel):
+    """Result of ``reorder_layers`` (#813): the stacking order the plan now has.
+
+    Its own model rather than a ``WriteResult`` action, so the shared write result's
+    schema (and every other write tool's published output schema) stays unchanged.
+    """
+
+    action: Literal["reorder_layers"] = Field(description="The mutation performed.")
+    undo_description: str = Field(
+        description="What one undo (Ctrl+Z, or the undo tool) reverses: the reorder."
+    )
+    layer_ids: list[str] = Field(
+        description="Every layer's id in the new order, bottom to top (list_layers "
+        "lists them top first)."
+    )
+
+
 class ManualTaskResult(BaseModel):
     """Outcome of a manual-task write."""
 

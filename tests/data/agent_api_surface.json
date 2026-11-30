@@ -12465,6 +12465,63 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
+          "description": "Put the plan's layers in a new stacking order (one undoable step).\n\n            layer_ids is the COMPLETE new order, BOTTOM TO TOP: the first id is\n            drawn underneath everything, the last id on top. Note that list_layers\n            lists the layers TOP first, so reverse its order before editing it.\n            Every layer of the plan must appear exactly once; objects keep their\n            own layer and their order within it. The same as dragging rows in the\n            Layers panel. One Ctrl+Z (or undo) restores the previous order.\n\n            Fails if an id is not a layer id of this plan, if an id is repeated,\n            if any layer is missing (read list_layers and pass all of its ids),\n            or if the layers are already in that order. A refused call changes\n            nothing.\n\n            Args:\n                layer_ids: Every layer's stable UUID (from list_layers), bottom\n                    layer first, top layer last.\n            ",
+          "inputSchema": {
+            "properties": {
+              "layer_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Layer Ids",
+                "type": "array"
+              }
+            },
+            "required": [
+              "layer_ids"
+            ],
+            "title": "reorder_layersArguments",
+            "type": "object"
+          },
+          "name": "reorder_layers",
+          "outputSchema": {
+            "description": "Result of ``reorder_layers`` (#813): the stacking order the plan now has.\n\nIts own model rather than a ``WriteResult`` action, so the shared write result's\nschema (and every other write tool's published output schema) stays unchanged.",
+            "properties": {
+              "action": {
+                "const": "reorder_layers",
+                "description": "The mutation performed.",
+                "title": "Action",
+                "type": "string"
+              },
+              "layer_ids": {
+                "description": "Every layer's id in the new order, bottom to top (list_layers lists them top first).",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Layer Ids",
+                "type": "array"
+              },
+              "undo_description": {
+                "description": "What one undo (Ctrl+Z, or the undo tool) reverses: the reorder.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "layer_ids"
+            ],
+            "title": "LayerOrderResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
           "description": "Resize one object to absolute target dimensions, in centimetres.\n\n            The object's CENTRE stays exactly where it is, for every type -- so\n            the x/y you read before the resize is still valid afterwards, and\n            the object grows outward in all directions rather than drifting.\n            The result echoes the resulting centre back.\n\n            Pass the dimensions that fit the object's shape:\n\n            * Round objects (plants, CONTAINER_ROUND, circular beds): 'radius'.\n            * Rectangular objects (beds, containers, structures): 'width'\n              and/or 'height'. Omit one to leave that axis unchanged.\n\n            These are ABSOLUTE targets, not deltas -- width=120 means \"make it\n            120 cm wide\", the same vocabulary create_object uses.\n\n            Resizing a bed does not move the plants linked to it, but the same\n            undo step re-decides those links from the resized shape: shrinking\n            a bed can unlink a plant it no longer contains. Use set_parent_bed\n            if you need to make a deliberate link afterwards.\n\n            Fails if the object is drawn from vertices rather than a\n            width/height box (polygons, polylines, fences, paths — use\n            get_geometry with set_vertex/add_vertex/delete_vertex instead), if\n            the dimension doesn't fit the shape, if a value\n            is zero/negative/not finite or implausibly large for the plan, if\n            the object participates in a geometric constraint, if it's a\n            journal pin or a group member, or if it's on a locked layer.\n\n            Args:\n                item_id: The object's stable UUID (from list_objects/get_object).\n                width: Target width in cm. Rectangular objects only.\n                height: Target height in cm. Rectangular objects only.\n                radius: Target radius in cm. Round objects only.\n            ",
           "inputSchema": {
             "properties": {

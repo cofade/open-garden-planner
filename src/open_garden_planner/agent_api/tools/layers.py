@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 import anyio
 
 from open_garden_planner.core.agent.mapping import layers_from_snapshot
-from open_garden_planner.core.agent.schema import Layer, WriteResult
+from open_garden_planner.core.agent.schema import Layer, LayerOrderResult, WriteResult
 
 if TYPE_CHECKING:
     from open_garden_planner.agent_api.providers import AgentProviders
@@ -196,3 +196,28 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 )
             )
             return WriteResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="core")
+        async def reorder_layers(layer_ids: list[str]) -> LayerOrderResult:
+            """Put the plan's layers in a new stacking order (one undoable step).
+
+            layer_ids is the COMPLETE new order, BOTTOM TO TOP: the first id is
+            drawn underneath everything, the last id on top. Note that list_layers
+            lists the layers TOP first, so reverse its order before editing it.
+            Every layer of the plan must appear exactly once; objects keep their
+            own layer and their order within it. The same as dragging rows in the
+            Layers panel. One Ctrl+Z (or undo) restores the previous order.
+
+            Fails if an id is not a layer id of this plan, if an id is repeated,
+            if any layer is missing (read list_layers and pass all of its ids),
+            or if the layers are already in that order. A refused call changes
+            nothing.
+
+            Args:
+                layer_ids: Every layer's stable UUID (from list_layers), bottom
+                    layer first, top layer last.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call("reorder_layers", layer_ids=layer_ids)
+            )
+            return LayerOrderResult(**result)

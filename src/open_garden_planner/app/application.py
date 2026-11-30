@@ -5557,16 +5557,19 @@ class GardenPlannerApp(QMainWindow):
         Args:
             new_order: New list of layers in order
         """
-        from open_garden_planner.core.commands import ReorderLayersCommand
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.layers import reorder_layers
 
         try:
-            if [lyr.id for lyr in new_order] == [
-                lyr.id for lyr in self.canvas_scene.layers
-            ]:
-                return  # No-op drag — don't push an empty undo step
-            self.canvas_view.command_manager.execute(
-                ReorderLayersCommand(self.canvas_scene, new_order)
+            # The panel lists the top layer first; the operation takes the order
+            # bottom to top (the agent's reorder_layers runs the same body, #813).
+            reorder_layers(
+                self._agent_host.op_context,
+                layer_ids=[str(lyr.id) for lyr in reversed(new_order)],
             )
+        except OperationRefused as refused:
+            if refused.code != "unchanged":  # a no-op drag pushes no step, silently
+                raise
         except RuntimeError:
             # Scene has been deleted, ignore
             pass

@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import math
 from typing import TYPE_CHECKING, Any
+from uuid import UUID
 
-from open_garden_planner.core.operations import operation
+from open_garden_planner.core.operations import OperationRefused, operation
 from open_garden_planner.ui.operations.resolve import (
     item_center,
     require_layer_name,
@@ -309,4 +310,67 @@ def set_layer_property(
         "action": "set_layer_property",
         "undo_description": cmd.description,
         "layer_id": str(layer.id),
+    }
+
+
+@operation(domain="layers", effect="plan_write", gate="write_token")
+def reorder_layers(ctx: OpContext, *, layer_ids: list[str]) -> dict[str, Any]:
+    """Put the plan's layers in a new stacking order: one ``ReorderLayersCommand`` (#813).
+
+    ``layer_ids`` is the COMPLETE new order, bottom to top: the first id is drawn
+    first (underneath), the last on top. It must name every layer of the plan exactly
+    once. The Layers panel's drag-and-drop calls this same body with the order the
+    user dropped. Undo restores the previous order and each layer's previous z-order.
+
+    Refuses, before anything changes: an id that is not a UUID, an id given twice, an
+    unknown id, a missing layer, and an order that is the current one (code
+    ``unchanged``; the panel ignores that one silently, a drag that ends where it
+    started).
+    """
+    from open_garden_planner.core.commands import ReorderLayersCommand
+
+    scene = ctx.scene
+    current = list(scene.layers)  # first = top, the scene's own order
+    by_id = {layer.id: layer for layer in current}
+    if not isinstance(layer_ids, list) or not all(isinstance(i, str) for i in layer_ids):
+        raise OperationRefused(
+            "not_a_list", "layer_ids must be a list of layer id strings (from list_layers)."
+        )
+    parsed: list[UUID] = []
+    for text in layer_ids:
+        try:
+            parsed.append(UUID(text))
+        except ValueError:
+            raise OperationRefused(
+                "invalid_id", f"Not a valid layer id: {text!r}. Use list_layers for the ids."
+            ) from None
+    repeated = sorted({str(u) for u in parsed if parsed.count(u) > 1})
+    if repeated:
+        raise OperationRefused(
+            "repeated_id", f"Each layer must appear once; repeated: {', '.join(repeated)}."
+        )
+    unknown = [str(u) for u in parsed if u not in by_id]
+    if unknown:
+        raise OperationRefused(
+            "unknown_layer",
+            f"No layer with id {', '.join(unknown)}. Use list_layers to see the plan's layer ids.",
+        )
+    missing = [str(layer.id) for layer in current if layer.id not in set(parsed)]
+    if missing:
+        raise OperationRefused(
+            "incomplete",
+            "layer_ids must list EVERY layer of the plan, bottom to top; missing: "
+            f"{', '.join(missing)}. Read list_layers and pass all of its ids.",
+        )
+    new_top_first = [by_id[u] for u in reversed(parsed)]
+    if [layer.id for layer in new_top_first] == [layer.id for layer in current]:
+        raise OperationRefused(
+            "unchanged", "The layers are already in that order; nothing to change."
+        )
+    cmd = ReorderLayersCommand(scene, new_top_first)
+    ctx.command_manager.execute(cmd)
+    return {
+        "action": "reorder_layers",
+        "undo_description": cmd.description,
+        "layer_ids": [str(layer.id) for layer in reversed(scene.layers)],
     }
