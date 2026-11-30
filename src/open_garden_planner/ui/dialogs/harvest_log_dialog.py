@@ -11,6 +11,7 @@ Two tabs (collapsed to one in edit mode):
 """
 from __future__ import annotations
 
+import contextlib
 from datetime import date as _date
 from pathlib import Path
 from typing import Any
@@ -45,6 +46,7 @@ from open_garden_planner.core.harvest_units import (
     stored_unit_key,
 )
 from open_garden_planner.core.i18n import format_trimmed
+from open_garden_planner.core.operations import OperationRefused
 from open_garden_planner.core.record_photos import copy_photo_into_project
 from open_garden_planner.models.harvest_log import HarvestHistory, HarvestRecord
 from open_garden_planner.ui.date_fields import as_date_field
@@ -66,7 +68,7 @@ class HarvestLogDialog(QDialog):
         edit_mode: bool = False,
         edit_record: HarvestRecord | None = None,
         project_manager: Any | None = None,
-        command_manager: Any | None = None,
+        operation_context: Any | None = None,
     ) -> None:
         super().__init__(parent)
         self._target_id = target_id
@@ -78,7 +80,8 @@ class HarvestLogDialog(QDialog):
             edit_record.journal_note_id if (edit_mode and edit_record) else None
         )
         self._project_manager = project_manager
-        self._command_manager = command_manager
+        # The app's OpContext: the History tab's Edit and Delete run through it (#820).
+        self._operation_context = operation_context
         self._existing_history = existing_history
         self._photo_path: str | None = (
             edit_record.photo_path if edit_record is not None else None
@@ -260,7 +263,7 @@ class HarvestLogDialog(QDialog):
 
         h.addWidget(QLabel(self._format_history_row(rec)), 1)
 
-        if self._project_manager is not None and self._command_manager is not None:
+        if self._project_manager is not None and self._operation_context is not None:
             edit_btn = QPushButton(self.tr("Edit"))
             edit_btn.setFixedWidth(60)
             edit_btn.clicked.connect(lambda _, r=rec: self._on_edit_record(r))
@@ -293,13 +296,12 @@ class HarvestLogDialog(QDialog):
         )
         if sub.exec() != QDialog.DialogCode.Accepted:
             return
-        from open_garden_planner.core import EditHarvestRecordCommand
+        from open_garden_planner.ui.operations.records import edit_harvest_record
 
         new_record = sub.result_record()
-        cmd = EditHarvestRecordCommand(
-            self._project_manager, self._target_id, new_record
-        )
-        self._command_manager.execute(cmd)
+        # An entry deleted elsewhere is refused; the reload below shows the truth.
+        with contextlib.suppress(OperationRefused):
+            edit_harvest_record(self._operation_context, self._target_id, new_record)
         self._reload_history_after_change()
 
     def _on_delete_record(self, rec: HarvestRecord) -> None:
@@ -315,12 +317,12 @@ class HarvestLogDialog(QDialog):
         )
         if reply != QMessageBox.StandardButton.Yes:
             return
-        from open_garden_planner.core import DeleteHarvestRecordCommand
+        from open_garden_planner.ui.operations.garden import delete_harvest_record
 
-        cmd = DeleteHarvestRecordCommand(
-            self._project_manager, self._target_id, rec.id
-        )
-        self._command_manager.execute(cmd)
+        with contextlib.suppress(OperationRefused):  # already gone: the reload shows the truth
+            delete_harvest_record(
+                self._operation_context, target_id=self._target_id, record_id=rec.id
+            )
         self._reload_history_after_change()
 
     def _reload_history_after_change(self) -> None:

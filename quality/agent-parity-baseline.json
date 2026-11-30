@@ -53,7 +53,6 @@
   ],
   "G1_constructions": {
     "AddConstraintCommand": 14,
-    "AddHarvestRecordCommand": 1,
     "AddJournalNoteCommand": 1,
     "AddLayerCommand": 1,
     "AddManualTaskCommand": 1,
@@ -73,14 +72,12 @@
     "CreateItemCommand": 4,
     "CreateItemsCommand": 6,
     "DeleteCameraTourCommand": 1,
-    "DeleteHarvestRecordCommand": 1,
     "DeleteJournalNoteCommand": 2,
     "DeleteLayerCommand": 1,
     "DeleteManualTaskCommand": 1,
     "DeleteSoilTestCommand": 1,
     "DeleteVertexCommand": 1,
     "EditConstraintDistanceCommand": 1,
-    "EditHarvestRecordCommand": 1,
     "EditJournalNoteCommand": 1,
     "EditManualTaskCommand": 1,
     "EditSoilTestCommand": 1,
@@ -117,7 +114,7 @@
     "UngroupCommand": 1
   },
   "G1_stack_calls": {
-    "execute": 95,
+    "execute": 92,
     "register_applied": 8,
     "register_applied_with_membership": 9
   },

@@ -74,7 +74,7 @@ def add_plant(ctx: OpContext, species: dict[str, Any] | None = None,
     item = CircleItem(400, 400, 20)
     item.object_type = object_type
     if species is not None:
-        item.metadata = {"plant_species": species}
+        item.metadata["plant_species"] = dict(species)
     ctx.scene.addItem(item)
     return str(item.item_id)
 

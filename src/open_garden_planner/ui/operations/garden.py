@@ -1479,3 +1479,136 @@ def delete_pest_log(ctx: OpContext, *, target_id: str, record_id: str) -> dict[s
     from open_garden_planner.ui.operations import records
 
     return records.delete_pest_record(ctx, records.canonical_id(target_id), record_id)
+
+
+@operation(domain="garden", effect="read", gate="open")
+def list_harvest_records(ctx: OpContext, *, target_id: str | None) -> dict[str, Any]:
+    """Main-thread body of the read-only ``list_harvest_records`` tool (#820)."""
+    from open_garden_planner.ui.operations import records
+
+    canonical = None if target_id is None else records.canonical_id(target_id)
+    if canonical is not None:
+        records.require_known_log_target(
+            ctx, canonical, ctx.project_manager.harvest_logs, "harvest entry"
+        )
+    return {"target_id": canonical, "records": records.harvest_entries(ctx, canonical)}
+
+
+@operation(domain="garden", effect="plan_write", gate="write_token")
+def add_harvest_record(
+    ctx: OpContext,
+    *,
+    target_id: str,
+    quantity: float,
+    unit: str,
+    date: str | None,
+    quality: str,
+    notes: str,
+    photo_file: str | None,
+) -> dict[str, Any]:
+    """Main-thread body of the token-gated ``add_harvest_record`` tool (#820).
+
+    The species is derived exactly as the harvest dialog derives it
+    (``records.harvest_species_for_target``), and the command makes the harvest's
+    pin-less journal note, so one undo removes both. A quantity of zero, which the
+    dialog lets a user confirm, is refused here.
+    """
+    from open_garden_planner.core.harvest_units import stored_unit_key
+    from open_garden_planner.core.operations import OperationRefused
+    from open_garden_planner.models.harvest_log import HarvestRecord
+    from open_garden_planner.ui.operations import records
+
+    item = records.require_record_target(ctx, target_id, "harvest entry")
+    amount = records.require_finite_quantity(quantity)
+    unit_text = records.require_text(unit, "unit").strip()
+    if not unit_text:
+        raise OperationRefused(
+            "empty_unit", "unit must name what the quantity is counted in, for example 'kg'."
+        )
+    date_text = _parse_agent_date(date, ctx.plan_date(), "date").isoformat()
+    quality_text = records.require_text(quality, "quality")
+    notes_text = records.require_text(notes, "notes")
+    photo = None if photo_file is None else records.check_photo_file(ctx, photo_file)
+    photo_path = None if photo is None else records.store_photo(ctx, photo, "harvest")
+    record = HarvestRecord(
+        date=date_text, quantity=amount, unit=stored_unit_key(unit_text), quality=quality_text,
+        notes=notes_text, photo_path=photo_path,
+    )
+    return records.add_harvest_record(ctx, str(item.item_id), record)
+
+
+@operation(domain="garden", effect="plan_write", gate="write_token")
+def edit_harvest_record(
+    ctx: OpContext,
+    *,
+    target_id: str,
+    record_id: str,
+    quantity: float | None,
+    unit: str | None,
+    date: str | None,
+    quality: str | None,
+    notes: str | None,
+    photo_file: str | None,
+    remove_photo: bool,
+) -> dict[str, Any]:
+    """Main-thread body of the token-gated ``edit_harvest_record`` tool (#820).
+
+    Only the fields given change. The command keeps the harvest's journal note in step
+    (its date and its summary text), inside the same undo step.
+    """
+    import dataclasses
+
+    from open_garden_planner.core.harvest_units import stored_unit_key
+    from open_garden_planner.core.operations import OperationRefused
+    from open_garden_planner.ui.operations import records
+
+    target = records.canonical_id(target_id)
+    existing = records.find_record(
+        ctx.project_manager.get_harvest_history(target).records, record_id
+    )
+    if existing is None:
+        raise records.no_harvest_record(target, record_id)
+    changes: dict[str, Any] = {}
+    if quantity is not None:
+        changes["quantity"] = records.require_finite_quantity(quantity)
+    if unit is not None:
+        unit_text = records.require_text(unit, "unit").strip()
+        if not unit_text:
+            raise OperationRefused(
+                "empty_unit", "unit must name what the quantity is counted in, for example 'kg'."
+            )
+        changes["unit"] = stored_unit_key(unit_text)
+    if date is not None:
+        changes["date"] = _parse_agent_date(date, ctx.plan_date(), "date").isoformat()
+    if quality is not None:
+        changes["quality"] = records.require_text(quality, "quality")
+    if notes is not None:
+        changes["notes"] = records.require_text(notes, "notes")
+    photo = records.plan_photo_change(ctx, photo_file, remove_photo, existing.photo_path, changes)
+    if not changes and photo is None:
+        raise OperationRefused(
+            "nothing_to_change",
+            "Pass at least one field to change (quantity, unit, date, quality, notes, "
+            "photo_file or remove_photo).",
+        )
+    changed = dataclasses.replace(existing, **changes)
+    if photo is None and changed == existing:
+        raise OperationRefused(
+            "unchanged", "The entry already has those values; nothing to change."
+        )
+    if photo is not None:
+        changed = dataclasses.replace(
+            changed, photo_path=records.store_photo(ctx, photo, "harvest")
+        )
+    return records.edit_harvest_record(ctx, target, changed)
+
+
+@operation(domain="garden", effect="plan_write", gate="write_token")
+def delete_harvest_record(ctx: OpContext, *, target_id: str, record_id: str) -> dict[str, Any]:
+    """Main-thread body of the token-gated ``delete_harvest_record`` tool (#820).
+
+    Also what the dialog's History tab runs after its own confirmation question. The
+    command removes the harvest's journal note with it; one undo brings both back."""
+    from open_garden_planner.ui.operations import records
+
+    return records.delete_harvest_record(ctx, records.canonical_id(target_id), record_id)

@@ -6566,55 +6566,12 @@ class GardenPlannerApp(QMainWindow):
         """Open HarvestLogDialog for a bed/plant (US-C1)."""
         self._open_harvest_dialog(target_id, display_name)
 
-    def _harvest_species_for_target(
-        self, target_id: str, display_name: str
-    ) -> tuple[str, str]:
-        """Return ``(species_key, species_name)`` cached on a harvest history.
-
-        Reads the target item's ``plant_species`` metadata; falls back to the
-        display name, then to the item's localized object-type name (e.g. "Bed")
-        so an unnamed bed/plant never caches an empty name (which would surface
-        as the internal ``target:<uuid>`` key on the dashboard).
-        """
-        from open_garden_planner.core.object_types import (
-            get_translated_display_name,
-        )
-        from open_garden_planner.models.plant_data import (
-            species_key as _species_key,
-        )
-
-        scene = (
-            getattr(self.canvas_view, "_canvas_scene", None) or self.canvas_view.scene()
-        )
-        species: dict = {}
-        type_fallback = ""
-        if scene is not None:
-            for item in scene.items():
-                if str(getattr(item, "item_id", "")) == target_id:
-                    meta = getattr(item, "metadata", {}) or {}
-                    species = meta.get("plant_species", {}) or {}
-                    obj_type = getattr(item, "object_type", None)
-                    if obj_type is not None:
-                        try:
-                            type_fallback = get_translated_display_name(obj_type)
-                        except Exception:
-                            type_fallback = ""
-                    break
-        key = _species_key(species) if species else ""
-        name = (
-            species.get("common_name")
-            or species.get("scientific_name")
-            or display_name
-            or type_fallback
-        )
-        return key, name
-
     def _open_harvest_dialog(self, target_id: str, display_name: str) -> None:
-        """Open the harvest dialog and execute AddHarvestRecordCommand on accept."""
+        """Open the harvest dialog and add the entry on accept (one undo step)."""
         from PyQt6.QtWidgets import QDialog
 
-        from open_garden_planner.core import AddHarvestRecordCommand
         from open_garden_planner.ui.dialogs import HarvestLogDialog
+        from open_garden_planner.ui.operations.records import add_harvest_record
 
         if not display_name:
             display_name = (
@@ -6628,7 +6585,7 @@ class GardenPlannerApp(QMainWindow):
             target_name=display_name,
             existing_history=history,
             project_manager=self._project_manager,
-            command_manager=self.canvas_view.command_manager,
+            operation_context=self._agent_host.op_context,
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
@@ -6637,18 +6594,10 @@ class GardenPlannerApp(QMainWindow):
             # User managed history (edit/delete) without adding a new entry.
             return
 
-        species_key, species_name = self._harvest_species_for_target(
-            target_id, display_name
+        # The species is derived by the one function the agent's add_harvest_record uses.
+        add_harvest_record(
+            self._agent_host.op_context, target_id, dialog.result_record(), display_name
         )
-        record = dialog.result_record()
-        cmd = AddHarvestRecordCommand(
-            self._project_manager,
-            target_id,
-            record,
-            species_key=species_key,
-            species_name=species_name,
-        )
-        self.canvas_view.command_manager.execute(cmd)
         self.statusBar().showMessage(self.tr("Harvest recorded"), 3000)
 
     def _on_succession_plan_requested(self, bed_id: str, display_name: str) -> None:

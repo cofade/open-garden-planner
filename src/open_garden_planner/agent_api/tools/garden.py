@@ -12,6 +12,7 @@ import anyio
 from pydantic import StrictFloat, StrictInt
 
 from open_garden_planner.core.agent.records_schema import (
+    HarvestListView,
     PestLogListView,
     RecordWriteResult,
 )
@@ -585,6 +586,34 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         )
         return PestLogListView(**result)
 
+    # [harvest] read tools
+    @r.tool(effect="read", gate="open", toolset="garden")
+    async def list_harvest_records(target_id: str | None = None) -> HarvestListView:
+        """List harvest entries, newest first (#820).
+
+        Pass target_id (a bed, container, trellis or plant id) for the entries logged on
+        that one object, or omit it for every harvest in the plan. Each entry carries the
+        `record_id` that edit_harvest_record and delete_harvest_record take, the target's
+        id and current name, and the species the app cached when the first harvest was
+        logged on the target (`species_key`, `species_name`: the yield totals group by
+        them, so they stay readable after the plant is deleted). `unit` is the stable key
+        as stored ('kg', 'g', 'lb', 'oz', 'pcs', 'bunch', 'L' or custom text); totals never
+        add two different units. `journal_note_id` is the pin-less journal note the app
+        keeps for the harvest (see list_journal_notes).
+
+        Fails if target_id is not a valid id, or names neither an object of the plan that
+        can carry entries nor an id that has entries.
+
+        Read-only; no token required.
+
+        Args:
+            target_id: Bed or plant UUID, or omit for the whole plan.
+        """
+        result = await anyio.to_thread.run_sync(
+            lambda: providers.call("list_harvest_records", target_id=target_id)
+        )
+        return HarvestListView(**result)
+
     if r.writes_active:
 
         @r.tool(effect="plan_write", gate="write_token", toolset="garden",
@@ -1073,6 +1102,157 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             result = await anyio.to_thread.run_sync(
                 lambda: providers.call(
                     "delete_pest_log", target_id=target_id, record_id=record_id
+                )
+            )
+            return RecordWriteResult(**result)
+
+        # [harvest] write tools
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=True, idempotent=False)
+        async def add_harvest_record(
+            target_id: str,
+            quantity: StrictFloat | StrictInt,
+            unit: str = "kg",
+            date: str | None = None,
+            quality: str = "",
+            notes: str = "",
+            photo_file: str | None = None,
+        ) -> RecordWriteResult:
+            """Log a harvest on a bed, container, trellis or plant (#820).
+
+            The same entry the Harvest dialog saves. The species is taken from the target
+            exactly as the dialog takes it (the plant's species, else the object's name,
+            else its type), so the yield totals group it with the entries typed in the app.
+            The app also creates a pin-less journal note for the harvest, tagged 'harvest'.
+            ONE call is ONE undo step: a single Ctrl+Z removes the entry and that note.
+
+            `quantity` must be above 0 (to record that nothing was harvested, write no
+            entry). `unit` is a free text key; 'kg', 'g', 'lb', 'oz', 'pcs', 'bunch' and
+            'L' are the ones the app offers, and a unit in the user's language
+            (for example 'Bund') is stored as its key ('bunch'). Totals never add two
+            different units, so use the same unit for the same crop. `date` is ISO
+            YYYY-MM-DD and defaults to the plan's current date.
+
+            `photo_file` is the absolute path of an image (png, jpg, jpeg, gif, bmp or
+            webp); the app COPIES it into a harvest_photos folder next to the plan, so the
+            plan must have been saved once. Undoing the entry does not delete the copy.
+
+            Refused, leaving the plan, the undo stack and the disk untouched, when
+            target_id is not a valid id, is not in the plan, or is not a bed, container,
+            trellis or plant; quantity is not a finite number above 0; unit is empty;
+            date is not an ISO date; or photo_file is not an absolute path to a readable
+            image, or the plan has never been saved (call save_plan first).
+
+            This is a write tool and requires the Agent API token.
+
+            Args:
+                target_id: UUID of the bed or plant harvested (from list_objects).
+                quantity: Amount harvested, above 0.
+                unit: Unit key, default 'kg'.
+                date: ISO date; defaults to the plan's current date.
+                quality: Free text, for example 'excellent, sweet'.
+                notes: Free text.
+                photo_file: Absolute path of an image to attach, or omit.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "add_harvest_record",
+                    target_id=target_id,
+                    quantity=quantity,
+                    unit=unit,
+                    date=date,
+                    quality=quality,
+                    notes=notes,
+                    photo_file=photo_file,
+                )
+            )
+            return RecordWriteResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=False, idempotent=False)
+        async def edit_harvest_record(
+            target_id: str,
+            record_id: str,
+            quantity: StrictFloat | StrictInt | None = None,
+            unit: str | None = None,
+            date: str | None = None,
+            quality: str | None = None,
+            notes: str | None = None,
+            photo_file: str | None = None,
+            remove_photo: bool = False,
+        ) -> RecordWriteResult:
+            """Change fields of one harvest entry (#820).
+
+            Only the fields you pass change; every other field, and the entry's id, stay as
+            they are. The harvest's journal note (its date and its summary text) is updated
+            in the same step. ONE call is ONE undo step: a single Ctrl+Z restores the entry
+            and the note exactly.
+
+            Values are checked as add_harvest_record checks them. photo_file replaces the
+            photo with a COPY of that image (the plan must have been saved; the earlier
+            copy stays on disk); remove_photo=True drops the reference only. Passing both
+            is refused. Because a photo is copied again every time, a call with photo_file
+            is not idempotent.
+
+            Refused, leaving the plan, the undo stack and the disk untouched, when the
+            target has no entry with that record_id (see list_harvest_records); no field
+            is passed; every value passed equals the stored one; or a value is invalid
+            (see add_harvest_record).
+
+            This is a write tool and requires the Agent API token.
+
+            Args:
+                target_id: UUID of the bed or plant the entry was logged on.
+                record_id: The entry's record_id from list_harvest_records.
+                quantity: New amount, above 0, or omit to keep.
+                unit: New unit key, or omit to keep.
+                date: ISO date, or omit to keep.
+                quality: New text ('' clears it), or omit to keep.
+                notes: New text ('' clears it), or omit to keep.
+                photo_file: Absolute path of an image to attach instead, or omit.
+                remove_photo: True to detach the photo.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "edit_harvest_record",
+                    target_id=target_id,
+                    record_id=record_id,
+                    quantity=quantity,
+                    unit=unit,
+                    date=date,
+                    quality=quality,
+                    notes=notes,
+                    photo_file=photo_file,
+                    remove_photo=remove_photo,
+                )
+            )
+            return RecordWriteResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=False, idempotent=True)
+        async def delete_harvest_record(target_id: str, record_id: str) -> RecordWriteResult:
+            """Delete one harvest entry and its journal note (#820).
+
+            ONE call is ONE undo step: a single Ctrl+Z brings back the entry and the
+            harvest's journal note. When it was the target's last entry, the target's whole
+            harvest history is dropped (as in the app) and undo restores it. An attached
+            photo file stays on disk. The dialog's History tab runs the same operation after
+            asking the user to confirm; asking is your client's job.
+
+            Refused, leaving the plan and the undo stack untouched, when the target has no
+            entry with that record_id (see list_harvest_records). A repeat of the same call
+            is therefore refused and changes nothing.
+
+            This is a write tool and requires the Agent API token.
+
+            Args:
+                target_id: UUID of the bed or plant the entry was logged on.
+                record_id: The entry's record_id from list_harvest_records.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "delete_harvest_record", target_id=target_id, record_id=record_id
                 )
             )
             return RecordWriteResult(**result)

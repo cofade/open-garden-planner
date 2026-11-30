@@ -55,7 +55,7 @@ def _add_plant(win: GardenPlannerApp, species: dict[str, Any] | None = None) -> 
     plant = CircleItem(900, 900, 25)
     plant.object_type = ObjectType.PERENNIAL
     if species is not None:
-        plant.metadata = {"plant_species": species}
+        plant.metadata["plant_species"] = dict(species)
     win.canvas_scene.addItem(plant)
     return str(plant.item_id)
 
@@ -263,3 +263,121 @@ def test_a_photo_over_mcp_is_copied_next_to_the_saved_plan(
     stored = window._project_manager.get_pest_log_history(bed).records[0].photo_path
     assert stored and (plan_dir / stored).is_file()
     assert UUID(str(added.structuredContent["record_id"]))
+
+
+# =============================================================================
+# Harvest
+# =============================================================================
+
+TOMATO = {"scientific_name": "Solanum lycopersicum", "common_name": "Tomato"}
+
+
+def test_harvest_over_mcp_add_edit_delete_each_one_undo_step_with_the_journal_note(
+    window: GardenPlannerApp, qtbot: Any
+) -> None:
+    plant = _add_plant(window, TOMATO)
+    start, depth = _snapshot(window), _depth(window)
+
+    results = _calls(window, qtbot, [
+        ("add_harvest_record", {"target_id": plant, "quantity": 2, "unit": "kg"}),
+        ("list_harvest_records", {}),
+        lambda r: ("edit_harvest_record", {"target_id": plant,
+                                           "record_id": r[0].structuredContent["record_id"],
+                                           "quantity": 3.5}),
+        lambda r: ("delete_harvest_record", {"target_id": plant,
+                                             "record_id": r[0].structuredContent["record_id"]}),
+        ("undo", {}),
+        ("undo", {}),
+        ("undo", {}),
+    ])
+    added, listed, edited, deleted, *undone = results
+    assert not any(r.isError for r in results), [_text(r) for r in results]
+    assert added.structuredContent["undo_description"] == "Add harvest entry"
+    entry = listed.structuredContent["records"][0]
+    assert (entry["species_name"], entry["quantity"], entry["unit"]) == ("Tomato", 2.0, "kg")
+    assert entry["journal_note_id"]
+    assert edited.structuredContent["undo_description"] == "Edit harvest entry"
+    assert deleted.structuredContent["undo_description"] == "Delete harvest entry"
+    assert [u.structuredContent["command_description"] for u in undone] == [
+        "Delete harvest entry", "Edit harvest entry", "Add harvest entry"]
+    assert _depth(window) == depth and _snapshot(window) == start
+
+
+def test_a_harvest_an_agent_wrote_shows_in_the_harvest_tab_and_survives_save_and_reload(
+    window: GardenPlannerApp, qtbot: Any, tmp_path: Path
+) -> None:
+    plant = _add_plant(window, TOMATO)
+    [added] = _calls(window, qtbot, [
+        ("add_harvest_record", {"target_id": plant, "quantity": 2.5, "unit": "kg",
+                                "date": "2026-06-01"})])
+    assert not added.isError, _text(added)
+    window.harvest_view.refresh()
+    table = window.harvest_view._table
+    assert table.rowCount() == 1
+    assert table.item(0, 0).text() == "Tomato"
+    assert table.item(0, 2).text() == "2.5"
+
+    reloaded = _reload(window, tmp_path)
+    history = reloaded.get_harvest_history(plant)
+    assert (history.species_name, history.records[0].quantity) == ("Tomato", 2.5)
+    assert reloaded.get_journal_note(history.records[0].journal_note_id) is not None
+
+
+def test_refused_harvest_calls_over_mcp_change_nothing(window: GardenPlannerApp, qtbot: Any) -> None:
+    bed = _add_bed(window)
+    start, depth = _snapshot(window), _depth(window)
+    results = _calls(window, qtbot, [
+        ("add_harvest_record", {"target_id": bed, "quantity": 0}),
+        ("add_harvest_record", {"target_id": bed, "quantity": 1, "unit": ""}),
+        ("edit_harvest_record", {"target_id": bed, "record_id": "nope", "quantity": 1}),
+        ("delete_harvest_record", {"target_id": bed, "record_id": "nope"}),
+    ])
+    assert all(r.isError for r in results)
+    assert "above 0" in _text(results[0])
+    assert "unit must name" in _text(results[1])
+    assert "has no harvest entry with id" in _text(results[2])
+    assert _depth(window) == depth and _snapshot(window) == start
+
+
+def test_harvest_dialog_and_history_buttons_run_the_operations(
+    window: GardenPlannerApp, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from open_garden_planner.ui.dialogs import HarvestLogDialog
+
+    plant = _add_plant(window, TOMATO)
+    manager = window.canvas_view.command_manager
+
+    def accept(self: HarvestLogDialog) -> QDialog.DialogCode:
+        self._quantity_spin.setValue(6.0 if self._edit_mode else 4.0)
+        return QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(HarvestLogDialog, "exec", accept)
+    depth = _depth(window)
+    window._open_harvest_dialog(plant, "")
+    assert _depth(window) == depth + 1
+    assert manager.undo_description == "Add harvest entry"
+    history = window._project_manager.get_harvest_history(plant)
+    assert history.species_name == "Tomato" and history.records[0].quantity == 4.0
+    record = history.records[0]
+
+    dialog = HarvestLogDialog(
+        parent=window, target_id=plant, existing_history=history,
+        project_manager=window._project_manager,
+        operation_context=window._agent_host.op_context,
+    )
+    qtbot.addWidget(dialog)
+    dialog._on_edit_record(record)
+    assert _depth(window) == depth + 2
+    assert window._project_manager.get_harvest_history(plant).records[0].quantity == 6.0
+    manager.undo()
+    assert window._project_manager.get_harvest_history(plant).records[0].quantity == 4.0
+    manager.redo()
+
+    monkeypatch.setattr(
+        QMessageBox, "question", lambda *_a, **_k: QMessageBox.StandardButton.Yes)
+    dialog._on_delete_record(record)
+    assert _depth(window) == depth + 3
+    assert plant not in window._project_manager.harvest_logs
+    assert window._project_manager.get_journal_note(record.journal_note_id) is None
+    manager.undo()
+    assert window._project_manager.get_journal_note(record.journal_note_id) is not None

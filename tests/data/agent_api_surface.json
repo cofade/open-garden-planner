@@ -142,6 +142,7 @@
         "recommend_amendments",
         "get_soil_mismatches",
         "list_pest_logs",
+        "list_harvest_records",
         "render_canvas_image",
         "render_3d_view"
       ],
@@ -2782,6 +2783,162 @@
               "result"
             ],
             "title": "list_creatable_typesOutput",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "List harvest entries, newest first (#820).\n\n        Pass target_id (a bed, container, trellis or plant id) for the entries logged on\n        that one object, or omit it for every harvest in the plan. Each entry carries the\n        `record_id` that edit_harvest_record and delete_harvest_record take, the target's\n        id and current name, and the species the app cached when the first harvest was\n        logged on the target (`species_key`, `species_name`: the yield totals group by\n        them, so they stay readable after the plant is deleted). `unit` is the stable key\n        as stored ('kg', 'g', 'lb', 'oz', 'pcs', 'bunch', 'L' or custom text); totals never\n        add two different units. `journal_note_id` is the pin-less journal note the app\n        keeps for the harvest (see list_journal_notes).\n\n        Fails if target_id is not a valid id, or names neither an object of the plan that\n        can carry entries nor an id that has entries.\n\n        Read-only; no token required.\n\n        Args:\n            target_id: Bed or plant UUID, or omit for the whole plan.\n        ",
+          "inputSchema": {
+            "properties": {
+              "target_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Target Id"
+              }
+            },
+            "title": "list_harvest_recordsArguments",
+            "type": "object"
+          },
+          "name": "list_harvest_records",
+          "outputSchema": {
+            "$defs": {
+              "HarvestEntry": {
+                "description": "One harvest entry.",
+                "properties": {
+                  "date": {
+                    "description": "ISO date 'YYYY-MM-DD'.",
+                    "title": "Date",
+                    "type": "string"
+                  },
+                  "journal_note_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Id of the pin-less journal note the app keeps for this harvest, or null.",
+                    "title": "Journal Note Id"
+                  },
+                  "notes": {
+                    "description": "Free text, or ''.",
+                    "title": "Notes",
+                    "type": "string"
+                  },
+                  "photo_path": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The attached photo, relative to the plan's folder, or null.",
+                    "title": "Photo Path"
+                  },
+                  "quality": {
+                    "description": "Free text, or ''.",
+                    "title": "Quality",
+                    "type": "string"
+                  },
+                  "quantity": {
+                    "description": "Amount harvested, 0 or more.",
+                    "title": "Quantity",
+                    "type": "number"
+                  },
+                  "record_id": {
+                    "description": "Stable id of the entry; edit and delete take it.",
+                    "title": "Record Id",
+                    "type": "string"
+                  },
+                  "species_key": {
+                    "description": "The species key cached when the first entry was logged on the target (the key the yield totals group by), or ''.",
+                    "title": "Species Key",
+                    "type": "string"
+                  },
+                  "species_name": {
+                    "description": "The species name cached with it, or ''.",
+                    "title": "Species Name",
+                    "type": "string"
+                  },
+                  "target_id": {
+                    "description": "Id of the bed or plant the harvest was logged on.",
+                    "title": "Target Id",
+                    "type": "string"
+                  },
+                  "target_name": {
+                    "description": "That object's name if it is still in the plan and has one, else ''.",
+                    "title": "Target Name",
+                    "type": "string"
+                  },
+                  "unit": {
+                    "description": "The stable unit key as stored ('kg', 'g', 'lb', 'oz', 'pcs', 'bunch', 'L' or custom text). Totals never add two different units.",
+                    "title": "Unit",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "record_id",
+                  "target_id",
+                  "target_name",
+                  "species_key",
+                  "species_name",
+                  "date",
+                  "quantity",
+                  "unit",
+                  "quality",
+                  "notes"
+                ],
+                "title": "HarvestEntry",
+                "type": "object"
+              }
+            },
+            "description": "Harvest entries, newest first.",
+            "properties": {
+              "records": {
+                "description": "Newest first (date, then insertion).",
+                "items": {
+                  "$ref": "#/$defs/HarvestEntry"
+                },
+                "title": "Records",
+                "type": "array"
+              },
+              "target_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The target the list was asked for; null for the whole plan.",
+                "title": "Target Id"
+              }
+            },
+            "required": [
+              "target_id",
+              "records"
+            ],
+            "title": "HarvestListView",
             "type": "object"
           }
         },
@@ -6206,6 +6363,7 @@
         "recommend_amendments",
         "get_soil_mismatches",
         "list_pest_logs",
+        "list_harvest_records",
         "set_succession_plan",
         "add_manual_task",
         "edit_manual_task",
@@ -6216,6 +6374,9 @@
         "add_pest_log",
         "edit_pest_log",
         "delete_pest_log",
+        "add_harvest_record",
+        "edit_harvest_record",
+        "delete_harvest_record",
         "save_plan",
         "export_pdf",
         "export_dxf",
@@ -6226,6 +6387,133 @@
         "render_3d_view"
       ],
       "tools": [
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Log a harvest on a bed, container, trellis or plant (#820).\n\n            The same entry the Harvest dialog saves. The species is taken from the target\n            exactly as the dialog takes it (the plant's species, else the object's name,\n            else its type), so the yield totals group it with the entries typed in the app.\n            The app also creates a pin-less journal note for the harvest, tagged 'harvest'.\n            ONE call is ONE undo step: a single Ctrl+Z removes the entry and that note.\n\n            `quantity` must be above 0 (to record that nothing was harvested, write no\n            entry). `unit` is a free text key; 'kg', 'g', 'lb', 'oz', 'pcs', 'bunch' and\n            'L' are the ones the app offers, and a unit in the user's language\n            (for example 'Bund') is stored as its key ('bunch'). Totals never add two\n            different units, so use the same unit for the same crop. `date` is ISO\n            YYYY-MM-DD and defaults to the plan's current date.\n\n            `photo_file` is the absolute path of an image (png, jpg, jpeg, gif, bmp or\n            webp); the app COPIES it into a harvest_photos folder next to the plan, so the\n            plan must have been saved once. Undoing the entry does not delete the copy.\n\n            Refused, leaving the plan, the undo stack and the disk untouched, when\n            target_id is not a valid id, is not in the plan, or is not a bed, container,\n            trellis or plant; quantity is not a finite number above 0; unit is empty;\n            date is not an ISO date; or photo_file is not an absolute path to a readable\n            image, or the plan has never been saved (call save_plan first).\n\n            This is a write tool and requires the Agent API token.\n\n            Args:\n                target_id: UUID of the bed or plant harvested (from list_objects).\n                quantity: Amount harvested, above 0.\n                unit: Unit key, default 'kg'.\n                date: ISO date; defaults to the plan's current date.\n                quality: Free text, for example 'excellent, sweet'.\n                notes: Free text.\n                photo_file: Absolute path of an image to attach, or omit.\n            ",
+          "inputSchema": {
+            "properties": {
+              "date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Date"
+              },
+              "notes": {
+                "default": "",
+                "title": "Notes",
+                "type": "string"
+              },
+              "photo_file": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Photo File"
+              },
+              "quality": {
+                "default": "",
+                "title": "Quality",
+                "type": "string"
+              },
+              "quantity": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ],
+                "title": "Quantity"
+              },
+              "target_id": {
+                "title": "Target Id",
+                "type": "string"
+              },
+              "unit": {
+                "default": "kg",
+                "title": "Unit",
+                "type": "string"
+              }
+            },
+            "required": [
+              "target_id",
+              "quantity"
+            ],
+            "title": "add_harvest_recordArguments",
+            "type": "object"
+          },
+          "name": "add_harvest_record",
+          "outputSchema": {
+            "description": "Outcome of a write on a soil, pest, harvest or journal record.",
+            "properties": {
+              "action": {
+                "description": "The tool that ran, for example 'add_pest_log' or 'delete_soil_test'.",
+                "title": "Action",
+                "type": "string"
+              },
+              "pin_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Journal tools only: the id of the note's pin on the canvas, the id move_object and set_object_position take. Null for every other record.",
+                "title": "Pin Id"
+              },
+              "record_id": {
+                "description": "Id of the record the call added, changed or deleted. For the journal tools it is the note id.",
+                "title": "Record Id",
+                "type": "string"
+              },
+              "target_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Id of the bed or plant the record belongs to; 'global' for the plan-wide soil test; null for a journal note (a note belongs to no object).",
+                "title": "Target Id"
+              },
+              "undo_description": {
+                "description": "The label of the ONE undo step the call pushed (the command's own label, in the user's language), for example 'Add pest/disease log'.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "record_id"
+            ],
+            "title": "RecordWriteResult",
+            "type": "object"
+          }
+        },
         {
           "annotations": {
             "destructiveHint": false,
@@ -8030,6 +8318,87 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
+          "description": "Delete one harvest entry and its journal note (#820).\n\n            ONE call is ONE undo step: a single Ctrl+Z brings back the entry and the\n            harvest's journal note. When it was the target's last entry, the target's whole\n            harvest history is dropped (as in the app) and undo restores it. An attached\n            photo file stays on disk. The dialog's History tab runs the same operation after\n            asking the user to confirm; asking is your client's job.\n\n            Refused, leaving the plan and the undo stack untouched, when the target has no\n            entry with that record_id (see list_harvest_records). A repeat of the same call\n            is therefore refused and changes nothing.\n\n            This is a write tool and requires the Agent API token.\n\n            Args:\n                target_id: UUID of the bed or plant the entry was logged on.\n                record_id: The entry's record_id from list_harvest_records.\n            ",
+          "inputSchema": {
+            "properties": {
+              "record_id": {
+                "title": "Record Id",
+                "type": "string"
+              },
+              "target_id": {
+                "title": "Target Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "target_id",
+              "record_id"
+            ],
+            "title": "delete_harvest_recordArguments",
+            "type": "object"
+          },
+          "name": "delete_harvest_record",
+          "outputSchema": {
+            "description": "Outcome of a write on a soil, pest, harvest or journal record.",
+            "properties": {
+              "action": {
+                "description": "The tool that ran, for example 'add_pest_log' or 'delete_soil_test'.",
+                "title": "Action",
+                "type": "string"
+              },
+              "pin_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Journal tools only: the id of the note's pin on the canvas, the id move_object and set_object_position take. Null for every other record.",
+                "title": "Pin Id"
+              },
+              "record_id": {
+                "description": "Id of the record the call added, changed or deleted. For the journal tools it is the note id.",
+                "title": "Record Id",
+                "type": "string"
+              },
+              "target_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Id of the bed or plant the record belongs to; 'global' for the plan-wide soil test; null for a journal note (a note belongs to no object).",
+                "title": "Target Id"
+              },
+              "undo_description": {
+                "description": "The label of the ONE undo step the call pushed (the command's own label, in the user's language), for example 'Add pest/disease log'.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "record_id"
+            ],
+            "title": "RecordWriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
           "description": "Delete a layer — its objects SURVIVE on a sibling layer.\n\n            Deleting a layer never deletes the objects on it: they are moved\n            to a replacement layer (the topmost remaining one), and the layer\n            removal plus every object reassignment is ONE undo step. The\n            result's objects_moved reports how many objects were reassigned.\n\n            Fails if the layer is locked (unlock it first with\n            set_layer_property(layer_id, locked=False) — a locked layer's\n            objects are protected, but the lock itself is agent-writable since\n            issue #365), if it is the plan's only layer, or if the id is\n            unknown.\n\n            Args:\n                layer_id: The layer's stable UUID (from list_layers).\n            ",
           "inputSchema": {
             "properties": {
@@ -9092,6 +9461,167 @@
               "undo_description"
             ],
             "title": "WriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Change fields of one harvest entry (#820).\n\n            Only the fields you pass change; every other field, and the entry's id, stay as\n            they are. The harvest's journal note (its date and its summary text) is updated\n            in the same step. ONE call is ONE undo step: a single Ctrl+Z restores the entry\n            and the note exactly.\n\n            Values are checked as add_harvest_record checks them. photo_file replaces the\n            photo with a COPY of that image (the plan must have been saved; the earlier\n            copy stays on disk); remove_photo=True drops the reference only. Passing both\n            is refused. Because a photo is copied again every time, a call with photo_file\n            is not idempotent.\n\n            Refused, leaving the plan, the undo stack and the disk untouched, when the\n            target has no entry with that record_id (see list_harvest_records); no field\n            is passed; every value passed equals the stored one; or a value is invalid\n            (see add_harvest_record).\n\n            This is a write tool and requires the Agent API token.\n\n            Args:\n                target_id: UUID of the bed or plant the entry was logged on.\n                record_id: The entry's record_id from list_harvest_records.\n                quantity: New amount, above 0, or omit to keep.\n                unit: New unit key, or omit to keep.\n                date: ISO date, or omit to keep.\n                quality: New text ('' clears it), or omit to keep.\n                notes: New text ('' clears it), or omit to keep.\n                photo_file: Absolute path of an image to attach instead, or omit.\n                remove_photo: True to detach the photo.\n            ",
+          "inputSchema": {
+            "properties": {
+              "date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Date"
+              },
+              "notes": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Notes"
+              },
+              "photo_file": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Photo File"
+              },
+              "quality": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Quality"
+              },
+              "quantity": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Quantity"
+              },
+              "record_id": {
+                "title": "Record Id",
+                "type": "string"
+              },
+              "remove_photo": {
+                "default": false,
+                "title": "Remove Photo",
+                "type": "boolean"
+              },
+              "target_id": {
+                "title": "Target Id",
+                "type": "string"
+              },
+              "unit": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Unit"
+              }
+            },
+            "required": [
+              "target_id",
+              "record_id"
+            ],
+            "title": "edit_harvest_recordArguments",
+            "type": "object"
+          },
+          "name": "edit_harvest_record",
+          "outputSchema": {
+            "description": "Outcome of a write on a soil, pest, harvest or journal record.",
+            "properties": {
+              "action": {
+                "description": "The tool that ran, for example 'add_pest_log' or 'delete_soil_test'.",
+                "title": "Action",
+                "type": "string"
+              },
+              "pin_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Journal tools only: the id of the note's pin on the canvas, the id move_object and set_object_position take. Null for every other record.",
+                "title": "Pin Id"
+              },
+              "record_id": {
+                "description": "Id of the record the call added, changed or deleted. For the journal tools it is the note id.",
+                "title": "Record Id",
+                "type": "string"
+              },
+              "target_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Id of the bed or plant the record belongs to; 'global' for the plan-wide soil test; null for a journal note (a note belongs to no object).",
+                "title": "Target Id"
+              },
+              "undo_description": {
+                "description": "The label of the ONE undo step the call pushed (the command's own label, in the user's language), for example 'Add pest/disease log'.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "record_id"
+            ],
+            "title": "RecordWriteResult",
             "type": "object"
           }
         },
@@ -12170,6 +12700,162 @@
               "result"
             ],
             "title": "list_creatable_typesOutput",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "List harvest entries, newest first (#820).\n\n        Pass target_id (a bed, container, trellis or plant id) for the entries logged on\n        that one object, or omit it for every harvest in the plan. Each entry carries the\n        `record_id` that edit_harvest_record and delete_harvest_record take, the target's\n        id and current name, and the species the app cached when the first harvest was\n        logged on the target (`species_key`, `species_name`: the yield totals group by\n        them, so they stay readable after the plant is deleted). `unit` is the stable key\n        as stored ('kg', 'g', 'lb', 'oz', 'pcs', 'bunch', 'L' or custom text); totals never\n        add two different units. `journal_note_id` is the pin-less journal note the app\n        keeps for the harvest (see list_journal_notes).\n\n        Fails if target_id is not a valid id, or names neither an object of the plan that\n        can carry entries nor an id that has entries.\n\n        Read-only; no token required.\n\n        Args:\n            target_id: Bed or plant UUID, or omit for the whole plan.\n        ",
+          "inputSchema": {
+            "properties": {
+              "target_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Target Id"
+              }
+            },
+            "title": "list_harvest_recordsArguments",
+            "type": "object"
+          },
+          "name": "list_harvest_records",
+          "outputSchema": {
+            "$defs": {
+              "HarvestEntry": {
+                "description": "One harvest entry.",
+                "properties": {
+                  "date": {
+                    "description": "ISO date 'YYYY-MM-DD'.",
+                    "title": "Date",
+                    "type": "string"
+                  },
+                  "journal_note_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Id of the pin-less journal note the app keeps for this harvest, or null.",
+                    "title": "Journal Note Id"
+                  },
+                  "notes": {
+                    "description": "Free text, or ''.",
+                    "title": "Notes",
+                    "type": "string"
+                  },
+                  "photo_path": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The attached photo, relative to the plan's folder, or null.",
+                    "title": "Photo Path"
+                  },
+                  "quality": {
+                    "description": "Free text, or ''.",
+                    "title": "Quality",
+                    "type": "string"
+                  },
+                  "quantity": {
+                    "description": "Amount harvested, 0 or more.",
+                    "title": "Quantity",
+                    "type": "number"
+                  },
+                  "record_id": {
+                    "description": "Stable id of the entry; edit and delete take it.",
+                    "title": "Record Id",
+                    "type": "string"
+                  },
+                  "species_key": {
+                    "description": "The species key cached when the first entry was logged on the target (the key the yield totals group by), or ''.",
+                    "title": "Species Key",
+                    "type": "string"
+                  },
+                  "species_name": {
+                    "description": "The species name cached with it, or ''.",
+                    "title": "Species Name",
+                    "type": "string"
+                  },
+                  "target_id": {
+                    "description": "Id of the bed or plant the harvest was logged on.",
+                    "title": "Target Id",
+                    "type": "string"
+                  },
+                  "target_name": {
+                    "description": "That object's name if it is still in the plan and has one, else ''.",
+                    "title": "Target Name",
+                    "type": "string"
+                  },
+                  "unit": {
+                    "description": "The stable unit key as stored ('kg', 'g', 'lb', 'oz', 'pcs', 'bunch', 'L' or custom text). Totals never add two different units.",
+                    "title": "Unit",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "record_id",
+                  "target_id",
+                  "target_name",
+                  "species_key",
+                  "species_name",
+                  "date",
+                  "quantity",
+                  "unit",
+                  "quality",
+                  "notes"
+                ],
+                "title": "HarvestEntry",
+                "type": "object"
+              }
+            },
+            "description": "Harvest entries, newest first.",
+            "properties": {
+              "records": {
+                "description": "Newest first (date, then insertion).",
+                "items": {
+                  "$ref": "#/$defs/HarvestEntry"
+                },
+                "title": "Records",
+                "type": "array"
+              },
+              "target_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The target the list was asked for; null for the whole plan.",
+                "title": "Target Id"
+              }
+            },
+            "required": [
+              "target_id",
+              "records"
+            ],
+            "title": "HarvestListView",
             "type": "object"
           }
         },
@@ -20613,6 +21299,7 @@
         "recommend_amendments",
         "get_soil_mismatches",
         "list_pest_logs",
+        "list_harvest_records",
         "render_canvas_image",
         "render_3d_view"
       ],
@@ -23253,6 +23940,162 @@
               "result"
             ],
             "title": "list_creatable_typesOutput",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "List harvest entries, newest first (#820).\n\n        Pass target_id (a bed, container, trellis or plant id) for the entries logged on\n        that one object, or omit it for every harvest in the plan. Each entry carries the\n        `record_id` that edit_harvest_record and delete_harvest_record take, the target's\n        id and current name, and the species the app cached when the first harvest was\n        logged on the target (`species_key`, `species_name`: the yield totals group by\n        them, so they stay readable after the plant is deleted). `unit` is the stable key\n        as stored ('kg', 'g', 'lb', 'oz', 'pcs', 'bunch', 'L' or custom text); totals never\n        add two different units. `journal_note_id` is the pin-less journal note the app\n        keeps for the harvest (see list_journal_notes).\n\n        Fails if target_id is not a valid id, or names neither an object of the plan that\n        can carry entries nor an id that has entries.\n\n        Read-only; no token required.\n\n        Args:\n            target_id: Bed or plant UUID, or omit for the whole plan.\n        ",
+          "inputSchema": {
+            "properties": {
+              "target_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Target Id"
+              }
+            },
+            "title": "list_harvest_recordsArguments",
+            "type": "object"
+          },
+          "name": "list_harvest_records",
+          "outputSchema": {
+            "$defs": {
+              "HarvestEntry": {
+                "description": "One harvest entry.",
+                "properties": {
+                  "date": {
+                    "description": "ISO date 'YYYY-MM-DD'.",
+                    "title": "Date",
+                    "type": "string"
+                  },
+                  "journal_note_id": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Id of the pin-less journal note the app keeps for this harvest, or null.",
+                    "title": "Journal Note Id"
+                  },
+                  "notes": {
+                    "description": "Free text, or ''.",
+                    "title": "Notes",
+                    "type": "string"
+                  },
+                  "photo_path": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The attached photo, relative to the plan's folder, or null.",
+                    "title": "Photo Path"
+                  },
+                  "quality": {
+                    "description": "Free text, or ''.",
+                    "title": "Quality",
+                    "type": "string"
+                  },
+                  "quantity": {
+                    "description": "Amount harvested, 0 or more.",
+                    "title": "Quantity",
+                    "type": "number"
+                  },
+                  "record_id": {
+                    "description": "Stable id of the entry; edit and delete take it.",
+                    "title": "Record Id",
+                    "type": "string"
+                  },
+                  "species_key": {
+                    "description": "The species key cached when the first entry was logged on the target (the key the yield totals group by), or ''.",
+                    "title": "Species Key",
+                    "type": "string"
+                  },
+                  "species_name": {
+                    "description": "The species name cached with it, or ''.",
+                    "title": "Species Name",
+                    "type": "string"
+                  },
+                  "target_id": {
+                    "description": "Id of the bed or plant the harvest was logged on.",
+                    "title": "Target Id",
+                    "type": "string"
+                  },
+                  "target_name": {
+                    "description": "That object's name if it is still in the plan and has one, else ''.",
+                    "title": "Target Name",
+                    "type": "string"
+                  },
+                  "unit": {
+                    "description": "The stable unit key as stored ('kg', 'g', 'lb', 'oz', 'pcs', 'bunch', 'L' or custom text). Totals never add two different units.",
+                    "title": "Unit",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "record_id",
+                  "target_id",
+                  "target_name",
+                  "species_key",
+                  "species_name",
+                  "date",
+                  "quantity",
+                  "unit",
+                  "quality",
+                  "notes"
+                ],
+                "title": "HarvestEntry",
+                "type": "object"
+              }
+            },
+            "description": "Harvest entries, newest first.",
+            "properties": {
+              "records": {
+                "description": "Newest first (date, then insertion).",
+                "items": {
+                  "$ref": "#/$defs/HarvestEntry"
+                },
+                "title": "Records",
+                "type": "array"
+              },
+              "target_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The target the list was asked for; null for the whole plan.",
+                "title": "Target Id"
+              }
+            },
+            "required": [
+              "target_id",
+              "records"
+            ],
+            "title": "HarvestListView",
             "type": "object"
           }
         },
