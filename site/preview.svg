@@ -864,8 +864,8 @@
 <rect x="1045.004" y="275.500" width="2.799" height="34.500" fill="#2da44e"><title>2026-11-27: 3 (Increment of the current release)</title></rect>
 <rect x="1045.004" y="275.500" width="2.799" height="0.000" fill="#bf8700"><title>2026-11-27: 0 (Gap estimate)</title></rect>
 <rect x="1048.502" y="310.000" width="2.799" height="0.000" fill="#8b949e"><title>2026-11-29: 0 (Historical estimate)</title></rect>
-<rect x="1048.502" y="287.000" width="2.799" height="23.000" fill="#2da44e"><title>2026-11-29: 2 (Increment of the current release)</title></rect>
-<rect x="1048.502" y="287.000" width="2.799" height="0.000" fill="#bf8700"><title>2026-11-29: 0 (Gap estimate)</title></rect>
+<rect x="1048.502" y="160.500" width="2.799" height="149.500" fill="#2da44e"><title>2026-11-29: 13 (Increment of the current release)</title></rect>
+<rect x="1048.502" y="160.500" width="2.799" height="0.000" fill="#bf8700"><title>2026-11-29: 0 (Gap estimate)</title></rect>
 <text x="62" y="335">2026-02-14</text>
 <text x="1052" y="335" text-anchor="end">2026-11-29 (UTC)</text>
 <rect x="24" y="360" width="11" height="11" fill="#8b949e"/>
