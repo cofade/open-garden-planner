@@ -350,3 +350,24 @@ def test_a_locked_layer_source_is_refused(ctx: OpContext) -> None:
     with pytest.raises(ValueError, match="locked layer"):
         create_linear_array(ctx, item_id=str(source.item_id), count=3, spacing_cm=50.0)
     assert _depth(ctx) == 0
+
+
+@pytest.mark.parametrize("tool, kwargs", [
+    (create_linear_array, {"count": 5, "spacing_cm": 500.0, "create_constraints": True}),
+    (create_grid_array, {"rows": 2, "cols": 4, "row_spacing_cm": 100.0,
+                         "col_spacing_cm": 500.0, "create_constraints": True}),
+])
+def test_constraints_are_refused_when_a_copy_is_clamped(
+    ctx: OpContext, tool: Any, kwargs: dict[str, Any]
+) -> None:
+    """A copy pushed back by the canvas edge sits nearer than the spacing, so its distance
+    constraint would be violated from the start: refused, nothing changes."""
+    source = _rect(ctx, x=1500.0, y=1000.0)
+    with pytest.raises(OperationRefused) as refused:
+        tool(ctx, item_id=str(source.item_id), **kwargs)
+    assert refused.value.code == "clamped_constraints"
+    assert ctx.command_manager.undo_depth == 0
+    assert not ctx.scene.constraint_graph.constraints
+    # Without constraints the clamped array is allowed (the copies are kept on the canvas).
+    tool(ctx, item_id=str(source.item_id), **{**kwargs, "create_constraints": False})
+    assert ctx.command_manager.undo_depth == 1

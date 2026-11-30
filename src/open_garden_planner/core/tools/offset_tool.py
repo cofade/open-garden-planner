@@ -23,6 +23,7 @@ from PyQt6.QtWidgets import QGraphicsItem, QGraphicsPathItem
 from open_garden_planner.core.item_look import copy_visual_style
 from open_garden_planner.core.measurement_display import length_text
 from open_garden_planner.core.tools.base_tool import BaseTool, ToolType
+from open_garden_planner.core.tools.refusal_messages import message_for
 from open_garden_planner.core.units import LengthStyle
 
 if TYPE_CHECKING:
@@ -515,10 +516,8 @@ class OffsetTool(BaseTool):
             self._view.run_operation(
                 "offset_object", item_id=str(item_id), distance_cm=dist, direction=direction
             )
-        except ValueError:
-            self._view.set_status_message(
-                QCoreApplication.translate("CanvasView", "Offset result is empty — try a smaller distance")
-            )
+        except ValueError as refused:
+            self._view.set_status_message(message_for(offset_refusal_messages(), refused))
             return True
 
         if isinstance(self._target, PolylineItem):
@@ -587,3 +586,27 @@ class OffsetTool(BaseTool):
         path_item.setZValue(9999)
         self._view.scene().addItem(path_item)
         self._preview = path_item
+
+
+def offset_refusal_messages() -> dict[str, str]:
+    """The status text for every code of ``cad_edits.OFFSET_CODES``."""
+    from open_garden_planner.core.tools.refusal_messages import common_messages
+
+    return {
+        **common_messages(),
+        "empty_result": QCoreApplication.translate(
+            "CanvasView", "Offset result is empty — try a smaller distance"
+        ),
+        "too_small": QCoreApplication.translate(
+            "CanvasView", "The offset distance is too small"
+        ),
+        "not_offsettable": QCoreApplication.translate(
+            "CanvasView", "This object cannot be offset"
+        ),
+        "wrong_direction": QCoreApplication.translate(
+            "CanvasView", "This offset direction does not fit the object"
+        ),
+        "needs_pyclipper": QCoreApplication.translate(
+            "CanvasView", "Offsetting a polygon needs the optional package pyclipper"
+        ),
+    }

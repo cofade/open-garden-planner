@@ -342,15 +342,19 @@ class ClipboardOperations:
         )
 
     def _run_array(self, make_outcome: Any, source: QGraphicsItem) -> Any:
-        """Run an array body, then select the original and its copies (a refusal is silent)."""
+        """Run an array body, then select the original and its copies.
+
+        A refusal changes nothing and says why in the status bar, one text per code of
+        ``editing.ARRAY_CODES`` (:func:`array_refusal_messages`).
+        """
         from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.core.tools.refusal_messages import message_for
 
         try:
             outcome = make_outcome()
         except OperationRefused as refused:
-            # The dialogs bound every number, so a refusal here is an object the
-            # array cannot repeat; the old code returned without a word, too.
             _log.info("Array refused: %s", refused)
+            self._host.set_status_message(message_for(array_refusal_messages(), refused))
             return None
         scene = cast("CanvasScene", self._host.scene())
         scene.clearSelection()
@@ -578,3 +582,34 @@ class ClipboardOperations:
         return ProjectManager._deserialize_item(obj)
 
 
+def array_refusal_messages() -> dict[str, str]:
+    """The status text for every code of ``editing.ARRAY_CODES``."""
+    from open_garden_planner.core import array_layout
+    from open_garden_planner.core.tools.refusal_messages import common_messages
+
+    def tr(text: str) -> str:
+        return QCoreApplication.translate("CanvasView", text)
+
+    cannot_repeat = tr("This object cannot be repeated in an array")
+    return {
+        **common_messages(),
+        "out_of_range": tr("An array value is out of range"),
+        "not_copyable": cannot_repeat,
+        "nothing_created": tr("No copies could be made"),
+        "not_constrainable": tr("This object cannot carry distance constraints"),
+        "single_cell": tr("A 1 by 1 grid has no copies"),
+        "count_or_spacing": tr("Give either a count or a spacing"),
+        "offsets_overlap": tr(
+            "The start and end offsets together must stay below 100 %"
+        ),
+        "path_not_polyline": tr("The path must be a polyline"),
+        "path_is_item": tr("The path cannot be its own copy"),
+        "path_has_no_length": tr("The path has no length"),
+        "too_many_copies": tr(
+            "That spacing would place more than {limit} copies; use a larger spacing"
+        ).format(limit=array_layout.PATH_MAX_COPIES),
+        "clamped_constraints": tr(
+            "A copy would lie past the canvas edge, so its constraint could not hold; "
+            "turn off constraints or use a smaller spacing"
+        ),
+    }

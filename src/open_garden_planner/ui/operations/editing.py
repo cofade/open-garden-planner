@@ -455,6 +455,14 @@ def paste_objects(ctx: OpContext, *, dx: float = 20.0, dy: float = 20.0) -> dict
 
 # --------------------------------------------------------------------------- arrays
 
+#: Every refusal code the four array bodies raise (``linear_array_items`` ...); the GUI's
+#: array actions map each to a status text (``tests/unit/test_gui_refusal_messages.py``).
+ARRAY_CODES = frozenset({
+    "out_of_range", "not_copyable", "nothing_created", "not_constrainable", "single_cell",
+    "count_or_spacing", "offsets_overlap", "path_not_polyline", "path_is_item",
+    "path_has_no_length", "too_many_copies", "clamped_constraints",
+})
+
 
 def _whole_number(name: str, value: Any, bounds: tuple[int, int]) -> int:
     low, high = bounds
@@ -519,6 +527,34 @@ def _array_copies(
             "nothing_created", "None of the copies could be built; nothing was added."
         )
     return items
+
+
+def _refuse_clamped_constraints(
+    ctx: OpContext, record: dict[str, Any], offsets: list[array_layout.Offset], tool: str
+) -> None:
+    """Refuse distance constraints when the canvas edge moves any copy.
+
+    ``array_layout.shift_record`` keeps each copy on the canvas, so a copy past the edge
+    sits nearer its neighbour than the spacing; a constraint of the spacing between them
+    would be violated from the moment it is made. Without constraints the clamp stays.
+    """
+    from open_garden_planner.ui.canvas.geometry_apply import GEOMETRY_ROUNDTRIP_EPS_CM
+
+    canvas = (ctx.scene.width_cm, ctx.scene.height_cm)
+    for dx, dy in offsets:
+        free = array_layout.record_origin(
+            array_layout.shift_record(record, dx, dy, canvas_size=None)
+        )
+        kept = array_layout.record_origin(
+            array_layout.shift_record(record, dx, dy, canvas_size=canvas)
+        )
+        if math.hypot(free[0] - kept[0], free[1] - kept[1]) > GEOMETRY_ROUNDTRIP_EPS_CM:
+            raise OperationRefused(
+                "clamped_constraints",
+                f"{tool}: at least one copy would lie past the canvas edge and is pushed "
+                "back onto the canvas, so its distance constraint could not hold. Pass "
+                "create_constraints=false, or a smaller spacing or count.",
+            )
 
 
 def _center_pair(a: Any, b: Any, distance: float) -> tuple[Any, Any, float]:
@@ -588,9 +624,10 @@ def linear_array_items(
     angle = _number_in("angle_deg", angle_deg, array_layout.ANGLE_DEG, " degrees")
     _require_constrainable(source, create_constraints, "create_linear_array")
     record = _array_record(source, "create_linear_array")
-    items = _array_copies(
-        ctx, record, array_layout.linear_offsets(count, spacing, angle), clamp=True
-    )
+    offsets = array_layout.linear_offsets(count, spacing, angle)
+    if create_constraints:
+        _refuse_clamped_constraints(ctx, record, offsets, "create_linear_array")
+    items = _array_copies(ctx, record, offsets, clamp=True)
     pairs = None
     if create_constraints:
         chain = [source, *items]
@@ -630,7 +667,10 @@ def grid_array_items(
     _require_constrainable(source, create_constraints, "create_grid_array")
     record = _array_record(source, "create_grid_array")
     cells = array_layout.grid_array_offsets(rows, cols, row_spacing, col_spacing)
-    items = _array_copies(ctx, record, [(dx, dy) for _r, _c, dx, dy in cells], clamp=True)
+    offsets = [(dx, dy) for _r, _c, dx, dy in cells]
+    if create_constraints:
+        _refuse_clamped_constraints(ctx, record, offsets, "create_grid_array")
+    items = _array_copies(ctx, record, offsets, clamp=True)
     pairs = None
     if create_constraints:
         # ``items`` follows ``cells`` one to one (a copy is never left out).

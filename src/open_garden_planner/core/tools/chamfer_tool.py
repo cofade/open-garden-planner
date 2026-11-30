@@ -12,11 +12,11 @@ from open_garden_planner.config.settings import get_settings
 from open_garden_planner.core.measurement_display import length_text
 from open_garden_planner.core.tools.base_tool import ToolType
 from open_garden_planner.core.tools.corner_edit_base import (
-    CORNER_REFUSAL_CODES,
-    CornerEditRefusal,
     CornerEditTool,
     CornerTarget,
+    corner_refusal_messages,
 )
+from open_garden_planner.core.tools.refusal_messages import message_for
 from open_garden_planner.core.unit_preference import active_unit_system
 from open_garden_planner.core.units import LengthStyle, UnitSystem
 
@@ -106,38 +106,28 @@ class ChamferTool(CornerEditTool):
                 distance_cm=self._distance,
             )
         except ValueError as refused:
-            code = getattr(refused, "code", "")
-            if code == "distance_too_large":
-                self._notify_too_large()
-            elif code in CORNER_REFUSAL_CODES:
-                self._notify_refusal(CORNER_REFUSAL_CODES[code])
-            else:
-                self._notify_refusal(CornerEditRefusal.CONSTRAINT)
+            if hasattr(self._view, "set_status_message"):
+                self._view.set_status_message(message_for(self.refusal_messages(), refused))
 
-    def _notify_too_large(self) -> None:
-        msg = QCoreApplication.translate(
-            "ChamferTool", "Chamfer distance too large for this corner"
-        )
-        if hasattr(self._view, "set_status_message"):
-            self._view.set_status_message(msg)
-
-    def _notify_refusal(self, refusal: CornerEditRefusal) -> None:
-        messages = {
-            CornerEditRefusal.GROUPED: QCoreApplication.translate(
-                "ChamferTool",
-                "Cannot edit this corner: the object is inside a group",
+    @staticmethod
+    def refusal_messages() -> dict[str, str]:
+        """The status text for every code of ``cad_edits.CHAMFER_CODES``."""
+        return corner_refusal_messages(
+            grouped=QCoreApplication.translate(
+                "ChamferTool", "Cannot edit this corner: the object is inside a group"
             ),
-            CornerEditRefusal.UNSUPPORTED_TYPE: QCoreApplication.translate(
-                "ChamferTool",
-                "Cannot edit this corner: this object type has no polygonal form",
+            unsupported=QCoreApplication.translate(
+                "ChamferTool", "Cannot edit this corner: this object type has no polygonal form"
             ),
-            CornerEditRefusal.CONSTRAINT: QCoreApplication.translate(
+            constraint=QCoreApplication.translate(
                 "ChamferTool",
                 "Cannot edit this corner: a constraint is attached to it or to its edges",
             ),
-        }
-        if hasattr(self._view, "set_status_message"):
-            self._view.set_status_message(messages[refusal])
+            too_large=(
+                "distance_too_large",
+                QCoreApplication.translate("ChamferTool", "Chamfer distance too large for this corner"),
+            ),
+        )
 
 
 def _is_interactive_platform() -> bool:

@@ -367,6 +367,77 @@ class TestArrayAlongPath:
         )
 
 
+class TestRefusalMessages:
+    """A refused array says why in the status bar (package-2 review P1.5); before, every
+    refusal was swallowed silently."""
+
+    def _messages(self, view: CanvasView) -> list[str]:
+        messages: list[str] = []
+        view.set_status_message = messages.append  # type: ignore[method-assign]
+        return messages
+
+    def test_too_many_copies_by_spacing_is_reported(self, qtbot, monkeypatch) -> None:
+        _patch_dialog(
+            monkeypatch,
+            "open_garden_planner.ui.dialogs.array_along_path_dialog",
+            "ArrayAlongPathDialog",
+            count=5, spacing_cm=1.0, use_spacing_mode=True,
+            start_offset_pct=0.0, end_offset_pct=0.0, follow_tangent=False,
+        )
+        from PyQt6.QtCore import QPointF
+
+        from open_garden_planner.ui.canvas.items.polyline_item import PolylineItem
+        from open_garden_planner.ui.canvas.items.rectangle_item import RectangleItem
+
+        scene = CanvasScene(width_cm=2000, height_cm=2000)
+        path = PolylineItem(points=[QPointF(10.0, 500.0), QPointF(1990.0, 500.0)],
+                            object_type=ObjectType.PATH)  # 1980 cm at 1 cm: > 1000 copies
+        source = RectangleItem(x=100.0, y=480.0, width=40.0, height=30.0,
+                               object_type=ObjectType.GARDEN_BED)
+        scene.addItem(path)
+        scene.addItem(source)
+        view = CanvasView(scene)
+        qtbot.addWidget(view)
+        source.setSelected(True)
+        path.setSelected(True)
+        messages = self._messages(view)
+        view.create_array_along_path()
+        assert _stack_len(view) == 0
+        assert messages and "1000" in messages[-1], messages
+
+    def test_offsets_that_leave_no_path_are_reported(self, qtbot, monkeypatch) -> None:
+        _patch_dialog(
+            monkeypatch,
+            "open_garden_planner.ui.dialogs.array_along_path_dialog",
+            "ArrayAlongPathDialog",
+            count=5, spacing_cm=0.0, use_spacing_mode=False,
+            start_offset_pct=60.0, end_offset_pct=40.0, follow_tangent=False,
+        )
+        view, source = TestArrayAlongPath()._path_view(qtbot)
+        messages = self._messages(view)
+        view.create_array_along_path()
+        assert _stack_len(view) == 0
+        assert messages and "100" in messages[-1], messages
+
+    def test_constraints_on_a_clamped_copy_are_refused_and_reported(
+        self, qtbot, monkeypatch
+    ) -> None:
+        """A copy the canvas edge pushes back cannot keep its distance constraint: the
+        array with constraints is refused (the operation, so the GUI too)."""
+        _patch_dialog(
+            monkeypatch,
+            "open_garden_planner.ui.dialogs.linear_array_dialog",
+            "LinearArrayDialog",
+            count=5, spacing_cm=500.0, angle_deg=0.0, create_constraints=True,
+        )
+        view, source = _rect(qtbot, x=1500.0)
+        messages = self._messages(view)
+        view.create_linear_array()
+        assert _stack_len(view) == 0
+        assert not view.scene().constraint_graph.constraints
+        assert messages and "canvas" in messages[-1].lower(), messages
+
+
 class TestGuards:
     @pytest.mark.parametrize(
         "method", ["create_grid_array", "create_linear_array", "create_circular_array"]

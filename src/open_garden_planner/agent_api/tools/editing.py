@@ -212,12 +212,14 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             back inside (a polygon or polyline as a whole), so a long row against
             the edge can bunch up there. With create_constraints each consecutive
             pair (the original first) gets a centre-to-centre distance constraint
-            of spacing_cm, added in the same step.
+            of spacing_cm, added in the same step; that is refused when any copy
+            would be pushed back by the canvas edge (its constraint could not hold).
 
             Fails (nothing changes) if count is not 2..100, spacing_cm not 1..100000,
-            angle_deg not 0..359.9, if the id is unknown, a group member (address the
-            group), a journal pin, on a locked layer, or of a kind that cannot be
-            repeated. One undo removes every copy and constraint.
+            angle_deg not 0..359.9, if create_constraints is true and a copy would be
+            pushed back by the canvas edge, if the id is unknown, a group member
+            (address the group), a journal pin, on a locked layer, or of a kind that
+            cannot be repeated. One undo removes every copy and constraint.
 
             Args:
                 item_id: The object to repeat (from list_objects).
@@ -257,12 +259,14 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             back inside, so a grid larger than the room left can bunch up at the
             edge. With create_constraints every east-west neighbour pair gets a
             distance constraint of col_spacing_cm and every north-south pair one
-            of row_spacing_cm (centre to centre), added in the same step.
+            of row_spacing_cm (centre to centre), added in the same step; that is
+            refused when any copy would be pushed back by the canvas edge.
 
             Fails (nothing changes) if rows or cols is not 1..100, either spacing is
-            not 1..100000, rows * cols is 1 (no copies), if the id is unknown, a
-            group member (address the group), a journal pin, on a locked layer, or
-            of a kind that cannot be repeated. One undo removes every copy and
+            not 1..100000, rows * cols is 1 (no copies), if create_constraints is
+            true and a copy would be pushed back by the canvas edge, if the id is
+            unknown, a group member (address the group), a journal pin, on a locked
+            layer, or of a kind that cannot be repeated. One undo removes every copy and
             constraint.
 
             Args:
@@ -362,7 +366,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             Fails (nothing changes) if path_id is not a polyline, if both or
             neither of count and spacing_cm are given, if count is not 2..100,
             spacing_cm not 1..10000, either offset not 0..99 or the two offsets add
-            up to 100 or more, if item_id equals path_id, if an id is unknown, a
+            up to 100 or more, if spacing_cm would place more than 1000 copies on the
+            path, if the path has no length, if item_id equals path_id, if an id is unknown, a
             group member (address the group), a journal pin, on a locked layer, or
             item_id is of a kind that cannot be repeated. One undo removes every
             copy.

@@ -48,7 +48,11 @@ from open_garden_planner.core.tools.trim_tool import (
     find_trim_target,
     polyline_end_ray,
 )
-from open_garden_planner.ui.operations.resolve import resolve_ids, resolve_item
+from open_garden_planner.ui.operations.resolve import (
+    RESOLVE_ITEM_CODES,
+    resolve_ids,
+    resolve_item,
+)
 
 if TYPE_CHECKING:
     from open_garden_planner.core.commands import Command
@@ -562,6 +566,24 @@ def offset_object(
 # ---------------------------------------------------------------------------
 # Fillet and chamfer
 # ---------------------------------------------------------------------------
+
+#: The code of a refusal without one: a bad number from ``core.agent.cad_edits``
+#: (``core.tools.refusal_messages.NO_CODE``).
+INVALID_VALUE = "invalid_value"
+
+_CORNER_CODES = RESOLVE_ITEM_CODES | {
+    "unsupported_type", "invalid_vertex_index", "not_a_corner", "grouped", "constraint",
+    INVALID_VALUE,
+}
+#: Every refusal code ``fillet_corner`` raises (the Fillet tool maps each to a text).
+FILLET_CODES = _CORNER_CODES | {"radius_too_large"}
+#: Every refusal code ``chamfer_corner`` raises (the Chamfer tool maps each to a text).
+CHAMFER_CODES = _CORNER_CODES | {"distance_too_large"}
+#: Every refusal code ``offset_object`` raises (the Offset tool maps each to a text).
+OFFSET_CODES = RESOLVE_ITEM_CODES | {
+    "not_offsettable", "too_small", "wrong_direction", "needs_pyclipper", "empty_result",
+    INVALID_VALUE,
+}
 
 _CORNER_REFUSALS: dict[CornerEditRefusal, tuple[str, str]] = {
     CornerEditRefusal.GROUPED: (

@@ -28,6 +28,12 @@ if TYPE_CHECKING:
 #: ``ArcItem`` refuses a radius below this (``arc_item._ARC_MIN_RADIUS``).
 MIN_ARC_RADIUS_CM = 0.5
 
+#: Every refusal code ``create_construction_line`` raises ("invalid_value" is a bad
+#: number, a ``ValueError`` without a code); the Construction Line tool maps each.
+CONSTRUCTION_LINE_CODES = frozenset({"too_short", "invalid_value"})
+#: The same for ``create_construction_circle`` and the Construction Circle tool.
+CONSTRUCTION_CIRCLE_CODES = frozenset({"radius_too_small", "invalid_value"})
+
 
 def canvas_size(ctx: OpContext) -> tuple[float, float]:
     rect = ctx.scene.canvas_rect
