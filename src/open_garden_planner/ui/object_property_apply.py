@@ -319,10 +319,13 @@ _TRANSFORM_FIELDS = {
 
 
 def _transform_access(field: str) -> _Access:
+    def shown(item: Any) -> Any:
+        return getattr(getattr(item, "fill_transform", FillTransform()), field)
+
     return _Access(
         stored=lambda it: getattr(it, "fill_transform", FillTransform()),
         apply=_apply_fill_transform,
-        shown=lambda it, f=field: getattr(getattr(it, "fill_transform", FillTransform()), f),
+        shown=shown,
     )
 
 
