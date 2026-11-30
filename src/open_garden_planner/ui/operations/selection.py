@@ -138,27 +138,30 @@ def require_unconstrained_all(
             raise OperationRefused("constrained", str(exc)) from exc
 
 
-def carried_plants(ctx: OpContext, items: list[Any]) -> list[Any]:
+def carried_plants(
+    ctx: OpContext, items: list[Any], *, skip_constrained: bool = False
+) -> list[Any]:
     """The plants that ride along when ``items`` move: those a bed, container or trellis holds.
 
-    The same answer the nudge and the drag give (``objects.contained_plants``); a plant that
-    is listed too, or that a Qt ancestor already carries, moves once and is not repeated.
+    The ONE answer the arrow-key nudge and the agent's ``move_objects`` /
+    ``align_objects`` / ``distribute_objects`` share (it walks into groups, as the drag does).
+    A plant that is listed too, or that a Qt ancestor already carries, moves once and is not
+    repeated. ``skip_constrained``: the nudge leaves a plant with a constraint of its own
+    where the solver puts it; an agent keeps it so that its preflight refuses the whole move.
     """
-    from open_garden_planner.core.object_types import is_plant_parent_type
-    from open_garden_planner.ui.canvas.items import GardenItemMixin
+    from open_garden_planner.core.commands import iter_plant_parents
 
     listed = {id(item) for item in items}
     moved_set = set(items)
     extra: list[Any] = []
-    for parent in items:
-        if isinstance(parent, GardenItemMixin) and is_plant_parent_type(parent.object_type):
-            for child in plants_held_by(
-                ctx.scene, parent, moved=moved_set, skip_constrained=False
-            ):
-                if id(child) not in listed:
-                    extra.append(child)
-                    listed.add(id(child))
-                    moved_set.add(child)
+    for parent in iter_plant_parents(items):
+        for child in plants_held_by(
+            ctx.scene, parent, moved=moved_set, skip_constrained=skip_constrained
+        ):
+            if id(child) not in listed:
+                extra.append(child)
+                listed.add(id(child))
+                moved_set.add(child)
     return extra
 
 

@@ -193,6 +193,7 @@ from open_garden_planner.ui.operations.objects import (
 from open_garden_planner.ui.operations.selection import (
     align_selection,
     arrange_items,
+    carried_plants,
     distribute_selection,
 )
 from open_garden_planner.ui.theme import theme_qcolor
@@ -4121,18 +4122,9 @@ class CanvasView(QGraphicsView):
 
         # Include child plants of any selected beds (including group child beds):
         # the same answer the drag and the agent's moves use (#813).
-        selected_set = {id(i) for i in selected}
-        moved_items = set(selected)
-        extra_children: list[QGraphicsItem] = []
-        for parent in iter_plant_parents(selected):
-            for child in contained_plants(
-                self._canvas_scene, parent, moved=moved_items, skip_constrained=True
-            ):
-                if id(child) not in selected_set:
-                    extra_children.append(child)
-                    selected_set.add(id(child))
-                    moved_items.add(child)
-        selected.extend(extra_children)
+        selected.extend(
+            carried_plants(self.operation_context, selected, skip_constrained=True)
+        )
 
         # Determine move distance: 1cm precision with Shift, otherwise grid size
         distance = (
