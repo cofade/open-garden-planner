@@ -7,7 +7,12 @@ switched on but no token):
 * every tool from ``list_tools()``, every resource from ``list_resources()`` and
   ``list_resource_templates()``, and every prompt from ``list_prompts()``, each
   whole as it goes on the wire (name, title, description, schemas, annotations,
-  MIME type, arguments, icons, meta: every field the SDK sends);
+  MIME type, arguments, icons, meta: every field the SDK sends), sorted by name
+  so a change to one entry is a small diff;
+* the ORDER in which ``list_tools()`` returns the tools (``tool_order``, a plain
+  list of names): clients show and often truncate the list in that order, and
+  the order follows the registration order in ``build_server()`` (#812 review),
+  so moving a module or a tool is a visible change too;
 * the server's name, ``instructions`` text, website URL and icons.
 
 Not covered, deliberately: behaviour (what a tool does when called) and the text
@@ -102,6 +107,7 @@ def _by(key: str, entries: list[Any]) -> list[dict[str, Any]]:
 
 async def _surface(**kwargs: Any) -> dict[str, Any]:
     mcp = build_server(_inert_providers(), **kwargs)
+    tools = await mcp.list_tools()
     return {
         "server": {
             "name": mcp.name,
@@ -109,7 +115,8 @@ async def _surface(**kwargs: Any) -> dict[str, Any]:
             "website_url": mcp.website_url,
             "icons": [_dump(i) for i in (mcp.icons or [])],
         },
-        "tools": _by("name", await mcp.list_tools()),
+        "tools": _by("name", tools),
+        "tool_order": [t.name for t in tools],
         "resources": _by("uri", await mcp.list_resources()),
         "resource_templates": _by("uriTemplate", await mcp.list_resource_templates()),
         "prompts": _by("name", await mcp.list_prompts()),
@@ -155,9 +162,9 @@ def _differing(committed: dict[str, Any], current: dict[str, Any]) -> list[str]:
     for cfg in sorted(set(cfgs_a) | set(cfgs_b)):
         a, b = cfgs_a.get(cfg, {}), cfgs_b.get(cfg, {})
         for kind in sorted(set(a) | set(b)):
-            if kind == "server":
+            if kind in ("server", "tool_order"):
                 if a.get(kind) != b.get(kind):
-                    out.append(f"{cfg}/server")
+                    out.append(f"{cfg}/{kind}")
                 continue
             ea = {e["name"]: e for e in a.get(kind, [])}
             eb = {e["name"]: e for e in b.get(kind, [])}
@@ -220,6 +227,10 @@ def update(path: Path = SNAPSHOT_PATH) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     script_isolation.isolate()  # the first line: no user store is touched
+    # A Windows console's stdout is cp1252: a diff of a description holding a
+    # character outside it ("→") crashed --check instead of printing the drift.
+    if sys.stdout is not None and hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--check", action="store_true", help="exit 1 if the surface drifted")

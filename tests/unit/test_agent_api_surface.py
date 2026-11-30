@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import copy
 import importlib.util
+import io
 import json
 import re
 import sys
@@ -63,6 +64,50 @@ def test_live_surface_matches_snapshot(live: dict[str, Any]) -> None:
     assert ok, message
 
 
+#: Capitals in a description that look like a type name but are not one, each for
+#: its reason: prose ("a resize of a BED", "a DISPLAY STRING"), a date format, and
+#: SEASON_SEGMENTS, an internal constant named in an existing succession tool's
+#: output schema; that description may not change without its own issue (CLAUDE.md).
+_NOT_TYPE_NAMES = frozenset({"BED", "STRING", "SEASON_SEGMENTS", "YYYY"})
+
+
+def _descriptions(node: Any) -> list[str]:
+    if isinstance(node, dict):
+        out = [v for k, v in node.items() if k == "description" and isinstance(v, str)]
+        return out + [d for v in node.values() for d in _descriptions(v)]
+    if isinstance(node, list):
+        return [d for v in node for d in _descriptions(v)]
+    return []
+
+
+def test_every_type_name_a_description_mentions_is_a_real_one(live: dict[str, Any]) -> None:
+    """A capitalised word that looks like an enum member name is one (#816 review:
+    change_object_type's example named "TERRACE", which is TERRACE_PATIO).
+
+    It looks like one when it holds an underscore, is quoted, or is one word of an
+    ``ObjectType`` member's name (TERRACE of TERRACE_PATIO). It must then be a member
+    of ``ObjectType`` or of the published choice lists (fill pattern, stroke style,
+    path/fence style), or be one of the few listed exceptions.
+
+    Not caught: an invented word that is unquoted, has no underscore and is no word
+    of a member's name (a made-up "SHEDLET" in prose passes).
+    """
+    from open_garden_planner.core import object_properties as op
+    from open_garden_planner.core.object_types import ObjectType
+
+    members = set(ObjectType.__members__)
+    known = members | set(op.FILL_PATTERNS) | set(op.STROKE_STYLES) | set(op.PATH_FENCE_STYLES)
+    words = {part for name in members for part in name.split("_")}
+    wrong = set()
+    for text in set(_descriptions(live)):
+        for match in re.finditer(r"[A-Z][A-Z0-9_]{2,}", text):
+            token, before = match.group(), text[match.start() - 1: match.start()]
+            looks_like = "_" in token or before in ("'", '"') or token in words
+            if looks_like and token not in known and token not in _NOT_TYPE_NAMES:
+                wrong.add((token, text[max(0, match.start() - 50): match.end()]))
+    assert not wrong, sorted(wrong)
+
+
 def test_committed_file_is_canonical() -> None:
     """The file is exactly what ``--update`` writes: sorted keys, LF, final newline."""
     raw = snap.SNAPSHOT_PATH.read_bytes()
@@ -84,6 +129,11 @@ def test_every_configuration_is_recorded(committed: dict[str, Any]) -> None:
     for key in ("tools", "resources", "resource_templates", "prompts"):
         names = [e["name"] for e in cfgs["writes_on"][key]]
         assert names == sorted(names), f"{key} are not sorted by name"
+    # The listing order is recorded as well, as a permutation of the sorted tools.
+    for name, cfg in cfgs.items():
+        order = cfg["tool_order"]
+        assert sorted(order) == [t["name"] for t in cfg["tools"]], name
+    assert cfgs["writes_on"]["tool_order"] != sorted(cfgs["writes_on"]["tool_order"])
 
 
 def _mutations() -> list[tuple[str, Any]]:
@@ -124,6 +174,10 @@ def _mutations() -> list[tuple[str, Any]]:
     def instructions(c: dict[str, Any]) -> None:
         c["writes_on"]["server"]["instructions"] += " Extra."
 
+    def tool_order(c: dict[str, Any]) -> None:
+        order = c["writes_on"]["tool_order"]
+        order[0], order[1] = order[1], order[0]
+
     return [
         ("tool description", tool_description),
         ("write tool schema", write_tool_schema),
@@ -136,6 +190,7 @@ def _mutations() -> list[tuple[str, Any]]:
         ("resource title", resource_title),
         ("server name", server_name),
         ("write tool without token", no_token_gains_a_write_tool),
+        ("tool order", tool_order),
     ]
 
 
@@ -183,6 +238,16 @@ def test_toolchain_move_with_changed_surface_is_refused_not_diffed(
     assert "+++ live surface" not in message
 
 
+def test_a_tool_order_difference_is_labelled_as_the_order(
+    committed: dict[str, Any], live: dict[str, Any]
+) -> None:
+    """The short summary points at what differs: the listing order, not the server block."""
+    planted = copy.deepcopy(committed)
+    order = planted["configurations"]["writes_on"]["tool_order"]
+    order[0], order[1] = order[1], order[0]
+    assert snap._differing(planted, live) == ["writes_on/tool_order"]
+
+
 def test_file_without_stamp_is_refused_as_wrong_layout(
     committed: dict[str, Any], live: dict[str, Any], tmp_path: Path
 ) -> None:
@@ -222,3 +287,22 @@ def test_missing_file_fails(tmp_path: Path) -> None:
     ok, message = snap.check(tmp_path / "absent.json")
     assert not ok
     assert "--update" in message
+
+
+def test_check_prints_a_diff_a_cp1252_console_cannot_encode(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A Windows console's stdout is cp1252; a diff of a description holding a
+    character outside it ("→") crashed ``--check`` with UnicodeEncodeError instead
+    of printing the drift. ``main`` now writes UTF-8 (unencodable text replaced)."""
+    raw = io.BytesIO()
+    console = io.TextIOWrapper(raw, encoding="cp1252", errors="strict", newline="\n")
+    with pytest.raises(UnicodeEncodeError):  # the precondition: such a console refuses it
+        console.write("→")
+    message = "--- surface.json (committed)\n+++ live surface\n-a → b\n+a ✓ b"
+    monkeypatch.setattr(snap.script_isolation, "isolate", lambda: None)
+    monkeypatch.setattr(snap, "check", lambda: (False, message))
+    monkeypatch.setattr(sys, "stdout", console)
+    assert snap.main(["--check"]) == 1
+    console.flush()
+    assert raw.getvalue().decode("utf-8") == message + "\n"

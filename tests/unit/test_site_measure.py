@@ -7,9 +7,9 @@ from typing import Any
 
 import pytest
 
-from open_garden_planner.agent_api import site_queries as q
 from open_garden_planner.core import object_height as oh
 from open_garden_planner.core import site_measure as sm
+from open_garden_planner.core.agent import site_queries as q
 
 
 def _poly(points: list[tuple[float, float]], **extra: Any) -> dict[str, Any]:

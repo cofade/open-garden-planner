@@ -315,14 +315,14 @@ packaging — §7.2a), and the two scheduled report-only workflows `dependency-r
 
 ### CI Workflow (`ci.yml`)
 
-**Trigger**: every branch push and every PR to `master`. Python dependencies come from
+**Trigger**: every branch push and every PR to `master` (opened, synchronized, reopened, labeled or unlabeled). Python dependencies come from
 `uv.lock` through the shared setup-locked-env action. The PEP 751 export is checked for drift.
 Qt workflows use `QT_QPA_PLATFORM=offscreen`; only the `render3d` job, which needs a real
 window system, runs under xvfb.
 
 | Job key | Check name | Platform | Behavior |
 |---|---|---|---|
-| `agent-context` | Agent context parity | Linux | Root instructions and mirrored agent context; external action pins |
+| `agent-context` | Agent context parity | Linux | Root instructions and mirrored agent context; external action pins; the agent parity gates G1-G4, G6 and G7 (`scripts/check_agent_parity.py --exemptions-vs-base`, #814): on a pull request it also fetches the base branch and fails when the exemption list grew without the owner's `agent-parity-exemption` label or a baseline number rose. The `pull_request` trigger lists `labeled` and `unlabeled`, so applying the label re-runs CI |
 | `lint` | Lint | Linux | Ruff over source, tests and scripts |
 | `changes` | Change scope | Linux | Prints `scope=docs` or `scope=full` (`scripts/ci_change_scope.py`, #1060): `docs` only for a pull request whose every changed file is under `docs/` or a `*.md` in the repository root; `full` for a push, an empty list, any other file and every error. Never conditional, never advisory |
 | `test-shards` | Test partition (0/1/2/3) | Linux matrix | The default (non-perf) pytest suite with Qt offscreen in four disjoint test-ID hash partitions (`scripts/ci_shard.py`), each with four xdist workers; each uploads its `--durations=0` report (#1051). Always runs; for `scope=docs` its marker is `guard and not perf` (#1060) |

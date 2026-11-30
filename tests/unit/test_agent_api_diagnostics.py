@@ -7,13 +7,16 @@ the ``kind`` filter works.
 
 from __future__ import annotations
 
+import asyncio
+import dataclasses
 import re
 from pathlib import Path
 from typing import Any
 
-from open_garden_planner.agent_api import diagnostics as diagnostics_module
 from open_garden_planner.agent_api.diagnostics import diagnostics_from_records
+from open_garden_planner.agent_api.providers import AgentProviders
 from open_garden_planner.agent_api.schema import Diagnostic
+from open_garden_planner.agent_api.server import build_server
 
 
 def _record(item_id: str, **flags: Any) -> dict[str, Any]:
@@ -135,10 +138,14 @@ class TestDocumentedKinds:
         assert not missing, f"Diagnostic.kind description omits {sorted(missing)}"
 
     def test_tool_docstring_lists_every_emitted_kind(self) -> None:
-        server_src = (
-            Path(diagnostics_module.__file__).with_name("server.py").read_text(encoding="utf-8")
-        )
-        start = server_src.index("async def get_diagnostics")
-        doc = server_src[start : server_src.index('"""', server_src.index('"""', start) + 3)]
+        # The description as the server publishes it, not a file's text: the tool
+        # moved out of server.py into agent_api/tools/ (#812), and the published
+        # description is what an agent actually reads.
+        def _never(*_a: Any, **_k: Any) -> Any:
+            raise AssertionError("no provider runs while the tools are listed")
+
+        providers = AgentProviders(**{f.name: _never for f in dataclasses.fields(AgentProviders)})
+        tools = asyncio.run(build_server(providers).list_tools())
+        doc = next(t.description for t in tools if t.name == "get_diagnostics") or ""
         missing = {k for k in self._emitted_kinds() if f"'{k}'" not in doc}
         assert not missing, f"get_diagnostics docstring omits {sorted(missing)}"

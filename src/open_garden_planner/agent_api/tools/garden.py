@@ -1,0 +1,890 @@
+"""Agent API tools: garden knowledge and records (US-D2.3, US-D3.1 to US-D3.4).
+
+Companions and planting sets, succession, the task calendar and manual tasks, soil
+status and soil tests, and a plant's species and parent bed.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+import anyio
+from pydantic import StrictFloat, StrictInt
+
+from open_garden_planner.core.agent.schema import (
+    AmendmentPlanView,
+    CompanionSuggestion,
+    CompatibleSet,
+    ManualTaskResult,
+    PlacementCheck,
+    SoilMismatchBedsView,
+    SoilStatusListView,
+    SuccessionGap,
+    SuccessionPlanView,
+    SuccessionSuggestion,
+    TaskCalendarView,
+    TaskListView,
+    WriteResult,
+)
+
+if TYPE_CHECKING:
+    from open_garden_planner.agent_api.providers import AgentProviders
+    from open_garden_planner.agent_api.registry import Registrar
+
+
+def register(r: Registrar, providers: AgentProviders) -> None:
+    """Register the garden tools on ``r``."""
+
+    @r.tool(effect="read", gate="open", toolset="garden")
+    async def suggest_companions(
+        species_key: str,
+        exclude_antagonists_of: list[str] | None = None,
+    ) -> list[CompanionSuggestion]:
+        """Suggest companion plants for a species, ranked by benefit (US-D3.1).
+
+        Returns a ranked list of beneficial companions with reasons and
+        source attribution. Antagonists of the excluded species are filtered
+        out. Read-only; no token required.
+
+        Each suggestion carries `species_key` (a stable machine key) and
+        `name` (a DISPLAY STRING in the user's current UI language). Branch on
+        `species_key`, never on `name`.
+
+        Args:
+            species_key: The species to find companions for (common name,
+                scientific name, or alias).
+            exclude_antagonists_of: Optional list of species keys whose
+                antagonists should be excluded (e.g. plants already in the bed).
+        """
+        result = await anyio.to_thread.run_sync(
+            lambda: providers.call(
+                "suggest_companions",
+                species_key=species_key,
+                exclude_antagonists_of=exclude_antagonists_of,
+            )
+        )
+        return [CompanionSuggestion(**item) for item in result]
+
+    @r.tool(effect="read", gate="open", toolset="garden")
+    async def find_compatible_sets(
+        candidates: list[str],
+        size: int = 3,
+        must_include: list[str] | None = None,
+    ) -> list[CompatibleSet]:
+        """Find mutually compatible sets of plants among candidates (US-D3.1).
+
+        Uses Bron–Kerbosch over the beneficial companion graph, with
+        antagonist edges as hard exclusions. Each set is a maximal clique of
+        mutually beneficial, non-antagonistic species. Read-only; no token
+        required.
+
+        Args:
+            candidates: Species keys to consider. Capped at 60 PLUS anything in
+                must_include, which is never dropped by the cap.
+            size: Minimum set size, 2–5. This is a FLOOR, not an exact target:
+                a request for 4 or 5 legitimately returns nothing when the graph
+                has no clique that large.
+            must_include: Species keys that must be in every returned set
+                (e.g. plants already in the bed). NOTE: requiring a whole bed's
+                plants makes the result empty for most real beds — use
+                find_sets_for_bed, which ranks by bed coverage instead.
+        """
+        result = await anyio.to_thread.run_sync(
+            lambda: providers.call(
+                "find_compatible_sets", candidates=candidates, size=size, must_include=must_include
+            )
+        )
+        return [CompatibleSet(**item) for item in result]
+
+    @r.tool(effect="read", gate="open", toolset="garden")
+    async def find_sets_for_bed(bed_plants: list[str], size: int = 3) -> dict[str, Any]:
+        """Compatible planting sets for the plants ALREADY in a bed, ranked.
+
+        This is the tool to reach for when the question is "what should I plant
+        in this bed?" rather than "which plants go together?". It is NOT
+        find_compatible_sets with must_include=bed_plants: maximal-clique search
+        only emits maximal sets, so requiring every bed plant to appear in every
+        set returns nothing for most real beds (measured: 91% of two-plant beds,
+        100% of three-plant beds) — which is exactly the situation the caller is
+        trying to resolve.
+
+        Builds a palette from the given plants plus their beneficial companions,
+        finds the mutually compatible sets, and ranks them by how many of
+        ``bed_plants`` each one already satisfies.
+
+        A bed-internal antagonism is reported in ``conflicts`` and is the only
+        thing that blocks keeping everything. ``uncovered`` lists plants in no
+        returned set and makes NO claim about why — a plant absent because no
+        third mutual partner exists is not a clash.
+
+        Args:
+            bed_plants: Species keys of the plants currently in the bed.
+            size: Preferred set size, 2–5. The search steps DOWN from this
+                rather than returning nothing when no set of exactly this size
+                exists; ``searched_size`` reports what was actually used.
+        """
+        result = await anyio.to_thread.run_sync(
+            lambda: providers.call("find_sets_for_bed", bed_plants=bed_plants, size=size)
+        )
+        return {
+            "sets": result["sets"],
+            "conflicts": result["conflicts"],
+            "uncovered": result["uncovered"],
+            "bed_plants": result["bed_plants"],
+            "searched_size": result["searched_size"],
+        }
+
+    @r.tool(effect="read", gate="open", toolset="garden")
+    async def check_placement(
+        species_key: str,
+        bed_id: str,
+        bed_plants: list[str] | None = None,
+    ) -> PlacementCheck:
+        """Check a species against the plants already in a bed (US-D3.1).
+
+        Reports which of the bed's plants are antagonistic or beneficial to the
+        species, read from the same companion database the GUI's Companion panel
+        uses. Read-only; no token required.
+
+        NOT CHECKED HERE: spacing and soil. Both come back as null on purpose —
+        the full diagnostics are available via get_diagnostics, and reporting a
+        fabricated True would be worse than reporting nothing.
+
+        Args:
+            species_key: The species to check.
+            bed_id: The bed to check against. It is RESOLVED, so an id that
+                names no bed reports overall='unknown_bed' rather than looking
+                like an empty bed.
+            bed_plants: Optional override for the bed's contents. Omit it to
+                read the bed's real plants from the plan; pass it only to ask
+                about a hypothetical arrangement.
+        """
+        result = await anyio.to_thread.run_sync(
+            lambda: providers.call(
+                "check_placement", species_key=species_key, bed_id=bed_id, bed_plants=bed_plants
+            )
+        )
+        return PlacementCheck(**result)
+
+    @r.tool(effect="read", gate="open", toolset="garden")
+    async def get_succession_plan(
+        bed_id: str,
+        year: int | None = None,
+        today: str | None = None,
+    ) -> SuccessionPlanView:
+        """A bed's succession plan: what is in it, and what is next (US-D3.2).
+
+        Succession is several sequential crops in ONE bed within a season. This
+        returns the bed's slots sorted by date, which slot is running on
+        ``today``, which comes next, and the season segments so you can reason
+        in seasons rather than raw dates.
+
+        The four season segments are 'early_spring', 'late_spring', 'summer' and
+        'fall'. They are frost-relative (computed from the plan's geo-location)
+        when the plan HAS one; otherwise they fall back to approximate
+        calendar-month boundaries and the response says so twice — check
+        ``coverage`` and ``segments_are_fallback`` before treating a segment date
+        as authoritative.
+
+        A bed with no plan reports ``has_plan: false``. That is different from an
+        empty plan, which reports ``has_plan: true`` with no entries. Read-only;
+        no token required.
+
+        Args:
+            bed_id: The bed's stable UUID. It must be a soil-capable bed
+                (GARDEN_BED, RAISED_BED, CONTAINER, CONTAINER_ROUND or
+                WALL_PLANTER) — a TRELLIS is refused, because it holds no soil.
+            year: Plan year. Defaults to the stored plan's year, else the
+                current year.
+            today: ISO 'YYYY-MM-DD' reference date for current_entry/next_entry.
+                Defaults to the real today; pass it explicitly to make a
+                reasoning step reproducible, and the response echoes it back as
+                ``reference_date``.
+        """
+        result = await anyio.to_thread.run_sync(
+            lambda: providers.call("get_succession_plan", bed_id=bed_id, year=year, today=today)
+        )
+        return SuccessionPlanView(**result)
+
+    @r.tool(effect="read", gate="open", toolset="garden")
+    async def find_succession_gaps(
+        bed_id: str,
+        year: int | None = None,
+        today: str | None = None,
+    ) -> list[SuccessionGap]:
+        """When is this bed free? The uncovered ranges of its growing season.
+
+        This is the question you actually want answered ("what can I put in bed 3
+        after the garlic comes out in July?"), so it is a tool rather than
+        something every client computes differently. Each range carries its
+        season label and an inclusive day count, and the ranges are returned in
+        season order.
+
+        A slot whose dates are unparseable covers NOTHING, so a malformed entry
+        shows up as a gap rather than silently reading as a full bed.
+
+        Feed a range straight into suggest_succession's ``gap_start``/``gap_end``.
+        Read-only; no token required.
+
+        Args:
+            bed_id: The bed's stable UUID (soil-capable types only).
+            year: Plan year; defaults to the stored plan's year.
+            today: ISO 'YYYY-MM-DD' reference date, used only to default the plan
+                year when ``year`` is omitted. The gaps are a property of the
+                plan and the season segments, not of this date, so each gap
+                carries no timestamp of its own.
+        """
+        result = await anyio.to_thread.run_sync(
+            lambda: providers.call("find_succession_gaps", bed_id=bed_id, year=year, today=today)
+        )
+        return [SuccessionGap(**item) for item in result]
+
+    @r.tool(effect="read", gate="open", toolset="garden")
+    async def suggest_succession(
+        bed_id: str,
+        gap_start: str,
+        gap_end: str,
+        candidates: list[str] | None = None,
+    ) -> list[SuccessionSuggestion]:
+        """Rank crops for one succession gap in this bed.
+
+        Filters candidates two ways, in order: a crop whose botanical family
+        the bed already used EARLIER IN THIS PLAN, or whose family is inside the
+        3-year crop-rotation cooldown, is excluded; and what survives is ranked by
+        whether its days-to-maturity fits the gap. A crop antagonistic to a
+        neighbour overlapping the window is excluded too, but see the limit
+        noted below before reading anything into that.
+
+        ``candidates`` is a list of species names/keys to consider — leave it out
+        and nothing is suggested (an unrestricted search over 118 species would
+        be noise). Read the bundled species via the garden://species resource or
+        get_object payloads to build the list.
+
+        HONEST LIMITS, so you do not over-read the result:
+
+        * ``fits_window: false`` means the crop is too slow for the gap OR its
+          maturity is unknown. It does NOT mean the crop was rejected — check
+          ``days_to_maturity`` to tell those apart. An unknown maturity is never
+          reported as a fit.
+        * An empty list means every candidate was excluded, which is a real
+          answer: widen ``candidates`` or shorten the gap.
+        * A gap is uncovered BY CONSTRUCTION, so nothing in this bed's own plan
+          overlaps it and there is normally no concurrent neighbour to exclude.
+          The antagonism filter only bites when a slot from OUTSIDE this plan
+          overlaps the window; when none does it excludes nothing, and the
+          absence of a rejection is not evidence that a candidate is
+          antagonist-free.
+        * ``family`` empty means no rotation claim could be made for that crop,
+          not that it is rotation-safe.
+
+        The ``reasons`` strings are English and NOT localised (MCP output is an
+        English API contract, ADR-033) — they are for a human reading the
+        result and must not be parsed. Branch on ``species_key``, ``family``,
+        ``days_to_maturity`` and ``fits_window``.
+
+        Read-only; no token required.
+
+        Args:
+            bed_id: The bed's stable UUID (soil-capable types only). Supplies
+                the plan the exclusions are computed against.
+            gap_start: ISO 'YYYY-MM-DD' start of the window to fill — usually a
+                range straight from find_succession_gaps.
+            gap_end: ISO 'YYYY-MM-DD' end of the window.
+            candidates: Species names or keys to consider. Omit for none.
+        """
+        result = await anyio.to_thread.run_sync(
+            lambda: providers.call(
+                "suggest_succession",
+                bed_id=bed_id, gap_start=gap_start, gap_end=gap_end, candidates=candidates
+            )
+        )
+        return [SuccessionSuggestion(**item) for item in result]
+
+    @r.tool(effect="read", gate="open", toolset="garden")
+    async def get_tasks(
+        from_date: str | None = None,
+        to_date: str | None = None,
+        source: str | None = None,
+        bed_id: str | None = None,
+        species_key: str | None = None,
+        include_dismissed: bool = False,
+        today: str | None = None,
+    ) -> TaskListView:
+        """The garden's task calendar for a date window (US-D3.3).
+
+        This is the whole task engine - seven generators over the live plan -
+        reachable for the first time. It answers "what should I do this week?".
+
+        Defaults to today +/- 30 days. Pass `today` to make the answer
+        reproducible: the same inputs always return the same tasks, and an
+        omitted `today` means the real current date.
+
+        The default mirrors the GUI's actionable reminders. An explicit date
+        window generates the complete schedule for its calendar years before
+        filtering, including past/future tasks with null urgency. Propagation
+        uses the GUI's calculator, seed-packet data and stored overrides.
+
+        Each task carries the generator's own fields PLUS two the engine does not
+        store: `urgency`, computed at render time from the dates and the
+        reference date ('today', 'overdue', 'this_week', 'upcoming', or null when
+        not actionable), and `status`, read from the same store the Tasks tab
+        uses ('open', 'done', 'snoozed', 'dismissed' or 'archived').
+
+        TWO KINDS OF FIELD, and the difference matters:
+
+        * `task_id`, `task_type` and `source` are stable English machine keys and
+          part of this API's contract. Branch on these.
+        * `title` and `notes` are DISPLAY STRINGS in the user's current UI
+          language, because the generators build them through Qt's translation
+          layer. They are NOT part of the English contract. Never parse them,
+          and never match on them — under a German UI they are German.
+
+        `coverage` says what the answer is built on:
+
+        * 'full' - the plan has a location, so frost dates exist and the
+          calendar and propagation tasks were generated.
+        * 'no_frost_dates' - the plan has NO geo-location, so there are no
+          frost dates and NO calendar or propagation tasks exist. Every other
+          task kind (manual, succession, soil, frost) is still returned. This is
+          NOT 'there is nothing to do' — the engine could not compute the
+          planting calendar. Say so rather than reporting an empty week.
+
+        Generated tasks cannot be edited or deleted: they are derived state
+        rebuilt on every call. Use add_manual_task for new work, and tell the
+        user to dismiss or complete a task in the Tasks tab — a status change is
+        not an undoable agent write, so it is deliberately not exposed here.
+
+        Read-only; no token required.
+
+        Args:
+            from_date: ISO window start. Defaults to `today` minus 30 days.
+            to_date: ISO window end. Defaults to `today` plus 30 days.
+            source: Keep only this source: 'calendar', 'propagation',
+                'succession', 'soil', 'frost' or
+                'manual'. Both soil generators use 'soil'; distinguish them
+                by task_type ('soil_amendment' or 'soil_mismatch'). An unknown
+                value is refused, not ignored.
+            bed_id: Keep only tasks linked to this bed.
+            species_key: Keep only tasks for this canonical species key.
+            include_dismissed: Show dismissed tasks, each with its status.
+            today: ISO reference date for urgency and status. Defaults to the
+                real current date.
+        """
+        result = await anyio.to_thread.run_sync(
+            lambda: providers.call(
+                "get_tasks",
+                from_date=from_date,
+                to_date=to_date,
+                source=source,
+                bed_id=bed_id,
+                species_key=species_key,
+                include_dismissed=include_dismissed,
+                today=today,
+            )
+        )
+        return TaskListView(**result)
+
+    @r.tool(effect="read", gate="open", toolset="garden")
+    async def get_task_calendar(year: int | None = None, today: str | None = None) -> TaskCalendarView:
+        """Month-by-month overview of the task load (US-D3.3).
+
+        Use this first when you want to see how busy the year is before pulling
+        the individual tasks — `get_tasks` for the detail, this for the shape.
+
+        A task is counted in EVERY month its window touches, so a three-week
+        task spanning a month boundary appears in both. `total` therefore counts
+        task-months, not distinct tasks.
+
+        Generates the COMPLETE requested calendar year rather than only today's
+        actionable reminders. A cross-year window is clipped to this year;
+        urgency still uses `today`, not an invented date in the requested year.
+
+        `actionable` counts the tasks whose urgency is not null — the ones worth
+        reading. A task with no urgency is not urgent and is not in that count,
+        but it is still in `total` and in `by_urgency` under 'none'.
+
+        `coverage` carries the same meaning as in `get_tasks`: 'no_frost_dates'
+        means the plan has no location, so no calendar or propagation tasks could
+        be generated. It never means the year is empty.
+
+        As in `get_tasks`, `by_source` and `by_urgency` keys are stable English
+        machine keys.
+
+        Read-only; no token required.
+
+        Args:
+            year: Four-digit year. Defaults to the reference date's year.
+            today: ISO reference date. Defaults to the real current date.
+        """
+        result = await anyio.to_thread.run_sync(
+            lambda: providers.call("get_task_calendar", year=year, today=today)
+        )
+        return TaskCalendarView(**result)
+
+    @r.tool(effect="read", gate="open", toolset="garden")
+    async def get_soil_status(bed_id: str | None = None, today: str | None = None) -> SoilStatusListView:
+        """One bed's soil readings and what they mean (US-D3.4).
+
+        Answers the question `get_diagnostics` cannot: it tells you a plant
+        disagrees with its soil, and this tells you the actual pH and NPK, how
+        healthy each is, and when the soil was last tested.
+
+        `record_source` says WHICH record answered, and you must relay it:
+
+        * 'bed' - the bed's own most recent test.
+        * 'global' - the PLAN-WIDE default's most recent test, because this bed
+          has none of its own. These readings are a plan-wide assumption, not a
+          measurement of this bed.
+        * 'none' - neither exists; `coverage` is 'no_soil_test'.
+
+        `coverage: 'no_soil_test'` means UNTESTED, never 'the soil is fine'. There
+        is no such thing as a passing grade for a missing test.
+
+        `beds` holds one result for the requested bed. Omit `bed_id` to get
+        every soil-capable bed in the plan, sorted by UUID. Each result carries
+        its own `record_source` and `coverage`; no beds means an empty list.
+
+        `levels` is keyed by the stable nutrient key 'n', 'p', 'k', 'ca', 'mg',
+        's'. Each carries the recorded kit level and its derived `health_level`
+        ('unknown', 'good', 'fair', 'poor'). A null level means not tested, and
+        its health_level is 'unknown' for N/P/K — a gap in the data, not a poor
+        reading. Ca/Mg/S carry null health_level because the engine defines no
+        rating for those secondaries, even when a kit level was recorded.
+
+        `overall_health_level` is the WORST non-unknown level across pH and the
+        N/P/K, and 'unknown' only when all four inputs are unknown. It does not
+        rate Ca/Mg/S.
+
+        `is_test_overdue` is the app's own seasonal staleness check. When it is
+        true, say the reading is old rather than recommending against it.
+
+        Read-only; no token required.
+
+        Args:
+            bed_id: Soil-capable bed UUID, or omit for every bed.
+            today: ISO reference date for the overdue check. Defaults to the
+                real current date.
+        """
+        result = await anyio.to_thread.run_sync(
+            lambda: providers.call("get_soil_status", bed_id=bed_id, today=today)
+        )
+        return SoilStatusListView(**result)
+
+    @r.tool(effect="read", gate="open", toolset="garden")
+    async def recommend_amendments(bed_id: str, today: str | None = None) -> AmendmentPlanView:
+        """What to add to this bed's soil, and how much (US-D3.4).
+
+        The engine the GUI's own recommendation dialog uses, returned in full:
+        for each amendment, its stable id, the amount in grams for THIS bed, the
+        nutrient or property it acts on, and the reading it moves.
+
+        TWO KINDS OF FIELD:
+
+        * `amendment_id`, `target_kind` and `fixes` are stable English machine
+          keys. Branch on these.
+        * `display_name` is a DISPLAY STRING in the user's current UI language.
+          It is NOT part of this API's contract — never match on it.
+
+        `quantity_g` is already scaled to the bed's area, so do not scale it
+        again. A recommendation of 0 g means the engine considered the substance
+        and decided none is needed; it is not a rounding artefact.
+
+        `coverage: 'no_soil_test'` with an empty list means the bed is UNTESTED,
+        not that it needs nothing.
+
+        An empty `recommendations` list with `coverage: 'ok'` means the engine
+        recommends no amendment from the readings it can assess. It does not
+        prove healthy soil: existing lab ppm readings are not converted to kit
+        levels. Check get_soil_status and report unknown readings honestly.
+
+        Read-only; no token required.
+
+        Args:
+            bed_id: Soil-capable bed UUID.
+            today: ISO reference date. Defaults to the real current date.
+        """
+        result = await anyio.to_thread.run_sync(
+            lambda: providers.call("recommend_amendments", bed_id=bed_id, today=today)
+        )
+        return AmendmentPlanView(**result)
+
+    @r.tool(effect="read", gate="open", toolset="garden")
+    async def get_soil_mismatches(bed_id: str | None = None, today: str | None = None) -> SoilMismatchBedsView:
+        """Which plants in a bed disagree with its soil, and on what (US-D3.4).
+
+        `get_diagnostics` already reports a soil-mismatch FLAG per bed; this
+        returns the individual conflicting plants and the numbers behind those flags. The two agree by
+        construction — if they ever disagree, that is a bug worth reporting.
+
+        `reason_codes` are stable English machine keys, and they are what you
+        should reason with:
+
+            'ph_low' / 'ph_high'      the soil's pH is outside the plant's range
+            'n_high_demand'           the plant is a heavy N feeder and N is low
+            'p_high_demand'           the plant is a heavy P feeder and P is low
+            'k_high_demand'           the plant is a heavy K feeder and K is low
+
+        `reasons` holds the matching sentences, DISPLAY STRINGS in the user's
+        current UI language, paired positionally with `reason_codes`. Never parse
+        them — the numbers in them are formatted for a human.
+
+        Note the asymmetry the codes make explicit: a pH mismatch is reported for
+        ANY plant whose range the soil falls outside, whereas a nutrient
+        mismatch needs BOTH a heavy feeder AND a low reading. A plant absent from
+        this list is not necessarily happy — it may simply not have declared a
+        requirement that the soil breaks.
+
+        `beds` groups results by bed UUID. Each result has its own `coverage`,
+        `total` and `mismatches`. Per-bed `coverage` is 'no_soil_test' when
+        neither the bed nor the plan has a record: UNTESTED, not 'no disagreements'.
+
+        Top-level `coverage` is 'no_beds' for an empty plan, 'no_soil_test'
+        when all beds are untested, 'partial_soil_tests' when some are untested,
+        or 'ok' when every bed has an effective test. It is not a health rating.
+
+        Omit `bed_id` to check every soil-capable bed.
+
+        Read-only; no token required.
+
+        Args:
+            bed_id: Soil-capable bed UUID, or omit for every bed.
+            today: ISO reference date. Defaults to the real current date.
+        """
+        result = await anyio.to_thread.run_sync(
+            lambda: providers.call("get_soil_mismatches", bed_id=bed_id, today=today)
+        )
+        return SoilMismatchBedsView(**result)
+
+    if r.writes_active:
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=False, idempotent=False)
+        async def set_succession_plan(
+            bed_id: str,
+            entries: list[dict[str, Any]] | None = None,
+            year: int | None = None,
+        ) -> WriteResult:
+            """Write a bed's succession plan, or delete it (US-D3.2).
+
+            This REPLACES the bed's whole plan for the year, the same way the
+            GUI's succession dialog does when you press OK - it is not an append.
+            Read the current plan first (get_succession_plan) and send the full
+            set of slots you want to keep.
+
+            ONE call is ONE undo step, including a delete, so a single Ctrl+Z (or
+            a single ``undo`` call) restores the previous plan exactly. Use
+            ``entries: []`` - or omit it - to DELETE the plan.
+
+            Refused, leaving both the plan and the undo stack untouched, when the
+            id is unknown or is not a soil-capable bed (a TRELLIS holds no soil);
+            two slots overlap in time (one bed cannot grow two crops on the same
+            days); a date is not ISO YYYY-MM-DD; a slot ends before it starts; or
+            a species_key is in neither the bundled database nor the plan.
+
+            Each slot must end at least one day BEFORE the next one begins. A
+            one-day overlap - one slot ending the very day the next starts - is
+            refused, because one bed cannot grow two crops on the same day.
+            find_succession_gaps already returns windows in exactly that shape:
+            consecutive gaps are adjacent, never overlapping, so filling every
+            reported gap in order is accepted.
+            This is a write tool and requires the Agent API token.
+
+            Args:
+                bed_id: The bed's stable UUID. Soil-capable types only.
+                entries: The complete slot list, each
+                    {species_key, common_name, start_date, end_date, notes} with
+                    ISO dates. Send [] to delete the plan. ``common_name`` is
+                    display text; the machine contract is ``species_key``.
+                year: Plan year. Defaults to the current year.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "set_succession_plan", bed_id=bed_id, entries=entries, year=year
+                )
+            )
+            return WriteResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=True, idempotent=False)
+        async def add_manual_task(
+            title: str,
+            date: str | None = None,
+            notes: str | None = None,
+            bed_id: str | None = None,
+        ) -> ManualTaskResult:
+            """File one user-authored task (US-D3.3).
+
+            Use this for work the garden engine cannot derive - a reminder to
+            order seed, a note to visit a supplier. For anything the engine CAN
+            derive (sowing, transplanting, frost, soil work), read get_tasks
+            first: the derived tasks already exist and are regenerated on every
+            call, so a manual copy of one will drift.
+
+            ONE call is ONE undo step, so a single Ctrl+Z removes it.
+
+            Refused, leaving the task list and the undo stack untouched, when the
+            title is empty; `date` is not an ISO YYYY-MM-DD date; or `bed_id` is
+            not a bed in this plan.
+
+            This is a write tool and requires the Agent API token.
+
+            Args:
+                title: What to do. Required, non-empty.
+                date: Optional ISO due date. Omit for an undated task, which
+                    always appears in a filtered read.
+                notes: Optional detail.
+                bed_id: Optional bed UUID to link the task to.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "add_manual_task",
+                    title=title, date=date, notes=notes, bed_id=bed_id, task_id=None
+                )
+            )
+            return ManualTaskResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=False, idempotent=True)
+        async def edit_manual_task(
+            task_id: str,
+            title: str,
+            date: str | None = None,
+            notes: str | None = None,
+            bed_id: str | None = None,
+        ) -> ManualTaskResult:
+            """Change one manual task (US-D3.3). ONE undo step.
+
+            Send every field you want the task to have afterwards: this replaces
+            the stored values rather than merging into them, so an omitted
+            optional field is cleared. Read the task with get_tasks first.
+
+            Refused, leaving the task list and the undo stack untouched, when the
+            id is unknown; the task is GENERATED (calendar, propagation,
+            succession, soil, amendment, mismatch or frost) rather than manual -
+            generated tasks are derived state rebuilt on every call, so editing
+            one would be silently undone by the next read; the title is empty; or
+            `date` / `bed_id` is invalid.
+
+            This is a write tool and requires the Agent API token.
+
+            Args:
+                task_id: The manual task's id, from get_tasks.
+                title: The new title. Required, non-empty.
+                date: New ISO due date, or omit to make it undated.
+                notes: New notes, or omit to clear.
+                bed_id: New bed link, or omit to clear.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "edit_manual_task",
+                    title=title, date=date, notes=notes, bed_id=bed_id, task_id=task_id
+                )
+            )
+            return ManualTaskResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=False, idempotent=True)
+        async def delete_manual_task(task_id: str) -> ManualTaskResult:
+            """Delete one manual task (US-D3.3). ONE undo step.
+
+            Refused, leaving the task list and the undo stack untouched, when the
+            id is unknown or names a GENERATED task. A generated task cannot be
+            deleted because it is not stored - it is rebuilt from the plan on
+            every call, so deleting it would achieve nothing and would report a
+            success that does not survive the next read.
+
+            Dismissal and completion of a task are also refused, for any task:
+            that is a task-status write, and it is not undoable, so it would be
+            the one agent write a single Ctrl+Z could not reverse. The user does
+            that in the Tasks tab.
+
+            This is a write tool and requires the Agent API token.
+
+            Args:
+                task_id: The manual task's id, from get_tasks.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call("delete_manual_task", task_id=task_id)
+            )
+            return ManualTaskResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=True, idempotent=False)
+        async def record_soil_test(
+            bed_id: str | None = None,
+            ph: StrictFloat | None = None,
+            n_level: StrictInt | None = None,
+            p_level: StrictInt | None = None,
+            k_level: StrictInt | None = None,
+            ca_level: StrictInt | None = None,
+            mg_level: StrictInt | None = None,
+            s_level: StrictInt | None = None,
+            soil_texture: str | None = None,
+            test_date: str | None = None,
+            notes: str | None = None,
+        ) -> WriteResult:
+            """Record a soil test on the Rapitest KIT scale (US-D3.4).
+
+            The nutrient arguments are CATEGORICAL KIT READINGS, not laboratory
+            values. Each nutrient has its own range, and passing a number from
+            the wrong one is refused rather than stored:
+
+                n_level, p_level   integers 0-4
+                k_level            integer 1-4 (the kit has no zero for K)
+                ca_level, mg_level, s_level   integers 0-2
+
+            A lab report in ppm is NOT accepted here, and this is deliberate: the
+            plan stores lab ppm values separately, but no engine reads them - the
+            health ratings, the amendment recommendations and the mismatch checks
+            all read the kit levels. A test recorded from ppm alone would report
+            unknown health and recommend nothing while looking complete. Enter a
+            lab report in the Soil Test dialog instead.
+
+            ONE call is ONE undo step, so a single Ctrl+Z removes the record.
+
+            Refused, leaving the soil-test store and the undo stack untouched,
+            when any level is outside its own range or is not a whole number; pH
+            is outside 0.0-14.0 or not finite; `bed_id` is unknown or names an
+            object that holds no soil (a TRELLIS is a plant parent but holds no
+            soil, so it is refused); `soil_texture` is not one of sandy, loamy,
+            clayey, compacted; `test_date` is not ISO YYYY-MM-DD or is in the
+            future; or NO reading at all was supplied.
+
+            Pass bed_id=None to record the plan-wide default, the same target the
+            GUI offers. get_soil_status then reports that reading as coming from
+            the plan rather than from any one bed.
+
+            This is a write tool and requires the Agent API token.
+
+            Args:
+                bed_id: Soil-capable bed UUID, or omit for the plan-wide default.
+                ph: Measured pH, 0.0-14.0.
+                n_level: Nitrogen kit level, 0-4.
+                p_level: Phosphorus kit level, 0-4.
+                k_level: Potassium kit level, 1-4.
+                ca_level: Calcium kit level, 0-2.
+                mg_level: Magnesium kit level, 0-2.
+                s_level: Sulfur kit level, 0-2.
+                soil_texture: One of sandy, loamy, clayey, compacted.
+                test_date: ISO date the sample was taken. Defaults to today;
+                    a future date is refused.
+                notes: Free-text detail.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "record_soil_test",
+                    bed_id=bed_id,
+                    ph=ph,
+                    n_level=n_level,
+                    p_level=p_level,
+                    k_level=k_level,
+                    ca_level=ca_level,
+                    mg_level=mg_level,
+                    s_level=s_level,
+                    soil_texture=soil_texture,
+                    test_date=test_date,
+                    notes=notes,
+                )
+            )
+            return WriteResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=False, idempotent=True)
+        async def set_species(
+            item_id: str,
+            species: str | None = None,
+            apply_database_size: bool = True,
+        ) -> WriteResult:
+            """Assign (or clear) the species of an existing plant.
+
+            The counterpart to create_object's 'species' argument, for plants
+            that already exist -- including ones the user drew by hand and
+            never named. Assigning a species populates the plant's data, which
+            is what makes the plant-detail panel, the planting calendar and the
+            soil/pH mismatch warnings light up for it.
+
+            The species name is matched against the app's bundled database by
+            scientific name, common name, or alias -- read the garden://species
+            resource for the full list. An unknown name is rejected rather than
+            guessed at.
+
+            As in the app, the plant's drawn footprint adopts the species' real
+            mature size (diameter = max_spread_cm). If the user has set a
+            manual spacing override that disagrees with the database, the app
+            would ask which to keep; apply_database_size is your answer to that
+            question -- True (default) takes the database values, False keeps
+            the user's. Note this only decides the conflict: without an
+            override the footprint always adopts the database size.
+
+            Pass species=None to clear the species. The footprint is left as
+            drawn in that case.
+
+            Because assigning a species resizes the plant's footprint, this
+            counts as a geometry change: it fails on an object that
+            participates in a geometric constraint, exactly as resize_object
+            does. Clearing a species resizes nothing and is allowed on a
+            constrained plant.
+
+            Also fails if the object is not a plant (TREE/SHRUB/PERENNIAL), if
+            the species is unknown, if the plant already has that species or has
+            no species to clear, if it's a journal pin or group member, or if
+            it's on a locked layer.
+
+            Args:
+                item_id: The plant's stable UUID (from list_objects/get_object).
+                species: Species name -- scientific, common, or a known alias.
+                    Omit or pass null to clear the plant's species.
+                apply_database_size: How to resolve a conflicting manual
+                    spacing override, as described above.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "set_species",
+                    item_id=item_id,
+                    species=species,
+                    apply_database_size=apply_database_size,
+                )
+            )
+            return WriteResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=False, idempotent=True)
+        async def set_parent_bed(
+            item_id: str, bed_id: str | None = None
+        ) -> WriteResult:
+            """Link a plant to a bed, or detach it -- WITHOUT moving the plant.
+
+            This changes the relationship only; the plant stays exactly where
+            it is on the canvas. Use it for the case move_object cannot reach:
+            a plant that is already sitting inside a bed but isn't linked to it
+            (which happens whenever a bed is drawn around existing plants).
+            Linking is what makes the plant count towards the bed's capacity,
+            inherit its soil readings, and appear in plants_in_bed.
+
+            The plant does NOT have to be geometrically inside the bed -- the
+            app's own Link action doesn't require it either. The result's
+            link_is_geometric tells you whether the link and the geometry
+            agree, so you can point out a mismatch. (At a bed's edge a
+            warning badge on the plant can tip it: the badge moves the tested
+            point by 1.8 cm along each axis, about 2.5 cm diagonally -- see
+            the field's description.)
+
+            Pass bed_id=None to detach the plant from whatever bed it is in.
+
+            A plant's parent can be a garden bed, raised bed, container, round
+            container, wall planter, or a TRELLIS. Note a trellis holds plants
+            but has no soil, so a plant on one has no soil readings.
+
+            Fails if the object is not a plant, if bed_id names something that
+            cannot hold plants, if the plant is already in that state, if
+            either object is a journal pin or group member, or if either is on
+            a locked layer.
+
+            Args:
+                item_id: The plant's stable UUID (from list_objects/get_object).
+                bed_id: The target bed's stable UUID, or null to detach.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call("set_parent_bed", item_id=item_id, bed_id=bed_id)
+            )
+            return WriteResult(**result)

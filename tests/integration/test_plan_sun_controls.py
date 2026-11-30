@@ -982,7 +982,7 @@ def test_failed_refresh_labels_old_map_unavailable_and_refuses_export(win, qtbot
 
 
 def test_real_mcp_image_and_pdf_wait_for_current_map(win, qtbot, jobs, monkeypatch, tmp_path):
-    from tests.integration.test_agent_api_lifecycle import _run, _server
+    from tests.integration.test_agent_api_lifecycle import _TOKEN, _run, _server
 
     start(win, qtbot, jobs)
     pending = []
@@ -1000,7 +1000,12 @@ def test_real_mcp_image_and_pdf_wait_for_current_map(win, qtbot, jobs, monkeypat
     server = _server(win)
     async def body(ctx):
         http_client, client_session, url = ctx
-        async with http_client(url) as (read, write, _), client_session(read, write) as session:
+        # export_pdf needs the write token since #812.
+        headers = {"Authorization": f"Bearer {_TOKEN}"}
+        async with (
+            http_client(url, headers=headers) as (read, write, _),
+            client_session(read, write) as session,
+        ):
             await session.initialize()
             rendered = await session.call_tool("render_canvas_image", {"image_width_px": 400})
             assert not rendered.isError and any(part.type == "image" for part in rendered.content)
@@ -1017,7 +1022,7 @@ def test_real_mcp_image_and_pdf_wait_for_current_map(win, qtbot, jobs, monkeypat
 
 
 def test_real_mcp_timeout_returns_error_and_creates_no_pdf(win, qtbot, jobs, tmp_path):
-    from tests.integration.test_agent_api_lifecycle import _run, _server
+    from tests.integration.test_agent_api_lifecycle import _TOKEN, _run, _server
 
     start(win, qtbot, jobs)
     win._sun_export_gate.timeout_s = .08
@@ -1025,7 +1030,12 @@ def test_real_mcp_timeout_returns_error_and_creates_no_pdf(win, qtbot, jobs, tmp
     server = _server(win)
     async def body(ctx):
         http_client, client_session, url = ctx
-        async with http_client(url) as (read, write, _), client_session(read, write) as session:
+        # export_pdf needs the write token since #812.
+        headers = {"Authorization": f"Bearer {_TOKEN}"}
+        async with (
+            http_client(url, headers=headers) as (read, write, _),
+            client_session(read, write) as session,
+        ):
             await session.initialize()
             result = await session.call_tool("export_pdf", {"file_path": str(target)})
             assert result.isError

@@ -3,7 +3,7 @@
 from dataclasses import asdict
 from typing import Any
 
-from open_garden_planner.agent_api.schema import Diagnostic
+from open_garden_planner.core.agent.schema import Diagnostic
 from open_garden_planner.services.diagnostics import diagnostics_from_records as convert_records
 
 

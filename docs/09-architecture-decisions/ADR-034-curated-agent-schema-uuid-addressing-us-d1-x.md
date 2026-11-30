@@ -342,7 +342,25 @@ agent eyes), `tests/unit/test_forge_agent_eyes.py` (upgrade only), and the rende
 ADR-084 (epic #810) records the owner's decision of 2026-11-09 that `save_plan`,
 `export_pdf`, `export_dxf` and `export_csv` move behind the write token. Issue #812
 implements it; until it merges they stay open as described in this ADR's D1.4 addendum.
+(Superseded by the next addendum: #812 has merged and the four tools need the token.)
 
-**Addendum (site measurements and heights):** the read surface adds `measure_area`, `measure_length`, `measure_clearance`, `measure_points`, `measure_path`, `measure_to_object`, `site_extents`, `get_object_height` and `list_object_heights`. They follow the D1.2 pattern (snapshot only, no new provider, Qt-free `agent_api/site_queries.py`) and put all geometry in `core/site_measure.py` so every tool shares one core; heights come from `core/object_height.resolve_height` so the agent reads the number the 3D view and shadows use. Lengths stay cm (ADR-078). Circles and ellipses are measured on a 360-gon (error under 4e-5 of the radius) with closed-form area and perimeter.
+## ADR-034 addendum: the file-writing tools are behind the write token (#812)
 
-**Addendum (`set_object_height`):** the first write beside those reads. It reuses the Properties panel's `ChangePropertyCommand` with `object_height.apply_explicit_height` (one shared mutation, so undo, redo, the dirty flag and the 3D/shadow refresh behave as for a user edit), the panel's range (`MAX_EXPLICIT_HEIGHT_CM` = 5000) and its `shows_height_field` gate. `null` clears the override; 0 is refused rather than read as "clear". A no-op returns `changed: false` with no undo step. The echoed height is read back through the read tool's resolver on a fresh snapshot, never recomputed in the write path.
+Implemented in #812 as ADR-084 records. `save_plan`, `export_pdf`, `export_dxf` and
+`export_csv` are now `effect=file`, `gate=write_token` tools: registered only when "Allow AI
+assistants to edit the plan" is on and a token is set, and every call must carry the token,
+exactly like the D2 writes (ADR-036). The D1.4 addendum's "No token auth needed here" is
+superseded; its other points (the shared services, the path resolution, overwriting without
+confirmation) stand, and overwriting at a caller-chosen path is the reason for the change: without
+the token any local program could make the app overwrite a file. The server's `instructions`
+mention the four tools only in the part added when writes are active. **Breaking for read-only
+clients:** a client connected without the token can no longer save or export. No tool's name,
+parameters or description changed; the golden surface snapshot records the move.
+
+Pinned by `tests/unit/test_agent_api_auth.py` (`WRITE_TOOL_NAMES`, now 31 names; each file tool
+absent with writes off and refused without the token) and
+`tests/integration/test_agent_api_exports.py` (the same through a real MCP client).
+
+**Addendum (site measurements and heights):** the read surface adds `measure_area`, `measure_length`, `measure_clearance`, `measure_points`, `measure_path`, `measure_to_object`, `site_extents`, `get_object_height` and `list_object_heights`. They follow the D1.2 pattern (snapshot only, no new provider, Qt-free `agent_api/site_queries.py`, since the merge into the #812-#816 package `core/agent/site_queries.py`) and put all geometry in `core/site_measure.py` so every tool shares one core; heights come from `core/object_height.resolve_height` so the agent reads the number the 3D view and shadows use. Lengths stay cm (ADR-078). Circles and ellipses are measured on a 360-gon (error under 4e-5 of the radius) with closed-form area and perimeter.
+
+**Addendum (`set_object_height`):** the first write beside those reads. It reuses the Properties panel's `ChangePropertyCommand` with `object_height.apply_explicit_height` (one shared mutation, so undo, redo, the dirty flag and the 3D/shadow refresh behave as for a user edit), the panel's range (`MAX_EXPLICIT_HEIGHT_CM` = 5000) and its `shows_height_field` gate. `null` clears the override; 0 is refused rather than read as "clear". A no-op returns `changed: false` with no undo step. The echoed height is read back through the read tool's resolver on a fresh snapshot, never recomputed in the write path. Since the merge into the #812-#816 package, the write is the `set_object_height` operation (`ui/operations/properties.py`), which builds the property table's `object_height_cm` command (`property_command`, gate G3) instead of a provider field; the published tool is unchanged (ADR-084 addendum on `set_object_height`).

@@ -48,8 +48,8 @@ def _providers(scene: Any) -> AgentProviders:
         diagnostics=lambda: bridge.run_on_main(
             lambda: project_manager.diagnostics_snapshot(scene)
         ),
-        render=lambda region, layers, width_px: bridge.run_on_main(
-            lambda: render_canvas_image(scene, region, layers, width_px)
+        render=lambda region, layers, image_width_px: bridge.run_on_main(
+            lambda: render_canvas_image(scene, region, layers, image_width_px)
         ),
         save_plan=lambda file_path: bridge.run_on_main(
             lambda: save_plan_file(scene, project_manager, soil_service, file_path)
@@ -57,8 +57,8 @@ def _providers(scene: Any) -> AgentProviders:
         # issue #365: document lifecycle needs a real app window, which this
         # scene-only harness has no seam for. These tests are read/resource/
         # prompt coverage, so the tools are registered but never invoked.
-        new_plan=lambda *_a: {},
-        open_plan=lambda *_a: {},
+        new_plan=lambda *_a, **_k: {},
+        open_plan=lambda *_a, **_k: {},
         export_pdf=lambda file_path, paper_size, orientation: bridge.run_on_main(
             lambda: export_pdf_file(
                 scene, project_manager, file_path, paper_size, orientation
@@ -164,8 +164,8 @@ def test_get_plan_summary_end_to_end(canvas: Any, qtbot: Any) -> None:
         qtbot.waitUntil(lambda: result.get("done", False), timeout=15000)
         assert result.get("error") is None, result.get("error")
         assert "get_plan_summary" in result["tools"]
-        # All US-D1.2/D1.3/D1.4 read/query/vision/export tools are registered
-        # alongside the summary.
+        # All US-D1.2/D1.3 read/query/vision tools are registered alongside the
+        # summary.
         for name in (
             "list_objects",
             "get_object",
@@ -182,12 +182,12 @@ def test_get_plan_summary_end_to_end(canvas: Any, qtbot: Any) -> None:
             "list_layers",
             "list_creatable_types",
             "render_canvas_image",
-            "save_plan",
-            "export_pdf",
-            "export_dxf",
-            "export_csv",
         ):
             assert name in result["tools"], name
+        # The US-D1.4 file tools are write tools since #812 (ADR-084): this server
+        # has writes off, so a client without the token cannot save or export.
+        for name in ("save_plan", "export_pdf", "export_dxf", "export_csv"):
+            assert name not in result["tools"], name
         summary = result["summary"]
         assert summary["bed_count"] == 1
         assert summary["plant_count"] == 1

@@ -36,13 +36,13 @@ def _stub_providers() -> AgentProviders:
     return AgentProviders(
         snapshot=lambda: {},
         diagnostics=lambda: [],
-        render=lambda *_a: {},
-        save_plan=lambda _p: {},
+        render=lambda *_a, **_k: {},
+        save_plan=lambda **_k: {},
         new_plan=_boom,
         open_plan=_boom,
-        export_pdf=lambda *_a: {},
-        export_dxf=lambda _p: {},
-        export_csv=lambda *_a: {},
+        export_pdf=lambda *_a, **_k: {},
+        export_dxf=lambda **_k: {},
+        export_csv=lambda *_a, **_k: {},
         create_object=_boom,
         get_geometry=_boom,
         get_succession_plan=_boom,
@@ -144,6 +144,12 @@ WRITE_TOOL_NAMES = frozenset(
         "delete_layer",
         "set_active_layer",
         "set_layer_property",
+        # #813: the worked example of the operations layer.
+        "reorder_layers",
+        # #816: the object property table, type change and plant details.
+        "set_object_properties",
+        "change_object_type",
+        "set_plant_details",
         # issue #365: document lifecycle. These REPLACE the open document and
         # can discard unsaved work, so they are gated exactly like
         # delete_object rather than sitting ungated beside save_plan.
@@ -155,8 +161,19 @@ WRITE_TOOL_NAMES = frozenset(
         # graph. Gated exactly like delete_object - it replaces or deletes a
         # stored plan.
         "set_succession_plan",
+        # #812 (owner's decision of 2026-11-09, ADR-084): the file-writing tools.
+        # They do not change the plan, but they write - and overwrite - a file at
+        # a path the caller chooses, so without the token any local program could
+        # make the app do that.
+        "save_plan",
+        "export_pdf",
+        "export_dxf",
+        "export_csv",
     }
 )
+
+#: The four file-writing tools that moved behind the write gate in #812.
+FILE_TOOL_NAMES = ("save_plan", "export_pdf", "export_dxf", "export_csv")
 
 
 def test_gate_covers_every_write_tool() -> None:
@@ -196,6 +213,75 @@ def test_write_tools_present_when_enabled_and_tokened() -> None:
         )
     )
     assert names >= WRITE_TOOL_NAMES
+
+
+def test_registry_gates_exactly_the_hand_written_write_tools() -> None:
+    """Appearing only with writes on is not enough: each of these must also be
+    declared ``gate="write_token"``, or it would be listed without its token check
+    (a tool pasted into the ``if r.writes_active:`` block with ``gate="open"``)."""
+    mcp = build_server(_stub_providers(), writes_enabled=True, write_token="tok")
+    gated = {x.name for x in mcp.registrations if x.kind == "tool" and x.gate == "write_token"}
+    assert gated == set(WRITE_TOOL_NAMES)
+
+
+def test_write_tool_names_count() -> None:
+    # 32 scene/document writes (reorder_layers since #813, three property writes since
+    # #816, set_object_height since #1043) plus the four file tools (#812).
+    assert len(WRITE_TOOL_NAMES) == 36
+
+
+@pytest.mark.parametrize("name", FILE_TOOL_NAMES)
+def test_file_tool_absent_when_writes_disabled(name: str) -> None:
+    """With writes off a client cannot save or export at all (#812)."""
+    for kwargs in ({"writes_enabled": False}, {"writes_enabled": True, "write_token": None}):
+        assert name not in _tool_names(build_server(_stub_providers(), **kwargs)), kwargs
+
+
+@pytest.mark.parametrize("name", FILE_TOOL_NAMES)
+@pytest.mark.parametrize("presented", [None, "wrong"])
+def test_file_tool_refused_without_the_token(name: str, presented: str | None) -> None:
+    """A call without the right token is refused before the provider runs (#812)."""
+    import dataclasses
+
+    from mcp.server.fastmcp.exceptions import ToolError
+
+    calls: list[str] = []
+
+    def _record(*_a: Any, **_k: Any) -> dict[str, Any]:
+        calls.append(name)
+        return {}
+
+    providers = dataclasses.replace(_stub_providers(), **{name: _record})
+    mcp = build_server(providers, writes_enabled=True, write_token="tok")
+
+    async def call() -> None:
+        _presented_token.set(presented)
+        await mcp.call_tool(name, {})
+
+    with pytest.raises(ToolError, match="write token"):
+        asyncio.run(call())
+    assert calls == []
+
+
+def test_file_tool_runs_with_the_token() -> None:
+    """The control for the refusal test: with the token the provider does run."""
+    import dataclasses
+
+    calls: list[str | None] = []
+
+    def _save(file_path: str | None) -> dict[str, Any]:
+        calls.append(file_path)
+        return {"file_path": "x.ogp", "format": "ogp"}
+
+    providers = dataclasses.replace(_stub_providers(), save_plan=_save)
+    mcp = build_server(providers, writes_enabled=True, write_token="tok")
+
+    async def call() -> None:
+        _presented_token.set("tok")
+        await mcp.call_tool("save_plan", {})
+
+    asyncio.run(call())
+    assert calls == [None]
 
 
 def test_callout_offset_schema_matches_null_rejection_contract() -> None:

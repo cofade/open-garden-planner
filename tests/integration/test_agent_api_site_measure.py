@@ -174,8 +174,8 @@ def test_a_rotated_stroked_acute_polygon_is_measured_where_qt_puts_it(
     """The pivot Qt turns a polygon about includes its pen, and an acute vertex's mitre makes
     the pen asymmetric: re-deriving the pivot from the vertices put a 1000 x 60 cm sliver up
     to half its pen width off. The snapshot carries ``mapToScene`` vertices instead."""
-    from open_garden_planner.agent_api import site_queries
     from open_garden_planner.core import site_measure as sm
+    from open_garden_planner.core.agent import site_queries
     from open_garden_planner.core.item_geometry import attach_scene_vertices
     from open_garden_planner.core.project import ProjectManager
 

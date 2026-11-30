@@ -393,7 +393,7 @@
         {
           "path": ".agents/skills/debug-verbose/references/077-case-study-10-second-shutdown-that-only-happened-with-a-client-attached-issue-373-fix.md",
           "sha256": "1d43b45766d4feaf86a6c338b4ae329ee3c677eae5f047d1e96f6d23d0bc8886",
-          "current_sha256": "d7912a156c39b6748186005d473fdda9f54c7205bf1f4a81260b2c469bb35ccb"
+          "current_sha256": "f6103f2485d8bd433214d81c2fdf508fe011495a5278f6b003cb92ac597eced8"
         },
         {
           "path": ".agents/skills/debug-verbose/references/078-case-study-six-defects-where-a-plausible-value-was-not-the-value-the-engine-means-iss.md",
@@ -1058,7 +1058,7 @@
         {
           "path": ".agents/skills/ogp-architecture-contract/references/003-1-invariants-the-heart-of-this-skill.md",
           "sha256": "e465ebd6f8c9ad9470cff566901ec5795418fac90aeac5373e7d72d6034c8944",
-          "current_sha256": "a11d1df9b62883cae4eeb10993b034d26803ef13b6f7c54edb3a78745008ba63"
+          "current_sha256": "cb11df0595941e5f9645c358da16d700b7ad7bd0455768aac482e1b068fd026d"
         },
         {
           "path": ".agents/skills/ogp-architecture-contract/references/004-2-module-map-and-dependency-rules.md",
@@ -1073,7 +1073,7 @@
         {
           "path": ".agents/skills/ogp-architecture-contract/references/006-4-known-weak-points-stated-plainly.md",
           "sha256": "a69007a81234be0dfe30f92b9cc7b5bdb2cf82475c8138731b64f9acdcd9a08e",
-          "current_sha256": "1467b4c363d52b2c28a491097d0dc0720b6b657c397666bc0cbfd7285976ab03"
+          "current_sha256": "1dcb475bf0219e4345371340918c64d7a534337aa5b225edd8c1071e351c277d"
         },
         {
           "path": ".agents/skills/ogp-architecture-contract/references/007-5-before-you-design-anything-checklist.md",
@@ -1083,7 +1083,7 @@
         {
           "path": ".agents/skills/ogp-architecture-contract/references/008-provenance-and-maintenance.md",
           "sha256": "987e09bcffdfc6d506588d142db45ee385c16c3c84c6f59deff395ac8ac596e3",
-          "current_sha256": "987e09bcffdfc6d506588d142db45ee385c16c3c84c6f59deff395ac8ac596e3"
+          "current_sha256": "40c9a06151b5f3a99433581dd313653f99ac284a7efb4a57ded82ac29cb23b75"
         },
         {
           "path": ".agents/skills/ogp-architecture-contract/references/009-package-f1-f2-seams-adr-054-055.md",
@@ -1223,7 +1223,7 @@
         {
           "path": ".agents/skills/ogp-failure-archaeology/references/013-12-agent-api-render-tool-d1-3-pr-242-layers-fix-two-empirical-mcp-facts.md",
           "sha256": "f9f8ec1406ac3b83d200afd66b9450a54ef09e554427f631cc3be06435418713",
-          "current_sha256": "20dc14b09f959a996e506232fe894b59d200baccd1583b2004ab256cd920d7d7"
+          "current_sha256": "4ce8ea32b58a797691d6f1cfd80b040abe9809fade3229f3548674acdec1bf6c"
         },
         {
           "path": ".agents/skills/ogp-failure-archaeology/references/014-13-retired-feature-us-b7-paper-space-dropped-in-pr-191-review.md",
@@ -1793,7 +1793,7 @@
         {
           "path": ".claude/skills/debug-verbose/references/077-case-study-10-second-shutdown-that-only-happened-with-a-client-attached-issue-373-fix.md",
           "sha256": "1d43b45766d4feaf86a6c338b4ae329ee3c677eae5f047d1e96f6d23d0bc8886",
-          "current_sha256": "d7912a156c39b6748186005d473fdda9f54c7205bf1f4a81260b2c469bb35ccb"
+          "current_sha256": "f6103f2485d8bd433214d81c2fdf508fe011495a5278f6b003cb92ac597eced8"
         },
         {
           "path": ".claude/skills/debug-verbose/references/078-case-study-six-defects-where-a-plausible-value-was-not-the-value-the-engine-means-iss.md",
@@ -2458,7 +2458,7 @@
         {
           "path": ".claude/skills/ogp-architecture-contract/references/003-1-invariants-the-heart-of-this-skill.md",
           "sha256": "e465ebd6f8c9ad9470cff566901ec5795418fac90aeac5373e7d72d6034c8944",
-          "current_sha256": "a11d1df9b62883cae4eeb10993b034d26803ef13b6f7c54edb3a78745008ba63"
+          "current_sha256": "cb11df0595941e5f9645c358da16d700b7ad7bd0455768aac482e1b068fd026d"
         },
         {
           "path": ".claude/skills/ogp-architecture-contract/references/004-2-module-map-and-dependency-rules.md",
@@ -2473,7 +2473,7 @@
         {
           "path": ".claude/skills/ogp-architecture-contract/references/006-4-known-weak-points-stated-plainly.md",
           "sha256": "a69007a81234be0dfe30f92b9cc7b5bdb2cf82475c8138731b64f9acdcd9a08e",
-          "current_sha256": "1467b4c363d52b2c28a491097d0dc0720b6b657c397666bc0cbfd7285976ab03"
+          "current_sha256": "1dcb475bf0219e4345371340918c64d7a534337aa5b225edd8c1071e351c277d"
         },
         {
           "path": ".claude/skills/ogp-architecture-contract/references/007-5-before-you-design-anything-checklist.md",
@@ -2483,7 +2483,7 @@
         {
           "path": ".claude/skills/ogp-architecture-contract/references/008-provenance-and-maintenance.md",
           "sha256": "987e09bcffdfc6d506588d142db45ee385c16c3c84c6f59deff395ac8ac596e3",
-          "current_sha256": "987e09bcffdfc6d506588d142db45ee385c16c3c84c6f59deff395ac8ac596e3"
+          "current_sha256": "40c9a06151b5f3a99433581dd313653f99ac284a7efb4a57ded82ac29cb23b75"
         },
         {
           "path": ".claude/skills/ogp-architecture-contract/references/009-package-f1-f2-seams-adr-054-055.md",
@@ -2623,7 +2623,7 @@
         {
           "path": ".claude/skills/ogp-failure-archaeology/references/013-12-agent-api-render-tool-d1-3-pr-242-layers-fix-two-empirical-mcp-facts.md",
           "sha256": "f9f8ec1406ac3b83d200afd66b9450a54ef09e554427f631cc3be06435418713",
-          "current_sha256": "20dc14b09f959a996e506232fe894b59d200baccd1583b2004ab256cd920d7d7"
+          "current_sha256": "4ce8ea32b58a797691d6f1cfd80b040abe9809fade3229f3548674acdec1bf6c"
         },
         {
           "path": ".claude/skills/ogp-failure-archaeology/references/014-13-retired-feature-us-b7-paper-space-dropped-in-pr-191-review.md",
@@ -2899,6 +2899,14 @@
         ".agents/skills/debug-verbose/references/041-case-study-qgraphicspolygonitem-shape-is-the-stroke-envelope-not-the-outline-us-12-10.md",
         ".claude/skills/debug-verbose/references/041-case-study-qgraphicspolygonitem-shape-is-the-stroke-envelope-not-the-outline-us-12-10.md"
       ]
+    },
+    {
+      "issue": 812,
+      "reason": "The Agent API tools moved out of server.py into agent_api/tools/; re-anchor the shifted _STOP_TIMEOUT_S citation (twice: the toolset filter added code above it) in both libraries. Refresh current fragment checksums; preserve original migration hashes.",
+      "fragments": [
+        ".agents/skills/debug-verbose/references/077-case-study-10-second-shutdown-that-only-happened-with-a-client-attached-issue-373-fix.md",
+        ".claude/skills/debug-verbose/references/077-case-study-10-second-shutdown-that-only-happened-with-a-client-attached-issue-373-fix.md"
+      ]
     }
   ],
   "post_migration_updates": [
@@ -3105,6 +3113,20 @@
       "fragments": [
         ".agents/skills/ogp-lush-cinematic/references/008-8-owner-taste-log-append-only-newest-last.md",
         ".claude/skills/ogp-lush-cinematic/references/008-8-owner-taste-log-append-only-newest-last.md"
+      ]
+    },
+    {
+      "issue": 812,
+      "reason": "The Agent API tools moved into one module per domain under agent_api/tools/, registered through agent_api/registry.py: invariant 12 names the registrar as the write gate, and the Image import rule names the tool's own module. Both libraries; original migration hashes are preserved. Since the file tools moved behind the write token, invariant 12 and the weak-points table say saving and exporting are gated too, and the provenance check lists the open tools.",
+      "fragments": [
+        ".agents/skills/ogp-architecture-contract/references/003-1-invariants-the-heart-of-this-skill.md",
+        ".claude/skills/ogp-architecture-contract/references/003-1-invariants-the-heart-of-this-skill.md",
+        ".agents/skills/ogp-failure-archaeology/references/013-12-agent-api-render-tool-d1-3-pr-242-layers-fix-two-empirical-mcp-facts.md",
+        ".claude/skills/ogp-failure-archaeology/references/013-12-agent-api-render-tool-d1-3-pr-242-layers-fix-two-empirical-mcp-facts.md",
+        ".agents/skills/ogp-architecture-contract/references/006-4-known-weak-points-stated-plainly.md",
+        ".agents/skills/ogp-architecture-contract/references/008-provenance-and-maintenance.md",
+        ".claude/skills/ogp-architecture-contract/references/006-4-known-weak-points-stated-plainly.md",
+        ".claude/skills/ogp-architecture-contract/references/008-provenance-and-maintenance.md"
       ]
     }
   ]

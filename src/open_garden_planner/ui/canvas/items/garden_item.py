@@ -14,9 +14,10 @@ bed-capable shape exposes all bed actions
 `docs/08-crosscutting-concepts/` § 8.12.
 """
 
+import contextlib
 import uuid
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 from PyQt6.QtCore import QCoreApplication, QPointF, QRectF, Qt
 from PyQt6.QtGui import (
@@ -54,6 +55,11 @@ from open_garden_planner.ui.canvas.items.halo_text import (
     note_label_changed,
 )
 from open_garden_planner.ui.canvas.layout_font import device_independent
+
+#: A bed's planting grid when its metadata names none: off, 30 cm cells. The
+#: property applicator restores these on the undo of a never-set value (#816).
+DEFAULT_GRID_ENABLED = False
+DEFAULT_GRID_SPACING_CM = 30.0
 
 
 @dataclass(slots=True)
@@ -550,8 +556,6 @@ class PositionLockMixin:
         canvas frame. Positioned at the item's top-left in scene coordinates.
         """
         try:
-            import contextlib
-
             from PyQt6.QtWidgets import QGraphicsItem
 
             locked = self.is_position_locked()
@@ -682,7 +686,6 @@ class PositionLockMixin:
                         manager.execute(add_cmd) if manager is not None else add_cmd.execute()
                 else:
                     manager.execute(add_cmd) if manager is not None else add_cmd.execute()
-            import contextlib
 
             with contextlib.suppress(Exception):
                 self.refresh_lock_badge()
@@ -774,8 +777,8 @@ class GardenItemMixin(PositionLockMixin):
         self._succession_lines: list[tuple[str, bool]] = []
         self._succession_badge_item: SuccessionBadgeItem | None = None
         self._spacing_circles_visible: bool = True  # Global toggle from scene
-        self._grid_enabled: bool = self._metadata.get("grid_enabled", False)
-        self._grid_spacing: float = self._metadata.get("grid_spacing", 30.0)
+        self._grid_enabled: bool = self._metadata.get("grid_enabled", DEFAULT_GRID_ENABLED)
+        self._grid_spacing: float = self._metadata.get("grid_spacing", DEFAULT_GRID_SPACING_CM)
         self._grid_visible_in_export: bool = self._metadata.get(
             "grid_visible_in_export", False,
         )
@@ -1257,7 +1260,10 @@ class GardenItemMixin(PositionLockMixin):
         if scene is None:
             return False
         if action is actions.toggle_grid and actions.toggle_grid is not None:
-            self.grid_enabled = not self._grid_enabled
+            # one undo step through the property table (#816)
+            from open_garden_planner.ui.object_property_apply import run_property
+
+            run_property(self, "grid_enabled", not self._grid_enabled)
             scene.selectionChanged.emit()
             return True
         views = scene.views()
@@ -1456,7 +1462,6 @@ class GardenItemMixin(PositionLockMixin):
 
     def remove_child_id(self, child_id: uuid.UUID) -> None:
         """Remove a child item UUID (no error if absent)."""
-        import contextlib
         with contextlib.suppress(ValueError):
             self._child_item_ids.remove(child_id)
 
@@ -1644,6 +1649,12 @@ class GardenItemMixin(PositionLockMixin):
         """Toggle the area label and trigger a repaint."""
         self._area_label_visible = value
         self._update_area_label()
+
+    def toggle_area_label(self) -> None:
+        """The context menu's Show Area: one undo step (it is saved, #816)."""
+        from open_garden_planner.ui.object_property_apply import run_property
+
+        run_property(self, "area_label_visible", not self._area_label_visible)
 
     def _draw_soil_mismatch_border(self, painter: Any) -> None:
         """Draw 4px amber/red border when a soil-plant mismatch exists (US-12.10d).
@@ -1976,7 +1987,10 @@ class GardenItemMixin(PositionLockMixin):
             if self._label_item is not None:
                 self._label_item.show()
             return
-        self.name = raw_text.strip()
+        # one undo step through the property table (#816)
+        from open_garden_planner.ui.object_property_apply import run_property
+
+        run_property(self, "name", raw_text.strip())
         if self._label_item is not None:
             self._label_item.show()
 
@@ -2175,27 +2189,17 @@ class GardenItemMixin(PositionLockMixin):
     def _dispatch_change_type(self, new_type: object) -> None:
         """Apply an object-type change with full undo support.
 
-        Mirrors :meth:`_dispatch_move_to_layer`: the change and its style are
-        one :class:`ChangeObjectTypeCommand` (which also creates a HOUSE's
-        linked ridge, #690), or one compound step for a same-class
-        multi-selection of shapes. Polyline type changes keep their own
-        one-command-per-line path (the line look, not the shape style, is what
-        changes there). Only items of the same concrete class as *self* are
-        affected (safe for mixed multi-selections).
+        The change and its style are one :class:`ChangeObjectTypeCommand` (which
+        also creates a HOUSE's linked ridge, #690), or ONE compound step for a
+        same-class multi-selection, lines included, which take the new type's
+        line look. The body is the agent's ``change_object_type`` body
+        (``ui/operations/properties.run_object_type_change``, #816), so the menu
+        and the agent have the same result and the same undo granularity
+        (ADR-084). Only items of the same concrete class as *self* are affected
+        (safe for mixed multi-selections).
         """
-        from open_garden_planner.core.commands import (
-            ChangeObjectTypeCommand,
-            ChangePropertyCommand,
-            CompoundCommand,
-        )
-        from open_garden_planner.core.item_look import (
-            apply_line_look,
-            capture_line_look,
-            line_look_for_type,
-        )
-        from open_garden_planner.core.object_types import get_style
-
-        from .polyline_item import PolylineItem
+        from open_garden_planner.core.object_properties import PropertyRefused
+        from open_garden_planner.ui.operations.properties import run_object_type_change
 
         scene = self.scene()  # type: ignore[attr-defined]
         if not scene:
@@ -2207,62 +2211,12 @@ class GardenItemMixin(PositionLockMixin):
         ]
         items = selected if selected else [self]
 
-        def _apply(itm: object, state: dict) -> None:
-            for key, val in state.items():
-                if hasattr(itm, key):
-                    setattr(itm, key, val)
-            if hasattr(itm, "_setup_styling"):
-                itm._setup_styling()
-            if hasattr(itm, "update"):
-                itm.update()
-
-        commands = []
-        for item in items:
-            if isinstance(item, PolylineItem):
-                if item.object_type == new_type:
-                    continue
-                before = capture_line_look(item)
-                after = line_look_for_type(new_type)  # type: ignore[arg-type]
-                apply_line_look(item, after)
-                cmd = ChangePropertyCommand(item, "type", before, after, apply_line_look)
-                if hasattr(scene, "_command_manager") and scene._command_manager:
-                    scene._command_manager.register_applied(cmd)
-                continue
-            old_state = {
-                "object_type": item.object_type,
-                "fill_color": getattr(item, "fill_color", None),
-                "fill_pattern": getattr(item, "fill_pattern", None),
-                "stroke_color": getattr(item, "stroke_color", None),
-                "stroke_width": getattr(item, "stroke_width", None),
-                "stroke_style": getattr(item, "stroke_style", None),
-            }
-            style = get_style(new_type)  # type: ignore[arg-type]
-            new_state = {
-                "object_type": new_type,
-                "fill_color": style.fill_color,
-                "fill_pattern": style.fill_pattern,
-                "stroke_color": style.stroke_color,
-                "stroke_width": style.stroke_width,
-                "stroke_style": style.stroke_style,
-            }
-            commands.append(
-                ChangeObjectTypeCommand(
-                    scene, cast(QGraphicsItem, item), old_state, new_state, _apply
-                )
-            )
-
-        if commands:
-            # One gesture, one undo step (invariant 4) — and a HOUSE's ridge is
-            # created inside the same command (#690).
-            command = (
-                commands[0]
-                if len(commands) == 1
-                else CompoundCommand(commands)
-            )
-            if hasattr(scene, "_command_manager") and scene._command_manager:
-                scene._command_manager.execute(command)
-            else:
-                command.execute()
+        # One gesture, one undo step (invariant 4), lines included (#816: a
+        # several-line change was one step per line before, #545 had kept that).
+        manager = getattr(scene, "_command_manager", None) or None
+        # PropertyRefused: every item already has that type: no step, no message
+        with contextlib.suppress(PropertyRefused):
+            run_object_type_change(manager, items, new_type)  # type: ignore[arg-type]
 
         # Refresh the properties panel by re-emitting the selection signal
         scene.selectionChanged.emit()

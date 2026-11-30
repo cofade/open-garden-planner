@@ -1,0 +1,423 @@
+"""The Agent API's registrar (#812): gates, refusals, the record and the tool metadata.
+
+The registrar is exercised on a bare ``FastMCP`` (no network server is started), and
+the metadata tests read the record ``build_server()`` keeps on the server it returns.
+The hand-written list of write tools stays in ``test_agent_api_auth.py``: deriving it
+from the registry would make that test prove nothing.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import dataclasses
+from typing import Any
+
+import pytest
+from mcp.server.fastmcp import FastMCP
+
+from open_garden_planner.agent_api.providers import AgentProviders
+from open_garden_planner.agent_api.registry import (
+    EFFECTS,
+    GATES,
+    TOOLSETS,
+    Registrar,
+    RegistrationError,
+)
+from open_garden_planner.agent_api.server import build_server
+
+
+def _registrar(*, writes_active: bool, check: Any = None) -> tuple[FastMCP, Registrar]:
+    mcp = FastMCP("registry-test")
+    return mcp, Registrar(
+        mcp, writes_active=writes_active, check_write_auth=check or (lambda: None)
+    )
+
+
+#: The two hints every changing tool must state; the values do not matter here.
+_WRITE: dict[str, Any] = {"additive": False, "idempotent": False}
+
+
+def _names(mcp: FastMCP) -> set[str]:
+    return {t.name for t in asyncio.run(mcp.list_tools())}
+
+
+def _inert_providers() -> AgentProviders:
+    def _never(*_a: Any, **_k: Any) -> Any:
+        raise AssertionError("no provider runs while the surface is listed")
+
+    return AgentProviders(**{f.name: _never for f in dataclasses.fields(AgentProviders)})
+
+
+# --- the registrar -------------------------------------------------------------
+
+
+def test_duplicate_tool_name_is_refused() -> None:
+    _mcp, r = _registrar(writes_active=True)
+
+    @r.tool(effect="read", gate="open", toolset="core")
+    async def probe() -> int:
+        return 1
+
+    with pytest.raises(RegistrationError, match="twice"):
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="core", **_WRITE)
+        async def probe() -> int:
+            return 2
+
+
+def test_duplicate_is_refused_even_while_the_write_tool_is_not_registered() -> None:
+    """A name is claimed whether or not the tool is added, so a clash is found in
+    every configuration, not only with writes on."""
+    _mcp, r = _registrar(writes_active=False)
+
+    @r.tool(effect="plan_write", gate="write_token", toolset="core", **_WRITE)
+    async def probe() -> int:
+        return 1
+
+    with pytest.raises(RegistrationError):
+
+        @r.tool(effect="read", gate="open", toolset="core")
+        async def probe() -> int:
+            return 2
+
+
+def test_duplicate_resource_and_prompt_are_refused() -> None:
+    _mcp, r = _registrar(writes_active=False)
+
+    @r.resource("test://a", mime_type="application/json")
+    async def a() -> dict[str, Any]:
+        return {}
+
+    with pytest.raises(RegistrationError):
+
+        @r.resource("test://a")
+        async def b() -> dict[str, Any]:
+            return {}
+
+    @r.prompt(name="p")
+    async def p1() -> str:
+        return ""
+
+    with pytest.raises(RegistrationError):
+
+        @r.prompt(name="p")
+        async def p2() -> str:
+            return ""
+
+
+def test_a_tool_and_a_prompt_may_share_a_name() -> None:
+    """MCP keeps tools, prompts and resources in separate namespaces."""
+    _mcp, r = _registrar(writes_active=False)
+
+    @r.tool(effect="read", gate="open", toolset="core")
+    async def shared() -> int:
+        return 1
+
+    @r.prompt(name="shared")
+    async def shared_prompt() -> str:
+        return ""
+
+    assert [(x.kind, x.name) for x in r.registrations] == [("tool", "shared"), ("prompt", "shared")]
+
+
+def test_write_tool_is_absent_when_writes_are_off() -> None:
+    mcp, r = _registrar(writes_active=False)
+
+    @r.tool(effect="read", gate="open", toolset="core")
+    async def reader() -> int:
+        return 1
+
+    @r.tool(effect="plan_write", gate="write_token", toolset="core", **_WRITE)
+    async def writer() -> int:
+        return 2
+
+    assert _names(mcp) == {"reader"}
+    record = {x.name: x for x in r.registrations}
+    assert record["reader"].registered is True
+    assert record["writer"].registered is False
+
+
+def test_write_tool_is_present_when_writes_are_on() -> None:
+    mcp, r = _registrar(writes_active=True)
+
+    @r.tool(effect="plan_write", gate="write_token", toolset="core", **_WRITE)
+    async def writer() -> int:
+        return 2
+
+    assert _names(mcp) == {"writer"}
+
+
+def test_token_check_runs_before_the_body_and_stops_it() -> None:
+    events: list[str] = []
+
+    def check() -> None:
+        events.append("check")
+        raise PermissionError("no token")
+
+    mcp, r = _registrar(writes_active=True, check=check)
+
+    @r.tool(effect="plan_write", gate="write_token", toolset="core", **_WRITE)
+    async def writer(x: int) -> int:
+        events.append("body")
+        return x
+
+    with pytest.raises(Exception, match="no token"):
+        asyncio.run(mcp.call_tool("writer", {"x": 1}))
+    assert events == ["check"]
+
+
+def test_token_check_passes_then_body_runs() -> None:
+    events: list[str] = []
+    mcp, r = _registrar(writes_active=True, check=lambda: events.append("check"))
+
+    @r.tool(effect="plan_write", gate="write_token", toolset="core", **_WRITE)
+    async def writer(x: int) -> int:
+        events.append("body")
+        return x * 2
+
+    _content, structured = asyncio.run(mcp.call_tool("writer", {"x": 21}))
+    assert structured == {"result": 42}
+    assert events == ["check", "body"]
+
+
+def test_open_tool_never_runs_the_token_check() -> None:
+    mcp, r = _registrar(writes_active=True, check=lambda: pytest.fail("checked a read"))
+
+    @r.tool(effect="read", gate="open", toolset="core")
+    async def reader() -> int:
+        return 1
+
+    asyncio.run(mcp.call_tool("reader", {}))
+
+
+def test_token_wrapper_keeps_the_published_schema_and_description() -> None:
+    """The wrapper must be invisible to the SDK: same input schema, output schema and
+    description as the bare handler (``functools.wraps`` + ``__wrapped__``)."""
+
+    async def handler(item_id: str, dx: float, dy: float = 0.0) -> dict[str, float]:
+        """Move something.
+
+        Args:
+            item_id: The id.
+        """
+        return {"dx": dx, "dy": dy}
+
+    open_mcp, open_r = _registrar(writes_active=True)
+    open_r.tool(effect="read", gate="open", toolset="core")(handler)
+    gated_mcp, gated_r = _registrar(writes_active=True)
+    gated_r.tool(effect="plan_write", gate="write_token", toolset="core", **_WRITE)(handler)
+    (bare,) = asyncio.run(open_mcp.list_tools())
+    (wrapped,) = asyncio.run(gated_mcp.list_tools())
+    assert wrapped.name == bare.name == "handler"
+    assert wrapped.description == bare.description
+    assert wrapped.inputSchema == bare.inputSchema
+    assert wrapped.outputSchema == bare.outputSchema
+
+
+def test_sync_handler_is_refused() -> None:
+    _mcp, r = _registrar(writes_active=True)
+
+    def blocking() -> int:
+        return 1
+
+    for decorate in (
+        r.tool(effect="read", gate="open", toolset="core"),
+        r.resource("test://sync"),
+        r.prompt(name="sync"),
+    ):
+        with pytest.raises(RegistrationError, match="async def"):
+            decorate(blocking)  # type: ignore[type-var]
+    assert r.registrations == ()
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"effect": "write", "gate": "open", "toolset": "core"},
+        {"effect": "read", "gate": "token", "toolset": "core"},
+        {"effect": "read", "gate": "open", "toolset": "everything"},
+        {"effect": "read", "gate": "open", "toolset": "core", "additive": True},
+        {"effect": "read", "gate": "open", "toolset": "core", "idempotent": True},
+        {"effect": "plan_write", "gate": "write_token", "toolset": "core"},
+        {"effect": "plan_write", "gate": "write_token", "toolset": "core", "additive": True},
+        {"effect": "file", "gate": "write_token", "toolset": "files", "idempotent": True},
+    ],
+    ids=[
+        "effect",
+        "gate",
+        "toolset",
+        "additive-on-read",
+        "idempotent-on-read",
+        "write-states-neither",
+        "write-without-idempotent",
+        "write-without-additive",
+    ],
+)
+def test_bad_metadata_is_refused(kwargs: dict[str, Any]) -> None:
+    _mcp, r = _registrar(writes_active=True)
+    with pytest.raises(RegistrationError):
+        r.tool(**kwargs)
+
+
+def test_registrations_are_recorded_in_order() -> None:
+    _mcp, r = _registrar(writes_active=True)
+
+    @r.tool(effect="read", gate="open", toolset="garden")
+    async def first() -> int:
+        return 1
+
+    @r.resource("test://second", mime_type="application/json")
+    async def second() -> dict[str, Any]:
+        return {}
+
+    @r.prompt(name="third")
+    async def third() -> str:
+        return ""
+
+    kinds = [(x.kind, x.name, x.module) for x in r.registrations]
+    assert kinds == [
+        ("tool", "first", __name__),
+        ("resource", "test://second", __name__),
+        ("prompt", "third", __name__),
+    ]
+    tool = r.registrations[0]
+    assert (tool.effect, tool.gate, tool.toolset) == ("read", "open", "garden")
+    assert r.registrations[1].effect is None and r.registrations[1].toolset is None
+
+
+# --- the metadata of the real surface --------------------------------------------
+
+#: Hand-written, like the two sets below: deriving them from the registry would make
+#: the test prove nothing. The tools that only ADD and change nothing that exists;
+#: every other changing tool is ``destructiveHint`` (MCP: ``false`` means "performs
+#: only additive updates"). Not here, on purpose: ``add_vertex`` (on a bed it
+#: re-decides which plants the reshaped bed holds, so it can unlink one),
+#: ``create_layer`` (it also switches the active layer) and ``undo``/``redo``.
+ADDITIVE = frozenset({"create_object", "add_manual_task", "record_soil_test"})
+
+#: The changing tools whose repeat with the same arguments changes nothing more
+#: (the rule is in ``agent_api/registry.py``). Not here, on purpose: ``move_object``,
+#: ``rotate_object`` (``relative=True`` accumulates), ``arrange_object``
+#: (``bring_forward`` steps again), ``delete_vertex`` (the index then names the next
+#: vertex), ``add_vertex``, the three additive tools, ``create_layer``, ``undo``,
+#: ``redo``, ``save_plan`` (a relative path resolves against the open file and the save
+#: moves the open file), ``new_plan`` (a fresh plan has fresh layer ids), ``open_plan`` (a file
+#: without layers gets fresh default layers, a duplicate item id is re-minted) and
+#: ``set_succession_plan`` (each write gives the slots fresh ids).
+IDEMPOTENT_WRITES = frozenset(
+    {
+        "export_pdf",
+        "export_dxf",
+        "export_csv",
+        "edit_manual_task",
+        "delete_manual_task",
+        "set_species",
+        "set_parent_bed",
+        "resize_object",
+        "set_vertex",
+        "set_object_layer",
+        "rename_layer",
+        "delete_layer",
+        "set_active_layer",
+        "set_layer_property",
+        "reorder_layers",  # #813; the same order again is refused ("unchanged")
+        "set_object_position",
+        "delete_object",
+        # #816: a repeat of the same call is refused ("unchanged"), plan untouched
+        # (pinned by tests/unit/test_property_operations.py)
+        "set_object_properties",
+        "change_object_type",
+        "set_plant_details",
+        # #1043: the same value again returns changed=false and pushes no undo step
+        "set_object_height",
+    }
+)
+
+
+@pytest.fixture(scope="module")
+def surface() -> Any:
+    return build_server(_inert_providers(), writes_enabled=True, write_token="tok")
+
+
+def test_every_tool_states_effect_gate_and_toolset(surface: Any) -> None:
+    tools = [x for x in surface.registrations if x.kind == "tool"]
+    assert len(tools) == 74  # reorder_layers (#813), five property tools (#816), ten #1043 tools
+    for x in tools:
+        assert x.effect in EFFECTS, x
+        assert x.gate in GATES, x
+        assert x.toolset in TOOLSETS, x
+        assert x.module.startswith("open_garden_planner.agent_api.tools."), x
+    listed = {t.name for t in asyncio.run(surface.list_tools())}
+    assert listed == {x.name for x in tools}
+
+
+def test_every_tools_module_registers_into_the_surface(surface: Any) -> None:
+    """Every module in ``agent_api/tools/`` (found on disk, not listed) registers at
+    least one tool, resource or prompt, so a new module cannot be left unwired, and
+    the guards that read the registrations (idempotent repeats, hints) see it."""
+    from pathlib import Path
+
+    import open_garden_planner.agent_api.tools as tools_package
+
+    on_disk = {
+        path.stem for path in Path(tools_package.__file__).parent.glob("*.py")
+        if path.stem != "__init__"
+    }
+    registered = {x.module.rsplit(".", 1)[-1] for x in surface.registrations}
+    assert on_disk == registered
+
+
+def test_resources_and_prompts_are_recorded(surface: Any) -> None:
+    kinds = [x.kind for x in surface.registrations]
+    assert kinds.count("resource") == 7
+    assert kinds.count("prompt") == 6
+
+
+def test_every_tool_carries_all_four_hints(surface: Any) -> None:
+    effects = {x.name: x.effect for x in surface.registrations if x.kind == "tool"}
+    for tool in asyncio.run(surface.list_tools()):
+        hints = tool.annotations
+        assert hints is not None, tool.name
+        for field in ("readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"):
+            assert getattr(hints, field) is not None, (tool.name, field)
+        read = effects[tool.name] == "read"
+        assert hints.readOnlyHint is read, tool.name
+        assert hints.destructiveHint is (not read and tool.name not in ADDITIVE), tool.name
+        assert hints.idempotentHint is (read or tool.name in IDEMPOTENT_WRITES), tool.name
+        assert hints.openWorldHint is (effects[tool.name] == "network"), tool.name
+
+
+def test_file_tools_are_file_effect_behind_the_token(surface: Any) -> None:
+    record = {x.name: x for x in surface.registrations if x.kind == "tool"}
+    for name in ("save_plan", "export_pdf", "export_dxf", "export_csv"):
+        assert (record[name].effect, record[name].gate, record[name].toolset) == (
+            "file", "write_token", "files"
+        ), name
+
+
+def test_every_open_tool_is_a_read(surface: Any) -> None:
+    """Today every tool without the token only reads; a write that is open would be a
+    gate hole (ADR-036)."""
+    for x in surface.registrations:
+        if x.kind == "tool" and x.gate == "open":
+            assert x.effect == "read", x.name
+
+
+def test_the_hand_written_sets_name_real_write_tools(surface: Any) -> None:
+    """A renamed or removed tool must not leave a stale name in the sets above."""
+    writes = {x.name for x in surface.registrations if x.kind == "tool" and x.effect != "read"}
+    assert writes >= ADDITIVE
+    assert writes >= IDEMPOTENT_WRITES
+    assert not ADDITIVE & IDEMPOTENT_WRITES  # each additive tool adds once per call
+
+
+def test_the_record_carries_the_declared_hints(surface: Any) -> None:
+    record = {x.name: x for x in surface.registrations if x.kind == "tool"}
+    assert (record["create_object"].additive, record["create_object"].idempotent) == (True, False)
+    assert record["create_object"].destructive is False
+    assert (record["delete_object"].additive, record["delete_object"].idempotent) == (False, True)
+    assert record["delete_object"].destructive is True
+    reader = record["get_plan_summary"]
+    assert (reader.additive, reader.idempotent, reader.destructive) == (None, True, False)
+    resource = next(x for x in surface.registrations if x.kind == "resource")
+    assert (resource.additive, resource.idempotent, resource.destructive) == (None, None, False)

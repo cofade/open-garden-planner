@@ -33,8 +33,8 @@ Maintainers assess reports and coordinate fixes and disclosure through GitHub's 
 
 ## Current security boundaries
 
-The Agent API binds to loopback. Local reads and exports do not require authentication.
-Editing requires explicit enablement and a valid token.
+The Agent API binds to loopback. Local reads do not require authentication.
+Editing, saving and exporting require explicit enablement and a valid token.
 Write-enabled connection URLs contain credentials. Keep them private.
 These boundaries do not establish an encrypted or fully authenticated API.
 

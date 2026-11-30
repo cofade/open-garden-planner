@@ -72,6 +72,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "Move item": "Objekt verschieben",
         "Move {count} items": "{count} Objekte verschieben",
         "Change {property}": "{property} ändern",
+        "Change properties": "Eigenschaften ändern",
         # Property fragments interpolated into "Change {property}" by
         # ChangePropertyCommand.description — registered here so the whole label
         # localizes (e.g. "Textinhalt ändern" not "text content ändern"). #210.
@@ -95,6 +96,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "type": "Typ",
         "name": "Name",
         "label visibility": "Beschriftungssichtbarkeit",
+        "area label visibility": "Sichtbarkeit der Flächenangabe",
         "layer": "Ebene",
         "fill pattern": "Füllmuster",
         "stroke width": "Linienbreite",
@@ -2910,11 +2912,15 @@ _D20_TRANSLATIONS: dict[str, dict[str, str]] = {
             "Bearbeiten bleibt aus, sofern Sie es unten nicht aktivieren.",
         "Allow AI assistants to edit the plan":
             "KI-Assistenten das Bearbeiten des Plans erlauben",
-        "Let connected assistants move and delete objects. Each edit is a "
-        "single undo step. Requires the token below; off by default.":
-            "Verbundene Assistenten dürfen Objekte verschieben und löschen. Jede "
-            "Änderung ist ein einzelner Rückgängig-Schritt. Erfordert das Token "
-            "unten; standardmäßig aus.",
+        "Let connected assistants edit the plan (move, add and delete "
+        "objects), save the project and write export files (PDF, DXF, "
+        "CSV). Each plan edit is a single undo step. Requires the token "
+        "below; off by default.":
+            "Verbundene Assistenten dürfen den Plan bearbeiten (Objekte "
+            "verschieben, hinzufügen und löschen), das Projekt speichern und "
+            "Exportdateien (PDF, DXF, CSV) schreiben. Jede Planänderung ist ein "
+            "einzelner Rückgängig-Schritt. Erfordert das Token unten; "
+            "standardmäßig aus.",
         "The access token an assistant must present to edit the plan. "
         '"Connect AI Assistant…" hands it to the client for you.':
             "Das Zugriffstoken, das ein Assistent zum Bearbeiten des Plans "
@@ -2935,17 +2941,19 @@ _D20_TRANSLATIONS: dict[str, dict[str, str]] = {
             "einen Client noch nicht.",
     },
     "ConnectAiAssistantDialog": {
-        "AI editing is ON — clients added here can modify your plan. "
-        "Each edit is a single undo step. Turn it off in "
-        "Preferences → Agent API.":
+        "AI editing is ON — clients added here can modify your plan "
+        "and save or export it to files. Each edit is a single undo "
+        "step. Turn it off in Preferences → Agent API.":
             "KI-Bearbeitung ist AN – hier hinzugefügte Clients können Ihren Plan "
-            "ändern. Jede Änderung ist ein einzelner Rückgängig-Schritt. "
-            "Schalten Sie sie unter Einstellungen → Agent-API aus.",
-        "Clients added here can read your plan but not edit it. To allow "
-        "editing, enable it in Preferences → Agent API.":
+            "ändern sowie speichern und in Dateien exportieren. Jede Änderung "
+            "ist ein einzelner Rückgängig-Schritt. Schalten Sie sie unter "
+            "Einstellungen → Agent-API aus.",
+        "Clients added here can read your plan but not edit, save or "
+        "export it. To allow that, enable editing in Preferences → "
+        "Agent API.":
             "Hier hinzugefügte Clients können Ihren Plan lesen, aber nicht "
-            "bearbeiten. Um die Bearbeitung zu erlauben, aktivieren Sie sie "
-            "unter Einstellungen → Agent-API.",
+            "bearbeiten, speichern oder exportieren. Um das zu erlauben, "
+            "aktivieren Sie die Bearbeitung unter Einstellungen → Agent-API.",
     },
 }
 

@@ -178,6 +178,18 @@ directions.
   tool-API/MagicMock pattern and fixtures). Bug fixes pin their regression with a test at
   the appropriate layer.
 
+### 2.5a Agent parity — no user action without its MCP tool and its scenario
+
+- **Rule (ADR-084):** a data-changing user action is one operation in `ui/operations/`,
+  called by the GUI handler AND an MCP tool in the same PR, with a parity scenario in
+  `tests/parity/scenarios/<domain>.py`. Runbook: `ogp-agent-parity`.
+- **Incident:** the 2026-11-09 audit (#810) found two thirds of GUI actions without a
+  tool. Gates G1-G7 (`scripts/check_agent_parity.py`, `tests/parity/`; §8.38 of
+  `docs/08-crosscutting-concepts/README.md`) now fail the build.
+- **Baselines only shrink** (`--update-baseline` lowers; never raise one).
+- **Agents never apply `agent-parity-exemption`** nor add an exemption without the owner's
+  written approval. The label is a barrier, not a lock: the owner merges by hand (2.3).
+
 ### 2.6 Version sync protocol (after every CI release)
 
 GitHub releases are **the** source of truth for the version. After the merge triggers
@@ -336,6 +348,7 @@ equivalents in parentheses.
 | 4 | Quality checks (#1054, ADR-085): Before a push, run the selected tests and the guard tests: `venv/Scripts/python.exe scripts/affected_tests.py`, then the commands it prints. Also run `ruff check src/ tests/ scripts/`, `bandit -r src/ --severity-level high` and, after a change of a user-visible string, the translation gate. Push and open the draft pull request only after a clean senior-reviewer pass. CI runs the full suite, the perf set and the coverage floors. A pull request is not ready while a required check is red or has not reported. When the tool prints `FULL (harness)`, run `pytest tests/ -v` before the push; when it prints `FULL (closure)`, run the direct commands it prints and leave the rest to CI's full run. A change that is visible in 3D also needs the render tier on a GPU. | CI is the only full run (`Test`, `Coverage`); a red or missing required check keeps the PR a draft. Linux: `QT_QPA_PLATFORM=offscreen`, `venv/bin/python`; how-to details: `ogp-build-and-run` |
 | 5 | Translations: run `scripts/update_translations.py`; complete every registered target, compile, and run `scripts/check_translations.py` with `PYTHONUTF8=1` | 2.5 |
 | 6 | Write the integration test in `tests/integration/test_<feature>.py` | Mandatory (2.5); patterns in §8.10 |
+| 6a | A user action: its operation, its MCP tool and its parity scenario; run `scripts/check_agent_parity.py` | Mandatory (2.5a); `ogp-agent-parity` |
 | 7 | Build the exe, then **both** checks — smoke *and* `--selftest` (§2.8) | Windows-only; declare if skipped in a cloud session |
 | 8 | Update docs: FR entry, arc42 sections, ADR if triggered, glossary, §11.4 lessons; delete shipped detail from the roadmap and root handoff | Duty matrix: `ogp-docs-and-writing` |
 | 9 | senior-reviewer pass; fix all P0/P1; re-run until clean | 2.4 — verify findings against code before acting |

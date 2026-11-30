@@ -1525,7 +1525,47 @@ box is its turned footprint, not the pre-turn rectangle.
 
 Tests: `tests/integration/test_group_rotation.py`.
 
+### 8.9.23 A GUI entry point declares its operation (gate G7, #815, ADR-084)
+
+Every new menu entry, button, widget connection, shortcut or key test says what it does:
+the operation it triggers, or why it changes no data. Build it through
+`ui/operations/binding.py` instead of the raw Qt call:
+
+| Instead of | Write |
+|---|---|
+| `a = QAction(self.tr("&Go"), self)`, `a.triggered.connect(self._go)` | `a = bind_action(self.tr("&Go"), op="go", parent=self, triggered=self._go)` |
+| `menu.addAction(self.tr("Go"))` | `menu.addAction(bind_action(self.tr("Go"), op="go", parent=menu, triggered=...))` |
+| `self.button.clicked.connect(self._zoom)` | `bind_signal(self.button.clicked, self._zoom, view_only="Zooms the view.")` |
+| `if event.key() == Qt.Key.Key_F:` in a handler | `if event.key() == declare_key("View.keyPressEvent", Qt.Key.Key_F, view_only="Frames the selection."):` |
+
+- **Exactly one of `op=` or `view_only=`, as a string literal.** `op` names an operation in
+  `core.operations.OPERATIONS` (a test checks it); `view_only` is a non-empty English reason
+  for reviewers, never translated. Both, neither, a blank reason or a computed value fails the
+  gate. An entry that opens a window or arms a tool is view-only; the window's own controls are
+  entries of their own.
+- **Translate at the call site.** The helpers never call `tr`; keep `self.tr(...)` or
+  `QCoreApplication.translate(...)` where it was, so the catalog key and its context do not
+  change.
+- **Old sites are counted, not migrated.** The `g7` section of
+  `quality/agent-parity-baseline.json` (shared with gates G1-G3) holds the undeclared sites per
+  name (`qaction`, `qshortcut`, `add_action_text`, `connect:<signal>`,
+  `key:<Class.function>`, `qml_input`). A new raw site fails the "Test" check; converting one
+  fails until the baseline is lowered with
+  `python scripts/check_agent_parity.py --update-baseline`, which never raises a number and
+  runs G7 with the other gates. `python scripts/agent_parity_gui_sources.py --sites <key>` lists every counted site of a key. Convert a domain's sites when that domain's
+  parity issue is done, not all at once.
+- **What it cannot do.** The declaration is forced, not proven true; the scanner decides by
+  names, not types (see the ADR-084 addendum for the accepted over-counts and holes).
+
+The Garden menu (`_setup_garden_menu` in `app/application.py`) is the worked example. Tests:
+`tests/unit/test_agent_parity.py` (its G7 half: counts, planted violations, operation names),
+`tests/unit/test_action_binding.py` (the helpers),
+`tests/integration/test_garden_menu_declarations.py` (the menu behaves as before).
+
 ## 8.10 Integration Test Policy
+
+> **Agent parity (§8.38).** A new user action also needs its parity scenario in
+> `tests/parity/scenarios/<domain>.py`; the harness proves its undo step over real MCP.
 
 **Worker responsiveness.** Control an in-flight interval instead of counting timer
 ticks over an uncontrolled computation duration. Hold the real worker at an Event,
@@ -4008,7 +4048,7 @@ the positive control — the old splitter — fails),
 `tests/integration/test_view3d_sync_controller.py::test_an_engine_error_that_quotes_the_plan_is_one_log_line_per_event`
 and `tests/integration/test_plan_label_text_bound.py` (the canvas's labels, with the suite's real font).
 
-**Agent API exposure (US-D1.1, §8.19):** the embedded MCP server is a network listener. It is **on by default but read-only** and **bound to `127.0.0.1` only** (never `0.0.0.0`/LAN — so Bandit's B104 does not apply); a Preferences toggle disables it. Default-on is acceptable while read-only (a garden layout isn't sensitive) and removes the discovery friction for AI clients. Reads have no auth (loopback trust). **Writes (US-D2.0 through D2.6, including `undo`/`redo`) are token-gated**: the scene-mutating tools ship only when the user enables editing (off by default) AND require the token — presented in the connect URL as a `?token=` query param (the reliable route; some clients don't transmit auth headers on tool calls) or as an `Authorization: Bearer <token>` header — checked with constant-time comparison. A default-on, unauthenticated *mutate* surface reachable by any local process is exactly what this prevents (ADR-036, §8.19); delivering the token in the URL keeps that protection (a caller still needs the secret) at the cost of a URL-borne secret — mitigated by disabling the uvicorn access log and stripping the `token` param from the request scope right after extraction, so the residual exposure is the client's own config. The gate is per-tool so read-only clients are unaffected. The pre-bind port check uses a plain `socket.bind` and is not a high-severity finding.
+**Agent API exposure (US-D1.1, §8.19):** the embedded MCP server is a network listener. It is **on by default but read-only** and **bound to `127.0.0.1` only** (never `0.0.0.0`/LAN — so Bandit's B104 does not apply); a Preferences toggle disables it. Default-on is acceptable while read-only (a garden layout isn't sensitive) and removes the discovery friction for AI clients. Reads have no auth (loopback trust). **Writes (US-D2.0 through D2.6, including `undo`/`redo`), and since #812 saving and exporting (`save_plan`, `export_pdf`, `export_dxf`, `export_csv`, which can overwrite a file at a caller-chosen path), are token-gated**: the scene-mutating tools ship only when the user enables editing (off by default) AND require the token — presented in the connect URL as a `?token=` query param (the reliable route; some clients don't transmit auth headers on tool calls) or as an `Authorization: Bearer <token>` header — checked with constant-time comparison. A default-on, unauthenticated *mutate* surface reachable by any local process is exactly what this prevents (ADR-036, §8.19); delivering the token in the URL keeps that protection (a caller still needs the secret) at the cost of a URL-borne secret — mitigated by disabling the uvicorn access log and stripping the `token` param from the request scope right after extraction, so the residual exposure is the client's own config. The gate is per-tool so read-only clients are unaffected. The pre-bind port check uses a plain `socket.bind` and is not a high-severity finding.
 
 **Browser reachability (DNS rebinding) — #396, ADR-033 addendum.** Loopback binding and token gating reason about a *local process* (an MCP client the user launched). They do not cover a **browser**, which is a local process acting for a remote page: a page on `evil.example` can reach `http://127.0.0.1:8765/mcp`, and loopback binding does not stop it because the request originates on this machine. The only barrier is the transport's `Host`/`Origin` validation, so that guard is now **explicitly configured by OGP** rather than inherited from the mcp SDK:
 
@@ -4555,12 +4595,130 @@ Smart-Symbol API.
 
 ## 8.19 Agent API — Embedded MCP Server & Thread Marshaling (US-D1.1–D1.6, D2.0–D2.6, D3.1–D3.4, ADR-033/034/035/036)
 
+> **Every tool runs through an operation** (ADR-084), and gates G1-G7 enforce that a
+> new GUI action ships with its tool and scenario: see §8.38.
+
 The app can host an **MCP server over streamable-HTTP** so AI agents read the
 plan currently open in the GUI and, behind the D2 write gate, edit it (epic
 #237). Package: `agent_api/`
-(`bridge.py`, `server.py`, `schema.py`, `mapping.py`, `queries.py`,
-`diagnostics.py`, `prompts.py`, `creates.py`, `edits.py`, `render.py`, `exports.py`,
-`domain.py`, `history.py`, `providers.py`, `__init__.py`).
+(`bridge.py`, `server.py`, `registry.py`, `tools/`, `schema.py`, `mapping.py`,
+`queries.py`, `diagnostics.py`, `prompts.py`, `creates.py`, `edits.py`, `render.py`,
+`exports.py`, `domain.py`, `history.py`, `providers.py`, `__init__.py`).
+
+**Registrar, tool modules and tool metadata (#812, ADR-084).** `server.py` defines
+no tool, resource or prompt. `build_server()` creates the `FastMCP` server (an
+`AgentMCP` subclass that keeps the registration record), wraps it in a
+`Registrar` (`agent_api/registry.py`, Qt-free) and calls `register(r, providers)`
+of each module under `agent_api/tools/` (`plan`, `objects`, `geometry`, `layers`,
+`history`, `garden`, `files`, `render`, `resources`, `prompts`) in that fixed order,
+imported with plain `import` statements so PyInstaller bundles them. Every tool is
+declared with `@r.tool(effect=..., gate=..., toolset=...)`:
+
+- `effect` says what a call changes: `read`, `plan_write`, `app_data`, `view`
+  (session state such as the active layer), `file` or `network`.
+- `gate` says who may call it: `open`, or `write_token` — registered **only**
+  when writes are enabled and a token is set, and every call runs
+  `_require_write_auth` first (the registrar wraps the handler with
+  `functools.wraps`, so the SDK still reads the handler's own signature and
+  docstring). The effect does not decide the gate.
+- `toolset` names its group: `core`, `cad`, `garden`, `library`, `files`, `view`,
+  `settings`.
+- A tool that changes something also states `additive` (it only adds and changes
+  nothing that exists) and `idempotent` (a repeat of the same call right after the
+  first changes nothing more; a refused repeat counts as no change, the undo
+  history's depth is not counted, and a tool that accumulates for some arguments is
+  not idempotent). Both are required for every changing tool and refused on a read.
+
+From these the registrar derives the MCP `ToolAnnotations` every tool carries, with
+all four hints stated (the MCP specification reads an absent `destructiveHint` or
+`openWorldHint` as true): `readOnlyHint` for `read`, `destructiveHint` for a
+changing tool that is not `additive` (MCP reads `false` as "only additive
+updates"), `idempotentHint` for reads and the tools declared `idempotent`,
+`openWorldHint` for `network`. No hint comes from a tool's name. Pinned by the
+hand-written sets in `tests/unit/test_agent_api_registry.py` and, for the layer
+tools, `set_object_position` and `delete_object`, by calling each twice through a
+real client in `tests/integration/test_agent_api_idempotent_hints.py`. They are hints a client may use to ask the user first, not a
+permission system. The registrar refuses a duplicate name, a non-`async` handler
+and an unknown effect, gate or toolset; the hand-written `WRITE_TOOL_NAMES` in
+`tests/unit/test_agent_api_auth.py` is deliberately not derived from it. **Pitfall
+— docstring indentation is part of the published surface.** Python 3.11 keeps a
+docstring's indentation in `__doc__`, which the SDK publishes as the description,
+so the write tools sit in an `if r.writes_active:` block one level deeper (where
+they were inside `build_server()`), and the four file tools, open before #812,
+keep their shallower indentation and rely on the registrar's own gate. The golden
+snapshot `tests/data/agent_api_surface.json` catches any slip (PF-API-24).
+
+**Toolsets in the connect URL — a visibility filter, not a permission (#812, ADR-084).**
+A client may append `toolsets=core,garden` to its URL (`?toolsets=...`, combinable with
+`&token=...`). `_bearer_token_middleware` reads the comma-separated names into a second
+`ContextVar` (`_requested_toolsets`) and strips the parameter from the query string exactly as
+it strips `token`; `AgentMCP.list_tools` then lists only the tools of the named toolsets. No
+parameter lists every tool (the default, and what the golden snapshot records); unknown names
+are ignored; when no name is known every tool is listed rather than none. A known name with no
+tool yet (`library` and `settings` today) is honoured as asked: `?toolsets=settings` alone lists
+**nothing** (pinned by `test_a_known_but_empty_toolset_lists_nothing`). **A tool that is not
+listed can still be called**, and the write-token check is exactly the same with or without
+the parameter: it exists to keep a small client's tool list short, never to restrict anyone.
+Read in `mcp` 1.30's `lowlevel/server.py` (`_get_cached_tool_definition`): the SDK looks a called tool up in what the last listing returned,
+so a call to an unlisted tool skips the SDK's own JSON-schema check of the
+result (it logs "not listed, no validation will be performed"); the tool's own argument
+validation still refuses a malformed call (PF-API-25). Pinned by `tests/unit/test_agent_api_toolsets.py` and, through a real client,
+`tests/integration/test_agent_api_toolsets.py`. Onboarding (`services/ai_client_onboarding.py`) respects a filter the user
+added by hand: `is_stale` compares the parsed URLs without `toolsets` (the token still counts, so a rotated one reads as
+stale), and a re-install passes `registered_toolsets(...)` back into `install_to_client(toolsets=...)`, except through a
+`.cmd`/`.bat` client CLI, whose `cmd.exe` would split the URL on `&`.
+
+**Operations and the one dispatcher (#813, ADR-084).** A tool's body is an
+**operation**: a plain function `fn(ctx: OpContext, **params) -> dict` in
+`ui/operations/<domain>.py`, registered by name in the Qt-free
+`core/operations.OPERATIONS` with `@operation(domain=..., effect=..., gate=...)`.
+A handler reaches it by that name, with named arguments only —
+`providers.call("rename_layer", layer_id=layer_id, name=name)` (a positional value is
+refused: binding by order could swap two values of one type; an AST test checks every
+handler's names against the operation's parameters) — because `agent_api` may not import `ui`; the app's `OperationDispatcher` routes
+the call to `AgentHost.dispatch`, the ONE main-thread hop for every tool: one
+`run_on_main` with the spec's `timeout_s` (5 s by default), or behind the sun-map
+export gate when the spec says `waits_for_sun_map` (`render`, `export_pdf`), or
+with a bounded retry of the refusal codes in `retry_codes` (`render_3d`'s
+`warming_up`, every `AGENT_POLL_S` for at most `AGENT_BUILD_WAIT_S`, both read at
+call time). A bundle built by hand without the dispatcher (tests, `--selftest`)
+still answers from its own fields until #826 removes them (`list_creatable_types`, which
+has no field, from `providers.STATIC_READS`). Rules every body keeps,
+pinned by `tests/unit/test_ui_operations_contract.py` and the registry tests: one
+undo step (one command or one `CompoundCommand`) or a declared `not_undoable`
+with its reason; validate first and refuse with `OperationRefused(code, message)`
+(a `ValueError`; the plan and the stack untouched); never read the selection or
+open a window (a dialog's answer is a parameter; both AST-scanned, the selection
+scan by the accessor names `selectedItems`, `isSelected`, `effective_selection` and the
+like); no `agent_api`/`app` import at any scope. The GUI calls the same bodies: the Delete key and `delete_object` share
+`objects.delete_items` (constraint removals, the delete and the note commands in
+ONE compound, so one Ctrl+Z restores the object with every constraint id), the
+drag, the nudge and the agent's moves share `contained_plants`, `bed_link_change`
+and `move_command`, and the Layers panel's drag runs `reorder_layers`. A new
+action follows the `ogp-agent-parity` skill: operation, GUI handler, tool, tests,
+snapshot, docs — no provider field and no `AgentHost` shim.
+
+**The object property table (#816, ADR-084).** Every property the Properties panel
+edits is one `PropertySpec` row in the Qt-free `core/object_properties.py` (tool key,
+undo label, value type, limits or choices, nullable, the rule saying which objects
+have it); `ui/object_property_apply.py` is the Qt half and the ONE module that
+constructs a `ChangePropertyCommand` (gate G3 is a path rule since #816). The panel's
+edits, the canvas's in-place edits and the agent's `set_object_properties` build their
+command there, so a row added to the table reaches the GUI and the agent alike, and
+`list_object_properties` lists it with no other change. Values cross the agent
+boundary as JSON: colours `"#RRGGBB"`/`"#RRGGBBAA"`, choices by name, lengths in
+centimetres whatever the display unit (a shape's `stroke_width` is pixels), `null` =
+automatic where a row allows it. A path/fence preset is applied first, so the request's
+other keys are validated against the line as the preset leaves it. One undo restores
+the saved item exactly, absent keys included. The
+operations (`ui/operations/properties.py`) resolve the agent's ids with the shared
+refusal rules first and then call the same item-level builders the GUI calls with its
+selection: `apply_object_properties` (a whole request validated for every object
+before ONE command is built), `run_object_type_change` (the panel's Type combo, the
+context menu's Change Type and `change_object_type`: a shape's fill and stroke reset to
+the new type's style, a ridge-bearing building's ridge in the same step, several lines
+one step) and `plant_details_command` (instance fields, lifetime dates and traits of
+one plant as one step; species fields wait for #822).
 
 **Lifecycle.** `AgentApiServer` builds a `FastMCP`, takes its
 `streamable_http_app()` ASGI app, and runs a `uvicorn.Server` we own on a
@@ -4596,7 +4754,7 @@ in-memory, read-only `.ogp`-shaped dict (it does NOT run the journal-pin sync th
 the curated pydantic `schema.py` (`PlanSummary`); object classification inlines the
 bed/plant `ObjectType` name sets, drift-guarded by `tests/unit/test_agent_api_mapping.py`.
 
-**Site measurements and heights (FR-AGENT-33/34).** Nine more read tools answer "how far / how big / how tall" from the same snapshot (`agent_api/site_queries.py` over `core/site_measure.py`, Qt-free, no provider seam). Pick by question: centre-to-centre `measure_distance`, edge-to-edge `measure_clearance`, point-to-point `measure_points` (bearing uses the plan's `north_angle_deg`, not the canvas angle), along a route `measure_path`, point-to-edge `measure_to_object`. Inputs are untrusted: finite numbers within 100 km, at most 200 path points; unknown ids return null. A `{lat, lon}` point needs a georeference and otherwise errors. Heights are `core/object_height.resolve_height` at the snapshot's plan date.
+**Site measurements and heights (FR-AGENT-33/34).** Nine more read tools answer "how far / how big / how tall" from the same snapshot (`core/agent/site_queries.py` over `core/site_measure.py`, Qt-free, no provider seam). Pick by question: centre-to-centre `measure_distance`, edge-to-edge `measure_clearance`, point-to-point `measure_points` (bearing uses the plan's `north_angle_deg`, not the canvas angle), along a route `measure_path`, point-to-edge `measure_to_object`. Inputs are untrusted: finite numbers within 100 km, at most 200 path points; unknown ids return null. A `{lat, lon}` point needs a georeference and otherwise errors. Heights are `core/object_height.resolve_height` at the snapshot's plan date.
 
 **Read/query tools (US-D1.2).** `build_server`/`AgentApiServer` take an
 `AgentProviders` bundle (Qt-free) of main-thread-marshaled callables (`snapshot`,
@@ -4702,14 +4860,19 @@ going forward (Save As semantics), and `ExportResult.previous_file_path` reports
 the prior file so a caller can tell whether the call redirected the project.
 None of these tools return `Image`, so D1.3's `structured_output=False`
 workaround doesn't apply — all four register normally and share one
-`ExportResult` schema. **No token auth needed:** these tools don't mutate the
-in-memory plan (`save_plan` persists what's already on screen, mirroring
-`application._save_to_file` including its issue-#178 stale-price prune); the
-token-auth gate stays reserved for D2's scene-mutating write tools (ADR-033).
-None of the four are overwrite-safe the way a `QFileDialog` prompt is — an
-explicit path pointing at an unrelated file is overwritten without
-confirmation, accepted under the loopback-trust model. See ADR-034 addendum
-(US-D1.4) for the full reasoning.
+`ExportResult` schema. They don't mutate the in-memory plan (`save_plan` persists
+what's already on screen, mirroring `application._save_to_file` including its
+issue-#178 stale-price prune). None of the four are overwrite-safe the way a
+`QFileDialog` prompt is — an explicit path pointing at an unrelated file is
+overwritten without confirmation. **Behind the write token since #812** (the
+owner's decision of 2026-11-09, ADR-084; ADR-034 and ADR-036 addenda): US-D1.4
+shipped them open under the loopback-trust model, but that let any local program
+make the app overwrite a file at a path of its choosing. They are now `effect=file`,
+`gate=write_token` and not additive (so `destructiveHint`); the three exports are
+idempotent (the same file at the same path), `save_plan` is not (a relative path
+resolves against the open file and the save moves the open file): registered only when writes are enabled and
+a token is set, and every call must carry the token. **Breaking for read-only
+clients:** a client connected without the token can no longer save or export.
 
 **Resources & prompts (US-D1.5).** Seven read-only resources today (US-D1.5 shipped
 the first five below; `garden://examples` and `garden://plant-lists` came later) — `garden://plan`
@@ -4810,9 +4973,11 @@ right after extraction, so nothing downstream logs it). Reads stay open (loopbac
 trust, unchanged), so the gate is **per-tool, not a server-wide middleware**
 that would break read-only D1 clients: a pure-ASGI wrapper
 (`_bearer_token_middleware`) reads each request's token from the header or the
-`?token=` query string into a `contextvars.ContextVar`, and each write handler
-calls `_require_write_auth` (constant-time `secrets.compare_digest`) in the same
-request task, **before** the `anyio.to_thread.run_sync` main-thread hop. Verified end-to-end against
+`?token=` query string into a `contextvars.ContextVar`, and the registrar runs
+`_require_write_auth` (constant-time `secrets.compare_digest`) first in every
+write call, in the same request task, **before** the handler body and its
+`anyio.to_thread.run_sync` main-thread hop (#812; before that each handler called
+it itself). Since #812 the gated set also holds the four file tools. Verified end-to-end against
 `mcp==1.28.1` with `stateless_http=True` that the ContextVar set in middleware
 is visible in the tool handler for the same request (chosen over a `ctx:
 Context` header read so the gate doesn't depend on FastMCP internals). The
@@ -11300,3 +11465,103 @@ any machine: `tests/integration/test_sun_overlay_cache.py` (including `TestTimel
 `tests/integration/test_sprite_cache_teardown.py`, `TestPanIsCheap` and
 `TestALargeViewportKeepsItsSprites` in `tests/integration/test_canvas_sharpness.py`
 and `TestViewportChangesDoNotRender` in `tests/unit/test_minimap_widget.py`.
+
+## 8.38 Agent parity gates (#814, #815, ADR-084)
+
+Every user action is one operation in `ui/operations/` that the GUI handler and its MCP
+tool both call. Seven gates make the build enforce it; each has planted-violation tests
+(`tests/unit/test_agent_parity.py`, `tests/unit/test_agent_parity_tools.py`) and none can
+be switched off by a flag, a variable or a marker. They read names, not types: they **catch
+mistakes, not deliberate evasion** (Known holes below).
+
+| Gate | Checks | Where |
+|---|---|---|
+| G1 | `Command` constructions and `execute`/`register_applied`/`register_applied_with_membership` calls outside `ui/operations/`, counted per class and method | `scripts/check_agent_parity.py` |
+| G2 | writes that bypass the undo stack outside `ui/operations/` (`ProjectManager` mutators, `mark_dirty`, the app-wide stores, `AppSettings` setters); a new store class fails until listed | same |
+| G3 | `ChangePropertyCommand` constructions outside `ui/object_property_apply.py`, the property table's one applicator (a path rule since #816; baseline zero) | same |
+| G4 | every tool names a registered operation; every operation is reached by a tool, resource or prompt, or exempted; no dead exemption; each call names only real operation parameters and every required one (an optional one left out passes: `delete_object`'s `delete_contained_plants` is a known gap, #817; a constant such as `add_manual_task`'s `task_id=None` passes too: G4 proves the name, not that the agent controls the value); a resource or prompt may reach only a read operation | `scripts/agent_parity_tools.py` |
+| G5 | every registered tool has a scenario that proves it over real MCP | `tests/parity/` |
+| G6 | inside `ui/operations/`: no Qt dialog class, no dialog class of the package (QDialog subclasses found by AST) and no `.exec(` | `scripts/check_agent_parity.py` |
+| G7 | new GUI entry points declare `op=` or `view_only=` (§8.9.23) | `scripts/agent_parity_gui_sources.py` |
+
+**Baselines only shrink.** `quality/agent-parity-baseline.json` holds G1-G3 and G7's counts of
+old sites, keyed by class or method name, never by file. A count above its number fails; a
+count below fails until `python scripts/check_agent_parity.py --update-baseline`, which never
+raises a number. The same file holds one list:
+
+- `live_preview_exceptions`: a drag that has already changed the item and registers its command
+  at mouse release (the resize and rotate handles today). An entry names one function and the
+  command classes it constructs, and is valid only for a class some operation also pushes
+  (built under `ui/operations/` or recorded in `tests/parity/observed_commands.json`). It
+  exempts those constructions and only the pushes whose command is visibly built from one of
+  them in that function (`cmd = ResizeItemCommand(...)`, then a push of `cmd`); any other push
+  there stays counted. The vertex
+  handles and the property table's in-place edits (`register_live_edit`, the name and text
+  commits) do not construct their command themselves (they get it from `geometry_apply.py` or
+  `property_command(...)`), and the curve edit pushes a class no operation pushes yet, so they
+  stay counted.
+
+There is no exemption table for parameters (owner decision, ADR-084 #814 addendum).
+
+**Exemptions.** `quality/agent-parity-exemptions.json` lists operations that deliberately have
+no tool, with a category from the closed list `security`, `os_dialog`, `help`, `process` and a
+reason. In a pull request the CI step `check_agent_parity.py --exemptions-vs-base` fails when an
+entry is added without the label `agent-parity-exemption`. The label is a visible barrier, not a
+lock: the control that counts is that the owner merges by hand. Agents never apply it. A base
+with no baseline file (the pull request that introduces the gates; #814 named its handle
+categories, so the owner pre-authorised them) prints a bootstrap notice that lists the
+live-preview exceptions it establishes; from the next pull request a new one needs the label.
+
+**The scenario harness (G5).** `tests/parity/harness.py` builds one real `GardenPlannerApp` per
+domain test, serves its production provider graph with writes on and a token, and keeps one
+MCP client session in one thread. Each scenario (set-up, call, checks, declared refusals,
+optional variants) states only what is particular to its tool; the harness asserts what the
+operation's declaration implies: for `one_step`, one push, depth +1, the document (marked clean
+just before) dirty, one undo restores the `ProjectManager.snapshot_dict` plan and one redo
+reapplies it; for `not_undoable`, no push (a read also leaves the plan and depth alone); for a
+refusal, the plan, both stacks (command by command) and the pushes are unchanged, and one
+refusal per domain runs with a step on the redo stack. A refusal's match is a phrase of the
+operation's own sentence, three words or more. `tests/parity/test_harness_self.py` breaks a real
+operation once per assertion and proves the harness fails. Two snapshot keys are ignored, each with its reason (`agent_meta.is_dirty`,
+`metadata.modified`). The Command classes each tool pushed are compared with the committed
+`tests/parity/observed_commands.json`; regenerate it with
+`python -m tests.parity.regenerate_observed` and review the diff. Why one app per domain test
+and not per session: the root conftest deletes every top-level widget after each test and
+`--dist worksteal` interleaves other tests on the worker. The suite (18 tests: the 9 domain
+tests, `properties` added by #816, the harness self-test and the guards) took 10 s under `-n 6`
+on 2026-11-30 (64 tools); with 8 domains before #816 it took 10-18 s.
+
+**Known holes.** Each is planted as an `xfail(strict=True)` test in
+`tests/unit/test_agent_parity.py`; the day one closes, its test fails and this list is updated
+(it is the only copy; the ADR-084 #814 addendum links here).
+
+- a command class held in a dict and called through it (`KINDS["move"](...)`);
+- `setattr(...)` writes, `setattr(get_settings(), "language", ...)` among them;
+- `getattr(x, name)` with a computed name (a literal name is read as `x.<name>`);
+- a push or write moved from one site to another: counts are per name, so one removed and
+  one added cancel out;
+- a common store mutator (`add`, `save`) in a module that never names the store (in a module
+  that names the store's class or accessor it fails closed), or on a receiver the scan reads as
+  something else: annotated with a Protocol or alias, built by a CamelCase wrapper, sharing its
+  name with a set or list elsewhere in the module (bindings are per module, by name), or named
+  `image` (`FOREIGN_RECEIVERS` applies everywhere);
+- a common store mutator inside the store's own module (the rule is for the modules using it);
+- a `providers.call(...)` that spreads `**kwargs` (G4 cannot read its names);
+- a store written through a helper of another name imported from another module (the detector
+  knows `write`, `atomic_write`, `_atomic_write` and the standard write calls);
+- a factory parameter called as a class (`def f(cls): cls(...)`);
+- a dialog returned by a helper and opened with `show()`/`open()` inside an operation (G6
+  refuses the package's dialog classes by construction or static call, and `exec()`).
+
+**Runtime.** Serial (`-n 0`, one Windows machine, 2026-11-30, after #816): the two parity unit
+files take about 66 s (216 tests and 14 strict xfails; 322 s before G7 cached its per-file scan
+by content hash, as the G1-G3 scanner does); `tests/parity` takes about 28 s (18 tests). This
+machine drifts 37-63% between runs, so compare ratios, not seconds. The planted-violation tests share one copy of the
+package per worker process (`shared_copy`), restored after each test.
+
+**Reading a failure.** Each line names the file and line, the gate, what it found and the
+fix. `has no tool`: add the tool in the same pull request (`ogp-agent-parity`). `is constructed
+N times outside ui/operations/, baseline M`: move the change into an operation; never raise
+the number. `has no parity scenario`: add it under `tests/parity/scenarios/`. `one undo did not
+restore the plan` lists the JSON paths that differ: that is a product defect, not a test to
+loosen.

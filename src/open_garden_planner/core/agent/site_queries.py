@@ -18,8 +18,10 @@ from collections.abc import Mapping, Sequence
 from datetime import date
 from typing import Any
 
-from open_garden_planner.agent_api import queries
-from open_garden_planner.agent_api.schema import (
+from open_garden_planner.core import object_height as oh
+from open_garden_planner.core import site_measure as sm
+from open_garden_planner.core.agent import queries
+from open_garden_planner.core.agent.schema import (
     AreaMeasurement,
     Clearance,
     LengthMeasurement,
@@ -34,8 +36,6 @@ from open_garden_planner.agent_api.schema import (
     SiteBoundary,
     SiteExtents,
 )
-from open_garden_planner.core import object_height as oh
-from open_garden_planner.core import site_measure as sm
 from open_garden_planner.core.growth_model import (
     current_height_from_metadata,
     effective_current_height_cm,

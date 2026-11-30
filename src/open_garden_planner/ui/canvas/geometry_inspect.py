@@ -4,7 +4,7 @@ This module deliberately reads the **live** graphics item instead of mapping the
 raw ``.ogp`` serializer. Polygon and polyline serializer points are stored before
 item rotation; ``get_geometry`` promises where vertices are now, so every point
 must pass through ``mapToScene``. The result remains plain data and is validated
-by :mod:`open_garden_planner.agent_api.schema` at the MCP boundary.
+by :mod:`open_garden_planner.core.agent.schema` at the MCP boundary.
 
 Qt-touching and main-thread only. Application code reaches it through
 ``MainThreadBridge`` just like the other Agent API scene providers.

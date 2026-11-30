@@ -1,0 +1,142 @@
+{
+  "add_manual_task": [
+    "AddManualTaskCommand"
+  ],
+  "add_vertex": [
+    "AddVertexCommand"
+  ],
+  "arrange_object": [
+    "ArrangeItemsCommand"
+  ],
+  "change_object_type": [
+    "ChangeObjectTypeCommand",
+    "ChangePropertyCommand",
+    "CompoundCommand"
+  ],
+  "check_placement": [],
+  "create_layer": [
+    "AddLayerCommand"
+  ],
+  "create_object": [
+    "CreateItemCommand",
+    "CreateItemsCommand"
+  ],
+  "delete_layer": [
+    "DeleteLayerCommand"
+  ],
+  "delete_manual_task": [
+    "DeleteManualTaskCommand"
+  ],
+  "delete_object": [
+    "CompoundCommand",
+    "DeleteItemsCommand",
+    "RemoveConstraintCommand"
+  ],
+  "delete_vertex": [
+    "DeleteVertexCommand"
+  ],
+  "edit_manual_task": [
+    "EditManualTaskCommand"
+  ],
+  "export_csv": [],
+  "export_dxf": [],
+  "export_pdf": [],
+  "find_compatible_sets": [],
+  "find_sets_for_bed": [],
+  "find_succession_gaps": [],
+  "get_diagnostics": [],
+  "get_geometry": [],
+  "get_history": [],
+  "get_object": [],
+  "get_object_height": [],
+  "get_plan_summary": [],
+  "get_plant_details": [],
+  "get_soil_mismatches": [],
+  "get_soil_status": [],
+  "get_succession_plan": [],
+  "get_task_calendar": [],
+  "get_tasks": [],
+  "list_creatable_types": [],
+  "list_layers": [],
+  "list_object_heights": [],
+  "list_object_properties": [],
+  "list_objects": [],
+  "measure_area": [],
+  "measure_clearance": [],
+  "measure_distance": [],
+  "measure_length": [],
+  "measure_path": [],
+  "measure_points": [],
+  "measure_to_object": [],
+  "move_object": [
+    "AlignItemsCommand",
+    "CompoundCommand",
+    "MoveItemsCommand",
+    "SetParentBedCommand"
+  ],
+  "nearest_objects": [],
+  "new_plan": [],
+  "objects_in": [],
+  "objects_in_region": [],
+  "open_plan": [],
+  "plants_in_bed": [],
+  "recommend_amendments": [],
+  "record_soil_test": [
+    "AddSoilTestCommand"
+  ],
+  "redo": [],
+  "rename_layer": [
+    "RenameLayerCommand"
+  ],
+  "render_3d_view": [],
+  "render_canvas_image": [],
+  "reorder_layers": [
+    "ReorderLayersCommand"
+  ],
+  "resize_object": [
+    "ResizeItemCommand"
+  ],
+  "rotate_object": [
+    "RotateItemCommand"
+  ],
+  "save_plan": [],
+  "set_active_layer": [],
+  "set_layer_property": [
+    "SetLayerPropertyCommand"
+  ],
+  "set_object_height": [
+    "ChangePropertyCommand"
+  ],
+  "set_object_layer": [
+    "MoveToLayerCommand"
+  ],
+  "set_object_position": [
+    "AlignItemsCommand",
+    "MoveItemsCommand"
+  ],
+  "set_object_properties": [
+    "ChangePropertyCommand",
+    "CompoundCommand"
+  ],
+  "set_parent_bed": [
+    "SetParentBedCommand"
+  ],
+  "set_plant_details": [
+    "ChangePropertyCommand",
+    "CompoundCommand",
+    "PlantInstanceEditCommand"
+  ],
+  "set_species": [
+    "ApplySpeciesCommand"
+  ],
+  "set_succession_plan": [
+    "SetSuccessionPlanCommand"
+  ],
+  "set_vertex": [
+    "MoveVertexCommand"
+  ],
+  "site_extents": [],
+  "suggest_companions": [],
+  "suggest_succession": [],
+  "undo": []
+}

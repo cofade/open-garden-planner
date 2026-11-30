@@ -157,14 +157,15 @@ class ConnectAiAssistantDialog(QDialog):
     def _build_editing_note(self) -> QLabel:
         note = QLabel(
             self.tr(
-                "AI editing is ON — clients added here can modify your plan. "
-                "Each edit is a single undo step. Turn it off in "
-                "Preferences → Agent API."
+                "AI editing is ON — clients added here can modify your plan "
+                "and save or export it to files. Each edit is a single undo "
+                "step. Turn it off in Preferences → Agent API."
             )
             if self._token
             else self.tr(
-                "Clients added here can read your plan but not edit it. To allow "
-                "editing, enable it in Preferences → Agent API."
+                "Clients added here can read your plan but not edit, save or "
+                "export it. To allow that, enable editing in Preferences → "
+                "Agent API."
             )
         )
         note.setWordWrap(True)
@@ -416,8 +417,13 @@ class ConnectAiAssistantDialog(QDialog):
         self.setCursor(Qt.CursorShape.WaitCursor)
         try:
             try:
+                # A registration narrowed with `&toolsets=` keeps its filter: a
+                # re-install must not silently widen the client's tool list (#812).
                 result = onboarding.install_to_client(
-                    client.client_id, url=self._server_url, token=self._token
+                    client.client_id,
+                    url=self._server_url,
+                    token=self._token,
+                    toolsets=onboarding.registered_toolsets(client.registered_url),
                 )
             except Exception as exc:
                 # install must never crash the app, even if a future client

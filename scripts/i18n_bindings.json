@@ -137,11 +137,11 @@
       "selector": "property_calls",
       "scope": ""
     },
-    "text_properties": {
-      "file": "ui/panels/properties_panel.py",
+    "object_properties": {
+      "file": "core/object_properties.py",
       "context": "Commands",
-      "symbol": "_TEXT_PROPERTY_LABELS",
-      "selector": "values",
+      "symbol": "",
+      "selector": "call:PropertySpec:1",
       "scope": ""
     },
     "trait_properties": {
@@ -152,9 +152,9 @@
       "scope": ""
     },
     "lifetime_properties": {
-      "file": "ui/plant_lifetime.py",
+      "file": "ui/object_property_apply.py",
       "context": "Commands",
-      "symbol": "_DATE_LABELS",
+      "symbol": "DATE_LABELS",
       "selector": "values",
       "scope": ""
     },
@@ -228,11 +228,11 @@
       "context": "Commands",
       "sources": [
         "properties",
-        "text_properties",
+        "object_properties",
         "trait_properties",
         "lifetime_properties"
       ],
-      "note": "Literal command fragments and bounded trait/text labels are extracted from their actual callers."
+      "note": "Literal command fragments, the property table's undo labels (core/object_properties.py, #816) and bounded trait/date labels are extracted from their sources."
     },
     {
       "file": "core/object_types.py",

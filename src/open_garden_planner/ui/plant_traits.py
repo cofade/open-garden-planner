@@ -1,12 +1,9 @@
 """Single property write path for selected-plant species trait snapshots."""
 
 from copy import deepcopy
-from functools import partial
 from typing import Any
 
 from PyQt6.QtCore import QCoreApplication
-
-from open_garden_planner.core.commands import ChangePropertyCommand
 
 
 def species_display_name(species: dict[str, Any]) -> str:
@@ -16,24 +13,33 @@ def species_display_name(species: dict[str, Any]) -> str:
 
 
 def apply_trait(item: Any, value: Any, *, field: str) -> None:
+    """Write one trait into the plant's species snapshot (a trait command's apply).
+
+    ``None`` removes the key: the undo of a trait the snapshot never stored puts
+    the snapshot back exactly as it was (#816).
+    """
     species = item.metadata.get("plant_species")
     if isinstance(species, dict):
-        species[field] = deepcopy(value)
+        if value is None:
+            species.pop(field, None)
+        else:
+            species[field] = deepcopy(value)
         item.update()
 
 
 def change_trait(item: Any, field: str, value: Any) -> bool:
-    """One gesture, one command, no mutation of the machine-wide library."""
-    species = item.metadata.get("plant_species")
-    if not isinstance(species, dict):
-        return False
-    old = species.get(field, "unknown" if field == "permaculture_layer" else [])
-    if old == value:
+    """One gesture, one command, no mutation of the machine-wide library.
+
+    The command comes from ``object_property_apply.trait_command`` (#816).
+    """
+    from open_garden_planner.ui.object_property_apply import trait_command
+
+    command = trait_command(item, field, value, checked=False)
+    if command is None:
         return False
     scene = item.scene()
     views = scene.views() if scene is not None else []
     if not views:
         return False
-    views[0].command_manager.execute(ChangePropertyCommand(
-        item, field, deepcopy(old), deepcopy(value), apply_func=partial(apply_trait, field=field)))
+    views[0].command_manager.execute(command)
     return True

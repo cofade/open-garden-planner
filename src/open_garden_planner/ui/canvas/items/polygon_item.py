@@ -894,7 +894,7 @@ class PolygonItem(VertexEditMixin, RotationHandleMixin, ResizeHandlesMixin, Gard
             # Edit the label
             self.start_label_edit()
         elif action == show_area_action:
-            self.area_label_visible = not self._area_label_visible
+            self.toggle_area_label()
         elif action == delete_action:
             # Delete the selection through the view: it owns linked ridges,
             # constraints and journal-note pruning (round-5 review of #690).

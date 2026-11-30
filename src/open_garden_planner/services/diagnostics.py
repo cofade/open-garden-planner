@@ -4,7 +4,7 @@
 state the canvas paints as badges — rather than recomputing anything. The Qt
 main thread harvests each garden item's current flags into plain dicts (see
 ``ProjectManager.diagnostics_snapshot``); this module turns those records into
-:class:`~open_garden_planner.agent_api.schema.DiagnosticRecord` entries. No PyQt6, no
+:class:`~open_garden_planner.core.agent.schema.DiagnosticRecord` entries. No PyQt6, no
 mcp — unit-testable without a GUI.
 
 One record may yield several diagnostics (a plant can be both crowded and next to

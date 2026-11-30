@@ -201,10 +201,9 @@ class Sources:
                                 self.add(spec["context"], value.value, source_file, call.lineno)
                                 values.append((value.value, call.lineno))
                             elif (source_file, ast.unparse(value)) not in {
-                                ("ui/plant_traits.py", "field"),
-                                ("ui/plant_lifetime.py", "_DATE_LABELS[field]"),
-                                ("ui/panels/properties_panel.py", "label"),
-                                ("ui/panels/properties_panel.py", "f'param:{name}'"),
+                                ("ui/object_property_apply.py", "spec.undo_label"),
+                                ("ui/object_property_apply.py", "field"),
+                                ("ui/object_property_apply.py", "DATE_LABELS[field]"),
                             }:
                                 raise CatalogError(
                                     f"{source_file}:{call.lineno}: unresolved command property {ast.unparse(value)}"

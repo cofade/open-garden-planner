@@ -839,10 +839,12 @@ class TestMembershipIsReconciledAndTheLinkAloneNeverLifts:
         assert users["bed_membership_point"] == {   # the LINK decisions' point
             "ui/canvas/footprints.py",      # inside centre_is_inside
             "core/commands.py",             # auto-parenting: create, bulk create, paste
-            "ui/canvas/canvas_view.py",     # the re-link after a drag
-            "app/agent_host.py",            # the agent's re-link after move_object
+            # the re-link after a drag AND the agent's after move_object: one
+            # bed_link_change since #813 (was canvas_view.py and app/agent_host.py)
+            "ui/operations/objects.py",
         }
-        assert users["centre_is_inside"] == {"app/agent_host.py"}  # set_parent_bed's link_is_geometric
+        # set_parent_bed's link_is_geometric (moved from app/agent_host.py by #813)
+        assert users["centre_is_inside"] == {"ui/operations/garden.py"}
         assert users["standing_point"] == {
             "ui/canvas/footprints.py",      # the LIFT's point
             "ui/canvas/canvas_scene.py",    # the stacking clamp asks the SAME point (#629)

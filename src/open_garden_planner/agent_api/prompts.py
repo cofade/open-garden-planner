@@ -1,9 +1,9 @@
 """Read-analysis prompt text builders for the Agent API (US-D1.5).
 
 Pure (Qt-free, mcp-free) functions that compose already-fetched schema objects
-(:class:`~open_garden_planner.agent_api.schema.PlanSummary`,
-:class:`~open_garden_planner.agent_api.schema.Diagnostic`,
-:class:`~open_garden_planner.agent_api.schema.ObjectRef`) into English prompt
+(:class:`~open_garden_planner.core.agent.schema.PlanSummary`,
+:class:`~open_garden_planner.core.agent.schema.Diagnostic`,
+:class:`~open_garden_planner.core.agent.schema.ObjectRef`) into English prompt
 text. Read-only, v1 (no write/guided-edit prompts — that is D3). Kept separate
 from ``server.py`` so the text composition is unit-testable without mcp/Qt,
 mirroring ``mapping.py``/``diagnostics.py``.
@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from open_garden_planner.agent_api.schema import (
+from open_garden_planner.core.agent.schema import (
     AmendmentPlanView,
     CompatibleSet,
     Diagnostic,

@@ -116,6 +116,13 @@ Developer tools should have subprocess tests. Documentation-only edits need rele
 Do not add an unrelated UI test to a prose-only change.
 See [the integration-test policy](docs/08-crosscutting-concepts/README.md#810-integration-test-policy).
 
+A user action that changes data is one operation in `src/open_garden_planner/ui/operations/`
+that the GUI and an MCP tool both call. Add the tool and its parity scenario in
+`tests/parity/scenarios/` in the same pull request, and run
+`python scripts/check_agent_parity.py`. Never raise a number in
+`quality/agent-parity-baseline.json`. Only the owner approves an exemption, with the label
+`agent-parity-exemption`. See [the agent parity gates](docs/08-crosscutting-concepts/README.md#838-agent-parity-gates-814-815-adr-084).
+
 Public documentation is English. This requirement does not add application translations for Markdown prose.
 
 Update arc42 documentation when behaviour, architecture, or requirements change.

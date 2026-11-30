@@ -1,0 +1,275 @@
+"""Property operations (#816): the object property table, type change and plant details.
+
+The bodies behind ``list_object_properties``, ``set_object_properties``,
+``change_object_type``, ``get_plant_details`` and ``set_plant_details``. Each is a
+thin wrapper: it resolves the agent's ids with the shared refusal rules
+(``resolve.py``) and hands the items to the ONE builder the GUI uses too:
+
+- ``ui/object_property_apply.apply_object_properties`` (every Properties panel edit
+  builds its command from the same table, ``core/object_properties.py``);
+- :func:`run_object_type_change` here, which the Properties panel's Type combo and
+  the canvas context menu's Change Type call with the selection;
+- ``ui/plant_details_apply.plant_details_command`` (the Plant Details panel's
+  instance edit uses the same rule).
+
+The GUI does not go through the id-resolving operations: its selection already
+excludes what they refuse (a locked layer's objects cannot be selected, a group
+member is not selectable alone), so it calls the item-level builders directly.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping
+from typing import TYPE_CHECKING, Any
+
+from open_garden_planner.core.object_properties import PropertyRefused
+from open_garden_planner.core.object_types import ObjectType
+from open_garden_planner.core.operations import operation
+from open_garden_planner.ui.object_property_apply import (
+    apply_object_properties,
+    list_properties,
+    object_type_command,
+    valid_object_types,
+)
+from open_garden_planner.ui.operations.resolve import (
+    item_uuid,
+    object_type_name,
+    resolve_item,
+    resolve_plant,
+    resolve_read_item,
+)
+from open_garden_planner.ui.plant_details_apply import plant_details_command, read_plant_details
+
+if TYPE_CHECKING:
+    from open_garden_planner.core.commands import Command, CommandManager
+    from open_garden_planner.ui.operations.context import OpContext
+
+
+def _resolve_items(ctx: OpContext, item_ids: Any) -> list[Any]:
+    """Every id resolved for a write (``resolve_item``'s refusals) before anything is built."""
+    if not isinstance(item_ids, list) or not all(isinstance(i, str) for i in item_ids):
+        raise PropertyRefused(
+            "not_a_list", "item_ids must be a list of object id strings (from list_objects)."
+        )
+    if not item_ids:
+        raise PropertyRefused("no_items", "Name at least one object in item_ids.")
+    return [resolve_item(ctx, item_id) for item_id in item_ids]
+
+
+def _ids(items: Iterable[Any]) -> list[str]:
+    return list(dict.fromkeys(str(item_uuid(item)) for item in items))
+
+
+def _changed_ids(command: Command) -> list[str]:
+    """The objects a built command changes (a compound's parts, or the one).
+
+    The builders return one item-level command per changed object, joined in a
+    ``CompoundCommand`` when there are several. Each is one of the commands that
+    name their item (``.item``): ``ChangePropertyCommand``,
+    ``ChangeObjectTypeCommand`` or ``PlantInstanceEditCommand``.
+
+    Raises:
+        TypeError: a part names no item (a builder returned another command);
+            a result must not report such a change as "nothing changed".
+    """
+    from open_garden_planner.core.commands import (
+        ChangeObjectTypeCommand,
+        ChangePropertyCommand,
+        CompoundCommand,
+        PlantInstanceEditCommand,
+    )
+
+    parts = command.commands if isinstance(command, CompoundCommand) else (command,)
+    named = (ChangePropertyCommand, ChangeObjectTypeCommand, PlantInstanceEditCommand)
+    items = []
+    for part in parts:
+        if not isinstance(part, named):
+            raise TypeError(f"{type(part).__name__} does not name the item it changes")
+        items.append(part.item)
+    return _ids(items)
+
+
+@operation(domain="properties", effect="read", gate="open")
+def list_object_properties(ctx: OpContext, *, item_id: str) -> dict[str, Any]:
+    """Every property one object has: key, value, type, limits or choices (#816).
+
+    A read: an object on a locked layer can be read (``resolve_read_item``).
+    """
+    item = resolve_read_item(ctx, item_id)
+    return {
+        "item_id": item_id,
+        "object_type": object_type_name(item),
+        "properties": list_properties(item),
+        "object_types": [t.name for t in valid_object_types(item)],
+    }
+
+
+@operation(domain="properties", effect="plan_write", gate="write_token")
+def set_object_properties(
+    ctx: OpContext, *, item_ids: list[str], properties: dict[str, Any]
+) -> dict[str, Any]:
+    """Set table properties on several objects as ONE undo step (#816).
+
+    Every id is resolved and every value validated against the table for every
+    object before a command is built (``apply_object_properties``); a refusal
+    leaves the plan and the undo stack untouched.
+    """
+    items = _resolve_items(ctx, item_ids)
+    if not isinstance(properties, Mapping) or not all(isinstance(k, str) for k in properties):
+        raise PropertyRefused(
+            "invalid_value", "properties must be an object of property keys to values."
+        )
+    command = apply_object_properties(items, properties)
+    # read before the change: a raise here must leave the plan unchanged
+    changed = _changed_ids(command)
+    ctx.command_manager.execute(command)
+    return {
+        "action": "set_object_properties",
+        "undo_description": command.description,
+        "item_ids": _ids(items),
+        "changed_item_ids": changed,
+    }
+
+
+def run_object_type_change(
+    manager: CommandManager | None, items: Iterable[Any], object_type: ObjectType
+) -> Command:
+    """Change every item's type as ONE undo step: the GUI's and the agent's body.
+
+    The Properties panel's Type combo, the canvas context menu's Change Type and
+    ``change_object_type`` all run this. ``manager`` is ``None`` only for an item
+    outside a plan's scene (the change is then applied without an undo entry).
+
+    Raises:
+        PropertyRefused: ``no_items``, ``not_applicable`` or ``unchanged``
+            (``object_type_command``); nothing has been changed.
+    """
+    command = object_type_command(items, object_type)
+    _run_type_command(manager, command)
+    return command
+
+
+def _run_type_command(manager: CommandManager | None, command: Command) -> None:
+    """Execute a built type change: one undo step, or applied directly outside a scene."""
+    if manager is not None:
+        manager.execute(command)
+    else:
+        command.execute()
+
+
+@operation(domain="properties", effect="plan_write", gate="write_token")
+def change_object_type(
+    ctx: OpContext, *, item_ids: list[str], object_type: str
+) -> dict[str, Any]:
+    """Change the type of several objects as ONE undo step (#816).
+
+    The same body as the GUI's (:func:`run_object_type_change`): a shape's fill and
+    stroke reset to the new type's style, a ridge-bearing building gains or loses
+    its linked roof ridge in the same step, a line takes the new type's line look.
+    """
+    items = _resolve_items(ctx, item_ids)
+    member = ObjectType.__members__.get(object_type) if isinstance(object_type, str) else None
+    if member is None:
+        raise PropertyRefused(
+            "unknown_type",
+            f"There is no object type {object_type!r}; list_object_properties names the "
+            "types each object can become (object_types).",
+        )
+    # the GUI's builder and executor (run_object_type_change), split so the changed
+    # ids are read before the change: a raise there must leave the plan unchanged
+    command = object_type_command(items, member)
+    changed = _changed_ids(command)
+    _run_type_command(ctx.command_manager, command)
+    return {
+        "action": "change_object_type",
+        "undo_description": command.description,
+        "item_ids": _ids(items),
+        "changed_item_ids": changed,
+    }
+
+
+@operation(domain="properties", effect="read", gate="open")
+def get_plant_details(ctx: OpContext, *, item_id: str) -> dict[str, Any]:
+    """One plant's instance fields, dates, traits and species snapshot (#816)."""
+    item = resolve_read_item(ctx, item_id)
+    return {"item_id": item_id, **read_plant_details(item)}
+
+
+@operation(domain="properties", effect="plan_write", gate="write_token")
+def set_plant_details(ctx: OpContext, *, item_id: str, details: dict[str, Any]) -> dict[str, Any]:
+    """Set a plant's instance fields, dates and traits as ONE undo step (#816).
+
+    Species fields are not accepted: the GUI writes the app-wide plant library
+    first, which no undo reverses; that decision belongs to #822 (owner decision,
+    option (c), 2026-11-29).
+    """
+    item = resolve_plant(ctx, item_id, "set_plant_details")
+    if not isinstance(details, Mapping) or not all(isinstance(k, str) for k in details):
+        raise PropertyRefused(
+            "invalid_value", "details must be an object of plant detail keys to values."
+        )
+    command = plant_details_command(item, details)
+    ctx.command_manager.execute(command)
+    return {
+        "action": "set_plant_details",
+        "undo_description": command.description,
+        "item_ids": [item_id],
+        "changed_item_ids": [item_id],
+    }
+
+
+@operation(domain="properties", effect="plan_write", gate="write_token")
+def set_object_height(
+    ctx: OpContext, *, item_id: str, height_cm: float | None
+) -> dict[str, Any]:
+    """Set (a number) or clear (``None``) an object's explicit vertical height (#1043).
+
+    The write is the table's ``object_height_cm`` row, the one the Properties panel's
+    "Object height" field builds (``property_command``), so undo, redo, the dirty flag
+    and the 3D/shadow refresh behave exactly as for a user edit. The value is checked
+    first (``core/agent/edits.validate_object_height``): 0 is refused here although the
+    panel's 0 means "Auto", so a stray zero cannot silently remove a height.
+
+    A request that changes nothing pushes no undo step and returns ``changed=False``:
+    the published tool description promised that before #813, and an existing tool's
+    contract is not changed (ADR-084 addendum on ``set_object_height``). The resolved
+    height echoed back is read through ``get_object_height``'s own resolver on a fresh
+    snapshot, so the two cannot disagree.
+    """
+    from open_garden_planner.core import object_height as oh
+    from open_garden_planner.core.agent import edits, site_queries
+    from open_garden_planner.core.object_properties import spec_for
+    from open_garden_planner.core.operations import OperationRefused
+    from open_garden_planner.ui.object_property_apply import item_facts, property_command
+
+    item = resolve_item(ctx, item_id)
+    try:
+        new_value = edits.validate_object_height(height_cm)
+    except ValueError as exc:
+        raise OperationRefused("invalid_value", str(exc)) from None
+    # The table's own rule for the panel's height field (``shows_height_field``
+    # on an object with a type and metadata), so the panel and the agent agree.
+    if not spec_for("object_height_cm").applies(item_facts(item)):
+        raise OperationRefused(
+            "not_applicable",
+            f"{item_id} is a {object_type_name(item)}, which has no vertical height to set.",
+        )
+    old_value = oh.explicit_height_cm(item.metadata)
+    command = property_command(item, "object_height_cm", new_value)
+    if command is not None:
+        ctx.command_manager.execute(command)
+    snapshot = ctx.project_manager.snapshot_dict(ctx.scene, as_of_date=ctx.plan_date())
+    info = site_queries.get_object_height(snapshot, item_id)
+    if info is None:  # pragma: no cover - the item was just resolved
+        raise OperationRefused("unknown_id", f"No object with id {item_id}")
+    return {
+        "item_id": item_id,
+        "changed": command is not None,
+        "undo_description": command.description if command is not None else None,
+        "explicit_height_cm": oh.explicit_height_cm(item.metadata),
+        "previous_explicit_height_cm": old_value,
+        "height_cm": info.height_cm,
+        "height_m": info.height_m,
+        "source": info.source,
+        "as_of_date": info.as_of_date,
+    }

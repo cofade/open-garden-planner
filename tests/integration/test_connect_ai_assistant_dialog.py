@@ -578,3 +578,40 @@ class TestRegistrationStateIsHonest:
         qtbot.addWidget(dialog)
 
         assert "different address" in _row_text(_group(dialog, "Cursor")).lower()
+
+
+class TestAToolsetsFilterSurvives:
+    """A registration narrowed with ``&toolsets=`` (#812) is the user's choice."""
+
+    def _seed(self, home: Path, url: str) -> None:
+        (home / ".cursor" / "mcp.json").write_text(
+            json.dumps({"mcpServers": {"open-garden-planner": {"url": url}}}),
+            encoding="utf-8",
+        )
+
+    def test_a_filtered_registration_reads_as_up_to_date(
+        self, qtbot, isolated_clients: Path
+    ) -> None:
+        self._seed(isolated_clients, f"{_URL}?token={_TOKEN}&toolsets=core")
+        dialog = ConnectAiAssistantDialog(_URL, token=_TOKEN)
+        qtbot.addWidget(dialog)
+        assert "up to date" in _row_text(_group(dialog, "Cursor")).lower()
+
+    def test_add_again_keeps_the_filter_and_replaces_the_token(
+        self, qtbot, isolated_clients: Path
+    ) -> None:
+        self._seed(isolated_clients, f"{_URL}?token=old-token&toolsets=core,garden")
+        dialog = ConnectAiAssistantDialog(_URL, token=_TOKEN)
+        qtbot.addWidget(dialog)
+        assert "different address" in _row_text(_group(dialog, "Cursor")).lower()
+
+        qtbot.mouseClick(
+            _add_button(_group(dialog, "Cursor"), "Cursor"), Qt.MouseButton.LeftButton
+        )
+
+        data = json.loads(
+            (isolated_clients / ".cursor" / "mcp.json").read_text(encoding="utf-8")
+        )
+        assert data["mcpServers"]["open-garden-planner"] == {
+            "url": f"{_URL}?toolsets=core,garden&token={_TOKEN}"
+        }

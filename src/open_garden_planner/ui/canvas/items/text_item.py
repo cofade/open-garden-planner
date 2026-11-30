@@ -262,8 +262,19 @@ class TextItem(RotationHandleMixin, GardenItemMixin, QGraphicsTextItem):
 
     editing_finished = pyqtSignal()
 
-    def start_editing(self) -> None:
-        """Enter inline text editing mode."""
+    def start_editing(self, *, undoable: bool = True) -> None:
+        """Enter inline text editing mode.
+
+        ``undoable``: the finished edit is one undo step ("Change text content",
+        #816). The placing tool passes ``False``: a new note's first typing is
+        part of its placement, which the tool commits or withdraws as ONE step
+        (#827/#909).
+        """
+        if not self._editing:
+            # a second double-click while editing keeps the edit's own rule and
+            # start (a placement's editor stays part of the placement)
+            self._edit_undoable = undoable
+            self._edit_initial_content = self._content
         self._editing = True
         self._edit_initial_display_text = self.toPlainText()
         self.setTextInteractionFlags(Qt.TextInteractionFlag.TextEditorInteraction)
@@ -291,6 +302,10 @@ class TextItem(RotationHandleMixin, GardenItemMixin, QGraphicsTextItem):
             self._content = edited
             if len(edited) > MAX_DISPLAY_TEXT_CHARS:
                 self.setPlainText(bound_display_text(edited))
+            if getattr(self, "_edit_undoable", False):
+                from open_garden_planner.ui.object_property_apply import register_live_edit
+
+                register_live_edit(self, "text_content", edited, self._edit_initial_content)
         self._edit_initial_display_text = None
         self.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
         # Clear selection

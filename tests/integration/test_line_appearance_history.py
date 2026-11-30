@@ -183,7 +183,13 @@ def test_preset_and_type_history_survive_project_roundtrips(
     qtbot.wait(1)
 
 
-def test_type_change_selection_keeps_one_command_per_line(canvas: Any, line_panel: Any) -> None:
+def test_type_change_selection_is_one_step_for_every_line(canvas: Any, line_panel: Any) -> None:
+    """One Change Type gesture on several lines is ONE undo step (#816).
+
+    It was one step per line (kept, not chosen, by #545); shapes were already one
+    step, and the agent's change_object_type runs the same body, so the menu and
+    the agent have the same undo granularity (ADR-084).
+    """
     item, _ = line_panel
     second = PolylineItem([QPointF(100, 400), QPointF(400, 400)], object_type=ObjectType.PATH,
                           path_fence_style=PathFenceStyle.GRAVEL_PATH)
@@ -193,9 +199,8 @@ def test_type_change_selection_keeps_one_command_per_line(canvas: Any, line_pane
     second.setSelected(True)
     count = len(canvas.command_manager._undo_stack)
     item._dispatch_change_type(ObjectType.WALL)
-    assert len(canvas.command_manager._undo_stack) == count + 2
+    assert len(canvas.command_manager._undo_stack) == count + 1
     assert item.object_type is second.object_type is ObjectType.WALL
-    canvas.command_manager.undo()
     canvas.command_manager.undo()
     assert item.pen() == first_pen and second.pen() == second_pen
     assert second.path_fence_style is PathFenceStyle.GRAVEL_PATH

@@ -370,8 +370,10 @@ class PreferencesDialog(QDialog):
         )
         self._agent_api_writes_check.setToolTip(
             self.tr(
-                "Let connected assistants move and delete objects. Each edit is a "
-                "single undo step. Requires the token below; off by default."
+                "Let connected assistants edit the plan (move, add and delete "
+                "objects), save the project and write export files (PDF, DXF, "
+                "CSV). Each plan edit is a single undo step. Requires the token "
+                "below; off by default."
             )
         )
         self._agent_api_writes_check.toggled.connect(self._on_agent_api_writes_toggled)

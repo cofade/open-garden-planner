@@ -38,15 +38,15 @@ checks rather than reviewer memory to keep it that way.
 | Parity | An agent must reach the **same outcome with the same undo granularity** as a user. It does not imitate gestures: it passes ids and values where a user drags or picks. |
 | Operations layer | Every user action is an **operation**: one plain function that receives ids and values, performs the change as exactly one undo step, and returns a result. It never reads the current selection and never opens a window. The registry of operations is the Qt-free module `core/operations.py`. The bodies live in `ui/operations/<domain>.py`: they need the scene, so they cannot be in `agent_api` (which may not import `ui`), and GUI code must call them, so they cannot be in `app`. A GUI handler collects input from the selection or a dialog and calls the operation; an MCP tool checks its input and calls the same operation. Because `agent_api` may not import `ui`, a tool reaches the operation by its id in the `core/operations.py` registry, and `app/agent_host.py`, shrunk to a dispatcher, runs the registered body on the main thread. Issue #813 builds this path once; no tool gets a private route. |
 | Tool metadata | Every tool has two separate fields: **`effect`** (read / plan write / app data / view / file / network) and **`gate`** (open / write token). They are separate because the effect does not determine the gate: today some tools write files without the token. Every tool also carries MCP `ToolAnnotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), so a client can ask the user before a risky call. `tests/unit/test_agent_api_sdk_contract.py` pins that the installed SDK accepts them. |
-| Naming | `verb_noun`. A plural noun means the tool takes `item_ids` and is still one undo step. `set_...` tools are idempotent. Parameters are flat and optional; no `oneOf` unions. |
+| Naming | `verb_noun`. A plural noun means the tool takes `item_ids` and is still one undo step. `set_...` tools are idempotent (superseded by the #812 addendum below: idempotency is declared per tool, not read off the name). Parameters are flat and optional; no `oneOf` unions. |
 | Tool budget | About **110 tools** in total (confirmed by the owner, 2026-11-09). One table-driven tool (`set_object_properties`, `set_app_setting`, `set_view_state`) is preferred over many near-identical ones; elsewhere one tool per shape of parameters. |
 | Toolsets | Tools belong to named groups: **core, cad, garden, library, files, view, settings** (names confirmed by the owner, 2026-11-09). A client may ask for a subset in its connect URL; the default is all tools. This is a convenience for small clients, **not a security boundary**. |
-| Gates | Seven gates, each a test in the required "Test" check, each with a test proving it fails on a planted violation. **G1**: commands are constructed and pushed onto the undo stack only inside `ui/operations/`; old sites are counted and the count may only go down. **G2**: the same for changes that bypass the undo stack (`ProjectManager` setters, `mark_dirty`, writes to app-wide libraries and to settings). **G3**: the generic property command is used only from one shared property table. **G4**: every operation has an MCP tool or a listed exemption; every tool's operation exists; unused exemptions fail. **G5**: every tool has a scenario run through a real MCP client; for writes the harness checks one undo step, that undo restores the plan, that redo re-applies it, and which commands really ran. **G6**: operations never reference dialogs or message boxes. **G7**: new menu entries, buttons, widget connections and key handlers declare the operation they trigger, or state that they are view-only and why; old undeclared sites are counted and the count may only go down. |
-| Limits of the gates | G1 to G6 make it mechanically impossible to ship something that **changes data** without a tool, because they anchor on where data changes, a small countable set of places. An action that only changes the view (zoom, an overlay, the 3D camera) has no such chokepoint: **G7 only forces a declaration, it cannot prove the declaration true.** |
+| Gates | Seven gates, each a test in the required "Test" check, each with a test proving it fails on a planted violation. **G1**: commands are constructed and pushed onto the undo stack only inside `ui/operations/`; old sites are counted and the count may only go down. **G2**: the same for changes that bypass the undo stack (`ProjectManager` setters, `mark_dirty`, writes to app-wide libraries and to settings). **G3**: the generic property command (`ChangePropertyCommand`) is constructed in one module only, the property table's applicator (a path rule since #816; see that addendum). **G4**: every operation has an MCP tool or a listed exemption; every tool's operation exists; unused exemptions fail. **G5**: every tool has a scenario run through a real MCP client; for writes the harness checks one undo step, that undo restores the plan, that redo re-applies it, and which commands really ran. **G6**: operations never reference dialogs or message boxes. **G7**: new menu entries, buttons, widget connections and key handlers declare the operation they trigger, or state that they are view-only and why; old undeclared sites are counted and the count may only go down. |
+| Limits of the gates | G1 to G6 anchor on where data **changes**, a small countable set of places, so they catch the ordinary mistake of shipping a data change without a tool. They **catch mistakes, not deliberate evasion**: the scan reads names, not types, and its known holes are listed in §8.38. An action that only changes the view (zoom, an overlay, the 3D camera) has no such chokepoint: **G7 only forces a declaration, it cannot prove the declaration true.** |
 | Exemptions | An action that deliberately has no tool needs an entry with a category from a **closed list** and a written reason. CI fails when the list grows unless the pull request carries the GitHub label **`agent-parity-exemption`**, which only the owner applies; agents never apply it. The label is a visible barrier, not a lock: what counts is that the owner merges by hand. |
 | Never exposed | No tool may read or change the Agent API's own settings (enabled, port, allow writes, token) or any stored API key. An agent must never be able to give itself access. |
 | Compatibility | Existing tools keep their names, parameters, defaults, return types and description texts. Multi-object variants are new tools with plural names. The golden surface snapshot `tests/data/agent_api_surface.json` (written by `scripts/snapshot_agent_surface.py`, checked by `tests/unit/test_agent_api_surface.py`) lists every tool, resource and prompt as it goes on the wire, plus the server name and instructions, in three configurations (writes off; writes on with the token; writes switched on without a token, a `build_server` guard the app itself never reaches because it regenerates an empty token), so every change to that listing is visible in a pull request. It does not cover behaviour (what a call does, the per-call token check, transport security) or the initialize result; tool tests own those. It is valid for the toolchain it records (Python minor version, `mcp`, `pydantic`): Python 3.13 and later strip docstring indentation, which changes every multi-line description, so when the surface differs under a different toolchain the check says the difference may be the toolchain's instead of printing a diff; an identical surface passes whatever the toolchain. A regeneration caused only by a toolchain move (a lock refresh, a new CI Python) is allowed when the pull request says so, and is never combined with a source change to the surface. The one exception is the next row. |
-| File-writing tools | **Owner's decision, 2026-11-09: yes.** `save_plan`, `export_pdf`, `export_dxf` and `export_csv` move behind the write token. Reason: without the token, any local program can make the app overwrite a file at a path of its choosing. Consequence, stated plainly: **a client connected without the token can no longer save or export.** This is the epic's one deliberate breaking change. Issue #812 implements it; until then the snapshot records the four tools as open. |
+| File-writing tools | **Owner's decision, 2026-11-09: yes.** `save_plan`, `export_pdf`, `export_dxf` and `export_csv` move behind the write token. Reason: without the token, any local program can make the app overwrite a file at a path of its choosing. Consequence, stated plainly: **a client connected without the token can no longer save or export.** This is the epic's one deliberate breaking change. Issue #812 implements it; until then the snapshot records the four tools as open. (Superseded: done in #812, see the #812 addendum; the snapshot now records them on the write surface.) |
 | Delete with constraints | **Owner's decision, 2026-11-09: yes.** Deleting an object that has constraints becomes **one undo step**, in the GUI and for agents. Today it is one step per constraint plus one for the delete, while `delete_object`'s description already promises "one undoable step". Issue #813 implements it. |
 | Non-undoable operations | Session state (zoom, selection, theme) and app-wide data (seed inventory, plant lists) are not on the plan's undo stack. Their operations are declared non-undoable in the registry, and their tool descriptions say so. **This amends architecture-contract invariant 13** ("one agent operation = one undoable command"): it holds for plan writes; a declared non-undoable operation changes no plan data. |
 | GUI writes without undo | Plan data that the GUI changes today without an undo step (task status, garden location, canvas size, guides, crop rotation, find-and-replace of species, the background image) becomes undoable, for the user and the agent alike. |
@@ -78,7 +78,422 @@ object that has constraints becomes a single undo step in the GUI and the agent 
 - The snapshot test fails on any change to a tool, resource, prompt or the server instructions.
   An intended change is made with `--update` and shows up as a reviewable diff of
   `tests/data/agent_api_surface.json`.
-- Clients that connect without the token lose save and export once #812 lands.
+- Clients that connect without the token lose save and export once #812 lands. (Superseded: #812 has landed, so they have; see the #812 addendum.)
 - Invariant 13 of the architecture contract gains the non-undoable-operation clause above.
 - Gates G1, G2 and G7 start from committed baselines of old sites; the epic is done only when
   each count is zero (only listed live-preview exceptions remain).
+
+## ADR-084 addendum: the tool registrar and the tool metadata (#812)
+
+Issue #812 implements the "Tool metadata" row and the "File-writing tools" decision.
+
+- **Structure.** `agent_api/server.py` defines no tool, resource or prompt. Each domain is a
+  module under `agent_api/tools/` (`plan`, `objects`, `geometry`, `layers`, `history`,
+  `garden`, `files`, `render`, `resources`, `prompts`) with `register(r, providers)`, called by
+  `build_server()` in that fixed order through the Qt-free `Registrar`
+  (`agent_api/registry.py`). The order clients see in `list_tools` follows the modules (each
+  module's reads, then its writes) instead of the old "all reads, then all writes". The golden
+  snapshot keeps its entries sorted by name and, since the review of #812, also records that
+  listing order per configuration (`tool_order`), so a reordering is a visible change too.
+  The order changed on purpose in #812: before it, with writes on, `list_tools` gave all
+  reads and then all writes, and from #812 on it is grouped by tool module; `tool_order` in
+  the snapshot pins the new order from now on.
+- **One decorator, three required fields.** `@r.tool(effect=..., gate=..., toolset=...)`
+  rather than separate read and write decorators: the gate is then stated, not implied, and the
+  same three words reach the operation registry of #813. A tool that changes something also
+  states `additive=` and `idempotent=` (both required there, both refused on a read).
+- **Annotations, all four hints stated.** `readOnlyHint` = `effect == "read"`;
+  `destructiveHint` = a changing tool that is not `additive`; `idempotentHint` = a read or a
+  tool declared `idempotent`; `openWorldHint` = `effect == "network"`. Absent hints would read
+  as "destructive" and "open world" (the MCP defaults), so every tool states every hint.
+- **Additive, declared per tool (review of #812).** The MCP specification reads
+  `destructiveHint: false` as "performs only additive updates", so a first version that marked
+  only deletes, replacements and file writes destructive told clients that `move_object`,
+  `undo` or `rename_layer` only add. Now every changing tool is destructive unless it truly
+  only adds: `create_object`, `add_manual_task` and `record_soil_test` (it appends a record to
+  the history). Checked and not additive: `add_vertex` (on a bed the same undo step re-decides
+  which plants the reshaped bed holds, so it can unlink one), `create_layer` (it also switches
+  the active layer, the same session state `set_active_layer` overwrites), `undo`/`redo`
+  (each reverses or re-applies an arbitrary change). The issue's list of five destructive
+  tools is a subset.
+- **Idempotent, declared per tool; this supersedes the "Naming" row's "`set_...` tools are
+  idempotent".** Rule: a second call with the same arguments, right after the first, leaves
+  the plan, the files, the app data and the session view state as the first call left them; a
+  refused repeat ("already on that layer", "unknown id") counts as no change, and the undo
+  history's depth is not part of that state. The hint is per tool, so a tool that accumulates
+  for some arguments is not idempotent. Idempotent: the three exports (the same
+  file at the same path; only an embedded save or creation time may differ),
+  `edit_manual_task`, `delete_manual_task`, `set_species`,
+  `set_parent_bed`, `resize_object`, `set_vertex`, `set_object_layer`, `rename_layer`,
+  `delete_layer`, `set_active_layer`, `set_layer_property`, `reorder_layers` (#813; the
+  same order again is refused as `unchanged`), `set_object_position`, `delete_object`. Not idempotent: `move_object`, `rotate_object` (`relative=True`),
+  `arrange_object` (`bring_forward`), `add_vertex`, `delete_vertex` (the index then names the
+  next vertex), the three additive tools, `create_layer`, `undo`, `redo`, `save_plan` (a
+  relative path resolves against the open file and the save moves the open file, so the
+  repeat aims elsewhere), `new_plan` (a fresh plan gets fresh layer ids), `open_plan` (a
+  file without layers gets fresh default layers and a duplicate item id is re-minted on every
+  load) and `set_succession_plan` (each write gives the slots fresh ids).
+  When in doubt the answer is no: a wrong "idempotent" invites a client to retry blindly.
+  Pinned by hand-written sets in `tests/unit/test_agent_api_registry.py` and by
+  `tests/integration/test_agent_api_idempotent_hints.py`, which calls each idempotent layer
+  tool, `set_object_position` and `delete_object` twice through a real client.
+- **Effects and toolsets of today's tools.** Reads are `read`; plan edits, `undo`/`redo`,
+  `new_plan` and `open_plan` are `plan_write`; `set_active_layer` is `view` (session state, no
+  undo step); the four file tools are `file`. Toolsets: plan, object, layer and history tools
+  `core`; `get_geometry`, resize, rotate and vertex tools `cad`; companion, succession, task,
+  soil, species and parent-bed tools `garden`; save, exports, `new_plan`, `open_plan` `files`;
+  the two renders `view`. `library` and `settings` have no tool yet.
+- **File tools behind the token.** Done as decided; with writes off the server lists 27 tools,
+  with writes on 58. They keep their pre-#812 indentation (outside the `if r.writes_active:`
+  block) so their descriptions stay byte-identical, and the registrar's own gate hides them.
+- **Toolset filter.** `?toolsets=core,garden` in the connect URL narrows `list_tools`
+  (`AgentMCP.list_tools`, the middleware's second `ContextVar`); no parameter lists every
+  tool, unknown names are ignored, no known name lists every tool. It is a visibility filter,
+  as the "Toolsets" row says: an unlisted tool can still be called and the token check is
+  unchanged. The SDK looks a called tool up in the last listing, so a call to an unlisted tool
+  skips the SDK's own JSON-schema check of the result (and logs a warning); the arguments
+  are only ever checked by FastMCP's own validation, which still runs. The tool cache is one
+  per server, so a filtered client's listing narrows it for everyone, and an unfiltered
+  client's call stays checked only because a cache miss re-lists in its own context (PF-API-25).
+  Overriding `list_tools` (public API) was chosen over rewriting the SDK's private list
+  handler, which would have kept that check at the cost of depending on SDK internals.
+
+
+## ADR-084 addendum: the operations layer and the dispatcher (#813)
+
+Issue #813 implements the "Operations layer" row. Decisions taken on the way:
+
+- **Registry.** `core/operations.py` (Qt-free): `OperationSpec(name, domain, effect, gate, fn,
+  undo, reason, timeout_s, waits_for_sun_map, retry_codes)`, the `OPERATIONS` registry filled
+  by `@operation`, a duplicate name refused, and `OperationRefused(code, message)`, a
+  `ValueError` whose text is the agent's English sentence, so every existing refusal test and
+  wire text holds. A read defaults to `not_undoable` ("A read changes nothing."); `undo`/`redo`,
+  `set_active_layer` and the six file operations are declared `not_undoable` with their reasons.
+  `effect` and `gate` reuse the registrar's words; a test pins the two sets equal instead of
+  `core` importing `agent_api`.
+- **The Agent API's Qt-free and service modules moved below it.** The bodies need far more of
+  `agent_api` than the validators: the wire schema, the snapshot queries, the history read, the
+  garden curation, the exports and the canvas render. `ui` may not import `agent_api`, so
+  `schema`, `mapping`, `queries`, `history`, `creates`, `edits` moved to `core/agent/` and
+  `domain`, `exports`, `render` to `services/agent/`, unchanged. Each old module is a shim that
+  replaces itself in `sys.modules` with the moved one (the ADR-068 `app/settings.py` pattern),
+  so imports, monkeypatch targets and class identity hold and the golden snapshot did not move.
+  An alternative, handing the bodies agent helpers through the context, was rejected: it is a
+  service locator that dodges the layer rule.
+- **Dispatch by name, adapter kept.** Handlers call `providers.call(name, **params)`, with
+  named arguments only (review of #813: a first version bound positional arguments by order,
+  which could swap two values of one type, such as `export_csv(kind, file_path)` or
+  `get_succession_plan(bed_id, year, today)`). `OperationSpec.bind` refuses a positional
+  argument and an unknown name before anything runs, and an AST test checks every
+  `providers.call` in `agent_api/tools/` against its operation's parameters.
+  `AgentProviders.operations` holds the app's `OperationDispatcher`; only that class routes a
+  call, so bundles built field by field (`dict.fromkeys(fields, stub)` in tests and
+  `--selftest`) keep answering from their own fields, now called with the same named
+  arguments. An operation added after #813 (from `reorder_layers` on) has no provider field
+  and no `AgentHost` shim; #826 removes the adapter.
+- **Waits on the spec.** `render` and `export_pdf` say `waits_for_sun_map=True` (the dispatcher
+  runs them through `SunExportGate.run_worker`); `render_3d` says `timeout_s=30.0,
+  retry_codes={"warming_up"}`.
+- **Context.** `OpContext` reads each object from the app on access (the app builds it before its
+  canvas; the 3D workspace appears later; stand-in hosts carry only what a test needs). It never
+  holds `scene.constraint_graph`. The app hands the same context to `CanvasView.op_context`.
+- **De-duplication.** Delete: `objects.delete_items` is the body of both the Delete key and
+  `delete_object`; the bed question stays in the view and arrives as `delete_contained_plants`
+  (also a parameter of the `delete_object` operation, default "Keep plants"). As decided, a
+  delete with constraints is now ONE undo step; the compound is named after the delete, so
+  `delete_object`'s `undo_description` text is unchanged. Move: the drag (live and release), the
+  nudge and the agent's moves share `contained_plants`, `bed_link_change`/`bed_link_command` and
+  `move_command`; each real difference (delta frame, uniform move, whether a constrained child is
+  skipped or makes the agent refuse) is a parameter. The agent's refusal rules stay agent-only.
+- **Behaviour that changed on the way, stated plainly.** The agent's move now leaves out a
+  plant that a Qt ancestor already carries (`objects.contained_plants`, shared with the drag
+  and the nudge), so a linked plant that the moved item's Qt subtree already carries is not
+  moved a second time (#1001's rule, now on the agent's path too). The GUI's
+  Delete now removes the constraints of every member of the deleted subtrees that has an
+  `item_id` (it walks `selection_tree`), not only those of the top-level items.
+- **Refusal codes are opt-in.** `OperationRefused(code, message)` exists, but most bodies
+  still raise a plain `ValueError` (codes today: the layer operations, the property table's
+  `PropertyRefused` of #816, and `render_3d`'s `warming_up`, which is a `CaptureRefused` with a
+  `code`, not an `OperationRefused`); each domain issue of the epic converts its own bodies. Until then the GUI cannot map those refusals to
+  a translated text.
+- **A known parity gap.** The `delete_object` operation takes `delete_contained_plants`
+  (default "Keep plants"), but the tool does not expose it, so an agent cannot delete a bed
+  together with its plants in one step. #817 owns it (`delete_objects` with
+  `contained_plants`); G4 allows an optional parameter a tool leaves out (#814 addendum), so
+  the gap is listed, not exempted. The tool's published surface stays unchanged until then.
+- **Note: who owns the context.** The one `OpContext` lives on `AgentHost` today
+  (`AgentHost.op_context`, handed to `CanvasView.op_context`). It belongs to
+  `GardenPlannerApp`, the object it reads from; #826 moves it there when it removes the
+  `AgentHost` shims.
+- **The spec's waits do not combine.** `OperationSpec` refuses `waits_for_sun_map` together
+  with `retry_codes` or a non-default `timeout_s`: the sun-map gate keeps its own wait, so
+  those fields would be ignored without a word.
+- **`reorder_layers`.** The worked example: complete order bottom to top, as the issue
+  specified (the description says `list_layers` lists top first); a new `LayerOrderResult`
+  return model, because a new `WriteResult.action` value would have changed every write tool's
+  published output schema.
+- **Every tool runs through an operation.** `list_creatable_types` reads a static, Qt-free
+  table (`core.agent.creates.list_creatable_types`); its read operation lives in
+  `ui/operations/objects.py` and costs one thread hop. A hand-built bundle has no field for it
+  and gets none (an operation added after #813 has no field): `AgentProviders.call` answers a
+  name without a field from `providers.STATIC_READS`, a one-entry table of Qt-free reads that
+  a test keeps at that one entry. A generic "no field, no dispatcher: return something"
+  fallback was rejected, because it would hide a misspelt operation name.
+
+
+## ADR-084 addendum: gates G1 to G6, the exemption label and the scenario suite (#814)
+
+How the gates in the decision table were built (§8.38 is the how-to; the tests are
+`tests/unit/test_agent_parity.py`, `tests/unit/test_agent_parity_tools.py` and `tests/parity/`).
+
+- **Static gates, standard library only.** G1-G4 and G6 read the source with `ast`
+  (`scripts/agent_parity_sources.py`, `scripts/agent_parity_tools.py`) and run in the "Agent
+  context parity" job without a project environment, and again inside the "Test" job. They
+  catch mistakes, not deliberate evasion. Exactly three things fail closed: a one-argument
+  `execute`/`register_applied` (or a bound reference to one, or `getattr(x, "execute")`) on a
+  receiver no table names; a distinctive store mutator on a receiver no binding explains; and a
+  common store mutator (`add`, `save`) on such a receiver in a module that names the store's
+  class or accessor (a receiver bound only to a literal, a builtin container, another class's
+  constructor or another type's annotation is not the store; `image` is listed in
+  `FOREIGN_RECEIVERS`). Counts are keyed by class and method name, never by file, so moving code
+  does not trip a gate.
+- **Known holes.** Each is pinned by an `xfail(strict=True)` test in
+  `tests/unit/test_agent_parity.py` (and one in `tests/unit/test_agent_parity_tools.py`), so the
+  day one closes its test fails; the list is kept in one place, §8.38 (Known holes).
+- **G4 reads the agent surface.** A tool's operation is the literal first argument of
+  `providers.call("<operation>", ...)`. An operation counts as reached when any tool, resource or
+  prompt calls it: `get_plant_lists` is read only through the resource `garden://plant-lists`,
+  and an exemption (whose categories fit none of that) would misstate it. Arguments bind by
+  name only, as `OperationSpec.bind` does: every name a call passes must be a parameter of the
+  operation, and every required parameter (no default) must be passed. A resource or prompt may
+  reach only an operation whose `effect` is `read`. The check proves that a
+  call names a parameter, not that the agent controls its value (`add_manual_task` passes
+  `task_id=None`). A runtime test pins the static scan to the live
+  registrar and `OPERATIONS` (names and parameters), and each scenario checks that the operations
+  its call dispatched are the ones the scan reads.
+- **No exemption mechanism for parameters (owner decision, made by the orchestrator under the
+  owner's autonomy mandate, 2026-11-30).** The first draft had a shrink-only
+  `gui_only_parameters` table for an optional operation parameter no tool passes. It was
+  removed: a new exemption list is a new way to stop exposing something. G4's parameter half
+  is held back to option (a) of the review: a call may name only real parameters and must
+  name every required one; an optional parameter a tool leaves out is allowed. It still
+  catches a misspelt or unknown name and a missing required one. The cost, stated plainly:
+  **`delete_object` cannot express "delete the bed's plants too"**. That is a **known parity
+  gap**, tracked by #817 (its `delete_objects` takes `contained_plants`), not an exemption.
+- **Live-preview exceptions.** Six entries (the four items' resize-handle releases, the rectangle
+  corner handle, the rotate handle's `register_rotation_command`), each valid only because
+  `resize_object` and `rotate_object` push the same class. An entry exempts the construction of
+  the classes it names and only the pushes whose command is visibly built from one of them in
+  that function (`cmd = ResizeItemCommand(...)` then a push of `cmd`); any other push there stays
+  counted. The vertex handles push commands built
+  by `geometry_apply.py` (they construct nothing themselves); the curve edit's
+  `SetCurveGeometryCommand` is pushed by no operation yet. Since #816, `set_object_properties`
+  pushes the property table's `ChangePropertyCommand`, but the in-place edits (name, text,
+  `register_live_edit`) get it from `property_command(...)` in `ui/object_property_apply.py` and
+  construct nothing themselves, so no entry can name them. Those sites stay counted in the
+  baseline instead.
+- **The label.** `agent-parity-exemption` ("Owner approved a new GUI-only exemption (agents never
+  apply this)"). `ci.yml`'s `pull_request` trigger lists `opened, synchronize, reopened, labeled,
+  unlabeled`, so applying the label re-runs the check. An added exemption or live-preview
+  exception needs the label; a raised baseline number fails whatever the labels. The label is a visible barrier, not a lock; the owner's manual merge is the
+  control that counts. Bootstrap: on the pull request whose base has no baseline file, the
+  six live-preview exceptions (categories #814 names, so pre-authorised) are listed in a printed
+  notice instead of being label-checked; the check applies from the next pull request.
+- **G5, one app per domain test.** One harness per domain (a real app, a real server with writes
+  on and a token, one MCP client session in one thread), all of that domain's scenarios as
+  subtests. A pytest-session app was rejected: the root conftest deletes every top-level widget
+  after each test, `--dist worksteal` runs other tests on the worker in between, and the
+  integration conftest warns about a server that outlives a test. The harness asserts the undo
+  contract from the operation's declaration, so a scenario author cannot leave it out.
+  `observed_commands.json` records the Command classes per tool (a `CompoundCommand` unpacked)
+  and is rewritten only by `tests/parity/regenerate_observed.py`, never by a flag of the suite.
+  Measured on 2026-11-30: before #816, 59 tools in 8 domain tests ran in 10-18 s under `-n 6`;
+  after #816 (the `properties` domain added), 64 tools in 9 domain tests run in 10 s under `-n 6`
+  and about 28 s serial (18 tests with the harness self-test and the guards). The harness proves
+  itself: `tests/parity/test_harness_self.py` breaks a real operation once per failure mode (an
+  undo that does nothing, two pushes, a refusal that changes the plan or clears the redo stack, a
+  `not_undoable` operation that pushes, a one-step call that leaves the document clean) and
+  asserts the run fails with the expected text. A refusal's match is a phrase of the operation's
+  own sentence (three words or more, guarded), and every domain with refusals runs one with a step
+  on the redo stack. No tool broke the
+  one-undo-step contract in the scenarios, including the variants built to catch it (a bed with
+  its plant moved, resized, rotated, deleted or moved to another layer; a house with its ridge;
+  a rectangle deleted with its distance constraint, added to the graph directly until #819 gives
+  constraints a tool).
+- **`render_3d_view`** is proven by its refusal: the suite runs under the offscreen platform,
+  where Qt Quick 3D does not render; the render tier proves the picture.
+
+## ADR-084 addendum: gate G7, a GUI entry point declares its operation (#815)
+
+Gates G1 to G6 anchor on where data changes. A GUI entry that changes only the view (zoom, an
+overlay, the 3D camera) passes through no such place, so G7 forces a declaration at the entry
+itself. It makes forgetting impossible; it cannot prove the declaration true.
+
+- **The helper.** `ui/operations/binding.py`: `bind_action(text, *, op=None, view_only=None,
+  shortcut=None, parent=None, triggered=None) -> QAction`, `bind_signal(signal, slot, *, op=None,
+  view_only=None)` and `declare_key(handler_name, key, *, op=None, view_only=None) -> Qt.Key`.
+  Each needs exactly one of `op` (an operation name) or `view_only` (a non-empty reason), as
+  string literals, so the scanner reads them without running the code. `triggered=` is an
+  addition to the issue's signature: without it a converted action still needed
+  `action.triggered.connect(...)`, itself a counted site. A declared `QAction` carries the
+  declaration in the dynamic property `ogp_operation` or `ogp_view_only`. The helpers never
+  translate; the caller keeps `self.tr(...)`, so keys and contexts are unchanged.
+- **The counts.** `scripts/agent_parity_gui_sources.py` (standard library only) counts the sites
+  that do not go through the helper, per name across `src/open_garden_planner` (never per file
+  or per line): `qaction`, `qshortcut` (added: a slot passed to the constructor makes no
+  `.connect(`), `add_action_text`, one `connect:<signal>` per listed input signal (a constructor
+  keyword such as `clicked=` included), `key:<Class.function>` (the set of `Qt.Key` names it
+  refers to; a key table outside a function counts under its variable's name) and
+  `qml_input`. The `g7` section of `quality/agent-parity-baseline.json` holds them (a separate
+  file until the package integration folded it into #814's), shrink-only like every other
+  baseline: above fails, below fails until lowered with `scripts/check_agent_parity.py
+  --update-baseline`, which runs G7 with gates G1-G6 and refuses to raise a number.
+- **Decided by name, not type.** A `valueChanged` of an animation is counted (an accepted
+  over-count). `addAction(x)` counts unless `x` reads as an existing action (a local bound to
+  `QAction(...)`, `bind_action(...)` or `addAction(...)`, or a name containing `action`,
+  starting `act_` or ending `shortcut`). Known holes: an aliased import (`QAction as A`), a
+  signal kept in a variable before `.connect`, and a custom signal that re-emits a click (the
+  click inside the widget is counted where it is connected).
+- **Operation names.** A test checks every `op=` against `core.operations.OPERATIONS` (and that
+  the scanner's own source read of the `@operation` decorators agrees with it); the helpers do
+  not look the registry up at run time, so a menu never fails to build over it.
+- **Measured on 2026-11-30**, against the figures of 2026-11-09: 119 `QAction(` (117), 446
+  listed-signal connections in 71 files (about 470 in 66), 58 key handlers and key tables testing 110
+  key names in all (15 `keyPressEvent` definitions: the count also covers every tool's `key_press`,
+  helpers and key tables) and 0 QML input handlers. `add_action_text` is 83 in 25 files; the
+  issue's "about 200 in 29 files" counted every `addAction(` call (206 in 30 files), 123 of
+  which add an existing `QAction` and are not counted.
+- **The worked example.** The Garden menu, four entries since the reference point entry
+  (#666) joined the three the issue named: "Set default soil test" declares
+  `op="record_soil_test"`; Amendment Plan, Shopping List and Reference point are view-only
+  (they open a window or arm a tool; the writes inside are their own, still counted entries).
+  `qaction` and `connect:triggered` each fell by 4.
+
+
+## ADR-084 addendum: the object property table, type change and plant details (#816)
+
+Issue #816 implements the "one table-driven tool" preference of the "Tool budget" row and
+gate G3. Decisions taken on the way, in part 1 (the table) and part 2 (the tools):
+
+- **One table, one applicator.** `core/object_properties.py` (Qt-free) holds one
+  `PropertySpec` per property the Properties panel edits: tool key, undo label (a literal
+  the translation scanner reads), value type, limits or choices, nullable, and the rule
+  over `ItemFacts` that says which objects have it. `ui/object_property_apply.py` is the
+  Qt half: it reads a key from an item, turns an agent value into the item's form and
+  builds the command. The issue named `ui/operations/properties.py` for that half; it
+  stayed outside `ui/operations/` because it is a builder the GUI calls with its
+  selection, not an operation, and `ui/operations/properties.py` holds the five
+  operations. Two rows beyond the issue's table: `area_label_visible` (it IS saved in the
+  plan file, so it is an ordinary undoable property and needed no new key; one new undo
+  label, "area label visibility") and `windows_lit` (#806). `font_size_cm` is the font's
+  height on the plan in cm, what the panel shows (#836), not the stored `font_size`; it
+  snaps to whole points. `soil_depth_cm` is a number, not an integer: an imperial field
+  sends 18 in as 45.72 cm. A text note, a group and a reference point have no generic
+  properties (ADR-080: a reference point's own editor stays its only one).
+- **Gate G3 is a path rule.** What the gate enforces: `ChangePropertyCommand(` is
+  constructed only in `ui/object_property_apply.py`; anywhere else is counted against a
+  baseline of zero. It does not check that a construction reads the table, and four of
+  the module's builders do not: `trait_command` and `lifetime_date_command` (the Plant
+  Details panel's traits and dates), `reference_point_command` (ADR-080's own editor)
+  and `object_type_command` (a line's type change carries the whole line look). They
+  live in this module because the class is used for more than the table, and one
+  module that holds every construction is what a path rule can check; a rule that each
+  construction "comes from the table" could not be enforced. G1 still counts the
+  applicator's sites, as it is outside `ui/operations/`.
+- **The five tools.** `list_object_properties` (read, `core`), `set_object_properties`
+  (write, `core`), `change_object_type` (write, `core`), `get_plant_details` (read,
+  `garden`) and `set_plant_details` (write, `garden`), in `agent_api/tools/properties.py`,
+  registered after `geometry`. Each write resolves every id with the shared refusal rules
+  (`resolve_item`; `resolve_plant` for plant details) before a command is built; the reads
+  use `resolve_read_item`, so a locked object can be read. The GUI does not go through
+  the id-resolving operations; it calls the same item-level builders with its selection
+  (as #813's delete does). All three writes are `additive=False, idempotent=True`: a
+  repeat of the same call is refused with the plan untouched. The operation raises
+  `PropertyRefused` with the code `unchanged`, which the in-process callers and tests
+  read; the code does not cross MCP, where an agent sees only the refusal's English
+  message ("... already ..."), as for every other tool. A real MCP
+  client repeats each of them (`test_agent_api_idempotent_hints.py`), including a
+  preset-plus-stroke call and a font height that snaps; that guard reads the idempotent
+  tools from every registration, not a module list, and every module in
+  `agent_api/tools/` must register something. A path/fence preset is applied before the
+  call's other keys, so they are validated against the line as the preset leaves it (a
+  plain line given `GRAVEL_PATH` and a pattern scale is accepted; a gravel line given
+  `NONE` and a pattern scale is refused). Results use new models
+  (`ObjectProperties`, `PlantDetails`, `PropertyWriteResult`), not new `WriteResult.action`
+  values as the issue's step 4 suggested, for #813's reason: no other write tool's
+  published output schema moves. The snapshot diff is the five tools alone.
+- **`set_symbol_parameters` is not built.** Smart Symbols were removed (#1030/#1022);
+  there is no symbol parameter to set and no GUI action to match.
+- **Species fields wait for #822** (owner decision, option (c), 2026-11-29). The GUI writes
+  the app-wide plant library first, which no undo reverses. `set_plant_details` therefore
+  takes one flat `details` object (instance fields, dates, traits) instead of the issue's
+  `instance`/`species` pair; a species key is refused as unknown.
+- **One type-change body; the panel now agrees with the menu.** The Properties panel's
+  Type combo, the context menu's Change Type and `change_object_type` all run
+  `ui/operations/properties.run_object_type_change`. The panel had its own apply path,
+  which left a solid brush and pen on a sprite-painted type (30 of 54 shape/type pairs,
+  measured), where the menu and a freshly drawn item have none. It now gives the same item.
+  The colours a type change sets (the new type's `get_style`) are unchanged; what changes
+  for those 30 pairs is the pen and brush the item paints with (a sprite paints over
+  them) and so the `stroke_color`/`stroke_width` a save writes, which are now a freshly
+  drawn item's.
+- **Several lines: one undo step.** Change Type on several selected lines was one step per
+  line, kept (not chosen) by #545 while shapes were already one step. It is now one step,
+  in the GUI and for the agent, the "same undo granularity" this ADR requires;
+  `test_line_appearance_history` was updated to pin it.
+- **Five canvas edits became undoable** (part 1): Show/Hide Grid, Edit Label, Show Area,
+  editing a text note in place (`TextItem.finish_editing`) and a callout in place each take
+  their command from the table. A placing tool starts the editor with `undoable=False`, so
+  a new note's first typing stays part of its placement step (#827/#909).
+- **Plant details.** `ui/plant_details_apply.plant_details_command` validates instance
+  fields, dates (against the request's own result and the plan range) and traits first,
+  and builds ONE command; the Plant Details panel's single-field edit uses the same rule.
+  Traits on a plant without a species snapshot are refused (`not_applicable`, "give it a
+  species with set_species first"), and the undo of a trait the snapshot never stored
+  removes the key again instead of leaving an empty default. An empty text removes a
+  date as it removes an instance field; a repeated function is stored once, in its first
+  place. One undo restores the saved item exactly: a plant with no `plant_instance` key
+  has none again after the undo (`PlantInstanceEditCommand` takes `None` for an absent
+  instance; a first date's undo removes the emptied dict, and a `null` instance from a
+  hand-edited file is read as `{}` and put back as `null`). One table in
+  `test_property_operations.py` pins this for every builder, from a fresh and a reloaded
+  item, and a sweep writes every table key on every one of 21 kinds it applies to. The
+  sweep found that a stroke key's undo wrote a sprite-painted item's style attribute
+  into its pen (the undo now restores the attribute and the pen separately) and that a
+  callout's label switch saved nothing (a callout no longer lists it, in the table or
+  the panel).
+- **Undo label and refusals of several.** A multi-key `set_object_properties` is named
+  "Change properties" (the live dogfood found "Change name" for a two-key edit); one key
+  on several objects keeps that key's label. A refusal of a request for several objects
+  leads with the failing object's type and id; the sentence itself is unchanged.
+- **Left as they are.** The panel's numeric fields still push one step per
+  value change; `merge_from` exists only on the Plant Details commands.
+
+## Addendum: the #1043 tools on the parity contract (merge of master into #812-#816)
+
+Master shipped ten Agent API tools (#1043, PR #1076) after this package branched: nine reads
+(`measure_area`, `measure_length`, `measure_clearance`, `measure_points`, `measure_path`,
+`measure_to_object`, `site_extents`, `get_object_height`, `list_object_heights`) and the write
+`set_object_height`. They are now existing tools: their names, parameters and descriptions are
+unchanged; only the #812 declarations are added.
+
+- **Reads.** `effect=read`, `gate=open`, `toolset=core` (as `measure_distance`), in
+  `agent_api/tools/objects.py`; each reads the `snapshot` operation, which now attaches each
+  top-level polygon's and polyline's Qt-mapped `scene_points` (what master's `_agent_snapshot`
+  did). `site_queries.py` moved to `core/agent/` (no alias: it is new, and the write's operation
+  reads heights through it, which `ui` may not import from `agent_api`).
+- **`set_object_height`** is the operation `ui/operations/properties.py:set_object_height`
+  (`plan_write`, `write_token`, `one_step`; tool `additive=False`, `idempotent=True`,
+  `toolset=core`). It builds the property table's `object_height_cm` command
+  (`property_command`), so G3 holds and the panel and the agent share one write path; no
+  provider field, no `AgentHost` shim. Validation is master's (`validate_object_height`: 0 is
+  refused, `null` clears) and runs before the table, whose own row reads 0 as "automatic".
+- **Exception to "a no-change request is refused".** The published description promises that
+  the value an object already has "changes nothing (changed=false, no undo step)". Changing
+  that would change an existing tool, so the operation returns `changed: false` and pushes
+  nothing. It is still one step at most, never an empty step. The parity harness cannot
+  express a success without a push, so `tests/unit/test_set_object_height_operation.py` and
+  master's real-MCP test in `tests/integration/test_agent_api_writes.py` pin it.
+- **The gravel colour row (#1046)** of the Properties panel is bound with `bind_signal`: the
+  preset combo as `op="set_object_properties"` (a preset is a fill or stroke colour edit
+  through the table), the row's visibility refresh as `view_only`. No G7 number was raised.

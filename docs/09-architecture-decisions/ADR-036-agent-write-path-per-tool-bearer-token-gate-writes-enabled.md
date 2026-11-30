@@ -138,3 +138,31 @@ ADR-084 (epic #810) has decided to replace this ADR's "geometry tools permanentl
 constrained objects" rule with "the agent may do what the GUI's own one-shot paths do",
 for constrained objects and group members alike. Issue #825 implements it; until it
 merges, the refusal described above stands.
+
+## ADR-036 addendum: the gate moves into a registrar, and covers the file tools (#812)
+
+**Where the gate lives.** The double gate is unchanged in substance, but it is no longer
+written out in every handler. Each tool is declared once with
+`@r.tool(effect=..., gate=..., toolset=...)` in a module under `agent_api/tools/`, and the
+`Registrar` (`agent_api/registry.py`) enforces the gate: a `gate="write_token"` tool is
+**registered only when `writes_enabled and write_token`**, and its handler is wrapped
+(`functools.wraps`, so the SDK still builds the schema and description from the handler itself)
+so that `_require_write_auth` runs first in every call, in the request's own task, before the
+handler body and its `anyio.to_thread.run_sync` hop. `_presented_token`,
+`_bearer_token_middleware` and `_require_write_auth` stay in `agent_api/server.py`, injected into
+the registrar as a callable. The write tools are still declared inside an
+`if r.writes_active:` block, which keeps their docstrings (published as descriptions) at their
+old indentation; the registrar's own gate is what hides the four file tools, which were open tools
+before.
+
+**What it covers.** Since #812 the gated set includes `save_plan`, `export_pdf`, `export_dxf`
+and `export_csv` (the owner's decision of 2026-11-09, ADR-084): they do not change the plan, but
+they write, and overwrite, a file at a path the caller chooses. With writes off the server lists
+27 tools; with writes on, 58. The effect of a tool (`read`, `plan_write`, `app_data`, `view`,
+`file`, `network`) is recorded separately from its gate, because one does not decide the other.
+
+**Unchanged.** Reads stay open under loopback trust; the gate is still per tool, not a server-wide
+middleware; the token still arrives as `?token=` or `Authorization: Bearer`; the hand-written
+`WRITE_TOOL_NAMES` in `tests/unit/test_agent_api_auth.py` (31 names) is still not derived from the
+registry, so `test_gate_covers_every_write_tool` keeps proving the gate.
+
