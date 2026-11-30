@@ -752,7 +752,7 @@ def test_every_dialog_name_is_caught_as_a_module_attribute(name: str) -> None:
 # Each hole the docs list is planted here as xfail(strict=True): the day one closes,
 # its test passes, strict xfail turns that into a failure, and the docs are updated.
 
-HOLE = "known hole, listed in §8.38 and the ADR-084 #814 addendum"
+HOLE = "known hole, listed in §8.38"
 
 
 @pytest.mark.xfail(strict=True, raises=AssertionError, reason=HOLE)

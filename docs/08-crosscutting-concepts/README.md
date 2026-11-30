@@ -11200,8 +11200,8 @@ and not per session: the root conftest deletes every top-level widget after each
 measurements on 2026-11-30, with 8 domains.
 
 **Known holes.** Each is planted as an `xfail(strict=True)` test in
-`tests/unit/test_agent_parity.py`; the day one closes, its test fails and this list and the
-ADR-084 #814 addendum are updated.
+`tests/unit/test_agent_parity.py`; the day one closes, its test fails and this list is updated
+(it is the only copy; the ADR-084 #814 addendum links here).
 
 - a command class held in a dict and called through it (`KINDS["move"](...)`);
 - `setattr(...)` writes, `setattr(get_settings(), "language", ...)` among them;
@@ -11215,9 +11215,11 @@ ADR-084 #814 addendum are updated.
   `image` (`FOREIGN_RECEIVERS` applies everywhere);
 - a common store mutator inside the store's own module (the rule is for the modules using it);
 - a `providers.call(...)` that spreads `**kwargs` (G4 cannot read its names);
-- a store written through a helper of another name imported from another module;
+- a store written through a helper of another name imported from another module (the detector
+  knows `write`, `atomic_write`, `_atomic_write` and the standard write calls);
 - a factory parameter called as a class (`def f(cls): cls(...)`);
-- a dialog returned by a helper and opened with `show()`/`open()` inside an operation.
+- a dialog returned by a helper and opened with `show()`/`open()` inside an operation (G6
+  refuses the package's dialog classes by construction or static call, and `exec()`).
 
 **Runtime.** Serial (`-n 0`, one Windows machine, 2026-11-30): the two parity unit files take
 60-90 s (212 tests and 14 strict xfails; 322 s before G7 cached its per-file scan by content

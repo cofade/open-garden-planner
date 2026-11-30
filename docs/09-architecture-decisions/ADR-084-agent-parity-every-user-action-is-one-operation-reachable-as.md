@@ -42,7 +42,7 @@ checks rather than reviewer memory to keep it that way.
 | Tool budget | About **110 tools** in total (confirmed by the owner, 2026-11-09). One table-driven tool (`set_object_properties`, `set_app_setting`, `set_view_state`) is preferred over many near-identical ones; elsewhere one tool per shape of parameters. |
 | Toolsets | Tools belong to named groups: **core, cad, garden, library, files, view, settings** (names confirmed by the owner, 2026-11-09). A client may ask for a subset in its connect URL; the default is all tools. This is a convenience for small clients, **not a security boundary**. |
 | Gates | Seven gates, each a test in the required "Test" check, each with a test proving it fails on a planted violation. **G1**: commands are constructed and pushed onto the undo stack only inside `ui/operations/`; old sites are counted and the count may only go down. **G2**: the same for changes that bypass the undo stack (`ProjectManager` setters, `mark_dirty`, writes to app-wide libraries and to settings). **G3**: the generic property command (`ChangePropertyCommand`) is constructed in one module only, the property table's applicator (a path rule since #816; see that addendum). **G4**: every operation has an MCP tool or a listed exemption; every tool's operation exists; unused exemptions fail. **G5**: every tool has a scenario run through a real MCP client; for writes the harness checks one undo step, that undo restores the plan, that redo re-applies it, and which commands really ran. **G6**: operations never reference dialogs or message boxes. **G7**: new menu entries, buttons, widget connections and key handlers declare the operation they trigger, or state that they are view-only and why; old undeclared sites are counted and the count may only go down. |
-| Limits of the gates | G1 to G6 anchor on where data **changes**, a small countable set of places, so they catch the ordinary mistake of shipping a data change without a tool. They **catch mistakes, not deliberate evasion**: the scan reads names, not types, and its known holes are listed in the #814 addendum. An action that only changes the view (zoom, an overlay, the 3D camera) has no such chokepoint: **G7 only forces a declaration, it cannot prove the declaration true.** |
+| Limits of the gates | G1 to G6 anchor on where data **changes**, a small countable set of places, so they catch the ordinary mistake of shipping a data change without a tool. They **catch mistakes, not deliberate evasion**: the scan reads names, not types, and its known holes are listed in §8.38. An action that only changes the view (zoom, an overlay, the 3D camera) has no such chokepoint: **G7 only forces a declaration, it cannot prove the declaration true.** |
 | Exemptions | An action that deliberately has no tool needs an entry with a category from a **closed list** and a written reason. CI fails when the list grows unless the pull request carries the GitHub label **`agent-parity-exemption`**, which only the owner applies; agents never apply it. The label is a visible barrier, not a lock: what counts is that the owner merges by hand. |
 | Never exposed | No tool may read or change the Agent API's own settings (enabled, port, allow writes, token) or any stored API key. An agent must never be able to give itself access. |
 | Compatibility | Existing tools keep their names, parameters, defaults, return types and description texts. Multi-object variants are new tools with plural names. The golden surface snapshot `tests/data/agent_api_surface.json` (written by `scripts/snapshot_agent_surface.py`, checked by `tests/unit/test_agent_api_surface.py`) lists every tool, resource and prompt as it goes on the wire, plus the server name and instructions, in three configurations (writes off; writes on with the token; writes switched on without a token, a `build_server` guard the app itself never reaches because it regenerates an empty token), so every change to that listing is visible in a pull request. It does not cover behaviour (what a call does, the per-call token check, transport security) or the initialize result; tool tests own those. It is valid for the toolchain it records (Python minor version, `mcp`, `pydantic`): Python 3.13 and later strip docstring indentation, which changes every multi-line description, so when the surface differs under a different toolchain the check says the difference may be the toolchain's instead of printing a diff; an identical surface passes whatever the toolchain. A regeneration caused only by a toolchain move (a lock refresh, a new CI Python) is allowed when the pull request says so, and is never combined with a source change to the surface. The one exception is the next row. |
@@ -257,24 +257,9 @@ How the gates in the decision table were built (§8.38 is the how-to; the tests 
   constructor or another type's annotation is not the store; `image` is listed in
   `FOREIGN_RECEIVERS`). Counts are keyed by class and method name, never by file, so moving code
   does not trip a gate.
-- **Known holes** (each pinned by an `xfail(strict=True)` test in
-  `tests/unit/test_agent_parity.py`, so the day one closes the test fails and these lists are
-  updated; §8.38 repeats them):
-  - a command class held in a dict and called through it (`KINDS["move"](...)`);
-  - `setattr(get_settings(), "language", ...)` and any other `setattr` write;
-  - `getattr(x, name)` with a computed name;
-  - a push or write moved from one site to another: counts are per class or method name, so
-    one removed and one added cancel out;
-  - a common store mutator (`add`, `save`) in a module that never names the store, or on a
-    receiver read as something else (a Protocol or alias annotation, a CamelCase wrapper, a name
-    shared with a set or list elsewhere in the module, the globally foreign `image`);
-  - a common store mutator inside the store's own module;
-  - a `providers.call(...)` that spreads `**kwargs` (G4 does not check it);
-  - a store written through a helper of another name imported from another module (the
-    detector knows `write`, `atomic_write`, `_atomic_write` and the standard write calls);
-  - a factory parameter called as a class (`def f(cls): cls(...)`);
-  - a dialog obtained from a helper and opened with `show()`/`open()` inside an operation (G6
-    refuses the package's dialog classes by construction or static call, and `exec()`).
+- **Known holes.** Each is pinned by an `xfail(strict=True)` test in
+  `tests/unit/test_agent_parity.py` (and one in `tests/unit/test_agent_parity_tools.py`), so the
+  day one closes its test fails; the list is kept in one place, §8.38 (Known holes).
 - **G4 reads the agent surface.** A tool's operation is the literal first argument of
   `providers.call("<operation>", ...)`. An operation counts as reached when any tool, resource or
   prompt calls it: `get_plant_lists` is read only through the resource `garden://plant-lists`,
