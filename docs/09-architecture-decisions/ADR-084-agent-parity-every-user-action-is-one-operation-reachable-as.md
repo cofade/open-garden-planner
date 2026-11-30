@@ -232,9 +232,10 @@ itself. It makes forgetting impossible; it cannot prove the declaration true.
   `.connect(`), `add_action_text`, one `connect:<signal>` per listed input signal (a constructor
   keyword such as `clicked=` included), `key:<Class.function>` (the set of `Qt.Key` names it
   refers to; a key table outside a function counts under its variable's name) and
-  `qml_input`. `quality/agent-parity-baseline-g7.json` holds them, shrink-only like every other
-  baseline: above fails, below fails until lowered with `--update-baseline`, which refuses to
-  raise a number.
+  `qml_input`. The `g7` section of `quality/agent-parity-baseline.json` holds them (a separate
+  file until the package integration folded it into #814's), shrink-only like every other
+  baseline: above fails, below fails until lowered with `scripts/check_agent_parity.py
+  --update-baseline`, which runs G7 with gates G1-G6 and refuses to raise a number.
 - **Decided by name, not type.** A `valueChanged` of an animation is counted (an accepted
   over-count). `addAction(x)` counts unless `x` reads as an existing action (a local bound to
   `QAction(...)`, `bind_action(...)` or `addAction(...)`, or a name containing `action`,

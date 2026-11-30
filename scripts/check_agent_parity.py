@@ -13,9 +13,12 @@ that the GUI and the MCP tool both call. These gates make the build enforce it:
   itself are not counted. A partition check keeps the store table complete.
 - **G3** counts the constructions of ``ChangePropertyCommand`` anywhere.
 - **G6** forbids dialogs and ``.exec(`` calls inside ``ui/operations/``.
+- **G7** (#815, ``scripts/agent_parity_gui_sources.py``) counts the GUI entry points
+  that do not declare their operation through ``ui/operations/binding.py``.
 
-The counts live in ``quality/agent-parity-baseline.json``, keyed by class and
-method name (never by file, so moving code does not trip a gate). A count above
+The counts live in ``quality/agent-parity-baseline.json`` (G7's in its ``g7``
+section), keyed by class and method name (never by file, so moving code does not
+trip a gate). A count above
 its number fails; a count below it fails too, until the file is lowered with
 ``--update-baseline``, so the file always states the truth. ``--update-baseline``
 only ever lowers numbers (it writes the file afresh when it does not exist).
@@ -47,6 +50,8 @@ from typing import Any
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from scripts.agent_parity_gui_sources import SECTION as G7_SECTION
+from scripts.agent_parity_gui_sources import check_g7, g7_counts, lower_g7
 from scripts.agent_parity_sources import (
     COMMAND_MODULES,
     COMMAND_ROOT,
@@ -574,7 +579,7 @@ def _validate_baseline(data: Any, tree: Tree) -> tuple[dict[str, dict[str, int]]
     if not isinstance(data, dict):
         return {}, [f"{BASELINE}: must be a JSON object"]
     errors: list[str] = []
-    allowed = {"_comment", "schema_version", "live_preview_exceptions", *SECTIONS}
+    allowed = {"_comment", "schema_version", "live_preview_exceptions", *SECTIONS, G7_SECTION}
     for key in sorted(set(data) - allowed):
         errors.append(f"{BASELINE}: unknown key {key!r}")
     if data.get("schema_version") != 1:
@@ -670,10 +675,19 @@ def run(root: Path) -> Report:
     errors += [problem] if problem else validate_exemptions(exemptions)
     if data is None and not problem:
         errors.append(f"{BASELINE}: missing; create it with --update-baseline")
+        # G7's scan findings (malformed declarations, unknown operations) still count.
+        errors += check_g7(root, baseline=g7_counts(root))
     elif data is not None:
         baseline, baseline_errors = _validate_baseline(data, tree)
         errors += baseline_errors
         errors += _compare(counts, baseline)
+        g7 = data.get(G7_SECTION) if isinstance(data, dict) else None
+        if isinstance(g7, dict):
+            errors += check_g7(root, baseline=g7)
+        else:
+            errors.append(
+                f"{BASELINE}: {G7_SECTION} must be an object of gate G7's counts (#815)"
+            )
     operations = sum(1 for _ in tree.operations())
     return Report(errors, counts, len(tree.modules), operations, len(commands))
 
@@ -703,6 +717,14 @@ def update_baseline(root: Path) -> tuple[list[str], bool]:
     }
     for section in SECTIONS:
         out[section] = dict(sorted(report.counts.sections[section].items()))
+    current_g7 = g7_counts(root)
+    old_g7 = data.get(G7_SECTION)
+    # run() above already refused a raised G7 number (its finding is blocking); a file
+    # written afresh starts from the current counts.
+    g7, refusals = lower_g7(current_g7, old_g7 if isinstance(old_g7, dict) else current_g7)
+    if refusals:
+        return [f"{BASELINE}: G7 {refusal}" for refusal in refusals], False
+    out[G7_SECTION] = g7
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(out, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return [], True
@@ -769,6 +791,7 @@ def compare_with_base(
                     f"{BASELINE}: {section}.{key} is {after} here and {before} on {base}. A "
                     "baseline number is never raised; build the change inside an operation"
                 )
+    errors += _g7_raised(old_data.get(G7_SECTION), new_data.get(G7_SECTION), base)
     old_live = {
         json.dumps(e, sort_keys=True) for e in old_data.get("live_preview_exceptions") or []
     }
@@ -778,6 +801,32 @@ def compare_with_base(
             errors.append(
                 f"{BASELINE}: the live-preview exception for {name!r} is new against {base}. "
                 f"Only the owner approves it, by applying the label {LABEL}"
+            )
+    return errors
+
+
+def _g7_raised(then: Any, now: Any, base: str) -> list[str]:
+    """G7's half of "numbers never rise": a count above the base's, or a key name a
+    handler did not test on the base. Nothing to compare when the base has no G7
+    section yet (the pull request that introduces it)."""
+    if not (isinstance(then, dict) and isinstance(now, dict)):
+        return []
+    errors: list[str] = []
+    for key in sorted(now):
+        before, after = then.get(key), now[key]
+        if isinstance(after, list):
+            gained = sorted(set(after) - set(before if isinstance(before, list) else ()))
+            if gained:
+                errors.append(
+                    f"{BASELINE}: {G7_SECTION}.{key} lists {', '.join(gained)} here but not on "
+                    f"{base}. A baseline number is never raised; declare the entry with "
+                    "ui/operations/binding.py"
+                )
+        elif isinstance(after, int) and after > (before if isinstance(before, int) else 0):
+            errors.append(
+                f"{BASELINE}: {G7_SECTION}.{key} is {after} here and "
+                f"{before if isinstance(before, int) else 0} on {base}. A baseline number is "
+                "never raised; declare the entry with ui/operations/binding.py"
             )
     return errors
 

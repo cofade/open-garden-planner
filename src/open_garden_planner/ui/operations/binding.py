@@ -10,12 +10,12 @@ three helpers, and each states exactly one of:
 
 ``scripts/agent_parity_gui_sources.py`` reads every declaration from the source
 without running it, so both values must be string literals. Sites that do not go
-through these helpers are counted against a shrink-only baseline
-(``quality/agent-parity-baseline-g7.json``). The declaration is forced, not proven:
-the gate makes forgetting impossible, it cannot check that the words are true.
+through these helpers are counted against a shrink-only baseline (the ``g7``
+section of ``quality/agent-parity-baseline.json``). The declaration is forced, not
+proven: the gate makes forgetting impossible, it cannot check that the words are true.
 
 An ``op=`` name is checked against the registry by a test
-(``tests/unit/test_agent_parity_g7.py``), not here at run time: the helpers only
+(``tests/unit/test_agent_parity.py``), not here at run time: the helpers only
 refuse a malformed declaration, so a production menu never fails to build over a
 registry lookup.
 

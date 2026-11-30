@@ -10,13 +10,17 @@ declaration true.
 
 Old sites that do not go through the helper are counted per name across the whole
 source tree (never per file or per line: a per-site key would collide on lambdas and
-shift with every edit). The counts live in ``quality/agent-parity-baseline-g7.json``
-and may only go down:
+shift with every edit). The counts live in the ``g7`` section of
+``quality/agent-parity-baseline.json``, beside gates G1-G3, and may only go down:
 
 * a count above its baseline fails (a new undeclared site);
 * a count below its baseline fails until the baseline is lowered with
-  ``--update-baseline``, so the file always states the truth;
-* ``--update-baseline`` refuses to raise any number.
+  ``python scripts/check_agent_parity.py --update-baseline``, so the file always
+  states the truth;
+* that command refuses to raise any number (:func:`lower_g7` is its G7 half).
+
+``scripts/check_agent_parity.py`` runs this gate with the others; running this
+script alone checks G7 only and lists sites (``--sites <key>``).
 
 What is counted (``src/open_garden_planner`` only, the helper module excluded):
 
@@ -84,8 +88,11 @@ PACKAGE = Path("src/open_garden_planner")
 #: The helper module, relative to :data:`PACKAGE`; its own ``QAction(`` and
 #: ``.connect(`` are the declared path, so they are not counted.
 HELPER_MODULE = "ui/operations/binding.py"
-#: The committed baseline, relative to the repository root.
-BASELINE = Path("quality/agent-parity-baseline-g7.json")
+#: The committed baseline shared with gates G1-G3, relative to the repository root;
+#: G7's counts are its ``g7`` section.
+BASELINE = Path("quality/agent-parity-baseline.json")
+#: The section of :data:`BASELINE` that holds G7's counts.
+SECTION = "g7"
 #: The operation registry and the bodies' package (#813), relative to the root.
 REGISTRY_MODULE = PACKAGE / "core/operations.py"
 OPERATIONS_PACKAGE = PACKAGE / "ui/operations"
@@ -112,7 +119,12 @@ HOW_TO_FIX = (
     "bind_signal, declare_key) with op=<operation name> or view_only=<reason>; "
     "never raise the baseline (docs/08-crosscutting-concepts/README.md section 8.9.23)."
 )
-LOWER = "lower the baseline with: python scripts/agent_parity_gui_sources.py --update-baseline"
+#: The same words gates G1-G3 use, which ``check_agent_parity.update_baseline`` reads
+#: as "a lowering, not a blocking finding".
+LOWER = (
+    "lower the baseline with --update-baseline "
+    "(python scripts/check_agent_parity.py --update-baseline)"
+)
 
 
 @dataclass(frozen=True)
@@ -434,11 +446,12 @@ def g7_counts(root: Path) -> dict[str, Any]:
 
 
 def load_baseline(root: Path) -> dict[str, Any]:
+    """The ``g7`` section of the committed baseline."""
     path = root / BASELINE
     data = json.loads(path.read_text(encoding="utf-8"))
-    section = data.get("counts")
+    section = data.get(SECTION) if isinstance(data, dict) else None
     if not isinstance(section, dict):
-        raise ValueError(f"{BASELINE}: expected a 'counts' mapping")
+        raise ValueError(f"{BASELINE.as_posix()}: expected a {SECTION!r} mapping of counts")
     return section
 
 
@@ -520,8 +533,8 @@ def unknown_operations(result: Scan, known: set[str]) -> list[str]:
 def check_g7(root: Path, baseline: Mapping[str, Any] | None = None) -> list[str]:
     """Every G7 finding for the tree at ``root``; empty when the gate passes.
 
-    ``baseline`` is the counts section; by default it is read from
-    ``quality/agent-parity-baseline-g7.json``.
+    ``baseline`` is the counts section; by default it is the ``g7`` section of
+    ``quality/agent-parity-baseline.json``.
     """
     result = scan(root)
     errors = list(result.problems)
@@ -536,15 +549,15 @@ def check_g7(root: Path, baseline: Mapping[str, Any] | None = None) -> list[str]
     return errors
 
 
-def update_baseline(root: Path) -> list[str]:
-    """Lower the committed baseline to the current counts; refuse to raise any.
+def lower_g7(
+    current: Mapping[str, Any], baseline: Mapping[str, Any]
+) -> tuple[dict[str, Any], list[str]]:
+    """The G7 section lowered to ``current``, or the refusals when a number would rise.
 
-    Returns the refusals (empty on success, when the file was written).
+    Returns ``(section, refusals)``; ``section`` is empty whenever ``refusals`` is not.
+    Writes nothing: ``check_agent_parity.update_baseline`` is the one writer of the
+    shared file.
     """
-    path = root / BASELINE
-    data = json.loads(path.read_text(encoding="utf-8"))
-    baseline = data["counts"]
-    current = g7_counts(root)
     refusals: list[str] = []
     for key in sorted(set(current) | set(baseline)):
         now, then = current.get(key), baseline.get(key)
@@ -555,18 +568,16 @@ def update_baseline(root: Path) -> list[str]:
         elif int(now or 0) > int(then or 0):
             refusals.append(f"{key}: would raise {then or 0} to {now}")
     if refusals:
-        return refusals
-    data["counts"] = {k: v for k, v in current.items() if v or k in COUNT_KEYS}
-    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    return []
+        return {}, refusals
+    return {k: v for k, v in current.items() if v or k in COUNT_KEYS}, []
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Gate G7 (#815): GUI entry points declare.")
-    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
-    parser.add_argument(
-        "--update-baseline", action="store_true", help="lower the baseline; never raises"
+    parser = argparse.ArgumentParser(
+        description="Gate G7 (#815): GUI entry points declare. Lower the baseline with "
+        "python scripts/check_agent_parity.py --update-baseline."
     )
+    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--sites", metavar="KEY", help="list every undeclared site of KEY")
     args = parser.parse_args(argv)
     root = args.root.resolve()
@@ -575,11 +586,6 @@ def main(argv: list[str] | None = None) -> int:
             if site.key == args.sites:
                 print(f"{site.file}:{site.line}: {site.key} {site.detail}".rstrip())
         return 0
-    if args.update_baseline:
-        refusals = update_baseline(root)
-        for refusal in refusals:
-            print(f"refused: {refusal}; a baseline number is never raised. {HOW_TO_FIX}")
-        return 1 if refusals else 0
     errors = check_g7(root)
     for error in errors:
         print(error)

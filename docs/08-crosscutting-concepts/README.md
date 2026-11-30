@@ -1546,18 +1546,19 @@ the operation it triggers, or why it changes no data. Build it through
 - **Translate at the call site.** The helpers never call `tr`; keep `self.tr(...)` or
   `QCoreApplication.translate(...)` where it was, so the catalog key and its context do not
   change.
-- **Old sites are counted, not migrated.** `quality/agent-parity-baseline-g7.json` holds the
-  undeclared sites per name (`qaction`, `qshortcut`, `add_action_text`, `connect:<signal>`,
+- **Old sites are counted, not migrated.** The `g7` section of
+  `quality/agent-parity-baseline.json` (shared with gates G1-G3) holds the undeclared sites per
+  name (`qaction`, `qshortcut`, `add_action_text`, `connect:<signal>`,
   `key:<Class.function>`, `qml_input`). A new raw site fails the "Test" check; converting one
   fails until the baseline is lowered with
-  `python scripts/agent_parity_gui_sources.py --update-baseline`, which never raises a number.
-  `--sites <key>` lists every counted site of a key. Convert a domain's sites when that domain's
+  `python scripts/check_agent_parity.py --update-baseline`, which never raises a number and
+  runs G7 with the other gates. `python scripts/agent_parity_gui_sources.py --sites <key>` lists every counted site of a key. Convert a domain's sites when that domain's
   parity issue is done, not all at once.
 - **What it cannot do.** The declaration is forced, not proven true; the scanner decides by
   names, not types (see the ADR-084 addendum for the accepted over-counts and holes).
 
 The Garden menu (`_setup_garden_menu` in `app/application.py`) is the worked example. Tests:
-`tests/unit/test_agent_parity_g7.py` (counts, planted violations, operation names),
+`tests/unit/test_agent_parity.py` (its G7 half: counts, planted violations, operation names),
 `tests/unit/test_action_binding.py` (the helpers),
 `tests/integration/test_garden_menu_declarations.py` (the menu behaves as before).
 
