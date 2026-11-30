@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import datetime
+
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -29,6 +31,18 @@ from tests.records_helpers import (
     save_plan,
     write_image,
 )
+
+
+#: "Today" for the record tools, pinned apart from the plan date: an add without a date
+#: takes TODAY, as the dialogs do (package-2 review), not the plan date.
+TODAY = datetime.date(2026, 11, 30)
+
+
+@pytest.fixture(autouse=True)
+def _pinned_today(monkeypatch: pytest.MonkeyPatch) -> None:
+    from open_garden_planner.ui.operations import garden
+
+    monkeypatch.setattr(garden, "_today", lambda: TODAY)
 
 
 @pytest.fixture
@@ -81,7 +95,7 @@ def test_add_creates_the_pin_and_the_note_in_one_undo_step(ctx: OpContext) -> No
     assert ctx.command_manager.undo_depth == before[1] + 1
     note = ctx.project_manager.get_journal_note(result["record_id"])
     assert (note.text, note.date, note.scene_x, note.scene_y) == (
-        "  Frogs returned", PLAN_DATE.isoformat(), 400.0, 300.0)
+        "  Frogs returned", TODAY.isoformat(), 400.0, 300.0)
     pin = _pin(ctx, result["pin_id"])
     assert (pin.note_id, pin.scenePos().x(), pin.scenePos().y()) == (note.id, 400.0, 300.0)
     assert pin.layer_id == ctx.scene.active_layer.id, "the pin lands on the active layer"
@@ -329,3 +343,12 @@ def test_save_and_reload_keeps_the_note_and_the_moved_pin(ctx: OpContext, tmp_pa
     pins = [i for i in scene.items() if isinstance(i, JournalPinItem)]
     assert [(p.note_id, p.scenePos().x(), p.scenePos().y()) for p in pins] == [
         (added["record_id"], 900.0, 800.0)]
+
+
+def test_edit_refuses_an_empty_date(ctx: OpContext) -> None:
+    note_id = _add(ctx)["record_id"]
+    before = _state(ctx)
+    with pytest.raises(OperationRefused) as refused:
+        _edit(ctx, note_id, date="")
+    assert refused.value.code == "empty_date"
+    assert _state(ctx) == before

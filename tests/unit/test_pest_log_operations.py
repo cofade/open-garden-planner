@@ -6,6 +6,8 @@ plan, the undo stack and the disk untouched.
 
 from __future__ import annotations
 
+import datetime
+
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +31,18 @@ from tests.records_helpers import (
     save_plan,
     write_image,
 )
+
+
+#: "Today" for the record tools, pinned apart from the plan date: an add without a date
+#: takes TODAY, as the dialogs do (package-2 review), not the plan date.
+TODAY = datetime.date(2026, 11, 30)
+
+
+@pytest.fixture(autouse=True)
+def _pinned_today(monkeypatch: pytest.MonkeyPatch) -> None:
+    from open_garden_planner.ui.operations import garden
+
+    monkeypatch.setattr(garden, "_today", lambda: TODAY)
 
 
 @pytest.fixture
@@ -103,11 +117,11 @@ def test_add_on_every_kind_of_bed_is_one_undo_step(ctx: OpContext, object_type: 
     assert ctx.project_manager.get_pest_log_history(target).records[0].id == result["record_id"]
 
 
-def test_add_on_a_plant_defaults_the_date_to_the_plan_date(ctx: OpContext) -> None:
+def test_add_on_a_plant_defaults_the_date_to_today_as_the_dialog_does(ctx: OpContext) -> None:
     target = add_plant(ctx)
     _add(ctx, target, entry_type="disease")
     record = ctx.project_manager.get_pest_log_history(target).records[0]
-    assert record.date == PLAN_DATE.isoformat()
+    assert record.date == TODAY.isoformat() != PLAN_DATE.isoformat()
     assert record.entry_type == "disease"
 
 
@@ -324,3 +338,14 @@ def test_save_and_reload_keeps_the_entries(ctx: OpContext, tmp_path: Path) -> No
     assert isinstance(record, PestLogRecord)
     assert (record.id, record.name, record.entry_type, record.severity, record.resolved) == (
         added["record_id"], "Mildew", "disease", "high", True)
+
+
+def test_edit_refuses_an_empty_date(ctx: OpContext) -> None:
+    """``date=""`` on an edit used to become the plan date silently (package-2 review)."""
+    target = add_plant(ctx)
+    record_id = _add(ctx, target)["record_id"]
+    before = _state(ctx)
+    with pytest.raises(OperationRefused) as refused:
+        _edit(ctx, target, record_id, date="")
+    assert refused.value.code == "empty_date"
+    assert _state(ctx) == before

@@ -119,6 +119,30 @@ def _parse_agent_date(
         ) from None
 
 
+def _today() -> datetime.date:
+    """Today's local date: the default date of a new soil, pest, harvest or journal record.
+
+    The record dialogs default to ``date.today()`` (the issue's "default today"), not to
+    the plan's simulated date, and the tools do the same (package-2 review). A seam so the
+    tests can pin "today" apart from the plan date.
+    """
+    return datetime.date.today()
+
+
+def _edit_date(value: str, field: str) -> str:
+    """The ISO date an EDIT sets: ``None`` is "keep" (handled by the caller), and an empty
+    text is refused instead of silently becoming some default (package-2 review)."""
+    from open_garden_planner.core.operations import OperationRefused
+
+    if isinstance(value, str) and not value.strip():
+        raise OperationRefused(
+            "empty_date",
+            f"{field} is empty. Pass a date as YYYY-MM-DD, or leave {field} out to keep "
+            "the record's date.",
+        )
+    return _parse_agent_date(value, _today(), field).isoformat()
+
+
 @operation(domain="garden", effect="read", gate="open")
 def suggest_companions(
     ctx: OpContext,
@@ -1383,7 +1407,7 @@ def add_pest_log(
         )
     kind = records.require_choice(entry_type, "entry_type", ENTRY_TYPES)
     level = records.require_choice(severity, "severity", SEVERITIES)
-    date_text = _parse_agent_date(date, ctx.plan_date(), "date").isoformat()
+    date_text = _parse_agent_date(date, _today(), "date").isoformat()
     treatment_text = records.require_text(treatment, "treatment")
     notes_text = records.require_text(notes, "notes")
     solved = records.require_flag(resolved, "resolved")
@@ -1443,7 +1467,7 @@ def edit_pest_log(
     if severity is not None:
         changes["severity"] = records.require_choice(severity, "severity", SEVERITIES)
     if date is not None:
-        changes["date"] = _parse_agent_date(date, ctx.plan_date(), "date").isoformat()
+        changes["date"] = _edit_date(date, "date")
     if treatment is not None:
         changes["treatment"] = records.require_text(treatment, "treatment")
     if notes is not None:
@@ -1521,7 +1545,7 @@ def add_harvest_record(
         raise OperationRefused(
             "empty_unit", "unit must name what the quantity is counted in, for example 'kg'."
         )
-    date_text = _parse_agent_date(date, ctx.plan_date(), "date").isoformat()
+    date_text = _parse_agent_date(date, _today(), "date").isoformat()
     quality_text = records.require_text(quality, "quality")
     notes_text = records.require_text(notes, "notes")
     photo = None if photo_file is None else records.check_photo_file(ctx, photo_file)
@@ -1575,7 +1599,7 @@ def edit_harvest_record(
             )
         changes["unit"] = stored_unit_key(unit_text)
     if date is not None:
-        changes["date"] = _parse_agent_date(date, ctx.plan_date(), "date").isoformat()
+        changes["date"] = _edit_date(date, "date")
     if quality is not None:
         changes["quality"] = records.require_text(quality, "quality")
     if notes is not None:
@@ -1675,7 +1699,15 @@ def edit_soil_test(
     existing = records.find_record(ctx.soil_service.get_history(target_id).records, record_id)
     if existing is None:
         raise records.no_soil_record(target_id, record_id)
-    if existing.mode == "lab":
+    if test_date is not None:
+        _edit_date(test_date, "test_date")
+    # A record from before the ``mode`` field defaults to "kit": one with any ppm value is
+    # a laboratory test whatever its mode says (package-2 review).
+    has_ppm = any(
+        getattr(existing, f"{name}_ppm", None) is not None
+        for name in ("n", "p", "k", "ca", "mg", "s")
+    )
+    if existing.mode == "lab" or has_ppm:
         raise OperationRefused(
             "lab_record",
             "This soil test was entered from a laboratory report (mode 'lab'). Its ppm "
@@ -1762,7 +1794,7 @@ def add_journal_note(
     body = records.require_text(text, "text").rstrip()
     if not body.strip():
         raise OperationRefused("empty_text", "text must say what the note is about.")
-    date_text = _parse_agent_date(date, ctx.plan_date(), "date").isoformat()
+    date_text = _parse_agent_date(date, _today(), "date").isoformat()
     try:
         creation_target_layer(ctx)  # a locked active layer refuses before the photo is copied
     except ValueError as exc:
@@ -1804,7 +1836,7 @@ def edit_journal_note(
             raise OperationRefused("empty_text", "text must say what the note is about.")
         changes["text"] = body
     if date is not None:
-        changes["date"] = _parse_agent_date(date, ctx.plan_date(), "date").isoformat()
+        changes["date"] = _edit_date(date, "date")
     photo = records.plan_photo_change(ctx, photo_file, remove_photo, existing.photo_path, changes)
     if not changes and photo is None:
         raise OperationRefused(

@@ -1041,7 +1041,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 name: What was seen, for example 'Aphids'. Required.
                 entry_type: 'pest' (default) or 'disease'.
                 severity: 'low' (default), 'medium' or 'high'.
-                date: ISO date; defaults to the plan's current date.
+                date: ISO date; defaults to today (as the dialog does).
                 treatment: Treatment applied, free text.
                 notes: Free text.
                 resolved: True if the issue is already dealt with.
@@ -1103,7 +1103,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 name: New name, or omit to keep.
                 entry_type: 'pest' or 'disease', or omit to keep.
                 severity: 'low', 'medium' or 'high', or omit to keep.
-                date: ISO date, or omit to keep.
+                date: ISO date, or omit to keep (an empty text is refused).
                 treatment: New treatment text ('' clears it), or omit to keep.
                 notes: New notes ('' clears them), or omit to keep.
                 resolved: True or False, or omit to keep.
@@ -1198,7 +1198,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 target_id: UUID of the bed or plant harvested (from list_objects).
                 quantity: Amount harvested, above 0.
                 unit: Unit key, default 'kg'.
-                date: ISO date; defaults to the plan's current date.
+                date: ISO date; defaults to today (as the dialog does).
                 quality: Free text, for example 'excellent, sweet'.
                 notes: Free text.
                 photo_file: Absolute path of an image to attach, or omit.
@@ -1255,7 +1255,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 record_id: The entry's record_id from list_harvest_records.
                 quantity: New amount, above 0, or omit to keep.
                 unit: New unit key, or omit to keep.
-                date: ISO date, or omit to keep.
+                date: ISO date, or omit to keep (an empty text is refused).
                 quality: New text ('' clears it), or omit to keep.
                 notes: New text ('' clears it), or omit to keep.
                 photo_file: Absolute path of an image to attach instead, or omit.
@@ -1339,9 +1339,10 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             values are not accepted.
 
             Refused, leaving the plan and the undo stack untouched, when the test is not
-            found (see list_soil_tests); its mode is 'lab' (a test entered from a
-            laboratory report: its ppm values are edited in the Soil Test dialog; delete it
-            and record the kit readings instead); a value is invalid; bed_id is unknown or
+            found (see list_soil_tests); its mode is 'lab' or it carries any ppm value (a
+            test entered from a laboratory report: its ppm values are edited in the Soil
+            Test dialog; delete it and record the kit readings instead); a value is
+            invalid or test_date is empty; bed_id is unknown or
             names an object that holds no soil; or the values equal the stored ones.
 
             Pass bed_id=None for a plan-wide default test, as in record_soil_test.
@@ -1359,7 +1360,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 mg_level: Magnesium kit level, 0-2.
                 s_level: Sulfur kit level, 0-2.
                 soil_texture: sandy, loamy, clayey or compacted.
-                test_date: ISO date; omit to keep the test's date.
+                test_date: ISO date; omit to keep the test's date (an empty text is refused).
                 notes: Free-text detail.
             """
             result = await anyio.to_thread.run_sync(
@@ -1453,7 +1454,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 x: East coordinate in scene cm, on the canvas.
                 y: North coordinate in scene cm (larger is further north), on the canvas.
                 text: The note. Required.
-                date: ISO date; defaults to the plan's current date.
+                date: ISO date; defaults to today (as the dialog does).
                 photo_file: Absolute path of an image to attach, or omit.
             """
             result = await anyio.to_thread.run_sync(
@@ -1495,7 +1496,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             Args:
                 note_id: The note's note_id from list_journal_notes.
                 text: New text, or omit to keep.
-                date: ISO date, or omit to keep.
+                date: ISO date, or omit to keep (an empty text is refused).
                 photo_file: Absolute path of an image to attach instead, or omit.
                 remove_photo: True to detach the photo.
             """

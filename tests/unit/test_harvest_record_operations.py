@@ -4,6 +4,8 @@ derives it, the linked journal note kept in step, every refusal changing nothing
 
 from __future__ import annotations
 
+import datetime
+
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -31,6 +33,18 @@ from tests.records_helpers import (
 )
 
 TOMATO = {"scientific_name": "Solanum lycopersicum", "common_name": "Tomato"}
+
+
+#: "Today" for the record tools, pinned apart from the plan date: an add without a date
+#: takes TODAY, as the dialogs do (package-2 review), not the plan date.
+TODAY = datetime.date(2026, 11, 30)
+
+
+@pytest.fixture(autouse=True)
+def _pinned_today(monkeypatch: pytest.MonkeyPatch) -> None:
+    from open_garden_planner.ui.operations import garden
+
+    monkeypatch.setattr(garden, "_today", lambda: TODAY)
 
 
 @pytest.fixture
@@ -103,14 +117,14 @@ def test_the_species_of_a_bed_falls_back_to_its_name_then_its_type(ctx: OpContex
     assert ctx.project_manager.get_harvest_history(named).species_name == "South bed"
 
 
-def test_the_date_defaults_to_the_plan_date_and_a_second_entry_keeps_the_species(
+def test_the_date_defaults_to_today_and_a_second_entry_keeps_the_species(
     ctx: OpContext,
 ) -> None:
     plant = add_plant(ctx, TOMATO)
     _add(ctx, plant)
     _add(ctx, plant, quantity=1.5, unit="lb")
     history = ctx.project_manager.get_harvest_history(plant)
-    assert [r.date for r in history.records] == [PLAN_DATE.isoformat()] * 2
+    assert [r.date for r in history.records] == [TODAY.isoformat()] * 2
     assert [r.unit for r in history.records] == ["kg", "lb"]
     assert history.species_name == "Tomato"
 
@@ -280,3 +294,13 @@ def test_save_and_reload_keeps_the_entries_and_their_notes(ctx: OpContext, tmp_p
         added["record_id"], 2.5, "bunch", "fine")
     assert history.species_name == "Tomato"
     assert reloaded.get_journal_note(record.journal_note_id) is not None
+
+
+def test_edit_refuses_an_empty_date(ctx: OpContext) -> None:
+    plant = add_plant(ctx, TOMATO)
+    record_id = _add(ctx, plant)["record_id"]
+    before = (ctx.project_manager.harvest_logs, ctx.command_manager.undo_depth)
+    with pytest.raises(OperationRefused) as refused:
+        _edit(ctx, plant, record_id, date="")
+    assert refused.value.code == "empty_date"
+    assert (ctx.project_manager.harvest_logs, ctx.command_manager.undo_depth) == before

@@ -244,3 +244,28 @@ def test_a_test_recorded_with_an_upper_case_id_is_reachable_by_the_new_tools(ctx
     result = delete_soil_test(ctx, record_id=listed["records"][0]["record_id"], bed_id=bed.upper())
     assert result["undo_description"] == "Delete soil test"
     assert list_soil_tests(ctx, bed_id=bed.upper())["records"] == []
+
+
+def test_edit_refuses_an_old_kit_record_that_carries_ppm(ctx: OpContext) -> None:
+    """Records from before the mode field default to "kit"; one with ppm values is a lab
+    record whatever its mode says, so its ppm cannot be contradicted (package-2 review)."""
+    bed = add_bed(ctx)
+    old = SoilTestRecord(date="2026-04-01", ph=6.0, n_level=2, k_ppm=180.0, mode="kit")
+    add_soil_record(ctx, bed, old)
+    before = _state(ctx)
+    with pytest.raises(OperationRefused) as refused:
+        _edit(ctx, old.id, bed, ph=7.0)
+    assert refused.value.code == "lab_record"
+    assert _state(ctx) == before
+
+
+def test_edit_refuses_an_empty_test_date(ctx: OpContext) -> None:
+    """An empty date on an EDIT is refused, never read as "keep" or "today"."""
+    bed = add_bed(ctx)
+    _record(ctx, bed)
+    record_id = _first_id(ctx, bed)
+    before = _state(ctx)
+    with pytest.raises(OperationRefused) as refused:
+        _edit(ctx, record_id, bed, ph=7.0, test_date="")
+    assert refused.value.code == "empty_date"
+    assert _state(ctx) == before
