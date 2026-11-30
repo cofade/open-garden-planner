@@ -322,7 +322,7 @@ window system, runs under xvfb.
 
 | Job key | Check name | Platform | Behavior |
 |---|---|---|---|
-| `agent-context` | Agent context parity | Linux | Root instructions and mirrored agent context; external action pins; the agent parity gates G1-G3 and G6 (`scripts/check_agent_parity.py --exemptions-vs-base`, #814): on a pull request it also fetches the base branch and fails when the exemption list grew without the owner's `agent-parity-exemption` label or a baseline number rose. The `pull_request` trigger lists `labeled` and `unlabeled`, so applying the label re-runs CI |
+| `agent-context` | Agent context parity | Linux | Root instructions and mirrored agent context; external action pins; the agent parity gates G1-G4, G6 and G7 (`scripts/check_agent_parity.py --exemptions-vs-base`, #814): on a pull request it also fetches the base branch and fails when the exemption list grew without the owner's `agent-parity-exemption` label or a baseline number rose. The `pull_request` trigger lists `labeled` and `unlabeled`, so applying the label re-runs CI |
 | `lint` | Lint | Linux | Ruff over source, tests and scripts |
 | `test-shards` | Test partition (0/1/2/3) | Linux matrix | The default (non-perf) pytest suite with Qt offscreen in four disjoint test-ID hash partitions (`scripts/ci_shard.py`), each with four xdist workers; each uploads its `--durations=0` report (#1051) |
 | `test-perf` | Test performance | Linux | Source-derived translation gate for all registered locales, then all perf-marked tests alone at `-n 0` (#1051) |

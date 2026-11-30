@@ -1564,6 +1564,9 @@ The Garden menu (`_setup_garden_menu` in `app/application.py`) is the worked exa
 
 ## 8.10 Integration Test Policy
 
+> **Agent parity (§8.38).** A new user action also needs its parity scenario in
+> `tests/parity/scenarios/<domain>.py`; the harness proves its undo step over real MCP.
+
 **Worker responsiveness.** Control an in-flight interval instead of counting timer
 ticks over an uncontrolled computation duration. Hold the real worker at an Event,
 assert GUI heartbeat delivery and a different execution thread while the request
@@ -4320,6 +4323,9 @@ The generic bounded arithmetic evaluator that the format used survives as
 Smart-Symbol API.
 
 ## 8.19 Agent API — Embedded MCP Server & Thread Marshaling (US-D1.1–D1.6, D2.0–D2.6, D3.1–D3.4, ADR-033/034/035/036)
+
+> **Every tool runs through an operation** (ADR-084), and gates G1-G7 enforce that a
+> new GUI action ships with its tool and scenario: see §8.38.
 
 The app can host an **MCP server over streamable-HTTP** so AI agents read the
 plan currently open in the GUI and, behind the D2 write gate, edit it (epic
@@ -11105,3 +11111,95 @@ any machine: `tests/integration/test_sun_overlay_cache.py` (including `TestTimel
 `tests/integration/test_sprite_cache_teardown.py`, `TestPanIsCheap` and
 `TestALargeViewportKeepsItsSprites` in `tests/integration/test_canvas_sharpness.py`
 and `TestViewportChangesDoNotRender` in `tests/unit/test_minimap_widget.py`.
+
+## 8.38 Agent parity gates (#814, #815, ADR-084)
+
+Every user action is one operation in `ui/operations/` that the GUI handler and its MCP
+tool both call. Seven gates make the build enforce it; each has planted-violation tests
+(`tests/unit/test_agent_parity.py`, `tests/unit/test_agent_parity_tools.py`) and none can
+be switched off by a flag, a variable or a marker. They read names, not types: they **catch
+mistakes, not deliberate evasion** (Known holes below).
+
+| Gate | Checks | Where |
+|---|---|---|
+| G1 | `Command` constructions and `execute`/`register_applied`/`register_applied_with_membership` calls outside `ui/operations/`, counted per class and method | `scripts/check_agent_parity.py` |
+| G2 | writes that bypass the undo stack outside `ui/operations/` (`ProjectManager` mutators, `mark_dirty`, the app-wide stores, `AppSettings` setters); a new store class fails until listed | same |
+| G3 | `ChangePropertyCommand` constructions (frozen) | same |
+| G4 | every tool names a registered operation; every operation is reached by a tool, resource or prompt, or exempted; no dead exemption; each call names only real operation parameters and every required one (an optional one left out passes: `delete_object`'s `delete_contained_plants` is a known gap, #817; a constant such as `add_manual_task`'s `task_id=None` passes too: G4 proves the name, not that the agent controls the value); a resource or prompt may reach only a read operation | `scripts/agent_parity_tools.py` |
+| G5 | every registered tool has a scenario that proves it over real MCP | `tests/parity/` |
+| G6 | inside `ui/operations/`: no Qt dialog class, no dialog class of the package (QDialog subclasses found by AST) and no `.exec(` | `scripts/check_agent_parity.py` |
+| G7 | new GUI entry points declare `op=` or `view_only=` (§8.9.23) | `scripts/agent_parity_gui_sources.py` |
+
+**Baselines only shrink.** `quality/agent-parity-baseline.json` holds G1-G3 and G7's counts of
+old sites, keyed by class or method name, never by file. A count above its number fails; a
+count below fails until `python scripts/check_agent_parity.py --update-baseline`, which never
+raises a number. The same file holds one list:
+
+- `live_preview_exceptions`: a drag that has already changed the item and registers its command
+  at mouse release (the resize and rotate handles today). An entry names one function and the
+  command classes it constructs, and is valid only for a class some operation also pushes
+  (built under `ui/operations/` or recorded in `tests/parity/observed_commands.json`). It
+  exempts those constructions and only the pushes whose command is visibly built from one of
+  them in that function (`cmd = ResizeItemCommand(...)`, then a push of `cmd`); any other push
+  there stays counted. The vertex
+  handles, the curve edit and the property spin-box merge do not construct their command
+  themselves or push a class no operation pushes yet, so they stay counted.
+
+There is no exemption table for parameters (owner decision, ADR-084 #814 addendum).
+
+**Exemptions.** `quality/agent-parity-exemptions.json` lists operations that deliberately have
+no tool, with a category from the closed list `security`, `os_dialog`, `help`, `process` and a
+reason. In a pull request the CI step `check_agent_parity.py --exemptions-vs-base` fails when an
+entry is added without the label `agent-parity-exemption`. The label is a visible barrier, not a
+lock: the control that counts is that the owner merges by hand. Agents never apply it.
+
+**The scenario harness (G5).** `tests/parity/harness.py` builds one real `GardenPlannerApp` per
+domain test, serves its production provider graph with writes on and a token, and keeps one
+MCP client session in one thread. Each scenario (set-up, call, checks, declared refusals,
+optional variants) states only what is particular to its tool; the harness asserts what the
+operation's declaration implies: for `one_step`, one push, depth +1, the document (marked clean
+just before) dirty, one undo restores the `ProjectManager.snapshot_dict` plan and one redo
+reapplies it; for `not_undoable`, no push (a read also leaves the plan and depth alone); for a
+refusal, the plan, both stacks (command by command) and the pushes are unchanged, and one
+refusal per domain runs with a step on the redo stack. A refusal's match is a phrase of the
+operation's own sentence, three words or more. `tests/parity/test_harness_self.py` breaks a real
+operation once per assertion and proves the harness fails. Two snapshot keys are ignored, each with its reason (`agent_meta.is_dirty`,
+`metadata.modified`). The Command classes each tool pushed are compared with the committed
+`tests/parity/observed_commands.json`; regenerate it with
+`python -m tests.parity.regenerate_observed` and review the diff. Why one app per domain test
+and not per session: the root conftest deletes every top-level widget after each test and
+`--dist worksteal` interleaves other tests on the worker. The suite (the 8 domain tests, the
+harness self-test and the guards) took 10-18 s under `-n 6` across measurements on 2026-11-30.
+
+**Known holes.** Each is planted as an `xfail(strict=True)` test in
+`tests/unit/test_agent_parity.py`; the day one closes, its test fails and this list and the
+ADR-084 #814 addendum are updated.
+
+- a command class held in a dict and called through it (`KINDS["move"](...)`);
+- `setattr(...)` writes, `setattr(get_settings(), "language", ...)` among them;
+- `getattr(x, name)` with a computed name (a literal name is read as `x.<name>`);
+- a push or write moved from one site to another: counts are per name, so one removed and
+  one added cancel out;
+- a common store mutator (`add`, `save`) in a module that never names the store (in a module
+  that names the store's class or accessor it fails closed), or on a receiver the scan reads as
+  something else: annotated with a Protocol or alias, built by a CamelCase wrapper, sharing its
+  name with a set or list elsewhere in the module (bindings are per module, by name), or named
+  `image` (`FOREIGN_RECEIVERS` applies everywhere);
+- a common store mutator inside the store's own module (the rule is for the modules using it);
+- a `providers.call(...)` that spreads `**kwargs` (G4 cannot read its names);
+- a store written through a helper of another name imported from another module;
+- a factory parameter called as a class (`def f(cls): cls(...)`);
+- a dialog returned by a helper and opened with `show()`/`open()` inside an operation.
+
+**Runtime.** Serial (`-n 0`, one Windows machine, 2026-11-30): the two parity unit files take
+60-90 s (212 tests and 14 strict xfails; 322 s before G7 cached its per-file scan by content
+hash, as the G1-G3 scanner does); `tests/parity` takes about 36 s (17 tests: the 8 domain tests,
+the harness self-test and the guards). The planted-violation tests share one copy of the
+package per worker process (`shared_copy`), restored after each test.
+
+**Reading a failure.** Each line names the file and line, the gate, what it found and the
+fix. `has no tool`: add the tool in the same pull request (`ogp-agent-parity`). `is constructed
+N times outside ui/operations/, baseline M`: move the change into an operation; never raise
+the number. `has no parity scenario`: add it under `tests/parity/scenarios/`. `one undo did not
+restore the plan` lists the JSON paths that differ: that is a product defect, not a test to
+loosen.

@@ -156,6 +156,17 @@ CI note: integration tests run headless via `QT_QPA_PLATFORM=offscreen` (set ses
 
 `tests/integration/test_bed_context_menu.py` is the enforcement arm of §8.14: `BED_SHAPES` parametrises across **all eight** plant-parent factories (RectangleItem raised-bed, PolygonItem, EllipseItem, CircleItem garden-beds, container-rect, wall-planter, round-container, trellis) and asserts each `BedMenuActions` field, plus a source-level `inspect.getsource` check that every shape's `contextMenuEvent` routes through `build_bed_context_menu` + `dispatch_bed_action`. **When adding any bed/plant-parent action, §8.14's playbook step 6 is the linchpin: add one `assert actions.<new_field> is not None` to the parametrised test.** Skip it and the test stays green today but catches nothing tomorrow — that exact omission is why pest-log and succession features each shipped missing from some shapes (twice in three months, per §8.14).
 
+### The parity scenario suite — MUST extend, not just pass
+
+`tests/parity/` (gate G5, ADR-084, §8.38) holds one scenario per registered MCP tool, and
+`tests/parity/test_parity_scenarios.py` fails while a tool has none. **A new user action adds
+its scenario in `tests/parity/scenarios/<domain>.py`** (set-up, call, checks, refusals, and a
+`Variant` for the case one undo step gets wrong); the harness then proves its undo step over
+real MCP from the operation's declaration. Regenerate `tests/parity/observed_commands.json`
+with `python -m tests.parity.regenerate_observed` and review its diff: a Command class that
+appears or disappears there is a behaviour change. A scenario failure such as "one undo did not
+restore the plan" is a product defect; fix the product, never loosen the scenario.
+
 ### Rotated-item tests are mandatory for geometry mutations (the #218 lesson)
 
 Unrotated tests pass green while rotated behavior is completely broken: the #218 resize bug (circle diameter refusing to grow, center drift, ghost pixels) was invisible at 0° because the incoherent math degenerates to correct at identity rotation. Pattern to copy: `tests/integration/test_rotation_aware_resize.py` parametrises `_ANGLES = [0.0, 45.0, 215.0]` × shape × handle type. Rule: **any change that mutates item geometry (resize, reanchor, pivot, serialization of pos/center) gets test cases at ≥ two non-zero, non-axis-aligned angles.** Also assert the invariant `transformOriginPoint == rect().center()` after mutation (#219/#218 closure in §11.4).

@@ -12,7 +12,13 @@ that the GUI and the MCP tool both call. These gates make the build enforce it:
   inside a ``Command`` subclass (the undo path itself) and an object's calls on
   itself are not counted. A partition check keeps the store table complete.
 - **G3** counts the constructions of ``ChangePropertyCommand`` anywhere.
-- **G6** forbids dialogs and ``.exec(`` calls inside ``ui/operations/``.
+- **G4** (``scripts/agent_parity_tools.py``) pairs operations and tools: every tool
+  names a registered operation, every operation is reached by a tool (or resource or
+  prompt) or is exempted, no exemption is dead, and every call names only real
+  operation parameters and every required one.
+- **G5** is the parity scenario suite under ``tests/parity/`` (pytest; it needs the app).
+- **G6** forbids, inside ``ui/operations/``, Qt's dialog classes, the package's own
+  dialog classes (subclasses of ``DIALOG_BASES``, found by AST) and ``.exec(`` calls.
 - **G7** (#815, ``scripts/agent_parity_gui_sources.py``) counts the GUI entry points
   that do not declare their operation through ``ui/operations/binding.py``.
 
@@ -42,7 +48,8 @@ import os
 import shutil
 import subprocess
 import sys
-from collections.abc import Mapping
+from collections import Counter
+from collections.abc import Callable, Mapping, Set
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -55,6 +62,8 @@ from scripts.agent_parity_gui_sources import check_g7, g7_counts, lower_g7
 from scripts.agent_parity_sources import (
     COMMAND_MODULES,
     COMMAND_ROOT,
+    DIALOG_BASES,
+    DIALOG_NAMES,
     EXEC_NAMES,
     FOREIGN_RECEIVERS,
     MANAGER_RECEIVERS,
@@ -72,8 +81,10 @@ from scripts.agent_parity_sources import (
     Tree,
     in_operations,
     mentions,
+    module_facts,
     scan,
 )
+from scripts.agent_parity_tools import check_g4, scan_surface
 
 BASELINE = "quality/agent-parity-baseline.json"
 EXEMPTIONS = "quality/agent-parity-exemptions.json"
@@ -198,8 +209,62 @@ def _compute_bindings(module: ModuleFacts) -> dict[str, set[str]]:
     return bound
 
 
+#: Constructors whose result is never a store: the builtin containers. A call of a
+#: CamelCase name that is not a surface class (``QPainter(...)``) is foreign too.
+_BUILTIN_TYPES = frozenset(
+    {
+        "set", "list", "dict", "frozenset", "tuple", "str", "bytes", "bytearray", "int",
+        "float", "bool", "defaultdict", "OrderedDict", "Counter", "deque",
+    }
+)
+#: Annotations that say nothing about the type.
+_UNTYPED = ("Any", "object")
+
+
+def _foreign_names(module: ModuleFacts, surface_classes: set[str]) -> set[str]:
+    """Receiver names this module binds ONLY to things that are not a store.
+
+    Evidence per name: a literal, a builtin container or a CamelCase constructor that
+    is not a surface class (or a subclass of one), or an annotation that names no
+    surface (``painter: QPainter``, ``seen: set[str]``). A name with any other binding
+    (a plain function call, an unannotated parameter's value) stays unexplained.
+    Matched by name per module, like every other binding."""
+    tokens = surface_classes | {a for surface in SURFACES for a in surface.accessors}
+    evidence: dict[str, list[str | None]] = {}
+    for binding in module.bindings:
+        kind: str | None = None  # None: not foreign; "foreign"; or "=<source name>"
+        if binding.kind == "literal":
+            kind = "foreign"
+        elif binding.kind == "call":
+            value = binding.value
+            if value not in tokens and (value in _BUILTIN_TYPES or value[:1].isupper()):
+                kind = "foreign"
+        elif binding.kind == "annotation":
+            text = binding.value
+            if not any(mentions(text, name) for name in (*surface_classes, *_UNTYPED)):
+                kind = "foreign"
+        elif binding.kind == "name":
+            kind = "=" + binding.value
+        evidence.setdefault(binding.target, []).append(kind)
+    foreign: set[str] = set()
+    changed = True
+    while changed:
+        changed = False
+        for target, kinds in evidence.items():
+            if target not in foreign and all(
+                k == "foreign" or (k is not None and k[1:] in foreign) for k in kinds
+            ):
+                foreign.add(target)
+                changed = True
+    return foreign
+
+
 def _classify(
-    site: Site, surface: Surface, bound: Mapping[str, set[str]], own: set[str]
+    site: Site,
+    surface: Surface,
+    bound: Mapping[str, set[str]],
+    own: set[str],
+    foreign: Set[str] = frozenset(),
 ) -> str:
     """'match', 'internal', 'foreign' or 'unknown' for a write candidate."""
     receiver = site.receiver
@@ -216,7 +281,7 @@ def _classify(
     surfaces = bound.get(receiver, set())
     if surface.name in surfaces:
         return "match"
-    if surfaces:
+    if surfaces or receiver in foreign:
         return "foreign"
     return "unknown"
 
@@ -253,8 +318,9 @@ def _live_preview(
     """Validate the standing live-preview exception list of the baseline file.
 
     An entry exempts, inside ONE function, the constructions of the command
-    classes it names and the stack pushes of that function: a drag that has
-    already changed the item and only registers its command at mouse release.
+    classes it names and only the stack pushes whose command is visibly built from
+    one of them there (``_pushed_classes``): a drag that has already changed the item
+    and only registers its command at mouse release.
     An entry is allowed only for a command class that some operation also pushes
     (constructed under ``ui/operations/`` or observed by the parity scenarios in
     ``tests/parity/observed_commands.json``), so every exempted gesture has an
@@ -330,13 +396,41 @@ def _in_function(site: Site, function: str) -> bool:
     return site.function == function or site.function.startswith(function + ".")
 
 
-def _exempted(rel: str, site: Site, name: str | None, live: list[dict[str, Any]]) -> bool:
+def _pushed_classes(module: ModuleFacts, site: Site) -> set[str]:
+    """The classes a push's arguments are constructed from, in the push's function:
+    ``execute(Cmd(...))``, or ``cmd = Cmd(...)`` then ``execute(cmd)``. Empty when an
+    argument is anything else (a parameter, an attribute, a computed value)."""
+    found: set[str] = set()
+    for arg in site.args:
+        if arg.startswith("call:"):
+            found.add(arg[5:])
+        elif arg.startswith("name:"):
+            found |= {
+                callee for fn, target, callee in module.local_ctors
+                if fn == site.function and target == arg[5:]
+            }
+    return found
+
+
+def _exempted(
+    module: ModuleFacts, site: Site, name: str | None, live: list[dict[str, Any]],
+    commands: Mapping[str, object],
+) -> bool:
+    """Whether a live-preview entry exempts this site: a construction of a class the
+    entry names (``name``), or a push (``name`` None) whose pushed command is visibly
+    constructed from a class the entry names, inside the entry's function. A push of
+    anything else in that function stays counted."""
     for entry in live:
-        if (
-            entry["file"] == f"{PACKAGE}/{rel}"
-            and _in_function(site, entry["function"])
-            and (name is None or name in entry["commands"])
+        if not (
+            entry["file"] == f"{PACKAGE}/{module.rel}" and _in_function(site, entry["function"])
         ):
+            continue
+        if name is not None:
+            if name in entry["commands"]:
+                return True
+            continue
+        pushed = {cls for cls in _pushed_classes(module, site) if cls in commands}
+        if pushed and pushed <= set(entry["commands"]):
             return True
     return False
 
@@ -355,12 +449,14 @@ def _count(tree: Tree, live: list[dict[str, Any]]) -> tuple[Counts, list[str]]:
             if not outside:
                 continue
             if site.name in commands:
-                if not _exempted(rel, site, site.name, live):
+                if not _exempted(module, site, site.name, live, commands):
                     counts.add("G1_constructions", site.name, rel, site.line)
             elif site.name == STACK_HELPER:
-                if not _exempted(rel, site, None, live):
+                if not _exempted(module, site, None, live, commands):
                     counts.add("G1_stack_calls", site.name, rel, site.line)
-            elif site.name in STACK_METHODS and site.receiver is not None and site.nargs >= 1:
+            elif site.name in STACK_METHODS and site.receiver is not None and (
+                site.nargs >= 1 or site.reference
+            ):
                 receiver = site.receiver
                 if receiver in ("self", "cls") and _innermost(site) in managers:
                     continue  # the manager's own bookkeeping
@@ -375,7 +471,7 @@ def _count(tree: Tree, live: list[dict[str, Any]]) -> tuple[Counts, list[str]]:
                         "NOT_MANAGER_RECEIVERS there with the reason it is not the command manager"
                     )
                     continue
-                if not _exempted(rel, site, None, live):
+                if not _exempted(module, site, None, live, commands):
                     counts.add("G1_stack_calls", site.name, rel, site.line)
     errors += _count_writes(tree, counts, commands)
     return counts, errors
@@ -401,8 +497,18 @@ def _count_writes(tree: Tree, counts: Counts, commands: Mapping[str, object]) ->
             )
         return distinct[key]
 
+    surface_classes = set().union(*own.values())
+
+    def names_surface(module: ModuleFacts, surface: Surface) -> bool:
+        # The store's own module defines it (core/project.py fills a ProjectData
+        # from ProjectManager's fields); the rule is about the modules that use it.
+        return module.rel != surface.module and any(
+            token in (surface.cls, *surface.accessors) for _line, token in module.surface_refs
+        )
+
     for module in tree.outside_operations():
         bound = _bindings(module)
+        foreign = _foreign_names(module, surface_classes)
         candidates = [
             (site, site.name, False)
             for site in module.calls
@@ -420,16 +526,33 @@ def _count_writes(tree: Tree, counts: Counts, commands: Mapping[str, object]) ->
                     key = f"{surface.name}.{name}"
                 else:
                     continue
-                verdict = _classify(site, surface, bound, own[surface.name])
+                # The "bound only to something else" evidence relaxes only the rule for
+                # a COMMON name; a distinctive mutator keeps failing closed on it.
+                verdict = _classify(
+                    site, surface, bound, own[surface.name],
+                    frozenset() if distinctive(surface, name) else foreign,
+                )
                 if verdict == "match":
                     counts.add("G2_writes", key, module.rel, site.line)
-                elif verdict == "unknown" and distinctive(surface, name):
-                    spelled = f"{site.receiver}.{name}" + (" = ..." if is_store else "(...)")
+                    continue
+                if verdict != "unknown":
+                    continue
+                spelled = f"{site.receiver}.{name}" + (" = ..." if is_store else "(...)")
+                if distinctive(surface, name):
                     errors.append(
                         f"{PACKAGE}/{module.rel}:{site.line}: G2: cannot tell whether "
                         f"{spelled} writes {surface.name}. Fix: reach it through "
                         f"{_spellings(surface)} in this module, or add the receiver name to "
                         f"the {surface.name} entry of SURFACES in scripts/agent_parity_sources.py"
+                    )
+                elif names_surface(module, surface):
+                    errors.append(
+                        f"{PACKAGE}/{module.rel}:{site.line}: G2: cannot tell whether "
+                        f"{spelled} writes {surface.name}: {name} is a common method name and "
+                        f"this module names {surface.cls}. Fix: reach the store through "
+                        f"{_spellings(surface)}, or, when the receiver is not the store, "
+                        "annotate it with its own type, bind it to its constructor, or list it "
+                        "in FOREIGN_RECEIVERS with the reason (scripts/agent_parity_sources.py)"
                     )
     return errors
 
@@ -515,6 +638,22 @@ def _partition(tree: Tree) -> list[str]:
 
 def _g6(tree: Tree) -> list[str]:
     errors: list[str] = []
+    # The package's own dialog classes, found by AST (any depth of subclassing).
+    dialogs = set().union(*(tree.subclasses_of(base) for base in DIALOG_BASES)) - set(
+        DIALOG_NAMES
+    )
+    for module in tree.operations():
+        where = f"{PACKAGE}/{module.rel}"
+        for site in module.calls:
+            used = site.name if site.name in dialogs else (
+                site.receiver if site.receiver in dialogs else None
+            )
+            if used is not None:
+                errors.append(
+                    f"{where}:{site.line}: G6: an operation uses {used}, a dialog class of "
+                    "this package. Fix: an operation never opens a window; ask in the GUI "
+                    "handler and pass the answer as a parameter"
+                )
     for module in tree.operations():
         where = f"{PACKAGE}/{module.rel}"
         for line, name in module.dialog_refs:
@@ -633,8 +772,77 @@ def _known_key(
     return name in surface.mutators
 
 
-def _compare(counts: Counts, baseline: dict[str, dict[str, int]]) -> list[str]:
+#: How many sites a "count above the baseline" finding lists before "and N more".
+SITE_CAP = 10
+
+
+def _base_sites(root: Path, tree: Tree, live: list[dict[str, Any]]) -> Counts | None:
+    """The counts of the base: the head's facts with every file changed since the base
+    read back from git. The base is the merge base with ``origin/master`` (else
+    ``master``); without shared history (CI's depth-1 checkout of a pull request's merge
+    commit beside a depth-1 fetch of the base) it is that branch's own tip, whose tree
+    is all ``diff`` and ``show`` need. None when ``root`` is no git checkout (a planted
+    copy) or git fails."""
+    ref = ""
+    for base in ("origin/master", "master"):
+        if _git(root, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}").returncode:
+            continue
+        merge_base = _git(root, "merge-base", "HEAD", base)
+        ref = merge_base.stdout.strip() if merge_base.returncode == 0 else base
+        break
+    if not ref:
+        return None
+    changed = _git(root, "diff", "--name-only", ref, "--", PACKAGE)
+    untracked = _git(root, "ls-files", "--others", "--exclude-standard", "--", PACKAGE)
+    if changed.returncode != 0 or untracked.returncode != 0:
+        return None
+    modules = dict(tree.modules)
+    prefix = PACKAGE + "/"
+    for path in {*changed.stdout.split(), *untracked.stdout.split()}:
+        if not (path.startswith(prefix) and path.endswith(".py")):
+            continue
+        rel = path[len(prefix):]
+        try:
+            text = _at(root, ref, path)
+        except RuntimeError:
+            return None
+        if text is None:
+            modules.pop(rel, None)
+        else:
+            modules[rel] = module_facts(rel, text)
+    counts, _errors = _count(Tree(root, modules), live)
+    return counts
+
+
+def _lead_site(sites: list[str], base_sites: list[str] | None) -> str:
+    """The site a finding starts with: the first one in a file that has more such sites
+    than on the base (where the new site is), else the last one in scan order."""
+    if base_sites is not None:
+        def file_of(site: str) -> str:
+            return site.rsplit(":", 1)[0]
+
+        before = Counter(file_of(site) for site in base_sites)
+        now = Counter(file_of(site) for site in sites)
+        for site in sites:
+            if now[file_of(site)] > before[file_of(site)]:
+                return site
+    return sites[-1]
+
+
+def _site_list(sites: list[str]) -> str:
+    shown = "".join(f"\n    {site}" for site in sites[:SITE_CAP])
+    rest = len(sites) - SITE_CAP
+    return shown + (f"\n    ... and {rest} more" if rest > 0 else "")
+
+
+def _compare(
+    counts: Counts,
+    baseline: dict[str, dict[str, int]],
+    base: Callable[[], Counts | None] = lambda: None,
+) -> list[str]:
     errors: list[str] = []
+    base_counts: Counts | None = None
+    asked = False
     for section in SECTIONS:
         current = counts.sections[section]
         allowed = baseline.get(section, {})
@@ -643,10 +851,16 @@ def _compare(counts: Counts, baseline: dict[str, dict[str, int]]) -> list[str]:
             label = f"{section.split('_')[0]}: {key}"
             if now > then:
                 sites = counts.sites[(section, key)]
+                if not asked:
+                    base_counts, asked = base(), True
+                base_sites = (
+                    base_counts.sites.get((section, key), []) if base_counts is not None else None
+                )
                 errors.append(
-                    f"{sites[-1]}: {label} {SECTION_TEXT[section].format(n=now)}, "
-                    f"baseline {then}. Fix: {SECTION_FIX[section]}; the baseline is never "
-                    f"raised. Sites: {', '.join(sites)}"
+                    f"{_lead_site(sites, base_sites)}: {label} "
+                    f"{SECTION_TEXT[section].format(n=now)}, baseline {then}. Fix: "
+                    f"{SECTION_FIX[section]}; the baseline is never raised. "
+                    f"Sites ({len(sites)}):{_site_list(sites)}"
                 )
             elif now < then:
                 errors.append(
@@ -674,6 +888,10 @@ def run(root: Path) -> Report:
     errors += _g6(tree)
     exemptions, problem = _read_json(root, EXEMPTIONS)
     errors += [problem] if problem else validate_exemptions(exemptions)
+    surface = scan_surface(root)
+    if (root / PACKAGE / "agent_api").is_dir() and not surface.tools():
+        errors.append(f"{PACKAGE}/agent_api/tools: G4 found no tool; wrong --root?")
+    errors += check_g4(surface, exemptions)
     if data is None and not problem:
         errors.append(f"{BASELINE}: missing; create it with --update-baseline")
         # G7's scan findings (malformed declarations, unknown operations) still count.
@@ -681,7 +899,7 @@ def run(root: Path) -> Report:
     elif data is not None:
         baseline, baseline_errors = _validate_baseline(data, tree)
         errors += baseline_errors
-        errors += _compare(counts, baseline)
+        errors += _compare(counts, baseline, lambda: _base_sites(root, tree, live))
         g7 = data.get(G7_SECTION) if isinstance(data, dict) else None
         if isinstance(g7, dict):
             errors += check_g7(root, baseline=g7)
@@ -835,7 +1053,7 @@ def _g7_raised(then: Any, now: Any, base: str) -> list[str]:
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
     git = shutil.which("git") or "git"
     return subprocess.run(  # fixed argv, no shell
-        [git, *args], cwd=root, capture_output=True, text=True, check=False
+        [git, *args], cwd=root, capture_output=True, text=True, encoding="utf-8", check=False
     )
 
 

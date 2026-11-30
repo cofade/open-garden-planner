@@ -143,6 +143,11 @@ Two disciplines that apply specifically at package scale:
   / `QT_TR_NOOP`), not in a cleanup pass. The i18n gate checks wrapped source keys in every registered locale; a
   hardcoded f-string sails straight past it (§11.4).
 
+- **Agent parity, per action.** A user action that changes data is one operation that the GUI
+  handler and its new MCP tool both call, with a parity scenario (`ogp-agent-parity`, ADR-084);
+  `scripts/check_agent_parity.py` fails the build otherwise. Never raise a baseline number and
+  never apply the `agent-parity-exemption` label.
+
 Route to `ogp-qt-cad-reference` for canvas/geometry, `ogp-garden-domain-reference` for domain
 logic, `ogp-architecture-contract` for serialization / undo / layers / beds / `agent_api` seams,
 and **§8.14 + ADR-017 before touching anything bed-related**.
@@ -187,6 +192,8 @@ PYTHONUTF8=1 venv/Scripts/python.exe scripts/compile_translations.py
 PYTHONUTF8=1 venv/Scripts/python.exe scripts/check_translations.py
 venv/Scripts/python.exe -m pytest tests/unit/test_i18n.py -v
 venv/Scripts/python.exe scripts/check_agent_context.py
+venv/Scripts/python.exe scripts/check_agent_parity.py          # gates G1-G4, G6, G7
+venv/Scripts/python.exe -m pytest tests/parity -n 0           # gate G5, the scenarios
 venv/Scripts/python.exe -m PyInstaller installer/ogp.spec --noconfirm
 ```
 

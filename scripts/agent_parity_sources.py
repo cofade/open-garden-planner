@@ -12,9 +12,16 @@ while an unchanged file in a second tree (the planted-violation tests copy the
 package) is not parsed twice.
 
 Receivers are matched by name, because Python has no static types to read. The
-tables below name every receiver spelling the gates accept, and the gates fail
-closed: a call that might be a write but whose receiver no table explains is an
-error, not a pass. See ``scripts/check_agent_parity.py`` for the gates themselves.
+tables below name every receiver spelling the gates accept. What fails closed, and
+only this: a one-argument ``execute``/``register_applied`` (or a reference to one) on
+a receiver no table names; a distinctive store mutator on a receiver no binding
+explains; and a common store mutator (``add``, ``save``) on such a receiver in a
+module that names the store. Everything else the scan cannot see passes: a module
+that never names the store, a command class held in a dict, ``setattr``, a computed
+``getattr`` name, a write helper of another name imported from elsewhere, and a
+push moved from one site to another (counts are per name, not per site). §8.38 lists
+these holes; each is pinned by an ``xfail(strict=True)`` test. The gates catch
+mistakes, not deliberate evasion. See ``scripts/check_agent_parity.py`` for the gates.
 """
 
 from __future__ import annotations
@@ -203,23 +210,43 @@ SURFACES: tuple[Surface, ...] = (
 
 #: Receivers that are never a G2 surface although they carry a surface's method
 #: names, each with the reason. A call on one of them is neither counted nor an
-#: unresolved receiver. Empty since #813: the agent tools reach the host through
-#: ``providers.call(name, ...)``, so ``providers`` no longer carries a surface's method
-#: names (its entry was dropped at the package integration).
-FOREIGN_RECEIVERS: dict[str, str] = {}
+#: unresolved receiver. (``providers`` was listed until #813: the agent tools now
+#: reach the host through ``providers.call(name, ...)``.)
+FOREIGN_RECEIVERS: dict[str, str] = {
+    "image": "the satellite picker's PIL picture (app/application.py): image.save writes "
+    "PNG bytes into a buffer, not a store; the module names ProjectManager, so its "
+    "non-distinctive save would otherwise fail closed",
+}
+
+#: The names that make a module "name" a surface: its class and its accessors. In a
+#: module that names a surface, a call of one of the surface's NON-distinctive
+#: mutator names (``add``, ``save``) on a receiver the gate cannot identify fails
+#: closed, as a distinctive name does everywhere.
+SURFACE_TOKENS = frozenset(
+    name for surface in SURFACES for name in (surface.cls, *surface.accessors)
+)
 
 #: Names that reach a per-user, app-wide location. A module that names one of
-#: these AND writes (see ``WRITE_CALLS``) persists app-wide data.
+#: these AND writes (see ``WRITE_CALLS``) persists app-wide data. ``home`` and
+#: ``expanduser`` reach the user's home folder; ``getenv`` and ``environ`` read a
+#: location such as ``APPDATA`` (they also match unrelated environment reads, each
+#: of which is then classified in NOT_STORE_MODULES with its reason).
 PERSISTENCE_NAMES = frozenset(
-    {"get_app_data_dir", "create_qsettings", "QStandardPaths", "QSettings", "user_data_dir"}
+    {
+        "get_app_data_dir", "create_qsettings", "QStandardPaths", "QSettings", "user_data_dir",
+        "home", "expanduser", "getenv", "environ",
+    }
 )
 #: Calls that write to disk or to a settings store, by trailing name. ``open`` is
-#: a write only with a mode containing w, a, x or +.
+#: a write only with a mode containing w, a, x or +. ``write`` is a file object's;
+#: ``atomic_write``/``_atomic_write`` are the helpers this code base writes a store
+#: through (``PlantListStore._atomic_write``). A helper of another name imported from
+#: another module is NOT seen: that limit is listed in §8.38.
 WRITE_CALLS = frozenset(
     {
         "dump", "write_text", "write_bytes", "replace", "rename", "setValue",
         "NamedTemporaryFile", "mkstemp", "copy", "copy2", "copyfile", "move", "unlink",
-        "rmtree",
+        "rmtree", "write", "atomic_write", "_atomic_write",
     }
 )
 
@@ -246,6 +273,20 @@ NOT_STORE_MODULES: dict[str, str] = {
     "services/weather_service.py": "a cache of downloaded forecasts",
     "services/companion_cache.py": "a cache of downloaded companion data",
     "services/plant_api/thumbnail_loader.py": "a cache of downloaded plant thumbnails",
+    # Flagged since #814 added home/expanduser/getenv/environ to PERSISTENCE_NAMES:
+    "app/application.py": "reads the OGP_GOOGLE_MAPS_KEY environment fallback; its only "
+    "'writes' by name are a PDF progress dialog's setValue (twice) and str.replace on a menu "
+    "text; its store writes go through the counted surfaces",
+    "services/ai_client_onboarding.py": "writes an AI assistant's OWN configuration file in "
+    "the home folder (Connect AI assistant); no plan or app data, and handing it to an "
+    "agent would let the agent configure its own access (ADR-084, never exposed)",
+    "services/google_maps_service.py": "reads the OGP_GOOGLE_MAPS_KEY environment fallback; "
+    "its only 'write' is str.replace scrubbing the key out of an error text",
+    "ui/dialogs/preferences_dialog.py": "reads the environment key for a placeholder text; "
+    "its setValue calls fill spin boxes, and its settings writes are AppSettings setters "
+    "(counted)",
+    "ui/view3d/quick3d/selftest.py": "--selftest reads OGP_SELFTEST_LOG; its 'writes' are "
+    "dataclasses.replace and a throw-away test video it encodes and then unlinks; no user data",
 }
 
 # --------------------------------------------------------------------------- G6
@@ -253,10 +294,19 @@ NOT_STORE_MODULES: dict[str, str] = {
 DIALOG_NAMES = frozenset(
     {
         "QMessageBox", "QFileDialog", "QInputDialog", "QColorDialog", "QProgressDialog",
-        "QPrintPreviewDialog",
+        "QPrintPreviewDialog", "QDialog", "QWizard", "QFontDialog", "QErrorMessage",
+        "QPrintDialog", "QPageSetupDialog",
     }
 )
+#: The Qt window bases whose subclasses in this package G6 also refuses in an
+#: operation (the repo's own dialogs: ``class SoilTestDialog(QDialog)``).
+DIALOG_BASES = ("QDialog", "QWizard", "QMessageBox", "QFileDialog", "QInputDialog")
 EXEC_NAMES = frozenset({"exec", "exec_"})
+
+#: Method names whose bound reference is recorded as a call (``Site.reference``).
+REFERENCE_NAMES = frozenset(
+    {*STACK_METHODS, STACK_HELPER, *EXEC_NAMES, *(m for s in SURFACES for m in s.mutators)}
+)
 
 # ------------------------------------------------------------------ the facts
 
@@ -290,6 +340,13 @@ class Site:
     classes: tuple[str, ...]
     #: Dotted qualified name of the enclosing function ('' at module or class scope).
     function: str
+    #: True for a bound-method reference that is not called where it is written
+    #: (``push = manager.execute``, ``signal.connect(pm.mark_dirty)``): it is counted
+    #: like a call, because it is one later.
+    reference: bool = False
+    #: The positional arguments, each ``call:<callee>`` (a construction written in
+    #: place), ``name:<variable>`` or ``<expr>``: which command a push pushes.
+    args: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -312,6 +369,12 @@ class ModuleFacts:
     dialog_refs: tuple[tuple[int, str], ...]
     persistence_refs: tuple[tuple[int, str], ...]
     writes: tuple[tuple[int, str], ...]
+    #: Mentions of a surface's class or accessor (``SURFACE_TOKENS``): a Name, an
+    #: attribute, an import or a string annotation.
+    surface_refs: tuple[tuple[int, str], ...] = ()
+    #: ``(function, variable, callee)`` for each ``variable = Callee(...)`` inside a
+    #: function: what a local name was constructed from.
+    local_ctors: tuple[tuple[str, str, str], ...] = ()
 
 
 def tail(node: ast.AST) -> str:
@@ -380,9 +443,33 @@ def _binding_sources(value: ast.expr) -> Iterator[tuple[str, str]]:
     elif isinstance(value, ast.IfExp):
         yield from _binding_sources(value.body)
         yield from _binding_sources(value.orelse)
+    elif isinstance(value, _LITERALS):
+        # ``seen = set()`` is a call; ``seen = {1}`` or ``[]`` is a literal: never a store.
+        yield "literal", type(value).__name__
 
 
-_RawCall = tuple[int, str, bool, "str | None", int, tuple[str, ...], str]
+_LITERALS = (
+    ast.List, ast.Set, ast.Dict, ast.Tuple, ast.Constant, ast.ListComp, ast.SetComp,
+    ast.DictComp, ast.GeneratorExp, ast.JoinedStr,
+)
+
+
+_RawCall = tuple[
+    int, str, bool, "str | None", int, tuple[str, ...], str, bool, tuple[str, ...]
+]
+
+
+def _arg_refs(node: ast.Call) -> tuple[str, ...]:
+    out: list[str] = []
+    for arg in node.args:
+        if isinstance(arg, ast.Call) and tail(arg.func):
+            out.append(f"call:{tail(arg.func)}")
+        elif isinstance(arg, ast.Name):
+            out.append(f"name:{arg.id}")
+        else:
+            out.append("<expr>")
+    return tuple(out)
+
 
 
 class _Walker:
@@ -394,17 +481,31 @@ class _Walker:
         self.class_nodes: list[tuple[ast.ClassDef, tuple[str, ...]]] = []
         self.self_attrs: dict[tuple[str, ...], set[str]] = {}
         self.raw_calls: list[_RawCall] = []
+        self.call_funcs: set[int] = set()
+        self.raw_ctors: list[tuple[str, str, str]] = []
         self.raw_writes: list[tuple[int, str, bool, bool]] = []
         self.stores: list[Site] = []
         self.raw_bindings: list[Binding] = []
         self.dialog_refs: list[tuple[int, str]] = []
         self.persistence: list[tuple[int, str]] = []
+        self.surface_refs: list[tuple[int, str]] = []
         self.visit(tree, (), (), "")
         aliases = _resolved(self.raw_aliases)
         self.aliases = aliases
         self.calls = [
-            Site(line, aliases.get(name, name) if bare else name, receiver, nargs, classes, fn)
-            for line, name, bare, receiver, nargs, classes, fn in self.raw_calls
+            Site(
+                line, aliases.get(name, name) if bare else name, receiver, nargs, classes, fn,
+                reference,
+                tuple(
+                    f"call:{aliases.get(a[5:], a[5:])}" if a.startswith("call:") else a
+                    for a in args
+                ),
+            )
+            for line, name, bare, receiver, nargs, classes, fn, reference, args
+            in self.raw_calls
+        ]
+        self.local_ctors = [
+            (fn, target, aliases.get(callee, callee)) for fn, target, callee in self.raw_ctors
         ]
         self.bindings = [
             Binding(b.target, b.kind, aliases.get(b.value, b.value)) if b.kind == "call" else b
@@ -428,7 +529,14 @@ class _Walker:
             for kind, source in _binding_sources(value):
                 self.raw_bindings.append(Binding(key, kind, source))
         if annotation is not None:
-            self.raw_bindings.append(Binding(key, "annotation", ast.unparse(annotation)))
+            self.annotate(key, annotation)
+
+    def annotate(self, key: str, annotation: ast.expr) -> None:
+        text = ast.unparse(annotation)
+        self.raw_bindings.append(Binding(key, "annotation", text))
+        for token in SURFACE_TOKENS:
+            if mentions(text, token):
+                self.surface_refs.append((annotation.lineno, token))
 
     def visit(
         self, node: ast.AST, classes: tuple[str, ...], functions: tuple[str, ...], function: str
@@ -451,9 +559,7 @@ class _Walker:
                 arguments.vararg, arguments.kwarg,
             ):
                 if argument is not None and argument.annotation is not None:
-                    self.raw_bindings.append(
-                        Binding(argument.arg, "annotation", ast.unparse(argument.annotation))
-                    )
+                    self.annotate(argument.arg, argument.annotation)
             for default in (*arguments.defaults, *arguments.kw_defaults):
                 if default is not None:
                     self.visit(default, classes, functions, function)
@@ -468,6 +574,12 @@ class _Walker:
             for target in node.targets:
                 self.store(target, classes, function)
                 self.bind(target, node.value, None)
+                if (
+                    isinstance(target, ast.Name)
+                    and isinstance(node.value, ast.Call)
+                    and tail(node.value.func)
+                ):
+                    self.raw_ctors.append((function, target.id, tail(node.value.func)))
             if (
                 len(node.targets) == 1
                 and isinstance(node.targets[0], ast.Name)
@@ -483,8 +595,25 @@ class _Walker:
             self.store(node.target, classes, function)
         elif isinstance(node, ast.Name):
             self.reference(node.lineno, node.id)
+            if (
+                node.id == STACK_HELPER
+                and isinstance(node.ctx, ast.Load)
+                and id(node) not in self.call_funcs
+            ):
+                self.raw_calls.append(
+                    (node.lineno, node.id, True, None, 1, classes, function, True, ())
+                )
         elif isinstance(node, ast.Attribute):
             self.reference(node.lineno, node.attr)
+            if (
+                node.attr in REFERENCE_NAMES
+                and isinstance(node.ctx, ast.Load)
+                and id(node) not in self.call_funcs
+            ):
+                self.raw_calls.append(
+                    (node.lineno, node.attr, False, receiver_key(node.value), 1, classes,
+                     function, True, ())
+                )
         elif isinstance(node, ast.Import | ast.ImportFrom):
             for alias in node.names:
                 self.reference(node.lineno, alias.name.split(".")[-1])
@@ -498,17 +627,36 @@ class _Walker:
             self.dialog_refs.append((line, name))
         if name in PERSISTENCE_NAMES:
             self.persistence.append((line, name))
+        if name in SURFACE_TOKENS:
+            self.surface_refs.append((line, name))
 
     def call(self, node: ast.Call, classes: tuple[str, ...], function: str) -> None:
         func = node.func
+        self.call_funcs.add(id(func))
+        nargs = len(node.args) + len(node.keywords)
+        if (
+            isinstance(func, ast.Call)
+            and isinstance(func.func, ast.Name)
+            and func.func.id == "getattr"
+            and len(func.args) >= 2
+            and isinstance(func.args[1], ast.Constant)
+            and isinstance(func.args[1].value, str)
+        ):
+            # ``getattr(cm, "execute")(cmd)`` is ``cm.execute(cmd)``. A computed name
+            # (``getattr(cm, name)``) cannot be read; that hole is documented (§8.38).
+            self.raw_calls.append(
+                (node.lineno, func.args[1].value, False, receiver_key(func.args[0]), nargs,
+                 classes, function, False, _arg_refs(node))
+            )
         # A bare name resolves through the module's aliases (``import A as B``,
         # ``B = A``); an attribute call keeps its attribute name, which is the
         # real one (``commands.CreateItemCommand(...)``).
         bare = isinstance(func, ast.Name)
         name = func.id if isinstance(func, ast.Name) else tail(func)
         receiver = receiver_key(func.value) if isinstance(func, ast.Attribute) else None
-        nargs = len(node.args) + len(node.keywords)
-        self.raw_calls.append((node.lineno, name, bare, receiver, nargs, classes, function))
+        self.raw_calls.append(
+            (node.lineno, name, bare, receiver, nargs, classes, function, False, _arg_refs(node))
+        )
         self.raw_writes.append((node.lineno, name, bare, bare and _open_writes(node)))
 
     def store(self, target: ast.expr, classes: tuple[str, ...], function: str) -> None:
@@ -572,6 +720,8 @@ def module_facts(rel: str, text: str) -> ModuleFacts:
         dialog_refs=tuple(walker.dialog_refs),
         persistence_refs=tuple(walker.persistence),
         writes=tuple(walker.writes),
+        surface_refs=tuple(sorted(set(walker.surface_refs))),
+        local_ctors=tuple(walker.local_ctors),
     )
     _CACHE[key] = facts
     return facts

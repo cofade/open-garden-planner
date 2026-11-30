@@ -3,6 +3,8 @@ name: CI
 permissions:
   contents: read
 
+# One group per pull request: a newer run (a push, or a label change, #814) cancels the
+# older one. A push to master is never cancelled.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
@@ -42,9 +44,7 @@ jobs:
 
       # An explicit fetch of the base tip, not fetch-depth: 0 on the checkout: a
       # full history would change what the release-classification step above
-      # sees. In the depth-1 checkout `git diff-tree -m HEAD` lists no file
-      # (measured for #814), so that step cannot fail today; making it bite is
-      # a decision of its own, not a side effect of this one.
+      # sees (that step is vacuous on pull requests today: #1111).
       - name: Fetch the pull request's base branch
         if: github.event_name == 'pull_request'
         env:

@@ -39,6 +39,7 @@ from scripts.check_agent_parity import (
     LABEL,
     OBSERVED,
     _count,
+    _live_preview,
     against_base,
     check,
     compare_with_base,
@@ -66,7 +67,9 @@ def project(tmp_path: Path) -> Path:
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(path, target)
     (root / "quality").mkdir()
-    for rel in (BASELINE, EXEMPTIONS):
+    (root / OBSERVED).parent.mkdir(parents=True)
+    # The observed scenario commands validate the live-preview exceptions.
+    for rel in (BASELINE, EXEMPTIONS, OBSERVED):
         shutil.copyfile(REPO / rel, root / rel)
     return root
 
@@ -118,13 +121,24 @@ def _state(root: Path) -> dict[Path, tuple[int, int]]:
     }
 
 
+_SHARED: list[tuple[Path, dict, set]] = []
+
+
+def shared_copy(factory: pytest.TempPathFactory) -> tuple[Path, dict, set]:
+    """One copy per worker process, shared by this module and
+    ``test_agent_parity_tools.py``: a first read of a freshly written file is slow on
+    Windows (measured ~30 ms a file under real-time scanning), so 500 of them per
+    test would cost minutes. ``copy`` restores it after every test. (The session's
+    ``tmp_path_factory`` keeps the folder for the whole session.)"""
+    if not _SHARED:
+        root = project(factory.mktemp("parity"))
+        _SHARED.append((root, _state(root), {p for p in root.rglob("*") if p.is_dir()}))
+    return _SHARED[0]
+
+
 @pytest.fixture(scope="module")
 def _shared(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, dict, set]:
-    """One copy per worker: a first read of a freshly written file is slow on
-    Windows (measured ~30 ms a file under real-time scanning), so 500 of them per
-    test would cost minutes. ``copy`` restores it after every test."""
-    root = project(tmp_path_factory.mktemp("parity"))
-    return root, _state(root), {p for p in root.rglob("*") if p.is_dir()}
+    return shared_copy(tmp_path_factory)
 
 
 @pytest.fixture
@@ -136,6 +150,11 @@ def copy(_shared: tuple[Path, dict, set]) -> Iterator[Path]:
     """
     root, state, directories = _shared
     yield root
+    restore(root, state, directories)
+
+
+def restore(root: Path, state: dict[Path, tuple[int, int]], directories: set[Path]) -> None:
+    """Put a copy made by ``project`` back as ``state`` recorded it."""
     now = _state(root)
     for path in now.keys() - state.keys():
         path.unlink()
@@ -330,9 +349,23 @@ def test_planted_command_construction_fails_and_names_the_class(copy: Path) -> N
         f"G1: CreateItemCommand is constructed {before + 1} times outside ui/operations/, "
         f"baseline {before}. Fix: build the command inside an operation in "
         f"{PKG}/ui/operations/ and call that operation from here (ADR-084); the baseline is "
-        "never raised. Sites: "
+        f"never raised. Sites ({before + 1}):\n    "
     ) in message
-    assert f"{PKG}/ui/planted.py:4" in message
+    assert f"\n    {PKG}/ui/planted.py:4" in message
+
+
+def test_a_count_finding_leads_with_the_site_missing_from_the_base_and_caps_the_list() -> None:
+    from scripts.check_agent_parity import SITE_CAP, _lead_site, _site_list
+
+    old = [f"{PKG}/ui/a.py:{n}" for n in range(1, 30)]
+    sites = [*old[:3], f"{PKG}/ui/b.py:7", *old[3:]]
+    assert _lead_site(sites, old) == f"{PKG}/ui/b.py:7"
+    # A line shift in a.py is no new site; a.py having one more site than the base is.
+    assert _lead_site([*old, f"{PKG}/ui/a.py:99"], old) == f"{PKG}/ui/a.py:1"
+    assert _lead_site(sites, None) == sites[-1]  # no git: the last site in scan order
+    listed = _site_list(sites)
+    assert listed.count("\n    ") == SITE_CAP + 1
+    assert listed.endswith(f"\n    ... and {len(sites) - SITE_CAP} more")
 
 
 def test_the_same_construction_inside_an_operation_is_not_counted(copy: Path) -> None:
@@ -354,6 +387,58 @@ def test_planted_stack_push_fails(copy: Path) -> None:
         f"G1: execute is called {before + 1} times outside ui/operations/, baseline {before}. "
         f"Fix: push the command from an operation in {PKG}/ui/operations/"
     ) in errors[0]
+
+
+@pytest.mark.parametrize(
+    ("label", "source"),
+    [
+        ("a bound-method alias",
+         "def push(view, cmd):\n    run = view.command_manager.execute\n    run(cmd)\n"),
+        ("a getattr call with a literal name",
+         "def push(view, cmd):\n    getattr(view.command_manager, 'execute')(cmd)\n"),
+        ("a reference handed to a callback",
+         "def push(view, cmd, later):\n    later(view.command_manager.execute, cmd)\n"),
+    ],
+)
+def test_an_indirect_stack_push_is_counted(copy: Path, label: str, source: str) -> None:
+    before = count(copy, "G1_stack_calls", "execute")
+    plant(copy, "ui/planted.py", source)
+    errors = check(copy)
+    assert len(errors) == 1, (label, errors)
+    assert (
+        f"G1: execute is called {before + 1} times outside ui/operations/, baseline {before}"
+    ) in errors[0], label
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "def push(stack, cmd):\n    run = stack.execute\n    run(cmd)\n",
+        "def push(stack, cmd):\n    getattr(stack, 'execute')(cmd)\n",
+    ],
+)
+def test_an_indirect_push_on_an_unknown_receiver_fails_closed(copy: Path, source: str) -> None:
+    plant(copy, "ui/planted.py", source)
+    [error] = check(copy)
+    assert error.startswith(
+        f"{PKG}/ui/planted.py:2: G1: cannot tell whether stack.execute(...) pushes onto the "
+        "undo stack."
+    )
+
+
+def test_a_store_mutator_handed_on_as_a_callback_is_counted(copy: Path) -> None:
+    """``QTimer.singleShot(0, pm.mark_dirty)``-style: the write happens later. (Not a
+    ``clicked.connect``: that is also a G7 site and would add a second finding.)"""
+    before = count(copy, "G2_writes", "ProjectManager.mark_dirty")
+    plant(
+        copy, "ui/planted.py",
+        "def wire(self, later):\n    later(0, self._project_manager.mark_dirty)\n",
+    )
+    [error] = check(copy)
+    assert (
+        f"G2: ProjectManager.mark_dirty is written {before + 1} times outside ui/operations/, "
+        f"baseline {before}"
+    ) in error
 
 
 def test_planted_command_class_outside_the_command_modules_fails(copy: Path) -> None:
@@ -435,6 +520,68 @@ def test_a_distinctive_write_on_an_unknown_receiver_fails_closed(copy: Path) -> 
     ]
 
 
+INVENTORY_PLANT = (
+    "class Panel:\n"
+    "    def __init__(self, inventory):\n"
+    "        self._inventory = inventory\n"
+    "    def keep(self, entry):\n"
+    "        self._inventory.add(entry)\n"
+)
+
+
+def test_a_common_mutator_name_in_a_module_naming_the_store_fails_closed(copy: Path) -> None:
+    """``add`` is defined by many classes, so it is not distinctive; an unannotated
+    constructor argument kept as ``self._inventory`` was silent before. In a module that
+    names ``SeedInventoryStore`` (or its accessor) the call now fails closed."""
+    plant(
+        copy, "ui/planted.py",
+        "from open_garden_planner.models.seed_inventory import SeedInventoryStore\n\n"
+        + INVENTORY_PLANT,
+    )
+    assert check(copy) == [
+        f"{PKG}/ui/planted.py:7: G2: cannot tell whether _inventory.add(...) writes "
+        "SeedInventoryStore: add is a common method name and this module names "
+        "SeedInventoryStore. Fix: reach the store through get_seed_inventory() or a name "
+        "annotated or assigned as SeedInventoryStore, or, when the receiver is not the store, "
+        "annotate it with its own type, bind it to its constructor, or list it in "
+        "FOREIGN_RECEIVERS with the reason (scripts/agent_parity_sources.py)"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("label", "source"),
+    [
+        ("a literal", "def f(x):\n    seen = {1}\n    seen.add(x)\n"),
+        ("a builtin container", "def f(x):\n    seen = set()\n    seen.add(x)\n"),
+        ("an annotation naming another type", "def f(p: QPainter):\n    p.save()\n"),
+        ("another class's constructor", "def f():\n    pic = QImage()\n    pic.save('x')\n"),
+    ],
+)
+def test_a_receiver_bound_only_to_something_else_is_not_the_store(
+    copy: Path, label: str, source: str
+) -> None:
+    plant(copy, "ui/planted.py", "from x import get_seed_inventory\n" + source)
+    assert check(copy) == [], label
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason="known hole (§8.38): a "
+                   "module that never names the store cannot be told apart from .add/.save")
+def test_known_hole_a_common_mutator_in_a_module_not_naming_the_store(copy: Path) -> None:
+    plant(copy, "ui/planted.py", INVENTORY_PLANT)
+    assert check(copy) != []
+
+
+def test_a_distinctive_write_on_a_receiver_of_another_type_still_fails_closed(copy: Path) -> None:
+    """The foreign-binding evidence relaxes only common names: ``set_task_status`` on a
+    ``Widget``-annotated receiver is still an unexplained ProjectManager write."""
+    plant(copy, "ui/planted.py", "def f(thing: Widget):\n    thing.set_task_status('t', 'done')\n")
+    [error] = check(copy)
+    assert error.startswith(
+        f"{PKG}/ui/planted.py:2: G2: cannot tell whether thing.set_task_status(...) writes "
+        "ProjectManager. Fix:"
+    )
+
+
 def test_the_agent_adapter_is_no_longer_a_foreign_receiver(copy: Path) -> None:
     """``providers`` was exempt while the tools called ``providers.<field>(...)``; since
     #813 they call ``providers.call(name, ...)``, so a mutator name on it fails closed."""
@@ -462,6 +609,38 @@ def test_planted_new_store_module_fails(copy: Path) -> None:
         "writes are then counted), or list it in NOT_STORE_MODULES with the reason it keeps no "
         "user data an action changes (scripts/agent_parity_sources.py)"
     ]
+
+
+@pytest.mark.parametrize(
+    ("label", "source", "reach", "write"),
+    [
+        ("Path.home() and an atomic-write helper",
+         "from pathlib import Path\nfrom x import _atomic_write\n\n"
+         "class NoteStore:\n    def save(self, text):\n"
+         "        _atomic_write(Path.home() / '.ogp-notes', text)\n",
+         "home", "_atomic_write"),
+        ("expanduser and a file object's write",
+         "import os\n\nclass NoteStore:\n    def save(self, f, text):\n"
+         "        target = os.path.expanduser('~/.ogp-notes')\n        f.write(text)\n",
+         "expanduser", "write"),
+        ("APPDATA through environ",
+         "import os, json\n\nclass NoteStore:\n    def save(self, data):\n"
+         "        folder = os.environ['APPDATA']\n        json.dump(data, folder)\n",
+         "environ", "dump"),
+        ("APPDATA through getenv",
+         "import os, json\n\nclass NoteStore:\n    def save(self, data):\n"
+         "        folder = os.getenv('APPDATA')\n        json.dump(data, folder)\n",
+         "getenv", "dump"),
+    ],
+)
+def test_a_new_store_in_the_home_folder_or_appdata_fails(
+    copy: Path, label: str, source: str, reach: str, write: str
+) -> None:
+    plant(copy, "services/notes.py", source)
+    [error] = check(copy)
+    assert f"G2: this module reaches an app-wide location ({reach}) and writes ({write} at" in (
+        error
+    ), label
 
 
 def test_planted_new_public_store_method_fails(copy: Path) -> None:
@@ -521,10 +700,138 @@ def test_planted_dialog_in_an_operation_fails(copy: Path) -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    ("label", "body"),
+    [
+        ("constructed and shown", "    dialog = CalibrationDialog(None)\n    dialog.show()\n"),
+        ("constructed and opened", "    CalibrationDialog(None).open()\n"),
+        ("a static helper of the class", "    return CalibrationDialog.ask(None)\n"),
+    ],
+)
+def test_a_package_dialog_class_in_an_operation_fails(copy: Path, label: str, body: str) -> None:
+    """The package's own QDialog subclasses (found by AST) are refused like Qt's
+    dialogs, however the window is then opened (``show``/``open`` are no ``exec``)."""
+    plant(
+        copy, "ui/operations/planted.py",
+        "from open_garden_planner.ui.dialogs.calibration_dialog import CalibrationDialog\n\n"
+        f"def ask(ctx):\n{body}",
+    )
+    assert check(copy) == [
+        f"{PKG}/ui/operations/planted.py:4: G6: an operation uses CalibrationDialog, a dialog "
+        "class of this package. Fix: an operation never opens a window; ask in the GUI handler "
+        "and pass the answer as a parameter"
+    ], label
+
+
 @pytest.mark.parametrize("name", sorted(sources.DIALOG_NAMES))
 def test_every_dialog_name_is_caught_as_a_module_attribute(name: str) -> None:
     facts = sources.module_facts("ui/operations/x.py", f"import w\nw.{name}.getText(1)\n")
     assert (2, name) in facts.dialog_refs
+
+
+# --------------------------------------------------------------- known holes
+#
+# The gates catch mistakes, not deliberate evasion (§8.38, ADR-084 #814 addendum).
+# Each hole the docs list is planted here as xfail(strict=True): the day one closes,
+# its test passes, strict xfail turns that into a failure, and the docs are updated.
+
+HOLE = "known hole, listed in §8.38 and the ADR-084 #814 addendum"
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=HOLE)
+def test_known_hole_a_command_class_held_in_a_dict(copy: Path) -> None:
+    plant(
+        copy, "ui/planted.py",
+        "from open_garden_planner.core.commands import CreateItemCommand\n"
+        "KINDS = {'create': CreateItemCommand}\n\n"
+        "def make(scene, item):\n    return KINDS['create'](scene, item, 'x')\n",
+    )
+    assert check(copy) != []
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=HOLE)
+def test_known_hole_a_setting_written_through_setattr(copy: Path) -> None:
+    plant(copy, "ui/planted.py", "def f():\n    setattr(get_settings(), 'language', 'de')\n")
+    assert check(copy) != []
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=HOLE)
+def test_known_hole_a_getattr_with_a_computed_name(copy: Path) -> None:
+    plant(
+        copy, "ui/planted.py",
+        "def push(view, cmd, name='execute'):\n    getattr(view.command_manager, name)(cmd)\n",
+    )
+    assert check(copy) != []
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=HOLE)
+def test_known_hole_a_store_written_through_a_helper_of_another_name(copy: Path) -> None:
+    plant(
+        copy, "services/notes.py",
+        "from pathlib import Path\nfrom x import persist\n\n"
+        "class NoteStore:\n    def save(self, text):\n"
+        "        persist(Path.home() / '.ogp-notes', text)\n",
+    )
+    assert check(copy) != []
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=HOLE)
+def test_known_hole_a_factory_parameter_called_as_a_class(copy: Path) -> None:
+    plant(copy, "ui/planted.py", "def make(cls, scene, item):\n    return cls(scene, item, 'x')\n")
+    assert check(copy) != []
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=HOLE)
+def test_known_hole_a_dialog_from_a_helper_shown_in_an_operation(copy: Path) -> None:
+    plant(
+        copy, "ui/operations/planted.py",
+        "from x import make_window\n\ndef ask(ctx):\n    make_window().show()\n",
+    )
+    assert check(copy) != []
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=HOLE)
+@pytest.mark.parametrize(
+    "source",
+    [
+        # A Protocol or alias annotation names no surface class, so it reads as "another type".
+        "def f(inv: InventoryLike, x):\n    inv.add(x)\n",
+        # A CamelCase wrapper reads as another class's constructor.
+        "def f(x):\n    inv = Wrapper(get_seed_inventory())\n    inv.add(x)\n",
+        # Bindings are per module and by name: a set elsewhere hides this parameter.
+        "def a():\n    seen = set()\n\ndef b(seen, x):\n    seen.add(x)\n",
+        # FOREIGN_RECEIVERS is checked first and applies to every module.
+        "def f():\n    image = get_seed_inventory()\n    image.save()\n",
+    ],
+)
+def test_known_hole_a_common_mutator_on_a_receiver_read_as_something_else(
+    copy: Path, source: str
+) -> None:
+    plant(copy, "ui/planted.py", "from x import get_seed_inventory\n" + source)
+    assert check(copy) != []
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=HOLE)
+def test_known_hole_a_common_mutator_inside_the_stores_own_module(copy: Path) -> None:
+    path = copy / PKG / "models/seed_inventory.py"
+    path.write_text(
+        path.read_text(encoding="utf-8") + "\n\ndef _helper(thing, x):\n    thing.add(x)\n",
+        encoding="utf-8",
+    )
+    assert check(copy) != []
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason=HOLE)
+def test_known_hole_a_net_zero_move_of_a_push(copy: Path) -> None:
+    """Counts are keyed by method name, not by site: removing one old ``execute`` push
+    and adding a new one elsewhere leaves the count, and the gate, unchanged."""
+    path = copy / PKG / "ui/panels/plant_database_panel.py"
+    text = path.read_text(encoding="utf-8")
+    old = "mgr.execute(cmd)"
+    assert old in text
+    path.write_text(text.replace(old, "pass  # moved", 1), encoding="utf-8")
+    plant(copy, "ui/planted.py", "def push(view, cmd):\n    view.command_manager.execute(cmd)\n")
+    assert check(copy) != []
 
 
 # ------------------------------------------------------------------ baseline
@@ -589,11 +896,20 @@ def test_a_missing_baseline_fails_and_update_writes_it(copy: Path) -> None:
     assert check(copy) == []
 
 
+def test_a_leftover_gui_only_table_is_an_unknown_key(copy: Path) -> None:
+    """The ``gui_only_parameters`` table was removed (owner decision, ADR-084 #814
+    addendum: no exemption mechanism for parameters); a file that still has it fails."""
+    data = baseline(copy)
+    data["gui_only_parameters"] = []
+    write_baseline(copy, data)
+    assert check(copy) == [f"{BASELINE}: unknown key 'gui_only_parameters'"]
+
+
 # ------------------------------------------------------- live-preview list
 
 
 def _unpushed_command() -> str:
-    """A real command class that no operation constructs today.
+    """A real command class that no operation constructs or is observed pushing today.
 
     The live-preview tests first used ``ResizeItemCommand``; since #813 the
     ``resize_object`` operation pushes it, so an entry for it is valid. The class is
@@ -605,6 +921,8 @@ def _unpushed_command() -> str:
         site.name for module in tree.operations() for site in module.calls
         if site.name in commands
     }
+    observed = json.loads((REPO / OBSERVED).read_text(encoding="utf-8"))
+    pushed |= {name for names in observed.values() for name in names}
     return sorted(set(commands) - pushed)[0]
 
 
@@ -620,8 +938,12 @@ def _live_preview_project(copy: Path, entry: dict) -> None:
         "        self._command_manager.register_applied(cmd)\n",
     )
     data = baseline(copy)
-    data["live_preview_exceptions"] = [entry]
+    # Appended after the committed entries, so its index is len(committed).
+    data["live_preview_exceptions"] = [*data["live_preview_exceptions"], entry]
     write_baseline(copy, data)
+
+
+LIVE = len(json.loads((REPO / BASELINE).read_text(encoding="utf-8"))["live_preview_exceptions"])
 
 
 ENTRY = {
@@ -632,11 +954,22 @@ ENTRY = {
 }
 
 
+def test_every_committed_live_preview_exception_validates() -> None:
+    """The resize and rotate handles (#814 part 2): each entry names a class an
+    operation pushes, constructed by the function it names."""
+    tree = sources.scan(REPO)
+    entries = baseline(REPO)["live_preview_exceptions"]
+    valid, errors = _live_preview(tree, entries, tree.command_classes(), REPO)
+    assert errors == []
+    assert len(valid) == len(entries) >= 6
+    assert {c for e in entries for c in e["commands"]} == {"ResizeItemCommand", "RotateItemCommand"}
+
+
 def test_a_live_preview_exception_needs_an_operation_that_pushes_the_class(copy: Path) -> None:
     _live_preview_project(copy, ENTRY)
     errors = check(copy)
     assert errors[0] == (
-        f"{BASELINE}: live_preview_exceptions[0]: {UNPUSHED} is pushed by no operation; "
+        f"{BASELINE}: live_preview_exceptions[{LIVE}]: {UNPUSHED} is pushed by no operation; "
         "an entry is allowed only for a command class that some operation also pushes (built "
         f"under {PKG}/ui/operations/ or observed in {OBSERVED})"
     )
@@ -661,16 +994,52 @@ def test_a_live_preview_exception_holds_once_an_operation_pushes_it(copy: Path) 
 def test_observed_scenario_commands_also_validate_an_exception(copy: Path) -> None:
     _live_preview_project(copy, ENTRY)
     path = copy / OBSERVED
-    path.parent.mkdir(parents=True)
-    path.write_text(json.dumps({"resize_object": [UNPUSHED]}), encoding="utf-8")
+    observed = json.loads(path.read_text(encoding="utf-8"))
+    observed["resize_object"] = sorted({*observed["resize_object"], UNPUSHED})
+    path.write_text(json.dumps(observed), encoding="utf-8")
     assert check(copy) == []
+
+
+@pytest.mark.parametrize(
+    ("label", "push"),
+    [
+        ("a push of a command passed in", "        self._command_manager.execute(other)\n"),
+        ("a push of another class built in place",
+         "        self._command_manager.execute(CreateItemCommand(item, old, 'x'))\n"),
+    ],
+)
+def test_a_live_preview_exception_exempts_only_its_own_command(
+    copy: Path, label: str, push: str
+) -> None:
+    """The entry exempts the push of the class it names, not every push in its function."""
+    before = count(copy, "G1_stack_calls", "execute")
+    _live_preview_project(copy, ENTRY)
+    plant(copy, "ui/operations/__init__.py", "")
+    plant(
+        copy, "ui/operations/planted.py",
+        f"from open_garden_planner.core.commands import {UNPUSHED}\n\n"
+        "def resize(ctx, item, old, new, apply):\n"
+        f"    ctx.command_manager.execute({UNPUSHED}(item, old, new, apply))\n",
+    )
+    path = copy / PKG / "ui/canvas/planted_handle.py"
+    text = path.read_text(encoding="utf-8").replace(
+        "def release(self, item, old, new, apply):", "def release(self, item, old, new, apply, other):"
+    )
+    text = "from open_garden_planner.core.commands import CreateItemCommand\n" + text + push
+    path.write_text(text, encoding="utf-8")
+    errors = check(copy)
+    assert any(
+        f"G1: execute is called {before + 1} times outside ui/operations/, baseline {before}" in e
+        for e in errors
+    ), (label, errors)
+    assert all("register_applied is called" not in e for e in errors), (label, errors)
 
 
 def test_a_dead_live_preview_exception_fails(copy: Path) -> None:
     _live_preview_project(copy, {**ENTRY, "function": "Handle.press"})
     errors = check(copy)
     assert errors[0] == (
-        f"{BASELINE}: live_preview_exceptions[0]: Handle.press in {PKG}/ui/canvas/"
+        f"{BASELINE}: live_preview_exceptions[{LIVE}]: Handle.press in {PKG}/ui/canvas/"
         f"planted_handle.py no longer constructs {UNPUSHED}; drop the dead exception"
     )
 
@@ -685,7 +1054,8 @@ def test_an_exemption_with_a_bad_category_fails(copy: Path) -> None:
     )
     assert check(copy) == [
         f"{EXEMPTIONS}: entry 0 (zoom_in): category 'convenience' is not allowed; the only "
-        "categories are security, os_dialog, help, process"
+        "categories are security, os_dialog, help, process",
+        f"{EXEMPTIONS}: zoom_in is exempted but is not an operation; drop the entry",
     ]
 
 
@@ -785,6 +1155,56 @@ def repo(tmp_path: Path) -> Path:
     _git(root, "update-ref", "refs/remotes/origin/master", "HEAD")
     (root / EXEMPTIONS).write_text(json.dumps([EXEMPTION]), encoding="utf-8")
     return root
+
+
+PUSH = "def push(view, cmd):\n    view.command_manager.execute(cmd)\n"
+COMMANDS_PY = (
+    "class Command:\n    def execute(self): ...\n"
+    "class CommandManager:\n    def execute(self, command): ...\n"
+)
+GIT_ID = ("-c", "user.name=t", "-c", "user.email=t@example.invalid")
+
+
+@pytest.mark.parametrize("shared_history", [True, False])
+def test_the_base_counts_come_from_git_even_without_shared_history(
+    tmp_path: Path, shared_history: bool
+) -> None:
+    """``_base_sites`` reads the base's version of every changed file. Without shared
+    history (CI: a depth-1 merge commit beside a depth-1 base fetch) the base branch's
+    own tree is the base."""
+    from scripts.check_agent_parity import _base_sites, _lead_site
+
+    root = tmp_path / "git"
+    for rel, text in (("core/commands.py", COMMANDS_PY), ("ui/old.py", PUSH)):
+        target = root / PKG / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+    # No local master, as in CI's checkout of a pull request's merge commit.
+    _git(root, "init", "-q", "-b", "pr-merge")
+    _git(root, *GIT_ID, "add", ".")
+    _git(root, *GIT_ID, "commit", "-q", "-m", "base")
+    if shared_history:
+        _git(root, "update-ref", "refs/remotes/origin/master", "HEAD")
+    else:
+        tree = subprocess.run(
+            ["git", "rev-parse", "HEAD^{tree}"], cwd=root, check=True, capture_output=True,
+            text=True,
+        ).stdout.strip()
+        orphan = subprocess.run(
+            ["git", *GIT_ID, "commit-tree", tree, "-m", "orphan base"], cwd=root, check=True,
+            capture_output=True, text=True,
+        ).stdout.strip()
+        _git(root, "update-ref", "refs/remotes/origin/master", orphan)
+    (root / PKG / "ui/old.py").write_text(PUSH + PUSH.replace("push", "again"), encoding="utf-8")
+    (root / PKG / "ui/new.py").write_text(PUSH, encoding="utf-8")  # untracked
+    tree = sources.scan(root)
+    base = _base_sites(root, tree, [])
+    assert base is not None
+    assert base.sites[("G1_stack_calls", "execute")] == [f"{PKG}/ui/old.py:2"]
+    head, _errors = _count(tree, [])
+    sites = head.sites[("G1_stack_calls", "execute")]
+    assert sites == [f"{PKG}/ui/new.py:2", f"{PKG}/ui/old.py:2", f"{PKG}/ui/old.py:4"]
+    assert _lead_site(sites, base.sites[("G1_stack_calls", "execute")]) == f"{PKG}/ui/new.py:2"
 
 
 def _env(labels: object) -> dict[str, str]:
