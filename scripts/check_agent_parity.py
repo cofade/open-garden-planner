@@ -48,7 +48,8 @@ import os
 import shutil
 import subprocess
 import sys
-from collections.abc import Mapping, Set
+from collections import Counter
+from collections.abc import Callable, Mapping, Set
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -80,6 +81,7 @@ from scripts.agent_parity_sources import (
     Tree,
     in_operations,
     mentions,
+    module_facts,
     scan,
 )
 from scripts.agent_parity_tools import check_g4, scan_surface
@@ -764,8 +766,72 @@ def _known_key(
     return name in surface.mutators
 
 
-def _compare(counts: Counts, baseline: dict[str, dict[str, int]]) -> list[str]:
+#: How many sites a "count above the baseline" finding lists before "and N more".
+SITE_CAP = 10
+
+
+def _base_sites(root: Path, tree: Tree, live: list[dict[str, Any]]) -> Counts | None:
+    """The counts of the base (the merge base with ``origin/master``, else ``master``):
+    the head's facts with every file changed since then read back from git. None when
+    ``root`` is no git checkout (a planted copy) or git fails."""
+    for base in ("origin/master", "master"):
+        merge_base = _git(root, "merge-base", "HEAD", base)
+        if merge_base.returncode == 0:
+            break
+    else:
+        return None
+    ref = merge_base.stdout.strip()
+    changed = _git(root, "diff", "--name-only", ref, "--", PACKAGE)
+    untracked = _git(root, "ls-files", "--others", "--exclude-standard", "--", PACKAGE)
+    if changed.returncode != 0 or untracked.returncode != 0:
+        return None
+    modules = dict(tree.modules)
+    prefix = PACKAGE + "/"
+    for path in {*changed.stdout.split(), *untracked.stdout.split()}:
+        if not (path.startswith(prefix) and path.endswith(".py")):
+            continue
+        rel = path[len(prefix):]
+        try:
+            text = _at(root, ref, path)
+        except RuntimeError:
+            return None
+        if text is None:
+            modules.pop(rel, None)
+        else:
+            modules[rel] = module_facts(rel, text)
+    counts, _errors = _count(Tree(root, modules), live)
+    return counts
+
+
+def _lead_site(sites: list[str], base_sites: list[str] | None) -> str:
+    """The site a finding starts with: the first one in a file that has more such sites
+    than on the base (where the new site is), else the last one in scan order."""
+    if base_sites is not None:
+        def file_of(site: str) -> str:
+            return site.rsplit(":", 1)[0]
+
+        before = Counter(file_of(site) for site in base_sites)
+        now = Counter(file_of(site) for site in sites)
+        for site in sites:
+            if now[file_of(site)] > before[file_of(site)]:
+                return site
+    return sites[-1]
+
+
+def _site_list(sites: list[str]) -> str:
+    shown = "".join(f"\n    {site}" for site in sites[:SITE_CAP])
+    rest = len(sites) - SITE_CAP
+    return shown + (f"\n    ... and {rest} more" if rest > 0 else "")
+
+
+def _compare(
+    counts: Counts,
+    baseline: dict[str, dict[str, int]],
+    base: Callable[[], Counts | None] = lambda: None,
+) -> list[str]:
     errors: list[str] = []
+    base_counts: Counts | None = None
+    asked = False
     for section in SECTIONS:
         current = counts.sections[section]
         allowed = baseline.get(section, {})
@@ -774,10 +840,16 @@ def _compare(counts: Counts, baseline: dict[str, dict[str, int]]) -> list[str]:
             label = f"{section.split('_')[0]}: {key}"
             if now > then:
                 sites = counts.sites[(section, key)]
+                if not asked:
+                    base_counts, asked = base(), True
+                base_sites = (
+                    base_counts.sites.get((section, key), []) if base_counts is not None else None
+                )
                 errors.append(
-                    f"{sites[-1]}: {label} {SECTION_TEXT[section].format(n=now)}, "
-                    f"baseline {then}. Fix: {SECTION_FIX[section]}; the baseline is never "
-                    f"raised. Sites: {', '.join(sites)}"
+                    f"{_lead_site(sites, base_sites)}: {label} "
+                    f"{SECTION_TEXT[section].format(n=now)}, baseline {then}. Fix: "
+                    f"{SECTION_FIX[section]}; the baseline is never raised. "
+                    f"Sites ({len(sites)}):{_site_list(sites)}"
                 )
             elif now < then:
                 errors.append(
@@ -816,7 +888,7 @@ def run(root: Path) -> Report:
     elif data is not None:
         baseline, baseline_errors = _validate_baseline(data, tree)
         errors += baseline_errors
-        errors += _compare(counts, baseline)
+        errors += _compare(counts, baseline, lambda: _base_sites(root, tree, live))
         g7 = data.get(G7_SECTION) if isinstance(data, dict) else None
         if isinstance(g7, dict):
             errors += check_g7(root, baseline=g7)
@@ -970,7 +1042,7 @@ def _g7_raised(then: Any, now: Any, base: str) -> list[str]:
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
     git = shutil.which("git") or "git"
     return subprocess.run(  # fixed argv, no shell
-        [git, *args], cwd=root, capture_output=True, text=True, check=False
+        [git, *args], cwd=root, capture_output=True, text=True, encoding="utf-8", check=False
     )
 
 

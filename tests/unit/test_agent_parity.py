@@ -338,9 +338,23 @@ def test_planted_command_construction_fails_and_names_the_class(copy: Path) -> N
         f"G1: CreateItemCommand is constructed {before + 1} times outside ui/operations/, "
         f"baseline {before}. Fix: build the command inside an operation in "
         f"{PKG}/ui/operations/ and call that operation from here (ADR-084); the baseline is "
-        "never raised. Sites: "
+        f"never raised. Sites ({before + 1}):\n    "
     ) in message
-    assert f"{PKG}/ui/planted.py:4" in message
+    assert f"\n    {PKG}/ui/planted.py:4" in message
+
+
+def test_a_count_finding_leads_with_the_site_missing_from_the_base_and_caps_the_list() -> None:
+    from scripts.check_agent_parity import SITE_CAP, _lead_site, _site_list
+
+    old = [f"{PKG}/ui/a.py:{n}" for n in range(1, 30)]
+    sites = [*old[:3], f"{PKG}/ui/b.py:7", *old[3:]]
+    assert _lead_site(sites, old) == f"{PKG}/ui/b.py:7"
+    # A line shift in a.py is no new site; a.py having one more site than the base is.
+    assert _lead_site([*old, f"{PKG}/ui/a.py:99"], old) == f"{PKG}/ui/a.py:1"
+    assert _lead_site(sites, None) == sites[-1]  # no git: the last site in scan order
+    listed = _site_list(sites)
+    assert listed.count("\n    ") == SITE_CAP + 1
+    assert listed.endswith(f"\n    ... and {len(sites) - SITE_CAP} more")
 
 
 def test_the_same_construction_inside_an_operation_is_not_counted(copy: Path) -> None:
