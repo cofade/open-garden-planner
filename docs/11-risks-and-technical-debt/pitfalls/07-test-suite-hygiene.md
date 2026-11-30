@@ -2,6 +2,16 @@
 
 One entry per lesson, each under its permanent `PF-<AREA>-<NN>` ID. Each entry gives its rule, the test that pins it, its sources and its status. Index: [§11.4](../README.md#114-known-development-pitfalls).
 
+### PF-TST-42
+
+- **Rule:** A `Windows fatal exception: stack overflow` that kills an xdist worker inside a test's MCP client thread (`httpcore` `is_socket_readable`, reached from the `_drive` thread of `tests/integration/test_agent_api_writes.py`) is recorded as an unexplained, non-reproducing crash, not fixed by guesswork: measure it on `master` first (PF-TST-40), and change no product or test code until a run reproduces it.
+- **Pinned by:** none — seen once and not reproduced; the evidence is the measured runs below.
+- **Source:** #812 senior-review round 3 (`pytest tests/ -k agent -n 4` crashed two workers: `test_agent_api_writes.py::test_arrange_object_bring_to_front_end_to_end` and `test_bed_membership_reconciliation.py::...::test_an_agent_vertex_write_relinks_a_bed_in_one_step`; both pass alone).
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+The check: `pytest tests/ -k agent -n 4 -p no:cacheprovider` three times on `origin/master` (1033 passed, 3 skipped each) and three times on the branch (1107 passed, 3 skipped each), alternating, on a machine shared with other agents (73, 73, 71, 72, 69 and 69 running `python` processes at the start of the six runs). Result: 0 crashed workers, 0 `fatal exception` lines and 0 failures on master (0/3), and the same on the branch (0/3); the runs took 165, 88 and 76 s on master and 200, 139 and 145 s on the branch, so the branch's extra 74 tests cost time but showed no crash. Three runs on each side cannot tell a rare flake from none: the crash is neither shown to belong to the branch nor shown to predate it. The two crashed tests are unchanged by the branch (their client thread is a plain `threading.Thread(...).start()`: non-daemon, never joined, with `asyncio.run` of an `anyio` task group inside); the cause is unknown. A stack overflow in a thread points at the thread's own C stack rather than at Python's recursion limit, but that is a reading, not a measurement. If it recurs: keep the worker's `faulthandler` dump, rerun the two tests alone and with `-n 4` on `master`, and try `threading.stack_size()` on the client threads as an experiment before any fix.
+
 ### PF-TST-41
 
 - **Rule:** A UI test file builds one `GardenPlannerApp`; a per-assertion app amplifies teardown heap faults.
