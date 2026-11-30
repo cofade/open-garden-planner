@@ -238,6 +238,14 @@ def test_choices_and_booleans_and_text() -> None:
         BY_KEY["name"].validate(RECT, 5)
 
 
+def test_a_choice_refusal_writes_json_not_python() -> None:
+    """The agent writes null, not None: the refusal names the choices its way."""
+    with pytest.raises(PropertyRefused) as refused:
+        BY_KEY["roof_style"].validate(POSITIVE["roof_style"], "mansard")
+    assert "null" in str(refused.value) and "None" not in str(refused.value)
+    assert '"mansard"' in str(refused.value)
+
+
 def test_a_request_is_checked_as_a_whole() -> None:
     assert validate_request(RECT, {"name": "North", "fill_color": "#00ff00"}) == {
         "name": "North", "fill_color": "#00FF00"}

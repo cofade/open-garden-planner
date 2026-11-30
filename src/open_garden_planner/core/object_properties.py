@@ -30,6 +30,7 @@ name (``"GRASS"``).
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from collections.abc import Callable, Iterable, Mapping
@@ -229,7 +230,9 @@ class PropertySpec:
             if value not in self.choices:
                 raise PropertyRefused(
                     "invalid_value",
-                    f"{self.key} must be one of {', '.join(map(str, self.choices))}, not {value!r}.",
+                    f"{self.key} must be one of "
+                    f"{', '.join('null' if c is None else c for c in self.choices)}, "
+                    f"not {_json_text(value)}.",
                 )
             return value
         # number / integer
@@ -253,6 +256,14 @@ class PropertySpec:
                 text += " or null (automatic)"
             return text
         return f"must be a {self.value_type} value"
+
+
+def _json_text(value: Any) -> str:
+    """``value`` as the agent wrote it (JSON: ``null``, ``"text"``), else its repr."""
+    try:
+        return json.dumps(value)
+    except (TypeError, ValueError):
+        return repr(value)
 
 
 def _is_number(value: Any) -> bool:
