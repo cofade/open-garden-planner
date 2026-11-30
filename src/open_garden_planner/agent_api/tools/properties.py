@@ -28,7 +28,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         colours, fill pattern, stroke, grid, soil depth, container, height, roof,
         spacing, text and font, ...); set them with set_object_properties using
         the same keys. Colours are '#RRGGBB' or '#RRGGBBAA'. Lengths are in
-        centimetres whatever unit the user displays. A null value means
+        centimetres whatever unit the user displays, except a shape's
+        stroke_width, which is in pixels (a line's is in cm). A null value means
         automatic where the property allows null. 'object_types' lists the
         types change_object_type accepts for this object.
 
@@ -78,7 +79,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             The keys and their allowed values come from list_object_properties,
             for example {"name": "North bed", "fill_color": "#4CAF50"}. Colours
             are '#RRGGBB' or '#RRGGBBAA'; lengths are centimetres whatever unit
-            the user displays; choices are written by name ("GRASS"). null means
+            the user displays (a shape's stroke_width is pixels); choices are
+            written by name ("GRASS"). null means
             automatic where a property allows it. A path/fence preset
             (path_fence_style) also sets the line's colour and width; stroke
             values in the same call are applied on top of the preset.
