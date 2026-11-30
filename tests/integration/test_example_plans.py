@@ -52,9 +52,11 @@ class ExamplePlan:
     """The two objects an opened example lives in, without the main window.
 
     ``GardenPlannerApp._open_template_file`` ends in ``ProjectManager.load(scene, path,
-    as_template=True)`` (``_load_project_file``); what the window does after it refreshes
-    its panels and view. The attribute names are the window's, so ``open_example`` and a
-    test body run unchanged on either.
+    as_template=True)`` (``_load_project_file``). Skipped here is what the window does
+    after the load: the showcase moment of the clock, the 3D opening side, the plan's
+    weather, the dimension lines and the refresh of its panels and view. A test that
+    reads any of these keeps the window. The attribute names are the window's, so
+    ``open_example`` and a test body run unchanged on either.
     """
 
     def __init__(self) -> None:

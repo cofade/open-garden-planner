@@ -37,7 +37,13 @@ class PlanAndSun:
     its ``date_requested`` to ``SimClock.set_date``, and every new instant back to
     ``set_datetime_local`` (``_on_sim_instant_changed``). The attribute names are the
     window's, so a test body runs unchanged on either. The toolbar sits in a shown
-    ``QMainWindow``, as in the app, so focus and the spin-box style are real.
+    ``QMainWindow``, as in the app, so focus and key delivery are real.
+
+    Not reproduced: the window builds the toolbar with ``scene=`` (its timeline
+    refreshes the month slider and the button texts) and the clock with the plan's
+    ``tz``. Neither changes a step today: ``refresh()`` writes no date or time, and the
+    window's fresh plan has no location, so both clocks use the computer's zone. A test
+    that needs a zone or the scene's timeline belongs in the window.
     """
 
     def __init__(self, qtbot) -> None:
@@ -269,9 +275,12 @@ def test_calendar_steps_in_the_main_window(main_window):
         ["2027-02-28", "2027-03-31", "2027-02-28", "2027-01-31"])
 
 
-def test_clock_limits_in_the_main_window(main_window):
+@pytest.mark.parametrize("at_max", [False, True])
+def test_clock_limits_in_the_main_window(main_window, at_max):
+    """Both ends: the first day (1971-01-01 00:00) drives the window's whole fan-out at
+    the Windows epoch limit that chose it (``sim_clock``), the last one at its end."""
     test_only_absolute_clock_limits_disable_a_step(
-        main_window, "date", QDateTimeEdit.Section.DaySection, True)
+        main_window, "date", QDateTimeEdit.Section.DaySection, at_max)
 
 
 def test_page_up_steps_in_the_main_window(main_window):

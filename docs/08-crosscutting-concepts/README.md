@@ -3678,28 +3678,36 @@ makes the connections of `application.py`:
 - `clock.instant_changed` to `toolbar.set_datetime_local(change.current.wall)`
   (the window's `_on_sim_instant_changed`).
 
-The toolbar sits in a shown `QMainWindow`, so focus, key delivery and the
-spin-box style rectangle are real. The harness uses the window's attribute names
-(`_sim_clock`, `_sun_toolbar`), so one test body runs on either object. Each
-`test_*_in_the_main_window` test calls one parametrised body with the real
-window (`build_app3d`). If you add a connection between the toolbar and the
-clock in `application.py`, add it to `PlanAndSun` too.
+It does not reproduce two things. The window builds the toolbar with
+`scene=` (the scene's `timeline_changed` refreshes the month slider and the button
+texts) and the clock with `tz=plan_timezone(location)`. Neither changes a step
+today: `refresh()` does not write the date or time, and the window's fresh plan
+has no location, so both clocks use the computer's zone. A test that needs a zone
+or the scene's timeline belongs in the window.
+
+The toolbar sits in a shown `QMainWindow`, so focus and key delivery are real.
+The harness uses the window's attribute names (`_sim_clock`, `_sun_toolbar`), so
+one test body runs on either object. Each `test_*_in_the_main_window` test calls
+one parametrised body with the real window (`build_app3d`), and the spin-button
+test runs only there. The window tests catch a drift only for a behaviour that
+has a window case: if you add a connection between the toolbar and the clock in
+`application.py`, add it to `PlanAndSun` and give it a window case (#1102 would
+make both call one wiring function).
 
 **An opened example** (`tests/integration/test_example_plans.py`). A test that
 reads only the scene and the project manager after the load uses `ExamplePlan`:
 `CanvasScene()` and `ProjectManager()`, whose `_open_template_file` is the
 `ProjectManager.load(scene, path, as_template=True)` that the window's
-`_load_project_file` makes. Tests that read the clock, the sun controller, the
-diagnostics or the 3D pane keep the window.
+`_load_project_file` makes. It skips what the window does after the load: it moves
+the clock to the showcase moment, sets the 3D opening side, applies the plan's
+weather, updates the dimension lines and refreshes its panels and view. Tests that
+read the clock, the sun controller, the diagnostics or the 3D pane keep the window.
 
 Measured with `-n 0`, median of 3 runs, the old and the new file interleaved
-on the shared dev box: the sun-stepping file went from 31.8 s to 9.1 s (-71 %,
-40 tests in 40 windows to 46 tests in 7 windows); the example-plans file went
+on the shared dev box: the sun-stepping file went from 21.1 s to 8.2 s (-61 %,
+40 tests in 40 windows to 47 tests in 8 windows); the example-plans file went
 from 65.3 s to 46.0 s (-30 %, 57 windows to 32), because its other tests read
-the window's clock, sun controller, diagnostics or 3D pane. Mutation proofs: a
-broken hour step in `SunSimToolbar._stepped_datetime`, a broken preferred day in
-the same function and a `CanvasScene.update_layer_visibility` that no longer
-updates its items each fail the windowless cases.
+the window's clock, sun controller, diagnostics or 3D pane.
 
 ## 8.11 Security Scanning (SAST)
 
@@ -10418,7 +10426,9 @@ Data rules the content tests hold (`tests/unit/test_example_content.py`):
   (`text()` asserts it).
 
 End to end: `tests/integration/test_example_plans.py` opens every example through the
-gallery's path and checks its day, its light, its hint layer and its stored tours.
+gallery's path in a real window and checks its day and its light. It checks each
+example's hint layer and stored tours on the loaded scene and project manager, and
+one example of each also in the window (§8.10.19).
 `tests/integration/test_example_showcase.py` opens the first four
 through the same path in a window whose clock was seeded at 22:30. It saves
 the copy through File > Save, drops a plant through the canvas's creation path and
