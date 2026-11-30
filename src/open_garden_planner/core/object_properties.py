@@ -37,6 +37,7 @@ from dataclasses import dataclass
 from typing import Any, Final, Literal
 
 from open_garden_planner.core import container_model, roof_style
+from open_garden_planner.core.operations import OperationRefused
 
 #: The kinds of canvas object the rules distinguish.
 Kind = Literal[
@@ -86,17 +87,14 @@ MAX_FONT_HEIGHT_CM: Final = 3780.0
 _COLOR = re.compile(r"#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?")
 
 
-class PropertyRefused(ValueError):
+class PropertyRefused(OperationRefused):
     """A property request is refused; nothing has been changed.
 
-    The same shape as #813's ``OperationRefused``: a stable ``code`` and an English
-    ``message`` that tells the caller what to do instead. ``str()`` is the message.
+    An ``OperationRefused`` (#813): a stable ``code`` and an English ``message`` that
+    tells the caller what to do instead; ``str()`` is the message. Being one, a
+    property operation's refusal reaches an agent exactly as any other operation's,
+    and it is still a ``ValueError``.
     """
-
-    def __init__(self, code: str, message: str) -> None:
-        super().__init__(message)
-        self.code = code
-        self.message = message
 
 
 @dataclass(frozen=True)

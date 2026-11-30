@@ -80,6 +80,21 @@ def test_the_module_imports_no_qt_ui_app_or_agent_api() -> None:
     assert not [n for n in names if n.startswith(forbidden)], names
 
 
+def test_a_property_refusal_is_an_operation_refusal() -> None:
+    """One refusal type across operations (#813): a caller that handles
+    ``OperationRefused`` (the agent dispatcher, a GUI slot) handles a property refusal
+    too, with its code and its English message; it is still a ``ValueError``."""
+    from open_garden_planner.core.operations import OperationRefused
+
+    refused = PropertyRefused("unchanged", "Nothing to change.")
+    assert isinstance(refused, OperationRefused) and isinstance(refused, ValueError)
+    assert (refused.code, refused.message, str(refused)) == (
+        "unchanged", "Nothing to change.", "Nothing to change."
+    )
+    with pytest.raises(OperationRefused, match="Nothing to change"):
+        raise refused
+
+
 def test_every_undo_label_is_the_second_positional_literal() -> None:
     """``scripts/i18n_bindings.json`` reads ``call:PropertySpec:1``."""
     tree = ast.parse(MODULE.read_text(encoding="utf-8"))
