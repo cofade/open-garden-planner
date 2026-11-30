@@ -385,6 +385,10 @@ def _selftest_quick3d(log: "RenderLog | None" = None) -> bool:
         return False
 
 
+#: The application the gallery block makes when no earlier block left one.
+_SELFTEST_APPLICATION: object = None
+
+
 def _selftest_gallery() -> bool:
     """The gallery thumbnails, rendered from the bundle (#1057); True for a pass.
 
@@ -392,8 +396,10 @@ def _selftest_gallery() -> bool:
     the first time its dropdown, search result or drag reads it. So the start-up
     smoke no longer draws them, and the reasoning of #277 applies (the docstring
     of ``_run_selftest``): read every item's picture here, from the bundle's own
-    sprite files and painters, and fail on a missing one. It runs after the 3D
-    block, which makes its own application; a picture needs one.
+    sprite files and painters, and fail on a missing one: a sprite missing from
+    the bundle now fails the release instead of shipping a "?" tile. A picture
+    needs an application; the block uses the one an earlier block made, or
+    makes one and keeps it for the process.
     """
     try:
         from PyQt6.QtWidgets import QApplication
@@ -403,14 +409,17 @@ def _selftest_gallery() -> bool:
             build_toolbar_categories,
         )
 
-        app = QApplication.instance() or QApplication(sys.argv[:1])
+        global _SELFTEST_APPLICATION
+        if QApplication.instance() is None:
+            # Kept for the process, as the 3D block keeps its own: destroying the
+            # application while pixmaps live kills the process without a word.
+            _SELFTEST_APPLICATION = QApplication(sys.argv[:1])
         items = all_items(build_toolbar_categories())
         missing = [item.name for item in items
                    if item.thumbnail is None or item.thumbnail.isNull()]
         if missing:
             raise AssertionError(f"{len(missing)} of {len(items)} have no picture: {missing}")
         print(f"  OK   gallery thumbnails ({len(items)} items, each read from the bundle)")
-        del app
         return True
     except Exception as exc:
         print(f"  FAIL gallery thumbnails selftest -> {exc!r}")

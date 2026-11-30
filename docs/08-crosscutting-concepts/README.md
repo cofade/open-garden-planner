@@ -5444,6 +5444,10 @@ global search renders the pictures of its first results (at most
 `--selftest` reads every gallery thumbnail (`main._selftest_gallery`): the
 start-up smoke drew all of them before the deferral and draws none now, so the
 frozen bundle's sprite files and painters are exercised there (the #277 rule).
+A sprite missing from the bundle now fails `--selftest`, and so the release,
+where before it shipped as a "?" tile. A tile whose factory raises logs the
+error, shows "?" and tries again on its next show; the idle prefetch leaves
+such an item to the tile.
 
 A process-wide cache of the rendered sprites was measured as well and not
 added: after the deferral a window build renders no sprite at all, and the

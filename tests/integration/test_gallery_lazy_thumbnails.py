@@ -136,17 +136,18 @@ class TestWindowBuildRendersNoSprite:
         # The sprite roster (categories, species, furniture, infrastructure, ...).
         assert len(deferred) >= 120
 
-        # Showing the window, as start-up does, loads no tile. A render may only come
-        # from a hover prefetch, if the offscreen cursor happens to rest on a button.
+        # Showing the window, as start-up does, renders and loads nothing. The hover
+        # filters are detached first: the offscreen cursor may rest on a button.
+        for button in toolbar._category_buttons:
+            toolbar._prefetch_on_hover.pop(button, None)
+            button.removeEventFilter(toolbar)
         win.show()
         qtbot.waitExposed(win)
+        qtbot.wait(50)
+        assert svg_renders == []
+        assert not any(i.thumbnail_rendered for i in deferred)
         assert not any(b.thumbnail_loaded for d in toolbar._category_dropdowns
                        for b in d._buttons)
-        for category, dropdown in zip(toolbar._categories, toolbar._category_dropdowns,
-                                      strict=True):
-            if dropdown._prefetch_timer is None:
-                assert all(not i.thumbnail_rendered for i in category.items
-                           if i in deferred), category.name
 
     def test_every_deferred_thumbnail_renders_on_read(self, qtbot) -> None:
         items = all_items(_toolbar(qtbot)._categories)
@@ -313,6 +314,32 @@ class TestFallbackAndContract:
             with pytest.raises(RuntimeError):
                 _ = item.thumbnail
         assert calls == [1, 1] and not item.thumbnail_rendered
+
+    def test_a_tile_whose_factory_raises_shows_the_question_mark_and_retries(
+        self, qtbot
+    ) -> None:
+        from open_garden_planner.core.tools import ToolType
+        from open_garden_planner.ui.widgets.category_dropdown import _ThumbnailButton
+
+        good = render_svg_thumbnail(_CATEGORIES_DIR / f"{_CATEGORY_FILES[next(iter(_CATEGORY_FILES))]}.svg")
+        results: list[QPixmap | Exception] = [RuntimeError("bad sprite"), good]
+
+        def flaky() -> QPixmap:
+            result = results.pop(0)
+            if isinstance(result, Exception):
+                raise result
+            return result
+
+        item = GalleryItem("Flaky", ToolType.TREE, thumbnail_factory=flaky)
+        button = _ThumbnailButton(item)
+        qtbot.addWidget(button)
+        button.show()
+        qtbot.waitExposed(button)
+        assert button._thumb_label.text() == "?" and not button.thumbnail_loaded
+        button.hide()
+        button.show()
+        assert button.thumbnail_loaded
+        assert _image(button._thumb_label.pixmap()) == _tile_scaled(good)
 
     def test_a_themed_icon_cannot_be_deferred(self) -> None:
         from open_garden_planner.core.tools import ToolType

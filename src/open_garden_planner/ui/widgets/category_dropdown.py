@@ -4,6 +4,8 @@ Opens directly under a toolbar category button. Supports click-to-activate
 and drag-to-canvas, plus an in-popup search field that filters thumbnails.
 """
 
+import contextlib
+import logging
 from typing import TYPE_CHECKING
 
 from PyQt6.QtCore import (
@@ -124,8 +126,16 @@ class _ThumbnailButton(QToolButton):
         self._update_favorite_state()
 
     def _load_thumbnail(self) -> None:
-        self._thumbnail_loaded = True
-        thumbnail = self._item.thumbnail
+        try:
+            thumbnail = self._item.thumbnail
+        except Exception:
+            # A broken sprite must not raise out of a Qt virtual; the tile shows
+            # "?" as it does for a missing one, and the next show tries again.
+            logging.getLogger(__name__).exception(
+                "gallery thumbnail of %r failed", self._item.name)
+            thumbnail = None
+        else:
+            self._thumbnail_loaded = True
         if thumbnail is None or thumbnail.isNull():
             self._thumb_label.setText("?")
             self._thumb_label.setStyleSheet("font-size: 20px;")
@@ -412,7 +422,10 @@ class CategoryDropdown(QWidget):
         while self._prefetch:
             item = self._prefetch.pop(0)
             if not item.thumbnail_rendered:
-                _ = item.thumbnail
+                # A raising factory is left for the tile's first show, which logs
+                # it and shows "?": an idle prefetch must not raise into the loop.
+                with contextlib.suppress(Exception):
+                    _ = item.thumbnail
                 if self._prefetch:
                     return
         if self._prefetch_timer is not None:

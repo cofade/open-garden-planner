@@ -14,6 +14,7 @@ an item first appears in its results.
 """
 
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -150,8 +151,13 @@ def _svg_or_circle(svg_path: Path, fallback: QColor) -> QPixmap:
     return render_color_circle_thumbnail(fallback) if thumb is None else thumb
 
 
-def _category_svg(category: PlantCategory) -> Path:
-    return _CATEGORIES_DIR / f"{_CATEGORY_FILES.get(category, '')}.svg"
+def _category_thumbnail(category: PlantCategory) -> QPixmap | None:
+    return render_svg_thumbnail(_CATEGORIES_DIR / f"{_CATEGORY_FILES.get(category, '')}.svg")
+
+
+def _painted_thumbnail(obj_type: ObjectType) -> QPixmap | None:
+    # Looked up at call time, like every factory's renderer, so a test can count it.
+    return thumbnail_for(obj_type)
 
 
 def render_svg_thumbnail(svg_path: Path, size: int = THUMB_SIZE) -> QPixmap | None:
@@ -320,7 +326,7 @@ def _tree_items() -> list[GalleryItem]:
     ]:
         items.append(GalleryItem(
             name=name, tool_type=ToolType.TREE, object_type=ObjectType.TREE,
-            thumbnail_factory=lambda c=cat: render_svg_thumbnail(_category_svg(c)),
+            thumbnail_factory=partial(_category_thumbnail, cat),
             plant_category=cat,
         ))
     species = [
@@ -337,7 +343,7 @@ def _tree_items() -> list[GalleryItem]:
         species_text = svg_file.replace("_", " ")
         items.append(GalleryItem(
             name=_tr(species_name), tool_type=ToolType.TREE, object_type=ObjectType.TREE,
-            thumbnail_factory=lambda t=species_text: _species_thumbnail(ObjectType.TREE, t),
+            thumbnail_factory=partial(_species_thumbnail, ObjectType.TREE, species_text),
             species=species_text,
         ))
     return items
@@ -351,7 +357,7 @@ def _shrub_items() -> list[GalleryItem]:
     ]:
         items.append(GalleryItem(
             name=name, tool_type=ToolType.SHRUB, object_type=ObjectType.SHRUB,
-            thumbnail_factory=lambda c=cat: render_svg_thumbnail(_category_svg(c)),
+            thumbnail_factory=partial(_category_thumbnail, cat),
             plant_category=cat,
         ))
     species = [
@@ -369,7 +375,7 @@ def _shrub_items() -> list[GalleryItem]:
         species_text = svg_file.replace("_", " ")
         items.append(GalleryItem(
             name=_tr(species_name), tool_type=ToolType.SHRUB, object_type=ObjectType.SHRUB,
-            thumbnail_factory=lambda t=species_text: _species_thumbnail(ObjectType.SHRUB, t),
+            thumbnail_factory=partial(_species_thumbnail, ObjectType.SHRUB, species_text),
             species=species_text,
         ))
     hedge_style = OBJECT_STYLES[ObjectType.HEDGE_POLYGON]
@@ -390,7 +396,7 @@ def _flower_items() -> list[GalleryItem]:
     ]:
         items.append(GalleryItem(
             name=name, tool_type=ToolType.PERENNIAL, object_type=ObjectType.PERENNIAL,
-            thumbnail_factory=lambda c=cat: render_svg_thumbnail(_category_svg(c)),
+            thumbnail_factory=partial(_category_thumbnail, cat),
             plant_category=cat,
         ))
     species = [
@@ -410,7 +416,7 @@ def _flower_items() -> list[GalleryItem]:
         species_text = svg_file.replace("_", " ")
         items.append(GalleryItem(
             name=_tr(species_name), tool_type=ToolType.PERENNIAL, object_type=ObjectType.PERENNIAL,
-            thumbnail_factory=lambda t=species_text: _species_thumbnail(ObjectType.PERENNIAL, t),
+            thumbnail_factory=partial(_species_thumbnail, ObjectType.PERENNIAL, species_text),
             species=species_text,
         ))
     return items
@@ -424,7 +430,7 @@ def _veggie_items() -> list[GalleryItem]:
     ]:
         items.append(GalleryItem(
             name=name, tool_type=ToolType.PERENNIAL, object_type=ObjectType.PERENNIAL,
-            thumbnail_factory=lambda c=cat: render_svg_thumbnail(_category_svg(c)),
+            thumbnail_factory=partial(_category_thumbnail, cat),
             plant_category=cat,
         ))
     species = [
@@ -443,7 +449,7 @@ def _veggie_items() -> list[GalleryItem]:
         species_text = svg_file.replace("_", " ")
         items.append(GalleryItem(
             name=_tr(species_name), tool_type=ToolType.PERENNIAL, object_type=ObjectType.PERENNIAL,
-            thumbnail_factory=lambda t=species_text: _species_thumbnail(ObjectType.PERENNIAL, t),
+            thumbnail_factory=partial(_species_thumbnail, ObjectType.PERENNIAL, species_text),
             species=species_text,
         ))
     return items
@@ -470,7 +476,7 @@ def _structure_items() -> list[GalleryItem]:
     # picture its canvas item paints, from the one layout in ``core.pergola``.
     items.append(GalleryItem(
         name=_tr("Pergola"), tool_type=ToolType.PERGOLA, object_type=ObjectType.PERGOLA,
-        thumbnail_factory=lambda: thumbnail_for(ObjectType.PERGOLA),
+        thumbnail_factory=partial(_painted_thumbnail, ObjectType.PERGOLA),
     ))
     return items
 
@@ -500,7 +506,7 @@ def _furniture_items() -> list[GalleryItem]:
     for name, tool, obj in furniture:
         items.append(GalleryItem(
             name=name, tool_type=tool, object_type=obj,
-            thumbnail_factory=lambda o=obj: _furniture_thumbnail(o),
+            thumbnail_factory=partial(_furniture_thumbnail, obj),
         ))
     return items
 
@@ -542,8 +548,7 @@ def _bed_and_surface_items() -> list[GalleryItem]:
         svg_path = _INFRASTRUCTURE_DIR / f"{_INFRASTRUCTURE_FILES.get(obj, '')}.svg"
         items.append(GalleryItem(
             name=name, tool_type=tool, object_type=obj,
-            thumbnail_factory=lambda p=svg_path, o=obj: _svg_or_circle(
-                p, OBJECT_STYLES[o].fill_color),
+            thumbnail_factory=partial(_svg_or_circle, svg_path, OBJECT_STYLES[obj].fill_color),
         ))
     return items
 
@@ -584,8 +589,7 @@ def _infrastructure_items() -> list[GalleryItem]:
         svg_path = svg_dir / f"{files_map.get(obj, '')}.svg"
         items.append(GalleryItem(
             name=name, tool_type=tool, object_type=obj,
-            thumbnail_factory=lambda p=svg_path, o=obj: _svg_or_circle(
-                p, OBJECT_STYLES[o].fill_color),
+            thumbnail_factory=partial(_svg_or_circle, svg_path, OBJECT_STYLES[obj].fill_color),
         ))
     return items
 
