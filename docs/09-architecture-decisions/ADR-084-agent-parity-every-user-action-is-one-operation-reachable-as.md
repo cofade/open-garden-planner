@@ -558,10 +558,11 @@ decisions the issue left to the implementer.
   re-added them in a random order and the plan differed from before (a flaky exact-restore).
   It now removes them newest first, so one undo restores the graph in its own order
   (`test_delete_puts_the_constraints_back_in_their_original_order`, red before the fix).
-- **Hints.** All seven tools are `additive=False, idempotent=False`: a repeated `move`,
-  `align` or `distribute` is not guaranteed to leave the plan bit for bit as the first call
-  did (floating point), and an idempotent declaration would need a repeat case in
-  `test_agent_api_idempotent_hints.py`. A client simply does not retry them blindly.
+- **Hints.** All seven tools are `additive=False`. `align_objects` and `distribute_objects`
+  are `idempotent=True` since the package-2 review: a delta within
+  `GEOMETRY_ROUNDTRIP_EPS_CM` counts as no move, so the same call again is refused
+  ("already aligned" / "already equally spaced"), rotated or not, with repeat cases in
+  `test_agent_api_idempotent_hints.py`. The other five stay `idempotent=False`.
 - **Toolsets.** `core` for delete, move, group, ungroup and arrange (as `delete_object`,
   `move_object` and `arrange_object`); `cad` for align and distribute (as the other
   geometry-changing tools).
@@ -600,11 +601,10 @@ Issue #832 gives twelve actions their tools (`copy_objects`, `cut_objects`, `pas
   (`CanvasView._ask_delete_contained_plants`, shared with Delete), so a cancelled Cut no longer
   leaves the clipboard overwritten. `contained_plants` is `"keep"` or `"delete"`, the shape #817
   gives `delete_objects`. On the package-2 merge the two share the delete body (`objects.delete_items`)
-  and the reading of that answer (`objects.delete_contained_plants_answer`); each keeps its own
-  id-list check (`editing._item_list` here, `selection.resolve_targets` there), so their
-  refusal codes for an empty or repeated list differ (`empty_list`/`repeated_id` against
-  `empty`/`duplicate_id`), and only `delete_objects` takes arcs, beziers and helper geometry
-  (`cut_objects` refuses their ids as unknown, as before).
+  and the reading of that answer (`objects.delete_contained_plants_answer`). Since the
+  package-2 review every list tool reads its ids through ONE resolver,
+  `resolve.resolve_ids` (see the review addendum below), so the codes are the same and both
+  take arcs, beziers and helper geometry.
 - **Paste and duplicate offsets** are `(dx, dy)` in scene cm, +x east, +y north, default
   (20, 20) as the GUI's constant; not cumulative.
 - **Arrays.** The arithmetic is `core/array_layout.py` (offsets in, offsets out, and one
@@ -750,8 +750,9 @@ and the "Lock position" menu entry their operations and tools. Decisions taken o
   (and a polygon's EDGE_LENGTH); ANGLE, SYMMETRY and FIXED are only conflict-scanned;
   PARALLEL, PERPENDICULAR and EQUAL are executed as built, with neither. The table is
   `FEASIBILITY_CHECKED_TYPES` / `DIRECT_TYPES`; the inconsistency is recorded, not changed.
-  Also kept: the conflict scan fails OPEN when it raises (the interactive path proceeds; the
-  rectangle size probe fails closed), and the GUI's "same edge" test for EQUAL compares the
+  Also kept: the conflict scan fails OPEN when it raises in the GUI (the interactive path
+  proceeds; the rectangle size probe fails closed; the agent's `add_constraint` fails closed
+  since the package-2 review), and the GUI's "same edge" test for EQUAL compares the
   item and index only (a rectangle's EDGE_TOP and EDGE_LEFT count as the same edge).
 - **Override is one undo step.** `replace_conflicting=true` removes every constraint the scan
   names; the GUI's dialog may pick a subset, so the body also takes the ids
@@ -828,9 +829,12 @@ Fifteen tools for soil tests, pest and disease logs, harvest entries and journal
   step, so a refusal leaves no file; undo does not delete a copy, as cancelling the dialog does
   not. An edit with `photo_file` is therefore not idempotent. `remove_photo` drops the
   reference only.
-- **Dates.** An omitted date is the plan date (`ctx.plan_date()`); `_parse_agent_date` refuses
-  a malformed one. Only the soil tools refuse a future date (their checks are
-  `record_soil_test`'s own, against the real today).
+- **Dates.** An omitted date on an ADD is today (`garden._today()`), as the dialogs default
+  to `date.today()` and the issue says "default today" (the first implementation took the plan
+  date; changed in the package-2 review). On an EDIT an omitted date keeps the record's, and an
+  empty text is refused (`empty_date`). `_parse_agent_date` refuses a malformed one. Only the
+  soil tools refuse a future date (their checks are `record_soil_test`'s own, against the real
+  today).
 - **Journal.** `add_journal_note` refuses a point off the canvas and a locked active layer
   (`creation_target_layer`); the pin tool now refuses a locked layer too, with a status message
   (the one GUI behaviour change besides the next). A delete refuses a note without a pin, a pin
@@ -841,8 +845,10 @@ Fifteen tools for soil tests, pest and disease logs, harvest entries and journal
   only. A pin's centre is its tip (`pos()`): its bounding rect is in screen pixels, so
   `item_center` and the canvas clamp read the point instead (`objects.clamp_frame`).
 - **Refreshes.** Only soil needs explicit refreshes (nothing listens to `soil_tests_changed`);
-  they are in `records.refresh_after_soil_write`, which `record_soil_test` now shares (its
-  result and wording are unchanged, as the issue requires). The other kinds refresh through the
+  they are in `records.refresh_after_soil_write`, which `record_soil_test` now shares. Its
+  result is unchanged except one value: `undo_description` was the hard-coded "Remove soil
+  test" for an add and is now the command's own label, "Add soil test", as `get_history`
+  shows it (the dogfood of package 2 found the contradiction; the description is unchanged). The other kinds refresh through the
   `ProjectManager` signals.
 - **Moved.** `_harvest_species_for_target` left the main window for
   `records.harvest_species_for_target`; the dialog's unit-label to key mapping moved to
@@ -852,3 +858,83 @@ Fifteen tools for soil tests, pest and disease logs, harvest entries and journal
   were already below `ui/operations` on this base (no move needed). `core/harvest_units`
   now offers kg, g, lb, oz, pcs, bunch and L; the agent's default unit is the fixed "kg",
   while the dialog's default follows the mass profile.
+
+## ADR-084 addendum: the package-2 review and dogfood fixes (#817-#820, #832)
+
+Two senior reviews and a live dogfood against the built exe found defects in package 2.
+The decisions they changed:
+
+- **One id-list resolver.** `resolve.resolve_ids(ctx, ids, *, tool, param, include_curves,
+  resolver)` is the list rule of every multi-object tool (the seven selection tools, copy,
+  cut, duplicate, mirror, boolean, `replace_species`, `split_objects`). It compares ids as
+  UUIDs, so two spellings of one id are ONE object: before, `editing` and `split_objects`
+  compared raw strings and `[id, id.upper()]` gave a mirror with two live objects of one UUID,
+  overlapping split pieces and a union of one shape. One set of codes: `not_a_list`,
+  `empty_list`, `invalid_id`, `repeated_id` (the code master's `reorder_layers` already used),
+  `resolve_item`'s codes, `duplicate_uuid`. `properties.py` and `layers.py` are master code and
+  keep their own checks.
+- **Curves and helper geometry in the list tools.** `list_objects` reports arcs, bezier curves
+  and helper lines and circles, and the GUI's selection actions take them, so the package-2
+  list and array tools resolve them too (`include_curves`). A body that cannot handle a kind
+  refuses it by its own code: mirror refuses helper geometry (`not_mirrorable`), the arrays a
+  bezier and a helper line (`not_copyable`), boolean (`not_closed`) and split
+  (`split_not_closed_shape`) every open kind. The master single-object tools (`move_object`,
+  `rotate_object`, `set_object_position`, ...) are unchanged and still answer "No object with
+  id" for these kinds; that gap is reported for a follow-up issue.
+- **Shared preflights.** `resolve.require_unconstrained_items` is the one multi-object
+  constraint gate (selection moves, a mirror that moves its sources). A constrained refusal
+  names `list_constraints`, `remove_constraints` and, for a position lock,
+  `unlock_object_position`. `constraints._require_lockable` is the one gate of
+  `lock_object_position` and `add_constraint(FIXED)`: a group member (`group_member`), a
+  locked layer (`layer_locked`), a hidden one (`not_selectable`).
+- **Mirror without a copy refuses constrained sources** (and the plants of a mirrored bed),
+  in the shared body, so the Mirror tool's Move mode refuses with a status message too: the
+  reflection keeps the id, so a constraint stayed bound while the geometry changed under it.
+  A copy carries no constraint and is allowed.
+- **Conflicts name their constraints.** `commit_plan` ran the feasibility pre-check before the
+  conflict scan, so an infeasible request was refused as `not_feasible`, naming nothing, and
+  `replace_conflicting` never acted. Now an infeasible request names the constraints in its
+  way (the trial-solve scan, or, when it names none, such as two FIXED locks against a new
+  DISTANCE, the fewest constraints on the request's own objects whose removal makes it fit)
+  as a `ConstraintConflict`; `replace_conflicting` removes them in the same step; the GUI
+  offers its override dialog in these cases too. `not_feasible` remains when no removal
+  helps. The agent's `add_constraint` fails CLOSED when the scan raises
+  (`conflict_scan_failed`); the GUI keeps its fail-open scan.
+- **GUI refusal texts per code.** Each operation module declares the codes its GUI-reached body
+  raises (`cad_edits.FILLET_CODES`, `CHAMFER_CODES`, `OFFSET_CODES`,
+  `curve_edits.CONSTRUCTION_*_CODES`, `editing.MIRROR_CODES`, `ARRAY_CODES`), and each tool
+  maps every one to a translated status text through `core/tools/refusal_messages.py`
+  (`message_for` never raises in a slot). `tests/unit/test_gui_refusal_messages.py` fails on a
+  raised but undeclared literal code and on a declared code without a text. The arrays no
+  longer swallow refusals; the journal pin tool checks a locked layer before its dialog opens.
+- **Arrays.** A linear or grid array with `create_constraints` refuses
+  (`clamped_constraints`) when the canvas edge pushes any copy back: its distance constraint
+  could not hold. The path array measures the polyline exactly along its own vertices (200
+  chords cut its corners), and the spacing rule is stated, not changed:
+  `floor(usable / spacing) + 1` copies spread evenly over the stretch, so the gap equals the
+  spacing only when it divides the stretch (the dialog's long-standing behaviour, kept for GUI
+  parity).
+- **Copies keep their links.** During a paste or duplicate (`BedMembershipChange
+  (copied_parents=)`), a plant keeps its current link while that parent still holds it and is
+  no larger (2 % slack for the pen) than the parent the geometry would pick: a copied plant
+  stays with its copied bed (at the default offset it went to the overlapping original, also
+  in master's GUI) and an equal copy does not take an existing plant; a strictly smaller bed
+  still wins (#443).
+- **Boolean** refuses a shape with garden records (`tracking_records`, as the split) and a
+  subtract whose second shape lies inside the first (`has_hole`: it made a keyhole polygon).
+- **Trim** of a polygon or rectangle walks every corner once (the edge's start corner was lost
+  when the removed stretch ended at the edge's end vertex).
+- **Undo texts and results.** The create commands translate their labels
+  (`commands.item_type_label`); `get_geometry`'s `child_count` counts a group's document
+  members; a redone ungroup reuses the ranks of its first run.
+- **Garden.** `edit_soil_test` treats a record with any `*_ppm` value as a laboratory test;
+  an agent's harvest unit goes through `harvest_units.agent_unit_key` (the canonical keys,
+  which are the English labels, in any letter case; anything else kept as given), never
+  through the UI language's labels, which the dialog's `stored_unit_key` still reads.
+- **Find & Replace** skips plants on a locked layer (as `replace_species` refuses them) and
+  reports the skipped constrained and locked plants; an unknown species says that only the
+  bundled database is searched. `find_objects` refuses an unknown `object_type` or `layer`
+  with the valid values, so an empty list always means "nothing matched".
+- **The vertex ceiling** `MAX_POLYGON_VERTICES` moved Qt-free to `core/polygon_limits.py`;
+  the split and boolean refusals and tool descriptions are generated from it
+  (`registry.doc_values`), so no text can name another limit.
