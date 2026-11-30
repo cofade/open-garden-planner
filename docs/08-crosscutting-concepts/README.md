@@ -11124,7 +11124,7 @@ be switched off by a flag, a variable or a marker.
 | G1 | `Command` constructions and `execute`/`register_applied`/`register_applied_with_membership` calls outside `ui/operations/`, counted per class and method | `scripts/check_agent_parity.py` |
 | G2 | writes that bypass the undo stack outside `ui/operations/` (`ProjectManager` mutators, `mark_dirty`, the app-wide stores, `AppSettings` setters); a new store class fails until listed | same |
 | G3 | `ChangePropertyCommand` constructions (frozen) | same |
-| G4 | every tool names a registered operation; every operation is reached by a tool, resource or prompt, or exempted; no dead exemption; every operation parameter is passed by name by the tool, or listed in `gui_only_parameters` | `scripts/agent_parity_tools.py` |
+| G4 | every tool names a registered operation; every operation is reached by a tool, resource or prompt, or exempted; no dead exemption; every operation parameter is named by each call, or listed in `gui_only_parameters` (a call naming it with a constant, `add_manual_task`'s `task_id=None`, passes: G4 proves the name, not that the agent controls the value) | `scripts/agent_parity_tools.py` |
 | G5 | every registered tool has a scenario that proves it over real MCP | `tests/parity/` |
 | G6 | no dialog class and no `.exec(` inside `ui/operations/` | `scripts/check_agent_parity.py` |
 | G7 | new GUI entry points declare `op=` or `view_only=` (§8.9.23) | `scripts/agent_parity_gui_sources.py` |

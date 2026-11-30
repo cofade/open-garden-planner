@@ -257,7 +257,8 @@ How the gates in the decision table were built (§8.38 is the how-to; the tests 
   name only, as `OperationSpec.bind` does; a parameter no call passes must have a default and
   stand in the shrink-only `gui_only_parameters` table with a reason and an issue. The one entry is
   `delete_object.delete_contained_plants`: the single-object tool keeps its #813 parameters and
-  #817's `delete_objects` carries the answer. A runtime test pins the static scan to the live
+  #817's `delete_objects` carries the answer. The check proves that a call names a parameter,
+  not that the agent controls its value (`add_manual_task` passes `task_id=None`). A runtime test pins the static scan to the live
   registrar and `OPERATIONS` (names and parameters), and each scenario checks that the operations
   its call dispatched are the ones the scan reads.
 - **Live-preview exceptions.** Six entries (the four items' resize-handle releases, the rectangle
@@ -282,7 +283,9 @@ How the gates in the decision table were built (§8.38 is the how-to; the tests 
   and is rewritten only by `tests/parity/regenerate_observed.py`, never by a flag of the suite.
   Measured on 2026-11-30: 59 tools, 8 domain tests, about 18 s under `-n 6`. No tool broke the
   one-undo-step contract in the scenarios, including the variants built to catch it (a bed with
-  its plant moved, resized, rotated, deleted or moved to another layer; a house with its ridge).
+  its plant moved, resized, rotated, deleted or moved to another layer; a house with its ridge;
+  a rectangle deleted with its distance constraint, added to the graph directly until #819 gives
+  constraints a tool).
 - **`render_3d_view`** is proven by its refusal: the suite runs under the offscreen platform,
   where Qt Quick 3D does not render; the render tier proves the picture.
 

@@ -16,12 +16,16 @@ What the gate checks:
   ``garden://plant-lists``), or it is listed in ``quality/agent-parity-exemptions.json``;
 - every **exemption** names an operation that exists and that no handler reaches
   (a dead exemption fails);
-- every **parameter** of an operation reaches the agent: each call binds it by
-  name (``OperationSpec.bind`` refuses a positional argument, so G4 does too), unless it has a default
+- every **parameter** of an operation is named by each call that reaches it
+  (``OperationSpec.bind`` refuses a positional argument, so G4 does too), unless it has a default
   and is listed in the baseline file's ``gui_only_parameters`` table with a
   reason and the issue that will expose it. That table may only shrink: an entry
   whose parameter is now bound by every call is dead and fails, and
   ``--exemptions-vs-base`` refuses an added entry whatever the labels.
+
+The limit, stated plainly: G4 proves that a call NAMES each parameter, not that the
+agent controls its value. ``add_manual_task`` passes ``task_id=None``, a constant,
+and passes the check. The scenarios and review cover the rest.
 """
 
 from __future__ import annotations
