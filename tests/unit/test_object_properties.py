@@ -327,6 +327,12 @@ NEGATIVE: dict[str, ItemFacts] = {
 }
 
 
+def test_a_callout_has_no_label_switch() -> None:
+    """A callout draws no name label and saves no label_visible (#816 review)."""
+    assert not BY_KEY["label_visible"].applies(CALLOUT)
+    assert BY_KEY["name"].applies(CALLOUT)
+
+
 def test_every_key_has_a_rule_case() -> None:
     assert set(POSITIVE) == set(BY_KEY) == set(NEGATIVE)
 
@@ -343,4 +349,4 @@ def test_a_reference_point_a_group_and_a_text_note_keep_their_own_panels() -> No
     assert properties_for(GROUP) == ()
     assert {s.key for s in properties_for(TEXT)} == {
         "text_content", "font_family", "font_size_cm", "bold", "italic", "text_color"}
-    assert {s.key for s in properties_for(CALLOUT)} == {"name", "label_visible", "text_content"}
+    assert {s.key for s in properties_for(CALLOUT)} == {"name", "text_content"}  # no label: #816

@@ -284,7 +284,8 @@ def _has_name(f: ItemFacts) -> bool:
 
 
 def _has_label_switch(f: ItemFacts) -> bool:
-    return f.generic and f.has_label_visible
+    # a callout draws no name label and saves no label_visible: its switch did nothing
+    return f.generic and f.has_label_visible and f.kind != "callout"
 
 
 def _is_shape(f: ItemFacts) -> bool:
