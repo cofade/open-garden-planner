@@ -398,7 +398,7 @@ def _header_args(url: str, token: str | None, use_header: bool) -> list[str]:
 
 
 def _claude_code_remove_args(name: str) -> tuple[str, ...]:
-    return ("remove", name, "--scope", "user")
+    return ("mcp", "remove", name, "--scope", "user")
 
 
 def _opencode_add_args(

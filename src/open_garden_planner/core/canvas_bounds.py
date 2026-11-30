@@ -8,10 +8,10 @@ un-deletable through the GUI (issue #380).
 
 Rather than add a sixth copy of the rule, this module holds it once, Qt-free,
 over plain tuples. ``CanvasView._clamp_items_to_canvas`` /
-``_clamp_delta_to_canvas`` call it, and so does the agent write path — so those
-paths cannot drift from each other. The properties panel's numeric X/Y, the
-mirror tool and the resize handle still carry their own copies and have not been
-migrated yet.
+``_clamp_delta_to_canvas``, ``PropertiesPanel._on_position_changed`` (#1119),
+and the agent write path all call it — so those paths cannot drift from each
+other. The mirror tool and the resize handle still carry their own copies and
+have not been migrated yet.
 
 The canvas is assumed to span ``(0, 0)`` to ``(width, height)`` (it is, by
 construction: ``CanvasScene.canvas_rect``); callers pass only the size.

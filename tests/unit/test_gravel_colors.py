@@ -91,3 +91,18 @@ def test_gravel_color_key_maps_presets_and_leaves_others() -> None:
         assert gravel_color_key(QColor(hex_rgb)) == key
     assert gravel_color_key(QColor("#2a6fb0")) is None
     assert gravel_color_key(QColor("#8a98a8")) is None      # the old blue-grey plan fill
+
+
+@pytest.mark.parametrize(("key", "_name", "hex_rgb"), GRAVEL_COLORS)
+@pytest.mark.parametrize("level", [0.5, 0.25, 0.125])
+def test_coarse_gravel_keeps_contrast_band(
+    qtbot: object, key: str, _name: str, hex_rgb: str, level: float
+) -> None:
+    """#1118 / #849: coarse gravel levels keep luminance std above the #503/#849 floor."""
+    from open_garden_planner.core.fill_patterns import level_tile
+
+    tile = level_tile(FillPattern.GRAVEL, QColor(hex_rgb), level)
+    assert tile is not None
+    lum = _luminance(tile.toImage())
+    # #503 TEXTURE_SPREAD_MIN is 8.0 and #849 asserts > 10.0 on coarse fills.
+    assert float(lum.std()) > 10.0, (key, level, float(lum.std()))

@@ -197,6 +197,7 @@ def test_qt612_selection_honours_the_cull_mode_and_the_general_oracle_keeps_both
     assert scene.triangle_count == 2
 
 
+@pytest.mark.guard
 def test_workspace_render_entry_restores_a_minimized_window(qtbot, monkeypatch):
     import ast
     from pathlib import Path
@@ -222,6 +223,7 @@ def test_workspace_render_entry_restores_a_minimized_window(qtbot, monkeypatch):
     assert entered == [True]
 
 
+@pytest.mark.guard
 def test_workspace_soak_pump_delivers_deferred_deletion(qtbot):
     import ast
     import time

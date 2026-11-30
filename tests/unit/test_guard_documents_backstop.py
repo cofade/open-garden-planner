@@ -32,10 +32,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DOCUMENT = re.compile(r"(^|/)docs(/|$)|^[^/\s]+\.md$")
 
 #: Tests that name a document but do not read the repository's copy -> reason.
-NOT_A_DOCUMENT_READER: dict[str, str] = {
-    "tests/unit/test_data_file_licenses.py::TestDataFileLicenses::test_provenance_md_exists": (
-        "PROVENANCE.md under src/, not a document; no process"),
-}
+NOT_A_DOCUMENT_READER: dict[str, str] = {}
 
 
 def _is_guard(decorators: list[ast.expr]) -> bool:

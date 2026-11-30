@@ -121,9 +121,10 @@ def test_align_right_lands_the_ringed_plant_flush_with_the_fence(shown):
     assert _frame_right(plant) == pytest.approx(1500.0, abs=0.5)
 
 
-def test_typed_x_next_to_the_edge_is_not_held_back_by_the_ring(shown):
+def test_typed_x_next_to_the_edge_is_not_held_back_by_the_ring(shown, qtbot):
     from PyQt6.QtWidgets import QDoubleSpinBox
 
+    from open_garden_planner.core.item_geometry import scene_frame_rect
     from open_garden_planner.ui.panels.properties_panel import PropertiesPanel
 
     view, scene = shown
@@ -133,12 +134,38 @@ def test_typed_x_next_to_the_edge_is_not_held_back_by_the_ring(shown):
     scene.set_spacing_circles_visible(True)
     manager = scene.get_command_manager()
     panel = PropertiesPanel(manager)
+    qtbot.addWidget(panel)
     panel.set_selected_items([plant])
-    x_spin, y_spin = QDoubleSpinBox(), QDoubleSpinBox()
-    for spin in (x_spin, y_spin):
-        spin.setRange(-1e6, 1e6)
-    x0, y0 = panel._position_xy(plant)
-    x_spin.setValue(x0 + 330.0)  # 30 cm past flush: must stop at the plan edge, not 400 cm short
-    y_spin.setValue(y0)
-    panel._on_position_changed(plant, x_spin, y_spin)
+
+    # Locate the real Position X spin box in the form (#1119).
+    x_spin = next(
+        s for s in panel.findChildren(QDoubleSpinBox) if s.prefix() == "X: "
+    )
+    frame = scene_frame_rect(plant)
+    # Datum check: Position X matches the geometric frame left (1150), not the
+    # spacing-ring boundingRect left (800).
+    assert x_spin.value() == pytest.approx(frame.left(), abs=0.5)
+    assert panel._position_xy(plant) == pytest.approx(
+        (frame.left(), frame.top()), abs=0.5
+    )
+
+    # Type an X past the right edge (1480 > max 1400) while focused: must clamp
+    # flush to 1500 AND write 1400 back to the focused field (#1119 review).
+    panel.show()
+    qtbot.waitExposed(panel)
+    x_spin.setFocus()
+    x_spin.setValue(1480.0)
     assert _frame_right(plant) == pytest.approx(1500.0, abs=0.5)
+    assert scene_frame_rect(plant).left() == pytest.approx(1400.0, abs=0.5)
+    assert x_spin.value() == pytest.approx(1400.0, abs=0.5)
+
+    # A second attempt past the same edge (delta == 0) must still restore 1400.
+    x_spin.setValue(1490.0)
+    assert scene_frame_rect(plant).left() == pytest.approx(1400.0, abs=0.5)
+    assert x_spin.value() == pytest.approx(1400.0, abs=0.5)
+
+    # Type an X past the left edge (-50 < 0): must clamp flush to 0 even though
+    # the 800 cm spacing ring extends to -350, and restore 0 in the field.
+    x_spin.setValue(-50.0)
+    assert scene_frame_rect(plant).left() == pytest.approx(0.0, abs=0.5)
+    assert x_spin.value() == pytest.approx(0.0, abs=0.5)

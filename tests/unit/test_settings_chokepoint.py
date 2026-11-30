@@ -585,3 +585,19 @@ class TestChokepointContract:
         from open_garden_planner.app.ui_state import UiStateStore
 
         assert AppSettings()._settings.fileName() == UiStateStore()._settings.fileName()
+
+
+WARM_REASON = (
+    "parses the repository Python files once for this module's chokepoint scans so "
+    "lazy AST parsing in source_index.warm() (#1106) stays within the per-test budget"
+)
+
+
+def warm_shared_caches() -> None:
+    """Pre-parse the Python files scanned by this module's guards (#1059, #1106)."""
+    for root in source_index.WARM_ROOTS:
+        for path in source_index.files(root):
+            try:
+                source_index.tree(path)
+            except (SyntaxError, UnicodeDecodeError, ValueError):
+                continue

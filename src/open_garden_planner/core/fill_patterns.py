@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any, cast
 
 import numpy as np
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication, Qt
 from PyQt6.QtGui import QBrush, QColor, QImage, QPainter, QPixmap, QTransform
 
 from .raster_resolution import device_scale, raster_level
@@ -391,20 +391,29 @@ def _tint_luminance(lum: np.ndarray, color: QColor, mean_lum: float,
 HUE_KEEP: dict[FillPattern, float] = {FillPattern.GRAVEL: 0.5}
 
 
-#: The gravel colours the properties panel offers: (key, English name, fill colour).
-#: Each is a fill colour like any other (no file-format change: a plan stores only the
-#: colour); ``HUE_KEEP`` makes the gravel picture read as that colour with its own stones'
-#: variation. The names are translated at the panel (``PropertiesPanel``).
+#: The gravel colours the properties panel offers: (key, translatable name, fill colour).
+#: Single source of truth for both keys and display names (#1118). Each is a fill colour
+#: like any other (no file-format change: a plan stores only the colour); ``HUE_KEEP``
+#: makes the gravel picture read as that colour with its own stones' variation.
+#: Names are translated under the ``PropertiesPanel`` context.
 GRAVEL_COLORS: tuple[tuple[str, str, str], ...] = (
-    ("grey", "Grey", "#8f8c85"),
-    ("rust", "Rust", "#96593b"),
-    ("yellow", "Yellow", "#b49c4c"),
-    ("tan", "Tan", "#ad967a"),
+    ("grey", QT_TRANSLATE_NOOP("PropertiesPanel", "Grey"), "#8f8c85"),
+    ("rust", QT_TRANSLATE_NOOP("PropertiesPanel", "Rust"), "#96593b"),
+    ("yellow", QT_TRANSLATE_NOOP("PropertiesPanel", "Yellow"), "#b49c4c"),
+    ("tan", QT_TRANSLATE_NOOP("PropertiesPanel", "Tan"), "#ad967a"),
 )
 
 #: How near (RGB distance, 0..441) a fill colour must be to a gravel colour to count as
 #: that colour in the panel; any other fill is "Custom" and stays exactly as stored.
 GRAVEL_COLOR_MATCH: float = 6.0
+
+
+def gravel_color_display_name(key: str) -> str:
+    """Return the translated display name for gravel preset *key*."""
+    for preset_key, name, _hex_rgb in GRAVEL_COLORS:
+        if preset_key == key:
+            return QCoreApplication.translate("PropertiesPanel", name)
+    return key
 
 
 def gravel_color_key(color: QColor) -> str | None:

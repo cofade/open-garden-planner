@@ -356,7 +356,9 @@ def test_toolbar_playback_holds_preset_defers_cache_release_and_skips_hidden_2d_
     from tests.integration.test_view3d_workspace_widget import wait_for_pipeline
 
     window, engines = build_app3d(qtbot, monkeypatch, tmp_path)
-    window._project_manager.set_location({"latitude": 52.52, "longitude": 13.405})
+    window._project_manager.set_location(
+        {"latitude": 52.52, "longitude": 13.405, "timezone": "Europe/Berlin"}
+    )
     window._sim_clock.set_time_of_day(datetime.time(12, 0))
     window._sun_controller.set_enabled(True)
     item = CircleItem(400.0, 400.0, 100.0, object_type=ObjectType.TREE, metadata={"height_cm": 300.0})

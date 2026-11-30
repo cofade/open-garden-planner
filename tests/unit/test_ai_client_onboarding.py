@@ -752,3 +752,58 @@ class TestWriteTokenThreading:
         assert result.success is True
         assert "--header" not in seen["args"]
         assert onboarding.url_with_token(_URL, _TOKEN) in seen["args"]
+
+    def test_cli_remove_argv_pinned_for_every_target(self) -> None:
+        """Pin full remove argv for every target that defines cli_remove_argv (#1114)."""
+        expected: dict[str, tuple[str, ...]] = {
+            "claude_code": ("mcp", "remove", onboarding.SERVER_NAME, "--scope", "user"),
+            "codex": ("mcp", "remove", onboarding.SERVER_NAME),
+        }
+        actual = {
+            t.client_id: t.cli_remove_argv(onboarding.SERVER_NAME)
+            for t in onboarding.TARGETS
+            if t.cli_remove_argv is not None
+        }
+        assert actual == expected
+
+    def test_cli_add_and_remove_share_subcommand_prefix(self) -> None:
+        """Every target with add+remove CLIs must share its leading subcommand (#1114)."""
+        for target in onboarding.TARGETS:
+            if target.cli_argv is None or target.cli_remove_argv is None:
+                continue
+            add_argv = target.cli_argv(onboarding.SERVER_NAME, _URL, _TOKEN, False)
+            remove_argv = target.cli_remove_argv(onboarding.SERVER_NAME)
+            assert add_argv[0] == remove_argv[0], (
+                f"{target.client_id}: add starts with {add_argv[0]!r}, "
+                f"remove starts with {remove_argv[0]!r}"
+            )
+
+    def test_claude_code_update_runs_mcp_remove_with_mcp_prefix(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Updating an existing Claude Code entry invokes `claude mcp remove ...` (#1114)."""
+        monkeypatch.setattr(onboarding.shutil, "which", lambda _cmd: "/usr/local/bin/claude")
+        calls: list[list[str]] = []
+
+        def fake_run(args: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+            calls.append(list(args))
+            if len(calls) == 1:
+                return subprocess.CompletedProcess(
+                    args, 1, stdout="", stderr="MCP server already exists"
+                )
+            return subprocess.CompletedProcess(args, 0, stdout="ok", stderr="")
+
+        monkeypatch.setattr(onboarding.subprocess, "run", fake_run)
+
+        result = onboarding.install_to_client("claude_code", url=_URL, token=_TOKEN)
+
+        assert result.success is True
+        assert len(calls) == 3
+        assert calls[1] == [
+            "/usr/local/bin/claude",
+            "mcp",
+            "remove",
+            onboarding.SERVER_NAME,
+            "--scope",
+            "user",
+        ]
