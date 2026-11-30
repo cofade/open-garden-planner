@@ -2043,8 +2043,18 @@ Under coverage it uses the existing snapshot-budget tracer factor (10×) without
 the CI factor, so tracing cannot masquerade as a product frame-budget regression.
 `test_phenology.py::test_the_product_budget_stays_16ms_and_only_tracing_gets_an_allowance`
 pins both refusal thresholds. #601's audit records the reproduced traced failure.
-A ratio gate cannot take that factor (0.75 times 10 asserts nothing): the scrub-step ratio of
-`test_sun_overlay_repaint.py` keeps 0.75 untraced and asserts a 0.9 tripwire under a tracer (#1066).
+A ratio gate cannot take that factor (0.75 times 10 asserts nothing). The scrub-step ratio of
+`test_sun_overlay_repaint.py` was such a gate, and it flaked twice: 0.7526 traced (#1066) and
+0.829 untraced (#1107). In both runs every round read alike, so the cause was not noise. The
+ratio is the platform's cost split between the soft-edge pass (the saving) and the rest of a
+step: 0.45-0.47 on the Windows dev box in ten runs, and 0.75-0.83 on CI's Linux runners. The
+fix moves what #846 must keep from timing to counting: a settled step paints the feather, and
+a scrub step neither paints it nor walks the casters. Removing either saving fails the count,
+and the caster-walk one read 0.49 in time, which the old 0.75 bound passed. The timed ratio
+stays as a backstop for a new cost: 0.9, or 0.95 under a tracer. A scrub step with no saving
+read 0.96. When a timing ratio flakes, first check whether its rounds agree with each other.
+If they do, the split is a property of the machine, and the bound needs a measure that does
+not depend on it.
 
 The timings and fourteen-case counts below are the original **#509 baseline**.
 
@@ -2230,6 +2240,40 @@ its own answer for the process (`_status_arguments`, `scanned_text`, `_flattened
 with `functools.cache`; `walking_helpers(ROOT)` in a module variable). `tests/unit/test_guard_marker.py`
 counts a call of any public function of the index as a walk. The measurements are in the
 ADR-085 addendum.
+
+**Measure a fixture before you shorten it (#1056).** Profile one file at `-n 0` and read the
+root fixtures by cumulative time. On Windows almost all of the fixed cost per test was the
+registry `QSettings.sync()` at the end of `_reset_app_settings._reset()`, about 5.6 ms a call,
+and there were two calls per test. The other root fixtures cost 0.03-0.4 ms each, so the
+widget reclaim's event pumps and the two small settings fixtures were left as they are. The
+reset after the test now runs only when the test built a store through `create_qsettings()`,
+left a singleton, or earned a verdict: the black-hole probe, drifted settings names, or a
+factory patch the test did not restore. A wrapper that the fixture installs for the test's
+duration counts those builds. The reset before the test always runs, and it is the only
+guarantee: it also repairs a store that a test reached past the wrapper, for example through
+a name it imported at module scope or a store an earlier test left alive. So a fixture with a
+scope wider than one test must not read the store between tests. The root guard fixtures build
+their store through `_uncounted_store()`, because they set up after the counter in every test.
+Without that, every test would count as a settings user and the skip would never happen.
+On Windows the reset before the test also changes nothing when the store already holds
+exactly the two guard values (`agent_api/enabled` and `startup/show_welcome`, both False; the
+Welcome write moved into `_reset()` for this). A registry `remove` or `setValue` reaches the
+registry at once, so a new store in the same process sees every write, synced or not.
+`sync()` only flushes the hive: about 2 ms when the wipe made it dirty, 0.00 ms when it is
+clean (both measured on #1056). So the saving comes from not wiping and rewriting. Any other
+key, or another value, gets the full reset and `sync()` as before. The check reads the
+process's own application store with fallbacks switched off: with them on, `allKeys()` also
+lists the shared organization-level store, and guard values planted there would pass for the
+process's own. The INI backend keeps the
+full reset, because there a store's view is a process cache that `sync()` writes to the file.
+`tests/unit/test_conftest_settings_reset.py` fails when an autouse fixture starts to count.
+It also runs a child session where a key left behind like a crashed session's is gone when the
+next test starts, a counted build still gets the reset after its test, a changed or missing
+guard is repaired, guards that exist only at organization level do not count, and on Windows a
+clean set-up makes no remove, no write and no sync. The child gets no inherited `PYTEST_*`
+variable and must run exactly its own cases. `_uncounted_store()` recognises the counter by
+identity (`ACTIVE_COUNTER`), because `functools.wraps` copies a function's attributes into a
+redirect that wraps it. The measurements are on #1056.
 
 One consequence of parallelism is worth expecting: **a hang presents as a crashed
 worker**, not as a clean abort. The `pytest-timeout` guard still applies per test (#448
@@ -11132,7 +11176,8 @@ on the stroke outline costs 22–180 ms and is wrong (even-odd holes).
   covering slider drags and 200 ms `Animate` ticks) also defer `paint_feather`
   + `_paint_and_keep` pixmap allocation (`SunShadowOverlayItem.set_feather_deferred`)
   until `_scrub_settle` (`260 ms`) fires. Measured on `family-garden.ogp` at fit
-  (`1453 × 898`): `test_timeline_scrub_step_ratio` reads `0.38×` a settled step
+  (`1453 × 898`): `test_timeline_scrub_step_ratio` read `0.38×` a settled step at #846 (0.46 on the
+dev box at #1107, 0.75-0.83 on CI; it now counts the feather and the caster walk instead, §8.10.4)
   (`31.4/77.5`, `29.3/77.0`, `26.5/72.6`, `24.9/72.3`, `24.8/64.9` ms; standalone
   repaint alone `47.39 → 11.83 ms`). Exports, minimap, and `settle_overlay()`
   always paint full soft edges; `shadow_feather._cut_out_shade` also compensates
