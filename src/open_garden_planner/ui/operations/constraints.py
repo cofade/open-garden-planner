@@ -724,12 +724,69 @@ def _anchor_record(ref: AnchorRef | None) -> dict[str, Any] | None:
             "anchor_index": int(ref.anchor_index)}
 
 
+def _feasible_without(
+    ctx: OpContext, plan: ConstraintPlan, remove_ids: Sequence[uuid.UUID]
+) -> bool:
+    """Whether ``plan`` is feasible once ``remove_ids`` are gone (removed on trial and
+    put back, outside the undo stack)."""
+    from open_garden_planner.core.commands import RemoveConstraintCommand
+
+    graph = ctx.scene.constraint_graph
+    removals = [RemoveConstraintCommand(graph, graph.constraints[cid]) for cid in remove_ids]
+    for removal in removals:
+        removal.execute()
+    try:
+        return bool(ctx.view.is_constraint_feasible(
+            plan.anchor_a, plan.anchor_b, plan.target, plan.constraint_type,
+            anchor_c=plan.anchor_c,
+        ))
+    finally:
+        for removal in reversed(removals):
+            removal.undo()
+
+
+def _blocking_constraints(ctx: OpContext, plan: ConstraintPlan) -> list[uuid.UUID]:
+    """The fewest constraints on ``plan``'s own objects whose removal makes it feasible.
+
+    The trial-solve scan names the existing constraints a solve pushes out of tolerance;
+    it names none when the solve cannot move anything at all (two FIXED locks against a
+    new DISTANCE). Then the constraints that touch the new constraint's objects are the
+    candidates: all of them are removed on trial, and each one that is not needed is kept
+    again, in the graph's order. ``[]`` when even removing all of them does not help.
+    """
+    graph = ctx.scene.constraint_graph
+    items = {ref.item_id for ref in (plan.anchor_a, plan.anchor_b, plan.anchor_c)
+             if ref is not None}
+    candidates = [
+        cid for cid, constraint in graph.constraints.items()
+        if any(getattr(constraint, name, None) is not None
+               and getattr(constraint, name).item_id in items
+               for name in ("anchor_a", "anchor_b", "anchor_c"))
+    ]
+    if not candidates or not _feasible_without(ctx, plan, candidates):
+        return []
+    needed = list(candidates)
+    for cid in candidates:
+        trial = [other for other in needed if other != cid]
+        if _feasible_without(ctx, plan, trial):
+            needed = trial
+    return needed
+
+
+_NOT_FEASIBLE = (
+    "This constraint conflicts with existing constraints and cannot be applied, and "
+    "removing the ones the conflict scan names would not make it fit; the plan is "
+    "unchanged. Inspect them with list_constraints and remove or edit the one in the way."
+)
+
+
 def commit_plan(
     ctx: OpContext,
     plan: ConstraintPlan,
     *,
     replace_conflicting: bool = False,
     remove_constraint_ids: Sequence[uuid.UUID] | None = None,
+    fail_closed: bool = False,
 ) -> dict[str, Any]:
     """Add ``plan``'s constraint with its solver moves as ONE undo step.
 
@@ -742,6 +799,15 @@ def commit_plan(
             same undo step (the dialog's Override with every row selected).
         remove_constraint_ids: Remove exactly these, in the same undo step, and skip
             the scan (the dialog's answer: the user may pick a subset).
+        fail_closed: A conflict scan that fails refuses (``conflict_scan_failed``)
+            instead of committing. The agent's ``add_constraint`` passes it; the GUI
+            keeps its fail-open scan (known debt, the module docstring).
+
+    An infeasible constraint is not refused outright: the conflict scan names the
+    constraints in the way (``ConstraintConflict``), and the request is feasible once
+    they go, the replacement goes ahead. Before the package-2 review the feasibility
+    pre-check refused first, so ``replace_conflicting`` never worked and the refusal
+    named no constraint.
 
     Raises:
         OperationRefused: ``attached_reference_point``, ``not_feasible``,
@@ -761,32 +827,45 @@ def commit_plan(
             "A reference point that is attached to a parent cannot be used in a "
             "geometric constraint; detach it first, or lock its position instead.",
         )
-    if plan.check_feasible and not view.is_constraint_feasible(
-        plan.anchor_a, plan.anchor_b, plan.target, plan.constraint_type,
-        anchor_c=plan.anchor_c,
-    ):
-        raise OperationRefused(
-            "not_feasible",
-            "This constraint conflicts with existing constraints and cannot be applied; "
-            "the plan is unchanged. Inspect them with list_constraints and remove or "
-            "edit the one in the way.",
-        )
-
     remove_ids: list[uuid.UUID] = []
-    if plan.mode != "direct":
-        if remove_constraint_ids is not None:
-            remove_ids = list(remove_constraint_ids)
-        elif not plan.conflicts_checked:
-            conflicts = find_conflicts(ctx, plan)
-            if conflicts:
-                if not replace_conflicting:
-                    raise ConstraintConflict(conflicts)
-                remove_ids = conflicts
+    if plan.mode != "direct" and remove_constraint_ids is not None:
+        remove_ids = list(remove_constraint_ids)
     for cid in remove_ids:
         if cid not in graph.constraints:
             raise OperationRefused(
                 "unknown_constraint", f"No constraint with id {cid} to replace."
             )
+    scanned = remove_constraint_ids is not None or plan.conflicts_checked
+    if plan.check_feasible and not _feasible_without(ctx, plan, remove_ids):
+        conflicts: list[uuid.UUID] = []
+        if plan.mode != "direct" and not scanned:
+            found = find_conflicts(ctx, plan)
+            conflicts = [cid for cid in (found or []) if cid in graph.constraints]
+            if not conflicts or not _feasible_without(ctx, plan, conflicts):
+                conflicts = _blocking_constraints(ctx, plan)
+        if not conflicts:
+            raise OperationRefused("not_feasible", _NOT_FEASIBLE)
+        if not replace_conflicting:
+            raise ConstraintConflict(conflicts)
+        remove_ids, scanned = conflicts, True
+    if plan.mode != "direct" and not scanned:
+        conflicts_found = find_conflicts(ctx, plan)
+        if conflicts_found is None and fail_closed:
+            raise OperationRefused(
+                "conflict_scan_failed",
+                "The check for conflicting constraints failed, so the constraint was not "
+                "added (nothing changed). Inspect the plan's constraints with "
+                "list_constraints and retry, or add the constraint in the app.",
+            )
+        if conflicts_found:
+            if not replace_conflicting:
+                raise ConstraintConflict(conflicts_found)
+            remove_ids = list(conflicts_found)
+            for cid in remove_ids:
+                if cid not in graph.constraints:
+                    raise OperationRefused(
+                        "unknown_constraint", f"No constraint with id {cid} to replace."
+                    )
 
     command = AddConstraintCommand(
         graph=graph,
@@ -859,12 +938,13 @@ def apply_constraint(
     value: float | None = None,
     replace_conflicting: bool = False,
     remove_constraint_ids: Sequence[uuid.UUID] | None = None,
+    fail_closed: bool = False,
 ) -> dict[str, Any]:
     """Plan and commit one constraint from picked anchors: the body every GUI tool
-    and the agent's ``add_constraint`` share."""
+    and the agent's ``add_constraint`` share (the agent passes ``fail_closed``)."""
     plan = plan_constraint(ctx, constraint_type, a, b, c, value=value)
     return commit_plan(ctx, plan, replace_conflicting=replace_conflicting,
-                       remove_constraint_ids=remove_constraint_ids)
+                       remove_constraint_ids=remove_constraint_ids, fail_closed=fail_closed)
 
 
 def commit_command(
@@ -1126,8 +1206,9 @@ def add_constraint(
          if b_item_id is not None else None)
     c = (resolve_anchor(ctx, c_item_id, c_anchor_type, c_anchor_index, "c")
          if c_item_id is not None else None)
+    # An agent has no dialog to fall back on: a failed conflict scan refuses.
     return apply_constraint(ctx, constraint_type=kind, a=a, b=b, c=c, value=value,
-                            replace_conflicting=replace_conflicting)
+                            replace_conflicting=replace_conflicting, fail_closed=True)
 
 
 @operation(domain="constraints", effect="plan_write", gate="write_token")

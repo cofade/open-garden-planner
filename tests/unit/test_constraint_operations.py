@@ -263,6 +263,94 @@ def test_override_removes_the_conflicting_constraints_in_the_same_step(
     assert _state(ctx) == before, "one undo brings the replaced constraint back, in place"
 
 
+def _scenario(ctx: OpContext, name: str) -> tuple[list[str], dict[str, Any]]:
+    """The four dogfood repros (package-2 review A): what is held, and the new call."""
+    a = _rect(ctx, 500.0, 500.0)
+    b = _rect(ctx, 900.0, 500.0)
+    add = ops.add_constraint
+    if name == "distance_vs_distance":
+        held = [add(ctx, constraint_type="DISTANCE", a_item_id=a, b_item_id=b,
+                    value=300.0)["constraint_id"]]
+        return held, {"constraint_type": "DISTANCE", "a_item_id": a, "b_item_id": b,
+                      "value": 250.0}
+    if name == "horizontal_vs_vertical_distance":
+        held = [add(ctx, constraint_type="HORIZONTAL", a_item_id=a,
+                    b_item_id=b)["constraint_id"]]
+        return held, {"constraint_type": "VERTICAL_DISTANCE", "a_item_id": a,
+                      "b_item_id": b, "value": 100.0}
+    if name == "fixed_vs_distance":
+        held = [ops.lock_object_position(ctx, item_id=a)["constraint_id"],
+                ops.lock_object_position(ctx, item_id=b)["constraint_id"]]
+        return held, {"constraint_type": "DISTANCE", "a_item_id": a, "b_item_id": b,
+                      "value": 250.0}
+    held = [add(ctx, constraint_type="HORIZONTAL_DISTANCE", a_item_id=a, b_item_id=b,
+                value=400.0)["constraint_id"]]
+    return held, {"constraint_type": "HORIZONTAL_DISTANCE", "a_item_id": a, "b_item_id": b,
+                  "value": 200.0}
+
+
+SCENARIOS = ["distance_vs_distance", "horizontal_vs_vertical_distance", "fixed_vs_distance",
+             "hdist_vs_hdist"]
+
+
+@pytest.mark.parametrize("name", SCENARIOS)
+def test_a_conflict_names_the_constraints_in_the_way(ctx: OpContext, name: str) -> None:
+    """Refused as a conflict that NAMES the held constraints (the description promises
+    it); before, the feasibility pre-check refused with a sentence naming none."""
+    held, args = _scenario(ctx, name)
+    depth, before = ctx.command_manager.undo_depth, _state(ctx)
+    with pytest.raises(ops.ConstraintConflict) as refused:
+        ops.add_constraint(ctx, **args)
+    named = {str(cid) for cid in refused.value.conflict_ids}
+    assert named and named <= set(held), (named, held)
+    assert all(cid in str(refused.value) for cid in named)
+    assert _state(ctx) == before and ctx.command_manager.undo_depth == depth
+
+
+@pytest.mark.parametrize("name", SCENARIOS)
+def test_replace_conflicting_replaces_them_in_one_step(ctx: OpContext, name: str) -> None:
+    held, args = _scenario(ctx, name)
+    depth, before = ctx.command_manager.undo_depth, _state(ctx)
+    result = ops.add_constraint(ctx, **args, replace_conflicting=True)
+    assert result["removed_constraint_ids"] and set(result["removed_constraint_ids"]) <= set(held)
+    graph = ctx.scene.constraint_graph
+    assert all(uuid.UUID(cid) not in graph.constraints for cid in result["removed_constraint_ids"])
+    assert uuid.UUID(result["constraint_id"]) in graph.constraints
+    assert ctx.command_manager.undo_depth == depth + 1
+    ctx.command_manager.undo()
+    assert _state(ctx) == before, "one undo restores the replaced constraints"
+
+
+def test_a_failed_conflict_scan_refuses_the_agent_but_not_the_gui(
+    ctx: OpContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The agent has no dialog to fall back on: a scan that raises refuses
+    (``conflict_scan_failed``), nothing changes. The GUI keeps its fail-open scan."""
+    a = _rect(ctx, 500.0, 500.0)
+    b = _rect(ctx, 900.0, 500.0)
+    c = _rect(ctx, 500.0, 900.0)
+    ops.add_constraint(ctx, constraint_type="HORIZONTAL", a_item_id=a, b_item_id=b)
+
+    def boom(*_a: Any, **_k: Any) -> Any:
+        raise RuntimeError("solver blew up")
+
+    monkeypatch.setattr(ConstraintGraph, "find_conflicting_constraints", boom)
+    depth, before = ctx.command_manager.undo_depth, _state(ctx)
+    args = {"constraint_type": "VERTICAL", "a_item_id": a, "b_item_id": c}
+    with pytest.raises(OperationRefused) as refused:
+        ops.add_constraint(ctx, **args)
+    assert refused.value.code == "conflict_scan_failed"
+    assert _state(ctx) == before and ctx.command_manager.undo_depth == depth
+
+    from open_garden_planner.ui.operations.constraints import AnchorPoint, resolve_anchor
+
+    anchor_a = resolve_anchor(ctx, a, "CENTER", 0, "a")
+    anchor_c = resolve_anchor(ctx, c, "CENTER", 0, "b")
+    assert isinstance(anchor_a, AnchorPoint)
+    ops.apply_constraint(ctx, constraint_type=ConstraintType.VERTICAL, a=anchor_a, b=anchor_c)
+    assert ctx.command_manager.undo_depth == depth + 1
+
+
 # --------------------------------------------------------------------------- refusals
 
 
@@ -341,8 +429,10 @@ def _refusal_cases(ctx: OpContext, case: str) -> tuple[Any, dict[str, Any], str]
                            value=400.0)
         ops.lock_object_position(ctx, item_id=a)
         ops.lock_object_position(ctx, item_id=b)
+        # Infeasible, but removing constraints in the way fits it: a NAMED conflict
+        # (package-2 review A; it was the anonymous "not_feasible").
         return add, {"constraint_type": "DISTANCE", "a_item_id": a, "b_item_id": b,
-                     "value": 250.0}, "not_feasible"
+                     "value": 250.0}, "conflict"
     if case == "edge_length_locked_rectangle":
         # The only refusal that resizes on trial first: the probe must restore it.
         ops.lock_object_position(ctx, item_id=a)

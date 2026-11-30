@@ -130,9 +130,11 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             a polyline onto a circle makes one). Fails if an anchor does not
             exist, its object is on a hidden or locked layer, the type needs
             other anchors, a value is missing or not needed, the relation is
-            infeasible, or it conflicts with existing constraints: the error
-            names their ids; pass replace_conflicting=true to remove them in the
-            same step, or remove/edit them first. A refused call changes nothing.
+            infeasible even without the constraints in its way, the check for
+            conflicts itself fails, or it conflicts with existing constraints: the
+            error names their ids (also when the conflict is a FIXED lock); pass
+            replace_conflicting=true to remove them in the same step, or
+            remove/edit them first. A refused call changes nothing.
 
             One Ctrl+Z (or undo) removes the constraint, the moves it made and
             restores any constraints it replaced.
