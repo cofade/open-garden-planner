@@ -48,6 +48,7 @@
   "get_geometry": [],
   "get_history": [],
   "get_object": [],
+  "get_object_height": [],
   "get_plan_summary": [],
   "get_plant_details": [],
   "get_soil_mismatches": [],
@@ -57,9 +58,16 @@
   "get_tasks": [],
   "list_creatable_types": [],
   "list_layers": [],
+  "list_object_heights": [],
   "list_object_properties": [],
   "list_objects": [],
+  "measure_area": [],
+  "measure_clearance": [],
   "measure_distance": [],
+  "measure_length": [],
+  "measure_path": [],
+  "measure_points": [],
+  "measure_to_object": [],
   "move_object": [
     "AlignItemsCommand",
     "CompoundCommand",
@@ -96,6 +104,9 @@
   "set_layer_property": [
     "SetLayerPropertyCommand"
   ],
+  "set_object_height": [
+    "ChangePropertyCommand"
+  ],
   "set_object_layer": [
     "MoveToLayerCommand"
   ],
@@ -124,6 +135,7 @@
   "set_vertex": [
     "MoveVertexCommand"
   ],
+  "site_extents": [],
   "suggest_companions": [],
   "suggest_succession": [],
   "undo": []

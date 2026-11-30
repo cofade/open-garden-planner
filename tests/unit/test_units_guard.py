@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from tests import source_index
+
 ROOT = Path("src/open_garden_planner")
 ALLOWLIST = {
     "services/svg_export.py": "SVG XML width/height physical-unit syntax, independent of display preference (FR-EXP-02).",
@@ -91,11 +93,16 @@ class MeasurementGuard(ast.NodeVisitor):
             self.hits.append((node.lineno, node.value))
 
 
+def _modules() -> tuple[Path, ...]:
+    """The product's modules from the shared source index (#1055); their trees are shared."""
+    return source_index.files(ROOT.as_posix())
+
+
 @pytest.mark.guard
 def test_no_inline_measurement_formats():
     hits = []
-    for path in ROOT.rglob("*.py"):
-        relative = path.relative_to(ROOT).as_posix()
+    for path in _modules():
+        relative = path.relative_to(source_index.REPO / ROOT).as_posix()
         if (
             relative in ALLOWLIST
             or relative == "core/units.py"
@@ -106,7 +113,7 @@ def test_no_inline_measurement_formats():
         ):
             continue
         visitor = MeasurementGuard()
-        visitor.visit(ast.parse(path.read_text(encoding="utf-8")))
+        visitor.visit(source_index.tree(path))
         for line, text in visitor.hits:
             if relative in DOSAGE_FILES and DOSAGE_HIT.fullmatch(text):
                 continue
@@ -118,9 +125,9 @@ def test_no_inline_measurement_formats():
 def test_one_definition_per_formatter():
     for name in ("format_length", "format_area"):
         locations = [
-            path.relative_to(ROOT).as_posix()
-            for path in ROOT.rglob("*.py")
-            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+            path.relative_to(source_index.REPO / ROOT).as_posix()
+            for path in _modules()
+            for node in ast.walk(source_index.tree(path))
             if isinstance(node, ast.FunctionDef) and node.name == name
         ]
         assert locations == ["core/units.py"]

@@ -136,6 +136,32 @@ def _check_plant_set(h: Harness, bag: Bag, result: Result) -> None:
     assert value["traits"]["functions"] == ["pollinator_attractor"]
 
 
+def _house(h: Harness, bag: Bag) -> None:
+    make(h, bag, "house", object_type="HOUSE", x=1500.0, y=1500.0, width=800.0, height=600.0)
+
+
+def _house_at_300(h: Harness, bag: Bag) -> None:
+    _house(h, bag)
+    h.setup("set_object_height", {"item_id": bag["house"], "height_cm": 300})
+
+
+def _callout(h: Harness, bag: Bag) -> None:
+    make(h, bag, "callout", object_type="GENERIC_CALLOUT", x=200.0, y=200.0, text="Look")
+
+
+def _check_height_set(h: Harness, bag: Bag, result: Result) -> None:
+    value = result.value()
+    assert value["changed"] is True and value["explicit_height_cm"] == 520.0, value
+    assert value["height_cm"] == 520.0 and value["source"] == "custom", value
+
+
+def _check_height_cleared(h: Harness, bag: Bag, result: Result) -> None:
+    value = result.value()
+    assert value["changed"] is True and value["explicit_height_cm"] is None, value
+    assert value["previous_explicit_height_cm"] == 300.0, value
+    assert value["height_cm"] == 450.0 and value["source"] == "default", value
+
+
 SCENARIOS: dict[str, Scenario] = {
     "list_object_properties": Scenario(
         setup=_one_bed,
@@ -207,6 +233,27 @@ SCENARIOS: dict[str, Scenario] = {
             Refusal(lambda bag: {"item_id": bag["tree"],
                                  "details": {"planting_date": "first of May"}},
                     "is no date; use YYYY-MM-DD, or null to remove it"),
+        ),
+    ),
+    "set_object_height": Scenario(
+        setup=_house,
+        call=lambda bag: {"item_id": bag["house"], "height_cm": 520},
+        check=_check_height_set,
+        variants=(
+            Variant(lambda bag: {"item_id": bag["house"], "height_cm": None},
+                    setup=_house_at_300, check=_check_height_cleared),
+        ),
+        # A value the object already has returns changed=false with no undo step (the
+        # published description); that is not a refusal, so the real-MCP integration
+        # test in tests/integration/test_agent_api_writes.py pins it.
+        refusals=(
+            Refusal(lambda bag: {"item_id": bag["house"], "height_cm": 0},
+                    "is outside the valid range: greater than 0 and at most 5000 cm"),
+            Refusal(lambda bag: {"item_id": bag["house"], "height_cm": "12"},
+                    "Input should be a valid number"),
+            Refusal({"item_id": UNKNOWN, "height_cm": 100}, NO_OBJECT),
+            Refusal(lambda bag: {"item_id": bag["callout"], "height_cm": 100},
+                    "which has no vertical height to set", setup=_callout),
         ),
     ),
 }

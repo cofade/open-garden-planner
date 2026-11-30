@@ -351,21 +351,14 @@ def clamp_items_to_canvas(ctx: OpContext, items: list[Any]) -> None:
     inside.
     """
     from open_garden_planner.core.canvas_bounds import clamp_shift_within_canvas
+    from open_garden_planner.core.item_geometry import scene_frame_tuple
     from open_garden_planner.ui.canvas.items import BackgroundImageItem
 
     clampable = [i for i in items if not isinstance(i, BackgroundImageItem)]
     if not clampable:
         return
     canvas = ctx.scene.canvas_rect
-    rects = [
-        (
-            bounded.sceneBoundingRect().left(),
-            bounded.sceneBoundingRect().top(),
-            bounded.sceneBoundingRect().right(),
-            bounded.sceneBoundingRect().bottom(),
-        )
-        for bounded in clampable
-    ]
+    rects = [scene_frame_tuple(bounded) for bounded in clampable]
     dx, dy = clamp_shift_within_canvas(rects, canvas.width(), canvas.height())
     if dx != 0 or dy != 0:
         for bounded in clampable:

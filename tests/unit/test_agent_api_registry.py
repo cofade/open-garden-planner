@@ -328,6 +328,8 @@ IDEMPOTENT_WRITES = frozenset(
         "set_object_properties",
         "change_object_type",
         "set_plant_details",
+        # #1043: the same value again returns changed=false and pushes no undo step
+        "set_object_height",
     }
 )
 
@@ -339,7 +341,7 @@ def surface() -> Any:
 
 def test_every_tool_states_effect_gate_and_toolset(surface: Any) -> None:
     tools = [x for x in surface.registrations if x.kind == "tool"]
-    assert len(tools) == 64  # reorder_layers joined in #813, the five property tools in #816
+    assert len(tools) == 74  # reorder_layers (#813), five property tools (#816), ten #1043 tools
     for x in tools:
         assert x.effect in EFFECTS, x
         assert x.gate in GATES, x

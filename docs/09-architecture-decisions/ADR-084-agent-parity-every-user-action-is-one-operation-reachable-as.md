@@ -468,3 +468,32 @@ gate G3. Decisions taken on the way, in part 1 (the table) and part 2 (the tools
   leads with the failing object's type and id; the sentence itself is unchanged.
 - **Left as they are.** The panel's numeric fields still push one step per
   value change; `merge_from` exists only on the Plant Details commands.
+
+## Addendum: the #1043 tools on the parity contract (merge of master into #812-#816)
+
+Master shipped ten Agent API tools (#1043, PR #1076) after this package branched: nine reads
+(`measure_area`, `measure_length`, `measure_clearance`, `measure_points`, `measure_path`,
+`measure_to_object`, `site_extents`, `get_object_height`, `list_object_heights`) and the write
+`set_object_height`. They are now existing tools: their names, parameters and descriptions are
+unchanged; only the #812 declarations are added.
+
+- **Reads.** `effect=read`, `gate=open`, `toolset=core` (as `measure_distance`), in
+  `agent_api/tools/objects.py`; each reads the `snapshot` operation, which now attaches each
+  top-level polygon's and polyline's Qt-mapped `scene_points` (what master's `_agent_snapshot`
+  did). `site_queries.py` moved to `core/agent/` (no alias: it is new, and the write's operation
+  reads heights through it, which `ui` may not import from `agent_api`).
+- **`set_object_height`** is the operation `ui/operations/properties.py:set_object_height`
+  (`plan_write`, `write_token`, `one_step`; tool `additive=False`, `idempotent=True`,
+  `toolset=core`). It builds the property table's `object_height_cm` command
+  (`property_command`), so G3 holds and the panel and the agent share one write path; no
+  provider field, no `AgentHost` shim. Validation is master's (`validate_object_height`: 0 is
+  refused, `null` clears) and runs before the table, whose own row reads 0 as "automatic".
+- **Exception to "a no-change request is refused".** The published description promises that
+  the value an object already has "changes nothing (changed=false, no undo step)". Changing
+  that would change an existing tool, so the operation returns `changed: false` and pushes
+  nothing. It is still one step at most, never an empty step. The parity harness cannot
+  express a success without a push, so `tests/unit/test_set_object_height_operation.py` and
+  master's real-MCP test in `tests/integration/test_agent_api_writes.py` pin it.
+- **The gravel colour row (#1046)** of the Properties panel is bound with `bind_signal`: the
+  preset combo as `op="set_object_properties"` (a preset is a fill or stroke colour edit
+  through the table), the row's visibility refresh as `view_only`. No G7 number was raised.

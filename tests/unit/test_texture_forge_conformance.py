@@ -149,8 +149,10 @@ class TestRoundingTieMargin:
 
     MIN_TIE_MARGIN = 1e-10
 
-    def test_no_pre_rint_value_sits_near_a_rounding_tie(self, monkeypatch) -> None:
-        margins: dict[str, float] = {}
+    # One case per texture: a single pass over every texture outgrew the 20-s
+    # per-test budget (#1059) on CI once the packed-stone gravel landed (#1078).
+    @pytest.mark.parametrize("name", ALL_NAMES)
+    def test_no_pre_rint_value_sits_near_a_rounding_tie(self, monkeypatch, name: str) -> None:
         real_finish = forge.Tile.finish
 
         def spy(self, blur=0.0):
@@ -160,12 +162,9 @@ class TestRoundingTieMargin:
             return real_finish(self, blur)
 
         monkeypatch.setattr(forge.Tile, "finish", spy)
-        for name in ALL_NAMES:
-            forge.build_texture(name)
-            margins[name] = spy.last
-        worst = min(margins, key=margins.get)
-        assert margins[worst] > self.MIN_TIE_MARGIN, (
-            f"{worst}: a value sits {margins[worst]:.2e} from a rounding tie — "
+        forge.build_texture(name)
+        assert spy.last > self.MIN_TIE_MARGIN, (
+            f"{name}: a value sits {spy.last:.2e} from a rounding tie — "
             "a 1-ulp cross-platform difference could flip a pixel"
         )
 
@@ -207,10 +206,10 @@ class TestDetailTiles:
         clipped = (blocks.max(axis=(1, 3)) == 255) | (blocks.min(axis=(1, 3)) == 0)
         assert difference[~clipped].max() <= 0.75
 
-    def test_no_pre_rint_value_sits_near_a_rounding_tie(self, monkeypatch) -> None:
+    @pytest.mark.parametrize("name", ALL_NAMES)
+    def test_no_pre_rint_value_sits_near_a_rounding_tie(self, monkeypatch, name: str) -> None:
         """The cross-platform margin of ``TestRoundingTieMargin``, for the four
-        times as many values a detail tile rounds."""
-        margins: dict[str, float] = {}
+        times as many values a detail tile rounds (one case per texture, #1059)."""
         real_finish = forge.Tile.finish
 
         def spy(self, blur=0.0):
@@ -219,11 +218,8 @@ class TestDetailTiles:
             return real_finish(self, blur)
 
         monkeypatch.setattr(forge.Tile, "finish", spy)
-        for name in ALL_NAMES:
-            forge.build_texture(name)
-            margins[name] = spy.last
-        worst = min(margins, key=margins.get)
-        assert margins[worst] > TestRoundingTieMargin.MIN_TIE_MARGIN, (worst, margins[worst])
+        forge.build_texture(name)
+        assert spy.last > TestRoundingTieMargin.MIN_TIE_MARGIN, (name, spy.last)
 
     def test_check_flags_a_single_pixel_edit(self, tmp_path: Path) -> None:
         src = _TEXTURES / "x2" / "sand.png"

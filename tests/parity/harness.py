@@ -35,7 +35,7 @@ A session-long app would therefore be destroyed or reported mid-run. Each domain
 test builds one harness and runs all of its domain's scenarios as subtests, so the
 build cost is paid once per domain and nothing outlives the test.
 
-PF-TST-42: the client thread is always joined, the session closed first and the
+PF-TST-43: the client thread is always joined, the session closed first and the
 server stopped after, inside ``finally``.
 """
 

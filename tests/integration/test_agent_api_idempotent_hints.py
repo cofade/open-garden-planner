@@ -347,6 +347,13 @@ async def _case_set_plant_details(session: Any, _tmp: Path, _gui: Gui) -> Case:
     return "set_plant_details", args, [tree], []
 
 
+async def _case_set_object_height(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    house = await _create(session, object_type="HOUSE", x=1500.0, y=1500.0,
+                          width=800.0, height=600.0)
+    # a repeat returns changed=false with no undo step (#1043's published contract)
+    return "set_object_height", {"item_id": house, "height_cm": 520}, [house], []
+
+
 #: The cases, by ``tool`` or ``tool:variant`` (a tool may have several).
 _REST: dict[str, Setup] = {
     "set_species": _case_set_species,
@@ -363,6 +370,7 @@ _REST: dict[str, Setup] = {
     "set_object_properties:font-size-snap": _case_font_size_snaps,
     "change_object_type": _case_change_object_type,
     "set_plant_details": _case_set_plant_details,
+    "set_object_height": _case_set_object_height,
 }
 #: The property tools refuse a repeat as ``unchanged`` (ADR-084 addendum, #816).
 _REFUSES_REPEAT = {"set_object_properties", "change_object_type", "set_plant_details"}

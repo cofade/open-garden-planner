@@ -184,7 +184,7 @@ One entry per lesson, each under its permanent `PF-<AREA>-<NN>` ID. Each entry g
 
 ### PF-CAN-19
 
-- **Rule:** A textured fill is recoloured as a luminance map so a pale colour reads, the loader restores the stored look attributes, and round-trip tests compare rendered pixels in a non-default colour.
+- **Rule:** A textured fill is recoloured as a luminance map (except the patterns listed in `HUE_KEEP`) so a pale colour reads, the loader restores the stored look attributes, and round-trip tests compare rendered pixels in a non-default colour.
 - **Pinned by:** `tests/integration/test_texture_forge_rendering.py::test_user_colour_recolours_without_flattening`; `tests/integration/test_texture_forge_rendering.py::test_texture_paints_with_visible_detail`; `tests/integration/test_item_appearance_roundtrip.py`
 - **Source:** #438, #469, #470, #472, #473, #502
 - **Status:** standing; narrative in [archive/12-incident-narratives.md](../archive/12-incident-narratives.md#archive-l1127-a-fill-colour-nobody-could-see-and-the-round-trip-test-that-asserted-the-wrong-thing-502-from-470472473s-manual-pass)

@@ -59,6 +59,7 @@ from open_garden_planner.ui.view3d import sync_controller
 from open_garden_planner.ui.view3d.init_guard import Init3DGuard
 from open_garden_planner.ui.view3d.sync_controller import NET_QUIET_MS, NO_LOCATION_SUN
 from open_garden_planner.ui.view3d.workspace import View3DState, Workspace, WorkspaceMode
+from tests import source_index
 from tests.integration.quick3d_render_support import isolated_env
 from tests.integration.test_scene3d_plants import drop
 from tests.integration.test_scene3d_snapshot import _recolour as recolour_fill
@@ -202,9 +203,9 @@ def test_the_workspace_is_always_there_and_no_switch_is_read(qtbot, monkeypatch)
         assert "&Workspace" in titles
     source = REPO / "src" / "open_garden_planner"
     naming = sorted(str(path.relative_to(source)).replace("\\", "/")
-                    for path in source.rglob("*.py")
-                    if SWITCH in path.read_text(encoding="utf-8")
-                    or "quick3d_workspace_enabled" in path.read_text(encoding="utf-8"))
+                    for path in source_index.files("src/open_garden_planner")
+                    if SWITCH in source_index.text(path)
+                    or "quick3d_workspace_enabled" in source_index.text(path))
     assert naming == [], naming
 
 

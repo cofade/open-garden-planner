@@ -26,6 +26,7 @@ from open_garden_planner.ui.widgets.gallery_data import (
     GalleryCategory,
     GalleryItem,
     all_items,
+    safe_thumbnail,
 )
 
 MAX_RESULTS = 12
@@ -68,8 +69,9 @@ class _ResultsPopup(QWidget):
         self._list.clear()
         for item in items:
             list_item = QListWidgetItem(item.name)
-            if item.thumbnail and not item.thumbnail.isNull():
-                list_item.setIcon(QIcon(item.thumbnail))
+            thumbnail = safe_thumbnail(item)
+            if thumbnail is not None and not thumbnail.isNull():
+                list_item.setIcon(QIcon(thumbnail))
             list_item.setData(Qt.ItemDataRole.UserRole, item)
             self._list.addItem(list_item)
         if self._list.count() > 0:

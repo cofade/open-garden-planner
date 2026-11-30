@@ -46,8 +46,8 @@ Memorize this ordering. In this project, **"works in tests" ≠ done.**
 | Level | Evidence | Status |
 |---|---|---|
 | 0 | Code compiles, app launches | Not evidence |
-| 1 | Green CI (all 12 workflow jobs, `ci.yml`) | **The floor, never the ceiling.** CI has stayed green while the local full suite was broken (see §4, "passes alone" mode). |
-| 2 | Local gate battery incl. exe smoke (§2 below): the selected tests and the guard set, not the full suite (ADR-085) | Required before every push; CI's full run is level 1 — `ci.yml` has 12 jobs: lint, test-shards, test-perf, test, security, agent-context, dependencies, types, coverage, coverage-perf, coverage-floor and render3d. None builds the exe; the separate frozen-selftest workflow is path-filtered and release builds happen after merge. |
+| 1 | Green CI (all 13 workflow jobs, `ci.yml`; a documents-only pull request skips the measurement jobs, #1060) | **The floor, never the ceiling.** CI has stayed green while the local full suite was broken (see §4, "passes alone" mode). |
+| 2 | Local gate battery incl. exe smoke (§2 below): the selected tests and the guard set, not the full suite (ADR-085) | Required before every push; CI's full run is level 1 — `ci.yml` has 13 jobs: lint, changes, test-shards, test-perf, test, security, agent-context, dependencies, types, coverage, coverage-perf, coverage-floor and render3d; a documents-only pull request runs the guard set and skips the measurement jobs (#1060). None builds the exe; the separate frozen-selftest workflow is path-filtered and release builds happen after merge. |
 | 3 | `senior-reviewer` agent pass (`.claude/agents/senior-reviewer.md`), fresh worktree, branch diff | **Mandatory before opening any PR.** All P0/P1 findings addressed, then re-run for a clean re-review. History shows it catches real P0s (e.g. #213: rotated-plant pivot drift found in review round 2). |
 | 4 | **User-confirmed manual testing** | **Sovereign.** The PR stays a *draft* until the user confirms manual testing passed. No agent, test suite, or review substitutes for it. |
 
@@ -85,6 +85,8 @@ for six releases; #277 shipped a crash behind a lazy import). The command litera
 invocation traps in `ogp-build-and-run`. Do not copy them here.
 
 Also run per CLAUDE.md when UI strings changed: `scripts/update_translations.py`, complete every target, then compile and run `scripts/check_translations.py` with `PYTHONUTF8=1`.
+
+**A test has a 20 s duration budget on CI (#1059).** The Test partitions run with `--duration-budget 20` (`tests/slow_test_warning.py`): a test whose setup, call and teardown take more than 20 s fails its partition unless it carries `@pytest.mark.slow_ok(reason="<the cause, at least four words>")`. Before marking a slow test, repair it the §8.10.4 way (a fixed wait becomes a condition, a child pytest runs only what its control needs, a Python loop in the test's own check becomes numpy, repeated child work runs once in a module fixture) and keep a repair only at 30 % or more off the median with every assertion kept. Never delete a test or shrink a hostile input to meet the budget. The option is not given in local runs, the Coverage partitions or the perf runs; a slower total only warns.
 
 Full-battery shortcut: the `analyze-pr` skill runs the four fast layers in parallel plus the exe smoke; `finalize-us` repeats the senior-reviewer pass pre-PR.
 
@@ -240,6 +242,8 @@ Naming: `test_<feature>.py`, classes `Test<Aspect>`, one file per feature/US (se
 Decision rule: **a unit test suffices only when the logic is Qt-free and the US's user-visible workflow is already covered by an integration test.** The per-US integration test is non-negotiable (§3) — unit tests are additional precision, not a substitute. Prefer pushing logic into Qt-free modules (the house pattern: `core/plant_sizing.py`, `services/task_generator.py`, `agent_api/queries.py`) precisely so it can be unit-tested, then keep one thinner integration test over the wiring.
 
 Test-suite hygiene inherited automatically from `tests/conftest.py` (don't re-implement): offscreen Qt, isolated `QSettings` store cleared per test, weather network stubbed, agent-API server disabled.
+
+A new guard test (a test that reads the repository's files and checks a rule) carries the `guard` marker and reads the repository through `tests/source_index.py` (`files`, `tracked_files`, `text`, `tree`; #1055, §8.10.4): each file is read and parsed once per process, so do not change a returned tree, and parse a planted `tmp_path` file yourself - the index refuses it. Prove the guard on a planted violation before you trust it.
 
 ---
 

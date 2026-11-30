@@ -84,11 +84,25 @@ from open_garden_planner.ui.canvas.sun_shadow_controller import (
 )
 from open_garden_planner.ui.view3d import snapshot as snapshot_module
 from open_garden_planner.ui.view3d.snapshot import snapshot_records
+from tests import source_index
 
 PLANS = Path(__file__).resolve().parents[1] / "fixtures" / "plans"
 JUNE = date(2026, 6, 21)
 BERLIN = {"latitude": 52.52, "longitude": 13.405}
 BEGIN, COMMIT = ("begin", None), ("commit", None)
+
+
+def _product_files(src: Path) -> list[Path]:
+    """The product's modules: from the shared source index when ``src`` is this
+    repository's package (#1055), else (an install from another checkout) walked here."""
+    if source_index.in_repository(src):
+        return list(source_index.files(src.relative_to(source_index.REPO).as_posix()))
+    return sorted(src.rglob("*.py"))
+
+
+def _product_tree(path: Path) -> ast.Module:
+    """The module's tree; shared through the index for a repository file, so only read it."""
+    return source_index.tree_or_parse(path)
 
 
 class Garden:
@@ -800,9 +814,9 @@ class TestMembershipIsReconciledAndTheLinkAloneNeverLifts:
         src = Path(open_garden_planner.__file__).parent
         contains_sites: dict[str, set[str]] = {}
         users: dict[str, set[str]] = {}
-        for path in src.rglob("*.py"):
+        for path in _product_files(src):
             relative = path.relative_to(src).as_posix()
-            tree = ast.parse(path.read_text(encoding="utf-8"))
+            tree = _product_tree(path)
             for function, _line in contains_of_a_mapped_point(tree):
                 contains_sites.setdefault(relative, set()).add(function)
             for node in ast.walk(tree):
@@ -1463,9 +1477,9 @@ class TestTheParentShapeIsBuiltOncePerWalk:
         constructed: dict[str, set[str]] = {}
         kept: list[str] = []
         takers: dict[str, list[str]] = {}
-        for path in src.rglob("*.py"):
+        for path in _product_files(src):
             relative = path.relative_to(src).as_posix()
-            tree = ast.parse(path.read_text(encoding="utf-8"))
+            tree = _product_tree(path)
             appearances = sorted(item_lookup_identifiers(tree))
             if appearances:
                 census[relative] = appearances
@@ -1792,9 +1806,9 @@ class TestOneCasterWalk:
         that turns it into a height is named here. A second walk fails this test."""
         src = Path(open_garden_planner.__file__).parent
         calls: dict[str, set[str]] = {}
-        for path in src.rglob("*.py"):
+        for path in _product_files(src):
             relative = path.relative_to(src).as_posix()
-            tree = ast.parse(path.read_text(encoding="utf-8"))
+            tree = _product_tree(path)
             for node in ast.walk(tree):
                 if isinstance(node, ast.Call):
                     name = getattr(node.func, "id", getattr(node.func, "attr", ""))

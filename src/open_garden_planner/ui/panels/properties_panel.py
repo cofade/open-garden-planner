@@ -33,8 +33,14 @@ from open_garden_planner.core.commands import (
     Command,
     CommandManager,
 )
-from open_garden_planner.core.fill_patterns import FillPattern, FillTransform
+from open_garden_planner.core.fill_patterns import (
+    GRAVEL_COLORS,
+    FillPattern,
+    FillTransform,
+    gravel_color_key,
+)
 from open_garden_planner.core.furniture_renderer import get_furniture_svg_path
+from open_garden_planner.core.item_geometry import scene_frame_rect
 from open_garden_planner.core.item_look import (
     MAX_FENCE_WIDTH_CM,
     MAX_LINE_WIDTH_CM,
@@ -66,6 +72,7 @@ from open_garden_planner.ui.canvas.items import (
 from open_garden_planner.ui.canvas.items.garden_item import note_plan_changed
 from open_garden_planner.ui.canvas.items.text_item import bound_display_text
 from open_garden_planner.ui.object_property_apply import property_command
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.panels.property_edits import PropertyEdits
 from open_garden_planner.ui.theme import set_compact, set_text_role, theme_color
 from open_garden_planner.ui.units_notifier import units_notifier
@@ -1735,7 +1742,7 @@ class PropertiesPanel(QWidget):
             return
 
         height_spin = LengthSpinBox(LengthStyle.PLANT_SIZE if is_plant_type(item.object_type) else LengthStyle.AUTO)
-        height_spin.setRange(0.0, 5000.0)
+        height_spin.setRange(0.0, oh.MAX_EXPLICIT_HEIGHT_CM)
         height_spin.setDecimals(0)
         height_spin.setSingleStep(10.0)
         height_spin.setSuffix(" cm")
@@ -2321,6 +2328,7 @@ class PropertiesPanel(QWidget):
                 lambda: self._on_property_changed(item, 'fill_pattern', pattern_combo.currentData())
             )
             self._form_layout.addRow(self.tr("Fill Pattern:"), pattern_combo)
+            self._add_gravel_color_row(item, fill_btn, pattern_combo)
             self._register_refresh(
                 pattern_combo,
                 lambda c=pattern_combo, it=item: c.setCurrentIndex(
@@ -2344,6 +2352,15 @@ class PropertiesPanel(QWidget):
         )
         self._form_layout.addRow(self.tr("Stroke Color:"), stroke_btn)
         self._register_refresh(stroke_btn, lambda b=stroke_btn: b.set_color(_read_stroke()))
+        if isinstance(item, PolylineItem) and item.object_type != ObjectType.STRING_LIGHTS:
+            # a gravel path paints its pattern in its stroke colour: the same presets
+            def is_gravel_path(it: QGraphicsItem = item) -> bool:
+                return getattr(it, 'path_fence_style', None) == PathFenceStyle.GRAVEL_PATH
+
+            self._add_gravel_color_row(
+                item, stroke_btn, style_combo, property_name='stroke_color',
+                applies=is_gravel_path,
+            )
 
         # Stroke width — a line's (a path's, a fence's) is its width on the ground, in cm
         is_line = isinstance(item, PolylineItem)
@@ -2604,9 +2621,12 @@ class PropertiesPanel(QWidget):
         )
         # Validate bounds - don't allow moving outside canvas area (0, 0, width, height in scene coords)
         canvas_rect = scene.canvas_rect  # QRectF(0, 0, width_cm, height_cm)
-        # Calculate where corners would be after the move (in scene coordinates)
-        top_left_after = item.mapToScene(bbox.topLeft()) + delta
-        bottom_right_after = item.mapToScene(bbox.bottomRight()) + delta
+        # Calculate where the object's geometric frame would be after the move: the
+        # same frame the drag, the nudge and the Agent API clamp by (#1044), so a
+        # plant's spacing ring never keeps a typed X/Y off the plan edge.
+        frame = scene_frame_rect(item)
+        top_left_after = frame.topLeft() + delta
+        bottom_right_after = frame.bottomRight() + delta
 
         # Clamp to canvas bounds (not scene bounds with padding)
         if top_left_after.x() < canvas_rect.left():
@@ -2944,6 +2964,61 @@ class PropertiesPanel(QWidget):
             self._command_manager.register_applied(cmd)
         edit._ogp_name_start = new_name  # type: ignore[attr-defined]
         edit._ogp_editor_display = new_name  # type: ignore[attr-defined]
+
+    def _add_gravel_color_row(
+        self,
+        item: QGraphicsItem,
+        color_btn: ColorButton,
+        trigger_combo: QComboBox,
+        *,
+        property_name: str = 'fill_color',
+        applies: Callable[[], bool] | None = None,
+    ) -> None:
+        """A small combo of the gravel colours under the colour swatch ``color_btn``, shown
+        while ``applies()`` is true: the fill pattern is gravel (an area, ``fill_color``) or
+        the path style is gravel (a line, ``stroke_color``: a gravel path paints its pattern
+        in its stroke colour). A colour that is none of the presets reads "Custom" and is
+        left as stored; choosing a preset sets the colour (one undo step, like the swatch).
+        ``trigger_combo`` is the pattern or style combo whose change re-evaluates ``applies``."""
+        if applies is None:
+            def applies() -> bool:
+                return getattr(item, 'fill_pattern', FillPattern.SOLID) == FillPattern.GRAVEL
+
+        combo = QComboBox()
+        _style_combo(combo)
+        names = {"grey": self.tr("Grey"), "rust": self.tr("Rust"),
+                 "yellow": self.tr("Yellow"), "tan": self.tr("Tan")}
+        combo.addItem(self.tr("Custom"), None)
+        for key, _name, _hex_rgb in GRAVEL_COLORS:
+            combo.addItem(names[key], key)
+        combo.setObjectName("gravel_color_combo")
+        label = QLabel(self.tr("Gravel Color:"))
+        self._form_layout.addRow(label, combo)
+
+        def read_state() -> None:
+            gravel = applies()
+            key = gravel_color_key(color_btn.color)
+            combo.blockSignals(True)
+            combo.setCurrentIndex(max(combo.findData(key), 0))
+            combo.blockSignals(False)
+            combo.setToolTip(combo.currentText())
+            combo.setVisible(gravel)
+            label.setVisible(gravel)
+
+        def chosen() -> None:
+            key = combo.currentData()
+            if key is None or self._updating:
+                return
+            hex_rgb = next(h for k, _n, h in GRAVEL_COLORS if k == key)
+            color_btn.set_color(QColor(hex_rgb))
+            self._on_color_changed(item, property_name, color_btn)
+
+        # a preset is a colour edit: the property table's fill_color / stroke_color
+        bind_signal(combo.currentIndexChanged, lambda _i: chosen(), op="set_object_properties")
+        bind_signal(trigger_combo.currentIndexChanged, lambda _i: read_state(),
+                    view_only="shows or hides the gravel colour row")
+        self._register_refresh(combo, read_state)
+        read_state()
 
     def _on_property_changed(self, item: QGraphicsItem, property_name: str, value) -> None:
         return self._property_edits._on_property_changed(item, property_name, value)

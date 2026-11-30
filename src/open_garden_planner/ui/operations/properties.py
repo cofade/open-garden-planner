@@ -216,3 +216,60 @@ def set_plant_details(ctx: OpContext, *, item_id: str, details: dict[str, Any]) 
         "item_ids": [item_id],
         "changed_item_ids": [item_id],
     }
+
+
+@operation(domain="properties", effect="plan_write", gate="write_token")
+def set_object_height(
+    ctx: OpContext, *, item_id: str, height_cm: float | None
+) -> dict[str, Any]:
+    """Set (a number) or clear (``None``) an object's explicit vertical height (#1043).
+
+    The write is the table's ``object_height_cm`` row, the one the Properties panel's
+    "Object height" field builds (``property_command``), so undo, redo, the dirty flag
+    and the 3D/shadow refresh behave exactly as for a user edit. The value is checked
+    first (``core/agent/edits.validate_object_height``): 0 is refused here although the
+    panel's 0 means "Auto", so a stray zero cannot silently remove a height.
+
+    A request that changes nothing pushes no undo step and returns ``changed=False``:
+    the published tool description promised that before #813, and an existing tool's
+    contract is not changed (ADR-084 addendum on ``set_object_height``). The resolved
+    height echoed back is read through ``get_object_height``'s own resolver on a fresh
+    snapshot, so the two cannot disagree.
+    """
+    from open_garden_planner.core import object_height as oh
+    from open_garden_planner.core.agent import edits, site_queries
+    from open_garden_planner.core.object_properties import spec_for
+    from open_garden_planner.core.operations import OperationRefused
+    from open_garden_planner.ui.object_property_apply import item_facts, property_command
+
+    item = resolve_item(ctx, item_id)
+    try:
+        new_value = edits.validate_object_height(height_cm)
+    except ValueError as exc:
+        raise OperationRefused("invalid_value", str(exc)) from None
+    # The table's own rule for the panel's height field (``shows_height_field``
+    # on an object with a type and metadata), so the panel and the agent agree.
+    if not spec_for("object_height_cm").applies(item_facts(item)):
+        raise OperationRefused(
+            "not_applicable",
+            f"{item_id} is a {object_type_name(item)}, which has no vertical height to set.",
+        )
+    old_value = oh.explicit_height_cm(item.metadata)
+    command = property_command(item, "object_height_cm", new_value)
+    if command is not None:
+        ctx.command_manager.execute(command)
+    snapshot = ctx.project_manager.snapshot_dict(ctx.scene, as_of_date=ctx.plan_date())
+    info = site_queries.get_object_height(snapshot, item_id)
+    if info is None:  # pragma: no cover - the item was just resolved
+        raise OperationRefused("unknown_id", f"No object with id {item_id}")
+    return {
+        "item_id": item_id,
+        "changed": command is not None,
+        "undo_description": command.description if command is not None else None,
+        "explicit_height_cm": oh.explicit_height_cm(item.metadata),
+        "previous_explicit_height_cm": old_value,
+        "height_cm": info.height_cm,
+        "height_m": info.height_m,
+        "source": info.source,
+        "as_of_date": info.as_of_date,
+    }

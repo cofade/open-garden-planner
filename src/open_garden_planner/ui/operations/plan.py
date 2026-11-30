@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from open_garden_planner.core.item_geometry import attach_scene_vertices
 from open_garden_planner.core.operations import operation
 
 if TYPE_CHECKING:
@@ -17,8 +18,15 @@ if TYPE_CHECKING:
 
 @operation(domain="plan", effect="read", gate="open")
 def snapshot(ctx: OpContext) -> dict[str, Any]:
-    """A read-only ``.ogp``-shaped dict of the live plan, as of the plan date."""
-    return ctx.project_manager.snapshot_dict(ctx.scene, as_of_date=ctx.plan_date())
+    """A read-only ``.ogp``-shaped dict of the live plan, as of the plan date.
+
+    Each top-level polygon and polyline also carries ``scene_points``: its vertices
+    as Qt maps them to the scene (rotation included), which the site-measurement
+    tools measure (#1043, ``core/item_geometry.attach_scene_vertices``).
+    """
+    data = ctx.project_manager.snapshot_dict(ctx.scene, as_of_date=ctx.plan_date())
+    attach_scene_vertices(data, ctx.scene)
+    return data
 
 
 @operation(domain="plan", effect="read", gate="open")

@@ -180,19 +180,18 @@ directions.
 
 ### 2.5a Agent parity — no user action without its MCP tool and its scenario
 
-- **The rule (ADR-084, epic #810):** a user action that changes data is one operation in
-  `ui/operations/`, called by the GUI handler AND by an MCP tool added in the same PR, with a
-  parity scenario in `tests/parity/scenarios/<domain>.py`. Runbook: `ogp-agent-parity`.
-- **The incident behind it:** the 2026-11-09 audit for epic #810 found that about two thirds
-  of the GUI's actions had no tool, because parity was something a reviewer had to remember.
-  Gates G1-G7 (`scripts/check_agent_parity.py`, `tests/parity/`; §8.38 of
-  `docs/08-crosscutting-concepts/README.md`) now fail the build instead.
+- **The rule (ADR-084, epic #810):** a data-changing user action is one operation in
+  `ui/operations/`, called by the GUI handler AND by an MCP tool in the same PR, with a parity
+  scenario in `tests/parity/scenarios/<domain>.py`. Runbook: `ogp-agent-parity`.
+- **The incident:** the 2026-11-09 audit (epic #810) found two thirds of the GUI's actions
+  without a tool; parity was left to reviewers' memory. Gates G1-G7
+  (`scripts/check_agent_parity.py`, `tests/parity/`; §8.38 of
+  `docs/08-crosscutting-concepts/README.md`) now fail the build.
 - **Baselines only shrink.** Never raise a number in `quality/agent-parity-baseline.json`;
-  lower numbers with `--update-baseline` when you remove old sites.
-- **Agents never apply the label `agent-parity-exemption`**, and never add an exemption without
-  the owner's written approval on the issue. The label is a visible barrier, not a lock:
-  anyone with the owner's GitHub login can apply it, so the control that counts is that the
-  owner merges by hand (2.3).
+  lower it with `--update-baseline` when you remove old sites.
+- **Agents never apply the label `agent-parity-exemption`** nor add an exemption without the
+  owner's written approval on the issue. The label is a barrier, not a lock (anyone with the
+  owner's login can apply it); the control is that the owner merges by hand (2.3).
 
 ### 2.6 Version sync protocol (after every CI release)
 
@@ -256,24 +255,36 @@ Details in `ogp-build-and-run`.
 
 ### `.github/workflows/ci.yml` — the merge gate (every push, every PR to master)
 
-12 jobs using locked Python 3.11 environments (type/dependency matrices include Windows) (`agent-context` was added
-2026-08-09, `render3d` with Phase 17 L1.2, `test-shards` and `test-perf` in #1051; the security job also runs the secrets scan — count the jobs, don't
+13 jobs using locked Python 3.11 environments (type/dependency matrices include Windows) (`agent-context` was added
+2026-08-09, `render3d` with Phase 17 L1.2, `test-shards` and `test-perf` in #1051, `changes` in #1060; the security job also runs the secrets scan — count the jobs, don't
 trust this table):
 
 | Job | Command | Notes |
 |-----|---------|-------|
 | Lint | `ruff check src/ tests/ scripts/` | Widened from `src/`-only in #411 |
+| Change scope | `scripts/ci_change_scope.py` at the event's base commit (`git show "${BASE_SHA}:…"`, `BASE_SHA` = `pull_request.base.sha` through `env`) | Job `changes` (#1060): `scope=docs` only for a pull request whose every changed file is `docs/**` or a root `*.md` (no symbolic link, no submodule); `scope=full` for a push, any other file, no base copy and every error. The pull request's own copy never decides. Never conditional |
 | Test partition (0-3) | `python -m pytest tests/ -v --durations=0 -p scripts.ci_shard --shard=N/4` with `QT_QPA_PLATFORM: offscreen` | Job `test-shards` (#1051): four disjoint test-ID hash partitions of the default suite. Installs Qt's xcb/EGL system libs first - this is the canonical headless-test recipe for Linux sessions too |
 | Test performance | `scripts/check_translations.py`, then `pytest tests/ -m perf -v -n 0` | Job `test-perf`: a separate command because `addopts` deselects the `perf`-marked timing tests from the default run (§8.10.4) |
-| Test | runs no test | The required check: `if: always()`, needs both jobs above, and fails unless both succeeded (a skipped required job would report as passing). Writes the report-only duration comparison into the job summary |
+| Test | runs no test | The required check: `if: always()`, needs `changes` and both jobs above, and fails unless all succeeded (a skipped required job would report as passing); `test-perf` may be `skipped` only for `scope=docs`. Writes the report-only duration comparison into the job summary |
 | Security | `bandit -r src/ --severity-level high` + `scripts/check_no_secrets.py` | Bandit fails only on HIGH severity |
 | Agent context | `scripts/check_agent_context.py` | CLAUDE.md / AGENTS.md parity + skill-tree parity |
 | Dependencies | `scripts/check_dependency_lock.py`; `pip-audit` over the exported lock on both OSes (AUD-054) | Linux/Windows; lock freshness, PEP 751 export agreement and the dependency audit |
 | Types | `scripts/check_mypy_baseline.py` | Linux/Windows Python 3.11; per-file allowances, strict mypy |
 | Coverage partition (0-3) | non-perf suite split by stable test-ID hash (`scripts/ci_shard.py`), branch tracing | Linux; four runners since #1051, xdist within each (#601) |
 | Coverage performance | entire perf set with branch tracing at `-n 0` | Linux; separate quiet runner (#601) |
-| Coverage | require every measurement, combine five explicit files, enforce `scripts/check_coverage_floors.py` | Linux; existing required check; no floor or branch reduction (#601) |
+| Coverage | require every measurement, combine five explicit files, enforce `scripts/check_coverage_floors.py` | Linux; existing required check; no floor or branch reduction (#601). For `scope=docs` both measurements must be `skipped` and every step after the result check is skipped (#1060) |
 | Render 3D (os, group) | the 3D render tier (`OGP_RENDER3D=1`) in four module groups a-d per operating system (#1051, list in §8.10.8) | Linux under xvfb (xcb, OpenGL on llvmpipe) and Windows (Direct3D 11 on WARP); not a required GitHub check |
+
+**Documents-only pull requests (#1060).** The Test partitions always run; for `scope=docs` their
+marker is `guard and not perf`, and `test-perf`, the Coverage partitions, `coverage-perf` and
+`render3d` carry the one permitted job condition, `if: needs.changes.outputs.scope == 'full'`.
+`Test` and `Coverage` keep `if: always()` and decide; they accept a skipped job only for
+`scope=docs`. There is no `paths:` filter on the workflow, for the reason under
+`frozen-selftest.yml` below: a required check that a path filter skips never reports. A change
+under `.claude/`, `.agents/` or any folder outside `docs/` runs everything. The `Require …`
+groups use `;`, not `&&`: under `bash -e` a failure left of `&&` is ignored and the group
+returns non-zero without ending the script. Pins: `_assert_change_scope_topology`,
+`test_the_require_lines_hold_under_bash`, `scripts/replay_gate_mutations.py`.
 
 Gate on green before merging: `gh pr checks <PR#> --watch --fail-fast` (Windows) or the
 GitHub MCP check-run tools in cloud sessions.

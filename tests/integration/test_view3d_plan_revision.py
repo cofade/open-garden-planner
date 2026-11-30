@@ -565,6 +565,10 @@ EDIT_PATHS: list[tuple[str, bool, Callable[[Live, MagicMock], Any]]] = [
 ]
 
 
+@pytest.mark.slow_ok(reason=(
+    "drives 32 edit paths through one live 3D window and waits, by condition, for the "
+    "pipeline and the net's quiet time to settle around each edit (65 waits)"
+))
 def test_every_edit_path_announces_itself_and_the_net_finds_nothing(
         app3d, qtbot, mouse_event, monkeypatch: pytest.MonkeyPatch) -> None:
     """The matrix, in one window that lives through every edit path in turn. For each:

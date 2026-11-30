@@ -1,4 +1,5 @@
-"""Agent API tools: objects (list, get, spatial queries, create, move, delete, arrange)."""
+"""Agent API tools: objects (list, get, spatial queries, site measurements, heights, create,
+move, delete, arrange)."""
 
 from __future__ import annotations
 
@@ -7,11 +8,20 @@ from typing import TYPE_CHECKING, Annotated, Any, Literal
 import anyio
 from pydantic import Field
 
-from open_garden_planner.core.agent import queries
+from open_garden_planner.core.agent import queries, site_queries
 from open_garden_planner.core.agent.schema import (
+    AreaMeasurement,
+    Clearance,
+    LengthMeasurement,
     Measurement,
     ObjectDetail,
+    ObjectHeight,
+    ObjectHeightRow,
     ObjectRef,
+    PathMeasurement,
+    PointMeasurement,
+    PointToObject,
+    SiteExtents,
     WriteResult,
 )
 
@@ -161,6 +171,183 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         """
         snapshot = await anyio.to_thread.run_sync(lambda: providers.call("snapshot"))
         return queries.measure_distance(snapshot, id_a, id_b)
+
+    # --- site measurements (read-only; scene cm, Y-up; no mutation) -----------
+
+    @r.tool(effect="read", gate="open", toolset="core")
+    async def measure_area(item_id: str) -> AreaMeasurement | None:
+        """Area and perimeter of one closed object (rectangle, polygon, circle, ellipse).
+
+        Units: area in cm2 (and m2), perimeter in cm (and m). Rotation is
+        applied; circle/ellipse use the same closed forms as the canvas. Null
+        if the id is unknown; an error if the object is not a single closed
+        outline. Example: measure_area("<driveway id>") -> area_m2 18.9 for a
+        driveway 3 m by 6.3 m. For a line/fence/wall length use measure_length.
+        Which measure tool: gap between two objects measure_clearance; centre to
+        centre measure_distance; any two points measure_points; along a route
+        measure_path; a point to an edge measure_to_object.
+
+        Args:
+            item_id: UUID of a top-level object.
+        """
+        snapshot = await anyio.to_thread.run_sync(lambda: providers.call("snapshot"))
+        return site_queries.measure_area(snapshot, item_id)
+
+    @r.tool(effect="read", gate="open", toolset="core")
+    async def measure_length(item_id: str) -> LengthMeasurement | None:
+        """Length of a polyline/path/fence/wall/irrigation line/arc/bezier, in cm (and m).
+
+        Sums the segments (curves measured along the curve) and reports the
+        vertex count. For a closed shape the length is its perimeter and
+        `closed` is true. Null if the id is unknown. Example:
+        measure_length("<fence id>") -> length_m 12.5.
+        For area use measure_area; for the gap between two objects use
+        measure_clearance.
+
+        Args:
+            item_id: UUID of a top-level object.
+        """
+        snapshot = await anyio.to_thread.run_sync(lambda: providers.call("snapshot"))
+        return site_queries.measure_length(snapshot, item_id)
+
+    @r.tool(effect="read", gate="open", toolset="core")
+    async def measure_clearance(id_a: str, id_b: str) -> Clearance | None:
+        """Minimum EDGE-TO-EDGE distance between two objects, cm (and m).
+
+        Unlike measure_distance (centre to centre), this is the real gap: 0
+        with `overlaps` true when the shapes overlap or one contains the other,
+        0 with relation 'touching' when they only share an edge. Returns the
+        two closest points (scene cm) so you can locate the gap. Either id may
+        be the literal "boundary" for the plan's boundary wall/property line
+        (see site_extents.boundary). Null if an id is unknown. Example:
+        measure_clearance("<house id>", "boundary") -> distance_cm 250.
+        An error (not null) if "boundary" is used and the plan has no boundary
+        object. For a point instead of an object use measure_to_object.
+
+        Args:
+            id_a: UUID of the first object, or "boundary".
+            id_b: UUID of the second object, or "boundary".
+        """
+        snapshot = await anyio.to_thread.run_sync(lambda: providers.call("snapshot"))
+        # off the event loop: two big curved groups are a long scan (capped, see site_measure)
+        return await anyio.to_thread.run_sync(
+            lambda: site_queries.measure_clearance(snapshot, id_a, id_b))
+
+    @r.tool(effect="read", gate="open", toolset="core")
+    async def measure_points(a: dict[str, Any] | str, b: dict[str, Any] | str) -> PointMeasurement:
+        """Straight-line distance between ANY two points on the map, with bearing.
+
+        Each point is {"x_cm": .., "y_cm": ..} (plan cm, Y-up) or an object id
+        string (its bounding-box centre, as measure_distance). {"lat", "lon"}
+        points are not supported yet (a clear error).
+        Returns distance (cm and m), dx/dy in cm, the bearing a->b as the plan
+        angle (clockwise from plan-up) and the TRUE compass bearing (0 N, 90 E)
+        using the plan's north angle. Example:
+        measure_points({"x_cm":0,"y_cm":0},{"x_cm":300,"y_cm":400}) -> 500 cm.
+        Along a route use measure_path; edge-to-edge between objects use
+        measure_clearance; centre-to-centre of two objects use measure_distance.
+
+        Args:
+            a: First point (a plan point or an object id).
+            b: Second point.
+        """
+        snapshot = await anyio.to_thread.run_sync(lambda: providers.call("snapshot"))
+        return site_queries.measure_points(snapshot, a, b)
+
+    @r.tool(effect="read", gate="open", toolset="core")
+    async def measure_path(
+        points: list[dict[str, Any] | str], closed: bool = False
+    ) -> PathMeasurement:
+        """Total length along a polyline of 2 to 200 points, with per-leg lengths.
+
+        Points use the same forms as measure_points. `closed` adds the leg back
+        to the first point. Units cm (and m). Example: a path round a bed,
+        measure_path([{"x_cm":0,"y_cm":0},{"x_cm":100,"y_cm":0},
+        {"x_cm":100,"y_cm":100}]) -> total_cm 200. For two points only, or the
+        bearing, use measure_points; for an existing object's own length use
+        measure_length.
+
+        Args:
+            points: 2..200 points (plan points or object ids).
+            closed: Also measure the closing leg from the last point to the first.
+        """
+        snapshot = await anyio.to_thread.run_sync(lambda: providers.call("snapshot"))
+        return site_queries.measure_path(snapshot, points, closed)
+
+    @r.tool(effect="read", gate="open", toolset="core")
+    async def measure_to_object(
+        point: dict[str, Any] | str, item_id: str
+    ) -> PointToObject | None:
+        """Shortest distance from a point to an object's EDGE, cm (and m).
+
+        `point` uses the measure_points forms. Returns the nearest point on the
+        edge (scene cm). Inside a closed shape the distance is 0 and `inside`
+        is true (edge_distance_cm still gives the depth to the nearest edge).
+        Accepts "boundary" as item_id. Null if the id is unknown. Example:
+        measure_to_object({"x_cm":500,"y_cm":500}, "<bed id>").
+        For object-to-object gaps use measure_clearance.
+
+        Args:
+            point: A plan point or an object id.
+            item_id: UUID of the object (or "boundary").
+        """
+        snapshot = await anyio.to_thread.run_sync(lambda: providers.call("snapshot"))
+        return site_queries.measure_to_object(snapshot, point, item_id)
+
+    @r.tool(effect="read", gate="open", toolset="core")
+    async def site_extents() -> SiteExtents:
+        """Bounded whole-plan summary: object bounding box, canvas size, boundary, layers, tallest.
+
+        Bounding box of every object (background image excluded) in cm and m,
+        after rotation; the canvas size; the boundary wall/property line's
+        area and perimeter when the plan has one (an open boundary line is
+        closed implicitly, flagged); object counts per layer name; and the
+        tallest object (vertical height). No per-object lists. Example:
+        site_extents() -> width_m 30.0, boundary.area_m2 900.
+        """
+        snapshot = await anyio.to_thread.run_sync(lambda: providers.call("snapshot"))
+        return site_queries.site_extents(snapshot)
+
+    @r.tool(effect="read", gate="open", toolset="core")
+    async def get_object_height(item_id: str) -> ObjectHeight | None:
+        """Vertical height of one object (cm and m) from the same height ladder the 3D view and shadows use.
+
+        `source` is one of custom (explicit object_height_cm), container (soil
+        fill), grown (growth projected to the plan date), current (measured
+        plant height), species (mature height) or default (type default); 'none'
+        and a null height mean the object has no height. `as_of_date` is the
+        plan date the growth projection used (never the wall clock). Plants also
+        report current vs mature height when known. NOT the footprint size
+        (that is height_cm of get_object/list_objects, a 2D extent). Null if
+        the id is unknown. A plant whose source is 'none' still gets an
+        estimated height in 3D (#557): this tool reports only what the ladder
+        resolves. Example: get_object_height("<house id>") -> 450 cm, source
+        default.
+
+        Args:
+            item_id: UUID of a top-level object.
+        """
+        snapshot = await anyio.to_thread.run_sync(lambda: providers.call("snapshot"))
+        return site_queries.get_object_height(snapshot, item_id)
+
+    @r.tool(effect="read", gate="open", toolset="core")
+    async def list_object_heights(
+        layer: str | None = None, type: str | None = None, limit: int = 50
+    ) -> list[ObjectHeightRow]:
+        """Objects that have a vertical height, tallest first (cm), bounded by `limit`.
+
+        Rows carry id, name, type, height_cm and source (see get_object_height).
+        Filter by layer (id or name) and/or type (as list_objects). `limit`
+        defaults to 50, maximum 200. Example: list_object_heights(type="tree",
+        limit=5) -> the five tallest trees.
+
+        Args:
+            layer: Optional layer id or name.
+            type: Optional type/category/geometry filter.
+            limit: Maximum rows, 1 to 200.
+        """
+        snapshot = await anyio.to_thread.run_sync(lambda: providers.call("snapshot"))
+        return site_queries.list_object_heights(snapshot, layer=layer, type=type, limit=limit)
 
     if r.writes_active:
 

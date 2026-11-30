@@ -45,6 +45,7 @@ from open_garden_planner.app.application import GardenPlannerApp
 from open_garden_planner.app.settings import get_settings
 from open_garden_planner.core import ProjectManager
 from open_garden_planner.core.commands import CreateItemCommand
+from open_garden_planner.core.item_geometry import scene_frame_rect
 from open_garden_planner.core.object_types import ObjectType
 from open_garden_planner.ui.canvas.canvas_view import CanvasView
 from open_garden_planner.ui.canvas.items import (
@@ -59,7 +60,6 @@ from open_garden_planner.ui.canvas.items import (
 from tests.agent_api_helpers import start_server
 
 TOKEN = "test-write-token-12345"
-
 
 _APP_BY_VIEW: dict[int, GardenPlannerApp] = {}
 
@@ -2020,7 +2020,7 @@ def test_create_object_is_clamped_to_the_canvas(canvas: Any, qtbot: Any) -> None
     created = body.result  # type: ignore[attr-defined]
     item = scene.find_item_by_id(UUID(created["item_id"]))
     assert item is not None
-    rect = item.sceneBoundingRect()
+    rect = scene_frame_rect(item)
     # The whole object lies inside the canvas after the clamp.
     assert rect.left() >= canvas_rect.left() - 0.01
     assert rect.top() >= canvas_rect.top() - 0.01
@@ -2064,7 +2064,7 @@ def test_move_object_is_clamped_to_the_canvas(canvas: Any, qtbot: Any) -> None:
     finally:
         server.stop()
 
-    rect = circle.sceneBoundingRect()
+    rect = scene_frame_rect(circle)
     canvas_rect = scene.canvas_rect
     assert rect.left() >= canvas_rect.left() - 0.01
     assert rect.top() >= canvas_rect.top() - 0.01
@@ -2073,6 +2073,43 @@ def test_move_object_is_clamped_to_the_canvas(canvas: Any, qtbot: Any) -> None:
     assert moved["bed_membership_changed"] is False
     assert view.command_manager.can_undo
     view.command_manager.undo()
+
+
+def test_move_object_ignores_the_spacing_ring_at_the_canvas_edge(
+    canvas: Any, qtbot: Any
+) -> None:
+    """A plant's spacing ring never holds it back from the plan edge (PF-CAN-80)."""
+    view = canvas
+    scene = view.scene()
+    circle = CircleItem(200, 200, 30, object_type=ObjectType.TREE)
+    circle.metadata["plant_species"] = {"max_spread_cm": 800}
+    scene.addItem(circle)
+    scene.set_spacing_circles_visible(True)
+    item_id = str(circle.item_id)
+
+    server, _ = start_server(_providers(view), write_token=TOKEN, writes_enabled=True)
+
+    async def body(ctx: Any) -> None:
+        http_client, ClientSession, url = ctx
+        headers = {"Authorization": f"Bearer {TOKEN}"}
+        async with (
+            http_client(url, headers=headers) as (r, w, _),
+            ClientSession(r, w) as session,
+        ):
+            await session.initialize()
+            # Body flush to the left edge; the 800 cm ring crosses it.
+            await session.call_tool(
+                "move_object", {"item_id": item_id, "dx": -170.0, "dy": 0.0}
+            )
+
+    try:
+        _run(server, body, qtbot)
+    finally:
+        server.stop()
+
+    assert scene_frame_rect(circle).left() == pytest.approx(
+        scene.canvas_rect.left(), abs=0.01
+    )
 
 
 def test_move_fully_clamped_away_is_refused_without_an_undo_step(
@@ -2320,10 +2357,87 @@ def test_clamped_house_create_and_position_are_one_undo_step_each(
         if item.parentItem() is None and item.sceneBoundingRect().width() < 1e6:
             if getattr(item, "item_id", None) is None:
                 continue
-            rect = item.sceneBoundingRect()
+            rect = scene_frame_rect(item)
             assert rect.left() >= canvas_rect.left() - 0.01
             assert rect.top() >= canvas_rect.top() - 0.01
     tree = scene.find_item_by_id(UUID(body.circle["item_id"]))  # type: ignore[attr-defined]
     assert tree is not None
-    assert tree.sceneBoundingRect().left() >= canvas_rect.left() - 0.01
-    assert tree.sceneBoundingRect().top() >= canvas_rect.top() - 0.01
+    assert scene_frame_rect(tree).left() >= canvas_rect.left() - 0.01
+    assert scene_frame_rect(tree).top() >= canvas_rect.top() - 0.01
+
+
+def test_set_object_height_over_the_real_transport(canvas: Any, qtbot: Any) -> None:
+    """The write tool over the real MCP, on a plan with one house."""
+    view = canvas
+    scene = view.scene()
+    app = _APP_BY_VIEW[id(view)]
+    manager = app._project_manager
+    scene.addItem(RectangleItem(306, 919, 3009, 2507, ObjectType.HOUSE, "House",
+                                layer_id=scene.layers[0].id))
+    manager.mark_clean()
+    house = next(o for o in manager.snapshot_dict(scene)["objects"] if o.get("object_type") == "HOUSE")
+    hid = house["item_id"]
+    assert not (house.get("metadata") or {}).get("object_height_cm")
+    stack = view.command_manager
+
+    server, _ = start_server(_providers(view), write_token=TOKEN, writes_enabled=True)
+    out: dict[str, Any] = {}
+
+    async def body(ctx: Any) -> None:
+        http_client, ClientSession, url = ctx
+        async with (
+            http_client(url, headers={"Authorization": f"Bearer {TOKEN}"}) as (r, w, _),
+            ClientSession(r, w) as session,
+        ):
+            await session.initialize()
+
+            async def call(name: str, args: dict[str, Any]) -> Any:
+                res = await session.call_tool(name, args)
+                sc = res.structuredContent
+                return res.isError, (sc["result"] if sc and set(sc) == {"result"} else sc)
+
+            out["before"] = (await call("get_object_height", {"item_id": hid}))[1]
+            out["set"] = await call("set_object_height", {"item_id": hid, "height_cm": 520})
+            out["after"] = (await call("get_object_height", {"item_id": hid}))[1]
+            out["again"] = await call("set_object_height", {"item_id": hid, "height_cm": 520})
+            out["bad"] = [await call("set_object_height", {"item_id": hid, "height_cm": v})
+                          for v in (0, -5, 99999)]
+            out["unknown"] = await call(
+                "set_object_height", {"item_id": "00000000-0000-0000-0000-000000000000", "height_cm": 10})
+            # StrictFloat | StrictInt: a bool or a numeric string is refused, not coerced to 1 / 12
+            out["strict"] = [await call("set_object_height", {"item_id": hid, "height_cm": v})
+                             for v in (True, "12")]
+            out["undo"] = await call("undo", {})
+            out["undone"] = (await call("get_object_height", {"item_id": hid}))[1]
+            out["redo"] = await call("redo", {})
+            out["redone"] = (await call("get_object_height", {"item_id": hid}))[1]
+            out["clear"] = await call("set_object_height", {"item_id": hid, "height_cm": None})
+            out["cleared"] = (await call("get_object_height", {"item_id": hid}))[1]
+
+    dirty_before = manager.is_dirty
+    try:
+        _run(server, body, qtbot)
+    finally:
+        server.stop()
+
+    assert out["before"]["source"] == "default" and out["before"]["height_cm"] == 450.0
+    is_err, res = out["set"]
+    assert not is_err
+    assert res["changed"] is True and res["explicit_height_cm"] == 520.0
+    assert res["previous_explicit_height_cm"] is None
+    assert res["height_cm"] == 520.0 and res["source"] == "custom"
+    assert out["after"]["height_cm"] == 520.0 and out["after"]["source"] == "custom"
+    # Idempotent: the same value is not a second undo step.
+    assert out["again"][1]["changed"] is False and out["again"][1]["undo_description"] is None
+    assert all(is_err for is_err, _ in out["bad"])
+    assert out["unknown"][0] is True
+    assert all(is_err for is_err, _ in out["strict"])
+    # One undo restores the previous resolved height; one redo reapplies it.
+    assert out["undone"]["height_cm"] == 450.0 and out["undone"]["source"] == "default"
+    assert out["redone"]["height_cm"] == 520.0 and out["redone"]["source"] == "custom"
+    assert out["clear"][1]["explicit_height_cm"] is None
+    assert out["clear"][1]["previous_explicit_height_cm"] == 520.0
+    assert out["cleared"]["source"] == "default" and out["cleared"]["height_cm"] == 450.0
+    assert dirty_before is False
+    assert manager.is_dirty is True
+    assert stack.can_undo

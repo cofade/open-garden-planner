@@ -141,12 +141,110 @@ def _nearest_wood_cm(parts, bark: np.ndarray) -> np.ndarray:
                + uv[..., 1:] * (tri[:, None, 2] - tri[:, None, 0])).reshape(-1, 3)
     samples = np.concatenate([samples, wood.positions.astype(np.float64)])
     flowers = flowers_mesh.positions.astype(np.float64)[~is_twig]
-    out = np.empty(len(flowers))
-    for i in range(0, len(flowers), 2000):
-        chunk = flowers[i:i + 2000]
-        d2 = ((chunk[:, None, :] - samples[None, :, :]) ** 2).sum(axis=-1)
-        out[i:i + 2000] = np.sqrt(d2.min(axis=1))
+    return _nearest_cm(flowers, samples)
+
+
+def _nearest_cm(points: np.ndarray, samples: np.ndarray, reach: float = 20.0) -> np.ndarray:
+    """Per point, the exact distance to its nearest sample - searched cell by cell (#1058).
+
+    Every point against every sample cost a plum 26 s (31,560 petal vertices x 42,386
+    wood and twig samples, seed 7). The points are taken by ``reach``-sized cells; a cell's
+    nearest samples are looked for among the samples within ``reach`` of the cell's box,
+    widened by a hair so that its rounded bounds cannot cut a sample at exactly ``reach``.
+    A nearest sample at ``reach`` or closer lies in that box, so the minimum found there is
+    the minimum over all samples, the same float; a point whose minimum there is farther
+    (or that found no sample) is searched again over all samples. Points, samples and the
+    box are float64 whatever is passed: a float32 bound rounds inward far from the origin."""
+    points = np.asarray(points, dtype=np.float64).reshape(-1, 3)
+    samples = np.asarray(samples, dtype=np.float64).reshape(-1, 3)
+    reach = float(reach)
+    out = np.full(len(points), np.inf)
+    if len(points) == 0 or len(samples) == 0:
+        return out
+    cells = np.floor(points / reach).astype(np.int64)
+    _, group = np.unique(cells, axis=0, return_inverse=True)
+    group = group.reshape(-1)
+    order = np.argsort(group, kind="stable")
+    by_x = np.argsort(samples[:, 0], kind="stable")
+    xs = samples[by_x, 0]
+
+    def search(members: np.ndarray, near: np.ndarray) -> None:
+        step = max(1, 4_000_000 // max(len(near), 1))     # at most 4 M pairs at a time
+        for i in range(0, len(members), step):
+            chunk = members[i:i + step]
+            d2 = ((points[chunk, None, :] - near[None, :, :]) ** 2).sum(axis=-1)
+            out[chunk] = np.sqrt(d2.min(axis=1))
+
+    margin = reach * (1.0 + 1e-9)
+    for members in np.split(order, np.flatnonzero(np.diff(group[order])) + 1):
+        low = points[members].min(axis=0) - margin
+        high = points[members].max(axis=0) + margin
+        start = int(np.searchsorted(xs, low[0], side="left"))
+        stop = int(np.searchsorted(xs, high[0], side="right"))
+        near = samples[by_x[start:stop]]
+        near = near[((near[:, 1:] >= low[1:]) & (near[:, 1:] <= high[1:])).all(axis=1)]
+        if len(near):
+            search(members, near)
+    far = np.flatnonzero(out > reach)
+    if len(far):
+        search(far, samples)
     return out
+
+
+def test_the_cell_search_finds_what_every_pair_finds() -> None:
+    """``_nearest_cm`` against the every-pair search it replaced, bit for bit. The cloud is
+    dense (samples about 1 cm apart, a reach of 3 cm), so nearly every point is served by
+    its cell's box; two points far beyond the reach find no sample near their cells and
+    are searched again over all samples."""
+    rng = np.random.default_rng(4)
+    grid = np.stack(np.meshgrid(*(np.arange(30.0),) * 2, np.arange(20.0), indexing="ij"), axis=-1)
+    samples = grid.reshape(-1, 3) + rng.uniform(-0.4, 0.4, size=(grid.size // 3, 3))
+    points = np.concatenate([rng.uniform(0.0, 29.0, size=(2000, 3)) * [1.0, 1.0, 19.0 / 29.0],
+                             [[400.0, 0.0, 0.0], [0.0, -350.0, 90.0]]])
+    every_pair = np.concatenate([   # 100 points at a time: under 100 MB, not 1.7 GB
+        np.sqrt(((chunk[:, None, :] - samples[None, :, :]) ** 2).sum(axis=-1).min(axis=1))
+        for chunk in np.split(points, range(100, len(points), 100))])
+    found = _nearest_cm(points, samples, reach=3.0)
+    assert float(np.mean(every_pair[:-2] <= 3.0)) == 1.0    # the cells' boxes serve them all
+    assert float(every_pair[-2:].min()) > 300.0             # these two take the fallback
+    np.testing.assert_array_equal(found, every_pair)
+
+
+def _every_pair_cm(points: np.ndarray, samples: np.ndarray) -> np.ndarray:
+    """The reference: every point against every sample, in float64."""
+    points = np.asarray(points, dtype=np.float64).reshape(-1, 3)
+    samples = np.asarray(samples, dtype=np.float64).reshape(-1, 3)
+    return np.sqrt(((points[:, None, :] - samples[None, :, :]) ** 2).sum(axis=-1).min(axis=1))
+
+
+@pytest.mark.parametrize(("points", "samples"), [
+    # the box holds a sample, but the nearest lies outside it: retried over all samples
+    (np.array([[0.0, 0.0, 0.0]]), np.array([[3.0, 3.0, 3.0], [-4.0, 0.0, 0.0]])),
+    # points on and just inside a cell's boundary, samples at exactly the reach
+    (np.array([[3.0, 0.0, 0.0], [np.nextafter(3.0, 0.0), 0.0, 0.0], [6.0, 3.0, -3.0]]),
+     np.array([[6.0, 0.0, 0.0], [0.0, 0.0, 0.0], [6.0, 6.0, -3.0]])),
+    # duplicate samples
+    (np.array([[0.0, 0.0, 0.0], [0.5, 0.5, 0.5]]), np.array([[1.0, 0.0, 0.0], [1.0, 0.0, 0.0]])),
+    # a tie
+    (np.array([[0.0, 0.0, 0.0]]), np.array([[1.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 2.5, 0.0]])),
+    # negative coordinates
+    (np.array([[-7.5, -2.2, -9.1], [-0.1, -0.1, -0.1]]),
+     np.array([[-8.0, -2.0, -9.0], [-3.1, 0.0, 0.0], [-50.0, -50.0, -50.0]])),
+    # a float32 point far from the origin against float64 samples: a float32 box bound
+    # (2**26 + 3 rounds to 2**26) would miss the nearest and return 2.0 without retrying
+    (np.array([[2.0**26, 0.0, 0.0]], dtype=np.float32),
+     np.array([[2.0**26 + 1.0, 0.0, 0.0], [2.0**26, 2.0, 0.0]])),
+], ids=["nearest-outside-a-full-box", "cell-boundary", "duplicates", "tie", "negative",
+        "float32-points"])
+def test_the_cell_search_on_hand_made_cases(points: np.ndarray, samples: np.ndarray) -> None:
+    """Small cases a cloud may never draw, each against the every-pair reference, bit for bit."""
+    np.testing.assert_array_equal(_nearest_cm(points, samples, reach=3.0),
+                                  _every_pair_cm(points, samples))
+
+
+def test_the_cell_search_of_no_points_is_empty() -> None:
+    found = _nearest_cm(np.zeros((0, 3)), np.ones((4, 3)), reach=3.0)
+    assert found.shape == (0,)
 
 
 @pytest.mark.parametrize(("species", "height", "radius"), [

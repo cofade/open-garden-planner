@@ -1,15 +1,17 @@
-"""Agent API tools: object properties, type change and plant details (#816)."""
+"""Agent API tools: object properties, type change, plant details (#816) and object height (#1043)."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
 import anyio
+from pydantic import StrictFloat, StrictInt
 
 from open_garden_planner.core.agent.schema import (
     ObjectProperties,
     PlantDetails,
     PropertyWriteResult,
+    SetObjectHeightResult,
 )
 
 if TYPE_CHECKING:
@@ -169,3 +171,42 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 lambda: providers.call("set_plant_details", item_id=item_id, details=details)
             )
             return PropertyWriteResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="core",
+                additive=False, idempotent=True)
+        async def set_object_height(
+            item_id: str, height_cm: StrictFloat | StrictInt | None
+        ) -> SetObjectHeightResult:
+            """Set, or clear, an object's explicit VERTICAL height in cm.
+
+            This is the height the 3D view and the sun/shade study extrude and
+            cast from (what get_object_height reads), NOT the 2D footprint size
+            (resize_object). Pass height_cm greater than 0 and at most 5000 to
+            set it (source becomes 'custom'); pass null to clear the override so
+            the height falls back to the container fill, plant growth/measured/
+            species height or the type default. 0, negative, NaN and over-range
+            values are refused with the valid range. A boolean or a string is
+            refused as not a number. A fraction of a centimetre is kept as given;
+            the Properties panel shows whole centimetres.
+
+            One undo step, the same as editing "Object height" in the Properties
+            panel. Setting the value the object already has changes nothing
+            (changed=false, no undo step). The result echoes the explicit value,
+            the previous explicit value and the NEW resolved height with its
+            source and plan date, exactly as get_object_height would report.
+
+            Fails if the id is unknown, the object is a group member, a journal
+            pin, on a locked layer, or has no footprint to give a height to
+            (for example the background image). Example:
+            set_object_height("<house id>", 520) -> height_cm 520, source custom.
+
+            Args:
+                item_id: The object's stable UUID (from list_objects/get_object).
+                height_cm: Vertical height in cm (0 < h <= 5000), or null to clear.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "set_object_height", item_id=item_id, height_cm=height_cm
+                )
+            )
+            return SetObjectHeightResult(**result)

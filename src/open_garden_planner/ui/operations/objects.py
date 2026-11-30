@@ -306,16 +306,12 @@ def apply_object_move(
     from PyQt6.QtCore import QPointF as _QPointF
 
     from open_garden_planner.core.canvas_bounds import clamp_delta_within_canvas
+    from open_garden_planner.core.item_geometry import scene_frame_tuple
     from open_garden_planner.ui.canvas.items import BackgroundImageItem
 
     canvas = ctx.scene.canvas_rect
     clampable_rects = [
-        (
-            moved_item.sceneBoundingRect().left(),
-            moved_item.sceneBoundingRect().top(),
-            moved_item.sceneBoundingRect().right(),
-            moved_item.sceneBoundingRect().bottom(),
-        )
+        scene_frame_tuple(moved_item)
         for moved_item, _ in item_deltas
         if not isinstance(moved_item, BackgroundImageItem)
     ]

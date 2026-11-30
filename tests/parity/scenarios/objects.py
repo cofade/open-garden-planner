@@ -69,6 +69,65 @@ def _check_created(h: Harness, bag: Bag, result: Result) -> None:
     assert result.value()["action"] == "create"
 
 
+# --- site measurements and heights (#1043): reads of the snapshot -------------
+
+
+def _turned_polygon(h: Harness, bag: Bag) -> None:
+    """The 200 x 150 cm polygon of ``_common.polygon`` turned 90 degrees about its centre
+    (200, 175): it then spans x 125..275 and y 75..275, so (200, 85) lies inside only
+    if the measurement reads the turned outline (the snapshot's ``scene_points``)."""
+    polygon(h, bag)
+    h.setup("rotate_object", {"item_id": bag["poly"], "angle": 90.0, "relative": False})
+
+
+def _fence(h: Harness, bag: Bag) -> None:
+    make(h, bag, "line", object_type="FENCE", points=[[0.0, 0.0], [300.0, 400.0], [600.0, 400.0]])
+
+
+def _check_area(h: Harness, bag: Bag, result: Result) -> None:
+    value = result.value()
+    assert abs(value["area_cm2"] - 30000.0) < 1.0, value
+    assert abs(value["perimeter_cm"] - 700.0) < 0.1, value
+
+
+def _check_length(h: Harness, bag: Bag, result: Result) -> None:
+    value = result.value()
+    assert abs(value["length_cm"] - 800.0) < 0.1 and value["closed"] is False, value
+
+
+def _check_clearance(h: Harness, bag: Bag, result: Result) -> None:
+    value = result.value()
+    # "below" spans x 200..400 and "above" x 220..420: they overlap
+    assert value["overlaps"] is True and value["distance_cm"] == 0.0, value
+
+
+def _check_points(h: Harness, bag: Bag, result: Result) -> None:
+    assert abs(result.value()["distance_cm"] - 500.0) < 1e-6
+
+
+def _check_path(h: Harness, bag: Bag, result: Result) -> None:
+    assert abs(result.value()["total_cm"] - 200.0) < 1e-6
+
+
+def _check_inside_turned(h: Harness, bag: Bag, result: Result) -> None:
+    value = result.value()
+    assert value["inside"] is True and value["distance_cm"] == 0.0, value
+
+
+def _check_extents(h: Harness, bag: Bag, result: Result) -> None:
+    assert result.value()["object_count"] >= 2
+
+
+def _check_house_height(h: Harness, bag: Bag, result: Result) -> None:
+    value = result.value()
+    assert value["height_cm"] == 450.0 and value["source"] == "default", value
+
+
+def _check_heights(h: Harness, bag: Bag, result: Result) -> None:
+    rows = result.value()
+    assert rows and rows[0]["item_id"] == bag["house"], rows
+
+
 SCENARIOS: dict[str, Scenario] = {
     "list_objects": Scenario(call={}, setup=_bed_with_plant, check=_check_lists_both),
     "get_object": Scenario(
@@ -174,5 +233,57 @@ SCENARIOS: dict[str, Scenario] = {
                     "'send_to_back'"),
             Refusal({"item_id": UNKNOWN, "action": "bring_to_front"}, NO_OBJECT),
         ),
+    ),
+    "measure_area": Scenario(
+        setup=_turned_polygon,
+        call=lambda bag: {"item_id": bag["poly"]},
+        check=_check_area,
+    ),
+    "measure_length": Scenario(
+        setup=_fence, call=lambda bag: {"item_id": bag["line"]}, check=_check_length
+    ),
+    "measure_clearance": Scenario(
+        setup=_two_overlapping,
+        call=lambda bag: {"id_a": bag["below"], "id_b": bag["above"]},
+        check=_check_clearance,
+        refusals=(
+            Refusal(lambda bag: {"id_a": bag["below"], "id_b": "boundary"},
+                    "this plan has no boundary object"),
+        ),
+    ),
+    "measure_points": Scenario(
+        call={"a": {"x_cm": 0.0, "y_cm": 0.0}, "b": {"x_cm": 300.0, "y_cm": 400.0}},
+        check=_check_points,
+        refusals=(
+            Refusal({"a": {"lat": 52.5, "lon": 13.4}, "b": {"x_cm": 0.0, "y_cm": 0.0}},
+                    "{lat, lon} points are not supported yet"),
+        ),
+    ),
+    "measure_path": Scenario(
+        call={"points": [{"x_cm": 0.0, "y_cm": 0.0}, {"x_cm": 100.0, "y_cm": 0.0},
+                         {"x_cm": 100.0, "y_cm": 100.0}]},
+        check=_check_path,
+        refusals=(
+            Refusal({"points": [{"x_cm": 0.0, "y_cm": 0.0}]}, "a path needs 2 to 200 points"),
+        ),
+    ),
+    "measure_to_object": Scenario(
+        setup=_turned_polygon,
+        call=lambda bag: {"point": {"x_cm": 200.0, "y_cm": 85.0}, "item_id": bag["poly"]},
+        check=_check_inside_turned,
+        refusals=(
+            Refusal(lambda bag: {"point": {"x_cm": 1e9, "y_cm": 0.0}, "item_id": bag["poly"]},
+                    "cm (100 km) from the plan origin"),
+        ),
+    ),
+    "site_extents": Scenario(call={}, setup=_bed_with_plant, check=_check_extents),
+    "get_object_height": Scenario(
+        setup=_house, call=lambda bag: {"item_id": bag["house"]}, check=_check_house_height
+    ),
+    "list_object_heights": Scenario(
+        setup=_house,
+        call={"limit": 5},
+        check=_check_heights,
+        refusals=(Refusal({"limit": 0}, "limit must be an integer from 1 to 200"),),
     ),
 }

@@ -37,7 +37,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, Final, Literal
 
-from open_garden_planner.core import container_model, roof_style
+from open_garden_planner.core import container_model, object_height, roof_style
 from open_garden_planner.core.operations import OperationRefused
 
 #: The kinds of canvas object the rules distinguish.
@@ -407,7 +407,7 @@ PROPERTIES: Final[tuple[PropertySpec, ...]] = (
                  minimum=0.0, maximum=100000.0, nullable=True, zero_is_null=True),
     PropertySpec("object_height_cm", "object height", "number", _shows_height,
                  "The height above ground in cm, for 3D and shadows; null (or 0) is automatic.",
-                 minimum=0.0, maximum=5000.0, nullable=True, zero_is_null=True),
+                 minimum=0.0, maximum=object_height.MAX_EXPLICIT_HEIGHT_CM, nullable=True, zero_is_null=True),
     PropertySpec("roof_style", "roof style", "choice", _is_building,
                  "The roof style; null is the building's automatic style.",
                  choices=(None, *roof_style.ROOF_STYLES), nullable=True),

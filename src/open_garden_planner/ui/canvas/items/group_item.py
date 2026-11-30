@@ -7,6 +7,7 @@ import math
 import uuid
 from typing import Any
 
+from PyQt6 import sip
 from PyQt6.QtCore import QPointF, QRectF, Qt
 from PyQt6.QtGui import QColor, QPainter, QPen, QTransform
 from PyQt6.QtWidgets import (
@@ -595,8 +596,22 @@ class GroupItem(RotationHandleMixin, GardenItemMixin, QGraphicsItemGroup):
             self.update_rotation_handle()
 
     def removeFromGroup(self, item: QGraphicsItem) -> None:  # type: ignore[override]
-        """Remove a member and keep a visible rotation handle on the new outline."""
+        """Remove a member and keep a visible rotation handle on the new outline.
+
+        PyQt6's binding hands a member that leaves a top-level group back to
+        Python (``sipTransferBack``): it stays in the scene, but its C++ item
+        would die with its last Python reference -- a dropped command, or an
+        undone ``GroupCommand`` cleared from the redo stack (#1095, PF-PER-31).
+        Hand it to its scene, exactly as ``addItem`` does. (A member leaving a
+        nested group goes to the group's parent, which PyQt6 already records as
+        its owner.) Never ``sip.transferto(item, None)``: that keeps the C++
+        item but frees the Python subclass wrapper, so the scene returns a bare
+        ``QGraphicsRectItem`` without the item's attributes.
+        """
         super().removeFromGroup(item)
+        scene = item.scene()
+        if scene is not None and sip.ispyowned(item):
+            sip.transferto(item, scene)
         repaint_group_member(item)
         if self.isSelected():
             self.update_rotation_handle()

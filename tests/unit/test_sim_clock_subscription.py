@@ -23,6 +23,7 @@ from PyQt6.QtCore import QObject
 from open_garden_planner.core.sim_clock import Channel, SimChange, SimClock
 from open_garden_planner.ui import sim_clock_subscription
 from open_garden_planner.ui.sim_clock_subscription import connect_qobject, disconnect_qobject
+from tests import source_index
 
 
 class _Listener(QObject):
@@ -269,8 +270,8 @@ def test_no_module_of_the_product_connects_to_a_clock_channel_directly() -> None
     all go through ``connect_qobject``."""
     offenders = {
         str(path.relative_to(_SRC)): lines
-        for path in sorted(_SRC.rglob("*.py")) if path != _HELPER
-        for lines in [_direct_clock_connects(path.read_text(encoding="utf-8"))] if lines
+        for path in source_index.files(_SRC.relative_to(source_index.REPO).as_posix()) if path != _HELPER
+        for lines in [_direct_clock_connects(source_index.text(path))] if lines
     }
     assert offenders == {}
 
@@ -322,8 +323,8 @@ def test_nothing_new_hangs_clean_up_on_a_destroyed_signal() -> None:
     happen — and on a Qt-owned object in that order it is an access violation."""
     offenders = {
         path.relative_to(_SRC).as_posix(): len(lines)
-        for path in sorted(_SRC.rglob("*.py"))
-        for lines in [_destroyed_connects(path.read_text(encoding="utf-8"))] if lines
+        for path in source_index.files(_SRC.relative_to(source_index.REPO).as_posix())
+        for lines in [_destroyed_connects(source_index.text(path))] if lines
     }
     assert offenders == _KNOWN_DESTROYED_HOOKS
 

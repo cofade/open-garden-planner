@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import importlib.util
 import re
-import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
 
 import pytest
+
+from tests import source_index
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -62,15 +63,18 @@ def _errors(root: Path) -> list[str]:
 # --- the real tree ------------------------------------------------------------------------
 
 
+@pytest.mark.guard
 def test_the_real_topic_files_and_index_pass_the_gate() -> None:
     assert (REPO / gdi.FR_INDEX).is_file()
     assert gdi.check_frs(REPO) == []
 
 
+@pytest.mark.guard
 def test_the_single_file_record_is_gone() -> None:
     assert not (REPO / "docs" / "functional-requirements.md").exists()
 
 
+@pytest.mark.guard
 def test_the_real_tree_keeps_its_known_ids() -> None:
     """A sample across files, forms and the IDs the move created; a lost file shows here."""
     topics, errors = gdi.load_topics(REPO)
@@ -83,10 +87,9 @@ def test_the_real_tree_keeps_its_known_ids() -> None:
 
 
 def _tracked_text_files() -> list[str]:
-    tracked = subprocess.run(
-        ["git", "ls-files", "-z"], cwd=REPO, check=True, capture_output=True
-    ).stdout.decode("utf-8").split("\0")
-    return [rel for rel in tracked if rel and Path(rel).suffix.lower() in
+    """Tracked text files as relative POSIX paths, from the shared source index (#1055)."""
+    return [path.relative_to(source_index.REPO).as_posix()
+            for path in source_index.tracked_files() if path.suffix.lower() in
             {".md", ".py", ".toml", ".txt", ".json", ".yml", ".yaml"}]
 
 
@@ -114,7 +117,11 @@ def test_no_tracked_file_names_the_retired_single_file() -> None:
     for rel in _tracked_text_files():
         if rel in _HISTORY or not (REPO / rel).exists():
             continue
-        text = permalink.sub("", (REPO / rel).read_text(encoding="utf-8"))
+        raw = source_index.text(REPO / rel)
+        # Removing permalinks cannot add the name: a file without it needs no substitution.
+        if "functional-requirements.md" not in raw:
+            continue
+        text = permalink.sub("", raw)
         if "functional-requirements.md" in text:
             bad.append(rel)
     assert bad == []
@@ -128,7 +135,7 @@ def test_no_tracked_file_cites_an_old_chapter_number() -> None:
     for rel in _tracked_text_files():
         if rel in _HISTORY or not (REPO / rel).exists():
             continue
-        for number, line in enumerate((REPO / rel).read_text(encoding="utf-8").splitlines(), 1):
+        for number, line in enumerate(source_index.text(REPO / rel).splitlines(), 1):
             if chapter.search(line):
                 bad.append(f"{rel}:{number}: {line.strip()[:80]}")
     assert bad == []
