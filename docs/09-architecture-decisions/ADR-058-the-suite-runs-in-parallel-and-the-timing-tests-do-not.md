@@ -641,7 +641,8 @@ signal.
 **Repaired** (median of three runs alone, `-n 0`, dev box): the broken-QML control of
 `test_quick3d_host.py` 29.0 s → 5.1 s (its child pytest runs `TestSceneFile`, 39 host errors,
 instead of the whole file); the four precocious-bloomer cases of `test_plant_forge_bloom.py`
-70.4 s → 21.8 s (the nearest-wood distances by one matrix product, bit for bit the old ones).
+70.4 s → 4.4 s, by #1058's cell-grid nearest-wood search (this change's own matrix-product
+repair was dropped for it).
 Examined and kept: the fixed 2 s wait of `scripts/benchmark_audit_performance.py` (no condition
 for the view to read; the test is under the budget) and the 4.3 s timer of
 `test_plan_sun_controls.py` (the time past `QProgressDialog`'s 4 s force-show timer is what the
