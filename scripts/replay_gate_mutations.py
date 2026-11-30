@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Replay thirty-six in-tree perturbations of ``ci.yml`` and assert the gate pins notice.
+"""Replay thirty-eight in-tree perturbations of ``ci.yml`` and assert the gate pins notice.
 
 ``tests/unit/test_gate_commands.py::test_ci_runs_the_whole_perf_set_serially`` is the
 pin that keeps the perf gate honest: the ``Test performance`` job (``test-perf``) must run
@@ -8,7 +8,7 @@ them, and the serial coverage job must measure them separately.
 ``test_the_test_partitions_and_their_aggregate_are_pinned`` keeps the required ``Test``
 check honest since #1051: it aggregates the four ``test-shards`` partitions and
 ``test-perf``, and a failed partition must fail it rather than skip it. This harness
-verifies that the pins catch regressions across 34 perturbations (and continue to
+verifies that the pins catch regressions across 36 perturbations (and continue to
 pass 2 benign controls). ``test_the_coverage_floor_step_is_pinned``
 keeps the floor command whole. ``test_the_change_scope_is_pinned`` and
 ``test_the_require_lines_hold_under_bash`` keep the documents-only path (#1060) from
@@ -438,6 +438,29 @@ MUTATIONS: tuple[Mutation, ...] = (
         ),
         lambda p: _assert_true(
             "python scripts/ci_change_scope.py" in _step(p, "changes", "Decide the scope")["run"]
+        ),
+    ),
+    Mutation(
+        "an extra step in changes that moves origin/master",
+        "caught",
+        lambda t: _replace(
+            t,
+            "      - name: Decide the scope\n",
+            "      - name: Move the base ref\n        run: git update-ref refs/remotes/origin/master HEAD\n\n"
+            "      - name: Decide the scope\n",
+        ),
+        lambda p: _assert_true(len(p["jobs"]["changes"]["steps"]) == 4),
+    ),
+    Mutation(
+        "the scope rule from the mutable origin/<base> ref",
+        "caught",
+        lambda t: _replace(
+            t,
+            'test -n "$BASE_SHA" && git show "${BASE_SHA}:scripts/ci_change_scope.py"',
+            'git show "origin/${GITHUB_BASE_REF}:scripts/ci_change_scope.py"',
+        ),
+        lambda p: _assert_true(
+            "origin/${GITHUB_BASE_REF}" in _step(p, "changes", "Decide the scope")["run"]
         ),
     ),
     Mutation(

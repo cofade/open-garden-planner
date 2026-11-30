@@ -1473,10 +1473,10 @@ def _skip_only_for_docs(job: str) -> str:
             f'{{ test "${{{{ needs.changes.outputs.scope }}}}" = docs; test {result} = skipped; }}')
 
 
-#: The `changes` job's script step, exactly: the BASE branch's copy of the rule, and
-#: `scope=full` when there is none (#1060 review).
+#: The `changes` job's script step, exactly: the copy of the rule at the event's immutable
+#: base commit (through `env`), and `scope=full` when there is none (#1060 review).
 SCOPE_STEP_LINES = [
-    'git show "origin/${GITHUB_BASE_REF}:scripts/ci_change_scope.py" > '
+    'test -n "$BASE_SHA" && git show "${BASE_SHA}:scripts/ci_change_scope.py" > '
     '"$RUNNER_TEMP/ci_change_scope.py" || { echo "scope=full" | tee -a "$GITHUB_OUTPUT"; exit 0; }',
     'python "$RUNNER_TEMP/ci_change_scope.py"',
 ]
@@ -1903,15 +1903,22 @@ def _assert_change_scope_topology(workflow: dict) -> None:
     assert "env" not in changes and "env" not in workflow, "an env reaches the scope unseen"
     assert changes.get("outputs") == {"scope": "${{ steps.scope.outputs.scope }}"}, (
         changes.get("outputs"))
-    checkout = [step for step in changes["steps"] if "actions/checkout@" in str(step.get("uses", ""))]
-    assert len(checkout) == 1 and checkout[0].get("with") == {"fetch-depth": 0}, checkout
-    scripts = [step for step in changes["steps"] if "ci_change_scope" in str(step.get("run", ""))]
-    assert len(scripts) == 1, "exactly one step runs scripts/ci_change_scope.py"
-    script = scripts[0]
-    assert set(script) == {"name", "id", "shell", "run"}, sorted(script)
-    assert script["id"] == "scope" and script["shell"] == "bash", script
-    # The base branch's copy decides (#1060 review): the pull request's own copy would let
-    # a pull request that edits the rule choose its own scope.
+    # The COMPLETE step sequence (#1060 review round 2): an extra step could move a ref,
+    # replace `python` or write the output before the pinned step runs.
+    steps = changes["steps"]
+    assert len(steps) == 3, [step.get("name") or step.get("uses") for step in steps]
+    checkout, python, script = steps
+    assert set(checkout) == {"uses", "with"} and checkout["with"] == {"fetch-depth": 0}, checkout
+    assert checkout["uses"].startswith("actions/checkout@"), checkout
+    assert set(python) == {"name", "uses", "with"} and python["uses"].startswith(
+        "actions/setup-python@") and python["with"] == {"python-version": "3.11.9"}, python
+    assert {key: value for key, value in script.items() if key != "run"} == {
+        "name": "Decide the scope", "id": "scope", "shell": "bash",
+        "env": {"BASE_SHA": "${{ github.event.pull_request.base.sha }}"},
+    }, script
+    # The base commit's copy decides (#1060 review): the pull request's own copy would let
+    # a pull request that edits the rule choose its own scope, and the local `origin/<base>`
+    # ref is mutable where the event's `pull_request.base.sha` is not.
     assert script["run"].strip().splitlines() == SCOPE_STEP_LINES, script["run"]
     # `defaults.run.shell` (`true {0}`, say) would turn every pinned `run:` into a no-op
     # while each pinned string stays (#1060 review): no defaults on the workflow or a job.
@@ -1973,7 +1980,8 @@ ISSUE_MUTATIONS = frozenset({
     "scope_step_replaced", "shallow_checkout", "scope_env", "paths_filter",
     "paths_ignore_filter", "floor_step_without_always", "combine_if_docs",
     "scope_step_runs_the_pr_copy", "floor_job_defaults_shell", "partition_defaults_shell",
-    "workflow_defaults_shell",
+    "workflow_defaults_shell", "extra_step_before_scope", "extra_step_after_scope",
+    "scope_from_the_mutable_base_ref", "base_sha_interpolated_into_the_script",
 ])
 def test_change_scope_pin_rejects_a_docs_path_that_leaks(mutation: str) -> None:
     """Each mutation lets a run skip a gate it must not skip, or decide the scope wrongly.
@@ -2061,6 +2069,16 @@ def test_change_scope_pin_rejects_a_docs_path_that_leaks(mutation: str) -> None:
         jobs["test-shards"]["defaults"] = {"run": {"shell": "true {0}"}}
     elif mutation == "workflow_defaults_shell":
         workflow["defaults"] = {"run": {"shell": "true {0}"}}
+    elif mutation == "extra_step_before_scope":
+        jobs["changes"]["steps"].insert(2, {"run": "git update-ref refs/remotes/origin/master HEAD"})
+    elif mutation == "extra_step_after_scope":
+        jobs["changes"]["steps"].append({"run": 'echo "scope=docs" >> "$GITHUB_OUTPUT"'})
+    elif mutation == "scope_from_the_mutable_base_ref":
+        script["run"] = script["run"].replace(
+            'test -n "$BASE_SHA" && git show "${BASE_SHA}:', 'git show "origin/${GITHUB_BASE_REF}:')
+    elif mutation == "base_sha_interpolated_into_the_script":
+        del script["env"]
+        script["run"] = script["run"].replace("$BASE_SHA", "${{ github.event.pull_request.base.sha }}")
     if mutation in ISSUE_MUTATIONS:
         # The issue's five (Step 3.4): the new pin alone must reject each one.
         with pytest.raises(AssertionError):

@@ -26,9 +26,10 @@ the list of changed files, never a label, a title or a commit message.
   submodule is not a document;
 * ``-z``: NUL-separated paths, never quoted, so ``docs/café.md`` stays ``docs/café.md``.
 
-``ci.yml`` runs the copy of this file from the BASE branch (``git show
-origin/<base>:scripts/ci_change_scope.py``), so a pull request cannot change the rule
-that decides its own scope; when the base has no copy, the job prints ``scope=full``.
+``ci.yml`` runs the copy of this file at the event's immutable base commit (``git show
+"${BASE_SHA}:scripts/ci_change_scope.py"``, ``BASE_SHA`` = ``pull_request.base.sha``), so a
+pull request cannot change the rule that decides its own scope; when there is no SHA or no
+copy at it, the job prints ``scope=full``.
 """
 
 from __future__ import annotations

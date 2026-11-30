@@ -1993,8 +1993,8 @@ and decision: the ADR-058 #1051 addendum. See the [investigation and full marker
 documents-only change is a pull request whose every changed file is under `docs/` or is a
 `*.md` file in the repository root, and nothing else; a file under `.claude/`, `.agents/`,
 `.codex/`, `.github/`, `tests/`, `scripts/`, `src/`, `quality/` or `installer/` is not one. The
-`changes` job decides it from the changed files alone (the base branch's copy of
-`scripts/ci_change_scope.py`, so a pull request cannot edit its own rule;
+`changes` job decides it from the changed files alone (the copy of `scripts/ci_change_scope.py` at the event's immutable base commit,
+`pull_request.base.sha`, so a pull request cannot edit its own rule;
 `git diff --raw -z --no-renames origin/<base>...HEAD`, where a symbolic link or a submodule
 gives `full`) and prints `scope=docs` or
 `scope=full`; a push to `master`, an empty list and every error give `full`. For `docs` the
@@ -2016,7 +2016,7 @@ under `bash -e` the left side of `&&` runs with errexit ignored, so
 `{ test scope = docs && test result = skipped; }` on a line that is not the last returns 1
 and the step still passes (bash 5.2, measured; `test_the_require_lines_hold_under_bash` runs
 both steps over every combination of results). Pins: `_assert_change_scope_topology` and
-`test_change_scope_pin_rejects_a_docs_path_that_leaks` (33 mutations; no `defaults` on the workflow or a job);
+`test_change_scope_pin_rejects_a_docs_path_that_leaks` (37 mutations; no `defaults` on the workflow or a job; exactly the three steps of `changes`);
 `scripts/replay_gate_mutations.py` replays the issue's five mutations and two more in the
 real file.
 
@@ -2035,7 +2035,7 @@ mandatory producer inputs and their failure propagation;
 `test_the_test_partitions_and_their_aggregate_are_pinned` and
 `test_test_topology_pin_rejects_a_partition_that_cannot_fail_test` do the same for
 `Test` (#1051), including a `--shard` total that differs from the matrix length.
-`scripts/replay_gate_mutations.py` replays 36 workflow mutations against the perf,
+`scripts/replay_gate_mutations.py` replays 38 workflow mutations against the perf,
 Test, change-scope and coverage-floor pins. The report-only steps of `Test` are the only advisory steps
 (`continue-on-error`) in the required jobs.
 The phenology 300-plant gate keeps 16 ms in uninstrumented runs, including CI.

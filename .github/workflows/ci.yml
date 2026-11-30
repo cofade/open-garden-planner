@@ -79,14 +79,19 @@ jobs:
         with:
           python-version: "3.11.9"
 
-      # The BASE branch's copy of the script decides, never the pull request's own: a pull
-      # request that edits the rule must not choose its own scope. No base copy (a push,
-      # or the base before #1060) and every failure of `git show` print `scope=full`.
+      # The BASE commit's copy of the script decides, never the pull request's own: a pull
+      # request that edits the rule must not choose its own scope. The commit is the
+      # event's immutable `pull_request.base.sha`, not the local `origin/master` ref a step
+      # could move, and it reaches the script through `env`, never interpolated into it.
+      # No SHA (a push), no copy at that commit (the base before #1060) and every failure
+      # of `git show` print `scope=full`. The pin allows exactly these three steps.
       - name: Decide the scope
         id: scope
         shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          git show "origin/${GITHUB_BASE_REF}:scripts/ci_change_scope.py" > "$RUNNER_TEMP/ci_change_scope.py" || { echo "scope=full" | tee -a "$GITHUB_OUTPUT"; exit 0; }
+          test -n "$BASE_SHA" && git show "${BASE_SHA}:scripts/ci_change_scope.py" > "$RUNNER_TEMP/ci_change_scope.py" || { echo "scope=full" | tee -a "$GITHUB_OUTPUT"; exit 0; }
           python "$RUNNER_TEMP/ci_change_scope.py"
 
   # The default (non-perf) suite in four disjoint partitions (#1051). Each runner keeps

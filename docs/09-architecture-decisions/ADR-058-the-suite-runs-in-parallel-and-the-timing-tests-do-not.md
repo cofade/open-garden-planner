@@ -611,11 +611,15 @@ documents-only change cannot change the behaviour of product code; it can break 
   documents-only; a symbolic link (mode `120000`) or a submodule (`160000`) on either side gives
   `full`, because a link under `docs/` can point at any file; `-z` keeps a non-ASCII name such as
   `docs/café.md` unquoted.
-- **The base branch's copy decides.** The job runs
-  `git show "origin/${GITHUB_BASE_REF}:scripts/ci_change_scope.py"` into `$RUNNER_TEMP` and runs
-  that copy, never the pull request's own, so a pull request that edits the rule cannot choose
-  its own scope. When the base has no copy (a push, or the first pull request, this one) or
-  `git show` fails, the step prints `scope=full`.
+- **The base commit's copy decides.** The job runs
+  `git show "${BASE_SHA}:scripts/ci_change_scope.py"` into `$RUNNER_TEMP` and runs that copy,
+  never the pull request's own, so a pull request that edits the rule cannot choose its own
+  scope. `BASE_SHA` is the event's immutable `github.event.pull_request.base.sha`, passed through
+  `env` and never interpolated into the script; the local `origin/master` ref is not used,
+  because a step could move it. When the SHA is empty (a push), the base commit has no copy (the
+  first pull request, this one) or `git show` fails, the step prints `scope=full`. The pin
+  allows exactly the job's three steps (checkout, setup-python, the scope step): an extra step
+  could move a ref or write the output first.
 - **No `defaults`.** Neither the workflow nor any job may carry `defaults`: a
   `defaults.run.shell` such as `true {0}` would turn every pinned `run:` into a no-op while
   each pinned string stays. This gap predates #1060 and is closed here.
@@ -649,11 +653,11 @@ required check reports as passing. A label or title switch: anyone could set it 
 `changes` without `if`, `needs`, `env` or `continue-on-error`; its checkout with
 `fetch-depth: 0`; the one script step exactly; every job condition of the workflow exactly;
 `changes` in the `needs` of every gated job and of the partitions, `Test` and `Coverage`; the
-marker string; the `Require …` lines; the base-copy script step; no `defaults`) with 33 mutations in
+marker string; the `Require …` lines; the complete step sequence of `changes` and its base-commit script step; no `defaults`) with 37 mutations in
 `test_change_scope_pin_rejects_a_docs_path_that_leaks`; `test_the_require_lines_hold_under_bash`;
 the permitted condition in `_assert_test_topology`, `_assert_coverage_topology`,
 `test_ci_runs_the_whole_perf_set_serially` and `TestRenderJob`; `tests/unit/test_ci_change_scope.py`
-for the rule; `scripts/replay_gate_mutations.py` (36 mutations, five pins).
+for the rule; `scripts/replay_gate_mutations.py` (38 mutations, five pins).
 
 **Guard completeness.** The documents-only path is only as safe as the `guard` marker. Two
 sweeps back it: `tests/unit/test_guard_marker.py` (walking shapes, #1054) and
