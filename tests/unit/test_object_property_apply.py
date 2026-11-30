@@ -235,3 +235,50 @@ def test_a_group_a_text_note_and_a_reference_point_keep_their_own_panels(scene: 
     reference = _add(scene, CircleItem(0, 0, 5, metadata={MARKER: True}))
     assert apply_mod.item_facts(reference).kind == "reference_point"
     assert list_properties(reference) == []
+
+
+# ── Type change ──────────────────────────────────────────────────────────
+
+
+def test_a_type_change_resets_the_look_and_is_one_step(scene: CanvasScene) -> None:
+    from open_garden_planner.core.object_types import get_style
+    from open_garden_planner.ui.object_property_apply import object_type_command
+
+    rects = [_add(scene, MAKERS["rect"]()) for _ in range(2)]
+    manager = CommandManager()
+    manager.execute(object_type_command(rects, ObjectType.GARDEN_BED))
+    style = get_style(ObjectType.GARDEN_BED)
+    assert manager.undo_depth == 1
+    for rect in rects:
+        assert rect.object_type is ObjectType.GARDEN_BED
+        assert rect.fill_pattern == style.fill_pattern
+        assert color_to_text(rect.fill_color) == color_to_text(style.fill_color)
+    manager.undo()
+    assert {r.object_type for r in rects} == {ObjectType.GENERIC_RECTANGLE}
+
+
+def test_several_lines_change_type_in_one_step(scene: CanvasScene) -> None:
+    from open_garden_planner.ui.object_property_apply import object_type_command
+
+    lines = [_add(scene, MAKERS["path"]()) for _ in range(3)]
+    manager = CommandManager()
+    manager.execute(object_type_command(lines, ObjectType.FENCE))
+    assert manager.undo_depth == 1
+    assert {line.object_type for line in lines} == {ObjectType.FENCE}
+    manager.undo()
+    assert {line.object_type for line in lines} == {ObjectType.PATH}
+
+
+def test_a_type_change_is_refused_for_a_foreign_type_or_kind(scene: CanvasScene) -> None:
+    from open_garden_planner.ui.object_property_apply import object_type_command
+
+    rect = _add(scene, MAKERS["rect"]())
+    text = _add(scene, MAKERS["text"]())
+    for items, kind, code in (([rect], ObjectType.TREE, "not_applicable"),
+                              ([rect, text], ObjectType.LAWN, "not_applicable"),
+                              ([rect], ObjectType.GENERIC_RECTANGLE, "unchanged"),
+                              ([], ObjectType.LAWN, "no_items")):
+        with pytest.raises(PropertyRefused) as refused:
+            object_type_command(items, kind)
+        assert refused.value.code == code
+    assert rect.object_type is ObjectType.GENERIC_RECTANGLE

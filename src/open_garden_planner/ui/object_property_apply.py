@@ -39,12 +39,18 @@ from open_garden_planner.core import container_model as cm
 from open_garden_planner.core import object_height as oh
 from open_garden_planner.core import roof_style as rs
 from open_garden_planner.core.building_lights import WINDOWS_LIT_KEY, windows_lit
-from open_garden_planner.core.commands import ChangePropertyCommand, Command, CompoundCommand
+from open_garden_planner.core.commands import (
+    ChangeObjectTypeCommand,
+    ChangePropertyCommand,
+    Command,
+    CompoundCommand,
+)
 from open_garden_planner.core.fill_patterns import FillPattern, FillTransform, create_pattern_brush
 from open_garden_planner.core.item_look import (
     apply_line_look,
     capture_line_look,
     line_look_for_preset,
+    line_look_for_type,
 )
 from open_garden_planner.core.object_properties import (
     BY_KEY,
@@ -59,6 +65,8 @@ from open_garden_planner.core.object_types import (
     ObjectType,
     PathFenceStyle,
     StrokeStyle,
+    get_style,
+    get_valid_types_for_shape,
     is_bed_type,
     is_container_type,
     is_plant_type,
@@ -83,6 +91,8 @@ __all__ = [
     "color_from_text",
     "color_to_text",
     "item_facts",
+    "object_type_command",
+    "valid_object_types",
     "list_properties",
     "property_command",
     "read_property",
@@ -631,3 +641,89 @@ def apply_object_properties(items: Iterable[QGraphicsItem], values: Mapping[str,
         )
     return commands[0] if len(commands) == 1 else CompoundCommand(commands)
 
+
+
+# ── Type change ───────────────────────────────────────────────────────────
+
+#: The kinds whose type can be changed, and the shape name of each.
+_TYPE_SHAPES = {"rectangle": "rectangle", "ellipse": "ellipse", "circle": "circle",
+                "polygon": "polygon", "polyline": "polyline"}
+
+#: What a type change replaces on a shape: the type and the new type's default
+#: look. The fill and the stroke are RESET to the new type's style (``get_style``).
+_TYPE_STATE_KEYS = ("object_type", "fill_color", "fill_pattern", "stroke_color",
+                    "stroke_width", "stroke_style")
+
+
+def valid_object_types(item: Any) -> list[ObjectType]:
+    """The types ``item`` may become (``get_valid_types_for_shape``); none for other kinds."""
+    shape = _TYPE_SHAPES.get(item_facts(item).kind)
+    return get_valid_types_for_shape(shape) if shape else []  # type: ignore[arg-type]
+
+
+def _apply_type_state(itm: Any, state: dict[str, Any]) -> None:
+    """The item derives its own pen and brush from its new type (``_setup_styling``).
+
+    A sprite-painted type gets the empty pen and brush a freshly drawn item of that
+    type has (measured for #816: the Properties panel's own path left a solid
+    brush and pen on 30 of 50 shape/type pairs).
+    """
+    for key, value in state.items():
+        if hasattr(itm, key):
+            setattr(itm, key, value)
+    if hasattr(itm, "_setup_styling"):
+        itm._setup_styling()
+    if hasattr(itm, "update"):
+        itm.update()
+
+
+def object_type_command(items: Iterable[QGraphicsItem], object_type: ObjectType) -> Command:
+    """ONE command that changes every item's type; nothing is changed here.
+
+    A shape's fill and stroke are reset to the new type's default style, and a
+    ridge-bearing building gains (or loses) its linked roof ridge in the same step
+    (``ChangeObjectTypeCommand``). A line takes the new type's line look. Items
+    that already have the type are left out.
+
+    Raises:
+        PropertyRefused: ``no_items``, ``not_applicable`` (the object's kind has no
+            type change, or the type is not one of its shape's), ``unchanged``.
+    """
+    targets = _dedupe(items)
+    if not targets:
+        raise PropertyRefused("no_items", "Name at least one object.")
+    for item in targets:
+        valid = valid_object_types(item)
+        if object_type not in valid:
+            facts = item_facts(item)
+            if not valid:
+                message = f"A {facts.object_type or facts.kind} object has no type to change."
+            else:
+                message = (f"A {facts.kind} cannot become {object_type.name}; it can become one of "
+                           f"{', '.join(t.name for t in valid)}.")
+            raise PropertyRefused("not_applicable", message)
+    commands: list[Command] = []
+    for item in targets:
+        if item.object_type == object_type:
+            continue
+        if isinstance(item, PolylineItem):
+            before = capture_line_look(item)
+            after = line_look_for_type(object_type)
+            commands.append(ChangePropertyCommand(item, "type", before, after, apply_line_look))
+            continue
+        style = get_style(object_type)
+        old_state = {key: getattr(item, key, None) for key in _TYPE_STATE_KEYS}
+        new_state = {
+            "object_type": object_type,
+            "fill_color": style.fill_color,
+            "fill_pattern": style.fill_pattern,
+            "stroke_color": style.stroke_color,
+            "stroke_width": style.stroke_width,
+            "stroke_style": style.stroke_style,
+        }
+        commands.append(
+            ChangeObjectTypeCommand(item.scene(), item, old_state, new_state, _apply_type_state)
+        )
+    if not commands:
+        raise PropertyRefused("unchanged", f"Every object already is {object_type.name}.")
+    return commands[0] if len(commands) == 1 else CompoundCommand(commands)

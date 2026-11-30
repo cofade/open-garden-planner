@@ -38,8 +38,8 @@ def test_the_enum_names_are_the_enums() -> None:
         StrokeStyle,
     )
 
-    assert op.FILL_PATTERNS == tuple(p.name for p in FillPattern)
-    assert op.STROKE_STYLES == tuple(s.name for s in StrokeStyle)
+    assert tuple(p.name for p in FillPattern) == op.FILL_PATTERNS
+    assert tuple(s.name for s in StrokeStyle) == op.STROKE_STYLES
     offered = [PathFenceStyle.NONE.name] + [
         style.name for category in ("path", "fence")
         for style, info in PATH_FENCE_STYLES.items() if info.category == category
@@ -61,10 +61,10 @@ def test_the_font_height_limits_are_the_panels(qtbot) -> None:
     from open_garden_planner.ui.canvas.items.text_item import TextItem
     from open_garden_planner.ui.panels import properties_panel
 
-    assert op.MIN_FONT_HEIGHT_CM == TextItem.em_height_for_font_size(TextItem.MIN_FONT_SIZE)
-    assert op.MAX_FONT_HEIGHT_CM == TextItem.em_height_for_font_size(
+    assert TextItem.em_height_for_font_size(TextItem.MIN_FONT_SIZE) == op.MIN_FONT_HEIGHT_CM
+    assert TextItem.em_height_for_font_size(
         properties_panel._TEXT_MAX_FONT_SIZE
-    )
+    ) == op.MAX_FONT_HEIGHT_CM
 
 
 def test_the_module_imports_no_qt_ui_app_or_agent_api() -> None:

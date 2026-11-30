@@ -8,16 +8,12 @@ from PyQt6.QtGui import QColor, QPen
 
 from open_garden_planner.core.commands import (
     ChangeObjectTypeCommand,
-    ChangePropertyCommand,
     Command,
     MoveToLayerCommand,
 )
 from open_garden_planner.core.fill_patterns import FillPattern, create_pattern_brush
 from open_garden_planner.core.item_look import (
     adopt_pen,
-    apply_line_look,
-    capture_line_look,
-    line_look_for_type,
 )
 from open_garden_planner.core.object_types import (
     StrokeStyle,
@@ -28,6 +24,7 @@ from open_garden_planner.ui.canvas.items import (
 )
 from open_garden_planner.ui.object_property_apply import (
     fill_transform_command,
+    object_type_command,
     property_command,
 )
 
@@ -189,12 +186,7 @@ class PropertyEdits:
         if isinstance(item, PolylineItem) and property_name == 'object_type':
             if value == item.object_type:
                 return
-            before = capture_line_look(item)
-            after = line_look_for_type(value)
-            apply_line_look(item, after)
-            if host._command_manager:
-                command = ChangePropertyCommand(item, 'type', before, after, apply_line_look)
-                host._command_manager.register_applied(command)
+            self._run(object_type_command([item], value))
             refresh = QTimer(host)
             refresh.setSingleShot(True)
             refresh.timeout.connect(lambda: host.set_selected_items([item]))

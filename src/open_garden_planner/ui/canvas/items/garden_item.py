@@ -16,7 +16,7 @@ bed-capable shape exposes all bed actions
 
 import uuid
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 from PyQt6.QtCore import QCoreApplication, QPointF, QRectF, Qt
 from PyQt6.QtGui import (
@@ -2190,24 +2190,13 @@ class GardenItemMixin(PositionLockMixin):
         Mirrors :meth:`_dispatch_move_to_layer`: the change and its style are
         one :class:`ChangeObjectTypeCommand` (which also creates a HOUSE's
         linked ridge, #690), or one compound step for a same-class
-        multi-selection of shapes. Polyline type changes keep their own
-        one-command-per-line path (the line look, not the shape style, is what
-        changes there). Only items of the same concrete class as *self* are
-        affected (safe for mixed multi-selections).
+        multi-selection - lines included, which take the new type's line look
+        (``object_property_apply.object_type_command``, #816). Only items of the
+        same concrete class as *self* are affected (safe for mixed
+        multi-selections).
         """
-        from open_garden_planner.core.commands import (
-            ChangeObjectTypeCommand,
-            ChangePropertyCommand,
-            CompoundCommand,
-        )
-        from open_garden_planner.core.item_look import (
-            apply_line_look,
-            capture_line_look,
-            line_look_for_type,
-        )
-        from open_garden_planner.core.object_types import get_style
-
-        from .polyline_item import PolylineItem
+        from open_garden_planner.core.object_properties import PropertyRefused
+        from open_garden_planner.ui.object_property_apply import object_type_command
 
         scene = self.scene()  # type: ignore[attr-defined]
         if not scene:
@@ -2219,60 +2208,18 @@ class GardenItemMixin(PositionLockMixin):
         ]
         items = selected if selected else [self]
 
-        def _apply(itm: object, state: dict) -> None:
-            for key, val in state.items():
-                if hasattr(itm, key):
-                    setattr(itm, key, val)
-            if hasattr(itm, "_setup_styling"):
-                itm._setup_styling()
-            if hasattr(itm, "update"):
-                itm.update()
-
-        commands = []
-        for item in items:
-            if isinstance(item, PolylineItem):
-                if item.object_type == new_type:
-                    continue
-                before = capture_line_look(item)
-                after = line_look_for_type(new_type)  # type: ignore[arg-type]
-                apply_line_look(item, after)
-                cmd = ChangePropertyCommand(item, "type", before, after, apply_line_look)
-                if hasattr(scene, "_command_manager") and scene._command_manager:
-                    scene._command_manager.register_applied(cmd)
-                continue
-            old_state = {
-                "object_type": item.object_type,
-                "fill_color": getattr(item, "fill_color", None),
-                "fill_pattern": getattr(item, "fill_pattern", None),
-                "stroke_color": getattr(item, "stroke_color", None),
-                "stroke_width": getattr(item, "stroke_width", None),
-                "stroke_style": getattr(item, "stroke_style", None),
-            }
-            style = get_style(new_type)  # type: ignore[arg-type]
-            new_state = {
-                "object_type": new_type,
-                "fill_color": style.fill_color,
-                "fill_pattern": style.fill_pattern,
-                "stroke_color": style.stroke_color,
-                "stroke_width": style.stroke_width,
-                "stroke_style": style.stroke_style,
-            }
-            commands.append(
-                ChangeObjectTypeCommand(
-                    scene, cast(QGraphicsItem, item), old_state, new_state, _apply
-                )
-            )
-
-        if commands:
-            # One gesture, one undo step (invariant 4) — and a HOUSE's ridge is
-            # created inside the same command (#690).
-            command = (
-                commands[0]
-                if len(commands) == 1
-                else CompoundCommand(commands)
-            )
-            if hasattr(scene, "_command_manager") and scene._command_manager:
-                scene._command_manager.execute(command)
+        # One gesture, one undo step (invariant 4), lines included (#816) - and
+        # a HOUSE's ridge is created inside the same command (#690).
+        try:
+            command = object_type_command(items, new_type)  # type: ignore[arg-type]
+        except PropertyRefused as refused:
+            if refused.code != "unchanged":
+                raise
+            command = None  # every item already has the type
+        if command is not None:
+            manager = getattr(scene, "_command_manager", None)
+            if manager:
+                manager.execute(command)
             else:
                 command.execute()
 

@@ -1,3 +1,4 @@
+# ruff: noqa: ARG005 - every gesture row takes (panel, item) whether it reads the item or not
 """#816 - every Properties-panel property edit is one undo step, byte for byte.
 
 A characterisation of the panel's property gestures, written BEFORE the panel was
@@ -23,7 +24,7 @@ from PyQt6.QtCore import QPointF, Qt
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import QCheckBox, QComboBox, QDoubleSpinBox, QLabel, QLineEdit
 
-from open_garden_planner.core.fill_patterns import FillPattern, FillTransform
+from open_garden_planner.core.fill_patterns import FillPattern
 from open_garden_planner.core.object_types import ObjectType, PathFenceStyle, StrokeStyle
 from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
 from open_garden_planner.ui.canvas.canvas_view import CanvasView
