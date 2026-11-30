@@ -25,6 +25,8 @@ venv/Scripts/python.exe scripts/run_render_tier.py --tier ci
 
 # Lint
 venv/Scripts/python.exe -m ruff check src/ tests/ scripts/
+# Agent parity gates (§8.38)
+venv/Scripts/python.exe scripts/check_agent_parity.py
 
 # Security scan
 venv/Scripts/python.exe -m bandit -r src/ --severity-level high
@@ -171,6 +173,7 @@ drift instead of overwriting either agent's native file format.
 | New user-facing capability | `docs/functional-requirements/` — add `- **FR-<PREFIX>-nn**:` to the prefix's topic file, run `scripts/generate_doc_indexes.py` |
 | Architecture decision | new `docs/09-architecture-decisions/ADR-nnn-<slug>.md`, then `scripts/generate_doc_indexes.py` (ADR-083) |
 | New domain term | `docs/12-glossary/` — add definition |
+| New user action | operation, MCP tool, G5 scenario (§8.38, `ogp-agent-parity`) |
 
 **Completed work leaves a one-line row, not a narrative.** When a user story or package ships, replace its design and acceptance detail in `docs/roadmap.md` with one status row and delete the rest; the code, tests, ADR/FR, GitHub release and issue are the record. Do not add release history to this file or create archive files.
 
