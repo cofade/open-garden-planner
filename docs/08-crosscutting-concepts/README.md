@@ -11124,7 +11124,7 @@ be switched off by a flag, a variable or a marker.
 | G1 | `Command` constructions and `execute`/`register_applied`/`register_applied_with_membership` calls outside `ui/operations/`, counted per class and method | `scripts/check_agent_parity.py` |
 | G2 | writes that bypass the undo stack outside `ui/operations/` (`ProjectManager` mutators, `mark_dirty`, the app-wide stores, `AppSettings` setters); a new store class fails until listed | same |
 | G3 | `ChangePropertyCommand` constructions (frozen) | same |
-| G4 | every tool names a registered operation; every operation is reached by a tool, resource or prompt, or exempted; no dead exemption; every operation parameter is named by each call, or listed in `gui_only_parameters` (a call naming it with a constant, `add_manual_task`'s `task_id=None`, passes: G4 proves the name, not that the agent controls the value) | `scripts/agent_parity_tools.py` |
+| G4 | every tool names a registered operation; every operation is reached by a tool, resource or prompt, or exempted; no dead exemption; each call names only real operation parameters and every required one (an optional one left out passes: `delete_object`'s `delete_contained_plants` is a known gap, #817; a constant such as `add_manual_task`'s `task_id=None` passes too: G4 proves the name, not that the agent controls the value) | `scripts/agent_parity_tools.py` |
 | G5 | every registered tool has a scenario that proves it over real MCP | `tests/parity/` |
 | G6 | no dialog class and no `.exec(` inside `ui/operations/` | `scripts/check_agent_parity.py` |
 | G7 | new GUI entry points declare `op=` or `view_only=` (§8.9.23) | `scripts/agent_parity_gui_sources.py` |
@@ -11132,7 +11132,7 @@ be switched off by a flag, a variable or a marker.
 **Baselines only shrink.** `quality/agent-parity-baseline.json` holds G1-G3 and G7's counts of
 old sites, keyed by class or method name, never by file. A count above its number fails; a
 count below fails until `python scripts/check_agent_parity.py --update-baseline`, which never
-raises a number. The same file holds two lists:
+raises a number. The same file holds one list:
 
 - `live_preview_exceptions`: a drag that has already changed the item and registers its command
   at mouse release (the resize and rotate handles today). An entry names one function and the
@@ -11140,9 +11140,8 @@ raises a number. The same file holds two lists:
   (built under `ui/operations/` or recorded in `tests/parity/observed_commands.json`). The vertex
   handles, the curve edit and the property spin-box merge do not construct their command
   themselves or push a class no operation pushes yet, so they stay counted.
-- `gui_only_parameters`: an operation parameter no tool passes yet, with the reason and the
-  issue that exposes it (`delete_object`'s `delete_contained_plants`, #817). Shrink-only: a
-  dead entry fails, and `--exemptions-vs-base` refuses an added one whatever the labels.
+
+There is no exemption table for parameters (owner decision, ADR-084 #814 addendum).
 
 **Exemptions.** `quality/agent-parity-exemptions.json` lists operations that deliberately have
 no tool, with a category from the closed list `security`, `os_dialog`, `help`, `process` and a

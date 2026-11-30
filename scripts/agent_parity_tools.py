@@ -16,16 +16,18 @@ What the gate checks:
   ``garden://plant-lists``), or it is listed in ``quality/agent-parity-exemptions.json``;
 - every **exemption** names an operation that exists and that no handler reaches
   (a dead exemption fails);
-- every **parameter** of an operation is named by each call that reaches it
-  (``OperationSpec.bind`` refuses a positional argument, so G4 does too), unless it has a default
-  and is listed in the baseline file's ``gui_only_parameters`` table with a
-  reason and the issue that will expose it. That table may only shrink: an entry
-  whose parameter is now bound by every call is dead and fails, and
-  ``--exemptions-vs-base`` refuses an added entry whatever the labels.
+- every call binds its arguments the way ``OperationSpec.bind`` does: by name only
+  (a positional argument fails), every name it passes is a parameter of the
+  operation (a misspelt or unknown name fails), and every REQUIRED parameter (one
+  without a default) is passed.
 
-The limit, stated plainly: G4 proves that a call NAMES each parameter, not that the
-agent controls its value. ``add_manual_task`` passes ``task_id=None``, a constant,
-and passes the check. The scenarios and review cover the rest.
+The limits, stated plainly. An optional parameter a tool does not pass is allowed
+(owner decision, ADR-084 #814 addendum: no exemption table), so a GUI-only option
+such as ``delete_object``'s ``delete_contained_plants`` passes the gate; that gap is
+a known parity gap tracked by #817, not an exemption. And G4 proves that a call
+NAMES a parameter, not that the agent controls its value: ``add_manual_task`` passes
+``task_id=None``, a constant, and passes the check. The scenarios and review cover
+the rest.
 """
 
 from __future__ import annotations
@@ -46,7 +48,6 @@ DISPATCH_RECEIVER = "providers"
 DISPATCH_METHOD = "call"
 #: The decorator that registers an operation (``core/operations.py``).
 OPERATION_DECORATOR = "operation"
-GUI_ONLY_KEYS = {"operation", "parameter", "reason", "issue"}
 
 
 @dataclass(frozen=True)
@@ -228,49 +229,12 @@ def scan_surface(root: Path) -> Surface:
 # ----------------------------------------------------------------------- gate
 
 
-def validate_gui_only(entries: Any, where: str) -> tuple[list[dict[str, str]], list[str]]:
-    if entries is None:
-        return [], []
-    if not isinstance(entries, list):
-        return [], [f"{where}: gui_only_parameters must be a list"]
-    valid: list[dict[str, str]] = []
-    errors: list[str] = []
-    seen: set[tuple[str, str]] = set()
-    for index, entry in enumerate(entries):
-        at = f"{where}: gui_only_parameters[{index}]"
-        if not isinstance(entry, dict) or set(entry) != GUI_ONLY_KEYS:
-            errors.append(f"{at}: needs exactly the keys {sorted(GUI_ONLY_KEYS)}")
-            continue
-        if not all(isinstance(entry[k], str) and entry[k].strip() for k in GUI_ONLY_KEYS):
-            errors.append(f"{at}: every value must be non-empty text")
-            continue
-        if not entry["issue"].startswith("#") or not entry["issue"][1:].isdigit():
-            errors.append(f"{at}: issue must name the issue that exposes it, like #817")
-            continue
-        key = (entry["operation"], entry["parameter"])
-        if key in seen:
-            errors.append(f"{at}: {key[0]}.{key[1]} is listed twice")
-            continue
-        seen.add(key)
-        valid.append(entry)
-    return valid, errors
-
-
-def check_g4(
-    surface: Surface,
-    exemptions: Any,
-    gui_only: list[dict[str, str]] | None,
-    where: str,
-) -> list[str]:
+def check_g4(surface: Surface, exemptions: Any) -> list[str]:
     """G4's findings. ``exemptions`` is the parsed exemptions list (already
-    shape-checked by ``validate_exemptions``); ``where`` names the baseline file.
-    ``gui_only`` is None when the baseline file is missing: the parameter check then
-    waits for it."""
+    shape-checked by ``validate_exemptions``)."""
     errors = list(surface.errors)
     ops = surface.operations
     reached: dict[str, list[Handler]] = {}
-    bound: dict[tuple[str, str], list[bool]] = {}
-    gui_listed = {(e["operation"], e["parameter"]): e for e in gui_only or []}
     for handler in surface.handlers:
         at = f"{PACKAGE}/{handler.rel}:{handler.line}"
         if handler.kind == "tool" and not handler.calls:
@@ -297,42 +261,7 @@ def check_g4(
                 )
                 continue
             reached.setdefault(call.operation, []).append(handler)
-            errors += _bind(handler, call, spec, site, bound)
-    for name, spec in sorted(ops.items()) if gui_only is not None else ():
-        for param in spec.params:
-            key = (name, param.name)
-            results = bound.get(key)
-            if results is None or all(results):
-                continue
-            if key in gui_listed:
-                continue
-            if not param.has_default:
-                continue  # _bind already reported it as an error at the call
-            errors.append(
-                f"{PACKAGE}/{spec.rel}:{spec.line}: G4: the parameter {param.name} of the "
-                f"operation {name} reaches no tool (a call leaves it at its default). Fix: "
-                "add it to the tool and pass it on, so the agent can give the answer the GUI "
-                "gives; the gui_only_parameters table in the baseline file is shrink-only"
-            )
-    for key in sorted(gui_listed):
-        spec = ops.get(key[0])
-        if spec is None or key[1] not in {p.name for p in spec.params}:
-            errors.append(
-                f"{where}: gui_only_parameters names {key[0]}.{key[1]}, which does not exist; "
-                "drop the entry"
-            )
-            continue
-        results = bound.get(key)
-        if results is None:
-            errors.append(
-                f"{where}: gui_only_parameters names {key[0]}.{key[1]}, but no tool calls "
-                f"{key[0]}; drop the entry"
-            )
-        elif all(results):
-            errors.append(
-                f"{where}: gui_only_parameters names {key[0]}.{key[1]}, which every tool now "
-                "passes; drop the dead entry"
-            )
+            errors += _bind(handler, call, spec, site)
     exempt: dict[str, Any] = {}
     if isinstance(exemptions, list):
         exempt = {
@@ -360,18 +289,13 @@ def check_g4(
     return errors
 
 
-def _bind(
-    handler: Handler,
-    call: Call,
-    spec: OpDecl,
-    site: str,
-    bound: dict[tuple[str, str], list[bool]],
-) -> list[str]:
-    """Bind the call's arguments the way ``OperationSpec.bind`` does: by name only."""
+def _bind(handler: Handler, call: Call, spec: OpDecl, site: str) -> list[str]:
+    """Bind the call's arguments the way ``OperationSpec.bind`` does: by name only.
+
+    A call that spreads ``*args`` or ``**kwargs`` cannot be read and is not checked
+    (``OperationSpec.bind`` still refuses a wrong name at run time)."""
     names = [p.name for p in spec.params]
     if call.star:
-        for name in names:
-            bound.setdefault((spec.name, name), []).append(True)
         return []
     errors: list[str] = []
     if call.positional:
@@ -391,9 +315,7 @@ def _bind(
             errors.append(f"{site}: G4: {handler.name} gives {spec.name}'s {keyword} twice")
         given.add(keyword)
     for param in spec.params:
-        hit = param.name in given
-        bound.setdefault((spec.name, param.name), []).append(hit)
-        if not hit and not param.has_default:
+        if param.name not in given and not param.has_default:
             errors.append(
                 f"{site}: G4: {handler.name} does not pass {spec.name}'s required parameter "
                 f"{param.name}"

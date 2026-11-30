@@ -218,8 +218,9 @@ Issue #813 implements the "Operations layer" row. Decisions taken on the way:
   a translated text.
 - **A known parity gap.** The `delete_object` operation takes `delete_contained_plants`
   (default "Keep plants"), but the tool does not expose it, so an agent cannot delete a bed
-  together with its plants in one step. Gate G4 of #814 and the objects domain issue own it;
-  the tool's published surface stays unchanged until then.
+  together with its plants in one step. #817 owns it (`delete_objects` with
+  `contained_plants`); G4 allows an optional parameter a tool leaves out (#814 addendum), so
+  the gap is listed, not exempted. The tool's published surface stays unchanged until then.
 - **Note: who owns the context.** The one `OpContext` lives on `AgentHost` today
   (`AgentHost.op_context`, handed to `CanvasView.op_context`). It belongs to
   `GardenPlannerApp`, the object it reads from; #826 moves it there when it removes the
@@ -254,13 +255,21 @@ How the gates in the decision table were built (§8.38 is the how-to; the tests 
   `providers.call("<operation>", ...)`. An operation counts as reached when any tool, resource or
   prompt calls it: `get_plant_lists` is read only through the resource `garden://plant-lists`,
   and an exemption (whose categories fit none of that) would misstate it. Arguments bind by
-  name only, as `OperationSpec.bind` does; a parameter no call passes must have a default and
-  stand in the shrink-only `gui_only_parameters` table with a reason and an issue. The one entry is
-  `delete_object.delete_contained_plants`: the single-object tool keeps its #813 parameters and
-  #817's `delete_objects` carries the answer. The check proves that a call names a parameter,
-  not that the agent controls its value (`add_manual_task` passes `task_id=None`). A runtime test pins the static scan to the live
+  name only, as `OperationSpec.bind` does: every name a call passes must be a parameter of the
+  operation, and every required parameter (no default) must be passed. The check proves that a
+  call names a parameter, not that the agent controls its value (`add_manual_task` passes
+  `task_id=None`). A runtime test pins the static scan to the live
   registrar and `OPERATIONS` (names and parameters), and each scenario checks that the operations
   its call dispatched are the ones the scan reads.
+- **No exemption mechanism for parameters (owner decision, made by the orchestrator under the
+  owner's autonomy mandate, 2026-11-30).** The first draft had a shrink-only
+  `gui_only_parameters` table for an optional operation parameter no tool passes. It was
+  removed: a new exemption list is a new way to stop exposing something. G4's parameter half
+  is held back to option (a) of the review: a call may name only real parameters and must
+  name every required one; an optional parameter a tool leaves out is allowed. It still
+  catches a misspelt or unknown name and a missing required one. The cost, stated plainly:
+  **`delete_object` cannot express "delete the bed's plants too"**. That is a **known parity
+  gap**, tracked by #817 (its `delete_objects` takes `contained_plants`), not an exemption.
 - **Live-preview exceptions.** Six entries (the four items' resize-handle releases, the rectangle
   corner handle, the rotate handle's `register_rotation_command`), each valid only because
   `resize_object` and `rotate_object` push the same class. The vertex handles push commands built
@@ -270,8 +279,7 @@ How the gates in the decision table were built (§8.38 is the how-to; the tests 
 - **The label.** `agent-parity-exemption` ("Owner approved a new GUI-only exemption (agents never
   apply this)"). `ci.yml`'s `pull_request` trigger lists `opened, synchronize, reopened, labeled,
   unlabeled`, so applying the label re-runs the check. An added exemption or live-preview
-  exception needs the label; a raised baseline number or an added GUI-only parameter fails
-  whatever the labels. The label is a visible barrier, not a lock; the owner's manual merge is the
+  exception needs the label; a raised baseline number fails whatever the labels. The label is a visible barrier, not a lock; the owner's manual merge is the
   control that counts.
 - **G5, one app per domain test.** One harness per domain (a real app, a real server with writes
   on and a token, one MCP client session in one thread), all of that domain's scenarios as

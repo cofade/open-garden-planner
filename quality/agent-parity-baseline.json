@@ -51,14 +51,6 @@
       "reason": "A rotate-handle drag has already turned the item live; the command is registered at mouse release so the drag is one undo step. The agent path is the rotate_object operation, which pushes the same RotateItemCommand."
     }
   ],
-  "gui_only_parameters": [
-    {
-      "operation": "delete_object",
-      "parameter": "delete_contained_plants",
-      "reason": "The GUI asks whether a deleted bed's plants go too; the single-object tool delete_object keeps its #813 parameters (no existing tool changes), so an agent's delete always keeps the plants. The multi-object tool delete_objects of #817 exposes the answer as contained_plants.",
-      "issue": "#817"
-    }
-  ],
   "G1_constructions": {
     "AddConstraintCommand": 14,
     "AddHarvestRecordCommand": 1,

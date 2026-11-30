@@ -594,16 +594,16 @@ def test_a_missing_baseline_fails_and_update_writes_it(copy: Path) -> None:
     (copy / BASELINE).unlink()
     assert check(copy) == [f"{BASELINE}: missing; create it with --update-baseline"]
     assert update_baseline(copy) == ([], True)
-    # A fresh file cannot invent G4's GUI-only parameter table (each entry has a
-    # reason and an issue), so the one known gap is reported until it is written.
-    errors = check(copy)
-    assert len(errors) == 1 and "delete_contained_plants" in errors[0], errors
-    data = baseline(copy)
-    data["gui_only_parameters"] = json.loads((REPO / BASELINE).read_text(encoding="utf-8"))[
-        "gui_only_parameters"
-    ]
-    write_baseline(copy, data)
     assert check(copy) == []
+
+
+def test_a_leftover_gui_only_table_is_an_unknown_key(copy: Path) -> None:
+    """The ``gui_only_parameters`` table was removed (owner decision, ADR-084 #814
+    addendum: no exemption mechanism for parameters); a file that still has it fails."""
+    data = baseline(copy)
+    data["gui_only_parameters"] = []
+    write_baseline(copy, data)
+    assert check(copy) == [f"{BASELINE}: unknown key 'gui_only_parameters'"]
 
 
 # ------------------------------------------------------- live-preview list

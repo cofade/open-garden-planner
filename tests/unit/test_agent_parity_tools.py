@@ -7,8 +7,9 @@ Three kinds of test:
   and parameters, so an ``ast`` reading that drifts from the runtime fails here;
 - one planted violation per rule, in the shared copy of the package from
   ``test_agent_parity.py``, fails with its exact message;
-- the shrink-only ``gui_only_parameters`` table: a dead entry fails, and a new
-  entry against the base branch fails whatever the labels.
+- the parameter rule: unknown names and missing required parameters fail, an
+  optional parameter a tool leaves out passes (no exemption table, ADR-084 #814
+  addendum).
 """
 
 from __future__ import annotations
@@ -21,25 +22,15 @@ from typing import Any
 
 import pytest
 from scripts import agent_parity_tools as g4
-from scripts.check_agent_parity import BASELINE, EXEMPTIONS, LABEL, check, compare_with_base
+from scripts.check_agent_parity import EXEMPTIONS, check
 
 from tests.unit import test_agent_parity as base
 
 pytestmark = pytest.mark.guard
 
-GUI_ONLY_ENTRY = {
-    "operation": "delete_object",
-    "parameter": "delete_contained_plants",
-    "reason": "a reason",
-    "issue": "#817",
-}
-
-
 PKG = base.PKG
 REPO = base.REPO
 plant = base.plant
-baseline = base.baseline
-write_baseline = base.write_baseline
 
 
 @pytest.fixture(scope="module")
@@ -102,11 +93,17 @@ def test_the_static_operations_equal_the_live_registry() -> None:
         assert tuple(p.name for p in decl.params) == OPERATIONS[name].params, name
 
 
-def test_the_live_delete_object_gap_is_the_one_gui_only_parameter() -> None:
-    data = json.loads((REPO / BASELINE).read_text(encoding="utf-8"))
-    assert [(e["operation"], e["parameter"]) for e in data["gui_only_parameters"]] == [
-        ("delete_object", "delete_contained_plants")
+def test_the_delete_object_gap_is_a_known_gap_not_an_exemption() -> None:
+    """``delete_object`` has the optional ``delete_contained_plants`` and its tool does not
+    pass it: G4 allows an optional parameter left out, so the gap (#817) needs no table."""
+    surface = g4.scan_surface(REPO)
+    params = {p.name: p.has_default for p in surface.operations["delete_object"].params}
+    assert params.get("delete_contained_plants") is True
+    calls = [
+        call for handler in surface.tools() for call in handler.calls
+        if call.operation == "delete_object"
     ]
+    assert calls and all("delete_contained_plants" not in c.keywords for c in calls)
 
 
 # ------------------------------------------------------------ planted, per rule
@@ -201,49 +198,24 @@ def test_an_unknown_keyword_and_a_positional_argument_fail(copy: Path) -> None:
     ]
 
 
-def test_an_unlisted_gui_only_parameter_fails(copy: Path) -> None:
-    data = baseline(copy)
-    data["gui_only_parameters"] = []
-    write_baseline(copy, data)
-    errors = check(copy)
-    assert len(errors) == 1
-    assert errors[0].startswith(f"{PKG}/ui/operations/objects.py:")
-    assert errors[0].endswith(
-        "G4: the parameter delete_contained_plants of the operation delete_object reaches no "
-        "tool (a call leaves it at its default). Fix: add it to the tool and pass it on, so "
-        "the agent can give the answer the GUI gives; the gui_only_parameters table in the "
-        "baseline file is shrink-only"
-    )
+def test_an_optional_parameter_left_out_passes(copy: Path) -> None:
+    """A tool that leaves ``delete_object``'s optional ``delete_contained_plants`` out, as
+    the real ``delete_object`` tool does."""
+    plant(copy, "agent_api/tools/probe.py", TOOL_MODULE.format(
+        body="return providers.call('delete_object', item_id=item_id)"
+    ))
+    assert check(copy) == []
 
 
-def test_a_dead_gui_only_parameter_fails(copy: Path) -> None:
-    path = copy / PKG / "agent_api/tools/objects.py"
-    text = path.read_text(encoding="utf-8")
-    old = 'providers.call("delete_object", item_id=item_id)'
-    assert old in text
-    new = 'providers.call("delete_object", item_id=item_id, delete_contained_plants=True)'
-    path.write_text(text.replace(old, new), encoding="utf-8")
+def test_a_misspelt_optional_parameter_fails(copy: Path) -> None:
+    plant(copy, "agent_api/tools/probe.py", TOOL_MODULE.format(
+        body="return providers.call('delete_object', item_id=item_id, "
+        "delete_contained_plant=True)"
+    ))
     assert check(copy) == [
-        f"{BASELINE}: gui_only_parameters names delete_object.delete_contained_plants, which "
-        "every tool now passes; drop the dead entry"
+        f"{PKG}/agent_api/tools/probe.py:4: G4: probe_tool passes delete_contained_plant= to "
+        "delete_object, which has no such parameter"
     ]
-
-
-@pytest.mark.parametrize(
-    ("entry", "fragment"),
-    [
-        ({**GUI_ONLY_ENTRY, "parameter": "nope"}, "which does not exist; drop the entry"),
-        ({**GUI_ONLY_ENTRY, "issue": "817"}, "issue must name the issue that exposes it"),
-        ({**GUI_ONLY_ENTRY, "reason": " "}, "every value must be non-empty text"),
-        ({"operation": "delete_object"}, "needs exactly the keys"),
-    ],
-)
-def test_a_malformed_gui_only_entry_fails(copy: Path, entry: dict, fragment: str) -> None:
-    data = baseline(copy)
-    data["gui_only_parameters"] = [GUI_ONLY_ENTRY, entry]
-    write_baseline(copy, data)
-    errors = check(copy)
-    assert any(fragment in error for error in errors), errors
 
 
 def test_a_dead_exemption_fails(copy: Path) -> None:
@@ -272,36 +244,3 @@ def test_a_resource_counts_as_reaching_an_operation(copy: Path) -> None:
     errors = check(copy)
     assert len(errors) == 1
     assert "G4: the operation get_plant_lists has no tool" in errors[0]
-
-
-# ------------------------------------------------------ against the base branch
-
-
-def _baseline_text(entries: list[dict]) -> str:
-    return json.dumps({"gui_only_parameters": entries})
-
-
-def test_a_new_gui_only_parameter_fails_even_with_the_label() -> None:
-    for labels in ([], [LABEL]):
-        errors = compare_with_base(
-            "[]", "[]", _baseline_text([]), _baseline_text([GUI_ONLY_ENTRY]), labels, "origin/master"
-        )
-        assert errors == [
-            f"{BASELINE}: the GUI-only parameter 'delete_object.delete_contained_plants' is new "
-            "against origin/master. The gui_only_parameters table only ever shrinks, whatever "
-            "the labels: give the tool the parameter instead"
-        ]
-
-
-def test_a_reworded_gui_only_parameter_is_not_new() -> None:
-    reworded = {**GUI_ONLY_ENTRY, "reason": "a better reason", "issue": "#826"}
-    assert compare_with_base(
-        "[]", "[]", _baseline_text([GUI_ONLY_ENTRY]), _baseline_text([reworded]), [],
-        "origin/master",
-    ) == []
-
-
-def test_a_removed_gui_only_parameter_passes() -> None:
-    assert compare_with_base(
-        "[]", "[]", _baseline_text([GUI_ONLY_ENTRY]), _baseline_text([]), [], "origin/master"
-    ) == []

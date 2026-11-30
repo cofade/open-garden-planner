@@ -352,8 +352,7 @@ Fix: what to do`.
 - `... lower the baseline with --update-baseline`: you removed old sites; run
   `scripts/check_agent_parity.py --update-baseline` and commit the lowered numbers.
 
-**Never raise a baseline number, never add a `gui_only_parameters` entry, and never add an
-exemption.** Those are owner decisions (the label `agent-parity-exemption`, which agents never
+**Never raise a baseline number and never add an exemption.** Those are owner decisions (the label `agent-parity-exemption`, which agents never
 apply); stop and ask on the issue instead.
 
 ---

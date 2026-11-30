@@ -187,9 +187,8 @@ directions.
   of the GUI's actions had no tool, because parity was something a reviewer had to remember.
   Gates G1-G7 (`scripts/check_agent_parity.py`, `tests/parity/`; §8.38 of
   `docs/08-crosscutting-concepts/README.md`) now fail the build instead.
-- **Baselines only shrink.** Never raise a number in `quality/agent-parity-baseline.json` or
-  add a `gui_only_parameters` entry; lower numbers with `--update-baseline` when you remove
-  old sites.
+- **Baselines only shrink.** Never raise a number in `quality/agent-parity-baseline.json`;
+  lower numbers with `--update-baseline` when you remove old sites.
 - **Agents never apply the label `agent-parity-exemption`**, and never add an exemption without
   the owner's written approval on the issue. The label is a visible barrier, not a lock:
   anyone with the owner's GitHub login can apply it, so the control that counts is that the
