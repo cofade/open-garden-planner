@@ -1893,7 +1893,8 @@
       "p_demand": "medium",
       "k_demand": "high",
       "permaculture_layer": "root",
-      "functions": []
+      "functions": [],
+      "usda_symbol": "PASA2"
     },
     {
       "scientific_name": "Apium graveolens",

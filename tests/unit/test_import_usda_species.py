@@ -214,17 +214,18 @@ def test_check_mode_fails_on_drift_and_never_writes(imp: ModuleType, tmp_path: P
     assert imp.main([*base, "--check"]) == 0  # in step now
 
 
-def test_a_crop_whose_only_row_is_the_wild_plant_gets_no_symbol(imp: ModuleType) -> None:
+def test_the_species_takes_its_own_symbol_not_an_excluded_subspecies(imp: ModuleType) -> None:
     csv = (
         '"Symbol","Synonym Symbol","Scientific Name with Author","Common Name","Family"\n'
         '"PASA2","","Pastinaca sativa L.","wild parsnip","Apiaceae"\n'
-        '"OLEU","","Olea europaea L.","common olive","Oleaceae"\n'
+        '"PASA2","PASAP","Pastinaca sativa L. var. pratensis Pers.","",""\n'
+        '"PASAS2","","Pastinaca sativa L. ssp. sylvestris (Mill.) Rouy & E.G. Camus [excluded]","","Apiaceae"\n'
     )
     plants = imp.parse_plants(csv)
-    data = {"plants": [{"scientific_name": "Pastinaca sativa"},
-                       {"scientific_name": "Olea europaea"}]}
-    changes, unmatched = imp.merge_all(data, plants, {}, None)
-    assert "usda_symbol" not in data["plants"][0]
-    assert data["plants"][1]["usda_symbol"] == "OLEU"
-    assert unmatched == ["Pastinaca sativa"]
-    assert "Pastinaca sativa" not in changes
+    assert plants["pastinaca sativa"]["symbol"] == "PASA2"
+
+
+def test_the_shipped_parsnip_carries_the_species_symbol(imp: ModuleType) -> None:
+    records = json.loads(imp.SPECIES_JSON.read_text(encoding="utf-8"))["plants"]
+    parsnip = next(r for r in records if r["scientific_name"] == "Pastinaca sativa")
+    assert parsnip["usda_symbol"] == "PASA2"

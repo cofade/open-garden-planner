@@ -11857,8 +11857,6 @@ loosen.
   own (`normalize_name` keeps `var.`/`subsp.`/`f.`). A variety is never read as its species,
   a misapplied synonym (`non Mill.`) is skipped, and a homonym or a synonym with two accepted
   symbols stays unmatched, so a symbol is never chosen by row order.
-  A taxon in the importer's `EXCLUDED_TAXA` (cultivated parsnip: USDA's only row is the wild
-  plant) is never matched.
 - **Saved plans keep what they were given.** A plan stores the species snapshot with its
   symbol, so a wrong symbol that ships is copied into users' files: verify with `--check`
   against a fresh checklist before a release.
