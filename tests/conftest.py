@@ -367,6 +367,28 @@ def _restore_settings_guard_environment():
 _COUNTED_FACTORY = "_ogp_counted_factory"
 
 
+def guard_store_values() -> dict[str, bool]:
+    """What `_reset_app_settings` leaves in the test store, and nothing else.
+
+    Both are False: no Agent API server (#509) and no Welcome dialog (§11.4).
+    """
+    from open_garden_planner.app.settings import AppSettings
+
+    return {AppSettings.KEY_AGENT_API_ENABLED: False, AppSettings.KEY_SHOW_WELCOME: False}
+
+
+def _holds_exactly(store, values: dict[str, bool]) -> bool:
+    """True when ``store`` has exactly the keys of ``values``, each stored False.
+
+    The raw value is compared, not a ``type=bool`` read: that read also gives False
+    for ``0``, ``""`` or ``"no"``, and the reset is skipped only for the very value
+    `setValue(key, False)` stores (``"false"`` in the registry and in INI files).
+    """
+    if set(store.allKeys()) != set(values):
+        return False
+    return all(not value and store.value(key) in (False, "false") for key, value in values.items())
+
+
 def _uncounted_store():
     """The test store, built past `_reset_app_settings`' counting wrapper (#1056).
 
@@ -393,13 +415,14 @@ def _reset_app_settings():
     test built a store through `create_qsettings()`, left a singleton, or earned a
     verdict below. Each reset ends in a registry `sync()` of about 5.6 ms on
     Windows, and most tests never open the store. So the state BETWEEN two tests is
-    whatever the last test left. A session-, module- or class-scoped fixture must
+    whatever the last test left. On Windows the reset before the test changes
+    nothing when the store already holds exactly `guard_store_values()`; see
+    `_reset()`. A session-, module- or class-scoped fixture must
     not read the store and rely on what it finds there; only the reset before each
     test is a guarantee. A test reads the number of counted builds from
     `create_qsettings.builds` (pinned by `tests/unit/test_conftest_settings_reset.py`).
     """
     import open_garden_planner.app.settings as settings_module
-    from open_garden_planner.app.settings import AppSettings
 
     def _reset() -> None:
         # Per-key wipe, NOT `clear()`: on the Windows registry backend a
@@ -412,6 +435,19 @@ def _reset_app_settings():
         # TEST_APPLICATION above; this is defence in depth against the same
         # mechanism inside one process.)
         store = settings_module.create_qsettings()
+        guards = guard_store_values()
+        # Change nothing when the store already holds exactly the guard values (#1056).
+        # Windows only, where it was measured: a registry `remove`/`setValue` reaches
+        # the registry at once, so a new store in this process (`allKeys()` here)
+        # sees every write of every live store, synced or not. `sync()` only
+        # flushes the hive, about 2 ms when the wipe below made it dirty and 0.00 ms
+        # on a clean one. So skipping the wipe and the write is what saves the cost.
+        # The guard keys are never absent, which keeps the gap below closed. On the
+        # INI backend a store's view is a process cache that `sync()` writes out,
+        # so there the full reset always runs.
+        if sys.platform == "win32" and _holds_exactly(store, guards):
+            settings_module._settings_instance = None  # type: ignore[attr-defined]
+            return
         for key in store.allKeys():
             store.remove(key)
         # Re-assert the Agent API guard INSIDE the wipe, atomically with it.
@@ -432,8 +468,10 @@ def _reset_app_settings():
         # `OSError: [Errno 10048]` (measured #509 under `pytest -n 8`). The gap
         # was always there — serial runs simply made it microseconds wide against
         # a 1500 ms timer. See `_disable_agent_api_server`, which now asserts
-        # this instead of writing it.
-        store.setValue(AppSettings.KEY_AGENT_API_ENABLED, False)
+        # this instead of writing it. The Welcome flag is written with it, for
+        # the same reason, and `_disable_welcome_dialog` asserts it.
+        for key, value in guards.items():
+            store.setValue(key, value)
         store.sync()
         settings_module._settings_instance = None  # type: ignore[attr-defined]
 
@@ -713,11 +751,17 @@ def _disable_welcome_dialog(_reset_app_settings):
     """Belt to `_silence_welcome_dialog`'s braces: the store says "no Welcome
     dialog" too, so anything that consults `show_welcome_on_startup` (not just
     the startup path) sees the test-appropriate value. Same ordering contract
-    as `_disable_agent_api_server`.
+    as `_disable_agent_api_server`, and the same shape since #1056: the False is
+    written inside `_reset_app_settings._reset()`, with the same store and the
+    same `sync()`, and this fixture asserts it with a `type=bool` read.
     """
     from open_garden_planner.app.settings import AppSettings
 
-    _uncounted_store().setValue(AppSettings.KEY_SHOW_WELCOME, False)
+    value = _uncounted_store().value(AppSettings.KEY_SHOW_WELCOME, True, type=bool)
+    assert value is False, (
+        f"the Welcome guard reads {value!r}, not False. The write belongs in "
+        "_reset_app_settings._reset(), next to the Agent API write (#1056)."
+    )
     yield
 
 
