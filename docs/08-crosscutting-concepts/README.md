@@ -3684,7 +3684,9 @@ It does not reproduce two things. The window builds the toolbar with
 texts) and the clock with `tz=plan_timezone(location)`. Neither changes a step
 today: `refresh()` does not write the date or time, and the window's fresh plan
 has no location, so both clocks use the computer's zone. A test that needs a zone
-or the scene's timeline belongs in the window.
+or the scene's timeline belongs in the window: the spring-gap case
+`test_arrow_step_into_the_berlin_spring_gap_in_the_main_window` sets a location with
+`"timezone": "Europe/Berlin"`, so its result does not depend on the runner's zone.
 
 The toolbar sits in a shown `QMainWindow`, so focus and key delivery are real.
 The harness uses the window's attribute names (`_sim_clock`, `_sun_toolbar`), so
@@ -3697,17 +3699,17 @@ make both call one wiring function).
 
 **An opened example** (`tests/integration/test_example_plans.py`). A test that
 reads only the scene and the project manager after the load uses `ExamplePlan`:
-`CanvasScene()` and `ProjectManager()`, whose `_open_template_file` is the
-`ProjectManager.load(scene, path, as_template=True)` that the window's
-`_load_project_file` makes. It skips what the window does after the load: it moves
+`CanvasScene()` and `ProjectManager()`. `ExamplePlan._open_template_file` calls
+`ProjectManager.load(scene, path, as_template=True)`, the same call that
+`GardenPlannerApp._open_template_file` makes through `_load_project_file`. It skips what the window does after the load: it moves
 the clock to the showcase moment, sets the 3D opening side, applies the plan's
 weather, updates the dimension lines and refreshes its panels and view. Tests that
 read the clock, the sun controller, the diagnostics or the 3D pane keep the window.
 
 Measured with `-n 0`, median of 3 runs, the old and the new file interleaved
-on the shared dev box: the sun-stepping file went from 21.1 s to 8.2 s (-61 %,
-40 tests in 40 windows to 47 tests in 8 windows); the example-plans file went
-from 65.3 s to 46.0 s (-30 %, 57 windows to 32), because its other tests read
+on the shared dev box: the sun-stepping file went from 24.4 s to 9.3 s (-62 %,
+40 tests in 40 windows to 48 tests in 9 windows); the example-plans file went
+from 42.0 s to 31.6 s (-25 %, 57 windows to 33), because its other tests read
 the window's clock, sun controller, diagnostics or 3D pane.
 
 ## 8.11 Security Scanning (SAST)

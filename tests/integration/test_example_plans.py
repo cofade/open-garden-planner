@@ -162,12 +162,17 @@ def test_an_examples_stored_tours_in_the_main_window(window):
 
 def test_a_translated_example_names_its_hint_layer_and_tours_in_its_language(plan):
     """The German copy of the plan with two tours: both names and the layer are German.
-    The language only picks the file (``bundled_examples``); the window's part of the
-    open is the hint-layer and tour tests in the main window above."""
+    The language only picks the file (``bundled_examples``); the same body runs in the
+    real window in ``test_a_translated_example_in_the_main_window``."""
     open_example(plan, "terraced-house-garden", "de")
     names = [tour.name for tour in plan._project_manager.camera_tours]
     assert names == [TOURS_DE[name] for name in SPECS["terraced-house-garden"].tours]
     assert [layer.name for layer in plan.canvas_scene.layers if layer.name == HINTS["de"]]
+
+
+def test_a_translated_example_in_the_main_window(window):
+    """The German copy through the gallery's path in the real window (#1057)."""
+    test_a_translated_example_names_its_hint_layer_and_tours_in_its_language(window)
 
 
 def test_the_cottage_garden_is_drawn_to_measure(window):

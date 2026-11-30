@@ -7,8 +7,9 @@ section 8.10.19). Each behaviour keeps one case in the real main window
 (``test_*_in_the_main_window``, and the spin-button test), which pins that wiring.
 """
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from itertools import pairwise
+from zoneinfo import ZoneInfo
 
 import pytest
 from PyQt6.QtCore import QEvent, QPoint, QPointF, Qt
@@ -293,3 +294,16 @@ def test_wheel_steps_in_the_main_window(main_window):
     test_wheel_uses_the_same_chronological_step(
         main_window, "date", QDateTimeEdit.Section.DaySection,
         "2026-10-31T12:15", "2026-11-01T12:15")
+
+
+def test_arrow_step_into_the_berlin_spring_gap_in_the_main_window(main_window, qtbot):
+    """The plan's own zone, named explicitly, so the result does not hang on the runner's
+    zone: Europe/Berlin skips 02:00-03:00 on 29 March 2026. The step lands on the wall
+    reading 02:00 (the picker's reading, ADR-053), which is the instant 01:00 UTC."""
+    main_window._project_manager.set_location(
+        {"latitude": 52.52, "longitude": 13.405, "timezone": "Europe/Berlin"})
+    assert main_window._sim_clock.tz == ZoneInfo("Europe/Berlin")
+    test_arrow_steps_carry_and_borrow_the_complete_wall_reading(
+        main_window, qtbot, "time", QDateTimeEdit.Section.MinuteSection,
+        "2026-03-29T01:59", Qt.Key.Key_Up, "2026-03-29T02:00")
+    assert main_window._sim_clock.utc == datetime(2026, 3, 29, 1, 0, tzinfo=UTC)
