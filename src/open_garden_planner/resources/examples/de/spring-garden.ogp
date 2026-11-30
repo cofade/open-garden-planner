@@ -592,7 +592,8 @@
           "p_demand": "medium",
           "k_demand": "high",
           "permaculture_layer": "sub_canopy",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "PRDO"
         },
         "plant_instance": {
           "planting_date": "2025-10-25",
@@ -11021,7 +11022,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "ALSC"
         },
         "plant_instance": {
           "planting_date": "2023-04-22"
@@ -11095,7 +11097,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "ALSC"
         },
         "plant_instance": {
           "planting_date": "2023-04-22"
@@ -11169,7 +11172,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "ALSC"
         },
         "plant_instance": {
           "planting_date": "2023-04-22"

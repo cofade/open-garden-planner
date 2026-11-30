@@ -1115,7 +1115,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "BROL"
         },
         "plant_instance": {
           "planting_date": "2026-04-15"
@@ -1178,7 +1179,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-04-15"

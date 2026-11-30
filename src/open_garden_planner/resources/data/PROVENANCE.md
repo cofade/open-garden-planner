@@ -76,6 +76,10 @@ committed):
   (cultivar and hybrid names such as `Fragaria ananassa`) are listed by the importer's dry
   run; `--check` fails when the file is not what the import produces. A record whose symbol
   could not be verified against the checklist carries none.
+  Observed on 2026-11-30: 116 of 123 records matched, 7 unmatched; the import added 28
+  symbols and changed none (the five already corrected stay as they were). `Pastinaca sativa`
+  is in the importer's `EXCLUDED_TAXA`: the checklist's only row for it (`PASA2`) is the
+  wild parsnip, so the cultivated parsnip carries no symbol (it would otherwise be the 29th).
   Family, genus and cycle were already present, so nothing else changed.
 - **State checklist**: the Downloads page offers per-state lists only to "NRCS personnel and
   cooperators", and `DocumentLibrary/Txt/AZ_NRCS_csv.txt` is not served publicly (the host

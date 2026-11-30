@@ -54,6 +54,10 @@ DEFAULT_DELAY_S = 2.0
 IMPORT_OWNED = ("usda_symbol", "usda_duration", "usda_growth_habit",
                 "usda_native_status", "usda_state_presence")
 
+#: Taxa that take no USDA symbol: USDA's only row for Pastinaca sativa (PASA2) is the wild
+#: parsnip, not the cultivated crop the bundled record stands for.
+EXCLUDED_TAXA = frozenset({"pastinaca sativa"})
+
 # Header spellings seen in the PLANTS and GRIN downloads (case-insensitive).
 _PLANTS_HEADERS = {
     "symbol": ("symbol", "accepted symbol"),
@@ -256,6 +260,8 @@ def merge_all(
     for record in data["plants"]:
         key = normalize_name(record["scientific_name"])
         p, g = plants.get(key), grin.get(key)
+        if key in EXCLUDED_TAXA:
+            p = None
         if not p and not g:
             unmatched.append(record["scientific_name"])
             continue

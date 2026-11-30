@@ -212,3 +212,19 @@ def test_check_mode_fails_on_drift_and_never_writes(imp: ModuleType, tmp_path: P
     assert species.read_bytes() == before
     assert imp.main([*base, "--write"]) == 0
     assert imp.main([*base, "--check"]) == 0  # in step now
+
+
+def test_a_crop_whose_only_row_is_the_wild_plant_gets_no_symbol(imp: ModuleType) -> None:
+    csv = (
+        '"Symbol","Synonym Symbol","Scientific Name with Author","Common Name","Family"\n'
+        '"PASA2","","Pastinaca sativa L.","wild parsnip","Apiaceae"\n'
+        '"OLEU","","Olea europaea L.","common olive","Oleaceae"\n'
+    )
+    plants = imp.parse_plants(csv)
+    data = {"plants": [{"scientific_name": "Pastinaca sativa"},
+                       {"scientific_name": "Olea europaea"}]}
+    changes, unmatched = imp.merge_all(data, plants, {}, None)
+    assert "usda_symbol" not in data["plants"][0]
+    assert data["plants"][1]["usda_symbol"] == "OLEU"
+    assert unmatched == ["Pastinaca sativa"]
+    assert "Pastinaca sativa" not in changes

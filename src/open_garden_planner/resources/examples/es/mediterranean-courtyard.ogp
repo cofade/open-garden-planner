@@ -773,7 +773,8 @@
           "p_demand": "low",
           "k_demand": "medium",
           "permaculture_layer": "sub_canopy",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "OLEU"
         },
         "plant_instance": {
           "planting_date": "2026-03-01",
@@ -892,7 +893,8 @@
           "p_demand": "low",
           "k_demand": "medium",
           "permaculture_layer": "sub_canopy",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "TRFO3"
         },
         "plant_instance": {
           "planting_date": "2026-03-01",

@@ -708,7 +708,8 @@
           "p_demand": "low",
           "k_demand": "low",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "ORVU"
         },
         "plant_instance": {
           "planting_date": "2026-04-15",
@@ -779,7 +780,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "ALSC"
         },
         "plant_instance": {
           "planting_date": "2026-04-15",
@@ -1024,7 +1026,8 @@
           "p_demand": "low",
           "k_demand": "low",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "IRGE"
         },
         "plant_instance": {
           "planting_date": "2026-04-15",
@@ -1146,7 +1149,8 @@
           "permaculture_layer": "herbaceous",
           "functions": [
             "pollinator_attractor"
-          ]
+          ],
+          "usda_symbol": "SYNO3"
         },
         "plant_instance": {
           "planting_date": "2026-04-15",
@@ -2380,7 +2384,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "BROL"
         },
         "plant_instance": {
           "planting_date": "2026-04-15"
@@ -2447,7 +2452,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "BROL"
         },
         "plant_instance": {
           "planting_date": "2026-04-15"
@@ -2580,7 +2586,8 @@
           "p_demand": "high",
           "k_demand": "high",
           "permaculture_layer": "root",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "DACA6"
         },
         "plant_instance": {
           "planting_date": "2026-04-15"
@@ -2810,7 +2817,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "CUPE"
         },
         "plant_instance": {
           "planting_date": "2026-04-15"
@@ -3152,7 +3160,8 @@
           "p_demand": "medium",
           "k_demand": "medium",
           "permaculture_layer": "herbaceous",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "ALSC"
         },
         "plant_instance": {
           "planting_date": "2026-04-15"
@@ -4010,7 +4019,8 @@
           "p_demand": "medium",
           "k_demand": "high",
           "permaculture_layer": "shrub",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RUID"
         },
         "plant_instance": {
           "planting_date": "2026-04-15",
@@ -4121,7 +4131,8 @@
           "p_demand": "medium",
           "k_demand": "high",
           "permaculture_layer": "shrub",
-          "functions": []
+          "functions": [],
+          "usda_symbol": "RIUV80"
         },
         "plant_instance": {
           "planting_date": "2026-04-15",
