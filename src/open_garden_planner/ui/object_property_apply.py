@@ -719,8 +719,8 @@ def _validate_with_preset(
         raise PropertyRefused(
             "not_applicable",
             f"With path_fence_style {preset['path_fence_style']} the line has no "
-            f"{lost[0]!r}; only {', '.join(sorted(TEXTURED_PATH_STYLES))} carry a pattern "
-            "transform.",
+            f"{', '.join(lost)}; only {', '.join(sorted(TEXTURED_PATH_STYLES))} carry a "
+            "pattern transform.",
         )
     rest = validate_request(after, others)
     return after, {key: (preset | rest)[key] for key in values}

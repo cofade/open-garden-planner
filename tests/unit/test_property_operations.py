@@ -279,6 +279,14 @@ def test_a_key_that_depends_on_the_style_is_checked_against_the_preset(ctx: OpCo
     assert refused.value.code == "not_applicable"
     assert _state(ctx, gravel) == before and ctx.command_manager.undo_depth == 1
 
+    with pytest.raises(PropertyRefused) as refused:  # every lost key is named, as plain text
+        ops.set_object_properties(ctx, item_ids=[_id(gravel)], properties={
+            "path_fence_style": "NONE", "fill_pattern_scale": 2.0,
+            "fill_pattern_angle_deg": 10})
+    message = str(refused.value)
+    assert "fill_pattern_scale" in message and "fill_pattern_angle_deg" in message
+    assert "'" not in message
+
 
 # ── change_object_type ──────────────────────────────────────────────────────
 
