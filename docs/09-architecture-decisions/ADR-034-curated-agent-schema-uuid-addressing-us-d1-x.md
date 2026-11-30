@@ -342,6 +342,7 @@ agent eyes), `tests/unit/test_forge_agent_eyes.py` (upgrade only), and the rende
 ADR-084 (epic #810) records the owner's decision of 2026-11-09 that `save_plan`,
 `export_pdf`, `export_dxf` and `export_csv` move behind the write token. Issue #812
 implements it; until it merges they stay open as described in this ADR's D1.4 addendum.
+(Superseded by the next addendum: #812 has merged and the four tools need the token.)
 
 ## ADR-034 addendum: the file-writing tools are behind the write token (#812)
 

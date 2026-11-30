@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 def register(r: Registrar, providers: AgentProviders) -> None:
     """Register the file tools on ``r``."""
 
-    @r.tool(effect="file", gate="write_token", toolset="files", destructive=True)
+    @r.tool(effect="file", gate="write_token", toolset="files", additive=False, idempotent=False)
     async def save_plan(file_path: str | None = None) -> ExportResult:
         """Save the live plan to its ``.ogp`` file (Save), or to a new path (Save As).
 
@@ -47,7 +47,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         result = await anyio.to_thread.run_sync(lambda: providers.call("save_plan", file_path))
         return ExportResult(**result)
 
-    @r.tool(effect="file", gate="write_token", toolset="files", destructive=True)
+    @r.tool(effect="file", gate="write_token", toolset="files", additive=False, idempotent=True)
     async def export_pdf(
         file_path: str | None = None,
         paper_size: Literal["A4", "A3", "Letter", "Legal"] = "A4",
@@ -66,7 +66,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         )
         return ExportResult(**result)
 
-    @r.tool(effect="file", gate="write_token", toolset="files", destructive=True)
+    @r.tool(effect="file", gate="write_token", toolset="files", additive=False, idempotent=True)
     async def export_dxf(file_path: str | None = None) -> ExportResult:
         """Export the plan to a DXF drawing (visible, non-construction items only).
 
@@ -77,7 +77,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         result = await anyio.to_thread.run_sync(lambda: providers.call("export_dxf", file_path))
         return ExportResult(**result)
 
-    @r.tool(effect="file", gate="write_token", toolset="files", destructive=True)
+    @r.tool(effect="file", gate="write_token", toolset="files", additive=False, idempotent=True)
     async def export_csv(
         kind: Literal["shopping_list", "harvest"] = "shopping_list",
         file_path: str | None = None,
@@ -97,7 +97,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
 
     if r.writes_active:
 
-        @r.tool(effect="plan_write", gate="write_token", toolset="files", destructive=True)
+        @r.tool(effect="plan_write", gate="write_token", toolset="files",
+                additive=False, idempotent=False)
         async def new_plan(
             width_cm: float | None = None,
             height_cm: float | None = None,
@@ -134,7 +135,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             )
             return PlanLifecycleResult(**result)
 
-        @r.tool(effect="plan_write", gate="write_token", toolset="files", destructive=True)
+        @r.tool(effect="plan_write", gate="write_token", toolset="files",
+                additive=False, idempotent=False)
         async def open_plan(file_path: str, force: bool = False) -> PlanLifecycleResult:
             """Load an existing ``.ogp`` garden plan from disk.
 

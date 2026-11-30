@@ -104,6 +104,35 @@
         "name": "Open Garden Planner",
         "website_url": null
       },
+      "tool_order": [
+        "get_plan_summary",
+        "list_creatable_types",
+        "get_diagnostics",
+        "list_objects",
+        "get_object",
+        "objects_in_region",
+        "objects_in",
+        "plants_in_bed",
+        "nearest_objects",
+        "measure_distance",
+        "get_geometry",
+        "list_layers",
+        "get_history",
+        "suggest_companions",
+        "find_compatible_sets",
+        "find_sets_for_bed",
+        "check_placement",
+        "get_succession_plan",
+        "find_succession_gaps",
+        "suggest_succession",
+        "get_tasks",
+        "get_task_calendar",
+        "get_soil_status",
+        "recommend_amendments",
+        "get_soil_mismatches",
+        "render_canvas_image",
+        "render_3d_view"
+      ],
       "tools": [
         {
           "annotations": {
@@ -4382,6 +4411,67 @@
         "name": "Open Garden Planner",
         "website_url": null
       },
+      "tool_order": [
+        "get_plan_summary",
+        "list_creatable_types",
+        "get_diagnostics",
+        "list_objects",
+        "get_object",
+        "objects_in_region",
+        "objects_in",
+        "plants_in_bed",
+        "nearest_objects",
+        "measure_distance",
+        "create_object",
+        "move_object",
+        "set_object_position",
+        "delete_object",
+        "arrange_object",
+        "get_geometry",
+        "resize_object",
+        "rotate_object",
+        "set_vertex",
+        "add_vertex",
+        "delete_vertex",
+        "list_layers",
+        "set_object_layer",
+        "create_layer",
+        "rename_layer",
+        "delete_layer",
+        "set_active_layer",
+        "set_layer_property",
+        "reorder_layers",
+        "get_history",
+        "undo",
+        "redo",
+        "suggest_companions",
+        "find_compatible_sets",
+        "find_sets_for_bed",
+        "check_placement",
+        "get_succession_plan",
+        "find_succession_gaps",
+        "suggest_succession",
+        "get_tasks",
+        "get_task_calendar",
+        "get_soil_status",
+        "recommend_amendments",
+        "get_soil_mismatches",
+        "set_succession_plan",
+        "add_manual_task",
+        "edit_manual_task",
+        "delete_manual_task",
+        "record_soil_test",
+        "set_species",
+        "set_parent_bed",
+        "save_plan",
+        "export_pdf",
+        "export_dxf",
+        "export_csv",
+        "new_plan",
+        "open_plan",
+        "render_canvas_image",
+        "render_3d_view"
+      ],
       "tools": [
         {
           "annotations": {
@@ -4477,7 +4567,7 @@
         },
         {
           "annotations": {
-            "destructiveHint": false,
+            "destructiveHint": true,
             "idempotentHint": false,
             "openWorldHint": false,
             "readOnlyHint": false
@@ -4802,7 +4892,7 @@
         },
         {
           "annotations": {
-            "destructiveHint": false,
+            "destructiveHint": true,
             "idempotentHint": false,
             "openWorldHint": false,
             "readOnlyHint": false
@@ -5235,7 +5325,7 @@
         },
         {
           "annotations": {
-            "destructiveHint": false,
+            "destructiveHint": true,
             "idempotentHint": false,
             "openWorldHint": false,
             "readOnlyHint": false
@@ -5978,7 +6068,7 @@
         {
           "annotations": {
             "destructiveHint": true,
-            "idempotentHint": false,
+            "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": false
           },
@@ -6288,7 +6378,7 @@
         {
           "annotations": {
             "destructiveHint": true,
-            "idempotentHint": false,
+            "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": false
           },
@@ -6344,7 +6434,7 @@
         {
           "annotations": {
             "destructiveHint": true,
-            "idempotentHint": false,
+            "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": false
           },
@@ -6968,8 +7058,8 @@
         },
         {
           "annotations": {
-            "destructiveHint": false,
-            "idempotentHint": false,
+            "destructiveHint": true,
+            "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": false
           },
@@ -7066,7 +7156,7 @@
         {
           "annotations": {
             "destructiveHint": true,
-            "idempotentHint": false,
+            "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": false
           },
@@ -7156,7 +7246,7 @@
         {
           "annotations": {
             "destructiveHint": true,
-            "idempotentHint": false,
+            "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": false
           },
@@ -7237,7 +7327,7 @@
         {
           "annotations": {
             "destructiveHint": true,
-            "idempotentHint": false,
+            "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": false
           },
@@ -10024,7 +10114,7 @@
         },
         {
           "annotations": {
-            "destructiveHint": false,
+            "destructiveHint": true,
             "idempotentHint": false,
             "openWorldHint": false,
             "readOnlyHint": false
@@ -11906,7 +11996,7 @@
         },
         {
           "annotations": {
-            "destructiveHint": false,
+            "destructiveHint": true,
             "idempotentHint": false,
             "openWorldHint": false,
             "readOnlyHint": false
@@ -11958,8 +12048,8 @@
         },
         {
           "annotations": {
-            "destructiveHint": false,
-            "idempotentHint": false,
+            "destructiveHint": true,
+            "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": false
           },
@@ -12460,8 +12550,8 @@
         },
         {
           "annotations": {
-            "destructiveHint": false,
-            "idempotentHint": false,
+            "destructiveHint": true,
+            "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": false
           },
@@ -12517,8 +12607,8 @@
         },
         {
           "annotations": {
-            "destructiveHint": false,
-            "idempotentHint": false,
+            "destructiveHint": true,
+            "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": false
           },
@@ -12863,7 +12953,7 @@
         },
         {
           "annotations": {
-            "destructiveHint": false,
+            "destructiveHint": true,
             "idempotentHint": false,
             "openWorldHint": false,
             "readOnlyHint": false
@@ -13264,7 +13354,7 @@
         },
         {
           "annotations": {
-            "destructiveHint": false,
+            "destructiveHint": true,
             "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": false
@@ -13574,7 +13664,7 @@
         },
         {
           "annotations": {
-            "destructiveHint": false,
+            "destructiveHint": true,
             "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": false
@@ -13920,7 +14010,7 @@
         },
         {
           "annotations": {
-            "destructiveHint": false,
+            "destructiveHint": true,
             "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": false
@@ -14235,7 +14325,7 @@
         },
         {
           "annotations": {
-            "destructiveHint": false,
+            "destructiveHint": true,
             "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": false
@@ -14555,7 +14645,7 @@
         },
         {
           "annotations": {
-            "destructiveHint": false,
+            "destructiveHint": true,
             "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": false
@@ -14877,7 +14967,7 @@
         },
         {
           "annotations": {
-            "destructiveHint": false,
+            "destructiveHint": true,
             "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": false
@@ -15205,7 +15295,7 @@
         {
           "annotations": {
             "destructiveHint": true,
-            "idempotentHint": true,
+            "idempotentHint": false,
             "openWorldHint": false,
             "readOnlyHint": false
           },
@@ -15542,7 +15632,7 @@
         },
         {
           "annotations": {
-            "destructiveHint": false,
+            "destructiveHint": true,
             "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": false
@@ -16090,7 +16180,7 @@
         },
         {
           "annotations": {
-            "destructiveHint": false,
+            "destructiveHint": true,
             "idempotentHint": false,
             "openWorldHint": false,
             "readOnlyHint": false
@@ -16246,6 +16336,35 @@
         "name": "Open Garden Planner",
         "website_url": null
       },
+      "tool_order": [
+        "get_plan_summary",
+        "list_creatable_types",
+        "get_diagnostics",
+        "list_objects",
+        "get_object",
+        "objects_in_region",
+        "objects_in",
+        "plants_in_bed",
+        "nearest_objects",
+        "measure_distance",
+        "get_geometry",
+        "list_layers",
+        "get_history",
+        "suggest_companions",
+        "find_compatible_sets",
+        "find_sets_for_bed",
+        "check_placement",
+        "get_succession_plan",
+        "find_succession_gaps",
+        "suggest_succession",
+        "get_tasks",
+        "get_task_calendar",
+        "get_soil_status",
+        "recommend_amendments",
+        "get_soil_mismatches",
+        "render_canvas_image",
+        "render_3d_view"
+      ],
       "tools": [
         {
           "annotations": {

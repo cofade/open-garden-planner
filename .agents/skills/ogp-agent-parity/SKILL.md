@@ -169,7 +169,8 @@ File: `src/open_garden_planner/agent_api/tools/<domain>.py`, inside
 from `agent_api/tools/layers.py`:
 
 ```python
-        @r.tool(effect="plan_write", gate="write_token", toolset="core")
+        @r.tool(effect="plan_write", gate="write_token", toolset="core",
+                additive=False, idempotent=True)
         async def reorder_layers(layer_ids: list[str]) -> LayerOrderResult:
             """Put the plan's layers in a new stacking order (one undoable step).
 
@@ -188,8 +189,14 @@ from `agent_api/tools/layers.py`:
 ```
 
 - `effect` and `gate` are the operation's; `toolset` is one of `core`, `cad`, `garden`,
-  `library`, `files`, `view`, `settings`; add `destructive=True` if it removes something,
-  replaces the document or a whole record, or can overwrite a file.
+  `library`, `files`, `view`, `settings`. A changing tool must also state `additive=` and
+  `idempotent=` (the registrar refuses it otherwise; ADR-084's review-of-#812 addendum).
+  `additive=True` only when it adds and changes nothing that exists (`destructiveHint` is
+  `not additive`); `idempotent=True` only when the same call repeated right after leaves the
+  plan, files, app data and view as the first left it (a refused repeat counts as no change).
+  When in doubt, both are `False`. Add the tool to the hand-written sets in
+  `tests/unit/test_agent_api_registry.py`; an idempotent layer tool also gets a repeat in
+  `tests/integration/test_agent_api_idempotent_hints.py`.
 - The handler is `async def` and leaves the event loop with `anyio.to_thread.run_sync`.
 - Every type in the signature must be a module-level name of the tool module (the SDK reads
   the annotations with that module's globals). The return model lives in
@@ -197,7 +204,7 @@ from `agent_api/tools/layers.py`:
   write tool's published output schema. Use an existing model, or add a new one, as
   `LayerOrderResult` was.
 - The tool name is `verb_noun`; a plural noun means it takes `item_ids` and is still one
-  undo step; a `set_...` tool must be idempotent. Parameters flat, optional where sensible.
+  undo step. Parameters flat, optional where sensible.
 
 ### Step 5. Unit tests
 

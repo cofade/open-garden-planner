@@ -1219,11 +1219,93 @@ def is_stale(client_id: ClientId, expected_url: str, name: str = SERVER_NAME) ->
     write-capable URL alone reported a deliberately read-only client as stale
     forever, with the write credential as the only offered remedy — so the rule
     lives here and the dialog delegates, rather than existing twice.
+
+    A ``toolsets`` filter in the registration (``&toolsets=core``, #812) is the
+    user's own choice of a shorter tool list, not drift, so it is left out of the
+    comparison; the token is NOT ignored (a rotated one is exactly what this
+    reports). The URLs are compared parsed, so the order of the query parameters
+    does not matter.
     """
     current = registered_url(client_id, name)
     if current is None:
         return False
-    return current not in (expected_url, read_only_url(expected_url))
+    registered = _comparable_url(current)
+    return registered not in (
+        _comparable_url(expected_url),
+        _comparable_url(read_only_url(expected_url)),
+    )
+
+
+#: The query parameter a client may add to narrow its tool list (#812, ADR-084).
+TOOLSETS_PARAM = "toolsets"
+
+#: What a toolset name may look like when OGP carries it from a registration into
+#: a config file or a command line. The server's names are lowercase words; the
+#: registration is another program's file, so anything else is dropped.
+_TOOLSET_NAME = re.compile(r"[A-Za-z0-9_-]+")
+
+
+def _comparable_url(url: str) -> tuple[str, str, str, tuple[tuple[str, str], ...]]:
+    """``url`` as (scheme, host, path, sorted query) without any ``toolsets``."""
+    parts = urllib.parse.urlsplit(url)
+    query = tuple(
+        sorted(
+            (k, v)
+            for k, v in urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
+            if k != TOOLSETS_PARAM
+        )
+    )
+    return parts.scheme.lower(), parts.netloc.lower(), parts.path, query
+
+
+def registered_toolsets(url: str | None) -> str | None:
+    """The ``toolsets`` filter of a registered URL, cleaned, or ``None``.
+
+    Several ``toolsets`` parameters are joined, as the server joins them; names
+    are stripped, and a name that is not a plain word is dropped, because the
+    value came out of another program's config file and goes back into one (or
+    onto a command line). ``None`` when there is no usable name.
+    """
+    if not url:
+        return None
+    names: list[str] = []
+    query = urllib.parse.urlsplit(url).query
+    for key, value in urllib.parse.parse_qsl(query, keep_blank_values=True):
+        if key != TOOLSETS_PARAM:
+            continue
+        for raw in value.split(","):
+            name = raw.strip()
+            if _TOOLSET_NAME.fullmatch(name) and name not in names:
+                names.append(name)
+    return ",".join(names) or None
+
+
+def url_with_toolsets(url: str, toolsets: str | None) -> str:
+    """``url`` carrying ``toolsets=<toolsets>`` (replacing any), or unchanged when
+    ``toolsets`` is empty. The value is cleaned as :func:`registered_toolsets` does."""
+    cleaned = registered_toolsets(f"?{TOOLSETS_PARAM}={toolsets}") if toolsets else None
+    if cleaned is None:
+        return url
+    parts = urllib.parse.urlsplit(url)
+    query = [
+        (k, v)
+        for k, v in urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
+        if k != TOOLSETS_PARAM
+    ]
+    query.append((TOOLSETS_PARAM, cleaned))
+    return urllib.parse.urlunsplit(
+        parts._replace(query=urllib.parse.urlencode(query, safe=","))
+    )
+
+
+def _is_batch_shim(exe: str) -> bool:
+    """A ``.cmd``/``.bat`` client CLI, which Windows runs through ``cmd.exe``.
+
+    ``cmd.exe`` reads an unquoted ``&`` in an argument as a command separator, and
+    ``subprocess`` does not quote one, so a URL with two query parameters cannot be
+    handed to such a shim intact.
+    """
+    return Path(exe).suffix.lower() in {".cmd", ".bat"}
 
 
 # ---------------------------------------------------------------------------
@@ -1253,7 +1335,9 @@ def url_with_token(url: str, token: str | None) -> str:
         if k != "token"
     ]
     query.append(("token", token))
-    return urllib.parse.urlunsplit(parts._replace(query=urllib.parse.urlencode(query)))
+    return urllib.parse.urlunsplit(
+        parts._replace(query=urllib.parse.urlencode(query, safe=","))
+    )
 
 
 def read_only_url(url: str) -> str:
@@ -1606,6 +1690,7 @@ def install_to_client(
     url: str,
     name: str = SERVER_NAME,
     token: str | None = None,
+    toolsets: str | None = None,
 ) -> InstallResult:
     """Register ``url`` under ``name`` in the given client's config.
 
@@ -1618,11 +1703,21 @@ def install_to_client(
     server URL (see :func:`url_with_token`); without it the client can still
     use all read tools.
 
+    ``toolsets`` (the filter of the registration being replaced, read with
+    :func:`registered_toolsets`) is carried into the new URL, so a re-install does
+    not silently widen a client's tool list (#812). The one exception is a client
+    CLI that is a ``.cmd``/``.bat`` shim whose final argv would hold an ``&`` (the
+    filter plus a token in the URL): ``cmd.exe`` splits on it, so the filter is left
+    out and the result's ``detail`` says what to add by hand. With no token, or the
+    token in a header, the URL has one parameter and the filter is carried.
+
     Raises ``ValueError`` for an unknown ``client_id`` (a programming error,
     not a runtime condition the caller should handle) — everything else comes
     back as an ``InstallResult`` so a failed install never raises into the UI.
     """
     target = get_target(client_id)
+    toolsets = registered_toolsets(f"?{TOOLSETS_PARAM}={toolsets}") if toolsets else None
+    filtered_url = url_with_toolsets(url, toolsets)
 
     if not target.supports_local_http:
         return InstallResult(
@@ -1706,7 +1801,7 @@ def install_to_client(
             backup = _merge_into_config(
                 path,
                 name=name,
-                entry=target.entry(url, token, use_header),
+                entry=target.entry(filtered_url, token, use_header),
                 container_key=target.container_key,
                 syntax=target.syntax,
                 replace_on_parse_error=replace_on_parse_error,
@@ -1746,7 +1841,18 @@ def install_to_client(
             ", ".join(target.cli_required_flags),
         )
         argv_for = target.legacy_cli_argv
-    add_args = argv_for(name, url, token, use_header)
+    add_args = argv_for(name, filtered_url, token, use_header)
+    filter_note = ""
+    # Only the FINAL argv decides: with no token (or the token in a header) the
+    # filtered URL has a single query parameter and no ``&``, and cmd.exe takes it.
+    if toolsets and _is_batch_shim(exe) and any("&" in arg for arg in add_args):
+        add_args = argv_for(name, url, token, use_header)
+        filter_note = (
+            f" The tool filter of the previous registration was not carried over: "
+            f"{target.display_name}'s command is a Windows batch file, which cannot "
+            f"take a URL with two parameters. Add '&{TOOLSETS_PARAM}={toolsets}' to "
+            f"the URL in its config by hand to keep it."
+        )
 
     # Every module docstring/ADR-035 promise is "a failed install never raises
     # into the UI" — the CLI can hang (first-run login prompt, network stall)
@@ -1761,7 +1867,9 @@ def install_to_client(
         result = _run_client_cli(exe, add_args)
         if result.returncode == 0:
             return InstallResult(
-                client_id=client_id, success=True, detail=plain_cli_output(result.stdout)
+                client_id=client_id,
+                success=True,
+                detail=plain_cli_output(result.stdout) + filter_note,
             )
 
         stderr = result.stderr.strip()
@@ -1777,7 +1885,9 @@ def install_to_client(
                     retry = _run_client_cli(exe, add_args)
                     if retry.returncode == 0:
                         return InstallResult(
-                            client_id=client_id, success=True, detail=plain_cli_output(retry.stdout)
+                            client_id=client_id,
+                            success=True,
+                            detail=plain_cli_output(retry.stdout) + filter_note,
                         )
                     stderr = (
                         f"Removed the existing entry but could not re-add it: "

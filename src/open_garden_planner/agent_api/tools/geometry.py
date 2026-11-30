@@ -46,7 +46,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
 
     if r.writes_active:
 
-        @r.tool(effect="plan_write", gate="write_token", toolset="cad")
+        @r.tool(effect="plan_write", gate="write_token", toolset="cad",
+                additive=False, idempotent=True)
         async def resize_object(
             item_id: str,
             width: float | None = None,
@@ -99,7 +100,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             )
             return WriteResult(**result)
 
-        @r.tool(effect="plan_write", gate="write_token", toolset="cad")
+        @r.tool(effect="plan_write", gate="write_token", toolset="cad",
+                additive=False, idempotent=False)
         async def rotate_object(
             item_id: str, angle: float, relative: bool = False
         ) -> WriteResult:
@@ -142,7 +144,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             )
             return WriteResult(**result)
 
-        @r.tool(effect="plan_write", gate="write_token", toolset="cad")
+        @r.tool(effect="plan_write", gate="write_token", toolset="cad",
+                additive=False, idempotent=True)
         async def set_vertex(
             item_id: str, index: int, x: float, y: float
         ) -> WriteResult:
@@ -173,7 +176,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             )
             return WriteResult(**result)
 
-        @r.tool(effect="plan_write", gate="write_token", toolset="cad")
+        @r.tool(effect="plan_write", gate="write_token", toolset="cad",
+                additive=False, idempotent=False)
         async def add_vertex(
             item_id: str, index: int, x: float, y: float
         ) -> WriteResult:
@@ -200,7 +204,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             )
             return WriteResult(**result)
 
-        @r.tool(effect="plan_write", gate="write_token", toolset="cad", destructive=True)
+        @r.tool(effect="plan_write", gate="write_token", toolset="cad",
+                additive=False, idempotent=False)
         async def delete_vertex(item_id: str, index: int) -> WriteResult:
             """Delete one polygon/polyline vertex (exactly one undo step).
 

@@ -38,7 +38,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
 
     if r.writes_active:
 
-        @r.tool(effect="plan_write", gate="write_token", toolset="core")
+        @r.tool(effect="plan_write", gate="write_token", toolset="core",
+                additive=False, idempotent=False)
         async def undo() -> HistoryResult:
             """Undo exactly one command on the global GUI-shared history stack.
 
@@ -52,7 +53,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             result = await anyio.to_thread.run_sync(lambda: providers.call("undo"))
             return HistoryResult(**result)
 
-        @r.tool(effect="plan_write", gate="write_token", toolset="core")
+        @r.tool(effect="plan_write", gate="write_token", toolset="core",
+                additive=False, idempotent=False)
         async def redo() -> HistoryResult:
             """Redo exactly one command on the global GUI-shared history stack.
 

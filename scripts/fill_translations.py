@@ -2909,11 +2909,15 @@ _D20_TRANSLATIONS: dict[str, dict[str, str]] = {
             "Bearbeiten bleibt aus, sofern Sie es unten nicht aktivieren.",
         "Allow AI assistants to edit the plan":
             "KI-Assistenten das Bearbeiten des Plans erlauben",
-        "Let connected assistants move and delete objects. Each edit is a "
-        "single undo step. Requires the token below; off by default.":
-            "Verbundene Assistenten dürfen Objekte verschieben und löschen. Jede "
-            "Änderung ist ein einzelner Rückgängig-Schritt. Erfordert das Token "
-            "unten; standardmäßig aus.",
+        "Let connected assistants edit the plan (move, add and delete "
+        "objects), save the project and write export files (PDF, DXF, "
+        "CSV). Each plan edit is a single undo step. Requires the token "
+        "below; off by default.":
+            "Verbundene Assistenten dürfen den Plan bearbeiten (Objekte "
+            "verschieben, hinzufügen und löschen), das Projekt speichern und "
+            "Exportdateien (PDF, DXF, CSV) schreiben. Jede Planänderung ist ein "
+            "einzelner Rückgängig-Schritt. Erfordert das Token unten; "
+            "standardmäßig aus.",
         "The access token an assistant must present to edit the plan. "
         '"Connect AI Assistant…" hands it to the client for you.':
             "Das Zugriffstoken, das ein Assistent zum Bearbeiten des Plans "

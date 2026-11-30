@@ -38,7 +38,7 @@ checks rather than reviewer memory to keep it that way.
 | Parity | An agent must reach the **same outcome with the same undo granularity** as a user. It does not imitate gestures: it passes ids and values where a user drags or picks. |
 | Operations layer | Every user action is an **operation**: one plain function that receives ids and values, performs the change as exactly one undo step, and returns a result. It never reads the current selection and never opens a window. The registry of operations is the Qt-free module `core/operations.py`. The bodies live in `ui/operations/<domain>.py`: they need the scene, so they cannot be in `agent_api` (which may not import `ui`), and GUI code must call them, so they cannot be in `app`. A GUI handler collects input from the selection or a dialog and calls the operation; an MCP tool checks its input and calls the same operation. Because `agent_api` may not import `ui`, a tool reaches the operation by its id in the `core/operations.py` registry, and `app/agent_host.py`, shrunk to a dispatcher, runs the registered body on the main thread. Issue #813 builds this path once; no tool gets a private route. |
 | Tool metadata | Every tool has two separate fields: **`effect`** (read / plan write / app data / view / file / network) and **`gate`** (open / write token). They are separate because the effect does not determine the gate: today some tools write files without the token. Every tool also carries MCP `ToolAnnotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), so a client can ask the user before a risky call. `tests/unit/test_agent_api_sdk_contract.py` pins that the installed SDK accepts them. |
-| Naming | `verb_noun`. A plural noun means the tool takes `item_ids` and is still one undo step. `set_...` tools are idempotent. Parameters are flat and optional; no `oneOf` unions. |
+| Naming | `verb_noun`. A plural noun means the tool takes `item_ids` and is still one undo step. `set_...` tools are idempotent (superseded by the #812 addendum below: idempotency is declared per tool, not read off the name). Parameters are flat and optional; no `oneOf` unions. |
 | Tool budget | About **110 tools** in total (confirmed by the owner, 2026-11-09). One table-driven tool (`set_object_properties`, `set_app_setting`, `set_view_state`) is preferred over many near-identical ones; elsewhere one tool per shape of parameters. |
 | Toolsets | Tools belong to named groups: **core, cad, garden, library, files, view, settings** (names confirmed by the owner, 2026-11-09). A client may ask for a subset in its connect URL; the default is all tools. This is a convenience for small clients, **not a security boundary**. |
 | Gates | Seven gates, each a test in the required "Test" check, each with a test proving it fails on a planted violation. **G1**: commands are constructed and pushed onto the undo stack only inside `ui/operations/`; old sites are counted and the count may only go down. **G2**: the same for changes that bypass the undo stack (`ProjectManager` setters, `mark_dirty`, writes to app-wide libraries and to settings). **G3**: the generic property command is used only from one shared property table. **G4**: every operation has an MCP tool or a listed exemption; every tool's operation exists; unused exemptions fail. **G5**: every tool has a scenario run through a real MCP client; for writes the harness checks one undo step, that undo restores the plan, that redo re-applies it, and which commands really ran. **G6**: operations never reference dialogs or message boxes. **G7**: new menu entries, buttons, widget connections and key handlers declare the operation they trigger, or state that they are view-only and why; old undeclared sites are counted and the count may only go down. |
@@ -46,7 +46,7 @@ checks rather than reviewer memory to keep it that way.
 | Exemptions | An action that deliberately has no tool needs an entry with a category from a **closed list** and a written reason. CI fails when the list grows unless the pull request carries the GitHub label **`agent-parity-exemption`**, which only the owner applies; agents never apply it. The label is a visible barrier, not a lock: what counts is that the owner merges by hand. |
 | Never exposed | No tool may read or change the Agent API's own settings (enabled, port, allow writes, token) or any stored API key. An agent must never be able to give itself access. |
 | Compatibility | Existing tools keep their names, parameters, defaults, return types and description texts. Multi-object variants are new tools with plural names. The golden surface snapshot `tests/data/agent_api_surface.json` (written by `scripts/snapshot_agent_surface.py`, checked by `tests/unit/test_agent_api_surface.py`) lists every tool, resource and prompt as it goes on the wire, plus the server name and instructions, in three configurations (writes off; writes on with the token; writes switched on without a token, a `build_server` guard the app itself never reaches because it regenerates an empty token), so every change to that listing is visible in a pull request. It does not cover behaviour (what a call does, the per-call token check, transport security) or the initialize result; tool tests own those. It is valid for the toolchain it records (Python minor version, `mcp`, `pydantic`): Python 3.13 and later strip docstring indentation, which changes every multi-line description, so when the surface differs under a different toolchain the check says the difference may be the toolchain's instead of printing a diff; an identical surface passes whatever the toolchain. A regeneration caused only by a toolchain move (a lock refresh, a new CI Python) is allowed when the pull request says so, and is never combined with a source change to the surface. The one exception is the next row. |
-| File-writing tools | **Owner's decision, 2026-11-09: yes.** `save_plan`, `export_pdf`, `export_dxf` and `export_csv` move behind the write token. Reason: without the token, any local program can make the app overwrite a file at a path of its choosing. Consequence, stated plainly: **a client connected without the token can no longer save or export.** This is the epic's one deliberate breaking change. Issue #812 implements it; until then the snapshot records the four tools as open. |
+| File-writing tools | **Owner's decision, 2026-11-09: yes.** `save_plan`, `export_pdf`, `export_dxf` and `export_csv` move behind the write token. Reason: without the token, any local program can make the app overwrite a file at a path of its choosing. Consequence, stated plainly: **a client connected without the token can no longer save or export.** This is the epic's one deliberate breaking change. Issue #812 implements it; until then the snapshot records the four tools as open. (Superseded: done in #812, see the #812 addendum; the snapshot now records them on the write surface.) |
 | Delete with constraints | **Owner's decision, 2026-11-09: yes.** Deleting an object that has constraints becomes **one undo step**, in the GUI and for agents. Today it is one step per constraint plus one for the delete, while `delete_object`'s description already promises "one undoable step". Issue #813 implements it. |
 | Non-undoable operations | Session state (zoom, selection, theme) and app-wide data (seed inventory, plant lists) are not on the plan's undo stack. Their operations are declared non-undoable in the registry, and their tool descriptions say so. **This amends architecture-contract invariant 13** ("one agent operation = one undoable command"): it holds for plan writes; a declared non-undoable operation changes no plan data. |
 | GUI writes without undo | Plan data that the GUI changes today without an undo step (task status, garden location, canvas size, guides, crop rotation, find-and-replace of species, the background image) becomes undoable, for the user and the agent alike. |
@@ -78,7 +78,7 @@ object that has constraints becomes a single undo step in the GUI and the agent 
 - The snapshot test fails on any change to a tool, resource, prompt or the server instructions.
   An intended change is made with `--update` and shows up as a reviewable diff of
   `tests/data/agent_api_surface.json`.
-- Clients that connect without the token lose save and export once #812 lands.
+- Clients that connect without the token lose save and export once #812 lands. (Superseded: #812 has landed, so they have; see the #812 addendum.)
 - Invariant 13 of the architecture contract gains the non-undoable-operation clause above.
 - Gates G1, G2 and G7 start from committed baselines of old sites; the epic is done only when
   each count is zero (only listed live-preview exceptions remain).
@@ -92,21 +92,51 @@ Issue #812 implements the "Tool metadata" row and the "File-writing tools" decis
   `garden`, `files`, `render`, `resources`, `prompts`) with `register(r, providers)`, called by
   `build_server()` in that fixed order through the Qt-free `Registrar`
   (`agent_api/registry.py`). The order clients see in `list_tools` follows the modules (each
-  module's reads, then its writes) instead of the old "all reads, then all writes"; the golden
-  snapshot sorts by name and is unaffected.
-- **One decorator, three required fields.** `@r.tool(effect=..., gate=..., toolset=...)`, with
-  `destructive=True` where it applies, rather than separate read and write decorators: the gate
-  is then stated, not implied, and the same three words reach the operation registry of #813.
+  module's reads, then its writes) instead of the old "all reads, then all writes". The golden
+  snapshot keeps its entries sorted by name and, since the review of #812, also records that
+  listing order per configuration (`tool_order`), so a reordering is a visible change too.
+  The order changed on purpose in #812: before it, with writes on, `list_tools` gave all
+  reads and then all writes, and from #812 on it is grouped by tool module; `tool_order` in
+  the snapshot pins the new order from now on.
+- **One decorator, three required fields.** `@r.tool(effect=..., gate=..., toolset=...)`
+  rather than separate read and write decorators: the gate is then stated, not implied, and the
+  same three words reach the operation registry of #813. A tool that changes something also
+  states `additive=` and `idempotent=` (both required there, both refused on a read).
 - **Annotations, all four hints stated.** `readOnlyHint` = `effect == "read"`;
-  `destructiveHint` = `destructive`; `idempotentHint` = a read or a `set_...` tool;
-  `openWorldHint` = `effect == "network"`. Absent hints would read as "destructive" and "open
-  world" (the MCP defaults), so every tool states every hint.
-- **Destructive set.** The tools that remove something, replace the open document or a whole
-  stored record, or can overwrite a file: `delete_object`, `delete_layer`,
-  `delete_manual_task`, `delete_vertex`, `new_plan`, `open_plan`, `set_succession_plan` (it
-  replaces a bed's plan and deletes it with no entries) and the four file tools (an existing file
-  at the given path is overwritten without asking). This extends the issue's list of five by
-  `delete_vertex`, `set_succession_plan` and the file tools, for those reasons.
+  `destructiveHint` = a changing tool that is not `additive`; `idempotentHint` = a read or a
+  tool declared `idempotent`; `openWorldHint` = `effect == "network"`. Absent hints would read
+  as "destructive" and "open world" (the MCP defaults), so every tool states every hint.
+- **Additive, declared per tool (review of #812).** The MCP specification reads
+  `destructiveHint: false` as "performs only additive updates", so a first version that marked
+  only deletes, replacements and file writes destructive told clients that `move_object`,
+  `undo` or `rename_layer` only add. Now every changing tool is destructive unless it truly
+  only adds: `create_object`, `add_manual_task` and `record_soil_test` (it appends a record to
+  the history). Checked and not additive: `add_vertex` (on a bed the same undo step re-decides
+  which plants the reshaped bed holds, so it can unlink one), `create_layer` (it also switches
+  the active layer, the same session state `set_active_layer` overwrites), `undo`/`redo`
+  (each reverses or re-applies an arbitrary change). The issue's list of five destructive
+  tools is a subset.
+- **Idempotent, declared per tool; this supersedes the "Naming" row's "`set_...` tools are
+  idempotent".** Rule: a second call with the same arguments, right after the first, leaves
+  the plan, the files, the app data and the session view state as the first call left them; a
+  refused repeat ("already on that layer", "unknown id") counts as no change, and the undo
+  history's depth is not part of that state. The hint is per tool, so a tool that accumulates
+  for some arguments is not idempotent. Idempotent: the three exports (the same
+  file at the same path; only an embedded save or creation time may differ),
+  `edit_manual_task`, `delete_manual_task`, `set_species`,
+  `set_parent_bed`, `resize_object`, `set_vertex`, `set_object_layer`, `rename_layer`,
+  `delete_layer`, `set_active_layer`, `set_layer_property`, `reorder_layers` (#813; the
+  same order again is refused as `unchanged`), `set_object_position`, `delete_object`. Not idempotent: `move_object`, `rotate_object` (`relative=True`),
+  `arrange_object` (`bring_forward`), `add_vertex`, `delete_vertex` (the index then names the
+  next vertex), the three additive tools, `create_layer`, `undo`, `redo`, `save_plan` (a
+  relative path resolves against the open file and the save moves the open file, so the
+  repeat aims elsewhere), `new_plan` (a fresh plan gets fresh layer ids), `open_plan` (a
+  file without layers gets fresh default layers and a duplicate item id is re-minted on every
+  load) and `set_succession_plan` (each write gives the slots fresh ids).
+  When in doubt the answer is no: a wrong "idempotent" invites a client to retry blindly.
+  Pinned by hand-written sets in `tests/unit/test_agent_api_registry.py` and by
+  `tests/integration/test_agent_api_idempotent_hints.py`, which calls each idempotent layer
+  tool, `set_object_position` and `delete_object` twice through a real client.
 - **Effects and toolsets of today's tools.** Reads are `read`; plan edits, `undo`/`redo`,
   `new_plan` and `open_plan` are `plan_write`; `set_active_layer` is `view` (session state, no
   undo step); the four file tools are `file`. Toolsets: plan, object, layer and history tools
@@ -121,10 +151,12 @@ Issue #812 implements the "Tool metadata" row and the "File-writing tools" decis
   tool, unknown names are ignored, no known name lists every tool. It is a visibility filter,
   as the "Toolsets" row says: an unlisted tool can still be called and the token check is
   unchanged. The SDK looks a called tool up in the last listing, so a call to an unlisted tool
-  skips the SDK's own JSON-schema checks of the arguments and the result (and logs a warning);
-  the tool's own argument validation still runs. Overriding `list_tools` (public API) was chosen
-  over rewriting the SDK's private list handler, which would have kept those checks at the cost
-  of depending on SDK internals.
+  skips the SDK's own JSON-schema check of the result (and logs a warning); the arguments
+  are only ever checked by FastMCP's own validation, which still runs. The tool cache is one
+  per server, so a filtered client's listing narrows it for everyone, and an unfiltered
+  client's call stays checked only because a cache miss re-lists in its own context (PF-API-25).
+  Overriding `list_tools` (public API) was chosen over rewriting the SDK's private list
+  handler, which would have kept that check at the cost of depending on SDK internals.
 
 
 ## ADR-084 addendum: the operations layer and the dispatcher (#813)

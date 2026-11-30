@@ -547,7 +547,7 @@ TRANSLATIONS = {
         "Google Maps": "Google Maps",
         "Key ID:": "ID de clave:",
         "Key Secret:": "Secreto de clave:",
-        "Let connected assistants move and delete objects. Each edit is a single undo step. Requires the token below; off by default.": "Permite a los asistentes conectados mover y eliminar objetos. Cada edición es un paso individual de deshacer. Requiere el token inferior; desactivado por defecto.",
+        "Let connected assistants edit the plan (move, add and delete objects), save the project and write export files (PDF, DXF, CSV). Each plan edit is a single undo step. Requires the token below; off by default.": "Permite a los asistentes conectados editar el plano (mover, añadir y eliminar objetos), guardar el proyecto y escribir archivos de exportación (PDF, DXF, CSV). Cada edición del plano es un paso individual de deshacer. Requiere el token inferior; desactivado por defecto.",
         "Notify about overdue tasks on startup": "Notificar tareas vencidas al iniciar",
         "On a touch screen, pinch with two fingers to zoom the plan and drag two fingers to move it. A single finger still selects and moves objects as a mouse does.": "En una pantalla táctil, pellizque con dos dedos para ampliar el plano y arrastre dos dedos para moverlo. Un solo dedo sigue seleccionando y moviendo objetos como un ratón.",
         "Orange warning threshold (°C):": "Umbral de aviso naranja (°C):",

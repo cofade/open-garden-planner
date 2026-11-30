@@ -159,3 +159,81 @@ def test_the_write_token_check_is_unaffected(served: Any, qtbot: Any) -> None:
     assert accepted["call"].isError is False, accepted["call"].content
     assert accepted["call"].structuredContent["action"] == "undo"
     assert calls == ["undo"]
+
+
+def test_a_filtered_client_does_not_switch_off_validation_for_an_unfiltered_one(
+    served: Any, qtbot: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The SDK keeps ONE tool cache per server and refills it on every ``tools/list``
+    (``lowlevel/server.py``), so after a ``?toolsets=core`` client lists, the cache
+    holds core tools only. The unfiltered client's call to a tool the filter hid is a
+    cache miss, which re-lists in the CALLER's own context and so finds the tool: its
+    result is still checked against the output schema. The SDK's own marker of a
+    call that skips that check is the warning "not listed, no validation will be
+    performed"; the filtered client's call logs it, the unfiltered one's must not
+    (PF-API-25). The unfiltered client lists first, so a stale full cache could not be
+    what rescues its call.
+
+    This test depends on the warning text and the logger name of ``mcp`` 1.30
+    (``mcp.server.lowlevel.server``, "not listed, no validation will be performed"):
+    a later SDK that rewords or moves the warning makes the counts below read 0, and
+    the marker is then what to update, not the server."""
+    server, calls = served
+    marker = "not listed, no validation will be performed"
+
+    def unlisted_warnings() -> int:
+        return sum(1 for r in caplog.records if marker in r.getMessage())
+
+    async def run(out: dict[str, Any]) -> None:
+        from mcp import ClientSession
+
+        try:  # SDK renamed it; fall back for the pinned floor (mcp>=1.12)
+            from mcp.client.streamable_http import streamable_http_client as http_client
+        except ImportError:
+            from mcp.client.streamable_http import streamablehttp_client as http_client
+
+        async with (
+            http_client(f"{server.url}?token={_TOKEN}") as (read_a, write_a, _),
+            ClientSession(read_a, write_a) as everything,
+            http_client(f"{server.url}?token={_TOKEN}&toolsets=core") as (read_b, write_b, _),
+            ClientSession(read_b, write_b) as core_only,
+        ):
+            await everything.initialize()
+            await core_only.initialize()
+            out["all_before"] = {t.name for t in (await everything.list_tools()).tools}
+            out["core"] = {t.name for t in (await core_only.list_tools()).tools}
+            args = {"species_key": "Tomato"}
+            # The filtered client's own call to a tool its filter hides: unchecked.
+            out["filtered"] = await core_only.call_tool("suggest_companions", args)
+            out["warned_after_filtered"] = unlisted_warnings()
+            # The shared cache now holds core tools only; the unfiltered client's call
+            # is a cache miss that re-lists in its own context.
+            out["unfiltered"] = await everything.call_tool("suggest_companions", args)
+            out["warned_after_unfiltered"] = unlisted_warnings()
+            out["unfiltered_bad"] = await everything.call_tool(
+                "suggest_companions", {"species_key": [1]}
+            )
+
+    def drive() -> None:
+        try:
+            asyncio.run(run(out))
+        except Exception as exc:  # surfaced by the assertion below
+            out["error"] = exc
+        finally:
+            out["done"] = True
+
+    out: dict[str, Any] = {}
+    with caplog.at_level("WARNING", logger="mcp.server.lowlevel.server"):
+        threading.Thread(target=drive, name="mcp-two-clients").start()
+        qtbot.waitUntil(lambda: out.get("done", False), timeout=20000)
+    assert out.get("error") is None, out.get("error")
+
+    assert "suggest_companions" in out["all_before"]
+    assert "suggest_companions" not in out["core"]
+    assert out["filtered"].isError is False, out["filtered"].content
+    assert out["warned_after_filtered"] == 1  # the filtered client's call skips the check
+    assert out["unfiltered"].isError is False, out["unfiltered"].content
+    assert out["warned_after_unfiltered"] == 1  # and the unfiltered client's call does not
+    assert unlisted_warnings() == 1  # nor does its malformed one, which is still refused
+    assert out["unfiltered_bad"].isError is True
+    assert calls == ["suggest_companions", "suggest_companions"]

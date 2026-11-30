@@ -68,8 +68,8 @@ logger = logging.getLogger(__name__)
 # --- Write-tool bearer-token gate (US-D2.0) --------------------------------
 #
 # Reads stay open (loopback trust, ADR-033) so D1 clients onboarded without a
-# token keep working; only the scene-mutating write tools require the token. We
-# therefore gate PER TOOL, not with a blanket middleware over the whole server.
+# token keep working; only the ``write_token`` tools (plan writes, undo/redo, and
+# since #812 saving and exporting) require it. So the gate is PER TOOL.
 #
 # ``_bearer_token_middleware`` (applied to the ASGI app in ``_start_locked``)
 # reads the token off every HTTP request (from the ``Authorization: Bearer``
@@ -300,19 +300,18 @@ def build_server(
     schema to the underlying ``.ogp`` serialiser dict(s).
 
     Args:
-        writes_enabled: When true AND ``write_token`` is set, the scene-mutating
-            write tools (``create_object``/``move_object``/
-            ``set_object_position``/``delete_object``/``resize_object``/
-            ``rotate_object``/``set_vertex``/``add_vertex``/``delete_vertex``/
-            ``set_species``/``set_parent_bed``/``arrange_object``, the US-D2.4 layer tools
-            ``set_object_layer``/``create_layer``/``rename_layer``/
-            ``delete_layer``/``set_active_layer``/``set_layer_property``, and
-            the global history tools ``undo``/``redo``) are registered. When
-            either is missing the write tools are omitted entirely — they don't
-            appear in the agent's tool list. This gating (plus the per-call
-            token check) is the D2 write gate ADR-033 requires.
-        write_token: The bearer token every write call must present (see
-            ``_require_write_auth``). Read tools never require it.
+        writes_enabled: When true AND ``write_token`` is set, every tool declared
+            ``gate="write_token"`` is registered: the plan writes (objects,
+            geometry, layers, garden data), ``set_active_layer``, the global
+            history tools ``undo``/``redo``, ``new_plan``/``open_plan``, and since
+            #812 the file tools ``save_plan``/``export_pdf``/``export_dxf``/
+            ``export_csv``. When either is missing those tools are omitted
+            entirely: they do not appear in the agent's tool list. This gating
+            (plus the per-call token check the registrar adds) is the D2 write
+            gate ADR-033 requires. The hand-written list of them is
+            ``WRITE_TOOL_NAMES`` in ``tests/unit/test_agent_api_auth.py``.
+        write_token: The bearer token every ``write_token`` tool call must
+            present (see ``_require_write_auth``). Read tools never require it.
         host: The loopback address the server binds. Used to build the
             Host/Origin allow-lists below (#396).
         port: The port the server binds. Same purpose.

@@ -4309,14 +4309,21 @@ declared with `@r.tool(effect=..., gate=..., toolset=...)`:
   docstring). The effect does not decide the gate.
 - `toolset` names its group: `core`, `cad`, `garden`, `library`, `files`, `view`,
   `settings`.
-- `destructive=True` marks a tool that removes something, replaces the open
-  document or a whole stored record, or can overwrite a file.
+- A tool that changes something also states `additive` (it only adds and changes
+  nothing that exists) and `idempotent` (a repeat of the same call right after the
+  first changes nothing more; a refused repeat counts as no change, the undo
+  history's depth is not counted, and a tool that accumulates for some arguments is
+  not idempotent). Both are required for every changing tool and refused on a read.
 
 From these the registrar derives the MCP `ToolAnnotations` every tool carries, with
 all four hints stated (the MCP specification reads an absent `destructiveHint` or
-`openWorldHint` as true): `readOnlyHint` for `read`, `destructiveHint` for the
-destructive tools, `idempotentHint` for reads and `set_...` tools, `openWorldHint`
-for `network`. They are hints a client may use to ask the user first, not a
+`openWorldHint` as true): `readOnlyHint` for `read`, `destructiveHint` for a
+changing tool that is not `additive` (MCP reads `false` as "only additive
+updates"), `idempotentHint` for reads and the tools declared `idempotent`,
+`openWorldHint` for `network`. No hint comes from a tool's name. Pinned by the
+hand-written sets in `tests/unit/test_agent_api_registry.py` and, for the layer
+tools, `set_object_position` and `delete_object`, by calling each twice through a
+real client in `tests/integration/test_agent_api_idempotent_hints.py`. They are hints a client may use to ask the user first, not a
 permission system. The registrar refuses a duplicate name, a non-`async` handler
 and an unknown effect, gate or toolset; the hand-written `WRITE_TOOL_NAMES` in
 `tests/unit/test_agent_api_auth.py` is deliberately not derived from it. **Pitfall
@@ -4325,7 +4332,7 @@ docstring's indentation in `__doc__`, which the SDK publishes as the description
 so the write tools sit in an `if r.writes_active:` block one level deeper (where
 they were inside `build_server()`), and the four file tools, open before #812,
 keep their shallower indentation and rely on the registrar's own gate. The golden
-snapshot `tests/data/agent_api_surface.json` catches any slip.
+snapshot `tests/data/agent_api_surface.json` catches any slip (PF-API-24).
 
 **Toolsets in the connect URL — a visibility filter, not a permission (#812, ADR-084).**
 A client may append `toolsets=core,garden` to its URL (`?toolsets=...`, combinable with
@@ -4333,14 +4340,19 @@ A client may append `toolsets=core,garden` to its URL (`?toolsets=...`, combinab
 `ContextVar` (`_requested_toolsets`) and strips the parameter from the query string exactly as
 it strips `token`; `AgentMCP.list_tools` then lists only the tools of the named toolsets. No
 parameter lists every tool (the default, and what the golden snapshot records); unknown names
-are ignored; when no name is known every tool is listed rather than none. **A tool that is not
+are ignored; when no name is known every tool is listed rather than none. A known name with no
+tool yet (`library` and `settings` today) is honoured as asked: `?toolsets=settings` alone lists
+**nothing** (pinned by `test_a_known_but_empty_toolset_lists_nothing`). **A tool that is not
 listed can still be called**, and the write-token check is exactly the same with or without
 the parameter: it exists to keep a small client's tool list short, never to restrict anyone.
 Read in `mcp` 1.30's `lowlevel/server.py` (`_get_cached_tool_definition`): the SDK looks a called tool up in what the last listing returned,
-so a call to an unlisted tool skips the SDK's own JSON-schema checks of the arguments and of the
+so a call to an unlisted tool skips the SDK's own JSON-schema check of the
 result (it logs "not listed, no validation will be performed"); the tool's own argument
-validation still refuses a malformed call. Pinned by `tests/unit/test_agent_api_toolsets.py` and, through a real client,
-`tests/integration/test_agent_api_toolsets.py`.
+validation still refuses a malformed call (PF-API-25). Pinned by `tests/unit/test_agent_api_toolsets.py` and, through a real client,
+`tests/integration/test_agent_api_toolsets.py`. Onboarding (`services/ai_client_onboarding.py`) respects a filter the user
+added by hand: `is_stale` compares the parsed URLs without `toolsets` (the token still counts, so a rotated one reads as
+stale), and a re-install passes `registered_toolsets(...)` back into `install_to_client(toolsets=...)`, except through a
+`.cmd`/`.bat` client CLI, whose `cmd.exe` would split the URL on `&`.
 
 **Operations and the one dispatcher (#813, ADR-084).** A tool's body is an
 **operation**: a plain function `fn(ctx: OpContext, **params) -> dict` in
@@ -4514,7 +4526,9 @@ overwritten without confirmation. **Behind the write token since #812** (the
 owner's decision of 2026-11-09, ADR-084; ADR-034 and ADR-036 addenda): US-D1.4
 shipped them open under the loopback-trust model, but that let any local program
 make the app overwrite a file at a path of its choosing. They are now `effect=file`,
-`gate=write_token` and `destructive`: registered only when writes are enabled and
+`gate=write_token` and not additive (so `destructiveHint`); the three exports are
+idempotent (the same file at the same path), `save_plan` is not (a relative path
+resolves against the open file and the save moves the open file): registered only when writes are enabled and
 a token is set, and every call must carry the token. **Breaking for read-only
 clients:** a client connected without the token can no longer save or export.
 

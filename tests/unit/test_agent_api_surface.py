@@ -84,6 +84,11 @@ def test_every_configuration_is_recorded(committed: dict[str, Any]) -> None:
     for key in ("tools", "resources", "resource_templates", "prompts"):
         names = [e["name"] for e in cfgs["writes_on"][key]]
         assert names == sorted(names), f"{key} are not sorted by name"
+    # The listing order is recorded as well, as a permutation of the sorted tools.
+    for name, cfg in cfgs.items():
+        order = cfg["tool_order"]
+        assert sorted(order) == [t["name"] for t in cfg["tools"]], name
+    assert cfgs["writes_on"]["tool_order"] != sorted(cfgs["writes_on"]["tool_order"])
 
 
 def _mutations() -> list[tuple[str, Any]]:
@@ -124,6 +129,10 @@ def _mutations() -> list[tuple[str, Any]]:
     def instructions(c: dict[str, Any]) -> None:
         c["writes_on"]["server"]["instructions"] += " Extra."
 
+    def tool_order(c: dict[str, Any]) -> None:
+        order = c["writes_on"]["tool_order"]
+        order[0], order[1] = order[1], order[0]
+
     return [
         ("tool description", tool_description),
         ("write tool schema", write_tool_schema),
@@ -136,6 +145,7 @@ def _mutations() -> list[tuple[str, Any]]:
         ("resource title", resource_title),
         ("server name", server_name),
         ("write tool without token", no_token_gains_a_write_tool),
+        ("tool order", tool_order),
     ]
 
 
@@ -181,6 +191,16 @@ def test_toolchain_move_with_changed_surface_is_refused_not_diffed(
     assert "may be the toolchain's" in message
     assert "writes_off/tools/" in message  # names what differs, without a full diff
     assert "+++ live surface" not in message
+
+
+def test_a_tool_order_difference_is_labelled_as_the_order(
+    committed: dict[str, Any], live: dict[str, Any]
+) -> None:
+    """The short summary points at what differs: the listing order, not the server block."""
+    planted = copy.deepcopy(committed)
+    order = planted["configurations"]["writes_on"]["tool_order"]
+    order[0], order[1] = order[1], order[0]
+    assert snap._differing(planted, live) == ["writes_on/tool_order"]
 
 
 def test_file_without_stamp_is_refused_as_wrong_layout(
