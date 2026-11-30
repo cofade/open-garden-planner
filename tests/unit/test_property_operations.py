@@ -9,6 +9,7 @@ call is refused as ``unchanged`` (the tools declare ``idempotent=True``).
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any
 
@@ -23,6 +24,7 @@ from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
 from open_garden_planner.ui.canvas.canvas_view import CanvasView
 from open_garden_planner.ui.canvas.items import (
     CircleItem,
+    EllipseItem,
     GroupItem,
     PolygonItem,
     PolylineItem,
@@ -394,13 +396,26 @@ def test_the_container_circle_is_not_a_plant(ctx: OpContext) -> None:
         ops.get_plant_details(ctx, item_id=_id(pot))
 
 
-# ── the saved plan, not only the table's reader ─────────────────────────────
+# ── one undo restores the saved item exactly, for every builder ─────────────
+#
+# ONE table of every write the #816 builders make: every table key, every type
+# change a shape allows (both ways), plant details (instance fields, dates,
+# traits, mixed) from an absent, an empty and a filled instance, the Plant Details
+# panel's single-field paths, a reference point's editor and a TOOL_SHED with an
+# explicit roof. Each runs from a freshly built item and from the same item
+# reloaded from its saved form. What a save writes must be the same before the
+# write and after one undo, and the objects the command reports changed must be
+# exactly the one written (``_changed_ids``: a builder whose command does not name
+# its item fails here).
 
 
 def _saved(item: Any) -> dict[str, Any]:
+    """What a save writes, as a copy (the serialised form shares the item's dicts)."""
+    from copy import deepcopy
+
     from open_garden_planner.core.project import ProjectManager
 
-    return ProjectManager._serialize_item(item)
+    return deepcopy(ProjectManager._serialize_item(item))
 
 
 def _reloaded(ctx: OpContext, item: Any) -> Any:
@@ -409,38 +424,176 @@ def _reloaded(ctx: OpContext, item: Any) -> Any:
     return _add(ctx, ProjectManager._deserialize_item(_saved(item)))
 
 
-@pytest.mark.parametrize("key", list(CASES))
-def test_one_undo_restores_the_saved_item_exactly(ctx: OpContext, key: str) -> None:
-    """What a save writes is the same before the write and after one undo, for an
-    item loaded from a file as well as one built in place."""
-    kind, value, _expected = CASES[key]
-    for item in (_add(ctx, MAKERS[kind]()), _reloaded(ctx, MAKERS[kind]())):
-        before = _saved(item)
-        try:
-            ops.set_object_properties(ctx, item_ids=[_id(item)], properties={key: value})
-        except PropertyRefused as refused:  # a loaded item may already hold the value
-            assert refused.code == "unchanged"
-            continue
-        ctx.command_manager.undo()
-        assert _saved(item) == before, key
+def _shrub(instance: dict[str, Any] | None = None) -> CircleItem:
+    item = CircleItem(500, 500, 60, object_type=ObjectType.SHRUB)
+    item.metadata["plant_species"] = {"common_name": "Currant"}
+    if instance is not None:
+        item.metadata["plant_instance"] = dict(instance)
+    return item
 
 
-@pytest.mark.parametrize(("make", "target"), [
-    (lambda: CircleItem(500, 500, 80, object_type=ObjectType.TREE), "SHRUB"),
-    (lambda: RectangleItem(0, 0, 200, 100, object_type=ObjectType.BENCH), "GENERIC_RECTANGLE"),
-    (lambda: RectangleItem(0, 0, 200, 100), "BENCH"),
-    (lambda: _polygon(ObjectType.LAWN), "HOUSE"),
-    (lambda: _line(0), "WALL"),
-])
-def test_one_undo_of_a_type_change_restores_the_saved_item(
-    ctx: OpContext, make: Any, target: str
+def _reference_point() -> Any:
+    from open_garden_planner.ui.canvas.items.reference_point_item import ReferencePointItem
+    from open_garden_planner.ui.reference_points import PointProperties
+
+    return ReferencePointItem(100, 100, 3, name="A",
+                              metadata=PointProperties(name="A").to_metadata())
+
+
+def _edit_reference_point(ctx: OpContext, item: Any) -> Any:
+    import dataclasses as dc
+
+    from open_garden_planner.ui.object_property_apply import reference_point_command
+    from open_garden_planner.ui.reference_points import PointProperties, _apply_properties
+
+    position = item.mapToScene(item.rect().center())
+    previous = PointProperties.from_item(item)
+    new = dc.replace(previous, name="B", color="#ff0000", size=10.0, stroke_width=3.0)
+    command = reference_point_command(item, (previous, position), (new, position),
+                                      _apply_properties)
+    ctx.command_manager.execute(command)
+    return command
+
+
+def _set(properties: dict[str, Any]) -> Callable[[OpContext, Any], Any]:
+    return lambda ctx, it: ops.set_object_properties(
+        ctx, item_ids=[_id(it)], properties=properties)
+
+
+def _retype(target: str) -> Callable[[OpContext, Any], Any]:
+    return lambda ctx, it: ops.change_object_type(ctx, item_ids=[_id(it)], object_type=target)
+
+
+def _details(details: dict[str, Any]) -> Callable[[OpContext, Any], Any]:
+    return lambda ctx, it: ops.set_plant_details(ctx, item_id=_id(it), details=details)
+
+
+def _run_command(build: Callable[[Any], Any]) -> Callable[[OpContext, Any], Any]:
+    def run(ctx: OpContext, it: Any) -> Any:
+        command = build(it)
+        assert command is not None, "the builder built nothing"
+        ctx.command_manager.execute(command)
+        return command
+
+    return run
+
+
+def _shape_maker(shape: str, object_type: ObjectType) -> Callable[[], Any]:
+    if shape == "rectangle":
+        return lambda: RectangleItem(0, 0, 400, 300, object_type=object_type)
+    if shape == "ellipse":
+        return lambda: EllipseItem(0, 0, 400, 300, object_type=object_type)
+    if shape == "circle":
+        return lambda: CircleItem(500, 500, 60, object_type=object_type)
+    if shape == "polygon":
+        return lambda: _polygon(object_type)
+    return lambda: PolylineItem([QPointF(0, 0), QPointF(300, 0)], object_type=object_type)
+
+
+def _shed_with_roof() -> RectangleItem:
+    item = RectangleItem(0, 0, 300, 200, object_type=ObjectType.TOOL_SHED)
+    item.metadata["roof_style"] = "gable"
+    item._setup_styling()  # as the roof_style write does: an explicit roof paints its pen
+    return item
+
+
+def _exactness_rows() -> list[Any]:
+    from open_garden_planner.core.object_types import get_valid_types_for_shape
+    from open_garden_planner.ui.object_property_apply import lifetime_date_command, trait_command
+    from open_garden_planner.ui.plant_details_apply import plant_instance_command
+
+    rows: list[Any] = []
+    for key, (kind, value, _expected) in CASES.items():
+        rows.append(pytest.param(MAKERS[kind], _set({key: value}), id=f"key-{key}"))
+    rows += [
+        pytest.param(MAKERS["path"], _set({"path_fence_style": "GRAVEL_PATH", "stroke_width": 80,
+                                           "stroke_color": "#112233"}), id="preset+stroke"),
+        pytest.param(lambda: RectangleItem(0, 0, 300, 200, object_type=ObjectType.TOOL_SHED),
+                     _set({"roof_style": "gable"}), id="tool-shed-roof"),
+        pytest.param(_shed_with_roof, _retype("GENERIC_RECTANGLE"),
+                     id="type-tool-shed-with-roof-to-generic"),
+    ]
+    generic = {"rectangle": ObjectType.GENERIC_RECTANGLE, "ellipse": ObjectType.GENERIC_ELLIPSE,
+               "circle": ObjectType.GENERIC_CIRCLE, "polygon": ObjectType.GENERIC_POLYGON,
+               "polyline": ObjectType.PATH}
+    for shape, base in generic.items():
+        for target in get_valid_types_for_shape(shape):  # type: ignore[arg-type]
+            if target is base:
+                continue
+            rows.append(pytest.param(_shape_maker(shape, base), _retype(target.name),
+                                     id=f"type-{shape}-{base.name}-to-{target.name}"))
+            rows.append(pytest.param(_shape_maker(shape, target), _retype(base.name),
+                                     id=f"type-{shape}-{target.name}-to-{base.name}"))
+
+    filled = {"notes": "old", "planting_date": "2024-04-01", "variety_cultivar": "Red"}
+    starts: dict[str, Callable[[], Any]] = {
+        "absent": lambda: _shrub(), "empty": lambda: _shrub({}),
+        "filled": lambda: _shrub(filled),
+    }
+    details: dict[str, dict[str, Any]] = {
+        "notes": {"notes": "x"},
+        "variety": {"variety_cultivar": "Titania"},
+        "height": {"current_height_cm": 120},
+        "spread": {"current_spread_cm": 80},
+        "custom": {"custom_fields": {"rootstock": "M9"}},
+        "seed": {"seed_packet_id": "pk-1"},
+        "planting": {"planting_date": "2025-03-01"},
+        "removal": {"removal_date": "2031-03-01"},
+        "both-dates": {"planting_date": "2025-03-01", "removal_date": "2031-03-01"},
+        "notes+date": {"notes": "x", "planting_date": "2025-03-01"},
+        "layer": {"permaculture_layer": "shrub"},
+        "functions": {"functions": ["dye"]},
+        "everything": {"notes": "x", "current_height_cm": 90, "planting_date": "2025-03-01",
+                       "removal_date": "2031-03-01", "permaculture_layer": "shrub",
+                       "functions": ["dye", "pollinator_attractor"]},
+    }
+    for start, make in starts.items():
+        for name, request in details.items():
+            rows.append(pytest.param(make, _details(request), id=f"plant-{start}-{name}"))
+        rows += [
+            pytest.param(make, _run_command(lambda it: plant_instance_command(it, "notes", "y")),
+                         id=f"panel-instance-{start}"),
+            pytest.param(make, _run_command(
+                lambda it: lifetime_date_command(it, "removal_date", "2032-05-01")),
+                id=f"panel-date-{start}"),
+            pytest.param(make, _run_command(
+                lambda it: trait_command(it, "permaculture_layer", "shrub", checked=False)),
+                id=f"panel-trait-{start}"),
+        ]
+    rows.append(pytest.param(_reference_point, _edit_reference_point, id="reference-point"))
+    return rows
+
+
+#: A rectangle HEDGE_SECTION is saved as a polygon (a hedge is drawn as one), so its
+#: reloaded form is a polygon that cannot become a GENERIC_RECTANGLE.
+_RELOADS_AS_ANOTHER_KIND = {"type-rectangle-HEDGE_SECTION-to-GENERIC_RECTANGLE"}
+
+
+@pytest.mark.parametrize(("make", "write"), _exactness_rows())
+def test_one_undo_restores_the_saved_item_exactly(
+    ctx: OpContext, make: Callable[[], Any], write: Callable[[OpContext, Any], Any],
+    request: pytest.FixtureRequest,
 ) -> None:
-    for item in (_add(ctx, make()), _reloaded(ctx, make())):
-        ops.set_object_properties(ctx, item_ids=[_id(item)], properties={"name": "X"})
+    fresh, reloaded = _add(ctx, make()), _reloaded(ctx, make())
+    variants = [("fresh", fresh), ("reloaded", reloaded)]
+    if type(reloaded) is not type(fresh):
+        assert request.node.callspec.id in _RELOADS_AS_ANOTHER_KIND, type(reloaded)
+        variants = variants[:1]
+    for variant, item in variants:
         before = _saved(item)
-        ops.change_object_type(ctx, item_ids=[_id(item)], object_type=target)
+        depth = ctx.command_manager.undo_depth
+        result = write(ctx, item)  # no refusal is caught: every variant is really written
+        assert ctx.command_manager.undo_depth == depth + 1, variant
+        changed = (result["changed_item_ids"] if isinstance(result, dict)
+                   else ops._changed_ids(result))
+        assert changed == [_id(item)], variant
+        after = _saved(item)
+        assert after != before, f"{variant}: the write changed nothing a save writes"
         ctx.command_manager.undo()
-        assert _saved(item) == before
+        assert _saved(item) == before, variant
+        ctx.command_manager.redo()
+        assert _saved(item) == after, f"{variant}: redo"
+        ctx.command_manager.undo()
 
 
 def test_a_reference_point_has_no_generic_property_or_type(ctx: OpContext) -> None:

@@ -857,11 +857,19 @@ def trait_command(item: Any, field: str, value: Any, *, checked: bool = True) ->
     )
 
 
-def _apply_date(item: Any, value: str | None, *, field: str) -> None:
+def _apply_date(item: Any, value: str | None, *, field: str, drop_empty: bool = False) -> None:
+    """Write one lifetime date; ``None`` removes it.
+
+    ``drop_empty``: the plant had no ``plant_instance`` key when the command was
+    built, so a removal that leaves the dict empty removes the key too (the undo
+    of a first date restores the item exactly, #816).
+    """
     item.prepareGeometryChange()
     instance = item.metadata.setdefault("plant_instance", {})
     if value is None:
         instance.pop(field, None)
+        if drop_empty and not instance:
+            item.metadata.pop("plant_instance", None)
     else:
         instance[field] = value
     scene = item.scene()
@@ -903,8 +911,10 @@ def lifetime_date_command(
         raise PropertyRefused("invalid_value", "removal must follow planting")
     if old == value:
         return None
+    drop_empty = "plant_instance" not in item.metadata
     return ChangePropertyCommand(
-        item, DATE_LABELS[field], old, value, partial(_apply_date, field=field)
+        item, DATE_LABELS[field], old, value,
+        partial(_apply_date, field=field, drop_empty=drop_empty),
     )
 
 

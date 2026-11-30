@@ -98,9 +98,14 @@ def _normalise_instance_value(key: str, value: Any) -> Any:
     return dict(value) if value else None
 
 
-def _instance_with(item: Any, changes: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
-    old = dict(item.metadata.get("plant_instance", {}) or {})
-    new = dict(old)
+def _instance_with(
+    item: Any, changes: Mapping[str, Any]
+) -> tuple[dict[str, Any] | None, dict[str, Any]]:
+    """The instance before (``None`` when the plant has no ``plant_instance`` key, so
+    the undo removes it again) and after ``changes``."""
+    stored = item.metadata.get("plant_instance")
+    old = dict(stored) if isinstance(stored, dict) else None
+    new = dict(old or {})
     for key, value in changes.items():
         if value is None:
             new.pop(key, None)
@@ -113,7 +118,7 @@ def _instance_edit(item: Any, changes: Mapping[str, Any]) -> tuple[Command | Non
     """The one ``PlantInstanceEditCommand`` builder (``None`` when nothing changes),
     and the instance dict as it will be after it."""
     old, new = _instance_with(item, changes)
-    return (None if new == old else PlantInstanceEditCommand(item, old, new)), new
+    return (None if new == (old or {}) else PlantInstanceEditCommand(item, old, new)), new
 
 
 def plant_instance_command(item: Any, key: str, value: Any) -> Command | None:

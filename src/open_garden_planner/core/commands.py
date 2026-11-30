@@ -2242,6 +2242,10 @@ class PlantInstanceEditCommand(Command):
     (``current_spread_cm``, ``current_height_cm``, ``planting_date``) trigger
     ``prepareGeometryChange`` before the write so the scene index does not
     keep the old rect.
+
+    ``old_instance`` is ``None`` when the plant had no ``plant_instance`` key: the
+    undo then removes the key again, so a save after the undo is the save before
+    the edit (#816).
     """
 
     _GEOMETRY_KEYS = frozenset(
@@ -2251,7 +2255,7 @@ class PlantInstanceEditCommand(Command):
     def __init__(
         self,
         item: QGraphicsItem,
-        old_instance: dict[str, Any],
+        old_instance: dict[str, Any] | None,
         new_instance: dict[str, Any],
     ) -> None:
         self._item = item
@@ -2263,14 +2267,17 @@ class PlantInstanceEditCommand(Command):
         """Human-readable description."""
         return QCoreApplication.translate("Commands", "Edit plant details")
 
-    def _apply(self, instance: dict[str, Any]) -> None:
+    def _apply(self, instance: dict[str, Any] | None) -> None:
         metadata = self._item.metadata  # type: ignore[attr-defined]
         try:
             if hasattr(self._item, "prepareGeometryChange"):
                 self._item.prepareGeometryChange()
         except Exception:
             pass
-        metadata["plant_instance"] = deepcopy(instance)
+        if instance is None:
+            metadata.pop("plant_instance", None)
+        else:
+            metadata["plant_instance"] = deepcopy(instance)
         try:
             if hasattr(self._item, "update"):
                 self._item.update()
