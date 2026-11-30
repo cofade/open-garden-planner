@@ -266,6 +266,25 @@ def _apply_windows_lit(itm: Any, value: Any) -> None:
     itm.update()
 
 
+def _grid_writer(attribute: str, key: str, default: Any) -> Callable[[Any, Any], None]:
+    """Write a grid attribute; ``None`` (the undo of a never-set value) restores the
+    default AND removes the metadata key the setter writes (#816: a save after the
+    undo is the save before the write)."""
+
+    def apply(itm: Any, value: Any) -> None:
+        if value is None:
+            setattr(itm, attribute, default)
+            itm.metadata.pop(key, None)
+        else:
+            setattr(itm, attribute, value)
+
+    return apply
+
+
+def _grid_undo(key: str, attribute: str) -> Callable[[Any], Any]:
+    return lambda it: getattr(it, attribute) if key in it.metadata else None
+
+
 def _cm_value(value: float) -> int | float:
     return int(value) if float(value).is_integer() else value
 
@@ -288,6 +307,9 @@ class _Access:
     apply: Callable[[Any, Any], None]
     native: Callable[[Any, Any], Any] = lambda _item, value: value
     shown: Callable[[Any], Any] | None = None
+    #: The value the undo restores when it differs from ``stored`` (``None`` for a
+    #: metadata key the item does not hold yet, so the undo removes it again).
+    undo_value: Callable[[Any], Any] | None = None
 
 
 def _enum_native(enum: Any) -> Callable[[Any, Any], Any]:
@@ -367,10 +389,16 @@ _ACCESS: dict[str, _Access] = {
         native=_enum_native(PathFenceStyle),
         shown=lambda it: it.path_fence_style.name,
     ),
-    "grid_enabled": _Access(stored=lambda it: it.grid_enabled, apply=_setter("grid_enabled")),
+    "grid_enabled": _Access(
+        stored=lambda it: it.grid_enabled,
+        apply=_grid_writer("grid_enabled", "grid_enabled", False),
+        undo_value=_grid_undo("grid_enabled", "grid_enabled"),
+    ),
     "grid_spacing_cm": _Access(
-        stored=lambda it: it.grid_spacing, apply=_setter("grid_spacing"),
+        stored=lambda it: it.grid_spacing,
+        apply=_grid_writer("grid_spacing", "grid_spacing", 30.0),
         native=lambda _it, v: float(v),
+        undo_value=_grid_undo("grid_spacing", "grid_spacing"),
     ),
     "soil_depth_cm": _Access(
         stored=lambda it: it.metadata.get("soil_depth_cm"),
@@ -528,6 +556,8 @@ def property_command(item: Any, key: str, value: Any, *, old: Any = _UNSET) -> C
     before = access.stored(item) if old is _UNSET else old
     if new == before:
         return None
+    if old is _UNSET and access.undo_value is not None:
+        before = access.undo_value(item)
     return _command(item, spec, before, new, access.apply)
 
 

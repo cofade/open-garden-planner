@@ -392,3 +392,69 @@ def test_the_container_circle_is_not_a_plant(ctx: OpContext) -> None:
     pot = _add(ctx, CircleItem(0, 0, 40, object_type=ObjectType.CONTAINER_ROUND))
     with pytest.raises(PropertyRefused):
         ops.get_plant_details(ctx, item_id=_id(pot))
+
+
+# ── the saved plan, not only the table's reader ─────────────────────────────
+
+
+def _saved(item: Any) -> dict[str, Any]:
+    from open_garden_planner.core.project import ProjectManager
+
+    return ProjectManager._serialize_item(item)
+
+
+def _reloaded(ctx: OpContext, item: Any) -> Any:
+    from open_garden_planner.core.project import ProjectManager
+
+    return _add(ctx, ProjectManager._deserialize_item(_saved(item)))
+
+
+@pytest.mark.parametrize("key", list(CASES))
+def test_one_undo_restores_the_saved_item_exactly(ctx: OpContext, key: str) -> None:
+    """What a save writes is the same before the write and after one undo, for an
+    item loaded from a file as well as one built in place."""
+    kind, value, _expected = CASES[key]
+    for item in (_add(ctx, MAKERS[kind]()), _reloaded(ctx, MAKERS[kind]())):
+        before = _saved(item)
+        try:
+            ops.set_object_properties(ctx, item_ids=[_id(item)], properties={key: value})
+        except PropertyRefused as refused:  # a loaded item may already hold the value
+            assert refused.code == "unchanged"
+            continue
+        ctx.command_manager.undo()
+        assert _saved(item) == before, key
+
+
+@pytest.mark.parametrize(("make", "target"), [
+    (lambda: CircleItem(500, 500, 80, object_type=ObjectType.TREE), "SHRUB"),
+    (lambda: RectangleItem(0, 0, 200, 100, object_type=ObjectType.BENCH), "GENERIC_RECTANGLE"),
+    (lambda: RectangleItem(0, 0, 200, 100), "BENCH"),
+    (lambda: _polygon(ObjectType.LAWN), "HOUSE"),
+    (lambda: _line(0), "WALL"),
+])
+def test_one_undo_of_a_type_change_restores_the_saved_item(
+    ctx: OpContext, make: Any, target: str
+) -> None:
+    for item in (_add(ctx, make()), _reloaded(ctx, make())):
+        ops.set_object_properties(ctx, item_ids=[_id(item)], properties={"name": "X"})
+        before = _saved(item)
+        ops.change_object_type(ctx, item_ids=[_id(item)], object_type=target)
+        ctx.command_manager.undo()
+        assert _saved(item) == before
+
+
+def test_a_reference_point_has_no_generic_property_or_type(ctx: OpContext) -> None:
+    """ADR-080: a reference point's own editor is its only one."""
+    from open_garden_planner.core.reference_points import is_reference_point
+
+    point = _add(ctx, CircleItem(100, 100, 5, object_type=ObjectType.GENERIC_CIRCLE))
+    point.metadata["reference_point"] = True
+    assert is_reference_point(point.metadata)
+    assert ops.list_object_properties(ctx, item_id=_id(point))["properties"] == []
+    for call in (
+        lambda: ops.set_object_properties(ctx, item_ids=[_id(point)], properties={"name": "B"}),
+        lambda: ops.change_object_type(ctx, item_ids=[_id(point)], object_type="TREE"),
+    ):
+        with pytest.raises(PropertyRefused):
+            call()
+    assert ctx.command_manager.undo_depth == 0
