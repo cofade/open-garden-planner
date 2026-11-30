@@ -143,6 +143,8 @@ WRITE_TOOL_NAMES = frozenset(
         "delete_layer",
         "set_active_layer",
         "set_layer_property",
+        # #813: the worked example of the operations layer.
+        "reorder_layers",
         # issue #365: document lifecycle. These REPLACE the open document and
         # can discard unsaved work, so they are gated exactly like
         # delete_object rather than sitting ungated beside save_plan.
@@ -218,8 +220,8 @@ def test_registry_gates_exactly_the_hand_written_write_tools() -> None:
 
 
 def test_write_tool_names_count() -> None:
-    # 27 scene/document writes plus the four file tools (#812).
-    assert len(WRITE_TOOL_NAMES) == 31
+    # 28 scene/document writes (reorder_layers since #813) plus the four file tools (#812).
+    assert len(WRITE_TOOL_NAMES) == 32
 
 
 @pytest.mark.parametrize("name", FILE_TOOL_NAMES)

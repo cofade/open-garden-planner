@@ -96,7 +96,7 @@ def _of(mcp: Any, *toolsets: str) -> set[str]:
 
 def test_filter_keeps_only_the_requested_toolsets(mcp: Any) -> None:
     every = _listed(mcp, None)
-    assert len(every) == 58
+    assert len(every) == 59  # reorder_layers joined in #813
     assert _listed(mcp, frozenset({"core"})) == _of(mcp, "core")
     assert _listed(mcp, frozenset({"garden", "view"})) == _of(mcp, "garden", "view")
     assert _listed(mcp, frozenset({"core", "bogus"})) == _of(mcp, "core")

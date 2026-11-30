@@ -1,0 +1,96 @@
+"""``reorder_layers`` end to end (#813): the Layers panel's drag and the MCP tool run the
+same operation, and each is one undo step.
+
+The tool is driven through a real MCP client over the app's own provider graph (the
+dispatcher), as an agent would call it.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+from PyQt6.QtWidgets import QMessageBox
+
+from open_garden_planner.app.application import GardenPlannerApp
+from open_garden_planner.app.settings import get_settings
+from open_garden_planner.models.layer import Layer
+from tests.agent_api_helpers import start_server
+from tests.integration.test_agent_api_writes import TOKEN, _run
+
+
+@pytest.fixture
+def window(qtbot: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
+    get_settings().show_welcome_on_startup = False
+    monkeypatch.setattr(QMessageBox, "question",
+                        lambda *_a, **_k: QMessageBox.StandardButton.Discard)
+    win = GardenPlannerApp()
+    qtbot.addWidget(win)
+    for name in ("Paths", "Plants"):
+        win.canvas_scene.add_layer(Layer(name=name))
+    try:
+        yield win
+    finally:
+        win._stop_agent_api()
+
+
+def _bottom_to_top(win: GardenPlannerApp) -> list[str]:
+    return [str(layer.id) for layer in reversed(win.canvas_scene.layers)]
+
+
+def test_the_panel_drag_runs_the_operation_as_one_step(window: GardenPlannerApp) -> None:
+    before = _bottom_to_top(window)
+    manager = window.canvas_view.command_manager
+    depth = manager.undo_depth
+    dropped_top_first = list(reversed(window.canvas_scene.layers))  # the panel's order
+
+    window._on_layers_reordered(dropped_top_first)
+
+    assert _bottom_to_top(window) == list(reversed(before))
+    assert manager.undo_depth == depth + 1
+    assert manager.undo_description == "Reorder layers"
+    manager.undo()
+    assert _bottom_to_top(window) == before
+
+
+def test_a_drag_that_ends_where_it_started_is_silent(window: GardenPlannerApp) -> None:
+    depth = window.canvas_view.command_manager.undo_depth
+    window._on_layers_reordered(list(window.canvas_scene.layers))
+    assert window.canvas_view.command_manager.undo_depth == depth
+
+
+def test_reorder_layers_over_mcp_is_one_undo_step(window: GardenPlannerApp, qtbot: Any) -> None:
+    before = _bottom_to_top(window)
+    wanted = [before[-1], *before[:-1]]  # the top layer goes to the bottom
+    manager = window.canvas_view.command_manager
+    depth = manager.undo_depth
+    server, _ = start_server(window._build_agent_providers(), write_token=TOKEN,
+                             writes_enabled=True)
+
+    async def body(ctx: Any) -> None:
+        http_client, ClientSession, url = ctx
+        async with (
+            http_client(url, headers={"Authorization": f"Bearer {TOKEN}"}) as (r, w, _),
+            ClientSession(r, w) as session,
+        ):
+            await session.initialize()
+            ok = await session.call_tool("reorder_layers", {"layer_ids": wanted})
+            body.ok = ok.structuredContent  # type: ignore[attr-defined]
+            refused = await session.call_tool("reorder_layers", {"layer_ids": wanted[:-1]})
+            body.refused = refused  # type: ignore[attr-defined]
+            undone = await session.call_tool("undo", {})
+            body.undone = undone.structuredContent  # type: ignore[attr-defined]
+
+    try:
+        _run(server, body, qtbot)
+    finally:
+        server.stop()
+
+    assert body.ok["action"] == "reorder_layers"  # type: ignore[attr-defined]
+    assert body.ok["undo_description"] == "Reorder layers"  # type: ignore[attr-defined]
+    assert body.ok["layer_ids"] == wanted  # type: ignore[attr-defined]
+    refused = body.refused  # type: ignore[attr-defined]
+    assert refused.isError and "missing" in refused.content[0].text
+    assert body.undone["command_description"] == "Reorder layers"  # type: ignore[attr-defined]
+    assert _bottom_to_top(window) == before, "one undo restored the order"
+    assert manager.undo_depth == depth
