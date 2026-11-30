@@ -2043,8 +2043,18 @@ Under coverage it uses the existing snapshot-budget tracer factor (10×) without
 the CI factor, so tracing cannot masquerade as a product frame-budget regression.
 `test_phenology.py::test_the_product_budget_stays_16ms_and_only_tracing_gets_an_allowance`
 pins both refusal thresholds. #601's audit records the reproduced traced failure.
-A ratio gate cannot take that factor (0.75 times 10 asserts nothing): the scrub-step ratio of
-`test_sun_overlay_repaint.py` keeps 0.75 untraced and asserts a 0.9 tripwire under a tracer (#1066).
+A ratio gate cannot take that factor (0.75 times 10 asserts nothing). The scrub-step ratio of
+`test_sun_overlay_repaint.py` was such a gate, and it flaked twice: 0.7526 traced (#1066) and
+0.829 untraced (#1107). In both runs every round read alike, so the cause was not noise. The
+ratio is the platform's cost split between the soft-edge pass (the saving) and the rest of a
+step: 0.45-0.47 on the Windows dev box in ten runs, and 0.75-0.83 on CI's Linux runners. The
+fix moves what #846 must keep from timing to counting: a settled step paints the feather, and
+a scrub step neither paints it nor walks the casters. Removing either saving fails the count,
+and the caster-walk one read 0.49 in time, which the old 0.75 bound passed. The timed ratio
+stays as a backstop for a new cost: 0.9, or 0.95 under a tracer. A scrub step with no saving
+read 0.96. When a timing ratio flakes, first check whether its rounds agree with each other.
+If they do, the split is a property of the machine, and the bound needs a measure that does
+not depend on it.
 
 The timings and fourteen-case counts below are the original **#509 baseline**.
 
@@ -11109,7 +11119,8 @@ on the stroke outline costs 22–180 ms and is wrong (even-odd holes).
   covering slider drags and 200 ms `Animate` ticks) also defer `paint_feather`
   + `_paint_and_keep` pixmap allocation (`SunShadowOverlayItem.set_feather_deferred`)
   until `_scrub_settle` (`260 ms`) fires. Measured on `family-garden.ogp` at fit
-  (`1453 × 898`): `test_timeline_scrub_step_ratio` reads `0.38×` a settled step
+  (`1453 × 898`): `test_timeline_scrub_step_ratio` read `0.38×` a settled step at #846 (0.46 on the
+dev box at #1107, 0.75-0.83 on CI; it now counts the feather and the caster walk instead, §8.10.4)
   (`31.4/77.5`, `29.3/77.0`, `26.5/72.6`, `24.9/72.3`, `24.8/64.9` ms; standalone
   repaint alone `47.39 → 11.83 ms`). Exports, minimap, and `settle_overlay()`
   always paint full soft edges; `shadow_feather._cut_out_shade` also compensates
