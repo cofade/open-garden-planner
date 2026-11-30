@@ -263,6 +263,53 @@ def test_a_rectangle_becomes_an_open_fence_that_keeps_its_id(
     assert _flat(_scene_points(line)) == pytest.approx(_flat(expected), abs=1e-6)
 
 
+def _closed(ctx: OpContext, kind: str, angle: float) -> tuple[Any, list[tuple[float, float]]]:
+    """A 400 x 200 rectangle or the same polygon, turned; its corners in the body's order."""
+    if kind == "rect":
+        item = _add(ctx, RectangleItem(1000, 500, 400, 200,
+                                       object_type=ObjectType.GENERIC_RECTANGLE), angle)
+        r = item.rect()
+        local = [r.topLeft(), r.topRight(), r.bottomRight(), r.bottomLeft()]
+        return item, [(p.x(), p.y()) for p in (item.mapToScene(q) for q in local)]
+    item = _add(ctx, PolygonItem(
+        vertices=[QPointF(1000, 500), QPointF(1400, 500), QPointF(1400, 700), QPointF(1000, 700)],
+        object_type=ObjectType.GENERIC_POLYGON), angle)
+    return item, _scene_points(item)
+
+
+@pytest.mark.parametrize("angle", [0.0, 30.0])
+@pytest.mark.parametrize("kind", ["rect", "polygon"])
+@pytest.mark.parametrize("side", [0, 1, 2, 3])
+@pytest.mark.parametrize("part", ["before", "after", "whole"])
+def test_a_closed_trim_keeps_every_corner_once(
+    ctx: OpContext, angle: float, kind: str, side: int, part: str
+) -> None:
+    """Dogfood C: when the removed stretch ENDED at the edge's end vertex, the corner at
+    the edge's start was lost, the first vertex doubled and a diagonal appeared; with no
+    crossing the first vertex doubled too. The open line is the outline less exactly the
+    removed stretch: every corner once, no repeated point."""
+    item, corners = _closed(ctx, kind, angle)
+    n = len(corners)
+    (ax, ay), (bx, by) = corners[side], corners[(side + 1) % n]
+    length = math.hypot(bx - ax, by - ay)
+    ux, uy = (bx - ax) / length, (by - ay) / length
+    mid = (ax + ux * length / 2.0, ay + uy * length / 2.0)
+    if part != "whole":
+        _polyline(ctx, [(mid[0] - uy * 150, mid[1] + ux * 150),
+                        (mid[0] + uy * 150, mid[1] - ux * 150)])
+    at = {"before": 0.25, "after": 0.75, "whole": 0.4}[part] * length
+    result = ops.trim_object(ctx, item_id=_id(item), x=ax + ux * at, y=ay + uy * at)
+
+    (line,) = (_find(ctx, i) for i in result["item_ids"])
+    walk = [corners[(side + 1 + k) % n] for k in range(n)]  # from the edge's end round
+    expected = {"before": [mid, *walk], "after": [*walk, mid], "whole": walk}[part]
+    got = _scene_points(line)
+    assert _flat(got) == pytest.approx(_flat(expected), abs=1e-6), (got, expected)
+    assert all(math.dist(p, q) > 1e-6 for p, q in zip(got, got[1:], strict=False))
+    removed = length / 2.0 if part != "whole" else length
+    assert result["length_cm"] == pytest.approx(removed)
+
+
 def test_a_point_off_the_outline_is_refused(ctx: OpContext) -> None:
     line = _polyline(ctx, [(0.0, 0.0), (500.0, 0.0)])
     refusal = _refused(

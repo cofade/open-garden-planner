@@ -229,13 +229,15 @@ def _trim_closed(ctx: OpContext, item: Any, target: Any) -> tuple[Command, list[
         corners = [poly.at(j) for j in range(poly.count())]
     n = len(corners)
 
-    # Walk the perimeter excluding the trimmed portion
-    piece_pts: list[QPointF] = [cut_end_local]
-    idx = (seg_i + 1) % n
-    while idx != seg_i:
-        piece_pts.append(corners[idx])
-        idx = (idx + 1) % n
-    piece_pts.append(cut_start_local)
+    # Walk the perimeter from the end of the removed stretch round to its start: EVERY
+    # corner once, beginning with the edge's end vertex and ending with its start vertex.
+    # A cut point is added only where it is not that vertex (dogfood C: the edge's start
+    # corner was skipped and the end vertex doubled when the stretch reached it).
+    eps = 1e-6
+    piece_pts: list[QPointF] = [] if target.t_end > 1.0 - eps else [cut_end_local]
+    piece_pts.extend(corners[(seg_i + 1 + k) % n] for k in range(n))
+    if target.t_start > eps:
+        piece_pts.append(cut_start_local)
 
     result = PolylineItem(points=piece_pts, object_type=ObjectType.FENCE)
     adopt_pen(result, item.pen())  # the pen AND the stroke attributes
