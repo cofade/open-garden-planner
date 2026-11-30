@@ -93,10 +93,14 @@ def test_every_type_name_a_description_mentions_is_a_real_one(live: dict[str, An
     of a member's name (a made-up "SHEDLET" in prose passes).
     """
     from open_garden_planner.core import object_properties as op
+    from open_garden_planner.core.alignment import AlignMode, DistributeMode
     from open_garden_planner.core.object_types import ObjectType
 
     members = set(ObjectType.__members__)
     known = members | set(op.FILL_PATTERNS) | set(op.STROKE_STYLES) | set(op.PATH_FENCE_STYLES)
+    # the fixed choices of align_objects and distribute_objects (#817): AlignMode and
+    # DistributeMode member names, which the tool descriptions quote
+    known |= {m.name for m in AlignMode} | {m.name for m in DistributeMode}
     words = {part for name in members for part in name.split("_")}
     wrong = set()
     for text in set(_descriptions(live)):
