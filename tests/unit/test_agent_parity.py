@@ -196,7 +196,13 @@ def test_the_scan_actually_covers_the_package() -> None:
         site.name in classes for module in tree.modules.values() for site in module.calls
     )
     assert every_site > 100, f"only {every_site} command construction sites found"
-    assert sum(sections["G1_constructions"].values()) > 0
+    # G1's own floor: 64 sites remain outside ui/operations/ after package 2. A detector
+    # that stopped matching would report far fewer, and the baseline-equality test alone
+    # would not notice once someone ran --update-baseline on the broken count. The floor
+    # is lowered deliberately (here, with the count) as later packages move sites into
+    # operations; it is never lowered to make a red scan pass.
+    g1_sites = sum(sections["G1_constructions"].values())
+    assert g1_sites >= 50, f"only {g1_sites} G1 construction sites outside ui/operations/"
     assert sections["G1_stack_calls"].keys() == {
         "execute", "register_applied", "register_applied_with_membership",
     }
