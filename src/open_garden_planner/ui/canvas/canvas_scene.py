@@ -2634,6 +2634,14 @@ class CanvasScene(QGraphicsScene):
                 return item
         return None
 
+    def plant_parent_holds(self, parent: QGraphicsItem, scene_point: QPointF) -> bool:
+        """Whether ``parent``'s shape contains ``scene_point``: the test
+        :meth:`find_smallest_bed_containing` applies to each candidate, for a caller that
+        asks about ONE parent (a copy keeping a plant's link, dogfood D)."""
+        from open_garden_planner.ui.canvas.footprints import shape_contains
+
+        return bool(shape_contains(parent, scene_point))
+
     def find_smallest_bed_containing(self, scene_point: QPointF) -> QGraphicsItem | None:
         """Find the smallest plant-parent whose shape contains *scene_point*.
 

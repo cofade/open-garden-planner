@@ -540,9 +540,15 @@ class BedMembershipChange:
         plants: "Sequence[Any] | None" = None,
         *,
         focus_parents: "set[UUID] | None" = None,
+        copied_parents: "set[UUID] | None" = None,
     ) -> None:
         self._scene = scene
         self._focus: set[UUID] = set(focus_parents or ())
+        # A paste or duplicate: the parents created as copies. A copied plant keeps the
+        # link to its copied parent, and the copy does not take a plant from a parent
+        # that still holds it at least as tightly (dogfood D: at the default offset the
+        # copy overlaps its original, and equal-size beds were tied).
+        self._copied: set[UUID] = set(copied_parents or ())
         self._always: set[QGraphicsItem] = set(plants or ())
         if plants is not None:
             self._plants = list(plants)
@@ -570,6 +576,41 @@ class BedMembershipChange:
             or self._before.get(plant) in self._focus
         )
 
+    def _keeps_copied_link(self, plant: QGraphicsItem, target: UUID | None) -> bool:
+        """Whether a copy leaves ``plant``'s current link alone (see ``copied_parents``).
+
+        The link is kept when its parent still holds the plant's point and is no larger
+        than the parent the geometry would pick: a copied plant stays with its copied
+        parent and an existing plant with its own, so equal overlapping beds no longer
+        trade plants, while a strictly smaller parent still wins (#443).
+        """
+        from open_garden_planner.ui.canvas.footprints import bed_membership_point
+
+        current = plant.parent_bed_id  # type: ignore[attr-defined]
+        if current is None or target is None or target == current:
+            return False
+        copied_plant = plant in self._always and current in self._copied
+        if not copied_plant and target not in self._copied:
+            return False
+        find = getattr(self._scene, "find_item_by_id", None)
+        holds = getattr(self._scene, "plant_parent_holds", None)
+        if not callable(find) or not callable(holds):
+            return False
+        holder, offered = find(current), find(target)
+        if holder is None or offered is None or holder.scene() is not self._scene:
+            return False
+        if not holds(holder, bed_membership_point(plant)):
+            return False
+
+        def area(item: Any) -> float:
+            rect = item.boundingRect()
+            return float(rect.width() * rect.height())
+
+        # boundingRect carries the pen and a selection margin, which differ by a few
+        # centimetres between a bed and its fresh copy (306 x 206 against 307 x 207 for a
+        # 300 x 200 bed): "no larger" allows that 2 %; a nested bed is far smaller.
+        return area(holder) <= area(offered) * 1.02
+
     def reconcile(self) -> bool:
         """Point the affected plants at the bed their CURRENT position asks for."""
         targets = {
@@ -579,6 +620,8 @@ class BedMembershipChange:
         moved = False
         for plant, target in targets.items():
             if not self._affects(plant, target):
+                continue
+            if self._copied and self._keeps_copied_link(plant, target):
                 continue
             if plant.scene() is not self._scene:
                 continue
@@ -858,6 +901,7 @@ class CreateItemsCommand(Command):
                 self._scene,
                 created_plants,
                 focus_parents=parents,
+                copied_parents=parents,
             )
         if created_plants:
             return BedMembershipChange(self._scene, created_plants)

@@ -127,6 +127,34 @@ def test_duplicating_a_bed_copies_its_plants_and_relinks_them(ctx: OpContext) ->
     assert plant.parent_bed_id == bed.item_id
 
 
+@pytest.mark.parametrize("offset", [20.0, 1000.0])
+@pytest.mark.parametrize("how", ["duplicate", "paste"])
+def test_a_copied_bed_keeps_its_copied_plants_even_over_the_original(
+    ctx: OpContext, offset: float, how: str
+) -> None:
+    """Dogfood D: at the default (20, 20) offset the copy overlaps the original bed, and
+    the copied plants were linked to the ORIGINAL bed (the new bed had no children)."""
+    bed, plant = _bed_with_plant(ctx)
+    second = CircleItem(center_x=700.0, center_y=640.0, radius=20.0,
+                        object_type=ObjectType.PERENNIAL, name="Thyme")
+    ctx.scene.addItem(second)
+    bed.add_child_id(second.item_id)
+    second.parent_bed_id = bed.item_id
+    if how == "duplicate":
+        result = duplicate_objects(ctx, item_ids=[_ids(bed)], dx=offset, dy=offset)
+    else:
+        copy_objects(ctx, item_ids=[_ids(bed)])
+        result = paste_objects(ctx, dx=offset, dy=offset)
+    new = [_find(ctx, i) for i in result["item_ids"]]
+    new_bed = next(i for i in new if i.object_type is ObjectType.RAISED_BED)
+    new_plants = [i for i in new if i.object_type is ObjectType.PERENNIAL]
+    assert len(new_plants) == 2
+    assert all(p.parent_bed_id == new_bed.item_id for p in new_plants)
+    assert set(new_bed.child_item_ids) == {p.item_id for p in new_plants}
+    assert set(bed.child_item_ids) == {plant.item_id, second.item_id}
+    assert plant.parent_bed_id == bed.item_id and second.parent_bed_id == bed.item_id
+
+
 @pytest.mark.parametrize(
     ("tool", "args", "code"),
     [
@@ -318,3 +346,20 @@ def test_cut_then_paste_moves_an_object(ctx: OpContext) -> None:
     assert source.scene() is None
     result = paste_objects(ctx, dx=0.0, dy=0.0)
     assert _centre(_find(ctx, result["item_ids"][0])) == start
+
+
+def test_the_gui_duplicate_at_its_default_offset_keeps_the_copied_links(
+    ctx: OpContext,
+) -> None:
+    """Edit > Duplicate runs the same body (and master's had the same bug, dogfood D)."""
+    bed, plant = _bed_with_plant(ctx)
+    view = ctx.view
+    ctx.scene.clearSelection()
+    bed.setSelected(True)
+    view.duplicate_selected()
+    new_bed = next(i for i in ctx.scene.items()
+                   if getattr(i, "object_type", None) is ObjectType.RAISED_BED and i is not bed)
+    new_plant = next(i for i in ctx.scene.items()
+                     if getattr(i, "object_type", None) is ObjectType.PERENNIAL and i is not plant)
+    assert new_plant.parent_bed_id == new_bed.item_id
+    assert plant.parent_bed_id == bed.item_id
