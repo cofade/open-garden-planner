@@ -1813,6 +1813,30 @@ class TestToolsetsFilterInTheRegisteredUrl:
             assert "toolsets=core" in result.detail  # tells the user what to add by hand
 
 
+    def test_a_batch_shim_with_no_token_still_carries_the_filter(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Without a token the filtered URL has one parameter and no ``&``, so
+        cmd.exe takes it intact and the filter must not be dropped."""
+        monkeypatch.setattr(onboarding.shutil, "which", lambda _cmd: "C:/npm/claude.cmd")
+        argvs: list[list[str]] = []
+
+        def fake_run(args: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+            argvs.append(list(args))
+            return subprocess.CompletedProcess(args, 0, stdout="Added", stderr="")
+
+        monkeypatch.setattr(onboarding.subprocess, "run", fake_run)
+        result = onboarding.install_to_client(
+            "claude_code", url=_URL, token=None, toolsets="core"
+        )
+        assert result.success is True
+        (argv,) = argvs
+        joined = " ".join(argv)
+        assert "toolsets=core" in joined
+        assert "&" not in joined
+        assert "toolsets" not in result.detail  # nothing was left out
+
+
 class TestDetectClientsDerived:
     def test_every_target_appears(self, _isolated_home: Path) -> None:
         found = {c.client_id for c in onboarding.detect_clients()}

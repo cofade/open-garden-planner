@@ -1706,9 +1706,10 @@ def install_to_client(
     ``toolsets`` (the filter of the registration being replaced, read with
     :func:`registered_toolsets`) is carried into the new URL, so a re-install does
     not silently widen a client's tool list (#812). The one exception is a client
-    CLI that is a ``.cmd``/``.bat`` shim: the URL would then need an ``&``, which
-    ``cmd.exe`` splits on, so the filter is left out and the result's ``detail``
-    says what to add by hand.
+    CLI that is a ``.cmd``/``.bat`` shim whose final argv would hold an ``&`` (the
+    filter plus a token in the URL): ``cmd.exe`` splits on it, so the filter is left
+    out and the result's ``detail`` says what to add by hand. With no token, or the
+    token in a header, the URL has one parameter and the filter is carried.
 
     Raises ``ValueError`` for an unknown ``client_id`` (a programming error,
     not a runtime condition the caller should handle) — everything else comes
@@ -1840,17 +1841,18 @@ def install_to_client(
             ", ".join(target.cli_required_flags),
         )
         argv_for = target.legacy_cli_argv
-    cli_url = filtered_url
+    add_args = argv_for(name, filtered_url, token, use_header)
     filter_note = ""
-    if toolsets and _is_batch_shim(exe):
-        cli_url = url
+    # Only the FINAL argv decides: with no token (or the token in a header) the
+    # filtered URL has a single query parameter and no ``&``, and cmd.exe takes it.
+    if toolsets and _is_batch_shim(exe) and any("&" in arg for arg in add_args):
+        add_args = argv_for(name, url, token, use_header)
         filter_note = (
             f" The tool filter of the previous registration was not carried over: "
             f"{target.display_name}'s command is a Windows batch file, which cannot "
             f"take a URL with two parameters. Add '&{TOOLSETS_PARAM}={toolsets}' to "
             f"the URL in its config by hand to keep it."
         )
-    add_args = argv_for(name, cli_url, token, use_header)
 
     # Every module docstring/ADR-035 promise is "a failed install never raises
     # into the UI" — the CLI can hang (first-run login prompt, network stall)
