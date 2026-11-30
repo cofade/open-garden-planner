@@ -271,7 +271,7 @@ def item_center(ctx: OpContext, item: Any) -> tuple[float, float]:
     """The object's centre in scene cm, using the SAME source the read tools do.
 
     ``get_object``/``list_objects`` report the serialised-geometry centre
-    (``agent_api.queries.object_center``); reusing it here keeps a moved
+    (``core.agent.queries.object_center``); reusing it here keeps a moved
     object's returned x/y identical to what a follow-up read reports —
     ``sceneBoundingRect().center()`` would diverge for a plant showing the
     runtime-only antagonist badge (asymmetric boundingRect, invariant #2).
@@ -326,7 +326,7 @@ def creation_target_layer(ctx: OpContext) -> Any:
     GUI drop path (which also leaves ``layer_id`` unset in that case).
 
     The shape/size/position half of creation's validation is the Qt-free
-    ``agent_api.creates`` module — keep the two in step.
+    ``core.agent.creates`` module — keep the two in step.
     """
     active_layer = ctx.scene.active_layer
     if active_layer is None:

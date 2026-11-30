@@ -180,7 +180,7 @@ class AgentProviders:
             (x, y, width, height in scene cm; ``None`` = full canvas), an
             optional layer-name allowlist, and a requested pixel width; returns
             a plain dict with ``png_bytes`` and render metadata
-            (``agent_api.render.render_canvas_image``). Unlike ``snapshot``/
+            (``services.agent.render.render_canvas_image``). Unlike ``snapshot``/
             ``diagnostics`` this callable takes parameters — it resolves the
             default region and does the hide/render/encode work in one atomic
             main-thread hop.
@@ -192,7 +192,7 @@ class AgentProviders:
             Raises with a clean sentence when the view is not open or still warming up.
         save_plan: Saves the live plan to its ``.ogp`` file (or a new path,
             i.e. Save As). Takes an optional destination path; returns a plain
-            dict (``agent_api.exports.save_plan_file``).
+            dict (``services.agent.exports.save_plan_file``).
         new_plan: **Write (issue #365).** Discards the open document and starts
             a fresh empty plan. Takes optional canvas width/height in cm and a
             ``force`` flag standing in for the GUI's unsaved-changes prompt;
@@ -203,14 +203,14 @@ class AgentProviders:
             a plain dict. NOT an undo step.
         export_pdf: Renders the full garden PDF report. Takes an optional
             destination path, paper size, and orientation; returns a plain
-            dict (``agent_api.exports.export_pdf_file``).
+            dict (``services.agent.exports.export_pdf_file``).
         export_dxf: Exports the plan to a DXF drawing. Takes an optional
             destination path; returns a plain dict
-            (``agent_api.exports.export_dxf_file``).
+            (``services.agent.exports.export_dxf_file``).
         export_csv: Exports a CSV — the shopping list or garden-wide harvest
             totals. Takes the kind and an optional destination path; returns a
             plain dict, including a row count
-            (``agent_api.exports.export_csv_file``).
+            (``services.agent.exports.export_csv_file``).
         create_object: **Write (D2.1/D2.5).** Creates one object from the
             supported shape families. Takes the centre/dimension parameters for
             circles, rectangles and ellipses, ``points`` for polygons and
@@ -219,7 +219,7 @@ class AgentProviders:
             main thread (a HOUSE and its linked roof ridge are one composite
             command) and returns a plain ``WriteResult``-shaped dict. Raises
             on an unsupported/excluded type or invalid geometry
-            (``agent_api.creates.build_create_dict``).
+            (``core.agent.creates.build_create_dict``).
         get_geometry: **Read (D2.6).** Returns curated live geometry for one
             object in scene-centimetre Y-up coordinates, including vertex/curve
             data and every constraint referencing it. Read-only; it never
