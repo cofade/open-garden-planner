@@ -462,7 +462,9 @@ gate G3. Decisions taken on the way, in part 1 (the table) and part 2 (the tools
   into its pen (the undo now restores the attribute and the pen separately) and that a
   callout's label switch saved nothing (a callout no longer lists it, in the table or
   the panel).
-- **Left as they are.** The undo entry of a multi-key `set_object_properties` is named
-  after its first change ("Change name"), because a new name would be a new translated
-  string for no change in behaviour. The panel's numeric fields still push one step per
+- **Undo label and refusals of several.** A multi-key `set_object_properties` is named
+  "Change properties" (the live dogfood found "Change name" for a two-key edit); one key
+  on several objects keeps that key's label. A refusal of a request for several objects
+  leads with the failing object's type and id; the sentence itself is unchanged.
+- **Left as they are.** The panel's numeric fields still push one step per
   value change; `merge_from` exists only on the Plant Details commands.
