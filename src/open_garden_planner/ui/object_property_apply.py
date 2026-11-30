@@ -56,6 +56,7 @@ from open_garden_planner.core.item_look import (
 )
 from open_garden_planner.core.object_properties import (
     BY_KEY,
+    TEXTURED_PATH_STYLES,
     ItemFacts,
     PropertyRefused,
     PropertySpec,
@@ -659,6 +660,36 @@ def _dedupe(items: Iterable[Any]) -> list[Any]:
     return out
 
 
+def _validate_with_preset(
+    facts: ItemFacts, values: Mapping[str, Any]
+) -> tuple[ItemFacts, dict[str, Any]]:
+    """Validate a request whose keys may depend on the path/fence preset it sets.
+
+    A textured path (``TEXTURED_PATH_STYLES``) carries a pattern transform and a
+    plain line does not, and the preset is applied before the other keys. So
+    ``path_fence_style`` is checked first and every other key against the facts
+    of the line as the preset leaves it. Returns those facts and the values.
+    """
+    if "path_fence_style" not in values:
+        return facts, validate_request(facts, values)
+    preset = validate_request(facts, {"path_fence_style": values["path_fence_style"]})
+    after = dataclasses.replace(facts, path_fence_style=preset["path_fence_style"])
+    others = {key: value for key, value in values.items() if key != "path_fence_style"}
+    # a key the line has now but loses with the preset: say why
+    lost = [key for key in others
+            if key in BY_KEY and BY_KEY[key].applies(facts) and not BY_KEY[key].applies(after)]
+    if lost:
+        raise PropertyRefused(
+            "not_applicable",
+            f"With path_fence_style {preset['path_fence_style']} the line has no "
+            f"{lost[0]!r}; only {', '.join(sorted(TEXTURED_PATH_STYLES))} carry a pattern "
+            "transform.",
+        )
+    rest = validate_request(after, others)
+    return after, {key: (preset | rest)[key] for key in values}
+    return after, {key: (preset | rest)[key] for key in values}
+
+
 def apply_object_properties(items: Iterable[QGraphicsItem], values: Mapping[str, Any]) -> Command:
     """ONE command that sets every value on every item; nothing is changed here.
 
@@ -679,9 +710,8 @@ def apply_object_properties(items: Iterable[QGraphicsItem], values: Mapping[str,
         raise PropertyRefused("no_properties", "Name at least one property to set.")
     checked = []
     for item in targets:
-        facts = item_facts(item)
         agent_values = {key: _agent_form(value) for key, value in values.items()}
-        checked.append((item, facts, validate_request(facts, agent_values)))
+        checked.append((item, *_validate_with_preset(item_facts(item), agent_values)))
     commands: list[Command] = []
     for item, facts, normalised in checked:
         grouped: dict[str, dict[str, Any]] = {}
@@ -693,8 +723,10 @@ def apply_object_properties(items: Iterable[QGraphicsItem], values: Mapping[str,
             if preset is not None:
                 commands.append(preset)
                 preset.execute()  # the stroke commands below read the preset's look
-                stroke = _stroke_commands(item, normalised)
-                preset.undo()
+                try:
+                    stroke = _stroke_commands(item, normalised)
+                finally:
+                    preset.undo()  # nothing is changed here, also when a build raises
                 commands.extend(stroke)
                 continue
         for key, value in normalised.items():

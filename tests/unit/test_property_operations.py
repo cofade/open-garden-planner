@@ -238,6 +238,27 @@ def test_stroke_values_override_the_preset_whatever_their_order(ctx: OpContext) 
     assert ctx.command_manager.undo_depth == 1
 
 
+def test_a_key_that_depends_on_the_style_is_checked_against_the_preset(ctx: OpContext) -> None:
+    """A textured path carries a pattern transform; a plain line does not. The
+    request's other keys are checked against the line as the preset leaves it."""
+    plain = _add(ctx, MAKERS["path"]())
+    ops.set_object_properties(ctx, item_ids=[_id(plain)], properties={
+        "path_fence_style": "GRAVEL_PATH", "fill_pattern_scale": 2.0})
+    assert plain.path_fence_style is PathFenceStyle.GRAVEL_PATH
+    assert _values(ctx, plain)["fill_pattern_scale"] == 2.0
+    assert ctx.command_manager.undo_depth == 1
+
+    gravel = _add(ctx, PolylineItem([QPointF(0, 100), QPointF(300, 100)],
+                                    object_type=ObjectType.PATH,
+                                    path_fence_style=PathFenceStyle.GRAVEL_PATH))
+    before = _state(ctx, gravel)
+    with pytest.raises(PropertyRefused) as refused:
+        ops.set_object_properties(ctx, item_ids=[_id(gravel)], properties={
+            "path_fence_style": "NONE", "fill_pattern_scale": 2.0})
+    assert refused.value.code == "not_applicable"
+    assert _state(ctx, gravel) == before and ctx.command_manager.undo_depth == 1
+
+
 # ── change_object_type ──────────────────────────────────────────────────────
 
 
@@ -508,6 +529,8 @@ def _exactness_rows() -> list[Any]:
     rows += [
         pytest.param(MAKERS["path"], _set({"path_fence_style": "GRAVEL_PATH", "stroke_width": 80,
                                            "stroke_color": "#112233"}), id="preset+stroke"),
+        pytest.param(MAKERS["path"], _set({"path_fence_style": "GRAVEL_PATH",
+                                           "fill_pattern_scale": 2.0}), id="preset+transform"),
         pytest.param(lambda: RectangleItem(0, 0, 300, 200, object_type=ObjectType.TOOL_SHED),
                      _set({"roof_style": "gable"}), id="tool-shed-roof"),
         pytest.param(_shed_with_roof, _retype("GENERIC_RECTANGLE"),
