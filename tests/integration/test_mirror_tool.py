@@ -382,7 +382,13 @@ class TestMirrorUnsupported:
 
 
 class TestMirrorConstraintsAndChildren:
-    def test_move_keeps_constraint_bound(self, canvas: CanvasView) -> None:
+    def test_move_of_a_constrained_object_is_refused_and_says_why(
+        self, canvas: CanvasView
+    ) -> None:
+        """Move mode reflects the objects under their constraints without the solver, so
+        it is refused, as every geometry write is until #825 (package-2 review P1.3); the
+        status bar says why. Nothing changes. (Before the review this test pinned that a
+        move kept the constraint bound by id.)"""
         a = PolygonItem(vertices=[QPointF(0, 0), QPointF(20, 0), QPointF(20, 20)])
         b = PolygonItem(vertices=[QPointF(40, 0), QPointF(60, 0), QPointF(60, 20)])
         canvas.scene().addItem(a)
@@ -393,19 +399,39 @@ class TestMirrorConstraintsAndChildren:
             AnchorRef(item_id=b.item_id, anchor_type=AnchorType.CENTER),
             50.0,
         )
-        assert len(graph.constraints) == 1
         a.setSelected(True)
         b.setSelected(True)
+        before = [a.polygon().at(i) for i in range(3)]
+        messages: list[str] = []
+        canvas.set_status_message = messages.append  # type: ignore[method-assign]
 
         tool = _activate(canvas, copy=False)
         _drive_axis(tool, _AXIS_A, _AXIS_B)
 
-        # Identity preserved → the constraint still resolves to both items.
+        assert len(canvas.command_manager._undo_stack) == 0
+        assert [a.polygon().at(i) for i in range(3)] == before
         assert len(graph.constraints) == 1
-        ids = {p.item_id for p in _polygons(canvas)}
-        assert {a.item_id, b.item_id} == ids
-        assert graph.get_item_constraints(a.item_id)
-        assert graph.get_item_constraints(b.item_id)
+        assert messages and "constraint" in messages[-1].lower(), messages
+
+    def test_copy_of_a_constrained_object_is_made_unconstrained(
+        self, canvas: CanvasView
+    ) -> None:
+        a = PolygonItem(vertices=[QPointF(0, 0), QPointF(20, 0), QPointF(20, 20)])
+        b = PolygonItem(vertices=[QPointF(40, 0), QPointF(60, 0), QPointF(60, 20)])
+        canvas.scene().addItem(a)
+        canvas.scene().addItem(b)
+        graph = canvas.scene().constraint_graph
+        graph.add_constraint(
+            AnchorRef(item_id=a.item_id, anchor_type=AnchorType.CENTER),
+            AnchorRef(item_id=b.item_id, anchor_type=AnchorType.CENTER),
+            50.0,
+        )
+        a.setSelected(True)
+        tool = _activate(canvas, copy=True)
+        _drive_axis(tool, _AXIS_A, _AXIS_B)
+        assert len(canvas.command_manager._undo_stack) == 1
+        assert len(graph.constraints) == 1
+        assert len(_polygons(canvas)) == 3
 
     def test_copy_relinks_bed_children(self, canvas: CanvasView) -> None:
         bed = PolygonItem(

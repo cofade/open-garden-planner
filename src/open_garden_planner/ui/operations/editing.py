@@ -871,6 +871,10 @@ def create_array_along_path(
 
 _MIN_AXIS_LENGTH_CM = 1e-6
 
+#: Every refusal code the shared mirror body (:func:`mirror_items`) raises; the Mirror tool
+#: maps each to a status text (``tests/unit/test_gui_refusal_messages.py``).
+MIRROR_CODES = frozenset({"axis_has_no_length", "constrained", "not_mirrorable", "nothing_mirrored"})
+
 
 def _not_mirrorable(items: list[Any]) -> OperationRefused:
     names = ", ".join(_describe(item) for item in items)
@@ -909,9 +913,14 @@ def mirror_items(
     block. ``skip_unsupported`` leaves out a shape the reflection cannot build (the GUI
     reports it); without it such a shape refuses the whole call.
 
+    A MOVE (``copy`` false) of a source that takes part in a geometric constraint is
+    refused (``constrained``): the reflection keeps the id, so the constraint stays bound
+    while the geometry changes under it without the live solver. Every sibling geometry
+    write refuses the same until #825; a copy carries no constraint and is allowed.
+
     Raises:
-        OperationRefused: a zero-length axis, a shape that cannot be mirrored (unless
-            skipped), or nothing left to mirror.
+        OperationRefused: a zero-length axis, a constrained source of a move, a shape that
+            cannot be mirrored (unless skipped), or nothing left to mirror.
     """
     from open_garden_planner.core.commands import MirrorItemsCommand
     from open_garden_planner.core.mirror_geometry import (
@@ -919,7 +928,10 @@ def mirror_items(
         remap_parent_links,
         stamp_identity,
     )
-    from open_garden_planner.ui.operations.resolve import clamp_items_to_canvas
+    from open_garden_planner.ui.operations.resolve import (
+        clamp_items_to_canvas,
+        require_unconstrained_items,
+    )
 
     ax, ay, bx, by = axis
     if math.hypot(bx - ax, by - ay) < _MIN_AXIS_LENGTH_CM:
@@ -929,6 +941,8 @@ def mirror_items(
             "points, for example (axis_x1, axis_y1) = (500, 0) and (axis_x2, axis_y2) = "
             "(500, 1000) for a north-south line at x = 500.",
         )
+    if not copy:
+        require_unconstrained_items(ctx, sources, tool="mirror_objects")
     a, b = QPointF(ax, ay), QPointF(bx, by)
     graph = ctx.scene.constraint_graph
     mirrored: list[Any] = []

@@ -126,9 +126,13 @@ def test_a_bed_is_mirrored_with_its_plants_and_the_copy_is_relinked(ctx: OpConte
     assert plant.parent_bed_id == bed.item_id
 
 
-def test_a_constrained_object_moves_and_stays_bound_but_its_copy_is_unconstrained(
+def test_a_constrained_object_is_copied_unconstrained_but_not_moved(
     ctx: OpContext,
 ) -> None:
+    """A copy carries no constraint, so it may be made. A MOVE reflects an object whose
+    constraints stay bound by id but whose geometry changes under them, without the live
+    solver: refused (``constrained``), as every sibling geometry write is until #825
+    (package-2 review P1.3)."""
     from open_garden_planner.core.constraints import AnchorRef
     from open_garden_planner.core.measure_snapper import AnchorType
 
@@ -141,10 +145,39 @@ def test_a_constrained_object_moves_and_stays_bound_but_its_copy_is_unconstraine
                          AnchorRef(b.item_id, AnchorType.CENTER), 300.0)
     mirror_objects(ctx, item_ids=[str(a.item_id)], **AXIS, copy=True)
     assert len(graph.get_item_constraints(a.item_id)) == 1
+    depth, xs = ctx.command_manager.undo_depth, _xs(a)
 
-    # Move keeps the id, so the constraint is still bound to the (reflected) object
-    mirror_objects(ctx, item_ids=[str(a.item_id)], **AXIS, copy=False)
-    assert len(graph.get_item_constraints(a.item_id)) == 1
+    with pytest.raises(OperationRefused) as refused:
+        mirror_objects(ctx, item_ids=[str(a.item_id)], **AXIS, copy=False)
+    assert refused.value.code == "constrained"
+    assert "get_geometry" in str(refused.value)
+    assert ctx.command_manager.undo_depth == depth and _xs(a) == xs
+    assert a.scene() is ctx.scene
+
+
+def test_a_move_is_refused_when_a_carried_plant_is_constrained(ctx: OpContext) -> None:
+    """The plants of a mirrored bed are reflected with it, so their constraints count."""
+    from open_garden_planner.core.constraints import AnchorRef
+    from open_garden_planner.core.measure_snapper import AnchorType
+    from open_garden_planner.ui.canvas.items import CircleItem, PolygonItem
+
+    bed = PolygonItem(
+        vertices=[QPointF(100, 100), QPointF(300, 100), QPointF(300, 300), QPointF(100, 300)],
+        object_type=ObjectType.GARDEN_BED,
+    )
+    plant = CircleItem(200, 200, 10, object_type=ObjectType.PERENNIAL)
+    other = CircleItem(900, 900, 10, object_type=ObjectType.PERENNIAL)
+    for item in (bed, plant, other):
+        ctx.scene.addItem(item)
+    plant.parent_bed_id = bed.item_id
+    bed.add_child_id(plant.item_id)
+    ctx.scene.constraint_graph.add_constraint(
+        AnchorRef(plant.item_id, AnchorType.CENTER), AnchorRef(other.item_id, AnchorType.CENTER),
+        990.0)
+    with pytest.raises(OperationRefused) as refused:
+        mirror_objects(ctx, item_ids=[str(bed.item_id)], **AXIS, copy=False)
+    assert refused.value.code == "constrained"
+    assert ctx.command_manager.undo_depth == 0
 
 
 def test_the_reflection_is_kept_on_the_canvas(ctx: OpContext) -> None:

@@ -27,6 +27,7 @@ from PyQt6.QtWidgets import QApplication, QGraphicsLineItem, QMessageBox
 from open_garden_planner.core.cad_geometry import snap_point_to_axis_step
 from open_garden_planner.core.mirror_geometry import is_mirrorable, with_bed_children
 from open_garden_planner.core.operations import OperationRefused
+from open_garden_planner.core.tools.refusal_messages import common_messages, message_for
 
 from .base_tool import BaseTool, ToolType
 from .preview_z import PREVIEW_Z_LINE
@@ -206,12 +207,8 @@ class MirrorTool(BaseTool):
 
         try:
             outcome = self._view.mirror_items(self._sources, a, b, copy)
-        except OperationRefused:  # nothing could be reflected
-            self._status(
-                QCoreApplication.translate(
-                    "MirrorTool", "Nothing mirrored ({skipped} unsupported)"
-                ).format(skipped=len(self._sources))
-            )
+        except OperationRefused as refused:
+            self._status(message_for(mirror_refusal_messages(len(self._sources)), refused))
             self._reset_axis()
             return
 
@@ -311,6 +308,26 @@ class MirrorTool(BaseTool):
     def _status(self, message: str) -> None:
         if hasattr(self._view, "set_status_message"):
             self._view.set_status_message(message)
+
+
+def mirror_refusal_messages(source_count: int) -> dict[str, str]:
+    """The status text for each code of ``editing.MIRROR_CODES`` (and the common ones)."""
+    nothing = QCoreApplication.translate(
+        "MirrorTool", "Nothing mirrored ({skipped} unsupported)"
+    ).format(skipped=source_count)
+    return {
+        **common_messages(),
+        "axis_has_no_length": QCoreApplication.translate(
+            "MirrorTool", "The mirror axis has no length; pick two different points"
+        ),
+        "constrained": QCoreApplication.translate(
+            "MirrorTool",
+            "Cannot move: an object has geometric constraints. Choose Copy, or remove "
+            "the constraints first",
+        ),
+        "not_mirrorable": nothing,
+        "nothing_mirrored": nothing,
+    }
 
 
 def _distance(a: QPointF, b: QPointF) -> float:

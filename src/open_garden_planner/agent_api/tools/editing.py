@@ -408,9 +408,12 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             copy=true (default) keeps the originals and adds the reflections (the
             plants of a copied bed are re-linked to the copy; the copies carry no
             constraints). copy=false replaces each original by its reflection, which
-            KEEPS the original's id, so its constraints and links stay bound; the
-            returned item_ids are then the ids you passed (plus the plants that came
-            along with a bed).
+            KEEPS the original's id and its links; the returned item_ids are then the
+            ids you passed (plus the plants that came along with a bed). copy=false is
+            refused when an object (or a plant of a mirrored bed) takes part in a
+            geometric constraint: the constraint would stay bound while the geometry
+            changes under it. Copy instead, or remove the constraint first
+            (get_geometry lists it, remove_constraints removes it).
 
             Mirrorable kinds: polylines, polygons, circles, rectangles, ellipses, arcs
             and Bezier curves, and the plants of a mirrored bed come along with it.
@@ -419,9 +422,10 @@ def register(r: Registrar, providers: AgentProviders) -> None:
 
             Fails (nothing changes) if the axis has zero length, if item_ids is empty
             or names an object twice (in any spelling of its id), if an id is unknown, a group member (address the
-            group), a journal pin or on a locked layer, or if an object is of a kind
-            that cannot be mirrored (the message names it; a roof ridge is rebuilt by
-            its house). One undo removes the copies, or restores the originals.
+            group), a journal pin or on a locked layer, if copy=false and an object is
+            constrained, or if an object is of a kind that cannot be mirrored (the
+            message names it: helper lines and circles cannot; a roof ridge is rebuilt
+            by its house). One undo removes the copies, or restores the originals.
 
             Args:
                 item_ids: Ids of the objects to mirror (from list_objects).
