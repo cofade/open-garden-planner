@@ -203,7 +203,7 @@ SCENARIOS: dict[str, Scenario] = {
         refusals=(
             Refusal({"item_ids": [UNKNOWN]}, NO_OBJECT, redo=True),
             Refusal(lambda bag: {"item_ids": [bag["rect"]], "contained_plants": "all"},
-                    "contained_plants must be 'keep' or 'delete'", setup=_rect),
+                    "Input should be 'keep' or 'delete'", setup=_rect),
         ),
     ),
     "paste_objects": Scenario(
