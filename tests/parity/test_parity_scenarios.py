@@ -54,10 +54,12 @@ def _observed_file() -> dict[str, list[str]]:
     return data
 
 
+@pytest.mark.guard
 def test_every_registered_tool_has_exactly_one_scenario() -> None:
     assert coverage(all_scenarios(), set(_registered_tools())) == []
 
 
+@pytest.mark.guard
 def test_each_scenario_lives_in_its_tools_domain() -> None:
     registered = _registered_tools()
     misplaced = [
@@ -69,6 +71,7 @@ def test_each_scenario_lives_in_its_tools_domain() -> None:
     assert misplaced == []
 
 
+@pytest.mark.guard
 def test_a_tool_without_a_scenario_fails_the_coverage_check() -> None:
     scenarios = dict(all_scenarios())
     scenarios.pop("rename_layer")
@@ -82,6 +85,7 @@ def test_a_tool_without_a_scenario_fails_the_coverage_check() -> None:
     ]
 
 
+@pytest.mark.guard
 def test_the_observed_file_names_exactly_the_registered_tools() -> None:
     observed = _observed_file()
     assert set(observed) == set(_registered_tools())

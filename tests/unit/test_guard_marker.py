@@ -37,6 +37,11 @@ ROOT = Path(__file__).resolve().parents[2]
 #: exemption (not for ``tmp_path`` either): each test is listed with its reason.
 #: Exact: a key whose test no longer walks fails ``test_the_exemptions_are_exact``.
 NOT_A_GUARD: dict[str, str] = {
+    # Gate G5 (#814): builds a real app per domain; its source walk is G4's static map,
+    # cross-checked against what each call really dispatched.
+    "tests/parity/test_parity_scenarios.py::test_domain_scenarios": (
+        "a product scenario run with a real app and server; the repository read only "
+        "cross-checks G4's static tool map against the live dispatch"),
     # Render-tier product tests (skipped without OGP_RENDER3D).
     "tests/integration/test_view3d_default_render.py::test_a_held_date_key_regrows_at_most_twice_a_second": (
         "render-tier product test; the workspace-gate helper reads its own log"),
