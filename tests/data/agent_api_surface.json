@@ -125,6 +125,8 @@
         "get_object_height",
         "list_object_heights",
         "get_geometry",
+        "list_constraints",
+        "list_anchors",
         "list_object_properties",
         "get_plant_details",
         "list_layers",
@@ -2749,6 +2751,251 @@
               "total"
             ],
             "title": "TaskListView",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "List every anchor of one object: the points constraints attach to.\n\n        Each anchor has an anchor_type, an anchor_index, its current scene\n        position (centimetres, CAD Y-up: a positive y is NORTH) and a compass\n        word measured from the object's centre in the plan. A rectangle has\n        CENTER, four EDGE anchors (index 0) and CORNER 0-3; note that a\n        rectangle's EDGE_TOP and corners 0/1 are its local \"top\", which on the\n        plan is its SOUTH side when it is not rotated: trust the compass word,\n        not the name. Circles and ellipses have CENTER and four EDGE anchors;\n        a polygon has CENTER, CORNER i and one EDGE anchor per edge (edge i\n        runs from corner i to corner i+1); a polyline has CENTER, ENDPOINT i\n        and one EDGE anchor per segment; construction lines and arcs have\n        CENTER and ENDPOINT 0/1; a reference point has CENTER only. Other\n        objects have none (only a FIXED lock can address them).\n\n        Args:\n            item_id: Stable UUID of the object (garden or construction geometry).\n        ",
+          "inputSchema": {
+            "properties": {
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_id"
+            ],
+            "title": "list_anchorsArguments",
+            "type": "object"
+          },
+          "name": "list_anchors",
+          "outputSchema": {
+            "$defs": {
+              "ObjectAnchor": {
+                "description": "One anchor of an object, addressable by constraint tools (#819).",
+                "properties": {
+                  "anchor_index": {
+                    "description": "Distinguishes anchors of one kind: the corner, endpoint or edge number (0 for the single CENTER and a rectangle's or circle's edges).",
+                    "title": "Anchor Index",
+                    "type": "integer"
+                  },
+                  "anchor_type": {
+                    "description": "CENTER, EDGE_TOP, EDGE_BOTTOM, EDGE_LEFT, EDGE_RIGHT, CORNER or ENDPOINT. A polygon's or polyline's edge kind follows the edge's CURRENT direction and changes when the shape is edited: name such an edge by its anchor_index.",
+                    "title": "Anchor Type",
+                    "type": "string"
+                  },
+                  "compass": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Direction of the anchor from the object's centre, measured in the plan ('north', 'south-west', ...); null for the centre itself.",
+                    "title": "Compass"
+                  },
+                  "x": {
+                    "description": "Scene X in centimetres (east is positive).",
+                    "title": "X",
+                    "type": "number"
+                  },
+                  "y": {
+                    "description": "Scene Y in centimetres (NORTH is positive, CAD Y-up).",
+                    "title": "Y",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "anchor_type",
+                  "anchor_index",
+                  "x",
+                  "y"
+                ],
+                "title": "ObjectAnchor",
+                "type": "object"
+              }
+            },
+            "description": "Result of ``list_anchors`` (#819).",
+            "properties": {
+              "anchors": {
+                "description": "Every anchor of the object, in the order the app computes them. Empty for an object constraints cannot address (only FIXED takes it).",
+                "items": {
+                  "$ref": "#/$defs/ObjectAnchor"
+                },
+                "title": "Anchors",
+                "type": "array"
+              },
+              "item_id": {
+                "description": "The object the anchors belong to.",
+                "title": "Item Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_id",
+              "anchors"
+            ],
+            "title": "AnchorListResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "List the plan's geometric constraints, oldest first, with whether each holds.\n\n        Each entry has its constraint_id (for edit_constraint_value and\n        remove_constraints), its constraint_type, its anchors a, b and c (object\n        id, anchor type, anchor index; see list_anchors), its target_distance\n        (centimetres for DISTANCE, EDGE_LENGTH, HORIZONTAL_DISTANCE and\n        VERTICAL_DISTANCE; degrees for ANGLE; the axis coordinate for the\n        SYMMETRY types; the radius for POINT_ON_CIRCLE; 0 for the rest) and\n        'satisfied', the Constraints panel's own test of whether it holds now.\n        A FIXED lock also carries target_x/target_y, the object's internal\n        position anchor, which is NOT its centre.\n\n        Args:\n            item_id: Optional object id: list only the constraints that use one\n                of its anchors.\n        ",
+          "inputSchema": {
+            "properties": {
+              "item_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Item Id"
+              }
+            },
+            "title": "list_constraintsArguments",
+            "type": "object"
+          },
+          "name": "list_constraints",
+          "outputSchema": {
+            "$defs": {
+              "GeometryAnchor": {
+                "description": "One constraint anchor, stable enough for an agent to reason about edits.",
+                "properties": {
+                  "anchor_index": {
+                    "default": 0,
+                    "title": "Anchor Index",
+                    "type": "integer"
+                  },
+                  "anchor_type": {
+                    "title": "Anchor Type",
+                    "type": "string"
+                  },
+                  "item_id": {
+                    "title": "Item Id",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "anchor_type"
+                ],
+                "title": "GeometryAnchor",
+                "type": "object"
+              },
+              "ListedConstraint": {
+                "description": "One constraint of the plan with its current state (#819).",
+                "properties": {
+                  "anchor_a": {
+                    "$ref": "#/$defs/GeometryAnchor"
+                  },
+                  "anchor_b": {
+                    "$ref": "#/$defs/GeometryAnchor"
+                  },
+                  "anchor_c": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/GeometryAnchor"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "constraint_id": {
+                    "title": "Constraint Id",
+                    "type": "string"
+                  },
+                  "constraint_type": {
+                    "title": "Constraint Type",
+                    "type": "string"
+                  },
+                  "satisfied": {
+                    "description": "Whether the relation holds now, by the Constraints panel's own test (1 cm for lengths, 0.1 cm for coincidence and incidence, 0.5 degrees for angles; a FIXED lock always counts as satisfied).",
+                    "title": "Satisfied",
+                    "type": "boolean"
+                  },
+                  "target_distance": {
+                    "title": "Target Distance",
+                    "type": "number"
+                  },
+                  "target_x": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Target X"
+                  },
+                  "target_y": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Target Y"
+                  },
+                  "visible": {
+                    "default": true,
+                    "title": "Visible",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "constraint_id",
+                  "constraint_type",
+                  "anchor_a",
+                  "anchor_b",
+                  "target_distance",
+                  "satisfied"
+                ],
+                "title": "ListedConstraint",
+                "type": "object"
+              }
+            },
+            "description": "Result of ``list_constraints`` (#819).",
+            "properties": {
+              "constraints": {
+                "description": "The constraints in the plan's saved order (oldest first).",
+                "items": {
+                  "$ref": "#/$defs/ListedConstraint"
+                },
+                "title": "Constraints",
+                "type": "array"
+              }
+            },
+            "required": [
+              "constraints"
+            ],
+            "title": "ConstraintListResult",
             "type": "object"
           }
         },
@@ -6032,6 +6279,13 @@
         "set_vertex",
         "add_vertex",
         "delete_vertex",
+        "list_constraints",
+        "list_anchors",
+        "add_constraint",
+        "edit_constraint_value",
+        "remove_constraints",
+        "lock_object_position",
+        "unlock_object_position",
         "list_object_properties",
         "get_plant_details",
         "set_object_properties",
@@ -6078,6 +6332,211 @@
         "render_3d_view"
       ],
       "tools": [
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Create one geometric constraint, as the app's constraint tools do (one undoable step).\n\n            The solver then moves objects to satisfy it: \"a is constrained to b\",\n            so a's object moves and b's stays. Anchors are named by object id,\n            anchor type and anchor index (list_anchors); an edge anchor is one\n            of EDGE_TOP, EDGE_BOTTOM, EDGE_LEFT and EDGE_RIGHT. Positions are\n            scene centimetres, CAD Y-up: a positive y is NORTH.\n\n            Anchors and value per constraint_type:\n\n            * DISTANCE: a, b; value = centimetres between them.\n            * HORIZONTAL_DISTANCE / VERTICAL_DISTANCE: a, b; value = the east-west\n              / north-south distance in centimetres.\n            * HORIZONTAL / VERTICAL: a, b; no value (same y / same x).\n            * COINCIDENT: a, b; no value (a moves onto b).\n            * POINT_ON_EDGE: a, then b and c = the two ends of one straight edge\n              (a rectangle's CORNER pairs 0-1, 1-3, 2-3, 0-2; a polygon's CORNER\n              i and i+1; a polyline's ENDPOINT i and i+1); no value.\n            * POINT_ON_CIRCLE: a, b = a circle's CENTER; no value (its radius).\n            * ANGLE: a, b = the corner, c; value = degrees, 1 to 179.\n            * SYMMETRY_HORIZONTAL / SYMMETRY_VERTICAL: a, b; no value (the axis is\n              their midpoint now).\n            * EDGE_LENGTH: a = an edge anchor of a rectangle, polygon or\n              polyline; value = centimetres. A rectangle is resized.\n            * EQUAL: a, b = edge anchors; no value (b's object takes a's size:\n              a circle's radius, a rectangle's width or height, a segment).\n            * PARALLEL / PERPENDICULAR: a, b = edge anchors; no value (b's object\n              turns; two edges of one polygon deform it, and two adjacent edges\n              made PERPENDICULAR become an ANGLE of 90 degrees).\n            * FIXED: a = the object (CENTER); no value. Same as\n              lock_object_position.\n\n            Lengths are 1 to 99999 cm. TANGENT cannot be created (only drawing\n            a polyline onto a circle makes one). Fails if an anchor does not\n            exist, its object is on a hidden or locked layer, the type needs\n            other anchors, a value is missing or not needed, the relation is\n            infeasible, or it conflicts with existing constraints: the error\n            names their ids; pass replace_conflicting=true to remove them in the\n            same step, or remove/edit them first. A refused call changes nothing.\n\n            One Ctrl+Z (or undo) removes the constraint, the moves it made and\n            restores any constraints it replaced.\n\n            Args:\n                constraint_type: One of the type names above.\n                a_item_id: Object of anchor a.\n                a_anchor_type: Anchor type of a (default CENTER).\n                a_anchor_index: Anchor index of a (default 0). For a polygon or\n                    polyline edge the index alone names the edge.\n                b_item_id: Object of anchor b, for types that take b.\n                b_anchor_type: Anchor type of b.\n                b_anchor_index: Anchor index of b.\n                c_item_id: Object of anchor c, for ANGLE and POINT_ON_EDGE.\n                c_anchor_type: Anchor type of c.\n                c_anchor_index: Anchor index of c.\n                value: Centimetres or degrees, for the types listed with a value.\n                replace_conflicting: Remove the constraints this one conflicts\n                    with, in the same undo step.\n            ",
+          "inputSchema": {
+            "properties": {
+              "a_anchor_index": {
+                "default": 0,
+                "title": "A Anchor Index",
+                "type": "integer"
+              },
+              "a_anchor_type": {
+                "default": "CENTER",
+                "title": "A Anchor Type",
+                "type": "string"
+              },
+              "a_item_id": {
+                "title": "A Item Id",
+                "type": "string"
+              },
+              "b_anchor_index": {
+                "default": 0,
+                "title": "B Anchor Index",
+                "type": "integer"
+              },
+              "b_anchor_type": {
+                "default": "CENTER",
+                "title": "B Anchor Type",
+                "type": "string"
+              },
+              "b_item_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "B Item Id"
+              },
+              "c_anchor_index": {
+                "default": 0,
+                "title": "C Anchor Index",
+                "type": "integer"
+              },
+              "c_anchor_type": {
+                "default": "CENTER",
+                "title": "C Anchor Type",
+                "type": "string"
+              },
+              "c_item_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "C Item Id"
+              },
+              "constraint_type": {
+                "title": "Constraint Type",
+                "type": "string"
+              },
+              "replace_conflicting": {
+                "default": false,
+                "title": "Replace Conflicting",
+                "type": "boolean"
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Value"
+              }
+            },
+            "required": [
+              "constraint_type",
+              "a_item_id"
+            ],
+            "title": "add_constraintArguments",
+            "type": "object"
+          },
+          "name": "add_constraint",
+          "outputSchema": {
+            "$defs": {
+              "GeometryAnchor": {
+                "description": "One constraint anchor, stable enough for an agent to reason about edits.",
+                "properties": {
+                  "anchor_index": {
+                    "default": 0,
+                    "title": "Anchor Index",
+                    "type": "integer"
+                  },
+                  "anchor_type": {
+                    "title": "Anchor Type",
+                    "type": "string"
+                  },
+                  "item_id": {
+                    "title": "Item Id",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "anchor_type"
+                ],
+                "title": "GeometryAnchor",
+                "type": "object"
+              }
+            },
+            "description": "Result of ``add_constraint`` (#819).",
+            "properties": {
+              "action": {
+                "const": "add_constraint",
+                "description": "The mutation performed.",
+                "title": "Action",
+                "type": "string"
+              },
+              "anchor_a": {
+                "$ref": "#/$defs/GeometryAnchor",
+                "description": "The anchor actually bound as a."
+              },
+              "anchor_b": {
+                "$ref": "#/$defs/GeometryAnchor",
+                "description": "The anchor actually bound as b."
+              },
+              "anchor_c": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/GeometryAnchor"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The anchor actually bound as c, if any."
+              },
+              "constraint_id": {
+                "description": "The new constraint's id.",
+                "title": "Constraint Id",
+                "type": "string"
+              },
+              "constraint_type": {
+                "description": "The type created (a polygon's PERPENDICULAR edge pair becomes ANGLE 90).",
+                "title": "Constraint Type",
+                "type": "string"
+              },
+              "moved_item_ids": {
+                "description": "Objects the constraint moved, turned, resized or deformed.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Moved Item Ids",
+                "type": "array"
+              },
+              "removed_constraint_ids": {
+                "description": "Constraints removed because replace_conflicting was true.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Removed Constraint Ids",
+                "type": "array"
+              },
+              "undo_description": {
+                "description": "What one undo reverses: the new constraint, the moves it made and any constraints it replaced, together.",
+                "title": "Undo Description",
+                "type": "string"
+              },
+              "value": {
+                "description": "The stored target: centimetres or degrees, the symmetry axis coordinate, the circle radius, an EQUAL size or a rotation, by type.",
+                "title": "Value",
+                "type": "number"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "constraint_id",
+              "constraint_type",
+              "anchor_a",
+              "anchor_b",
+              "value",
+              "moved_item_ids",
+              "removed_constraint_ids"
+            ],
+            "title": "ConstraintAddResult",
+            "type": "object"
+          }
+        },
         {
           "annotations": {
             "destructiveHint": false,
@@ -8733,6 +9192,83 @@
               "undo_description"
             ],
             "title": "WriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Change a constraint's target length; the solver moves objects to match (one undoable step).\n\n            Works for DISTANCE, HORIZONTAL_DISTANCE, VERTICAL_DISTANCE and the\n            EDGE_LENGTH of a polygon or polyline, as double-clicking a dimension\n            in the app does. value is centimetres, 1 to 99999. Fails for any\n            other type (remove the constraint and add a new one instead), for a\n            rectangle's EDGE_LENGTH (remove it and use resize_object), for an\n            unknown id, or when the value is already the target. No conflict\n            check runs, as in the app.\n\n            One Ctrl+Z (or undo) restores the old value and the objects' places.\n\n            Args:\n                constraint_id: From list_constraints or add_constraint.\n                value: The new target in centimetres.\n            ",
+          "inputSchema": {
+            "properties": {
+              "constraint_id": {
+                "title": "Constraint Id",
+                "type": "string"
+              },
+              "value": {
+                "title": "Value",
+                "type": "number"
+              }
+            },
+            "required": [
+              "constraint_id",
+              "value"
+            ],
+            "title": "edit_constraint_valueArguments",
+            "type": "object"
+          },
+          "name": "edit_constraint_value",
+          "outputSchema": {
+            "description": "Result of ``edit_constraint_value`` (#819).",
+            "properties": {
+              "action": {
+                "const": "edit_constraint_value",
+                "description": "The mutation performed.",
+                "title": "Action",
+                "type": "string"
+              },
+              "constraint_id": {
+                "description": "The edited constraint.",
+                "title": "Constraint Id",
+                "type": "string"
+              },
+              "constraint_type": {
+                "description": "Its type.",
+                "title": "Constraint Type",
+                "type": "string"
+              },
+              "moved_item_ids": {
+                "description": "Objects the solver moved.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Moved Item Ids",
+                "type": "array"
+              },
+              "undo_description": {
+                "description": "What one undo reverses: the edit and its moves.",
+                "title": "Undo Description",
+                "type": "string"
+              },
+              "value": {
+                "description": "The new target in centimetres.",
+                "title": "Value",
+                "type": "number"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "constraint_id",
+              "constraint_type",
+              "value",
+              "moved_item_ids"
+            ],
+            "title": "ConstraintEditResult",
             "type": "object"
           }
         },
@@ -11607,6 +12143,251 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
+          "description": "List every anchor of one object: the points constraints attach to.\n\n        Each anchor has an anchor_type, an anchor_index, its current scene\n        position (centimetres, CAD Y-up: a positive y is NORTH) and a compass\n        word measured from the object's centre in the plan. A rectangle has\n        CENTER, four EDGE anchors (index 0) and CORNER 0-3; note that a\n        rectangle's EDGE_TOP and corners 0/1 are its local \"top\", which on the\n        plan is its SOUTH side when it is not rotated: trust the compass word,\n        not the name. Circles and ellipses have CENTER and four EDGE anchors;\n        a polygon has CENTER, CORNER i and one EDGE anchor per edge (edge i\n        runs from corner i to corner i+1); a polyline has CENTER, ENDPOINT i\n        and one EDGE anchor per segment; construction lines and arcs have\n        CENTER and ENDPOINT 0/1; a reference point has CENTER only. Other\n        objects have none (only a FIXED lock can address them).\n\n        Args:\n            item_id: Stable UUID of the object (garden or construction geometry).\n        ",
+          "inputSchema": {
+            "properties": {
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_id"
+            ],
+            "title": "list_anchorsArguments",
+            "type": "object"
+          },
+          "name": "list_anchors",
+          "outputSchema": {
+            "$defs": {
+              "ObjectAnchor": {
+                "description": "One anchor of an object, addressable by constraint tools (#819).",
+                "properties": {
+                  "anchor_index": {
+                    "description": "Distinguishes anchors of one kind: the corner, endpoint or edge number (0 for the single CENTER and a rectangle's or circle's edges).",
+                    "title": "Anchor Index",
+                    "type": "integer"
+                  },
+                  "anchor_type": {
+                    "description": "CENTER, EDGE_TOP, EDGE_BOTTOM, EDGE_LEFT, EDGE_RIGHT, CORNER or ENDPOINT. A polygon's or polyline's edge kind follows the edge's CURRENT direction and changes when the shape is edited: name such an edge by its anchor_index.",
+                    "title": "Anchor Type",
+                    "type": "string"
+                  },
+                  "compass": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Direction of the anchor from the object's centre, measured in the plan ('north', 'south-west', ...); null for the centre itself.",
+                    "title": "Compass"
+                  },
+                  "x": {
+                    "description": "Scene X in centimetres (east is positive).",
+                    "title": "X",
+                    "type": "number"
+                  },
+                  "y": {
+                    "description": "Scene Y in centimetres (NORTH is positive, CAD Y-up).",
+                    "title": "Y",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "anchor_type",
+                  "anchor_index",
+                  "x",
+                  "y"
+                ],
+                "title": "ObjectAnchor",
+                "type": "object"
+              }
+            },
+            "description": "Result of ``list_anchors`` (#819).",
+            "properties": {
+              "anchors": {
+                "description": "Every anchor of the object, in the order the app computes them. Empty for an object constraints cannot address (only FIXED takes it).",
+                "items": {
+                  "$ref": "#/$defs/ObjectAnchor"
+                },
+                "title": "Anchors",
+                "type": "array"
+              },
+              "item_id": {
+                "description": "The object the anchors belong to.",
+                "title": "Item Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_id",
+              "anchors"
+            ],
+            "title": "AnchorListResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "List the plan's geometric constraints, oldest first, with whether each holds.\n\n        Each entry has its constraint_id (for edit_constraint_value and\n        remove_constraints), its constraint_type, its anchors a, b and c (object\n        id, anchor type, anchor index; see list_anchors), its target_distance\n        (centimetres for DISTANCE, EDGE_LENGTH, HORIZONTAL_DISTANCE and\n        VERTICAL_DISTANCE; degrees for ANGLE; the axis coordinate for the\n        SYMMETRY types; the radius for POINT_ON_CIRCLE; 0 for the rest) and\n        'satisfied', the Constraints panel's own test of whether it holds now.\n        A FIXED lock also carries target_x/target_y, the object's internal\n        position anchor, which is NOT its centre.\n\n        Args:\n            item_id: Optional object id: list only the constraints that use one\n                of its anchors.\n        ",
+          "inputSchema": {
+            "properties": {
+              "item_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Item Id"
+              }
+            },
+            "title": "list_constraintsArguments",
+            "type": "object"
+          },
+          "name": "list_constraints",
+          "outputSchema": {
+            "$defs": {
+              "GeometryAnchor": {
+                "description": "One constraint anchor, stable enough for an agent to reason about edits.",
+                "properties": {
+                  "anchor_index": {
+                    "default": 0,
+                    "title": "Anchor Index",
+                    "type": "integer"
+                  },
+                  "anchor_type": {
+                    "title": "Anchor Type",
+                    "type": "string"
+                  },
+                  "item_id": {
+                    "title": "Item Id",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "anchor_type"
+                ],
+                "title": "GeometryAnchor",
+                "type": "object"
+              },
+              "ListedConstraint": {
+                "description": "One constraint of the plan with its current state (#819).",
+                "properties": {
+                  "anchor_a": {
+                    "$ref": "#/$defs/GeometryAnchor"
+                  },
+                  "anchor_b": {
+                    "$ref": "#/$defs/GeometryAnchor"
+                  },
+                  "anchor_c": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/GeometryAnchor"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "constraint_id": {
+                    "title": "Constraint Id",
+                    "type": "string"
+                  },
+                  "constraint_type": {
+                    "title": "Constraint Type",
+                    "type": "string"
+                  },
+                  "satisfied": {
+                    "description": "Whether the relation holds now, by the Constraints panel's own test (1 cm for lengths, 0.1 cm for coincidence and incidence, 0.5 degrees for angles; a FIXED lock always counts as satisfied).",
+                    "title": "Satisfied",
+                    "type": "boolean"
+                  },
+                  "target_distance": {
+                    "title": "Target Distance",
+                    "type": "number"
+                  },
+                  "target_x": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Target X"
+                  },
+                  "target_y": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Target Y"
+                  },
+                  "visible": {
+                    "default": true,
+                    "title": "Visible",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "constraint_id",
+                  "constraint_type",
+                  "anchor_a",
+                  "anchor_b",
+                  "target_distance",
+                  "satisfied"
+                ],
+                "title": "ListedConstraint",
+                "type": "object"
+              }
+            },
+            "description": "Result of ``list_constraints`` (#819).",
+            "properties": {
+              "constraints": {
+                "description": "The constraints in the plan's saved order (oldest first).",
+                "items": {
+                  "$ref": "#/$defs/ListedConstraint"
+                },
+                "title": "Constraints",
+                "type": "array"
+              }
+            },
+            "required": [
+              "constraints"
+            ],
+            "title": "ConstraintListResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
           "description": "List every object type the create_object tool accepts or refuses.\n\n        Each entry gives the semantic type, its canonical geometry family,\n        required and optional parameters, and (for deliberately excluded\n        types) the reason. Use this discovery tool instead of parsing the\n        create_object docstring or guessing whether a type wants dimensions\n        or vertices.\n        ",
           "inputSchema": {
             "properties": {},
@@ -12215,6 +12996,66 @@
               "result"
             ],
             "title": "list_objectsOutput",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Lock an object where it is, as the \"Lock position\" menu entry does (one undoable step).\n\n            Adds a FIXED constraint: the object can no longer be dragged and the\n            solver never moves it. Fails if the object is already locked, is on a\n            locked layer, is construction geometry (always fixed), or if the lock\n            conflicts with existing constraints (the error names them).\n\n            One Ctrl+Z (or undo) unlocks it again.\n\n            Args:\n                item_id: Stable UUID of the object.\n            ",
+          "inputSchema": {
+            "properties": {
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_id"
+            ],
+            "title": "lock_object_positionArguments",
+            "type": "object"
+          },
+          "name": "lock_object_position",
+          "outputSchema": {
+            "description": "Result of ``lock_object_position`` and ``unlock_object_position`` (#819).",
+            "properties": {
+              "action": {
+                "description": "The mutation performed.",
+                "enum": [
+                  "lock_object_position",
+                  "unlock_object_position"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "constraint_id": {
+                "description": "The FIXED constraint that was added (lock) or removed (unlock).",
+                "title": "Constraint Id",
+                "type": "string"
+              },
+              "item_id": {
+                "description": "The object locked or unlocked.",
+                "title": "Item Id",
+                "type": "string"
+              },
+              "undo_description": {
+                "description": "What one undo reverses.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "item_id",
+              "constraint_id"
+            ],
+            "title": "PositionLockResult",
             "type": "object"
           }
         },
@@ -15022,6 +15863,73 @@
               "can_redo"
             ],
             "title": "HistoryResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Remove constraints: the listed ones, or every one (one undoable step).\n\n            Objects stay where they are; only the relations go. Pass either\n            constraint_ids (from list_constraints) or all=true, not both. Fails\n            for an unknown or repeated id, an empty list, or all=true on a plan\n            without constraints. Removing a FIXED constraint unlocks its object.\n\n            One Ctrl+Z (or undo) restores every removed constraint, in its place.\n\n            Args:\n                constraint_ids: The constraints to remove.\n                all: Remove every constraint of the plan.\n            ",
+          "inputSchema": {
+            "properties": {
+              "all": {
+                "default": false,
+                "title": "All",
+                "type": "boolean"
+              },
+              "constraint_ids": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Constraint Ids"
+              }
+            },
+            "title": "remove_constraintsArguments",
+            "type": "object"
+          },
+          "name": "remove_constraints",
+          "outputSchema": {
+            "description": "Result of ``remove_constraints`` (#819).",
+            "properties": {
+              "action": {
+                "const": "remove_constraints",
+                "description": "The mutation performed.",
+                "title": "Action",
+                "type": "string"
+              },
+              "removed_constraint_ids": {
+                "description": "The constraints removed.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Removed Constraint Ids",
+                "type": "array"
+              },
+              "undo_description": {
+                "description": "What one undo reverses: every removal.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "removed_constraint_ids"
+            ],
+            "title": "ConstraintRemoveResult",
             "type": "object"
           }
         },
@@ -19784,6 +20692,66 @@
             "title": "HistoryResult",
             "type": "object"
           }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Unlock an object's position, as the \"Unlock position\" menu entry does (one undoable step).\n\n            Removes its FIXED constraint; the object does not move. Fails if the\n            object is not locked or is on a locked layer.\n\n            One Ctrl+Z (or undo) locks it again.\n\n            Args:\n                item_id: Stable UUID of the object.\n            ",
+          "inputSchema": {
+            "properties": {
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_id"
+            ],
+            "title": "unlock_object_positionArguments",
+            "type": "object"
+          },
+          "name": "unlock_object_position",
+          "outputSchema": {
+            "description": "Result of ``lock_object_position`` and ``unlock_object_position`` (#819).",
+            "properties": {
+              "action": {
+                "description": "The mutation performed.",
+                "enum": [
+                  "lock_object_position",
+                  "unlock_object_position"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "constraint_id": {
+                "description": "The FIXED constraint that was added (lock) or removed (unlock).",
+                "title": "Constraint Id",
+                "type": "string"
+              },
+              "item_id": {
+                "description": "The object locked or unlocked.",
+                "title": "Item Id",
+                "type": "string"
+              },
+              "undo_description": {
+                "description": "What one undo reverses.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "item_id",
+              "constraint_id"
+            ],
+            "title": "PositionLockResult",
+            "type": "object"
+          }
         }
       ]
     },
@@ -19912,6 +20880,8 @@
         "get_object_height",
         "list_object_heights",
         "get_geometry",
+        "list_constraints",
+        "list_anchors",
         "list_object_properties",
         "get_plant_details",
         "list_layers",
@@ -22536,6 +23506,251 @@
               "total"
             ],
             "title": "TaskListView",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "List every anchor of one object: the points constraints attach to.\n\n        Each anchor has an anchor_type, an anchor_index, its current scene\n        position (centimetres, CAD Y-up: a positive y is NORTH) and a compass\n        word measured from the object's centre in the plan. A rectangle has\n        CENTER, four EDGE anchors (index 0) and CORNER 0-3; note that a\n        rectangle's EDGE_TOP and corners 0/1 are its local \"top\", which on the\n        plan is its SOUTH side when it is not rotated: trust the compass word,\n        not the name. Circles and ellipses have CENTER and four EDGE anchors;\n        a polygon has CENTER, CORNER i and one EDGE anchor per edge (edge i\n        runs from corner i to corner i+1); a polyline has CENTER, ENDPOINT i\n        and one EDGE anchor per segment; construction lines and arcs have\n        CENTER and ENDPOINT 0/1; a reference point has CENTER only. Other\n        objects have none (only a FIXED lock can address them).\n\n        Args:\n            item_id: Stable UUID of the object (garden or construction geometry).\n        ",
+          "inputSchema": {
+            "properties": {
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_id"
+            ],
+            "title": "list_anchorsArguments",
+            "type": "object"
+          },
+          "name": "list_anchors",
+          "outputSchema": {
+            "$defs": {
+              "ObjectAnchor": {
+                "description": "One anchor of an object, addressable by constraint tools (#819).",
+                "properties": {
+                  "anchor_index": {
+                    "description": "Distinguishes anchors of one kind: the corner, endpoint or edge number (0 for the single CENTER and a rectangle's or circle's edges).",
+                    "title": "Anchor Index",
+                    "type": "integer"
+                  },
+                  "anchor_type": {
+                    "description": "CENTER, EDGE_TOP, EDGE_BOTTOM, EDGE_LEFT, EDGE_RIGHT, CORNER or ENDPOINT. A polygon's or polyline's edge kind follows the edge's CURRENT direction and changes when the shape is edited: name such an edge by its anchor_index.",
+                    "title": "Anchor Type",
+                    "type": "string"
+                  },
+                  "compass": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Direction of the anchor from the object's centre, measured in the plan ('north', 'south-west', ...); null for the centre itself.",
+                    "title": "Compass"
+                  },
+                  "x": {
+                    "description": "Scene X in centimetres (east is positive).",
+                    "title": "X",
+                    "type": "number"
+                  },
+                  "y": {
+                    "description": "Scene Y in centimetres (NORTH is positive, CAD Y-up).",
+                    "title": "Y",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "anchor_type",
+                  "anchor_index",
+                  "x",
+                  "y"
+                ],
+                "title": "ObjectAnchor",
+                "type": "object"
+              }
+            },
+            "description": "Result of ``list_anchors`` (#819).",
+            "properties": {
+              "anchors": {
+                "description": "Every anchor of the object, in the order the app computes them. Empty for an object constraints cannot address (only FIXED takes it).",
+                "items": {
+                  "$ref": "#/$defs/ObjectAnchor"
+                },
+                "title": "Anchors",
+                "type": "array"
+              },
+              "item_id": {
+                "description": "The object the anchors belong to.",
+                "title": "Item Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_id",
+              "anchors"
+            ],
+            "title": "AnchorListResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "List the plan's geometric constraints, oldest first, with whether each holds.\n\n        Each entry has its constraint_id (for edit_constraint_value and\n        remove_constraints), its constraint_type, its anchors a, b and c (object\n        id, anchor type, anchor index; see list_anchors), its target_distance\n        (centimetres for DISTANCE, EDGE_LENGTH, HORIZONTAL_DISTANCE and\n        VERTICAL_DISTANCE; degrees for ANGLE; the axis coordinate for the\n        SYMMETRY types; the radius for POINT_ON_CIRCLE; 0 for the rest) and\n        'satisfied', the Constraints panel's own test of whether it holds now.\n        A FIXED lock also carries target_x/target_y, the object's internal\n        position anchor, which is NOT its centre.\n\n        Args:\n            item_id: Optional object id: list only the constraints that use one\n                of its anchors.\n        ",
+          "inputSchema": {
+            "properties": {
+              "item_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Item Id"
+              }
+            },
+            "title": "list_constraintsArguments",
+            "type": "object"
+          },
+          "name": "list_constraints",
+          "outputSchema": {
+            "$defs": {
+              "GeometryAnchor": {
+                "description": "One constraint anchor, stable enough for an agent to reason about edits.",
+                "properties": {
+                  "anchor_index": {
+                    "default": 0,
+                    "title": "Anchor Index",
+                    "type": "integer"
+                  },
+                  "anchor_type": {
+                    "title": "Anchor Type",
+                    "type": "string"
+                  },
+                  "item_id": {
+                    "title": "Item Id",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "anchor_type"
+                ],
+                "title": "GeometryAnchor",
+                "type": "object"
+              },
+              "ListedConstraint": {
+                "description": "One constraint of the plan with its current state (#819).",
+                "properties": {
+                  "anchor_a": {
+                    "$ref": "#/$defs/GeometryAnchor"
+                  },
+                  "anchor_b": {
+                    "$ref": "#/$defs/GeometryAnchor"
+                  },
+                  "anchor_c": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/GeometryAnchor"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null
+                  },
+                  "constraint_id": {
+                    "title": "Constraint Id",
+                    "type": "string"
+                  },
+                  "constraint_type": {
+                    "title": "Constraint Type",
+                    "type": "string"
+                  },
+                  "satisfied": {
+                    "description": "Whether the relation holds now, by the Constraints panel's own test (1 cm for lengths, 0.1 cm for coincidence and incidence, 0.5 degrees for angles; a FIXED lock always counts as satisfied).",
+                    "title": "Satisfied",
+                    "type": "boolean"
+                  },
+                  "target_distance": {
+                    "title": "Target Distance",
+                    "type": "number"
+                  },
+                  "target_x": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Target X"
+                  },
+                  "target_y": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "title": "Target Y"
+                  },
+                  "visible": {
+                    "default": true,
+                    "title": "Visible",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "constraint_id",
+                  "constraint_type",
+                  "anchor_a",
+                  "anchor_b",
+                  "target_distance",
+                  "satisfied"
+                ],
+                "title": "ListedConstraint",
+                "type": "object"
+              }
+            },
+            "description": "Result of ``list_constraints`` (#819).",
+            "properties": {
+              "constraints": {
+                "description": "The constraints in the plan's saved order (oldest first).",
+                "items": {
+                  "$ref": "#/$defs/ListedConstraint"
+                },
+                "title": "Constraints",
+                "type": "array"
+              }
+            },
+            "required": [
+              "constraints"
+            ],
+            "title": "ConstraintListResult",
             "type": "object"
           }
         },

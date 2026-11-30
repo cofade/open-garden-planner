@@ -98,8 +98,9 @@ def register(r: Registrar, providers: AgentProviders) -> None:
 
             The solver then moves objects to satisfy it: "a is constrained to b",
             so a's object moves and b's stays. Anchors are named by object id,
-            anchor type and anchor index (list_anchors). Positions are scene
-            centimetres, CAD Y-up: a positive y is NORTH.
+            anchor type and anchor index (list_anchors); an edge anchor is one
+            of EDGE_TOP, EDGE_BOTTOM, EDGE_LEFT and EDGE_RIGHT. Positions are
+            scene centimetres, CAD Y-up: a positive y is NORTH.
 
             Anchors and value per constraint_type:
 
@@ -115,11 +116,11 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             * ANGLE: a, b = the corner, c; value = degrees, 1 to 179.
             * SYMMETRY_HORIZONTAL / SYMMETRY_VERTICAL: a, b; no value (the axis is
               their midpoint now).
-            * EDGE_LENGTH: a = an EDGE_* anchor of a rectangle, polygon or
+            * EDGE_LENGTH: a = an edge anchor of a rectangle, polygon or
               polyline; value = centimetres. A rectangle is resized.
-            * EQUAL: a, b = EDGE_* anchors; no value (b's object takes a's size:
+            * EQUAL: a, b = edge anchors; no value (b's object takes a's size:
               a circle's radius, a rectangle's width or height, a segment).
-            * PARALLEL / PERPENDICULAR: a, b = EDGE_* anchors; no value (b's object
+            * PARALLEL / PERPENDICULAR: a, b = edge anchors; no value (b's object
               turns; two edges of one polygon deform it, and two adjacent edges
               made PERPENDICULAR become an ANGLE of 90 degrees).
             * FIXED: a = the object (CENTER); no value. Same as

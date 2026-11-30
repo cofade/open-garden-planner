@@ -1,4 +1,9 @@
 {
+  "add_constraint": [
+    "AddConstraintCommand",
+    "CompoundCommand",
+    "RemoveConstraintCommand"
+  ],
   "add_manual_task": [
     "AddManualTaskCommand"
   ],
@@ -35,6 +40,9 @@
   "delete_vertex": [
     "DeleteVertexCommand"
   ],
+  "edit_constraint_value": [
+    "EditConstraintDistanceCommand"
+  ],
   "edit_manual_task": [
     "EditManualTaskCommand"
   ],
@@ -56,11 +64,16 @@
   "get_succession_plan": [],
   "get_task_calendar": [],
   "get_tasks": [],
+  "list_anchors": [],
+  "list_constraints": [],
   "list_creatable_types": [],
   "list_layers": [],
   "list_object_heights": [],
   "list_object_properties": [],
   "list_objects": [],
+  "lock_object_position": [
+    "AddConstraintCommand"
+  ],
   "measure_area": [],
   "measure_clearance": [],
   "measure_distance": [],
@@ -85,6 +98,10 @@
     "AddSoilTestCommand"
   ],
   "redo": [],
+  "remove_constraints": [
+    "CompoundCommand",
+    "RemoveConstraintCommand"
+  ],
   "rename_layer": [
     "RenameLayerCommand"
   ],
@@ -138,5 +155,8 @@
   "site_extents": [],
   "suggest_companions": [],
   "suggest_succession": [],
-  "undo": []
+  "undo": [],
+  "unlock_object_position": [
+    "RemoveConstraintCommand"
+  ]
 }

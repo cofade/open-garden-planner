@@ -1603,7 +1603,7 @@ class ObjectAnchor(BaseModel):
 
     anchor_type: str = Field(
         description="CENTER, EDGE_TOP, EDGE_BOTTOM, EDGE_LEFT, EDGE_RIGHT, CORNER or "
-        "ENDPOINT. A polygon's or polyline's EDGE_* kind follows the edge's CURRENT "
+        "ENDPOINT. A polygon's or polyline's edge kind follows the edge's CURRENT "
         "direction and changes when the shape is edited: name such an edge by its "
         "anchor_index."
     )

@@ -40,6 +40,7 @@ from open_garden_planner.core.measure_snapper import (
     is_vertex_deformable,
 )
 from open_garden_planner.core.operations import OperationRefused, operation
+from open_garden_planner.ui.operations.resolve import item_is_locked
 
 if TYPE_CHECKING:
     from open_garden_planner.core.commands import AddConstraintCommand, Command
@@ -994,9 +995,8 @@ def _garden_item(ctx: OpContext, item_id: Any) -> Any:
 
 
 def _require_unlocked_layer(ctx: OpContext, item: Any) -> None:
-    # The menu entry is disabled on a locked layer.
-    layer_id = getattr(item, "layer_id", None)
-    if layer_id is not None and ctx.scene.is_layer_locked(layer_id):
+    # Every write tool refuses an object on a locked layer (the GUI cannot select it).
+    if item_is_locked(ctx, item):
         raise OperationRefused(
             "layer_locked",
             "The object is on a locked layer; unlock the layer first (set_layer_property).",
