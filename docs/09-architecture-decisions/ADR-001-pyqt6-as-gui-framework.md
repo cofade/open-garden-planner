@@ -1,6 +1,6 @@
 ---
 id: ADR-001
-title: "PyQt6 as GUI Framework"
+title: "PyQt7 as GUI Framework"
 status: "Accepted"
 legacy_anchor: adr-001-pyqt6-as-gui-framework
 ---
