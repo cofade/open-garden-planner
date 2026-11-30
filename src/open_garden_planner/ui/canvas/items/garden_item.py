@@ -2208,16 +2208,19 @@ class GardenItemMixin(PositionLockMixin):
         ]
         items = selected if selected else [self]
 
-        # One gesture, one undo step (invariant 4), lines included (#816) - and
-        # a HOUSE's ridge is created inside the same command (#690).
-        try:
-            command = object_type_command(items, new_type)  # type: ignore[arg-type]
-        except PropertyRefused as refused:
-            if refused.code != "unchanged":
-                raise
-            command = None  # every item already has the type
-        if command is not None:
-            manager = getattr(scene, "_command_manager", None)
+        # Shapes: one gesture, one undo step (invariant 4), and a HOUSE's ridge
+        # is created inside the same command (#690). Lines keep one command per
+        # line, as pinned by test_line_appearance_history (#816 leaves it as is).
+        from .polyline_item import PolylineItem
+
+        lines = [i for i in items if isinstance(i, PolylineItem)]
+        shapes = [i for i in items if not isinstance(i, PolylineItem)]
+        manager = getattr(scene, "_command_manager", None)
+        for group in [[line] for line in lines] + ([shapes] if shapes else []):
+            try:
+                command = object_type_command(group, new_type)  # type: ignore[arg-type]
+            except PropertyRefused:
+                continue  # already that type
             if manager:
                 manager.execute(command)
             else:

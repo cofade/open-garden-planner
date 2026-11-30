@@ -654,7 +654,10 @@ def test_the_seven_property_edits_of_the_properties_panel_announce_themselves_to
     panel = live.window.properties_panel
     source = Path(type(panel).__module__.replace(".", "/"))
     text = (REPO / "src" / source.with_suffix(".py")).read_text(encoding="utf-8")
-    assert text.count("self._commit_edit(item, cmd)") == 7
+    # #816: the seven build their command from the property table; the grid,
+    # soil, container and roof/windows paths reach ``_commit_edit`` from five sites
+    assert text.count("self._commit_edit(item, cmd)") == 5
+    assert text.count("property_command(item,") >= 7
     # the helper they go through is the one that announces the edit
     assert text.count("self._announce_edit(item)") == 1
     # … and through the real widgets, for the two forms that have them
