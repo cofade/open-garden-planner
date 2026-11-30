@@ -306,25 +306,45 @@ def _target_names(target: ast.AST) -> list[str]:
     return []
 
 
-def _local_roots(node: ast.AST, *, helper_module: bool = False) -> set[str]:
+def _local_roots(
+    node: ast.AST,
+    nodes: list[ast.AST],
+    *,
+    helper_module: bool = False,
+) -> set[str]:
     """Lower-case local names inside *node* that hold repository-rooted paths (#1096)."""
     roots: set[str] = set()
     if helper_module and isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
         for arg in (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs):
             if arg.arg in _ROOT_PARAM_NAMES:
                 roots.add(arg.arg)
+    # Reuse the single ast.walk(node) from _facts and filter once to binding statements.
+    bindings = [
+        child for child in nodes if isinstance(child, ast.Assign | ast.AnnAssign | ast.For)
+    ]
+    if not bindings:
+        return roots
     # Two passes capture `root = Path(__file__)...; docs = root / 'docs'`.
     for _ in range(2):
-        for child in ast.walk(node):
+        changed = False
+        for child in bindings:
             if isinstance(child, ast.Assign) and child.value is not None:
                 if _is_path_root_expr(child.value, roots):
                     for target in child.targets:
+                        before = len(roots)
                         roots.update(_target_names(target))
+                        changed = changed or len(roots) != before
             elif isinstance(child, ast.AnnAssign) and child.value is not None:
                 if _is_path_root_expr(child.value, roots):
+                    before = len(roots)
                     roots.update(_target_names(child.target))
+                    changed = changed or len(roots) != before
             elif isinstance(child, ast.For) and _is_path_root_expr(child.iter, roots):
+                before = len(roots)
                 roots.update(_target_names(child.target))
+                changed = changed or len(roots) != before
+        if not changed:
+            break
     return roots
 
 
@@ -515,7 +535,7 @@ def _facts(tree: ast.Module, module: str, *, helper_module: bool = False) -> _Fa
                 used.add(f"{owner}.{child.attr}")
         refs[name] = used
         nodes = nodes_of[name] = list(ast.walk(node))  # one walk serves every question
-        roots = roots_of[name] = _local_roots(node, helper_module=helper_module)
+        roots = roots_of[name] = _local_roots(node, nodes, helper_module=helper_module)
         if any(_is_walk(child, roots) for child in nodes):
             walks.add(name)
         if any(_is_read(child, roots) for child in nodes):
