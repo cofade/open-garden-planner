@@ -65,9 +65,10 @@ def test_live_surface_matches_snapshot(live: dict[str, Any]) -> None:
 
 
 #: Capitals in a description that look like a type name but are not one, each for
-#: its reason: prose ("a resize of a BED", "a DISPLAY STRING") and a date format.
-#: An internal constant's name does not belong in a description at all.
-_NOT_TYPE_NAMES = frozenset({"BED", "STRING", "YYYY"})
+#: its reason: prose ("a resize of a BED", "a DISPLAY STRING"), a date format, and
+#: SEASON_SEGMENTS, an internal constant named in an existing succession tool's
+#: output schema; that description may not change without its own issue (CLAUDE.md).
+_NOT_TYPE_NAMES = frozenset({"BED", "STRING", "SEASON_SEGMENTS", "YYYY"})
 
 
 def _descriptions(node: Any) -> list[str]:
