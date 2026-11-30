@@ -2163,12 +2163,19 @@ Welcome write moved into `_reset()` for this). A registry `remove` or `setValue`
 registry at once, so a new store in the same process sees every write, synced or not.
 `sync()` only flushes the hive: about 2 ms when the wipe made it dirty, 0.00 ms when it is
 clean (both measured on #1056). So the saving comes from not wiping and rewriting. Any other
-key, or another value, gets the full reset and `sync()` as before. The INI backend keeps the
+key, or another value, gets the full reset and `sync()` as before. The check reads the
+process's own application store with fallbacks switched off: with them on, `allKeys()` also
+lists the shared organization-level store, and guard values planted there would pass for the
+process's own. The INI backend keeps the
 full reset, because there a store's view is a process cache that `sync()` writes to the file.
 `tests/unit/test_conftest_settings_reset.py` fails when an autouse fixture starts to count.
 It also runs a child session where a key left behind like a crashed session's is gone when the
-next test starts, and a counted build still gets the reset after its test. The measurements
-are on #1056.
+next test starts, a counted build still gets the reset after its test, a changed or missing
+guard is repaired, guards that exist only at organization level do not count, and on Windows a
+clean set-up makes no remove, no write and no sync. The child gets no inherited `PYTEST_*`
+variable and must run exactly its own cases. `_uncounted_store()` recognises the counter by
+identity (`ACTIVE_COUNTER`), because `functools.wraps` copies a function's attributes into a
+redirect that wraps it. The measurements are on #1056.
 
 One consequence of parallelism is worth expecting: **a hang presents as a crashed
 worker**, not as a clean abort. The `pytest-timeout` guard still applies per test (#448

@@ -7,11 +7,11 @@ teardown reset again and no unit test would notice.
 
 from __future__ import annotations
 
-import open_garden_planner.app.settings as settings_module
+from tests.conftest import ACTIVE_COUNTER
 
 
 def test_the_integration_autouse_fixtures_build_no_counted_store(qtbot) -> None:
-    assert settings_module.create_qsettings.builds == 0, (  # type: ignore[attr-defined]
+    assert ACTIVE_COUNTER["wrapper"].builds == 0, (  # type: ignore[union-attr]
         "an autouse fixture built a store through the counted create_qsettings(); "
         "build it with tests.conftest._uncounted_store() instead (#1056)."
     )

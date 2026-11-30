@@ -361,10 +361,11 @@ def _restore_settings_guard_environment():
             os.environ[name] = value
 
 
-#: The attribute that marks `_reset_app_settings`' counting wrapper and holds the
-#: factory it wraps (#1056). Not `__wrapped__`: `_uncounted_store()` must step past
-#: this wrapper only, never past a redirect that a test built with `functools.wraps`.
-_COUNTED_FACTORY = "_ogp_counted_factory"
+#: The counting wrapper `_reset_app_settings` installs for the current test, and the
+#: factory it wraps (#1056). Held here, not as attributes of the wrapper:
+#: `functools.wraps` copies a function's attributes into a redirect that wraps it, and
+#: `_uncounted_store()` must recognise the wrapper itself by identity, never a redirect.
+ACTIVE_COUNTER: dict[str, object] = {"wrapper": None, "factory": None}
 
 
 def guard_store_values() -> dict[str, bool]:
@@ -380,10 +381,14 @@ def guard_store_values() -> dict[str, bool]:
 def _holds_exactly(store, values: dict[str, bool]) -> bool:
     """True when ``store`` has exactly the keys of ``values``, each stored False.
 
-    The raw value is compared, not a ``type=bool`` read: that read also gives False
+    Fallbacks are switched off first, so only this process's own application key
+    is read. With them on, ``allKeys()`` and ``value()`` also see the shared
+    organization-level store, and guard values planted there would pass for this
+    process's own. The raw value is compared, not a ``type=bool`` read: that read also gives False
     for ``0``, ``""`` or ``"no"``, and the reset is skipped only for the very value
     `setValue(key, False)` stores (``"false"`` in the registry and in INI files).
     """
+    store.setFallbacksEnabled(False)
     if set(store.allKeys()) != set(values):
         return False
     return all(not value and store.value(key) in (False, "false") for key, value in values.items())
@@ -399,7 +404,9 @@ def _uncounted_store():
     import open_garden_planner.app.settings as settings_module
 
     factory = settings_module.create_qsettings
-    return getattr(factory, _COUNTED_FACTORY, factory)()
+    if factory is ACTIVE_COUNTER["wrapper"]:
+        factory = ACTIVE_COUNTER["factory"]
+    return factory()  # type: ignore[operator]
 
 
 @pytest.fixture(autouse=True)
@@ -420,7 +427,7 @@ def _reset_app_settings():
     `_reset()`. A session-, module- or class-scoped fixture must
     not read the store and rely on what it finds there; only the reset before each
     test is a guarantee. A test reads the number of counted builds from
-    `create_qsettings.builds` (pinned by `tests/unit/test_conftest_settings_reset.py`).
+    `ACTIVE_COUNTER["wrapper"].builds` (pinned by `tests/unit/test_conftest_settings_reset.py`).
     """
     import open_garden_planner.app.settings as settings_module
 
@@ -525,11 +532,12 @@ def _reset_app_settings():
         return factory()
 
     counted_create_qsettings.builds = 0  # type: ignore[attr-defined]
-    setattr(counted_create_qsettings, _COUNTED_FACTORY, factory)
+    ACTIVE_COUNTER.update(wrapper=counted_create_qsettings, factory=factory)
     settings_module.create_qsettings = counted_create_qsettings
     yield
     leaked_patch = settings_module.create_qsettings is not counted_create_qsettings
     settings_module.create_qsettings = factory
+    ACTIVE_COUNTER.update(wrapper=None, factory=None)
     verdicts = [_probe_black_hole()]
     if leaked_patch:
         verdicts.append(
