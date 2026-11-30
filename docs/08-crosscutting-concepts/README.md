@@ -4700,6 +4700,20 @@ snapshot, docs — no provider field and no `AgentHost` shim.
 
 **Copy, repeat, mirror, boolean, find and replace (#832, ADR-084 addendum).** `ui/operations/editing.py` holds each action as a shared body that takes live items (the window's selection, the array dialogs, the Mirror tool, the Boolean preview) and an operation that takes ids; the in-app clipboard is the view's, shared by Ctrl+C/V and the tools. The array arithmetic is `core/array_layout.py` (directions in compass words, ranges pinned to the dialogs), a boolean is `plan_boolean` then `apply_boolean` with a sentence per refusal, and `find_objects` is a query over the snapshot with the matching rules of `core/item_search.py`.
 
+**The drawing-board tools (#818, ADR-084 addendum).** Trim, extend, split, offset, fillet,
+chamfer, arc, bezier, curve reshape, helper lines and circles and text are twelve operations
+in the `geometry` domain (toolset `cad`). The GUI tools build no command of their own: a
+click reaches the operation through `CanvasView.run_operation`, so the tool and the agent
+share one body, one set of refusals and one undo step (the G1 baseline lost the Trim, Split,
+Extend, Fillet and Chamfer commands). Everything is in the SCENE frame (cm, +y north); the
+commands take item-local points, so a body maps with the item's own `mapFromScene` and is
+tested on a rotated item. A fillet or chamfer keeps the object's id, so its corner numbering
+is the one `get_geometry` shows (a rectangle, which it lists without vertices, counts 0
+south-west, 1 south-east, 2 north-east, 3 north-west before it turns). Arcs, bezier curves and
+the helper lines and circles are not `GardenItemMixin` items; `resolve_item(...,
+include_curves=True)` finds them for `delete_object`, `get_geometry` and `set_curve_geometry`
+only.
+
 **The object property table (#816, ADR-084).** Every property the Properties panel
 edits is one `PropertySpec` row in the Qt-free `core/object_properties.py` (tool key,
 undo label, value type, limits or choices, nullable, the rule saying which objects

@@ -84,8 +84,13 @@ def _compute_offset_item(
     distance: float,
     inward: bool,
     scene_pos: QPointF | None = None,
+    side: float | None = None,
 ) -> QGraphicsItem | None:
-    """Create an offset copy of item at the given distance. Returns None if invalid."""
+    """Create an offset copy of item at the given distance. Returns None if invalid.
+
+    For a polyline the side is ``side`` (``LEFT_SIDE`` or ``RIGHT_SIDE``) when given, else
+    the one nearer ``scene_pos``.
+    """
     from open_garden_planner.ui.canvas.items.circle_item import CircleItem
     from open_garden_planner.ui.canvas.items.ellipse_item import EllipseItem
     from open_garden_planner.ui.canvas.items.polygon_item import PolygonItem
@@ -104,7 +109,7 @@ def _compute_offset_item(
         return _offset_polygon(item, d)
     if isinstance(item, PolylineItem):
         # An open line has no inside; the cursor picks the side instead.
-        return _offset_polyline(item, abs(distance), scene_pos)
+        return _offset_polyline(item, abs(distance), scene_pos, side)
     return None
 
 
@@ -250,42 +255,69 @@ def _offset_polygon(item: PolygonItem, d: float) -> QGraphicsItem | None:
     return new_item
 
 
+#: The ``side`` of a polyline offset. A segment's normal is ``(-dy, dx)`` in the scene
+#: frame (centimetres, +y NORTH), which is the segment's direction turned 90 degrees
+#: counter-clockwise: the LEFT of a walker going from the first point to the last.
+LEFT_SIDE = 1.0
+RIGHT_SIDE = -1.0
+
+
+def polyline_side_for_cursor(
+    item: PolylineItem, distance: float, scene_pos: QPointF
+) -> float | None:
+    """``LEFT_SIDE`` or ``RIGHT_SIDE``: the side of a polyline the cursor is nearer to.
+
+    Both parallel lines are computed and the one nearer ``scene_pos`` wins, so moving the
+    mouse across the line flips the side. ``None`` when neither side gives a line.
+    """
+    pts = _polyline_points_scene(item)
+    if len(pts) < 2:
+        return None
+    best: tuple[float, float] | None = None
+    for side in (LEFT_SIDE, RIGHT_SIDE):
+        points = _offset_open_points(pts, abs(distance), side)
+        if not points:
+            continue
+        nearest = min(
+            math.hypot(point.x() - scene_pos.x(), point.y() - scene_pos.y())
+            for point in points
+        )
+        if best is None or nearest < best[0]:
+            best = (nearest, side)
+    return best[1] if best is not None else None
+
+
 def _offset_polyline(
     item: PolylineItem,
     distance: float,
     scene_pos: QPointF | None = None,
+    side: float | None = None,
 ) -> QGraphicsItem | None:
-    """A parallel LINE on the cursor's side — never an area.
+    """A parallel LINE on one side of a polyline — never an area.
 
     An open fence/wall/path has no inside; the old code wrapped the offset
     contour in a filled ``PolygonItem``, which produced a meaningless rounded
     band on the ground (owner manual test 2026-11-01).  A polyline is offset
     segment by segment (miter joins, bevelled past the miter limit), giving one
-    open line.  Both sides are computed and the one nearer the cursor wins, so
-    moving the mouse across the line flips the side.
+    open line.  The side is ``side`` when given (``offset_object`` passes "left" or
+    "right"); otherwise the one nearer the cursor wins, so moving the mouse across
+    the line flips the side. With neither, the left side.
     """
     pts = _polyline_points_scene(item)
     if len(pts) < 2:
         return None
 
-    candidates = [
-        points
-        for side in (1.0, -1.0)
-        if (points := _offset_open_points(pts, abs(distance), side))
-    ]
-    if not candidates:
+    if side is None:
+        side = (
+            polyline_side_for_cursor(item, distance, scene_pos)
+            if scene_pos is not None
+            else LEFT_SIDE
+        )
+        if side is None:
+            return None
+    out_pts = _offset_open_points(pts, abs(distance), side)
+    if not out_pts:
         return None
-    if scene_pos is None:
-        out_pts = candidates[0]
-    else:
-
-        def _closest(points: list[QPointF]) -> float:
-            return min(
-                math.hypot(point.x() - scene_pos.x(), point.y() - scene_pos.y())
-                for point in points
-            )
-
-        out_pts = min(candidates, key=_closest)
 
     from open_garden_planner.core.item_look import (
         apply_line_look,
@@ -464,32 +496,30 @@ class OffsetTool(BaseTool):
         if dist < 0.5:
             return True
 
-        result = _compute_offset_item(
-            self._target, dist, self._inward, scene_pos
+        from open_garden_planner.ui.canvas.items.polyline_item import (
+            PolylineItem,
         )
-        if result is None:
+
+        item_id = getattr(self._target, "item_id", None)
+        if item_id is None:
+            return True
+        if isinstance(self._target, PolylineItem):
+            # An open line has no inside; the cursor picks the side instead.
+            side = polyline_side_for_cursor(self._target, dist, scene_pos)
+            direction = "left" if side != RIGHT_SIDE else "right"
+        else:
+            direction = "inward" if self._inward else "outward"
+        # The same operation the agent's offset_object runs (#818): the copy, its
+        # ridges, the one undo step and the refusals.
+        try:
+            self._view.run_operation(
+                "offset_object", item_id=str(item_id), distance_cm=dist, direction=direction
+            )
+        except ValueError:
             self._view.set_status_message(
                 QCoreApplication.translate("CanvasView", "Offset result is empty — try a smaller distance")
             )
             return True
-
-        scene = self._view.scene()
-        if scene is None:
-            return True
-
-        from open_garden_planner.ui.canvas.roof_ridge_link import build_copy_ridges
-
-        ridges = build_copy_ridges([result])
-        if ridges:
-            from open_garden_planner.core.commands import CreateItemsCommand
-
-            cmd = CreateItemsCommand(scene, [result, *ridges], "offset")
-            self._view.command_manager.execute(cmd)
-        else:
-            self._view.add_item(result, "offset")
-        from open_garden_planner.ui.canvas.items.polyline_item import (
-            PolylineItem,
-        )
 
         if isinstance(self._target, PolylineItem):
             self._view.set_status_message(
@@ -498,9 +528,9 @@ class OffsetTool(BaseTool):
                 ).format(dist=length_text(dist, style=LengthStyle.CENTIMETRES))
             )
         else:
-            direction = QCoreApplication.translate("CanvasView", "inward") if self._inward else QCoreApplication.translate("CanvasView", "outward")
+            label = QCoreApplication.translate("CanvasView", "inward") if self._inward else QCoreApplication.translate("CanvasView", "outward")
             self._view.set_status_message(
-                QCoreApplication.translate("CanvasView", "Created {dir} offset of {dist}").format(dir=direction, dist=length_text(dist, style=LengthStyle.CENTIMETRES))
+                QCoreApplication.translate("CanvasView", "Created {dir} offset of {dist}").format(dir=label, dist=length_text(dist, style=LengthStyle.CENTIMETRES))
             )
         self._view.set_active_tool(ToolType.SELECT)
         return True

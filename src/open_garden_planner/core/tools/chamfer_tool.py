@@ -9,16 +9,13 @@ from PyQt6.QtGui import QKeyEvent
 from PyQt6.QtWidgets import QApplication
 
 from open_garden_planner.config.settings import get_settings
-from open_garden_planner.core.cad_geometry import chamfer_corner
-from open_garden_planner.core.commands import ChamferCornerCommand
 from open_garden_planner.core.measurement_display import length_text
 from open_garden_planner.core.tools.base_tool import ToolType
 from open_garden_planner.core.tools.corner_edit_base import (
+    CORNER_REFUSAL_CODES,
     CornerEditRefusal,
     CornerEditTool,
     CornerTarget,
-    corner_edit_refusal,
-    rebuild_with_corner_replaced,
 )
 from open_garden_planner.core.unit_preference import active_unit_system
 from open_garden_planner.core.units import LengthStyle, UnitSystem
@@ -94,53 +91,28 @@ class ChamferTool(CornerEditTool):
     # ── Apply the chamfer ─────────────────────────────────────────────
 
     def apply_to_target(self, target: CornerTarget) -> None:
-        refusal = corner_edit_refusal(target)
-        if refusal is not None:
-            self._notify_refusal(refusal)
-            return
-
-        result = chamfer_corner(
-            target.p_prev_scene,
-            target.p_corner_scene,
-            target.p_next_scene,
-            self._distance,
-        )
-        if result is None:
-            self._notify_too_large()
-            return
-
-        cut_in_scene, cut_out_scene = result
-        replacement = [cut_in_scene, cut_out_scene]
-
-        new_host = rebuild_with_corner_replaced(target, replacement)
-        if new_host is None:
-            self._notify_refusal(CornerEditRefusal.CONSTRAINT)
-            return
-
-        cmd = ChamferCornerCommand(
-            scene=self._view.scene(),
-            original_item=target.item,
-            new_item=new_host,
-            vertex_index=target.vertex_index,
-            inserted_count=len(replacement),
-        )
-        # A cut corner changes which plants the bed contains: reconcile the
-        # membership in the SAME undo step (#443/PF-CAN-32, round-5 review P1).
-        from open_garden_planner.core.commands import (
-            Command,
-            CompoundCommand,
-            ReconcileBedMembershipCommand,
-        )
-
-        command: Command = cmd
-        scene = self._view.scene()
         item_id = getattr(target.item, "item_id", None)
-        if scene is not None and item_id is not None:
-            reconcile = ReconcileBedMembershipCommand(
-                scene, focus_parents={item_id}
+        if item_id is None:
+            return
+        # The same operation the agent's chamfer_corner runs (#818): the corner geometry,
+        # the refusals, the replacement that keeps the id and the bed re-linking,
+        # all in one undo step. The "last value" setting is written by the prompt
+        # above, never by the operation.
+        try:
+            self._view.run_operation(
+                "chamfer_corner",
+                item_id=str(item_id),
+                vertex_index=target.vertex_index,
+                distance_cm=self._distance,
             )
-            command = CompoundCommand([cmd, reconcile], cmd.description)
-        self._view.command_manager.execute(command)
+        except ValueError as refused:
+            code = getattr(refused, "code", "")
+            if code == "distance_too_large":
+                self._notify_too_large()
+            elif code in CORNER_REFUSAL_CODES:
+                self._notify_refusal(CORNER_REFUSAL_CODES[code])
+            else:
+                self._notify_refusal(CornerEditRefusal.CONSTRAINT)
 
     def _notify_too_large(self) -> None:
         msg = QCoreApplication.translate(

@@ -880,10 +880,11 @@ DERIVING: dict[str, dict[str, str]] = {
         "_offset_ellipse": "offset (new shape)", "_offset_polygon": "offset", "_offset_polyline": "offset",
     },
     "core/tools/corner_edit_base.py": {"rebuild_with_corner_replaced": "chamfer / fillet"},
-    "core/tools/trim_tool.py": {
-        "_trim_polyline": "trim (clone_with_points)", "_trim_polygon": "trim", "_trim_rectangle": "trim",
+    # #818: trim and split build their pieces in the operations layer now
+    "ui/operations/cad_edits.py": {
+        "_trim_polyline": "trim (clone_with_points)", "_trim_closed": "trim",
+        "make_split_piece": "split (#664)",
     },
-    "core/tools/split_tool.py": {"_make_piece": "split (#664)"},
     "ui/canvas/items/polyline_item.py": {"clone_with_points": "clone_with_points"},
 }
 
@@ -936,7 +937,7 @@ def test_no_brush_or_pen_is_copied_past_the_helper() -> None:
     """The raw copy — ``a.setBrush(QBrush(b.brush()))`` — exists in ONE place:
     ``core/item_look.py``. Everywhere else it is the defect of the finding."""
     raw = []
-    for folder in ("core", "ui/canvas"):
+    for folder in ("core", "ui/canvas", "ui/operations"):
         for path in sorted((SRC / folder).rglob("*.py")):
             relative = path.relative_to(SRC).as_posix()
             if relative == "core/item_look.py":
@@ -966,7 +967,7 @@ def test_the_map_of_item_from_item_operations_is_current() -> None:
     the scan knows four spellings (``_derives_an_item``). What holds an operation
     it cannot see to the rule is the teardown fixture in ``conftest.py``."""
     found: dict[str, set[str]] = {}
-    for folder in ("core", "ui/canvas"):
+    for folder in ("core", "ui/canvas", "ui/operations"):
         for path in sorted((SRC / folder).rglob("*.py")):
             relative = path.relative_to(SRC).as_posix()
             tree = ast.parse(path.read_text(encoding="utf-8"))

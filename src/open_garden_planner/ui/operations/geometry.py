@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from open_garden_planner.core.operations import operation
+from open_garden_planner.core.operations import OperationRefused, operation
 from open_garden_planner.ui.operations.resolve import (
     item_center,
     item_constraints,
@@ -31,7 +31,7 @@ def get_geometry(ctx: OpContext, *, item_id: str) -> dict[str, Any]:
     """Main-thread body of the unauthenticated ``get_geometry`` read."""
     from open_garden_planner.ui.canvas.geometry_inspect import describe_geometry
 
-    item = resolve_read_item(ctx, item_id)
+    item = resolve_read_item(ctx, item_id, include_curves=True)
     require_unique_items(ctx, [item], action="get_geometry")
     center = item_center(ctx, item)
     constraints = item_constraints(ctx, item)
@@ -421,3 +421,251 @@ def vertex_result(
         "vertex_y_cm": float(actual.y()),
         "vertex_count": int(item._get_vertex_count()),
     }
+
+
+# ---------------------------------------------------------------------------
+# Curves, helper geometry and text (#818, ADR-084 addendum 4)
+#
+# The bodies live in ``curve_edits``; each operation here is the declaration the GUI
+# tool and the MCP tool both reach by name.
+# ---------------------------------------------------------------------------
+
+
+@operation(domain="geometry", effect="plan_write", gate="write_token")
+def create_construction_line(
+    ctx: OpContext, *, x1: float, y1: float, x2: float, y2: float
+) -> dict[str, Any]:
+    """Draw one helper (construction) line between two scene points: ONE undo step.
+
+    The same line the Construction Line tool draws: a dashed light-blue segment that is
+    not printed or exported. It sits on no layer (a helper has none). Refuses a line not
+    longer than 0.5 cm, the tool's own limit.
+    """
+    from open_garden_planner.ui.operations import curve_edits
+
+    return curve_edits.create_construction_line(ctx, x1=x1, y1=y1, x2=x2, y2=y2)
+
+
+@operation(domain="geometry", effect="plan_write", gate="write_token")
+def create_construction_circle(
+    ctx: OpContext, *, x: float, y: float, radius_cm: float
+) -> dict[str, Any]:
+    """Draw one helper (construction) circle: ONE undo step. Radius must exceed 0.5 cm."""
+    from open_garden_planner.ui.operations import curve_edits
+
+    return curve_edits.create_construction_circle(ctx, x=x, y=y, radius_cm=radius_cm)
+
+
+@operation(domain="geometry", effect="plan_write", gate="write_token")
+def create_text(
+    ctx: OpContext, *, x: float, y: float, text: str, font_size_cm: float | None = None
+) -> dict[str, Any]:
+    """Place one text note with its words already in it: ONE undo step.
+
+    The Text tool places an EMPTY note and lets the user type into it (its own
+    placement-then-edit gesture, which stays in the GUI); this is the typed-in-one-go
+    form, built by the same ``TextItem`` constructor. Refuses empty text.
+    """
+    from open_garden_planner.ui.operations import curve_edits
+
+    return curve_edits.create_text(ctx, x=x, y=y, text=text, font_size_cm=font_size_cm)
+
+
+@operation(domain="geometry", effect="plan_write", gate="write_token")
+def create_arc(
+    ctx: OpContext,
+    *,
+    start_x: float,
+    start_y: float,
+    through_x: float,
+    through_y: float,
+    end_x: float,
+    end_y: float,
+) -> dict[str, Any]:
+    """Draw a circular arc from a start point to an end point through a third point.
+
+    ONE undo step. The arc goes on the active layer. Refuses three points on one line
+    (no circle passes through them) and a radius under 0.5 cm.
+    """
+    from open_garden_planner.ui.operations import curve_edits
+
+    return curve_edits.create_arc(
+        ctx,
+        start_x=start_x,
+        start_y=start_y,
+        through_x=through_x,
+        through_y=through_y,
+        end_x=end_x,
+        end_y=end_y,
+    )
+
+
+@operation(domain="geometry", effect="plan_write", gate="write_token")
+def create_bezier(
+    ctx: OpContext,
+    *,
+    anchors: list[list[float]],
+    handles_in: list[list[float]] | None = None,
+    handles_out: list[list[float]] | None = None,
+) -> dict[str, Any]:
+    """Draw a multi-segment cubic bezier curve on the active layer: ONE undo step.
+
+    An anchor whose two handles lie ON it is smoothed with the Bezier tool's own
+    tangents; an anchor with a handle away from it keeps the tangent it was given.
+    """
+    from open_garden_planner.ui.operations import curve_edits
+
+    return curve_edits.create_bezier(
+        ctx, anchors=anchors, handles_in=handles_in, handles_out=handles_out
+    )
+
+
+@operation(domain="geometry", effect="plan_write", gate="write_token")
+def set_curve_geometry(
+    ctx: OpContext,
+    *,
+    item_id: str,
+    start: list[float] | None = None,
+    through: list[float] | None = None,
+    end: list[float] | None = None,
+    anchors: list[list[float]] | None = None,
+    handles_in: list[list[float]] | None = None,
+    handles_out: list[list[float]] | None = None,
+) -> dict[str, Any]:
+    """Replace an arc's or a bezier curve's geometry: ONE ``SetCurveGeometryCommand``.
+
+    The item keeps its id, layer and look. An arc is given by ``start``, ``through`` and
+    ``end``; a bezier curve by ``anchors``, ``handles_in`` and ``handles_out``. Refuses
+    any other object, a constrained curve (the GUI's live solver is not emulated, as for
+    every geometry write), invalid geometry and a request that changes nothing.
+    """
+    from open_garden_planner.ui.operations import curve_edits
+
+    item = resolve_item(ctx, item_id, include_curves=True)
+    require_unique_items(ctx, [item], action="set_curve_geometry")
+    kind = curve_edits.curve_kind(item)
+    if kind is None:
+        raise OperationRefused(
+            "not_a_curve",
+            f"{item_id} is a {object_type_name(item)}, not an arc or a bezier curve, so "
+            "set_curve_geometry does not apply. Polygon and polyline vertices are moved "
+            "with set_vertex; a rectangle or circle with resize_object.",
+        )
+    require_unconstrained(ctx, item, item_id, "set_curve_geometry")
+    state, facts = curve_edits.build_curve_state(
+        ctx,
+        item,
+        start=start,
+        through=through,
+        end=end,
+        anchors=anchors,
+        handles_in=handles_in,
+        handles_out=handles_out,
+    )
+    command = curve_edits.set_curve_geometry(ctx, item, state)
+    return {
+        "action": "set_curve_geometry",
+        "undo_description": command.description,
+        "item_id": item_id,
+        "kind": kind,
+        **facts,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Trim, extend, split, offset, fillet and chamfer (#818, ADR-084 addendum 4)
+#
+# Declarations only: the bodies are in ``cad_edits``, which the GUI tools reach through
+# ``CanvasView.run_operation`` as well.
+# ---------------------------------------------------------------------------
+
+
+@operation(domain="geometry", effect="plan_write", gate="write_token")
+def trim_object(ctx: OpContext, *, item_id: str, x: float, y: float) -> dict[str, Any]:
+    """Remove the stretch of an outline nearest a point: ONE undo step.
+
+    The Trim tool's click. The stretch is the part of the NEAREST edge (within 10 cm of the
+    point) that lies between its crossings with every other outline in the plan, or the
+    whole edge when nothing crosses it. A polyline may fall into two pieces (the first keeps
+    the id); a polygon or rectangle becomes an open fence line that keeps its id.
+    """
+    from open_garden_planner.ui.operations import cad_edits
+
+    return cad_edits.trim_object(ctx, item_id=item_id, x=x, y=y)
+
+
+@operation(domain="geometry", effect="plan_write", gate="write_token")
+def extend_object(ctx: OpContext, *, item_id: str, end: str) -> dict[str, Any]:
+    """Grow one end of a polyline along its own direction to the next outline: ONE undo step.
+
+    The Extend tool's click. ``end`` is ``"start"`` or ``"end"``. Refuses anything but a
+    polyline, a constrained polyline's START (the new vertex renumbers its anchors) and an
+    end with nothing in its way.
+    """
+    from open_garden_planner.ui.operations import cad_edits
+
+    return cad_edits.extend_object(ctx, item_id=item_id, end=end)
+
+
+@operation(domain="geometry", effect="plan_write", gate="write_token")
+def split_objects(
+    ctx: OpContext, *, item_ids: list[str], x1: float, y1: float, x2: float, y2: float
+) -> dict[str, Any]:
+    """Cut the listed closed shapes along one line: ONE undo step for all of them.
+
+    The Split tool's gesture scoped to the named shapes. All or nothing: a shape the line
+    does not cross, or that cannot be split, refuses the whole call.
+    """
+    from open_garden_planner.ui.operations import cad_edits
+
+    return cad_edits.split_objects(ctx, item_ids=item_ids, x1=x1, y1=y1, x2=x2, y2=y2)
+
+
+@operation(domain="geometry", effect="plan_write", gate="write_token")
+def offset_object(
+    ctx: OpContext, *, item_id: str, distance_cm: float, direction: str
+) -> dict[str, Any]:
+    """Add a parallel copy of one shape at a distance: ONE undo step.
+
+    The Offset tool's click with a typed distance. The source stays; the copy is a new
+    object. ``direction`` is ``outward`` or ``inward`` for a closed shape and ``left`` or
+    ``right`` for a polyline.
+    """
+    from open_garden_planner.ui.operations import cad_edits
+
+    return cad_edits.offset_object(
+        ctx, item_id=item_id, distance_cm=distance_cm, direction=direction
+    )
+
+
+@operation(domain="geometry", effect="plan_write", gate="write_token")
+def fillet_corner(
+    ctx: OpContext, *, item_id: str, vertex_index: int, radius_cm: float
+) -> dict[str, Any]:
+    """Round one corner of a polyline, polygon or rectangle: ONE undo step.
+
+    The Fillet tool's click with a typed radius; it writes no "last radius" setting (that
+    memory belongs to the tool's prompt). The shape keeps its id; a rectangle becomes a
+    polygon.
+    """
+    from open_garden_planner.ui.operations import cad_edits
+
+    return cad_edits.corner_edit(
+        ctx, kind="fillet", item_id=item_id, vertex_index=vertex_index, value=radius_cm
+    )
+
+
+@operation(domain="geometry", effect="plan_write", gate="write_token")
+def chamfer_corner(
+    ctx: OpContext, *, item_id: str, vertex_index: int, distance_cm: float
+) -> dict[str, Any]:
+    """Bevel one corner of a polyline, polygon or rectangle: ONE undo step.
+
+    The Chamfer tool's click with a typed distance; it writes no "last distance" setting.
+    The shape keeps its id; a rectangle becomes a polygon.
+    """
+    from open_garden_planner.ui.operations import cad_edits
+
+    return cad_edits.corner_edit(
+        ctx, kind="chamfer", item_id=item_id, vertex_index=vertex_index, value=distance_cm
+    )

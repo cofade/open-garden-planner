@@ -299,6 +299,9 @@ ADDITIVE = frozenset({
     "duplicate_objects", "paste_objects",
     "create_linear_array", "create_grid_array", "create_circular_array",
     "create_array_along_path",
+    # #818: each only adds one new object
+    "create_construction_line", "create_construction_circle", "create_text",
+    "create_arc", "create_bezier", "offset_object",
 })
 
 #: The changing tools whose repeat with the same arguments changes nothing more
@@ -340,6 +343,8 @@ IDEMPOTENT_WRITES = frozenset(
         "copy_objects",
         # #832: the same species again is refused ("already has"), plan untouched
         "replace_species",
+        # #818: the same geometry again is refused ("already has exactly that geometry")
+        "set_curve_geometry",
     }
 )
 
@@ -351,7 +356,7 @@ def surface() -> Any:
 
 def test_every_tool_states_effect_gate_and_toolset(surface: Any) -> None:
     tools = [x for x in surface.registrations if x.kind == "tool"]
-    assert len(tools) == 93  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, four copy tools, four array tools, mirror_objects, boolean_objects, find_objects and replace_species (#832)
+    assert len(tools) == 105  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools
     for x in tools:
         assert x.effect in EFFECTS, x
         assert x.gate in GATES, x

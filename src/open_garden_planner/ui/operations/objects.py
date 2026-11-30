@@ -693,7 +693,7 @@ def delete_object(
     dialog; the default is "Keep plants" (contained plants are detached, not
     deleted), the only sensible default for a programmatic delete that cannot ask.
     """
-    item = resolve_item(ctx, item_id)
+    item = resolve_item(ctx, item_id, include_curves=True)
     targets = [item, *linked_roof_ridge(item)]
     require_unique_items(ctx, targets)
     target_ids = {item_uuid(candidate) for candidate in targets}

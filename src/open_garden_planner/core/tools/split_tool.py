@@ -17,9 +17,8 @@ cancels without mutating the scene.
 from __future__ import annotations
 
 import contextlib
-from copy import deepcopy
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING
 from uuid import UUID
 
 from PyQt6 import sip
@@ -28,15 +27,7 @@ from PyQt6.QtGui import QColor, QKeyEvent, QMouseEvent, QPen, QPolygonF
 from PyQt6.QtWidgets import QGraphicsItem, QGraphicsLineItem, QGraphicsPolygonItem
 
 from open_garden_planner.core.cad_geometry import snap_point_to_axis_step
-from open_garden_planner.core.item_look import (
-    adopt_rebuilt_type,
-    copy_visual_style,
-    paints_sprite,
-)
-from open_garden_planner.core.object_types import ObjectType, get_valid_types_for_shape
 from open_garden_planner.core.shape_split import (
-    axis_parallel_rect,
-    polygon_type_for_split,
     segment_crosses_item,
     split_item_into_local_polygons,
 )
@@ -63,6 +54,28 @@ class _CutPlan:
     crossed: int = 0
     skipped: int = 0
     error: str | None = None
+
+
+def evaluate_cut(
+    item: QGraphicsItem, start: QPointF, end: QPointF
+) -> tuple[list[QPolygonF], str | None, int]:
+    """``(pieces, None, n)`` when the cut is kept, else ``([], code, n)``.
+
+    ``code`` is ``"too_small"`` (a piece would be too small to keep) or
+    ``"too_many_vertices"`` (a piece would exceed ``MAX_POLYGON_VERTICES``); ``n`` is the
+    most vertices any piece would have (0 when there is none). The pieces are polygons
+    in the source's local frame. Shared by the tool's preview and the ``split_objects``
+    operation, so the two cannot disagree about what a cut leaves.
+    """
+    from open_garden_planner.ui.canvas.items.polygon_item import MAX_POLYGON_VERTICES
+
+    local_polygons = split_item_into_local_polygons(item, start, end)
+    if not local_polygons:
+        return [], "too_small", 0
+    most = max(polygon.count() for polygon in local_polygons)
+    if most > MAX_POLYGON_VERTICES:
+        return [], "too_many_vertices", most
+    return local_polygons, None, most
 
 
 class SplitShapeTool(BaseTool):
@@ -154,7 +167,7 @@ class SplitShapeTool(BaseTool):
             )
             return True
 
-        self._apply(plan)
+        self._apply(plan, self._start, end)
         return True
 
     def mouse_move(self, event: QMouseEvent, scene_pos: QPointF) -> bool:
@@ -228,10 +241,6 @@ class SplitShapeTool(BaseTool):
 
     def _plan_cut(self, start: QPointF, end: QPointF) -> _CutPlan:
         """Collect every crossed shape and its pieces without mutating anything."""
-        from open_garden_planner.ui.canvas.items.polygon_item import (
-            MAX_POLYGON_VERTICES,
-        )
-
         plan = _CutPlan()
         first_reason: str | None = None
         vertex_error: str | None = None
@@ -252,23 +261,25 @@ class SplitShapeTool(BaseTool):
                 first_reason = first_reason or reason
                 continue
 
-            local_polygons = split_item_into_local_polygons(item, start, end)
-            if not local_polygons:
+            local_polygons, problem, most_vertices = evaluate_cut(item, start, end)
+            if problem == "too_small":
                 plan.skipped += 1
                 first_reason = first_reason or QCoreApplication.translate(
                     "SplitShapeTool",
                     "The cut would leave a piece too small to keep",
                 )
                 continue
-            if any(
-                polygon.count() > MAX_POLYGON_VERTICES for polygon in local_polygons
-            ):
+            if problem == "too_many_vertices":
+                from open_garden_planner.ui.canvas.items.polygon_item import (
+                    MAX_POLYGON_VERTICES,
+                )
+
                 vertex_error = QCoreApplication.translate(
                     "SplitShapeTool",
                     "A piece would have {count} vertices; the plan supports at "
                     "most {limit}. Choose a simpler cut.",
                 ).format(
-                    count=max(polygon.count() for polygon in local_polygons),
+                    count=most_vertices,
                     limit=MAX_POLYGON_VERTICES,
                 )
                 plan.skipped += 1
@@ -289,62 +300,34 @@ class SplitShapeTool(BaseTool):
     # Applying
     # ------------------------------------------------------------------
 
-    def _apply(self, plan: _CutPlan) -> None:
-        """Create all pieces and replace every source in one undo step."""
-        from open_garden_planner.core.commands import (
-            Command,
-            CompoundCommand,
-            ReconcileBedMembershipCommand,
-            SplitShapeCommand,
-        )
-
-        splits = [
-            (
-                cut.source,
-                [
-                    self._make_piece(cut.source, polygon)
-                    for polygon in cut.polygons
-                ],
+    def _apply(self, plan: _CutPlan, start: QPointF, end: QPointF) -> None:
+        """Cut every planned shape in one undo step (the ``split_objects`` operation)."""
+        scoped = self._sources is not None
+        source_ids = [str(cut.source.item_id) for cut in plan.cuts]  # type: ignore[attr-defined]
+        self.cancel()
+        # The same operation the agent's split_objects runs (#818): the pieces, the
+        # bed re-homing, the one undo step.
+        try:
+            result = self._view.run_operation(
+                "split_objects",
+                item_ids=source_ids,
+                x1=start.x(),
+                y1=start.y(),
+                x2=end.x(),
+                y2=end.y(),
             )
-            for cut in plan.cuts
-        ]
-        commands: list[Command] = [
-            SplitShapeCommand(self._scene, source, pieces)
-            for source, pieces in splits
-        ]
-        # A bed with plants is splittable: re-home every linked plant to the
-        # piece its standing point falls in, inside the SAME undo step (#664).
-        # The command captures the links BEFORE the sources disappear.
-        parent_ids: set[UUID] = set()
-        for cut in plan.cuts:
-            parent_id = getattr(cut.source, "item_id", None)
-            if getattr(cut.source, "has_children", False) and parent_id is not None:
-                parent_ids.add(parent_id)
-        if parent_ids:
-            commands.append(
-                ReconcileBedMembershipCommand(
-                    self._scene, focus_parents=parent_ids
+        except ValueError:
+            self._view.set_status_message(
+                QCoreApplication.translate(
+                    "SplitShapeTool", "The cut could not be applied to these shapes"
                 )
             )
-        command = (
-            commands[0]
-            if len(commands) == 1
-            else CompoundCommand(
-                commands,
-                (
-                    commands[0].description
-                    if len(plan.cuts) == 1
-                    else QCoreApplication.translate(
-                        "SplitShapeTool", "Split {count} shapes"
-                    ).format(count=len(plan.cuts))
-                ),
-            )
-        )
-
-        scoped = self._sources is not None
-        pieces = [piece for _source, split_pieces in splits for piece in split_pieces]
-        self.cancel()
-        self._view.command_manager.execute(command)
+            return
+        pieces = [
+            piece
+            for piece_id in result["item_ids"]
+            if (piece := self._scene.find_item_by_id(UUID(piece_id))) is not None
+        ]
         self._scene.clearSelection()
         for piece in pieces:
             piece.setSelected(True)
@@ -370,69 +353,6 @@ class SplitShapeTool(BaseTool):
         if scoped:
             # A cut scoped to specific objects is a one-shot edit.
             self._view.set_active_tool(ToolType.SELECT)
-
-    def _make_piece(self, source: QGraphicsItem, polygon: QPolygonF) -> QGraphicsItem:
-        """Build one unsaved piece that keeps the source's frame and look.
-
-        A piece that is an axis-parallel rectangle in the source's frame keeps
-        the source's shape CLASS when that class is valid for a rectangle: a
-        straight cut of a raised bed gives two raised beds with their wooden
-        frame (#828, option 2). A diagonal cut, or a type with no rectangular
-        form, keeps the polygon path.
-        """
-        from open_garden_planner.ui.canvas.items import PolygonItem, RectangleItem
-
-        source_type: ObjectType | None = getattr(source, "object_type", None)
-        rectangle = axis_parallel_rect(polygon)
-        # Only a type that is valid on a rectangle but NOT on a polygon would
-        # lose its look on the polygon path: the raised bed's wooden frame and
-        # the hedge section's picture. A house or a generic rectangle already
-        # keeps its identity as a polygon, so its piece stays one (#828).
-        keeps_rectangle = (
-            rectangle is not None
-            and paints_sprite(source)
-            and source_type in get_valid_types_for_shape("rectangle")
-            and source_type not in get_valid_types_for_shape("polygon")
-        )
-        polygon_type: ObjectType | None = None
-        item: Any
-        if keeps_rectangle:
-            assert rectangle is not None
-            item = RectangleItem(*rectangle, object_type=cast(ObjectType, source_type))
-        else:
-            item = PolygonItem.from_polygon(QPolygonF(polygon))
-            polygon_type = polygon_type_for_split(source_type)
-            if polygon_type is not None:
-                item.object_type = polygon_type
-        # Work in the source's local frame so the material keeps its
-        # orientation and the source's rotation is reproduced exactly.
-        item._apply_rotation(source.rotation())
-        centre = item.transformOriginPoint()
-        item.setPos(source.mapToScene(centre) - centre)
-        item.name = getattr(source, "name", "")
-        item.label_visible = getattr(source, "label_visible", True)
-        item.area_label_visible = getattr(source, "area_label_visible", False)
-        item.layer_id = getattr(source, "layer_id", None)
-        item.stack_order = getattr(source, "stack_order", None)
-        metadata = getattr(source, "metadata", None)
-        if metadata:
-            item.metadata.update(deepcopy(metadata))
-        # The source's roof ridge leaves with the source; ``SplitShapeCommand``
-        # builds every piece its own, so no piece may name the old one.
-        item.metadata.pop("ridge_item_id", None)
-        copy_visual_style(source, item)
-        if not keeps_rectangle:
-            # A piece whose type had to change stands as tall as its source
-            # (the 40 cm of a raised bed is a type default a garden bed lacks).
-            # A sprite (the raised bed's wooden frame) cannot be drawn on a
-            # free-form outline and its stored fill was never on screen, so
-            # such a piece takes its new type's pattern (soil) instead of going
-            # flat brown; a shape painted by its own brush keeps the user's.
-            adopt_rebuilt_type(
-                item, source_type, polygon_type, keep_fill=not paints_sprite(source)
-            )
-        item._setup_styling()
-        return cast(QGraphicsItem, item)
 
     # ------------------------------------------------------------------
     # Geometry and preview
