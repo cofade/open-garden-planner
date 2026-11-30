@@ -885,8 +885,14 @@ DERIVING: dict[str, dict[str, str]] = {
         "_trim_polyline": "trim (clone_with_points)", "_trim_closed": "trim",
         "make_split_piece": "split (#664)",
     },
-    # #832: the Boolean result takes its source's look in the operations layer
-    "ui/operations/editing.py": {"apply_boolean": "boolean (copy_visual_style)"},
+    # #832: the Boolean result takes its source's look in the operations layer, and the
+    # clipboard's paste and duplicate and the four arrays (master's six entries of
+    # ui/canvas/clipboard_operations.py) derive their copies in two shared bodies
+    "ui/operations/editing.py": {
+        "apply_boolean": "boolean (copy_visual_style)",
+        "_create_copies": "clipboard: paste, duplicate",
+        "_array_copies": "arrays: linear, grid, circular, along a path",
+    },
     "ui/canvas/items/polyline_item.py": {"clone_with_points": "clone_with_points"},
 }
 
@@ -919,7 +925,11 @@ def _derives_an_item(function: ast.AST) -> bool:
             continue
         callee = node.func
         name = callee.id if isinstance(callee, ast.Name) else getattr(callee, "attr", "")
-        if name in ("clone_with_points", "_deserialize_item", "copy_visual_style", "_copy_visual_style"):
+        # ``_deserialize`` is ``ui/operations/editing.py``'s one-line wrapper of the
+        # loader's ``_deserialize_item`` (#832): paste, duplicate and the four arrays
+        # derive their copies through it now.
+        if name in ("clone_with_points", "_deserialize_item", "_deserialize",
+                    "copy_visual_style", "_copy_visual_style"):
             return True
         if name == "adopt_pen" and any(_reads_a_look(argument) for argument in node.args):
             return True
@@ -982,5 +992,9 @@ def test_the_map_of_item_from_item_operations_is_current() -> None:
     found.get("ui/operations/editing.py", set()).discard("_deserialize")  # #832's wrapper
     found.pop("core/project.py", None)
     found.pop("core/item_look.py", None)
-    found = {module: names for module, names in found.items() if names}
+    # #832 moved their derivations into ui/operations/editing.py: only the discarded
+    # loader wrapper was left in these two, so they derive nothing now
+    for module in ("ui/canvas/clipboard_operations.py", "ui/canvas/canvas_view.py"):
+        if found.get(module) == set():
+            found.pop(module)
     assert {module: set(names) for module, names in DERIVING.items()} == found

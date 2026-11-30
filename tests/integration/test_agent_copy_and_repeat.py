@@ -494,7 +494,14 @@ def test_the_window_asks_and_applies_the_shared_boolean_in_stacking_order(
 ) -> None:
     """Subtract cuts the shape IN FRONT out of the one behind (the window's deterministic
     order); the confirmation stays in the window."""
+    from open_garden_planner.ui.operations.selection import arrange_objects
+
     a, b = _overlapping_pair(window)
+    a.layer_id = b.layer_id = window.canvas_scene.active_layer.id
+    # Explicit ranks: A in FRONT of B, so the order is not left to insertion order.
+    arrange_objects(window._agent_host.op_context, item_ids=[str(a.item_id)],
+                    action="bring_to_front")
+    assert a.zValue() > b.zValue()
     a.setSelected(True)
     b.setSelected(True)
     asked: list[str] = []
@@ -505,7 +512,6 @@ def test_the_window_asks_and_applies_the_shared_boolean_in_stacking_order(
 
     monkeypatch.setattr(QMessageBox, "question", answer)
     d0 = depth(window)
-    behind, front = sorted((a, b), key=lambda item: (item.zValue(), str(item.item_id)))
 
     window.canvas_view.boolean_operation("subtract")
 
@@ -513,11 +519,8 @@ def test_the_window_asks_and_applies_the_shared_boolean_in_stacking_order(
     (result,) = [i for i in window.canvas_scene.items() if hasattr(i, "item_id")
                  and i not in (a, b)]
     xs = sorted(round(result.mapToScene(p).x()) for p in result.polygon())
-    # the one behind keeps the part the one in front does not cover
-    if behind is a:
-        assert xs[0] == 100 and xs[-1] == 250
-    else:
-        assert xs[0] == 300 and xs[-1] == 450
+    # B (behind) keeps the part A (in front, x 100..300) does not cover: x 300..450
+    assert (xs[0], xs[-1]) == (300, 450)
     window.canvas_view.command_manager.undo()
     assert a.scene() is window.canvas_scene and b.scene() is window.canvas_scene
 
