@@ -603,3 +603,25 @@ def test_get_geometry_counts_a_fresh_groups_members_only(ctx: OpContext) -> None
     ctx.command_manager.undo()
     ctx.command_manager.redo()
     assert get_geometry(ctx, item_id=group_id)["child_count"] == 2
+
+
+def test_a_redone_ungroup_restores_the_first_stacking_order(ctx: OpContext) -> None:
+    """Dogfood G: with members drawn on two layers, every redo of an ungroup alternated
+    between two stacking orders. Redo must reproduce the first application exactly."""
+    second = Layer(name="Second")
+    ctx.scene.add_layer(second)
+    first_layer = ctx.scene.active_layer
+    a = rect(ctx, 0, 0, layer=first_layer)
+    b = rect(ctx, 20, 20, layer=second)
+    c = rect(ctx, 40, 40, layer=first_layer)
+    group_id = group_objects(ctx, item_ids=[sid(a), sid(b), sid(c)])["created_ids"][0]
+    ungroup_objects(ctx, group_ids=[group_id])
+
+    def order() -> list[tuple[str, Any, float]]:
+        return [(sid(i), getattr(i, "stack_order", None), i.zValue()) for i in (a, b, c)]
+
+    first = order()
+    for _ in range(3):
+        ctx.command_manager.undo()
+        ctx.command_manager.redo()
+        assert order() == first

@@ -3492,6 +3492,36 @@ class UngroupCommand(Command):
         self._member_layers = {
             item: getattr(item, "layer_id", None) for item in self._items
         }
+        # The members' ranks before the ungroup, and the order they are drawn in the
+        # group: a member drawn on ANOTHER layer joins the group's layer with its old
+        # rank, which can tie with a member already there. The first execute breaks the
+        # ties in the drawn order and every redo reuses those ranks (dogfood G: each
+        # redo alternated between two stacking orders).
+        self._ranks_before = {item: getattr(item, "stack_order", None) for item in self._items}
+        self._drawn = {item: item.zValue() for item in self._items}
+        self._ranks_after: dict[QGraphicsItem, int | None] | None = None
+
+    def _settle_ranks(self) -> None:
+        """Give the members on the group's layer distinct ranks, once; reuse them after."""
+        if self._ranks_after is None:
+            ranked = sorted(
+                (item for item in self._items if getattr(item, "stack_order", None) is not None),
+                key=lambda item: (item.stack_order, self._drawn[item]),  # type: ignore[attr-defined]
+            )
+            previous: int | None = None
+            for item in ranked:
+                rank = item.stack_order  # type: ignore[attr-defined]
+                if previous is not None and rank <= previous:
+                    rank = previous + 1
+                    item.stack_order = rank  # type: ignore[attr-defined]
+                previous = rank
+            self._ranks_after = {
+                item: getattr(item, "stack_order", None) for item in self._items
+            }
+        else:
+            for item, rank in self._ranks_after.items():
+                if hasattr(item, "stack_order"):
+                    item.stack_order = rank  # type: ignore[attr-defined]
 
     @property
     def description(self) -> str:
@@ -3522,6 +3552,7 @@ class UngroupCommand(Command):
                     for ridge in linked_ridges_under(item):
                         if hasattr(ridge, "layer_id"):
                             ridge.layer_id = group_layer
+                self._settle_ranks()
             self._scene.removeItem(self._group)
         self._scene._update_items_visibility()  # type: ignore[attr-defined]
         refresh_all = getattr(self._scene, "_update_items_z_order", None)
@@ -3538,6 +3569,8 @@ class UngroupCommand(Command):
                 self._before[item].apply(item)
                 if hasattr(item, "layer_id"):
                     item.layer_id = self._member_layers[item]
+                if hasattr(item, "stack_order"):
+                    item.stack_order = self._ranks_before[item]
             self._group.setSelected(True)
         self._scene._update_items_visibility()  # type: ignore[attr-defined]
         refresh_all = getattr(self._scene, "_update_items_z_order", None)
