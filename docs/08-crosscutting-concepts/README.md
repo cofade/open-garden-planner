@@ -11117,7 +11117,8 @@ and `TestViewportChangesDoNotRender` in `tests/unit/test_minimap_widget.py`.
 Every user action is one operation in `ui/operations/` that the GUI handler and its MCP
 tool both call. Seven gates make the build enforce it; each has planted-violation tests
 (`tests/unit/test_agent_parity.py`, `tests/unit/test_agent_parity_tools.py`) and none can
-be switched off by a flag, a variable or a marker.
+be switched off by a flag, a variable or a marker. They read names, not types: they **catch
+mistakes, not deliberate evasion** (Known holes below).
 
 | Gate | Checks | Where |
 |---|---|---|
@@ -11126,7 +11127,7 @@ be switched off by a flag, a variable or a marker.
 | G3 | `ChangePropertyCommand` constructions (frozen) | same |
 | G4 | every tool names a registered operation; every operation is reached by a tool, resource or prompt, or exempted; no dead exemption; each call names only real operation parameters and every required one (an optional one left out passes: `delete_object`'s `delete_contained_plants` is a known gap, #817; a constant such as `add_manual_task`'s `task_id=None` passes too: G4 proves the name, not that the agent controls the value) | `scripts/agent_parity_tools.py` |
 | G5 | every registered tool has a scenario that proves it over real MCP | `tests/parity/` |
-| G6 | no dialog class and no `.exec(` inside `ui/operations/` | `scripts/check_agent_parity.py` |
+| G6 | inside `ui/operations/`: no Qt dialog class, no dialog class of the package (QDialog subclasses found by AST) and no `.exec(` | `scripts/check_agent_parity.py` |
 | G7 | new GUI entry points declare `op=` or `view_only=` (§8.9.23) | `scripts/agent_parity_gui_sources.py` |
 
 **Baselines only shrink.** `quality/agent-parity-baseline.json` holds G1-G3 and G7's counts of
@@ -11163,6 +11164,27 @@ are unchanged. Two snapshot keys are ignored, each with its reason (`agent_meta.
 and not per session: the root conftest deletes every top-level widget after each test and
 `--dist worksteal` interleaves other tests on the worker. The suite takes about 18 s under
 `-n 6` (the longest domain test about 7 s).
+
+**Known holes.** Each is planted as an `xfail(strict=True)` test in
+`tests/unit/test_agent_parity.py`; the day one closes, its test fails and this list and the
+ADR-084 #814 addendum are updated.
+
+- a command class held in a dict and called through it (`KINDS["move"](...)`);
+- `setattr(...)` writes, `setattr(get_settings(), "language", ...)` among them;
+- `getattr(x, name)` with a computed name (a literal name is read as `x.<name>`);
+- a push or write moved from one site to another: counts are per name, so one removed and
+  one added cancel out;
+- a common store mutator (`add`, `save`) in a module that never names the store (in a module
+  that names the store's class or accessor it fails closed);
+- a store written through a helper of another name imported from another module;
+- a factory parameter called as a class (`def f(cls): cls(...)`);
+- a dialog returned by a helper and opened with `show()`/`open()` inside an operation.
+
+**Runtime.** Serial (`-n 0`, one Windows machine, 2026-11-30): the two parity unit files take
+about 90 s (209 tests and 8 strict xfails; 322 s before G7 cached its per-file scan by content
+hash, as the G1-G3 scanner does); `tests/parity` takes about 36 s (17 tests: the 8 domain tests,
+the harness self-test and the guards). The planted-violation tests share one copy of the
+package per worker process (`shared_copy`), restored after each test.
 
 **Reading a failure.** Each line names the file and line, the gate, what it found and the
 fix. `has no tool`: add the tool in the same pull request (`ogp-agent-parity`). `is constructed

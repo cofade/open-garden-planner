@@ -12,9 +12,16 @@ while an unchanged file in a second tree (the planted-violation tests copy the
 package) is not parsed twice.
 
 Receivers are matched by name, because Python has no static types to read. The
-tables below name every receiver spelling the gates accept, and the gates fail
-closed: a call that might be a write but whose receiver no table explains is an
-error, not a pass. See ``scripts/check_agent_parity.py`` for the gates themselves.
+tables below name every receiver spelling the gates accept. What fails closed, and
+only this: a one-argument ``execute``/``register_applied`` (or a reference to one) on
+a receiver no table names; a distinctive store mutator on a receiver no binding
+explains; and a common store mutator (``add``, ``save``) on such a receiver in a
+module that names the store. Everything else the scan cannot see passes: a module
+that never names the store, a command class held in a dict, ``setattr``, a computed
+``getattr`` name, a write helper of another name imported from elsewhere, and a
+push moved from one site to another (counts are per name, not per site). §8.38 lists
+these holes; each is pinned by an ``xfail(strict=True)`` test. The gates catch
+mistakes, not deliberate evasion. See ``scripts/check_agent_parity.py`` for the gates.
 """
 
 from __future__ import annotations

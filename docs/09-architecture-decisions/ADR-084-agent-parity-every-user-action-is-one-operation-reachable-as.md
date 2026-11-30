@@ -42,7 +42,7 @@ checks rather than reviewer memory to keep it that way.
 | Tool budget | About **110 tools** in total (confirmed by the owner, 2026-11-09). One table-driven tool (`set_object_properties`, `set_app_setting`, `set_view_state`) is preferred over many near-identical ones; elsewhere one tool per shape of parameters. |
 | Toolsets | Tools belong to named groups: **core, cad, garden, library, files, view, settings** (names confirmed by the owner, 2026-11-09). A client may ask for a subset in its connect URL; the default is all tools. This is a convenience for small clients, **not a security boundary**. |
 | Gates | Seven gates, each a test in the required "Test" check, each with a test proving it fails on a planted violation. **G1**: commands are constructed and pushed onto the undo stack only inside `ui/operations/`; old sites are counted and the count may only go down. **G2**: the same for changes that bypass the undo stack (`ProjectManager` setters, `mark_dirty`, writes to app-wide libraries and to settings). **G3**: the generic property command is used only from one shared property table. **G4**: every operation has an MCP tool or a listed exemption; every tool's operation exists; unused exemptions fail. **G5**: every tool has a scenario run through a real MCP client; for writes the harness checks one undo step, that undo restores the plan, that redo re-applies it, and which commands really ran. **G6**: operations never reference dialogs or message boxes. **G7**: new menu entries, buttons, widget connections and key handlers declare the operation they trigger, or state that they are view-only and why; old undeclared sites are counted and the count may only go down. |
-| Limits of the gates | G1 to G6 make it mechanically impossible to ship something that **changes data** without a tool, because they anchor on where data changes, a small countable set of places. An action that only changes the view (zoom, an overlay, the 3D camera) has no such chokepoint: **G7 only forces a declaration, it cannot prove the declaration true.** |
+| Limits of the gates | G1 to G6 anchor on where data **changes**, a small countable set of places, so they catch the ordinary mistake of shipping a data change without a tool. They **catch mistakes, not deliberate evasion**: the scan reads names, not types, and its known holes are listed in the #814 addendum. An action that only changes the view (zoom, an overlay, the 3D camera) has no such chokepoint: **G7 only forces a declaration, it cannot prove the declaration true.** |
 | Exemptions | An action that deliberately has no tool needs an entry with a category from a **closed list** and a written reason. CI fails when the list grows unless the pull request carries the GitHub label **`agent-parity-exemption`**, which only the owner applies; agents never apply it. The label is a visible barrier, not a lock: what counts is that the owner merges by hand. |
 | Never exposed | No tool may read or change the Agent API's own settings (enabled, port, allow writes, token) or any stored API key. An agent must never be able to give itself access. |
 | Compatibility | Existing tools keep their names, parameters, defaults, return types and description texts. Multi-object variants are new tools with plural names. The golden surface snapshot `tests/data/agent_api_surface.json` (written by `scripts/snapshot_agent_surface.py`, checked by `tests/unit/test_agent_api_surface.py`) lists every tool, resource and prompt as it goes on the wire, plus the server name and instructions, in three configurations (writes off; writes on with the token; writes switched on without a token, a `build_server` guard the app itself never reaches because it regenerates an empty token), so every change to that listing is visible in a pull request. It does not cover behaviour (what a call does, the per-call token check, transport security) or the initialize result; tool tests own those. It is valid for the toolchain it records (Python minor version, `mcp`, `pydantic`): Python 3.13 and later strip docstring indentation, which changes every multi-line description, so when the surface differs under a different toolchain the check says the difference may be the toolchain's instead of printing a diff; an identical surface passes whatever the toolchain. A regeneration caused only by a toolchain move (a lock refresh, a new CI Python) is allowed when the pull request says so, and is never combined with a source change to the surface. The one exception is the next row. |
@@ -248,15 +248,36 @@ How the gates in the decision table were built (§8.38 is the how-to; the tests 
 
 - **Static gates, standard library only.** G1-G4 and G6 read the source with `ast`
   (`scripts/agent_parity_sources.py`, `scripts/agent_parity_tools.py`) and run in the "Agent
-  context parity" job without a project environment, and again inside the "Test" job. A receiver
-  that might be the command manager or a store and that no table explains fails closed. Counts
-  are keyed by class and method name, never by file, so moving code does not trip a gate.
+  context parity" job without a project environment, and again inside the "Test" job. They
+  catch mistakes, not deliberate evasion. Exactly three things fail closed: a one-argument
+  `execute`/`register_applied` (or a bound reference to one, or `getattr(x, "execute")`) on a
+  receiver no table names; a distinctive store mutator on a receiver no binding explains; and a
+  common store mutator (`add`, `save`) on such a receiver in a module that names the store's
+  class or accessor (a receiver bound only to a literal, a builtin container, another class's
+  constructor or another type's annotation is not the store; `image` is listed in
+  `FOREIGN_RECEIVERS`). Counts are keyed by class and method name, never by file, so moving code
+  does not trip a gate.
+- **Known holes** (each pinned by an `xfail(strict=True)` test in
+  `tests/unit/test_agent_parity.py`, so the day one closes the test fails and these lists are
+  updated; §8.38 repeats them):
+  - a command class held in a dict and called through it (`KINDS["move"](...)`);
+  - `setattr(get_settings(), "language", ...)` and any other `setattr` write;
+  - `getattr(x, name)` with a computed name;
+  - a push or write moved from one site to another: counts are per class or method name, so
+    one removed and one added cancel out;
+  - a common store mutator (`add`, `save`) in a module that never names the store;
+  - a store written through a helper of another name imported from another module (the
+    detector knows `write`, `atomic_write`, `_atomic_write` and the standard write calls);
+  - a factory parameter called as a class (`def f(cls): cls(...)`);
+  - a dialog obtained from a helper and opened with `show()`/`open()` inside an operation (G6
+    refuses the package's dialog classes by construction or static call, and `exec()`).
 - **G4 reads the agent surface.** A tool's operation is the literal first argument of
   `providers.call("<operation>", ...)`. An operation counts as reached when any tool, resource or
   prompt calls it: `get_plant_lists` is read only through the resource `garden://plant-lists`,
   and an exemption (whose categories fit none of that) would misstate it. Arguments bind by
   name only, as `OperationSpec.bind` does: every name a call passes must be a parameter of the
-  operation, and every required parameter (no default) must be passed. The check proves that a
+  operation, and every required parameter (no default) must be passed. A resource or prompt may
+  reach only an operation whose `effect` is `read`. The check proves that a
   call names a parameter, not that the agent controls its value (`add_manual_task` passes
   `task_id=None`). A runtime test pins the static scan to the live
   registrar and `OPERATIONS` (names and parameters), and each scenario checks that the operations
@@ -272,7 +293,10 @@ How the gates in the decision table were built (§8.38 is the how-to; the tests 
   gap**, tracked by #817 (its `delete_objects` takes `contained_plants`), not an exemption.
 - **Live-preview exceptions.** Six entries (the four items' resize-handle releases, the rectangle
   corner handle, the rotate handle's `register_rotation_command`), each valid only because
-  `resize_object` and `rotate_object` push the same class. The vertex handles push commands built
+  `resize_object` and `rotate_object` push the same class. An entry exempts the construction of
+  the classes it names and only the pushes whose command is visibly built from one of them in
+  that function (`cmd = ResizeItemCommand(...)` then a push of `cmd`); any other push there stays
+  counted. The vertex handles push commands built
   by `geometry_apply.py` (they construct nothing themselves); the curve edit's
   `SetCurveGeometryCommand` and the property table's `ChangePropertyCommand` are pushed by no
   operation yet. Those sites stay counted in the baseline instead.
@@ -289,7 +313,13 @@ How the gates in the decision table were built (§8.38 is the how-to; the tests 
   contract from the operation's declaration, so a scenario author cannot leave it out.
   `observed_commands.json` records the Command classes per tool (a `CompoundCommand` unpacked)
   and is rewritten only by `tests/parity/regenerate_observed.py`, never by a flag of the suite.
-  Measured on 2026-11-30: 59 tools, 8 domain tests, about 18 s under `-n 6`. No tool broke the
+  Measured on 2026-11-30: 59 tools, 8 domain tests, about 18 s under `-n 6`. The harness proves
+  itself: `tests/parity/test_harness_self.py` breaks a real operation once per failure mode (an
+  undo that does nothing, two pushes, a refusal that changes the plan or clears the redo stack, a
+  `not_undoable` operation that pushes, a one-step call that leaves the document clean) and
+  asserts the run fails with the expected text. A refusal's match is a phrase of the operation's
+  own sentence (three words or more, guarded), and every domain with refusals runs one with a step
+  on the redo stack. No tool broke the
   one-undo-step contract in the scenarios, including the variants built to catch it (a bed with
   its plant moved, resized, rotated, deleted or moved to another layer; a house with its ridge;
   a rectangle deleted with its distance constraint, added to the graph directly until #819 gives

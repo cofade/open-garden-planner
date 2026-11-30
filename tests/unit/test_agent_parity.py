@@ -765,6 +765,21 @@ def test_known_hole_a_store_written_through_a_helper_of_another_name(copy: Path)
 
 
 @pytest.mark.xfail(strict=True, reason=HOLE)
+def test_known_hole_a_factory_parameter_called_as_a_class(copy: Path) -> None:
+    plant(copy, "ui/planted.py", "def make(cls, scene, item):\n    return cls(scene, item, 'x')\n")
+    assert check(copy) != []
+
+
+@pytest.mark.xfail(strict=True, reason=HOLE)
+def test_known_hole_a_dialog_from_a_helper_shown_in_an_operation(copy: Path) -> None:
+    plant(
+        copy, "ui/operations/planted.py",
+        "from x import make_window\n\ndef ask(ctx):\n    make_window().show()\n",
+    )
+    assert check(copy) != []
+
+
+@pytest.mark.xfail(strict=True, reason=HOLE)
 def test_known_hole_a_net_zero_move_of_a_push(copy: Path) -> None:
     """Counts are keyed by method name, not by site: removing one old ``execute`` push
     and adding a new one elsewhere leaves the count, and the gate, unchanged."""
