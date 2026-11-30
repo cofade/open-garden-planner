@@ -775,8 +775,9 @@ def _apply_type_state(itm: Any, state: dict[str, Any]) -> None:
     """The item derives its own pen and brush from its new type (``_setup_styling``).
 
     A sprite-painted type gets the empty pen and brush a freshly drawn item of that
-    type has (measured for #816: the Properties panel's own path left a solid
-    brush and pen on 30 of 50 shape/type pairs).
+    type has (measured for #816: of the 54 pairs of a filled shape kind and a type
+    ``get_valid_types_for_shape`` allows it, 30 are drawn with no pen and no brush,
+    and the Properties panel's own path left a solid brush and pen on those 30).
     """
     for key, value in state.items():
         if hasattr(itm, key):
