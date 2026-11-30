@@ -693,9 +693,13 @@ def _walking_helpers(root: Path) -> tuple[dict[str, set[str]], set[str], dict[st
     changed = True
     while changed:
         changed = False
+        combined = {
+            mod: helpers.get(mod, set()) | root_helpers.get(mod, set())
+            for mod in helpers.keys() | root_helpers.keys()
+        }
         for module, f in root_facts.items():
             own, borrowed, _ = _walking(
-                trees[module], module, {**helpers, **root_helpers}, set(), f,
+                trees[module], module, combined, set(), f,
             )
             names = set(own | borrowed) - helpers.get(module, set())
             if names - root_helpers.get(module, set()):
@@ -939,6 +943,34 @@ def test_attribute_chain_helper_with_repo_root_is_reported(tmp_path: Path) -> No
     assert unmarked_walkers(tmp_path) == {
         "tests/test_attr.py": ["test_aliased", "test_unaliased", "test_from_import"]
     }
+
+
+def test_module_with_both_ordinary_and_root_only_helpers_keeps_both(tmp_path: Path) -> None:
+    """#1096 review: root-helper pass must union per-module helper sets, never overwrite."""
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "mixed.py").write_text(
+        "from pathlib import Path\n\n"
+        "class Scanner:\n"
+        "    @classmethod\n"
+        "    def recursive(cls, root: Path) -> list[Path]:\n"
+        "        return sorted(root.rglob('*.py'))\n\n"
+        "    @classmethod\n"
+        "    def flat(cls, root: Path) -> list[Path]:\n"
+        "        return sorted((root / 'docs').glob('*.md'))\n\n"
+        "def wrapper(root: Path) -> list[Path]:\n"
+        "    return Scanner.recursive(root)\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_mixed.py").write_text(
+        "from pathlib import Path\n"
+        "from scripts.mixed import wrapper\n\n"
+        "ROOT = Path(__file__).resolve().parents[1]\n\n"
+        "def test_calls_wrapper():\n"
+        "    assert wrapper(ROOT) == []\n",
+        encoding="utf-8",
+    )
+    assert unmarked_walkers(tmp_path) == {"tests/test_mixed.py": ["test_calls_wrapper"]}
 
 
 def test_root_param_helper_stat_exists_loop_var_and_local_root_are_reported(tmp_path: Path) -> None:

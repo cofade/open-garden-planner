@@ -266,4 +266,83 @@ def test_rename_out_of_src_is_still_classified_executable(tmp_path: Any) -> None
     assert res["policy_violation"] is True
 
 
+def test_uppercase_chore_title_is_caught_case_insensitively() -> None:
+    """#1111 review: GitHub Actions startsWith() is case-insensitive (`Chore:` skips release.yml)."""
+    def fake_run(cmd: list[str], *args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if "diff-tree" in cmd:
+            return subprocess.CompletedProcess(
+                cmd, 0, stdout="src/open_garden_planner/app.py\0", stderr=""
+            )
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    with patch("subprocess.run", side_effect=fake_run):
+        res = classify_commit("abc12345", subject_override="Chore: update toolbar")
+
+    assert res["is_chore_title"] is True
+    assert res["policy_violation"] is True
+
+
+def test_non_ascii_path_rename_out_of_src_is_not_quoted_away(tmp_path: Any) -> None:
+    """#1111 review: -z prevents git quoting from hiding `src/open_garden_planner/été.json`."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+
+    def git(*args: str) -> None:
+        subprocess.run(
+            ["git", *args], cwd=repo, check=True, capture_output=True, text=True, encoding="utf-8"
+        )
+
+    git("init", "-b", "master")
+    git("config", "user.email", "test@example.com")
+    git("config", "user.name", "Test")
+    (repo / "src" / "open_garden_planner").mkdir(parents=True)
+    (repo / "src" / "open_garden_planner" / "été.json").write_text('{"a": 1}\n', encoding="utf-8")
+    git("add", ".")
+    git("commit", "-m", "init")
+    base_sha = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=repo, check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+    (repo / "docs").mkdir()
+    git("mv", "src/open_garden_planner/été.json", "docs/été.json")
+    git("commit", "-m", "chore: move data")
+
+    res = classify_commit("HEAD", cwd=repo, base_ref=base_sha, subject_override="chore: move data")
+    assert res["classification"] == "EXECUTABLE_RELEASE"
+    assert "src/open_garden_planner/été.json" in res["executable_files"]
+    assert res["policy_violation"] is True
+
+
+def test_is_version_sync_diff_rejects_deleted_dunder_version_and_foreign_lock_bump() -> None:
+    """#1111 review: per-file balanced replacement + uv.lock open-garden-planner stanza only."""
+    unbalanced = """
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -10,1 +10,1 @@
+-version = "1.44.0"
++version = "1.45.0"
+--- a/src/open_garden_planner/__init__.py
++++ b/src/open_garden_planner/__init__.py
+@@ -1,1 +1,0 @@
+-__version__ = "1.44.0"
+"""
+    foreign_lock = """
+--- a/uv.lock
++++ b/uv.lock
+@@ -10,3 +10,3 @@
+ name = "requests"
+-version = "2.31.0"
++version = "2.32.0"
+"""
+    for diff_output in (unbalanced, foreign_lock):
+        def fake_run(
+            cmd: list[str], *args: Any, _out: str = diff_output, **kwargs: Any
+        ) -> subprocess.CompletedProcess[str]:
+            return subprocess.CompletedProcess(cmd, 0, stdout=_out, stderr="")
+
+        with patch("subprocess.run", side_effect=fake_run):
+            assert is_version_sync_diff("git", "commit123") is False
+
+
+
 

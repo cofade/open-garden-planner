@@ -23,12 +23,12 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# Files that participate in mechanical version-sync chores
+# Files that participate in mechanical version-sync chores (pylock.toml is
+# project-free and must never change in a pure version sync, #1111 review).
 VERSION_SYNC_FILES = frozenset({
     "pyproject.toml",
     "src/open_garden_planner/__init__.py",
     "uv.lock",
-    "pylock.toml",
     "AGENTS.md",
     "CLAUDE.md",
     "docs/roadmap.md",
@@ -54,49 +54,87 @@ def is_version_sync_diff(
     cwd: Path = ROOT,
     base_ref: str | None = None,
 ) -> bool:
-    """Verify that changes in version-sync files are strictly version bumps."""
+    """Verify that changes in version-sync files are strictly balanced version bumps."""
     try:
         left = base_ref if base_ref else f"{commit_sha}~1"
         proc = subprocess.run(
-            [git_cmd, "diff", left, commit_sha, "--", "src/open_garden_planner/__init__.py", "pyproject.toml"],
+            [
+                git_cmd,
+                "diff",
+                left,
+                commit_sha,
+                "--",
+                "src/open_garden_planner/__init__.py",
+                "pyproject.toml",
+                "uv.lock",
+            ],
             cwd=cwd,
             capture_output=True,
             text=True,
+            encoding="utf-8",
             check=False,
         )
         if proc.returncode != 0:
             return False
         diff = proc.stdout
-        # Every added AND removed content line in __init__.py and pyproject.toml
-        # must be a version declaration or comment, and at least one version
-        # line must actually be replaced (#1111: prevents deletion-only changes
-        # such as removing a dependency from passing as VERSION_SYNC_CHORE).
-        added_lines = [
-            line[1:].strip()
-            for line in diff.splitlines()
-            if line.startswith("+") and not line.startswith("+++")
-        ]
-        removed_lines = [
-            line[1:].strip()
-            for line in diff.splitlines()
-            if line.startswith("-") and not line.startswith("---")
-        ]
-        version_pattern = re.compile(r'^(version|__version__)\s*=\s*["\']\d+\.\d+\.\d+["\']$')
-        added_versions = 0
-        for line in added_lines:
-            if not line or line.startswith("#"):
+        patterns = {
+            "pyproject.toml": re.compile(r'^version\s*=\s*["\']\d+\.\d+\.\d+["\']$'),
+            "src/open_garden_planner/__init__.py": re.compile(
+                r'^__version__\s*=\s*["\']\d+\.\d+\.\d+["\']$'
+            ),
+            "uv.lock": re.compile(r'^version\s*=\s*["\']\d+\.\d+\.\d+["\']$'),
+        }
+        # Split unified diff per file so each changed file must replace its own
+        # version declaration in balance (#1111 review).
+        sections: dict[str, list[str]] = {}
+        current_file: str | None = None
+        for line in diff.splitlines():
+            if line.startswith("+++ "):
+                path = line[4:].strip()
+                if path.startswith("b/"):
+                    path = path[2:]
+                current_file = path
+                sections.setdefault(current_file, [])
                 continue
-            if not version_pattern.match(line):
-                return False
-            added_versions += 1
-        removed_versions = 0
-        for line in removed_lines:
-            if not line or line.startswith("#"):
+            if line.startswith("--- ") or line.startswith("diff --git "):
                 continue
-            if not version_pattern.match(line):
+            if current_file is not None:
+                sections[current_file].append(line)
+
+        if not sections:
+            return False
+
+        replaced_any = False
+        for path, lines in sections.items():
+            pat = patterns.get(path)
+            if pat is None:
                 return False
-            removed_versions += 1
-        return added_versions > 0 and removed_versions > 0
+            added = 0
+            removed = 0
+            for idx, line in enumerate(lines):
+                if line.startswith("+"):
+                    content = line[1:].strip()
+                    if not content or content.startswith("#"):
+                        continue
+                    if not pat.match(content):
+                        return False
+                    if path == "uv.lock":
+                        # Only the editable project's own stanza may bump in uv.lock.
+                        context = "\n".join(lines[max(0, idx - 4) : idx])
+                        if 'name = "open-garden-planner"' not in context:
+                            return False
+                    added += 1
+                elif line.startswith("-"):
+                    content = line[1:].strip()
+                    if not content or content.startswith("#"):
+                        continue
+                    if not pat.match(content):
+                        return False
+                    removed += 1
+            if added == 0 or added != removed:
+                return False
+            replaced_any = True
+        return replaced_any
     except Exception:
         return False
 
@@ -124,28 +162,49 @@ def classify_commit(
             check=True,
         )
         subject = sub_proc.stdout.strip()
-    is_chore_title = subject.startswith("chore:") or subject.startswith("chore(")
+    # GitHub Actions startsWith() is case-insensitive, so match case-insensitively
+    # here too (#1111 review: `Chore: ...` would otherwise skip release.yml).
+    lowered_subject = subject.lower()
+    is_chore_title = lowered_subject.startswith("chore:") or lowered_subject.startswith("chore(")
 
     # Get changed files (#1111: --no-renames ensures a rename out of src/ still
-    # reports the removed src/ path; --base diffs base..commit on shallow PRs;
-    # without --base, fail closed if a shallow clone hides the commit's parents).
+    # reports the removed src/ path; -z prevents git from quoting non-ASCII
+    # paths; --base diffs base..commit on shallow PRs; without --base, fail
+    # closed if a shallow clone hides the commit's parents).
     if base_ref:
         files_proc = subprocess.run(
-            [git, "diff", "--no-renames", "--name-only", base_ref, commit_sha],
+            [git, "diff", "--no-renames", "--name-only", "-z", base_ref, commit_sha],
             cwd=cwd,
             capture_output=True,
             text=True,
+            encoding="utf-8",
             check=True,
         )
     else:
         files_proc = subprocess.run(
-            [git, "diff-tree", "--no-renames", "--no-commit-id", "--name-only", "-r", "-m", commit_sha],
+            [
+                git,
+                "diff-tree",
+                "--no-renames",
+                "--no-commit-id",
+                "--name-only",
+                "-r",
+                "-m",
+                "-z",
+                commit_sha,
+            ],
             cwd=cwd,
             capture_output=True,
             text=True,
+            encoding="utf-8",
             check=True,
         )
-    changed_files = [line.strip() for line in files_proc.stdout.splitlines() if line.strip()]
+    raw_files = files_proc.stdout
+    changed_files = [
+        entry.strip()
+        for entry in (raw_files.split("\0") if "\0" in raw_files else raw_files.splitlines())
+        if entry.strip()
+    ]
 
     if not changed_files and not base_ref:
         shallow_proc = subprocess.run(
