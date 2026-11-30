@@ -390,13 +390,41 @@ def _in_function(site: Site, function: str) -> bool:
     return site.function == function or site.function.startswith(function + ".")
 
 
-def _exempted(rel: str, site: Site, name: str | None, live: list[dict[str, Any]]) -> bool:
+def _pushed_classes(module: ModuleFacts, site: Site) -> set[str]:
+    """The classes a push's arguments are constructed from, in the push's function:
+    ``execute(Cmd(...))``, or ``cmd = Cmd(...)`` then ``execute(cmd)``. Empty when an
+    argument is anything else (a parameter, an attribute, a computed value)."""
+    found: set[str] = set()
+    for arg in site.args:
+        if arg.startswith("call:"):
+            found.add(arg[5:])
+        elif arg.startswith("name:"):
+            found |= {
+                callee for fn, target, callee in module.local_ctors
+                if fn == site.function and target == arg[5:]
+            }
+    return found
+
+
+def _exempted(
+    module: ModuleFacts, site: Site, name: str | None, live: list[dict[str, Any]],
+    commands: Mapping[str, object],
+) -> bool:
+    """Whether a live-preview entry exempts this site: a construction of a class the
+    entry names (``name``), or a push (``name`` None) whose pushed command is visibly
+    constructed from a class the entry names, inside the entry's function. A push of
+    anything else in that function stays counted."""
     for entry in live:
-        if (
-            entry["file"] == f"{PACKAGE}/{rel}"
-            and _in_function(site, entry["function"])
-            and (name is None or name in entry["commands"])
+        if not (
+            entry["file"] == f"{PACKAGE}/{module.rel}" and _in_function(site, entry["function"])
         ):
+            continue
+        if name is not None:
+            if name in entry["commands"]:
+                return True
+            continue
+        pushed = {cls for cls in _pushed_classes(module, site) if cls in commands}
+        if pushed and pushed <= set(entry["commands"]):
             return True
     return False
 
@@ -415,10 +443,10 @@ def _count(tree: Tree, live: list[dict[str, Any]]) -> tuple[Counts, list[str]]:
             if not outside:
                 continue
             if site.name in commands:
-                if not _exempted(rel, site, site.name, live):
+                if not _exempted(module, site, site.name, live, commands):
                     counts.add("G1_constructions", site.name, rel, site.line)
             elif site.name == STACK_HELPER:
-                if not _exempted(rel, site, None, live):
+                if not _exempted(module, site, None, live, commands):
                     counts.add("G1_stack_calls", site.name, rel, site.line)
             elif site.name in STACK_METHODS and site.receiver is not None and (
                 site.nargs >= 1 or site.reference
@@ -437,7 +465,7 @@ def _count(tree: Tree, live: list[dict[str, Any]]) -> tuple[Counts, list[str]]:
                         "NOT_MANAGER_RECEIVERS there with the reason it is not the command manager"
                     )
                     continue
-                if not _exempted(rel, site, None, live):
+                if not _exempted(module, site, None, live, commands):
                     counts.add("G1_stack_calls", site.name, rel, site.line)
     errors += _count_writes(tree, counts, commands)
     return counts, errors

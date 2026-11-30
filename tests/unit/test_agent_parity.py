@@ -895,6 +895,41 @@ def test_observed_scenario_commands_also_validate_an_exception(copy: Path) -> No
     assert check(copy) == []
 
 
+@pytest.mark.parametrize(
+    ("label", "push"),
+    [
+        ("a push of a command passed in", "        self._command_manager.execute(other)\n"),
+        ("a push of another class built in place",
+         "        self._command_manager.execute(CreateItemCommand(item, old, 'x'))\n"),
+    ],
+)
+def test_a_live_preview_exception_exempts_only_its_own_command(
+    copy: Path, label: str, push: str
+) -> None:
+    """The entry exempts the push of the class it names, not every push in its function."""
+    before = count(copy, "G1_stack_calls", "execute")
+    _live_preview_project(copy, ENTRY)
+    plant(copy, "ui/operations/__init__.py", "")
+    plant(
+        copy, "ui/operations/planted.py",
+        f"from open_garden_planner.core.commands import {UNPUSHED}\n\n"
+        "def resize(ctx, item, old, new, apply):\n"
+        f"    ctx.command_manager.execute({UNPUSHED}(item, old, new, apply))\n",
+    )
+    path = copy / PKG / "ui/canvas/planted_handle.py"
+    text = path.read_text(encoding="utf-8").replace(
+        "def release(self, item, old, new, apply):", "def release(self, item, old, new, apply, other):"
+    )
+    text = "from open_garden_planner.core.commands import CreateItemCommand\n" + text + push
+    path.write_text(text, encoding="utf-8")
+    errors = check(copy)
+    assert any(
+        f"G1: execute is called {before + 1} times outside ui/operations/, baseline {before}" in e
+        for e in errors
+    ), (label, errors)
+    assert all("register_applied is called" not in e for e in errors), (label, errors)
+
+
 def test_a_dead_live_preview_exception_fails(copy: Path) -> None:
     _live_preview_project(copy, {**ENTRY, "function": "Handle.press"})
     errors = check(copy)

@@ -333,6 +333,9 @@ class Site:
     #: (``push = manager.execute``, ``signal.connect(pm.mark_dirty)``): it is counted
     #: like a call, because it is one later.
     reference: bool = False
+    #: The positional arguments, each ``call:<callee>`` (a construction written in
+    #: place), ``name:<variable>`` or ``<expr>``: which command a push pushes.
+    args: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -358,6 +361,9 @@ class ModuleFacts:
     #: Mentions of a surface's class or accessor (``SURFACE_TOKENS``): a Name, an
     #: attribute, an import or a string annotation.
     surface_refs: tuple[tuple[int, str], ...] = ()
+    #: ``(function, variable, callee)`` for each ``variable = Callee(...)`` inside a
+    #: function: what a local name was constructed from.
+    local_ctors: tuple[tuple[str, str, str], ...] = ()
 
 
 def tail(node: ast.AST) -> str:
@@ -437,7 +443,21 @@ _LITERALS = (
 )
 
 
-_RawCall = tuple[int, str, bool, "str | None", int, tuple[str, ...], str, bool]
+_RawCall = tuple[
+    int, str, bool, "str | None", int, tuple[str, ...], str, bool, tuple[str, ...]
+]
+
+
+def _arg_refs(node: ast.Call) -> tuple[str, ...]:
+    out: list[str] = []
+    for arg in node.args:
+        if isinstance(arg, ast.Call) and tail(arg.func):
+            out.append(f"call:{tail(arg.func)}")
+        elif isinstance(arg, ast.Name):
+            out.append(f"name:{arg.id}")
+        else:
+            out.append("<expr>")
+    return tuple(out)
 
 
 
@@ -451,6 +471,7 @@ class _Walker:
         self.self_attrs: dict[tuple[str, ...], set[str]] = {}
         self.raw_calls: list[_RawCall] = []
         self.call_funcs: set[int] = set()
+        self.raw_ctors: list[tuple[str, str, str]] = []
         self.raw_writes: list[tuple[int, str, bool, bool]] = []
         self.stores: list[Site] = []
         self.raw_bindings: list[Binding] = []
@@ -464,8 +485,16 @@ class _Walker:
             Site(
                 line, aliases.get(name, name) if bare else name, receiver, nargs, classes, fn,
                 reference,
+                tuple(
+                    f"call:{aliases.get(a[5:], a[5:])}" if a.startswith("call:") else a
+                    for a in args
+                ),
             )
-            for line, name, bare, receiver, nargs, classes, fn, reference in self.raw_calls
+            for line, name, bare, receiver, nargs, classes, fn, reference, args
+            in self.raw_calls
+        ]
+        self.local_ctors = [
+            (fn, target, aliases.get(callee, callee)) for fn, target, callee in self.raw_ctors
         ]
         self.bindings = [
             Binding(b.target, b.kind, aliases.get(b.value, b.value)) if b.kind == "call" else b
@@ -534,6 +563,12 @@ class _Walker:
             for target in node.targets:
                 self.store(target, classes, function)
                 self.bind(target, node.value, None)
+                if (
+                    isinstance(target, ast.Name)
+                    and isinstance(node.value, ast.Call)
+                    and tail(node.value.func)
+                ):
+                    self.raw_ctors.append((function, target.id, tail(node.value.func)))
             if (
                 len(node.targets) == 1
                 and isinstance(node.targets[0], ast.Name)
@@ -555,7 +590,7 @@ class _Walker:
                 and id(node) not in self.call_funcs
             ):
                 self.raw_calls.append(
-                    (node.lineno, node.id, True, None, 1, classes, function, True)
+                    (node.lineno, node.id, True, None, 1, classes, function, True, ())
                 )
         elif isinstance(node, ast.Attribute):
             self.reference(node.lineno, node.attr)
@@ -566,7 +601,7 @@ class _Walker:
             ):
                 self.raw_calls.append(
                     (node.lineno, node.attr, False, receiver_key(node.value), 1, classes,
-                     function, True)
+                     function, True, ())
                 )
         elif isinstance(node, ast.Import | ast.ImportFrom):
             for alias in node.names:
@@ -600,7 +635,7 @@ class _Walker:
             # (``getattr(cm, name)``) cannot be read; that hole is documented (§8.38).
             self.raw_calls.append(
                 (node.lineno, func.args[1].value, False, receiver_key(func.args[0]), nargs,
-                 classes, function, False)
+                 classes, function, False, _arg_refs(node))
             )
         # A bare name resolves through the module's aliases (``import A as B``,
         # ``B = A``); an attribute call keeps its attribute name, which is the
@@ -609,7 +644,7 @@ class _Walker:
         name = func.id if isinstance(func, ast.Name) else tail(func)
         receiver = receiver_key(func.value) if isinstance(func, ast.Attribute) else None
         self.raw_calls.append(
-            (node.lineno, name, bare, receiver, nargs, classes, function, False)
+            (node.lineno, name, bare, receiver, nargs, classes, function, False, _arg_refs(node))
         )
         self.raw_writes.append((node.lineno, name, bare, bare and _open_writes(node)))
 
@@ -675,6 +710,7 @@ def module_facts(rel: str, text: str) -> ModuleFacts:
         persistence_refs=tuple(walker.persistence),
         writes=tuple(walker.writes),
         surface_refs=tuple(sorted(set(walker.surface_refs))),
+        local_ctors=tuple(walker.local_ctors),
     )
     _CACHE[key] = facts
     return facts
