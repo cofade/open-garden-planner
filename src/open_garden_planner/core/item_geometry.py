@@ -4,6 +4,8 @@ Paint bounds include diagnostic decorations. They must not decide where an
 object aligns, snaps or receives its editing decorations.
 """
 
+from typing import Any
+
 from PyQt6.QtCore import QRectF
 from PyQt6.QtGui import QPainterPath
 from PyQt6.QtWidgets import QGraphicsEllipseItem, QGraphicsItem, QGraphicsItemGroup
@@ -55,7 +57,7 @@ def scene_vertices(item: QGraphicsItem) -> list[tuple[float, float]] | None:
     return [(p.x(), p.y()) for p in mapped]
 
 
-def attach_scene_vertices(snapshot: dict, scene: object) -> None:
+def attach_scene_vertices(snapshot: dict[str, Any], scene: object) -> None:
     """Give each top-level polygon and polyline of ``snapshot`` its ``scene_points``.
 
     ``scene`` is the live scene the snapshot was taken from (it must offer ``find_item_by_id``);

@@ -40,6 +40,7 @@ from open_garden_planner.core.growth_model import (
     current_height_from_metadata,
     effective_current_height_cm,
 )
+from open_garden_planner.core.object_bounds import object_bbox
 
 #: ``id_a``/``id_b`` of ``measure_clearance`` may be this literal instead of an id.
 BOUNDARY_ALIAS = "boundary"
@@ -294,7 +295,7 @@ def site_extents(snapshot: dict[str, Any]) -> SiteExtents:
         if shape is not None:
             boxes.append(shape.bbox)
         else:
-            x, y, w, h = queries.object_bbox(obj)
+            x, y, w, h = object_bbox(obj)
             boxes.append((x, y, x + w, y + h))
         info = _height_of(snapshot, obj)
         if info.height_cm is not None and (tallest is None or info.height_cm > (tallest.height_cm or 0.0)):
