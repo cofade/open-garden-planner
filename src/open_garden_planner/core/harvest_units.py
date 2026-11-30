@@ -68,3 +68,19 @@ def stored_unit_key(text: str, data: object = None) -> str:
         if text and (text == unit or text == harvest_unit_label(unit)):
             return unit
     return text or default_mass_unit()
+
+
+def agent_unit_key(text: str) -> str:
+    """The stable unit key for a unit an AGENT names (package-2 review).
+
+    Unlike :func:`stored_unit_key` (the dialog's rule, which reads the UI language's
+    labels), this never depends on the UI language: a canonical key, which is also its
+    English label, maps to itself in any letter case; anything else is custom text, kept
+    as given. So "Bund" is stored as "Bund" under every UI language, never as "bunch" in
+    German and "Bund" in English. Empty text means the profile's default mass unit.
+    """
+    text = text.strip()
+    for unit in UNIT_CHOICES:
+        if text.casefold() == unit.casefold():
+            return unit
+    return text or default_mass_unit()

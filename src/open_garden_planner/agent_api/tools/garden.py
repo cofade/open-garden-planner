@@ -1020,7 +1020,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
 
             `entry_type` is 'pest' or 'disease'; `severity` is 'low', 'medium' or
             'high' (English keys, never translated). `date` is ISO YYYY-MM-DD and
-            defaults to the plan's current date.
+            defaults to today.
 
             `photo_file` is the absolute path of an image (png, jpg, jpeg, gif, bmp or
             webp) on this computer. The app COPIES it into a pest_photos folder next to
@@ -1177,10 +1177,10 @@ def register(r: Registrar, providers: AgentProviders) -> None:
 
             `quantity` must be above 0 (to record that nothing was harvested, write no
             entry). `unit` is a free text key; 'kg', 'g', 'lb', 'oz', 'pcs', 'bunch' and
-            'L' are the ones the app offers, and a unit in the user's language
-            (for example 'Bund') is stored as its key ('bunch'). Totals never add two
-            different units, so use the same unit for the same crop. `date` is ISO
-            YYYY-MM-DD and defaults to the plan's current date.
+            'L' are the ones the app offers (in any letter case). Any other text, a
+            word in another language included, is stored as given, whatever the app's
+            language. Totals never add two different units, so use the same unit for
+            the same crop. `date` is ISO YYYY-MM-DD and defaults to today.
 
             `photo_file` is the absolute path of an image (png, jpg, jpeg, gif, bmp or
             webp); the app COPIES it into a harvest_photos folder next to the plan, so the
@@ -1435,7 +1435,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             The position is in the plan's scene frame, centimetres: x grows to the east, y
             grows to the NORTH, origin at the south-west corner, the same frame
             list_objects reports. It must lie on the canvas. `date` is ISO YYYY-MM-DD and
-            defaults to the plan's current date.
+            defaults to today.
 
             `photo_file` is the absolute path of an image (png, jpg, jpeg, gif, bmp or
             webp); the app COPIES it into a journal_photos folder next to the plan, so the

@@ -1533,7 +1533,7 @@ def add_harvest_record(
     pin-less journal note, so one undo removes both. A quantity of zero, which the
     dialog lets a user confirm, is refused here.
     """
-    from open_garden_planner.core.harvest_units import stored_unit_key
+    from open_garden_planner.core.harvest_units import agent_unit_key
     from open_garden_planner.core.operations import OperationRefused
     from open_garden_planner.models.harvest_log import HarvestRecord
     from open_garden_planner.ui.operations import records
@@ -1551,7 +1551,7 @@ def add_harvest_record(
     photo = None if photo_file is None else records.check_photo_file(ctx, photo_file)
     photo_path = None if photo is None else records.store_photo(ctx, photo, "harvest")
     record = HarvestRecord(
-        date=date_text, quantity=amount, unit=stored_unit_key(unit_text), quality=quality_text,
+        date=date_text, quantity=amount, unit=agent_unit_key(unit_text), quality=quality_text,
         notes=notes_text, photo_path=photo_path,
     )
     return records.add_harvest_record(ctx, str(item.item_id), record)
@@ -1578,7 +1578,7 @@ def edit_harvest_record(
     """
     import dataclasses
 
-    from open_garden_planner.core.harvest_units import stored_unit_key
+    from open_garden_planner.core.harvest_units import agent_unit_key
     from open_garden_planner.core.operations import OperationRefused
     from open_garden_planner.ui.operations import records
 
@@ -1597,7 +1597,7 @@ def edit_harvest_record(
             raise OperationRefused(
                 "empty_unit", "unit must name what the quantity is counted in, for example 'kg'."
             )
-        changes["unit"] = stored_unit_key(unit_text)
+        changes["unit"] = agent_unit_key(unit_text)
     if date is not None:
         changes["date"] = _edit_date(date, "date")
     if quality is not None:

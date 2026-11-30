@@ -304,3 +304,23 @@ def test_edit_refuses_an_empty_date(ctx: OpContext) -> None:
         _edit(ctx, plant, record_id, date="")
     assert refused.value.code == "empty_date"
     assert (ctx.project_manager.harvest_logs, ctx.command_manager.undo_depth) == before
+
+
+@pytest.mark.parametrize("ui_labels", ["en", "de"])
+def test_an_agent_unit_maps_to_one_key_whatever_the_ui_language(
+    ctx: OpContext, monkeypatch: pytest.MonkeyPatch, ui_labels: str
+) -> None:
+    """The agent's unit is read without the UI language (package-2 review): its canonical
+    keys (also the English labels) map to themselves in any case; a word in another
+    language is custom text, stored as typed under every UI language."""
+    from open_garden_planner.core import harvest_units
+
+    german = {"pcs": "Stk.", "bunch": "Bund"}
+    if ui_labels == "de":
+        monkeypatch.setattr(harvest_units, "harvest_unit_label",
+                            lambda unit: german.get(unit, unit))
+    plant = add_plant(ctx, TOMATO)
+    for given, stored in (("bunch", "bunch"), ("Bunch", "bunch"), ("PCS", "pcs"),
+                          ("Bund", "Bund"), ("crates", "crates")):
+        _add(ctx, plant, unit=given)
+        assert ctx.project_manager.get_harvest_history(plant).records[-1].unit == stored, given

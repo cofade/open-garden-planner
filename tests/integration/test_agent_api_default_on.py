@@ -943,7 +943,7 @@ def test_delete_object_removes_a_group_childs_constraint(
         win._stop_agent_api()
 
 
-def test_move_and_delete_reject_journal_pin(qtbot: Any, monkeypatch: Any) -> None:
+def test_delete_refuses_a_journal_pin_but_move_and_place_take_it(qtbot: Any, monkeypatch: Any) -> None:
     """Journal pins have a ProjectData-linked delete path (pruning the note
     dict) that DeleteItemsCommand alone doesn't replicate — must be refused,
     not silently mishandled."""
@@ -2132,7 +2132,7 @@ def test_arrange_object_refuses_locked_layer_before_any_change(
 
 def test_arrange_object_refuses_journal_pin(qtbot: Any, monkeypatch: Any) -> None:
     """FR-STACK-07: arrange_object refuses a journal pin by name, the same
-    way move_object/delete_object do (test_move_and_delete_reject_journal_pin)
+    way delete_object does (test_delete_refuses_a_journal_pin_but_move_and_place_take_it)
     -- _resolve_agent_item is the shared chokepoint, but the refusal wasn't
     separately pinned for arrange_object until this test (#338 final review)."""
     from open_garden_planner.ui.canvas.items.journal_pin_item import JournalPinItem
