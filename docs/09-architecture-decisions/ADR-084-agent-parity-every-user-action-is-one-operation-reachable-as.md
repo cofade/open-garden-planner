@@ -302,8 +302,11 @@ How the gates in the decision table were built (§8.38 is the how-to; the tests 
   that function (`cmd = ResizeItemCommand(...)` then a push of `cmd`); any other push there stays
   counted. The vertex handles push commands built
   by `geometry_apply.py` (they construct nothing themselves); the curve edit's
-  `SetCurveGeometryCommand` and the property table's `ChangePropertyCommand` are pushed by no
-  operation yet. Those sites stay counted in the baseline instead.
+  `SetCurveGeometryCommand` is pushed by no operation yet. Since #816, `set_object_properties`
+  pushes the property table's `ChangePropertyCommand`, but the in-place edits (name, text,
+  `register_live_edit`) get it from `property_command(...)` in `ui/object_property_apply.py` and
+  construct nothing themselves, so no entry can name them. Those sites stay counted in the
+  baseline instead.
 - **The label.** `agent-parity-exemption` ("Owner approved a new GUI-only exemption (agents never
   apply this)"). `ci.yml`'s `pull_request` trigger lists `opened, synchronize, reopened, labeled,
   unlabeled`, so applying the label re-runs the check. An added exemption or live-preview

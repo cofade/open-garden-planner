@@ -11164,8 +11164,10 @@ raises a number. The same file holds one list:
   exempts those constructions and only the pushes whose command is visibly built from one of
   them in that function (`cmd = ResizeItemCommand(...)`, then a push of `cmd`); any other push
   there stays counted. The vertex
-  handles, the curve edit and the property spin-box merge do not construct their command
-  themselves or push a class no operation pushes yet, so they stay counted.
+  handles and the property table's in-place edits (`register_live_edit`, the name and text
+  commits) do not construct their command themselves (they get it from `geometry_apply.py` or
+  `property_command(...)`), and the curve edit pushes a class no operation pushes yet, so they
+  stay counted.
 
 There is no exemption table for parameters (owner decision, ADR-084 #814 addendum).
 
