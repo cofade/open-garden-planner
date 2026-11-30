@@ -32,7 +32,9 @@ from open_garden_planner.core.object_types import is_plant_type
 from open_garden_planner.ui.object_property_apply import (
     DATE_LABELS,
     TRAIT_VALUES,
+    instance_state,
     lifetime_date_command,
+    plant_instance,
     trait_command,
 )
 
@@ -101,10 +103,9 @@ def _normalise_instance_value(key: str, value: Any) -> Any:
 def _instance_with(
     item: Any, changes: Mapping[str, Any]
 ) -> tuple[dict[str, Any] | None, dict[str, Any]]:
-    """The instance before (``None`` when the plant has no ``plant_instance`` key, so
-    the undo removes it again) and after ``changes``."""
-    stored = item.metadata.get("plant_instance")
-    old = dict(stored) if isinstance(stored, dict) else None
+    """The instance before (``None`` when the plant has no dict there, so the undo
+    puts back what was: no key, or ``null``) and after ``changes``."""
+    old = plant_instance(item.metadata) if instance_state(item.metadata) == "dict" else None
     new = dict(old or {})
     for key, value in changes.items():
         if value is None:
@@ -118,7 +119,10 @@ def _instance_edit(item: Any, changes: Mapping[str, Any]) -> tuple[Command | Non
     """The one ``PlantInstanceEditCommand`` builder (``None`` when nothing changes),
     and the instance dict as it will be after it."""
     old, new = _instance_with(item, changes)
-    return (None if new == (old or {}) else PlantInstanceEditCommand(item, old, new)), new
+    if new == (old or {}):
+        return None, new
+    null = instance_state(item.metadata) == "other"
+    return PlantInstanceEditCommand(item, old, new, old_null=null), new
 
 
 def plant_instance_command(item: Any, key: str, value: Any) -> Command | None:
@@ -130,7 +134,7 @@ def plant_instance_command(item: Any, key: str, value: Any) -> Command | None:
 def read_plant_details(item: Any) -> dict[str, Any]:
     """Instance fields, dates, traits and the species snapshot of one plant."""
     _require_plant(item)
-    instance = item.metadata.get("plant_instance") or {}
+    instance = plant_instance(item.metadata)
     species = item.metadata.get("plant_species")
     species = species if isinstance(species, dict) else {}
     return {

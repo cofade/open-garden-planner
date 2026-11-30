@@ -102,7 +102,9 @@ __all__ = [
     "color_from_text",
     "color_to_text",
     "item_facts",
+    "instance_state",
     "lifetime_date_command",
+    "plant_instance",
     "reference_point_command",
     "trait_command",
     "object_type_command",
@@ -920,19 +922,39 @@ def trait_command(item: Any, field: str, value: Any, *, checked: bool = True) ->
     )
 
 
-def _apply_date(item: Any, value: str | None, *, field: str, drop_empty: bool = False) -> None:
+def plant_instance(metadata: Mapping[str, Any]) -> dict[str, Any]:
+    """THE read of a plant's ``plant_instance``: a copy of the dict, or ``{}`` when the
+    key is absent or holds anything else (``null`` in a hand-edited or legacy file)."""
+    value = metadata.get("plant_instance")
+    return dict(value) if isinstance(value, dict) else {}
+
+
+def instance_state(metadata: Mapping[str, Any]) -> str:
+    """How ``plant_instance`` is stored: ``"absent"``, ``"dict"`` or ``"other"`` (a
+    ``null``); an undo that empties the dict puts back what was there."""
+    if "plant_instance" not in metadata:
+        return "absent"
+    return "dict" if isinstance(metadata["plant_instance"], dict) else "other"
+
+
+def _apply_date(item: Any, value: str | None, *, field: str, was: str = "dict") -> None:
     """Write one lifetime date; ``None`` removes it.
 
-    ``drop_empty``: the plant had no ``plant_instance`` key when the command was
-    built, so a removal that leaves the dict empty removes the key too (the undo
-    of a first date restores the item exactly, #816).
+    ``was``: how ``plant_instance`` was stored when the command was built
+    (:func:`instance_state`). A removal that leaves the dict empty restores an
+    absent key or a ``null`` (the undo of a first date restores the item exactly,
+    #816).
     """
     item.prepareGeometryChange()
-    instance = item.metadata.setdefault("plant_instance", {})
+    instance = item.metadata.get("plant_instance")
+    if not isinstance(instance, dict):
+        instance = item.metadata["plant_instance"] = {}
     if value is None:
         instance.pop(field, None)
-        if drop_empty and not instance:
+        if not instance and was == "absent":
             item.metadata.pop("plant_instance", None)
+        elif not instance and was == "other":
+            item.metadata["plant_instance"] = None
     else:
         instance[field] = value
     scene = item.scene()
@@ -959,7 +981,7 @@ def lifetime_date_command(
         raise PropertyRefused(
             "unknown_property", f"{field!r} is not a plant date; use planting_date or removal_date."
         )
-    current = dict(item.metadata.get("plant_instance") or {}) if instance is None else dict(instance)
+    current = plant_instance(item.metadata) if instance is None else dict(instance)
     candidate = dict(item.metadata)
     current[field] = value
     candidate["plant_instance"] = current
@@ -969,7 +991,7 @@ def lifetime_date_command(
             "invalid_value",
             f"{field} {value!r} is no date; use YYYY-MM-DD, or null to remove it.",
         )
-    old = (item.metadata.get("plant_instance") or {}).get(field)
+    old = plant_instance(item.metadata).get(field)
     if old == value and instance is None:
         return None  # before the range checks, as before: a legacy date stays editable
     if parsed is not None and not MIN_PLAN_DATE <= parsed <= MAX_PLAN_DATE:
@@ -988,10 +1010,9 @@ def lifetime_date_command(
         )
     if old == value:
         return None
-    drop_empty = "plant_instance" not in item.metadata
     return ChangePropertyCommand(
         item, DATE_LABELS[field], old, value,
-        partial(_apply_date, field=field, drop_empty=drop_empty),
+        partial(_apply_date, field=field, was=instance_state(item.metadata)),
     )
 
 

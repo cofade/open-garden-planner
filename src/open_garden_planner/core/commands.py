@@ -2255,7 +2255,8 @@ class PlantInstanceEditCommand(Command):
 
     ``old_instance`` is ``None`` when the plant had no ``plant_instance`` key: the
     undo then removes the key again, so a save after the undo is the save before
-    the edit (#816).
+    the edit (#816). ``old_null``: the key held ``null`` (a hand-edited or legacy
+    file; a reload keeps it), which the undo writes back.
     """
 
     _GEOMETRY_KEYS = frozenset(
@@ -2267,10 +2268,13 @@ class PlantInstanceEditCommand(Command):
         item: QGraphicsItem,
         old_instance: dict[str, Any] | None,
         new_instance: dict[str, Any],
+        *,
+        old_null: bool = False,
     ) -> None:
         self._item = item
         self._old_instance = deepcopy(old_instance)
         self._new_instance = deepcopy(new_instance)
+        self._old_null = old_null and old_instance is None
 
     @property
     def item(self) -> QGraphicsItem:
@@ -2289,7 +2293,9 @@ class PlantInstanceEditCommand(Command):
                 self._item.prepareGeometryChange()
         except Exception:
             pass
-        if instance is None:
+        if instance is None and self._old_null:
+            metadata["plant_instance"] = None
+        elif instance is None:
             metadata.pop("plant_instance", None)
         else:
             metadata["plant_instance"] = deepcopy(instance)

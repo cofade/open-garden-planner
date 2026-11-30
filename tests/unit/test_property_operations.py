@@ -522,6 +522,13 @@ def _shrub(instance: dict[str, Any] | None = None) -> CircleItem:
     return item
 
 
+def _shrub_with_null_instance() -> CircleItem:
+    """A hand-edited or legacy file's ``"plant_instance": null`` (a reload keeps it)."""
+    item = _shrub()
+    item.metadata["plant_instance"] = None
+    return item
+
+
 def _reference_point() -> Any:
     from open_garden_planner.ui.canvas.items.reference_point_item import ReferencePointItem
     from open_garden_planner.ui.reference_points import PointProperties
@@ -693,7 +700,7 @@ def _exactness_rows() -> list[Any]:
     filled = {"notes": "old", "planting_date": "2024-04-01", "variety_cultivar": "Red"}
     starts: dict[str, Callable[[], Any]] = {
         "absent": lambda: _shrub(), "empty": lambda: _shrub({}),
-        "filled": lambda: _shrub(filled),
+        "filled": lambda: _shrub(filled), "null": _shrub_with_null_instance,
     }
     details: dict[str, dict[str, Any]] = {
         "notes": {"notes": "x"},
