@@ -1343,11 +1343,21 @@ def remove_constraints(
 
 
 def lock_item(
-    ctx: OpContext, *, item: Any, remove_constraint_ids: Sequence[uuid.UUID] | None = None
+    ctx: OpContext,
+    *,
+    item: Any,
+    remove_constraint_ids: Sequence[uuid.UUID] | None = None,
+    fail_closed: bool = False,
 ) -> dict[str, Any]:
-    """Pin ``item`` where it is (a FIXED constraint): the menu entry and the agent."""
+    """Pin ``item`` where it is (a FIXED constraint): the menu entry and the agent.
+
+    ``fail_closed``: the agent's ``lock_object_position`` refuses when the conflict scan
+    raises, as its ``add_constraint(FIXED)`` does; the menu keeps the GUI's fail-open scan.
+    """
     plan = _plan_fixed(ctx, item)
-    result = commit_plan(ctx, plan, remove_constraint_ids=remove_constraint_ids)
+    result = commit_plan(
+        ctx, plan, remove_constraint_ids=remove_constraint_ids, fail_closed=fail_closed
+    )
     refresh = getattr(item, "refresh_lock_badge", None)
     if callable(refresh):
         refresh()
@@ -1364,7 +1374,7 @@ def lock_object_position(ctx: OpContext, *, item_id: str) -> dict[str, Any]:
     """Lock an object's position: a FIXED constraint, one undo step (the menu entry)."""
     item = _garden_item(ctx, item_id)
     _require_lockable(ctx, item, "item_id")
-    return lock_item(ctx, item=item)
+    return lock_item(ctx, item=item, fail_closed=True)
 
 
 @operation(domain="constraints", effect="plan_write", gate="write_token")

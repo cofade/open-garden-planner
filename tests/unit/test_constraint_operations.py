@@ -341,6 +341,14 @@ def test_a_failed_conflict_scan_refuses_the_agent_but_not_the_gui(
         ops.add_constraint(ctx, **args)
     assert refused.value.code == "conflict_scan_failed"
     assert _state(ctx) == before and ctx.command_manager.undo_depth == depth
+    # Both ways of locking a position fail closed for the agent (add_constraint FIXED and
+    # lock_object_position run one gate), while the GUI menu's lock_item stays fail-open.
+    for call in (lambda: ops.add_constraint(ctx, constraint_type="FIXED", a_item_id=a),
+                 lambda: ops.lock_object_position(ctx, item_id=a)):
+        with pytest.raises(OperationRefused) as refused:
+            call()
+        assert refused.value.code == "conflict_scan_failed"
+        assert _state(ctx) == before and ctx.command_manager.undo_depth == depth
 
     from open_garden_planner.ui.operations.constraints import AnchorPoint, resolve_anchor
 
