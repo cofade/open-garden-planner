@@ -841,7 +841,7 @@ class SeasonSegment(BaseModel):
 
     segment: str = Field(
         description="Segment key: 'early_spring', 'late_spring', 'summer' or "
-        "'fall'. These four are the codebase's own vocabulary (SEASON_SEGMENTS)."
+        "'fall'; there are no others."
     )
     start_date: str = Field(description="Inclusive start date, ISO 'YYYY-MM-DD'.")
     end_date: str = Field(description="Inclusive end date, ISO 'YYYY-MM-DD'.")

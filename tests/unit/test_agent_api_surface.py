@@ -65,9 +65,9 @@ def test_live_surface_matches_snapshot(live: dict[str, Any]) -> None:
 
 
 #: Capitals in a description that look like a type name but are not one, each for
-#: its reason: prose ("a resize of a BED", "a DISPLAY STRING"), a codebase constant
-#: named as one, and a date format.
-_NOT_TYPE_NAMES = frozenset({"BED", "STRING", "SEASON_SEGMENTS", "YYYY"})
+#: its reason: prose ("a resize of a BED", "a DISPLAY STRING") and a date format.
+#: An internal constant's name does not belong in a description at all.
+_NOT_TYPE_NAMES = frozenset({"BED", "STRING", "YYYY"})
 
 
 def _descriptions(node: Any) -> list[str]:
@@ -87,6 +87,9 @@ def test_every_type_name_a_description_mentions_is_a_real_one(live: dict[str, An
     ``ObjectType`` member's name (TERRACE of TERRACE_PATIO). It must then be a member
     of ``ObjectType`` or of the published choice lists (fill pattern, stroke style,
     path/fence style), or be one of the few listed exceptions.
+
+    Not caught: an invented word that is unquoted, has no underscore and is no word
+    of a member's name (a made-up "SHEDLET" in prose passes).
     """
     from open_garden_planner.core import object_properties as op
     from open_garden_planner.core.object_types import ObjectType

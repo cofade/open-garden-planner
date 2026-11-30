@@ -2013,7 +2013,7 @@
                     "type": "string"
                   },
                   "segment": {
-                    "description": "Segment key: 'early_spring', 'late_spring', 'summer' or 'fall'. These four are the codebase's own vocabulary (SEASON_SEGMENTS).",
+                    "description": "Segment key: 'early_spring', 'late_spring', 'summer' or 'fall'; there are no others.",
                     "title": "Segment",
                     "type": "string"
                   },
@@ -9512,7 +9512,7 @@
                     "type": "string"
                   },
                   "segment": {
-                    "description": "Segment key: 'early_spring', 'late_spring', 'summer' or 'fall'. These four are the codebase's own vocabulary (SEASON_SEGMENTS).",
+                    "description": "Segment key: 'early_spring', 'late_spring', 'summer' or 'fall'; there are no others.",
                     "title": "Segment",
                     "type": "string"
                   },
@@ -18956,7 +18956,7 @@
                     "type": "string"
                   },
                   "segment": {
-                    "description": "Segment key: 'early_spring', 'late_spring', 'summer' or 'fall'. These four are the codebase's own vocabulary (SEASON_SEGMENTS).",
+                    "description": "Segment key: 'early_spring', 'late_spring', 'summer' or 'fall'; there are no others.",
                     "title": "Segment",
                     "type": "string"
                   },
