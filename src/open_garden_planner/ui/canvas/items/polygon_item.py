@@ -27,7 +27,9 @@ from open_garden_planner.core.fill_patterns import FillPattern, create_pattern_b
 from open_garden_planner.core.object_types import ObjectType, StrokeStyle, get_style, is_bed_type
 
 # The load ceiling (issue #472), Qt-free so the agent's tool texts quote the same number.
-from open_garden_planner.core.polygon_limits import MAX_POLYGON_VERTICES  # noqa: F401 (re-export)
+from open_garden_planner.core.polygon_limits import (  # an explicit re-export
+    MAX_POLYGON_VERTICES as MAX_POLYGON_VERTICES,
+)
 from open_garden_planner.ui.canvas.roof_ridge_link import ridge_points_local
 from open_garden_planner.ui.operations.binding import bind_action
 

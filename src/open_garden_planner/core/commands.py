@@ -3548,7 +3548,7 @@ class UngroupCommand(Command):
         else:
             for item, rank in self._ranks_after.items():
                 if hasattr(item, "stack_order"):
-                    item.stack_order = rank  # type: ignore[attr-defined]
+                    item.stack_order = rank
 
     @property
     def description(self) -> str:

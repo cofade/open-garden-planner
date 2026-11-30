@@ -6783,7 +6783,9 @@ class GardenPlannerApp(QMainWindow):
         if layer is not None and layer.locked:
             # Checked BEFORE the dialog: the user types nothing that is then thrown
             # away, and no photo is copied for a note that is never added.
-            self.statusBar().showMessage(locked, 5000)
+            bar = self.statusBar()
+            if bar is not None:
+                bar.showMessage(locked, 5000)
             return
         note = JournalNote(scene_x=scene_x, scene_y=scene_y)
         dialog = JournalNoteDialog(
