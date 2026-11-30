@@ -166,9 +166,9 @@ def test_every_tool_refuses_a_bad_id_list_before_changing_anything(
 
     refuses(ctx, "not_a_list", lambda: call("not a list"))
     refuses(ctx, "not_a_list", lambda: call([1, 2]))
-    refuses(ctx, "empty", lambda: call([]))
-    refuses(ctx, "duplicate_id", lambda: call([sid(a), sid(a)]))
-    refuses(ctx, "duplicate_id", lambda: call([sid(a), sid(a).upper()]))
+    refuses(ctx, "empty_list", lambda: call([]))
+    refuses(ctx, "repeated_id", lambda: call([sid(a), sid(a)]))
+    refuses(ctx, "repeated_id", lambda: call([sid(a), sid(a).upper()]))
     refuses(ctx, "invalid_id", lambda: call([sid(a), "not-a-uuid"]))
     refuses(ctx, "unknown_object", lambda: call([sid(a), "12345678-1234-5678-1234-567812345678"]))
     ctx.scene.active_layer.locked = True

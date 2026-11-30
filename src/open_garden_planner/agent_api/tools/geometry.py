@@ -6,8 +6,10 @@ from typing import TYPE_CHECKING
 
 import anyio
 
+from open_garden_planner.agent_api.registry import doc_values
 from open_garden_planner.core.agent.cad_schema import DrawResult, ShapeEditResult
 from open_garden_planner.core.agent.schema import GeometryResult, WriteResult
+from open_garden_planner.core.polygon_limits import MAX_POLYGON_VERTICES
 
 if TYPE_CHECKING:
     from open_garden_planner.agent_api.providers import AgentProviders
@@ -513,6 +515,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
 
         @r.tool(effect="plan_write", gate="write_token", toolset="cad",
                 additive=False, idempotent=False)
+        @doc_values(max_vertices=MAX_POLYGON_VERTICES)
         async def split_objects(
             item_ids: list[str], x1: float, y1: float, x2: float, y2: float
         ) -> ShapeEditResult:
@@ -530,13 +533,14 @@ def register(r: Registrar, providers: AgentProviders) -> None:
 
             All or nothing: if ANY listed shape cannot be cut, nothing is. Fails if a
             shape is not a polygon, rectangle, circle or ellipse; if the line does not
-            cross it; if a piece would be too small to keep or have over 1000 vertices; if
+            cross it; if a piece would be too small to keep or have over {max_vertices} vertices; if
             it is a plant, linked to a bed, in a group, on a locked layer, constrained,
             carries species or guild links, or has garden records (soil, pests, harvest,
             journal) that a split cannot keep.
 
             Args:
-                item_ids: UUIDs of the shapes to cut (from list_objects), each at most once.
+                item_ids: UUIDs of the shapes to cut (from list_objects), each at most once
+                    (two spellings of one id are one shape).
                 x1: Line start x, scene cm.
                 y1: Line start y, scene cm.
                 x2: Line end x, scene cm.

@@ -43,6 +43,7 @@ from open_garden_planner.ui.canvas.clipboard_operations import (
 )
 from open_garden_planner.ui.operations.resolve import (
     object_type_name,
+    resolve_ids,
     resolve_item,
 )
 
@@ -59,29 +60,16 @@ if TYPE_CHECKING:
 def _item_list(
     ctx: OpContext,
     item_ids: Any,
-    parameter: str = "item_ids",
+    *,
+    tool: str,
     resolver: Callable[[OpContext, str], Any] | None = None,
 ) -> list[Any]:
-    """Resolve a list of object ids: not empty, no repeats, each an object a write may touch.
+    """Resolve a list of object ids through the ONE shared list rule, ``resolve_ids``.
 
-    The list rules are private to this module on purpose: a sibling issue builds its own
-    list tools, and one shared resolver for both would couple their refusal sentences.
+    Two spellings of one UUID are one object (``repeated_id``); the codes are the same in
+    every list tool of every domain (package-2 review).
     """
-    if not isinstance(item_ids, list) or not all(isinstance(i, str) for i in item_ids):
-        raise OperationRefused(
-            "not_a_list",
-            f"{parameter} must be a list of object id strings (from list_objects).",
-        )
-    if not item_ids:
-        raise OperationRefused(
-            "empty_list", f"{parameter} is empty; pass at least one object id."
-        )
-    if len(set(item_ids)) != len(item_ids):
-        raise OperationRefused(
-            "repeated_id", f"{parameter} names the same object more than once; list each id once."
-        )
-    resolve = resolver or resolve_item
-    return [resolve(ctx, item_id) for item_id in item_ids]
+    return resolve_ids(ctx, item_ids, tool=tool, resolver=resolver)
 
 
 def _ids_of(items: list[Any]) -> list[str]:
@@ -290,7 +278,7 @@ def duplicate_objects(
     the same spot.
     """
     dx, dy = _finite("dx", dx), _finite("dy", dy)
-    items = _item_list(ctx, item_ids)
+    items = _item_list(ctx, item_ids, tool="duplicate_objects")
     _require_copyable(items, "duplicate_objects")
     outcome = duplicate_items(ctx, items, dx, dy)
     return {
@@ -355,7 +343,7 @@ def copy_objects(ctx: OpContext, *, item_ids: list[str]) -> dict[str, Any]:
     The plants of a copied bed, container or trellis travel with it, in stacking order. A
     second call replaces the clipboard. ``paste_objects`` pastes it.
     """
-    items = _item_list(ctx, item_ids)
+    items = _item_list(ctx, item_ids, tool="copy_objects")
     outcome = copy_items(ctx, items)
     return {
         "action": "copy_objects",
@@ -406,7 +394,7 @@ def cut_objects(
     from open_garden_planner.ui.operations.objects import delete_contained_plants_answer
 
     delete_plants = delete_contained_plants_answer(contained_plants)
-    items = _item_list(ctx, item_ids)
+    items = _item_list(ctx, item_ids, tool="cut_objects")
     outcome = cut_items(ctx, items, delete_contained_plants=delete_plants)
     command = outcome.command
     return {
@@ -1002,7 +990,7 @@ def mirror_objects(
     )
     if not isinstance(copy, bool):
         raise OperationRefused("not_a_bool", "copy must be true (keep the originals) or false.")
-    items = _item_list(ctx, item_ids)
+    items = _item_list(ctx, item_ids, tool="mirror_objects")
     unsupported = [item for item in items if not is_mirrorable(item)]
     if unsupported:
         raise _not_mirrorable(unsupported)
@@ -1275,7 +1263,7 @@ def boolean_objects(ctx: OpContext, *, item_ids: list[str], operation: str) -> d
     the FIRST id minus the SECOND, in the order given). The GUI orders its selection by
     stacking order, bottom first.
     """
-    items = _item_list(ctx, item_ids)
+    items = _item_list(ctx, item_ids, tool="boolean_objects")
     plan = plan_boolean(ctx, items, operation)
     outcome = apply_boolean(ctx, plan)
     return {
@@ -1406,7 +1394,10 @@ def replace_species(
             "not_a_bool", "apply_database_size must be true or false."
         )
     plants = _item_list(
-        ctx, item_ids, resolver=lambda ctx_, item_id: resolve_plant(ctx_, item_id, "replace_species")
+        ctx,
+        item_ids,
+        tool="replace_species",
+        resolver=lambda ctx_, item_id: resolve_plant(ctx_, item_id, "replace_species"),
     )
     for plant in plants:
         # Assigning a species RESIZES the footprint, so it clears the gate resize_object does.

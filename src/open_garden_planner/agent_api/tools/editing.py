@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 import anyio
 
+from open_garden_planner.agent_api.registry import doc_values
 from open_garden_planner.core.agent import queries
 from open_garden_planner.core.agent.schema import (
     BooleanResult,
@@ -19,6 +20,7 @@ from open_garden_planner.core.agent.schema import (
     ObjectRef,
     ReplaceSpeciesResult,
 )
+from open_garden_planner.core.polygon_limits import MAX_POLYGON_VERTICES
 
 if TYPE_CHECKING:
     from open_garden_planner.agent_api.providers import AgentProviders
@@ -83,7 +85,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             is not cumulative: two duplicates with the same offset sit on the same
             spot. To place a copy SOUTH pass a NEGATIVE dy.
 
-            Fails (nothing changes) if item_ids is empty or names an object twice,
+            Fails (nothing changes) if item_ids is empty or names an object twice (in any spelling of its id),
             if an id is unknown, a group member (address the group), a journal pin
             or on a locked layer, or if an object's kind cannot be copied (the
             message names it). One undo removes every copy.
@@ -111,7 +113,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             Returns how many top-level objects the clipboard holds (stored) and how
             many were left out because their kind cannot be copied (dropped).
 
-            Fails if item_ids is empty or names an object twice, if an id is unknown,
+            Fails if item_ids is empty or names an object twice (in any spelling of its id), if an id is unknown,
             a group member (address the group), a journal pin or on a locked layer,
             or if none of the objects can be copied (the clipboard is then unchanged).
 
@@ -141,7 +143,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             the bed WITH its plants either way. Paste with paste_objects.
 
             Fails (nothing changes, the clipboard is unchanged) if item_ids is empty
-            or names an object twice, if an id is unknown, a group member (address
+            or names an object twice (in any spelling of its id), if an id is unknown, a group member (address
             the group), a journal pin or on a locked layer, if contained_plants is
             neither "keep" nor "delete", or if none of the objects can be copied.
 
@@ -416,7 +418,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             partly outside they are shifted back together as a block.
 
             Fails (nothing changes) if the axis has zero length, if item_ids is empty
-            or names an object twice, if an id is unknown, a group member (address the
+            or names an object twice (in any spelling of its id), if an id is unknown, a group member (address the
             group), a journal pin or on a locked layer, or if an object is of a kind
             that cannot be mirrored (the message names it; a roof ridge is rebuilt by
             its house). One undo removes the copies, or restores the originals.
@@ -439,6 +441,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
 
         @r.tool(effect="plan_write", gate="write_token", toolset="cad",
                 additive=False, idempotent=False)
+        @doc_values(max_vertices=MAX_POLYGON_VERTICES)
         async def boolean_objects(item_ids: list[str], operation: str) -> BooleanResult:
             """Combine closed shapes into ONE new polygon (one undoable step).
 
@@ -466,7 +469,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             different layers or carry different metadata; a shape is not closed;
             a union is not connected or would leave a hole; intersect/subtract
             shapes do not overlap; the result is empty or would have more than
-            16384 vertices; or an id is unknown, a journal pin or repeated.
+            {max_vertices} vertices; or an id is unknown, a journal pin or repeated.
 
             Args:
                 item_ids: Ids of the shapes, in order (from list_objects). For
@@ -504,7 +507,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             and clears the override. It is NOT a "do not resize" switch: a plant without
             such an override always adopts the species' footprint.
 
-            Fails (nothing changes) if item_ids is empty or names a plant twice, if an id
+            Fails (nothing changes) if item_ids is empty or names a plant twice (in any spelling of its id), if an id
             is unknown, not a plant (TREE, SHRUB or PERENNIAL), a group member, on a
             locked layer or part of a geometric constraint (the footprint would change),
             if the species is not in the bundled database, or if every plant already has

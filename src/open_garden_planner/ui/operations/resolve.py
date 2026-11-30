@@ -6,7 +6,9 @@ a locked layer, a group member or a journal pin with the same wording:
 
 * :func:`resolve_item` for a write, :func:`resolve_read_item` for a read;
 * :func:`resolve_layer`, :func:`resolve_plant`, :func:`require_layer_name`;
-* :func:`require_unique_items`, :func:`require_unconstrained`;
+* :func:`resolve_ids` for a list of ids (one set of list refusals for every tool);
+* :func:`require_unique_items`, :func:`require_unconstrained`,
+  :func:`require_unconstrained_items`;
 * :func:`item_center`, the centre the read tools report.
 
 ``find_item_by_id`` needs a ``UUID``: :func:`resolve_item` parses the text id first.
@@ -20,6 +22,8 @@ from uuid import UUID
 from open_garden_planner.core.plant_renderer import is_plant_type
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from open_garden_planner.ui.operations.context import OpContext
 
 
@@ -118,14 +122,16 @@ def resolve_item(
             "(its own id) rather than an individual member.",
         )
     if isinstance(item, JournalPinItem) and not allow_journal_pin:
-        # Journal pins have their own ProjectData-linked delete path
+        # Journal pins have their own ProjectData-linked path
         # (DeleteJournalNoteCommand prunes the note dict; a plain
         # DeleteItemsCommand would remove the pin but silently orphan the
-        # note record). Not supported by move_object/delete_object yet.
+        # note record). The journal tools are that path (#820); only
+        # move_object / set_object_position take a pin here.
         raise OperationRefused(
             "journal_pin",
-            f"{item_id} is a journal pin, not a garden object — the write "
-            "tools don't support journal pins yet.",
+            f"{item_id} is a journal pin, not a garden object. Edit its note with "
+            "edit_journal_note, delete it with delete_journal_note, or move it with "
+            "move_object / set_object_position.",
         )
     if item_is_locked(ctx, item):
         # The GUI enforces layer-lock by clearing ItemIsSelectable/
@@ -165,10 +171,14 @@ def document_items(ctx: OpContext) -> list[Any]:
     serialized classes can collide with a UUID too, and a delete receipt
     must not ignore them.
     """
+    from open_garden_planner.core.project import ProjectManager
+
+    # A static predicate: read from the class, so a context without a project manager
+    # (the operation unit tests) runs the same check.
     return [
         item
         for item in ctx.scene.items()
-        if ctx.project_manager._is_project_document_item(item)
+        if ProjectManager._is_project_document_item(item)
         and item_uuid(item) is not None
     ]
 
@@ -209,6 +219,107 @@ def require_unique_items(
             f"UUIDs: {', '.join(duplicates)}. Resolve the duplicate records "
             f"before continuing; {action} will not choose one arbitrarily."
         )
+
+
+#: The refusal codes :func:`resolve_item` raises.
+RESOLVE_ITEM_CODES = frozenset(
+    {"invalid_id", "unknown_object", "group_member", "journal_pin", "locked_layer"}
+)
+
+#: Every refusal code :func:`resolve_ids` raises (it runs :func:`resolve_item` per id).
+RESOLVE_IDS_CODES = RESOLVE_ITEM_CODES | {
+    "not_a_list", "empty_list", "repeated_id", "duplicate_uuid",
+}
+
+
+def resolve_ids(
+    ctx: OpContext,
+    ids: Any,
+    *,
+    tool: str,
+    param: str = "item_ids",
+    include_curves: bool = False,
+    resolver: Callable[[OpContext, str], Any] | None = None,
+) -> list[Any]:
+    """The live items a list of ids names, in order, or ``OperationRefused`` (nothing changed).
+
+    The ONE list rule every multi-object tool shares (#817, #818, #832):
+
+    * ``not_a_list``: ``ids`` is not a list of strings;
+    * ``empty_list``: the list is empty;
+    * ``invalid_id``: an entry is not a UUID;
+    * ``repeated_id``: one object is named twice. The ids are compared as UUIDs, so two
+      spellings of one id (lower and upper case, braces, no dashes) are one object;
+    * each id through ``resolver`` (default :func:`resolve_item`, with ``include_curves``):
+      ``unknown_object``, ``group_member``, ``journal_pin``, ``locked_layer``;
+    * ``duplicate_uuid``: the document holds two live objects with one of these UUIDs
+      (:func:`require_unique_items`), so no tool picks one at random.
+    """
+    from open_garden_planner.core.operations import OperationRefused
+
+    if not isinstance(ids, list) or not all(isinstance(text, str) for text in ids):
+        raise OperationRefused(
+            "not_a_list",
+            f"{param} must be a list of object id strings (the ids list_objects returns).",
+        )
+    if not ids:
+        raise OperationRefused(
+            "empty_list",
+            f"{param} is empty; pass the ids of the objects to act on (from list_objects).",
+        )
+    # Compare as UUIDs where the text parses (so two spellings of one id are one
+    # object), as raw text otherwise; an unparseable id is refused after the repeat.
+    keys: list[Any] = []
+    for text in ids:
+        try:
+            keys.append(UUID(text))
+        except (ValueError, TypeError):
+            keys.append(text)
+    repeated = sorted({str(key) for key in keys if keys.count(key) > 1})
+    if repeated:
+        raise OperationRefused(
+            "repeated_id",
+            f"{param} names {', '.join(repeated)} more than once (ids are compared as "
+            "UUIDs, so upper and lower case name the same object); list each object once.",
+        )
+    for text, key in zip(ids, keys, strict=True):
+        if not isinstance(key, UUID):
+            raise OperationRefused("invalid_id", f"Not a valid object id: {text!r}")
+    if resolver is None:
+        items = [resolve_item(ctx, text, include_curves=include_curves) for text in ids]
+    else:
+        items = [resolver(ctx, text) for text in ids]
+    if len({id(item) for item in items}) != len(items):  # a resolver's own aliasing
+        raise OperationRefused(
+            "repeated_id", f"{param} names one object twice; list each object once."
+        )
+    try:
+        require_unique_items(ctx, items, action=tool)
+    except ValueError as exc:
+        raise OperationRefused("duplicate_uuid", str(exc)) from exc
+    return items
+
+
+def require_unconstrained_items(ctx: OpContext, items: list[Any], *, tool: str) -> None:
+    """Refuse (code ``constrained``) when any item, or any member of a group among them,
+    takes part in a geometric constraint.
+
+    The shared preflight of every agent write that moves or reshapes objects without the
+    live solver, until #825 exposes it: the multi-object moves, a mirror that moves its
+    sources, the position lock. The single-object sentence is :func:`require_unconstrained`;
+    this runs it over the whole selection tree.
+    """
+    from open_garden_planner.core.operations import OperationRefused
+    from open_garden_planner.ui.canvas.items.group_item import selection_tree
+
+    for member in selection_tree(list(items)):
+        member_id = item_uuid(member)
+        if member_id is None or not item_constraints(ctx, member):
+            continue
+        try:
+            require_unconstrained(ctx, member, str(member_id), tool)
+        except ValueError as exc:
+            raise OperationRefused("constrained", str(exc)) from exc
 
 
 def require_unconstrained(ctx: OpContext, item: Any, item_id: str, tool_name: str) -> None:
@@ -293,10 +404,14 @@ def resolve_plant(ctx: OpContext, item_id: str, tool_name: str) -> Any:
     if not isinstance(item, GardenItemMixin) or not is_plant_type(
         item.object_type
     ):
-        raise ValueError(
+        from open_garden_planner.core.operations import OperationRefused
+
+        # An ``OperationRefused`` is a ``ValueError``: set_species' error text is unchanged.
+        raise OperationRefused(
+            "not_a_plant",
             f"{item_id} is a {object_type_name(item)}, not a "
             f"plant, so {tool_name} does not apply to it. Plants are "
-            "TREE, SHRUB and PERENNIAL objects."
+            "TREE, SHRUB and PERENNIAL objects.",
         )
     return item
 

@@ -452,7 +452,7 @@ def test_split_refusals_change_nothing(ctx: OpContext) -> None:
     tree_line = {"x1": 900.0, "y1": 800.0, "x2": 900.0, "y2": 1000.0}
     _refused(ctx, lambda: ops.split_objects(ctx, item_ids=[_id(tree)], **tree_line),
              "split_plant_or_linked")
-    _refused(ctx, lambda: ops.split_objects(ctx, item_ids=[], **line), "invalid_ids")
+    _refused(ctx, lambda: ops.split_objects(ctx, item_ids=[], **line), "empty_list")
     _refused(ctx, lambda: ops.split_objects(ctx, item_ids=[_id(rect)] * 2, **line),
              "repeated_id")
     _refused(ctx, lambda: ops.split_objects(ctx, item_ids=[_id(rect)], x1=5.0, y1=5.0, x2=5.0,

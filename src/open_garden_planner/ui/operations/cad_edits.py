@@ -29,6 +29,7 @@ from open_garden_planner.core.cad_geometry import (
     sample_arc_points,
 )
 from open_garden_planner.core.operations import OperationRefused
+from open_garden_planner.core.polygon_limits import MAX_POLYGON_VERTICES
 from open_garden_planner.core.tools.corner_edit_base import (
     CornerEditRefusal,
     CornerTarget,
@@ -47,7 +48,7 @@ from open_garden_planner.core.tools.trim_tool import (
     find_trim_target,
     polyline_end_ray,
 )
-from open_garden_planner.ui.operations.resolve import resolve_item
+from open_garden_planner.ui.operations.resolve import resolve_ids, resolve_item
 
 if TYPE_CHECKING:
     from open_garden_planner.core.commands import Command
@@ -394,17 +395,8 @@ def split_objects(
     )
     from open_garden_planner.core.shape_split import segment_crosses_item
 
-    if (
-        not isinstance(item_ids, (list, tuple))
-        or not item_ids
-        or not all(isinstance(i, str) for i in item_ids)
-    ):
-        raise OperationRefused(
-            "invalid_ids",
-            "item_ids must be a non-empty list of object id strings (from list_objects).",
-        )
-    if len(set(item_ids)) != len(item_ids):
-        raise OperationRefused("repeated_id", "item_ids lists the same object twice.")
+    # The ONE list rule (two spellings of one UUID are one object; package-2 review).
+    items = resolve_ids(ctx, item_ids, tool="split_objects")
     start = QPointF(*_point(ctx, x1, y1, ("x1", "y1")))
     end = QPointF(*_point(ctx, x2, y2, ("x2", "y2")))
     if math.hypot(end.x() - start.x(), end.y() - start.y()) <= 0.0:
@@ -412,7 +404,6 @@ def split_objects(
             "no_line", "The two points of the cutting line are the same; give two different points."
         )
 
-    items = [resolve_item(ctx, item_id) for item_id in item_ids]
     # Validate EVERY shape before any is cut: a cut is all or nothing for one call.
     planned: list[tuple[Any, str, list[QPolygonF]]] = []
     for item_id, item in zip(item_ids, items, strict=True):
@@ -440,7 +431,7 @@ def split_objects(
             raise OperationRefused(
                 "too_many_vertices",
                 f"Cutting {item_id} would give a piece of {most} vertices; the plan supports "
-                "at most 1000 per shape. Use a simpler cut.",
+                f"at most {MAX_POLYGON_VERTICES} per shape. Use a simpler cut.",
             )
         planned.append((item, item_id, polygons))
 

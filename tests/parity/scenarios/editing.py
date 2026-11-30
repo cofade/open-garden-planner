@@ -174,7 +174,7 @@ SCENARIOS: dict[str, Scenario] = {
             Refusal({"item_ids": [UNKNOWN]}, NO_OBJECT, redo=True),
             Refusal({"item_ids": []}, "item_ids is empty"),
             Refusal(lambda bag: {"item_ids": [bag["rect"], bag["rect"]]},
-                    "names the same object more than once", setup=_rect),
+                    "list each object once", setup=_rect),
         ),
     ),
     "copy_objects": Scenario(
@@ -339,7 +339,7 @@ SCENARIOS: dict[str, Scenario] = {
                     "operation must be", setup=_two_overlapping),
             Refusal(lambda bag: {"item_ids": [bag["a"], bag["b"], bag["a"]],
                                  "operation": "union"},
-                    "names the same object more than once", setup=_two_overlapping),
+                    "list each object once", setup=_two_overlapping),
         ),
     ),
     "find_objects": Scenario(

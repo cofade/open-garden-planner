@@ -165,6 +165,28 @@ def tool_annotations(
     )
 
 
+def doc_values(**values: object) -> Callable[[Handler], Handler]:
+    """Fill ``{name}`` placeholders in a tool's docstring from code constants.
+
+    A description that quotes a limit (the vertex ceiling of a polygon) takes the number
+    from the constant the refusal uses, so the two cannot drift. Apply it BELOW
+    ``@r.tool(...)``: decorators run bottom-up, and the registrar reads ``__doc__``.
+    A placeholder that does not occur is a ``RegistrationError``, not a silent no-op.
+    """
+
+    def apply(fn: Handler) -> Handler:
+        doc = fn.__doc__ or ""
+        for name, value in values.items():
+            token = "{" + name + "}"
+            if token not in doc:
+                raise RegistrationError(f"{fn.__name__}'s docstring has no {token}.")
+            doc = doc.replace(token, str(value))
+        fn.__doc__ = doc
+        return fn
+
+    return apply
+
+
 class Registrar:
     """Registers the Agent API's handlers on one ``FastMCP`` server.
 

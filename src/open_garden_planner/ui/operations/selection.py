@@ -36,12 +36,11 @@ from open_garden_planner.ui.operations.objects import (
 )
 from open_garden_planner.ui.operations.resolve import (
     document_items,
-    item_constraints,
     item_uuid,
     linked_roof_ridge,
-    require_unconstrained,
+    require_unconstrained_items,
     require_unique_items,
-    resolve_item,
+    resolve_ids,
 )
 
 if TYPE_CHECKING:
@@ -60,61 +59,11 @@ def resolve_targets(
 ) -> list[Any]:
     """The live items ``ids`` name, or raise ``OperationRefused`` with nothing changed.
 
-    The one id check the seven selection tools share: a list of id strings, not empty,
-    no id twice (two spellings of one UUID count), and every id through
-    ``resolve_item`` (unknown id, group member, journal pin, locked layer), plus the
-    duplicate-UUID guard of the document. ``include_curves`` also finds arcs, bezier
-    curves and helper lines and circles (#818), for ``delete_objects`` only, as
-    ``delete_object`` does.
+    The shared list rule of every multi-object tool (``resolve.resolve_ids``).
+    ``include_curves`` also finds arcs, bezier curves and helper lines and circles (#818),
+    for ``delete_objects`` only, as ``delete_object`` does.
     """
-    if not isinstance(ids, list) or not all(isinstance(text, str) for text in ids):
-        raise OperationRefused(
-            "not_a_list",
-            f"{param} must be a list of object id strings (the ids list_objects returns).",
-        )
-    if not ids:
-        raise OperationRefused(
-            "empty",
-            f"{param} is empty; pass the ids of the objects to act on (from list_objects).",
-        )
-    repeated = sorted({text for text in ids if ids.count(text) > 1})
-    if repeated:
-        raise OperationRefused(
-            "duplicate_id",
-            f"{param} names {', '.join(repeated)} more than once; list each object once.",
-        )
-    items: list[Any] = []
-    for text in ids:
-        try:
-            items.append(resolve_item(ctx, text, include_curves=include_curves))
-        except OperationRefused:
-            raise
-        except ValueError as exc:
-            raise OperationRefused(_resolve_code(str(exc)), str(exc)) from exc
-    if len({id(item) for item in items}) != len(items):
-        raise OperationRefused(
-            "duplicate_id",
-            f"{param} names one object under two spellings of its id; list each object once.",
-        )
-    try:
-        require_unique_items(ctx, items, action=tool)
-    except ValueError as exc:
-        raise OperationRefused("duplicate_uuid", str(exc)) from exc
-    return items
-
-
-def _resolve_code(message: str) -> str:
-    """The stable refusal code of a ``resolve_item`` sentence."""
-    for needle, code in (
-        ("Not a valid object id", "invalid_id"),
-        ("No object with id", "unknown_object"),
-        ("is a member of a group", "group_member"),
-        ("is a journal pin", "journal_pin"),
-        ("is on a locked layer", "locked_layer"),
-    ):
-        if needle in message:
-            return code
-    return "bad_object"
+    return resolve_ids(ctx, ids, tool=tool, param=param, include_curves=include_curves)
 
 
 def require_unconstrained_all(
@@ -122,19 +71,10 @@ def require_unconstrained_all(
 ) -> None:
     """Refuse when any item, anything it carries or any group member has a constraint.
 
-    The standing rule of every geometry-changing agent tool until #825: the live solver
-    that would move other objects is not exposed to a one-shot call.
+    The standing rule of every geometry-changing agent tool until #825 (the shared
+    ``resolve.require_unconstrained_items``).
     """
-    from open_garden_planner.ui.canvas.items.group_item import selection_tree
-
-    for member in selection_tree(list(items)):
-        member_id = item_uuid(member)
-        if member_id is None or not item_constraints(ctx, member):
-            continue
-        try:
-            require_unconstrained(ctx, member, str(member_id), tool)
-        except ValueError as exc:
-            raise OperationRefused("constrained", str(exc)) from exc
+    require_unconstrained_items(ctx, items, tool=tool)
 
 
 def carried_plants(

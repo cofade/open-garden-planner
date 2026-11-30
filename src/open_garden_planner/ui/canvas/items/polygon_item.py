@@ -25,6 +25,9 @@ from PyQt6.QtWidgets import (
 
 from open_garden_planner.core.fill_patterns import FillPattern, create_pattern_brush
 from open_garden_planner.core.object_types import ObjectType, StrokeStyle, get_style, is_bed_type
+
+# The load ceiling (issue #472), Qt-free so the agent's tool texts quote the same number.
+from open_garden_planner.core.polygon_limits import MAX_POLYGON_VERTICES  # noqa: F401 (re-export)
 from open_garden_planner.ui.canvas.roof_ridge_link import ridge_points_local
 from open_garden_planner.ui.operations.binding import bind_action
 
@@ -68,11 +71,6 @@ from .roof_paint import paint_building_roof
 # toward the outline for every large polygon (see ADR-057).
 MAX_FULL_DETAIL_VERTICES = 256
 
-# Hard ceiling at load for untrusted plan files (issue #472): a polygon above
-# this is refused rather than built, so a crafted ``.ogp`` cannot stall the
-# loader or exhaust memory. At this ceiling the degraded 2D outline is measured
-# at ~69 ms, not minutes, and no legible garden outline comes near it.
-MAX_POLYGON_VERTICES = 16_384
 
 
 def _project_to_polygon_boundary(polygon: QPolygonF, point: QPointF) -> QPointF:

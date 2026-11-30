@@ -54,7 +54,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         and ridges. Arcs, bezier curves and helper (construction) lines and circles
         can be deleted here too, as with delete_object.
 
-        Fails, changing nothing, if the list is empty or names an object twice, if
+        Fails, changing nothing, if the list is empty or names an object twice (in any spelling of its id), if
         any id is invalid or unknown, is a member of a group (address the group
         itself), is a journal pin (not supported) or is on a locked layer (unlock
         it first with set_layer_property(layer_id, locked=False)).
@@ -88,7 +88,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         stays on the canvas: an offset that would push any object off the plan is
         trimmed for all of them.
 
-        Fails, changing nothing, if the list is empty or names an object twice, if
+        Fails, changing nothing, if the list is empty or names an object twice (in any spelling of its id), if
         any id is invalid, unknown, a group member (address the group itself), a
         journal pin or on a locked layer, if any object (or a plant it carries, or a
         member of a group being moved) takes part in a geometric constraint (call
@@ -123,7 +123,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         own layer.
 
         Fails, changing nothing, if fewer than 2 ids are given, if the list names an
-        object twice, if an id is invalid or unknown, is a member of a group, a
+        object twice (in any spelling of its id), if an id is invalid or unknown, is a member of a group, a
         journal pin or on a locked layer, or if an id names a roof ridge (a ridge
         belongs to its house: pass the house instead).
 
@@ -149,7 +149,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         is that layer when all the groups were on the same one, otherwise null. Only
         the groups listed are dissolved; a group inside a group stays a group.
 
-        Fails, changing nothing, if the list is empty or names a group twice, if an
+        Fails, changing nothing, if the list is empty or names a group twice (in any spelling of its id), if an
         id is invalid or unknown, is a member of another group (address the outer
         group), is on a locked layer, or is not a group at all; and if a group has a
         transform or a member it cannot hand back (such a group stays grouped: move
@@ -188,7 +188,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         points go with it.
 
         Fails, changing nothing, if fewer than 2 ids are given, if the list names an
-        object twice, if an id is invalid, unknown, a group member, a journal pin or
+        object twice (in any spelling of its id), if an id is invalid, unknown, a group member, a journal pin or
         on a locked layer, if any object (or a member of a group) takes part in a
         geometric constraint (inspect with get_geometry, remove it in the app), or
         if nothing would move because the objects are already aligned.
@@ -222,7 +222,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         clamped so the object stays on the canvas, and a bed's plants go with it.
 
         Fails, changing nothing, if fewer than 3 ids are given, if the list names an
-        object twice, if an id is invalid, unknown, a group member, a journal pin or
+        object twice (in any spelling of its id), if an id is invalid, unknown, a group member, a journal pin or
         on a locked layer, if any object (or a member of a group) takes part in a
         geometric constraint (inspect with get_geometry, remove it in the app), or
         if nothing would move because the centres are already equally spaced.
@@ -256,7 +256,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         among the ground surfaces only. A bed carries its plants along, and a plant
         never goes below its own bed.
 
-        Fails, changing nothing, if the list is empty or names an object twice, if an
+        Fails, changing nothing, if the list is empty or names an object twice (in any spelling of its id), if an
         id is invalid, unknown, a group member, a journal pin or on a locked layer,
         or if the order would not change; the error then names the outcome word:
         already_at_front, already_at_back, no_overlap_above, no_overlap_below, or
