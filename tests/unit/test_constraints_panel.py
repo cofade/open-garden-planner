@@ -333,12 +333,16 @@ class TestConstraintsPanel:
         panel.refresh()
 
         received = []
-        panel.constraint_delete_requested.connect(lambda cid: received.append(cid))
+        single = []
+        panel.constraints_delete_requested.connect(lambda ids: received.append(ids))
+        panel.constraint_delete_requested.connect(lambda cid: single.append(cid))
 
         panel.delete_all()
 
-        assert len(received) == 2
-        assert {c1.constraint_id, c2.constraint_id} == set(received)
+        # ONE request with every id, so the app removes them as one undo step (#819).
+        assert len(received) == 1
+        assert {c1.constraint_id, c2.constraint_id} == set(received[0])
+        assert single == []
 
     def test_no_scene_shows_empty(self, qtbot) -> None:
         """Panel with no scene shows empty state."""

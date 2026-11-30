@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from PyQt6.QtCore import QLineF, QSignalBlocker, QSize, Qt, pyqtSignal
+from PyQt6.QtCore import QSignalBlocker, QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import (
     QHBoxLayout,
@@ -18,8 +18,13 @@ from PyQt6.QtWidgets import (
 )
 
 from open_garden_planner.core.object_types import get_translated_display_name
-from open_garden_planner.ui.constraint_presentation import VIOLATED_COLOR, descriptor_for_name
+from open_garden_planner.ui.constraint_presentation import (
+    VIOLATED_COLOR,
+    constraint_satisfied,
+    descriptor_for_name,
+)
 from open_garden_planner.ui.icons import get_icon, get_pixmap
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.theme import theme_color
 from open_garden_planner.ui.units_notifier import units_notifier
 
@@ -105,8 +110,10 @@ class ConstraintListItem(QWidget):
         self._delete_btn = QToolButton()
         self._delete_btn.setFixedSize(20, 20)
         self._delete_btn.setToolTip(self.tr("Delete constraint"))
-        self._delete_btn.clicked.connect(
-            lambda: self.delete_requested.emit(self.constraint_id)
+        bind_signal(
+            self._delete_btn.clicked,
+            lambda: self.delete_requested.emit(self.constraint_id),
+            op="remove_constraints",
         )
         layout.addWidget(self._delete_btn)
         self.refresh_theme_icons()
@@ -134,13 +141,16 @@ class ConstraintsPanel(QWidget):
             Carries the constraint UUID.
         constraint_edit_requested: Emitted on double-click for distance editing.
             Carries the constraint UUID.
-        constraint_delete_requested: Emitted when the delete button is clicked.
+        constraint_delete_requested: Emitted when a row's delete button is clicked.
             Carries the constraint UUID.
+        constraints_delete_requested: Emitted ONCE by "delete all", with every
+            listed constraint's UUID, so the removal is one undo step (#819).
     """
 
     constraint_selected = pyqtSignal(object)  # UUID
     constraint_edit_requested = pyqtSignal(object)  # UUID
     constraint_delete_requested = pyqtSignal(object)  # UUID
+    constraints_delete_requested = pyqtSignal(list)  # list[UUID]
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -158,7 +168,7 @@ class ConstraintsPanel(QWidget):
         button.setFixedSize(22, 22)
         button.setIconSize(QSize(16, 16))
         button.setEnabled(False)
-        button.clicked.connect(self.delete_all)
+        bind_signal(button.clicked, self.delete_all, op="remove_constraints")
         return button
 
     def refresh_theme_icons(self) -> None:
@@ -258,16 +268,18 @@ class ConstraintsPanel(QWidget):
         self._adjust_list_height()
 
     def delete_all(self) -> None:
-        """Delete all constraints (called from header button)."""
-        # Collect all IDs first — emitting signals mid-loop causes refresh()
-        # to clear the list, breaking iteration
+        """Delete all constraints (called from header button) as ONE request.
+
+        One signal with every id: the app removes them in one undo step through
+        ``remove_constraints`` (#819; before, one request per row made one step each).
+        """
         ids = [
             UUID(self._list.item(i).data(Qt.ItemDataRole.UserRole))
             for i in range(self._list.count())
             if self._list.item(i) and self._list.item(i).data(Qt.ItemDataRole.UserRole)
         ]
-        for cid in ids:
-            self.constraint_delete_requested.emit(cid)
+        if ids:
+            self.constraints_delete_requested.emit(ids)
 
     # ------------------------------------------------------------------
     # Internals
@@ -317,151 +329,7 @@ class ConstraintsPanel(QWidget):
 
     def _is_satisfied(self, constraint: Constraint) -> bool:
         """Check whether a constraint is satisfied (within tolerance)."""
-        import math
-
-        from open_garden_planner.core.constraints import (
-            DISPLAY_TOLERANCE_CM,
-            INCIDENCE_TYPES,
-            ConstraintType,
-            incidence_error,
-        )
-
-        if self._scene is None:
-            return False
-
-        dlm = self._scene.dimension_line_manager
-        # A satisfaction check must NOT accept the dimension-line centre
-        # fallback: a converted shape would read as satisfied at its centre.
-        pos_a = dlm._resolve_anchor_position(
-            constraint.anchor_a.item_id,
-            constraint.anchor_a.anchor_type,
-            constraint.anchor_a.anchor_index,
-            fallback_to_center=False,
-        )
-        pos_b = dlm._resolve_anchor_position(
-            constraint.anchor_b.item_id,
-            constraint.anchor_b.anchor_type,
-            constraint.anchor_b.anchor_index,
-            fallback_to_center=False,
-        )
-        if pos_a is None or pos_b is None:
-            return False
-
-        if constraint.constraint_type == ConstraintType.HORIZONTAL:
-            return abs(pos_b.y() - pos_a.y()) < 1.0
-        if constraint.constraint_type == ConstraintType.VERTICAL:
-            return abs(pos_b.x() - pos_a.x()) < 1.0
-        if constraint.constraint_type == ConstraintType.EDGE_LENGTH:
-            current_dist = QLineF(pos_a, pos_b).length()
-            return abs(current_dist - constraint.target_distance) < 1.0
-        if constraint.constraint_type == ConstraintType.COINCIDENT:
-            dx = pos_b.x() - pos_a.x()
-            dy = pos_b.y() - pos_a.y()
-            return math.sqrt(dx * dx + dy * dy) < DISPLAY_TOLERANCE_CM
-        if constraint.constraint_type == ConstraintType.ANGLE:
-            if constraint.anchor_c is None:
-                return False
-            pos_c = dlm._resolve_anchor_position(
-                constraint.anchor_c.item_id,
-                constraint.anchor_c.anchor_type,
-                constraint.anchor_c.anchor_index,
-                fallback_to_center=False,
-            )
-            if pos_c is None:
-                return False
-            ba_x, ba_y = pos_a.x() - pos_b.x(), pos_a.y() - pos_b.y()
-            bc_x, bc_y = pos_c.x() - pos_b.x(), pos_c.y() - pos_b.y()
-            ba_len = math.sqrt(ba_x * ba_x + ba_y * ba_y)
-            bc_len = math.sqrt(bc_x * bc_x + bc_y * bc_y)
-            if ba_len < 1e-6 or bc_len < 1e-6:
-                return False
-            cos_val = max(
-                -1.0, min(1.0, (ba_x * bc_x + ba_y * bc_y) / (ba_len * bc_len))
-            )
-            current_deg = math.degrees(math.acos(cos_val))
-            return abs(current_deg - constraint.target_distance) < 0.5
-        if constraint.constraint_type == ConstraintType.PARALLEL:
-            alpha_a = dlm._compute_edge_angle_for_anchor(
-                constraint.anchor_a.item_id,
-                constraint.anchor_a.anchor_type,
-                constraint.anchor_a.anchor_index,
-            )
-            alpha_b = dlm._compute_edge_angle_for_anchor(
-                constraint.anchor_b.item_id,
-                constraint.anchor_b.anchor_type,
-                constraint.anchor_b.anchor_index,
-            )
-            if alpha_a is None or alpha_b is None:
-                return False
-            return abs((alpha_a - alpha_b + 90.0) % 180.0 - 90.0) < 0.5
-        if constraint.constraint_type == ConstraintType.PERPENDICULAR:
-            alpha_a = dlm._compute_edge_angle_for_anchor(
-                constraint.anchor_a.item_id,
-                constraint.anchor_a.anchor_type,
-                constraint.anchor_a.anchor_index,
-            )
-            alpha_b = dlm._compute_edge_angle_for_anchor(
-                constraint.anchor_b.item_id,
-                constraint.anchor_b.anchor_type,
-                constraint.anchor_b.anchor_index,
-            )
-            if alpha_a is None or alpha_b is None:
-                return False
-            diff = abs(alpha_a - alpha_b) % 180.0
-            return abs(diff - 90.0) < 0.5
-        if constraint.constraint_type == ConstraintType.EQUAL:
-            dim_a = dlm._compute_equal_dim_for_anchor(
-                constraint.anchor_a.item_id,
-                constraint.anchor_a.anchor_type,
-                constraint.anchor_a.anchor_index,
-            )
-            dim_b = dlm._compute_equal_dim_for_anchor(
-                constraint.anchor_b.item_id,
-                constraint.anchor_b.anchor_type,
-                constraint.anchor_b.anchor_index,
-            )
-            if dim_a is None or dim_b is None:
-                return False
-            return abs(dim_a - dim_b) < 1.0
-
-        if constraint.constraint_type == ConstraintType.FIXED:
-            # FIXED is always considered satisfied (the solver enforces it)
-            return True
-
-        if constraint.constraint_type == ConstraintType.HORIZONTAL_DISTANCE:
-            return abs(abs(pos_b.x() - pos_a.x()) - constraint.target_distance) < 1.0
-
-        if constraint.constraint_type == ConstraintType.VERTICAL_DISTANCE:
-            return abs(abs(pos_b.y() - pos_a.y()) - constraint.target_distance) < 1.0
-
-        if constraint.constraint_type in INCIDENCE_TYPES:
-            # #669: the panel had no branch for these, so a satisfied
-            # POINT_ON_EDGE compared the point with the edge's first endpoint
-            # and was painted red.  One shared residual implementation keeps the
-            # panel, the solver and the conflict scan in agreement.
-            pos_c = None
-            if constraint.anchor_c is not None:
-                pos_c = dlm._resolve_anchor_position(
-                    constraint.anchor_c.item_id,
-                    constraint.anchor_c.anchor_type,
-                    constraint.anchor_c.anchor_index,
-                    fallback_to_center=False,
-                )
-                if pos_c is None:
-                    return False
-            error = incidence_error(
-                constraint.constraint_type,
-                (pos_a.x(), pos_a.y()),
-                (pos_b.x(), pos_b.y()),
-                (pos_c.x(), pos_c.y()) if pos_c is not None else None,
-                constraint.target_distance,
-            )
-            if error is None:
-                return False
-            return error < DISPLAY_TOLERANCE_CM
-
-        current_dist = QLineF(pos_a, pos_b).length()
-        return abs(current_dist - constraint.target_distance) < 1.0
+        return constraint_satisfied(self._scene, constraint)
 
     def _adjust_list_height(self) -> None:
         """Adjust list widget height based on number of rows."""

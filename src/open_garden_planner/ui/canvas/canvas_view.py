@@ -82,6 +82,7 @@ from open_garden_planner.core.object_types import (
     ObjectType,
     is_bed_type,
 )
+from open_garden_planner.core.operations import OperationRefused
 from open_garden_planner.core.snap import (
     PointSnapper,
     SnapCandidate,
@@ -2153,156 +2154,83 @@ class CanvasView(QGraphicsView):
     def _execute_constraint_with_solve(
         self, command: AddConstraintCommand, *, conflicts_checked: bool = False
     ) -> None:
-        """Execute a constraint command with solver moves bundled in one undo step.
+        """Commit a hand-built constraint command with its solver moves, one undo step.
 
-        Temporarily adds the constraint, computes what the solver would do,
-        removes it again, stores the moves on the command, then executes the
-        command through the command manager so the full operation (constraint
-        addition + position changes) is a single Ctrl+Z step.
+        Kept for callers that build an ``AddConstraintCommand`` themselves; its fields
+        go through the shared body (``ui.operations.constraints.commit_command``,
+        #819), with the GUI's conflict question and status message around it.
         """
-        from open_garden_planner.core.constraints import ConstraintType as _CT
+        from open_garden_planner.ui.operations.constraints import commit_command
 
-        if command._constraint_type != _CT.FIXED and self._constraint_uses_attached_datum(
-            command._anchor_a, command._anchor_b, command._anchor_c,
-        ):
+        self.run_constraint_operation(
+            commit_command, command=command, conflicts_checked=conflicts_checked
+        )
+
+    def apply_constraint(
+        self,
+        constraint_type: object,
+        a: object,
+        b: object = None,
+        c: object = None,
+        *,
+        value: float | None = None,
+    ) -> OperationRefused | None:
+        """Create one constraint from picked anchors, for a constraint tool (#819).
+
+        Runs ``ui.operations.constraints.apply_constraint`` (the agent's
+        ``add_constraint`` body) through :meth:`run_constraint_operation`. Returns
+        the refusal the tool must report in its own words, or ``None``.
+        """
+        from open_garden_planner.ui.operations.constraints import apply_constraint
+
+        return self.run_constraint_operation(
+            apply_constraint, constraint_type=constraint_type, a=a, b=b, c=c, value=value
+        )
+
+    def run_constraint_operation(
+        self, body: Callable[..., object], /, **params: object
+    ) -> OperationRefused | None:
+        """Run a constraint operation body for the GUI, with the GUI's answers.
+
+        A conflict asks the user (``ConstraintConflictDialog``); Override calls the
+        body again with the chosen ids, whose removals then join the new constraint
+        in ONE undo step (#819; before, they were removed outside any command). An
+        attached reference point shows the status message. Every other refusal is
+        returned for the caller to report; ``None`` means done or cancelled.
+        """
+        from open_garden_planner.ui.operations.constraints import ConstraintConflict
+
+        context = self.operation_context
+        try:
+            body(context, **params)
+        except ConstraintConflict as conflict:
+            selected = self._ask_constraint_override(conflict.conflict_ids)
+            if selected is None:
+                return None  # The user cancelled.
+            try:
+                body(context, **params, remove_constraint_ids=selected)
+            except OperationRefused as refused:
+                return self._report_constraint_refusal(refused)
+        except OperationRefused as refused:
+            return self._report_constraint_refusal(refused)
+        return None
+
+    def _report_constraint_refusal(self, refused: OperationRefused) -> OperationRefused | None:
+        if refused.code == "attached_reference_point":
             from open_garden_planner.ui.reference_points import attachment_constraint_message
 
             self.set_status_message(attachment_constraint_message())
-            return
+            return None
+        return refused
 
-        # PARALLEL / PERPENDICULAR / EQUAL are rotation-only: the solver skips them.
-        # Bundling solver moves from OTHER constraints would shift polygon vertices and
-        # make the freshly applied rotation appear violated. Execute cleanly instead.
-        _rotation_only = (_CT.PARALLEL, _CT.PERPENDICULAR, _CT.EQUAL)
-        if command._constraint_type in _rotation_only:
-            self.command_manager.execute(command)
-            self._canvas_scene.update_dimension_lines()
-            return
-
-        # Pre-flight feasibility: if this constraint would force the solver to
-        # violate an existing one, offer the user an Override/Cancel dialog.
-        # Size tools may validate against a synchronous proposed-geometry probe.
-        # Its snapshot is restored before this method can enter a modal loop.
-        if not conflicts_checked and not self._resolve_constraint_conflicts(command):
-            return
-
-        # CAD convention: A is constrained to B → A moves, B stays (reference).
-        # The same rule decides what the feasibility trial pins.
-        extra_pinned = (
-            self._constraint_reference_pins(command._anchor_a, command._anchor_b)
-            or None
-        )
-
-        # 1. Add the constraint temporarily so the solver can compute moves.
-        command.execute()
-        # #670 review P0: the application solve must be scoped to the same
-        # component the feasibility trial answered for.  Solving the whole plan
-        # here let an accepted link move items in an unrelated, broken component.
-        graph = self._canvas_scene.constraint_graph
-        component = graph.get_connected_component(command._anchor_a.item_id)
-        if command._constraint_type == _CT.EDGE_LENGTH:
-            moves, vertex_moves = self._compute_edge_length_constraint_moves(command)
-        else:
-            moves, vertex_moves = self._compute_constraint_solve_moves(
-                extra_pinned=extra_pinned, scope_ids=component
-            )
-        # 2. Remove temporarily — we want the official execute() below to do it.
-        command.undo()
-        # 3. Embed the moves into the command so execute() + undo() handle them.
-        command._item_moves = moves
-        command._vertex_moves = vertex_moves
-        # 4. Execute via command_manager (adds constraint + applies moves; one undo unit).
-        self.command_manager.execute(command)
-        if moves or vertex_moves:
-            self._canvas_scene.update_dimension_lines()
-
-    def _resolve_constraint_conflicts(
-        self, command: AddConstraintCommand, *, allow_override: bool = True
-    ) -> bool:
-        """Return True if ``command`` can proceed, False if the user cancelled.
-
-        Runs a trial solve with the proposed constraint.  If existing
-        constraints would be forced out of tolerance, shows a dialog letting
-        the user delete conflicting constraints (Override) or back out.
-        """
-        import uuid as _uuid
-
-        from open_garden_planner.core.constraints import (
-            Constraint,
-            ConstraintType,
-        )
-        from open_garden_planner.core.measure_snapper import (
-            anchor_offset_table,
-        )
-        from open_garden_planner.core.reference_points import constraint_pins
-        from open_garden_planner.ui.canvas.items import GardenItemMixin
-        from open_garden_planner.ui.canvas.items.construction_item import (
-            ConstructionCircleItem,
-            ConstructionLineItem,
-        )
+    def _ask_constraint_override(self, conflict_ids: list) -> list | None:
+        """Ask which conflicting constraints to remove; ``None`` when cancelled."""
+        from open_garden_planner.core.constraints import ConstraintType
         from open_garden_planner.ui.dialogs.constraint_conflict_dialog import (
             ConstraintConflictDialog,
         )
 
         graph = self._canvas_scene.constraint_graph
-        if not graph.constraints:
-            return True
-
-        trial = Constraint(
-            constraint_id=_uuid.uuid4(),
-            anchor_a=command._anchor_a,
-            anchor_b=command._anchor_b,
-            target_distance=command._target_distance,
-            constraint_type=command._constraint_type,
-            anchor_c=command._anchor_c,
-            target_x=command._target_x,
-            target_y=command._target_y,
-        )
-
-        item_positions: dict = {}
-        item_map: dict = {}
-        anchor_offsets: dict = {}
-        construction_ids: set = set()
-        for item in self.scene().items():
-            is_garden = isinstance(item, GardenItemMixin)
-            is_construction = isinstance(
-                item, (ConstructionLineItem, ConstructionCircleItem)
-            )
-            if not (is_garden or is_construction):
-                continue
-            uid = item.item_id
-            item_map[uid] = item
-            pos = item.pos()
-            item_positions[uid] = (pos.x(), pos.y())
-            for (anchor_type, anchor_index), offset in anchor_offset_table(item).items():
-                anchor_offsets[(uid, anchor_type, anchor_index)] = offset
-            if is_construction:
-                construction_ids.add(uid)
-
-        deformable_items, deformable_vertices = self._gather_deformable_info(item_map)
-
-        try:
-            conflict_ids = graph.find_conflicting_constraints(
-                trial_constraint=trial,
-                item_positions=item_positions,
-                anchor_offsets=anchor_offsets,
-                deformable_items=deformable_items,
-                deformable_vertices=deformable_vertices,
-                tolerance=1.0,
-                # #670 review P1: the scan must pin what the application pins,
-                # or it reports a conflict the applied solve would not create.
-                pinned_items=construction_ids | constraint_pins(item_map)
-                | self._constraint_reference_pins(command._anchor_a, command._anchor_b),
-            )
-        except Exception:
-            return allow_override  # A non-interactive size probe fails closed.
-
-        if not conflict_ids:
-            return True
-
-        if not allow_override:
-            return False
-
         type_names: dict = {
             ConstraintType.DISTANCE: self.tr("Distance"),
             ConstraintType.EDGE_LENGTH: self.tr("Edge length"),
@@ -2343,13 +2271,7 @@ class CanvasView(QGraphicsView):
             else:
                 rows.append((cid, name))
 
-        selected = ConstraintConflictDialog.ask(rows, parent=self)
-        if selected is None:
-            return False  # User cancelled
-        for cid in selected:
-            graph.remove_constraint(cid)
-        self._canvas_scene.update_dimension_lines()
-        return True
+        return ConstraintConflictDialog.ask(rows, parent=self)
 
     def is_constraint_feasible(
         self,
@@ -3849,17 +3771,21 @@ class CanvasView(QGraphicsView):
     def _edit_constraint_distance(self, constraint_id) -> None:
         """Open dialog to edit a constraint's target distance.
 
-        After the user confirms a new distance, the constraint solver is run
-        immediately so objects move to satisfy the new value.  Both the
-        distance change and the resulting item moves are bundled into a single
-        undo step.
+        After the user confirms a new distance, the shared body
+        (``ui.operations.constraints.edit_constraint_value``, the agent's tool too,
+        #819) runs the solver so objects move to satisfy the new value; the change
+        and the moves are a single undo step.
 
         Args:
             constraint_id: UUID of the constraint to edit
         """
-        from open_garden_planner.core.commands import EditConstraintDistanceCommand
         from open_garden_planner.core.constraints import ConstraintType
+        from open_garden_planner.core.measure_snapper import is_vertex_deformable
         from open_garden_planner.core.tools.constraint_tool import DistanceInputDialog
+        from open_garden_planner.ui.operations.constraints import (
+            EDITABLE_TYPES,
+            edit_constraint_value,
+        )
 
         graph = self._canvas_scene.constraint_graph
         constraint = graph.constraints.get(constraint_id)
@@ -3867,12 +3793,7 @@ class CanvasView(QGraphicsView):
             return
         if constraint.constraint_type == ConstraintType.EDGE_LENGTH:
             # A rigid shape cannot change its own edge length through the
-            # positional solver: moving one corner translates the whole item
-            # (round-4 review P0).  A rectangle's edge length is changed by
-            # resizing it, which the edge-length tool does through the canonical
-            # rect-resize command — this dialog would fight that path.
-            from open_garden_planner.core.measure_snapper import is_vertex_deformable
-
+            # positional solver (round-4 review P0): asked before the dialog.
             item = self._find_any_item(constraint.anchor_a.item_id)
             if item is None or not is_vertex_deformable(item):
                 self.set_status_message(
@@ -3881,50 +3802,22 @@ class CanvasView(QGraphicsView):
                     )
                 )
                 return
-        if constraint.constraint_type not in {
-            ConstraintType.DISTANCE,
-            ConstraintType.EDGE_LENGTH,
-            ConstraintType.HORIZONTAL_DISTANCE,
-            ConstraintType.VERTICAL_DISTANCE,
-        }:
+        if constraint.constraint_type not in EDITABLE_TYPES:
             return
 
         dialog = DistanceInputDialog(constraint.target_distance, self)
-        if dialog.exec():
-            new_distance = dialog.distance_cm()
-            if abs(new_distance - constraint.target_distance) > 0.01:
-                old_distance = constraint.target_distance
-
-                # #670 round-3 P1: this is an application surface too — scope it
-                # to the edited constraint's component and use the ONE pin rule.
-                extra_pinned = (
-                    self._constraint_reference_pins(
-                        constraint.anchor_a, constraint.anchor_b
-                    )
-                    or None
-                )
-                scope_ids = graph.get_connected_component(
-                    constraint.anchor_a.item_id
-                )
-
-                # Temporarily apply new distance so solver can compute moves
-                constraint.target_distance = new_distance
-                try:
-                    item_moves, vertex_moves = self._compute_constraint_solve_moves(
-                        extra_pinned=extra_pinned, scope_ids=scope_ids
-                    )
-                finally:
-                    constraint.target_distance = old_distance  # command will set it
-
-                command = EditConstraintDistanceCommand(
-                    graph=graph,
-                    constraint_id=constraint_id,
-                    old_distance=old_distance,
-                    new_distance=new_distance,
-                    item_moves=item_moves,
-                )
-                command._vertex_moves = vertex_moves
-                self._command_manager.execute(command)
+        if not dialog.exec():
+            return
+        try:
+            edit_constraint_value(
+                self.operation_context,
+                constraint_id=str(constraint_id),
+                value=dialog.distance_cm(),
+            )
+        except OperationRefused as refused:
+            # An unchanged value pushes nothing, silently, as before #819.
+            if refused.code != "unchanged":
+                _log.warning("Constraint edit refused: %s", refused)
 
     @staticmethod
     def _get_vertex_local(item: QGraphicsItem, index: int) -> QPointF | None:

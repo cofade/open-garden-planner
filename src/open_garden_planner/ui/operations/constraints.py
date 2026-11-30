@@ -1,0 +1,1286 @@
+"""Constraint operations (#819, ADR-084): list, add, edit and remove constraints; lock.
+
+The 13 constraint tools, the Constraints panel, a dimension's double-click and the
+"Lock position" menu entry all end here, and so do the agent's tools. Before #819 each
+tool built its own ``AddConstraintCommand`` and handed it to
+``CanvasView._execute_constraint_with_solve``, which could open the conflict dialog
+and, on Override, removed the conflicting constraints outside any command (not
+undoable). Now:
+
+* :func:`plan_constraint` is the per-type builder (the logic that lived in each
+  tool): it turns a type, the picked anchors and a value into a :class:`ConstraintPlan`,
+  or refuses with the reason the tool used to show in a message box;
+* :func:`commit_plan` is the extracted ``_execute_constraint_with_solve``: the
+  attached-datum gate, the feasibility check (only for the types the GUI checked),
+  the conflict scan, the trial solve and ONE push. Override is a parameter: the
+  conflicting constraints' removals join the new constraint in one ``CompoundCommand``;
+* the registered operations (:func:`add_constraint`, ...) resolve ids to anchors and
+  call those two.
+
+Each type keeps the checks the GUI made before #819 (the policy table below), which
+are inconsistent: some types are checked for feasibility before the solve, some are
+not, and PARALLEL/PERPENDICULAR/EQUAL skip the conflict scan. That is known debt,
+recorded in the ADR-084 addendum, not changed here.
+"""
+
+from __future__ import annotations
+
+import math
+import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any, Literal
+
+from open_garden_planner.core.constraints import AnchorRef, Constraint, ConstraintType
+from open_garden_planner.core.measure_snapper import (
+    EDGE_ANCHOR_TYPES,
+    AnchorPoint,
+    AnchorType,
+    get_anchor_points,
+    is_vertex_deformable,
+)
+from open_garden_planner.core.operations import OperationRefused, operation
+
+if TYPE_CHECKING:
+    from open_garden_planner.core.commands import AddConstraintCommand, Command
+    from open_garden_planner.ui.operations.context import OpContext
+
+_CT = ConstraintType
+
+#: The types a feasibility check guarded in the GUI before #819 (the distance,
+#: alignment and coincidence tools called ``CanvasView.is_constraint_feasible``).
+FEASIBILITY_CHECKED_TYPES: frozenset[ConstraintType] = frozenset({
+    _CT.DISTANCE, _CT.HORIZONTAL, _CT.VERTICAL, _CT.HORIZONTAL_DISTANCE,
+    _CT.VERTICAL_DISTANCE, _CT.COINCIDENT, _CT.POINT_ON_EDGE, _CT.POINT_ON_CIRCLE,
+})
+#: Executed as built: no conflict scan, no solve (rotation or resize only).
+DIRECT_TYPES: frozenset[ConstraintType] = frozenset({_CT.PARALLEL, _CT.PERPENDICULAR, _CT.EQUAL})
+#: Types whose target is a length the user types (the dialogs' 0.01-999.99 m).
+LENGTH_VALUE_TYPES: frozenset[ConstraintType] = frozenset({
+    _CT.DISTANCE, _CT.HORIZONTAL_DISTANCE, _CT.VERTICAL_DISTANCE, _CT.EDGE_LENGTH,
+})
+#: The types whose value a dimension's double-click edits.
+EDITABLE_TYPES: frozenset[ConstraintType] = LENGTH_VALUE_TYPES
+#: The dialogs' limits, in the operation's units (``DistanceInputDialog``: 0.01 to
+#: 999.99 m; ``AngleInputDialog``: 1 to 179 degrees).
+MIN_LENGTH_CM = 1.0
+MAX_LENGTH_CM = 99999.0
+MIN_ANGLE_DEG = 1.0
+MAX_ANGLE_DEG = 179.0
+#: The value a change must exceed to count (``_edit_constraint_distance``).
+EDIT_EPSILON_CM = 0.01
+
+#: Every type no GUI tool creates, with the reason. ``add_constraint`` creates
+#: exactly the others (``tests/unit/test_constraint_operations.py`` partitions them).
+EXCLUDED_TYPES: dict[ConstraintType, str] = {
+    _CT.TANGENT: (
+        "TANGENT is only emitted by drawing a polyline that snaps to a circle or arc "
+        "(core/auto_constraint.py, ADR-024); no constraint tool creates it."
+    ),
+}
+CREATABLE_TYPES: frozenset[ConstraintType] = frozenset(set(ConstraintType) - set(EXCLUDED_TYPES))
+
+#: Which anchors each creatable type takes (``a``, ``b``, ``c``), for the refusals.
+_ANCHOR_ROLES: dict[ConstraintType, str] = {
+    _CT.DISTANCE: "ab", _CT.HORIZONTAL: "ab", _CT.VERTICAL: "ab",
+    _CT.HORIZONTAL_DISTANCE: "ab", _CT.VERTICAL_DISTANCE: "ab", _CT.COINCIDENT: "ab",
+    _CT.POINT_ON_EDGE: "abc", _CT.POINT_ON_CIRCLE: "ab", _CT.ANGLE: "abc",
+    _CT.SYMMETRY_HORIZONTAL: "ab", _CT.SYMMETRY_VERTICAL: "ab", _CT.EDGE_LENGTH: "a",
+    _CT.EQUAL: "ab", _CT.PARALLEL: "ab", _CT.PERPENDICULAR: "ab", _CT.FIXED: "a",
+}
+
+Mode = Literal["solve", "direct", "edge_length"]
+
+
+class ConstraintConflict(OperationRefused):
+    """The new constraint would force existing ones out of tolerance.
+
+    ``conflict_ids`` names them. The GUI asks the user which to remove (the conflict
+    dialog) and calls again with ``remove_constraint_ids``; an agent passes
+    ``replace_conflicting=True``.
+    """
+
+    def __init__(self, conflict_ids: Sequence[uuid.UUID]) -> None:
+        self.conflict_ids = list(conflict_ids)
+        names = ", ".join(str(cid) for cid in self.conflict_ids)
+        super().__init__(
+            "conflict",
+            "The new constraint conflicts with existing constraints: "
+            f"{names}. Remove or edit them first (remove_constraints, "
+            "edit_constraint_value), or call again with replace_conflicting=true to "
+            "remove them in the same undo step.",
+        )
+
+
+@dataclass
+class ConstraintPlan:
+    """Everything one new constraint needs before it is committed.
+
+    ``item_rotations`` is ``AddConstraintCommand``'s ``(item, old, new, apply)``
+    payload (a rotation, or a resize for EQUAL and a rectangle's EDGE_LENGTH);
+    ``vertex_moves`` its vertex payload. ``check_feasible`` and ``mode`` are the
+    per-type policy; ``conflicts_checked`` says a probe already scanned for
+    conflicts (a rectangle's EDGE_LENGTH).
+    """
+
+    constraint_type: ConstraintType
+    anchor_a: AnchorRef
+    anchor_b: AnchorRef
+    target: float
+    anchor_c: AnchorRef | None = None
+    target_x: float | None = None
+    target_y: float | None = None
+    item_moves: list[Any] = field(default_factory=list)
+    item_rotations: list[Any] = field(default_factory=list)
+    vertex_moves: list[Any] = field(default_factory=list)
+    check_feasible: bool = False
+    mode: Mode = "solve"
+    conflicts_checked: bool = False
+
+
+# --------------------------------------------------------------------------- helpers
+
+
+def _ref(point: AnchorPoint) -> AnchorRef:
+    return AnchorRef(
+        item_id=point.item.item_id,  # type: ignore[attr-defined]
+        anchor_type=point.anchor_type,
+        anchor_index=point.anchor_index,
+    )
+
+
+def _same_anchor(a: AnchorPoint, b: AnchorPoint) -> bool:
+    return bool(
+        a.item is b.item and a.anchor_type == b.anchor_type and a.anchor_index == b.anchor_index
+    )
+
+
+def _mode_for(constraint_type: ConstraintType) -> Mode:
+    if constraint_type in DIRECT_TYPES:
+        return "direct"
+    if constraint_type == _CT.EDGE_LENGTH:
+        return "edge_length"
+    return "solve"
+
+
+def _require_number(value: Any, lo: float, hi: float, unit: str, what: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise OperationRefused(
+            "invalid_value", f"{what} needs a value in {unit} between {lo:g} and {hi:g}."
+        )
+    number = float(value)
+    if not math.isfinite(number) or not lo <= number <= hi:
+        raise OperationRefused(
+            "invalid_value",
+            f"{what} needs a value in {unit} between {lo:g} and {hi:g}; got {value!r}.",
+        )
+    return number
+
+
+def _length_value(value: Any, constraint_type: ConstraintType) -> float:
+    return _require_number(value, MIN_LENGTH_CM, MAX_LENGTH_CM, "centimetres", constraint_type.name)
+
+
+def _no_value(value: Any, constraint_type: ConstraintType, derived: str) -> None:
+    if value is not None:
+        raise OperationRefused(
+            "unexpected_value",
+            f"{constraint_type.name} takes no value: {derived}. Leave value out.",
+        )
+
+
+def _edge_points(edge: AnchorPoint) -> tuple[AnchorPoint, AnchorPoint]:
+    from open_garden_planner.core.tools.constraint_tool import _edge_anchor_to_endpoints
+
+    endpoints = _edge_anchor_to_endpoints(edge)
+    if endpoints is None:
+        raise OperationRefused(
+            "not_an_edge",
+            "That anchor is not a straight edge of a rectangle, polygon or polyline. "
+            "Pick an EDGE_* anchor of one of those (list_anchors).",
+        )
+    return endpoints
+
+
+def _require_edge_anchor(point: AnchorPoint, role: str) -> None:
+    from open_garden_planner.ui.canvas.items import GardenItemMixin
+
+    if point.anchor_type not in EDGE_ANCHOR_TYPES or not isinstance(point.item, GardenItemMixin):
+        raise OperationRefused(
+            "not_an_edge",
+            f"Anchor {role} must be an EDGE_TOP/EDGE_BOTTOM/EDGE_LEFT/EDGE_RIGHT anchor of "
+            "an object (list_anchors names each edge and its index).",
+        )
+
+
+def _ordered_edge(item: Any, b_index: int, c_index: int, kind: AnchorType) -> tuple[int, int] | None:
+    """The edge ``b``-``c`` as the coincident tool's edge picker orders it, or None."""
+    from open_garden_planner.ui.canvas.items import PolygonItem, PolylineItem, RectangleItem
+
+    pairs: list[tuple[int, int]] = []
+    if isinstance(item, RectangleItem) and kind == AnchorType.CORNER:
+        pairs = [(0, 1), (1, 3), (2, 3), (0, 2)]
+    elif isinstance(item, PolygonItem) and kind == AnchorType.CORNER:
+        n = item.polygon().count()
+        pairs = [(i, (i + 1) % n) for i in range(n)] if n >= 2 else []
+    elif isinstance(item, PolylineItem) and kind == AnchorType.ENDPOINT:
+        n = len(item.points)
+        pairs = [(i, i + 1) for i in range(n - 1)]
+    for start, end in pairs:
+        if {start, end} == {b_index, c_index}:
+            return start, end
+    return None
+
+
+# --------------------------------------------------------------------------- planning
+
+
+def plan_constraint(
+    ctx: OpContext,
+    constraint_type: ConstraintType,
+    a: AnchorPoint,
+    b: AnchorPoint | None = None,
+    c: AnchorPoint | None = None,
+    *,
+    value: float | None = None,
+) -> ConstraintPlan:
+    """Build one new constraint from picked anchors, as the type's GUI tool did.
+
+    Validates everything and changes nothing, except that a rectangle's EDGE_LENGTH
+    probes the proposed size and restores the exact geometry before returning or
+    raising (the edge-length tool's probe). Raises ``OperationRefused``.
+    """
+    roles = _ANCHOR_ROLES.get(constraint_type)
+    if roles is None:
+        raise OperationRefused(
+            "not_creatable",
+            f"{constraint_type.name} cannot be created: {EXCLUDED_TYPES.get(constraint_type, '')}",
+        )
+    given = "a" + ("b" if b is not None else "") + ("c" if c is not None else "")
+    if given != roles:
+        names = " and ".join(roles)
+        raise OperationRefused(
+            "wrong_anchors",
+            f"{constraint_type.name} takes anchor{'s' if len(roles) > 1 else ''} {names} "
+            f"(got {' and '.join(given)}). See the add_constraint description.",
+        )
+    t = constraint_type
+    if t in (_CT.DISTANCE, _CT.HORIZONTAL_DISTANCE, _CT.VERTICAL_DISTANCE,
+             _CT.HORIZONTAL, _CT.VERTICAL, _CT.COINCIDENT):
+        assert b is not None
+        if _same_anchor(a, b):
+            raise OperationRefused(
+                "same_anchor", "Anchors a and b are the same anchor; pick two different anchors."
+            )
+        if t in LENGTH_VALUE_TYPES:
+            target = _length_value(value, t)
+        else:
+            _no_value(value, t, "the relation itself is the target")
+            target = 0.0
+        return ConstraintPlan(t, _ref(a), _ref(b), target, check_feasible=True)
+    if t == _CT.POINT_ON_EDGE:
+        return _plan_point_on_edge(a, b, c, value)
+    if t == _CT.POINT_ON_CIRCLE:
+        return _plan_point_on_circle(a, b, value)
+    if t == _CT.ANGLE:
+        assert b is not None and c is not None
+        target = _require_number(value, MIN_ANGLE_DEG, MAX_ANGLE_DEG, "degrees", "ANGLE")
+        return ConstraintPlan(t, _ref(a), _ref(b), target, anchor_c=_ref(c))
+    if t in (_CT.SYMMETRY_HORIZONTAL, _CT.SYMMETRY_VERTICAL):
+        assert b is not None
+        if _same_anchor(a, b):
+            raise OperationRefused(
+                "same_anchor", "Anchors a and b are the same anchor; pick two different anchors."
+            )
+        _no_value(value, t, "the axis is the anchors' midpoint at creation")
+        # The axis sits at the midpoint, so the constraint holds when it is made.
+        if t == _CT.SYMMETRY_HORIZONTAL:
+            axis = (a.point.y() + b.point.y()) / 2.0
+        else:
+            axis = (a.point.x() + b.point.x()) / 2.0
+        return ConstraintPlan(t, _ref(a), _ref(b), axis)
+    if t == _CT.EDGE_LENGTH:
+        return _plan_edge_length(ctx, a, value)
+    if t == _CT.EQUAL:
+        assert b is not None
+        return _plan_equal(a, b, value)
+    if t in (_CT.PARALLEL, _CT.PERPENDICULAR):
+        assert b is not None
+        return _plan_orientation(ctx, a, b, value, perpendicular=t == _CT.PERPENDICULAR)
+    # FIXED
+    _no_value(value, t, "the object is pinned where it is now")
+    return _plan_fixed(ctx, a.item)
+
+
+def _plan_point_on_edge(
+    a: AnchorPoint, b: AnchorPoint | None, c: AnchorPoint | None, value: float | None
+) -> ConstraintPlan:
+    assert b is not None and c is not None
+    _no_value(value, _CT.POINT_ON_EDGE, "the point lies on the edge's line")
+    edge = None
+    if b.item is c.item and b.anchor_type == c.anchor_type:
+        edge = _ordered_edge(b.item, b.anchor_index, c.anchor_index, b.anchor_type)
+    if edge is None:
+        raise OperationRefused(
+            "not_an_edge",
+            "Anchors b and c must be the two ends of one straight edge of a rectangle "
+            "(CORNER pairs 0-1, 1-3, 2-3, 0-2), a polygon (CORNER i and i+1) or a "
+            "polyline (ENDPOINT i and i+1).",
+        )
+    start, end = edge
+    item_id = b.item.item_id  # type: ignore[attr-defined]
+    return ConstraintPlan(
+        _CT.POINT_ON_EDGE, _ref(a),
+        AnchorRef(item_id, b.anchor_type, start), 0.0,
+        anchor_c=AnchorRef(item_id, b.anchor_type, end), check_feasible=True,
+    )
+
+
+def _plan_point_on_circle(a: AnchorPoint, b: AnchorPoint | None, value: float | None) -> ConstraintPlan:
+    from open_garden_planner.ui.canvas.items import CircleItem
+
+    assert b is not None
+    _no_value(value, _CT.POINT_ON_CIRCLE, "the radius is the circle's own")
+    if not isinstance(b.item, CircleItem) or b.anchor_type != AnchorType.CENTER:
+        raise OperationRefused(
+            "not_a_circle",
+            "Anchor b of POINT_ON_CIRCLE must be the CENTER anchor of a circle object.",
+        )
+    # The coincident tool's circle picker: half the rect's width (_find_nearest_circle_edge).
+    radius = b.item.rect().width() / 2.0
+    return ConstraintPlan(
+        _CT.POINT_ON_CIRCLE, _ref(a), _ref(b), radius, check_feasible=True
+    )
+
+
+def _plan_edge_length(ctx: OpContext, edge: AnchorPoint, value: float | None) -> ConstraintPlan:
+    """EdgeLengthConstraintTool: a rectangle is resized (probed first); a polygon solved."""
+    from open_garden_planner.core.tools.constraint_tool import (
+        _build_equal_resize_fn,
+        _compute_equal_dimension,
+    )
+    from open_garden_planner.ui.canvas.geometry_apply import (
+        apply_rect_like_geometry,
+        capture_rect_like_geometry,
+    )
+    from open_garden_planner.ui.canvas.items import RectangleItem
+
+    _require_edge_anchor(edge, "a")
+    p1, p2 = _edge_points(edge)
+    target = _length_value(value, _CT.EDGE_LENGTH)
+    plan = ConstraintPlan(_CT.EDGE_LENGTH, _ref(p1), _ref(p2), target, mode="edge_length")
+    view = ctx.view
+    item = edge.item
+    if not isinstance(item, RectangleItem):
+        plan.check_feasible = True
+        return plan
+    # Rectangles cannot deform in the vertex solver. Probe the proposed canonical
+    # size before feasibility, then bundle the same applier on the command. Restore
+    # the exact geometry on refusal or on a probe error.
+    graph = ctx.scene.constraint_graph
+    feasible = False
+    original_geometry = capture_rect_like_geometry(item)
+    equal_dimensions = []
+    for constraint in graph.constraints.values():
+        if constraint.constraint_type != _CT.EQUAL:
+            continue
+        for ref in (constraint.anchor_a, constraint.anchor_b):
+            if ref.item_id != item.item_id:
+                continue
+            candidate = next((p for p in get_anchor_points(item)
+                              if p.anchor_type == ref.anchor_type
+                              and p.anchor_index == ref.anchor_index), None)
+            if candidate is not None:
+                equal_dimensions.append((candidate, _compute_equal_dimension(candidate)))
+    old_size, apply_size = _build_equal_resize_fn(item, edge.anchor_type)
+    # No event loop or modal callback may observe this proposal.
+    try:
+        if old_size is not None and apply_size is not None:
+            plan.item_rotations = [(item, old_size, target, apply_size)]
+            apply_size(item, target)
+            pos = item.pos()
+            violates_fixed = any(
+                c.constraint_type == _CT.FIXED
+                and c.anchor_a.item_id == item.item_id
+                and (abs(pos.x() - c.target_x) > 1e-9 or abs(pos.y() - c.target_y) > 1e-9)
+                for c in graph.constraints.values()
+                if c.target_x is not None and c.target_y is not None
+            )
+            # EQUAL is skipped by the solver. Refuse a changed shared dimension;
+            # unrelated equal dimensions remain valid.
+            violates_equal = any(
+                before != _compute_equal_dimension(candidate)
+                for candidate, before in equal_dimensions
+            )
+            feasible = (
+                not violates_fixed and not violates_equal
+                and view.is_constraint_feasible(
+                    plan.anchor_a, plan.anchor_b, target, _CT.EDGE_LENGTH
+                )
+                and find_conflicts(ctx, plan, fail_closed=True) == []
+            )
+    finally:
+        apply_rect_like_geometry(item, original_geometry)
+    if not feasible:
+        raise OperationRefused(
+            "not_feasible",
+            "This edge length conflicts with the rectangle's lock, an EQUAL constraint "
+            "or other existing constraints; the plan is unchanged. Remove the "
+            "conflicting constraint first.",
+        )
+    plan.conflicts_checked = True
+    return plan
+
+
+def _plan_equal(a: AnchorPoint, b: AnchorPoint, value: float | None) -> ConstraintPlan:
+    """EqualConstraintTool: B's matching size is set to A's (a circle or rectangle)."""
+    from open_garden_planner.core.tools.constraint_tool import (
+        _build_equal_resize_fn,
+        _compute_equal_dimension,
+    )
+
+    _require_edge_anchor(a, "a")
+    _require_edge_anchor(b, "b")
+    _no_value(value, _CT.EQUAL, "the target is object a's size")
+    if a.item is b.item and a.anchor_index == b.anchor_index:
+        raise OperationRefused(
+            "same_edge", "Anchors a and b name the same edge; pick edges of two sizes."
+        )
+    dim_a = _compute_equal_dimension(a)
+    if dim_a is None:
+        raise OperationRefused(
+            "no_dimension", "The size of anchor a's object cannot be determined."
+        )
+    old_size_b, apply_fn = _build_equal_resize_fn(b.item, b.anchor_type)
+    item_sizes: list[Any] = []
+    if apply_fn is not None and old_size_b is not None and abs(dim_a - old_size_b) > 0.01:
+        item_sizes = [(b.item, old_size_b, dim_a, apply_fn)]
+    return ConstraintPlan(_CT.EQUAL, _ref(a), _ref(b), dim_a, item_rotations=item_sizes,
+                          mode="direct")
+
+
+def _plan_orientation(
+    ctx: OpContext, a: AnchorPoint, b: AnchorPoint, value: float | None, *, perpendicular: bool
+) -> ConstraintPlan:
+    """ParallelConstraintTool / PerpendicularConstraintTool."""
+    from open_garden_planner.core.tools.constraint_tool import (
+        _compute_edge_scene_angle,
+        _plan_edge_rotation,
+    )
+
+    kind = _CT.PERPENDICULAR if perpendicular else _CT.PARALLEL
+    _require_edge_anchor(a, "a")
+    _require_edge_anchor(b, "b")
+    _no_value(value, kind, "the relation itself is the target")
+    if _same_anchor(a, b):
+        raise OperationRefused(
+            "same_edge", "Anchors a and b name the same edge; pick two different edges."
+        )
+    alpha_a = _compute_edge_scene_angle(a)
+    if alpha_a is None:
+        raise OperationRefused(
+            "no_edge_angle_a", "The angle of anchor a's edge cannot be determined."
+        )
+    alpha_b = _compute_edge_scene_angle(b)
+    if alpha_b is None:
+        raise OperationRefused(
+            "no_edge_angle_b", "The angle of anchor b's edge cannot be determined."
+        )
+    if a.item is b.item:
+        if perpendicular:
+            # Rotating the whole item would turn both edges; deform the polygon
+            # through an ANGLE(90) constraint instead.
+            return _plan_intraobject_angle(a, b, 90.0)
+        return _plan_intraobject_parallel(a, b)
+    plan = _plan_edge_rotation(ctx.view, a, b, alpha_a, alpha_b, perpendicular=perpendicular)
+    if plan is None:
+        raise OperationRefused(
+            "rotation_blocked",
+            "The edges cannot be aligned without turning a locked object or breaking "
+            "an existing orientation constraint. Unlock the object or remove that "
+            "constraint first.",
+        )
+    target_rotation, item_rotations = plan
+    return ConstraintPlan(kind, _ref(a), _ref(b), target_rotation,
+                          item_rotations=list(item_rotations), mode="direct")
+
+
+def _vertex_accessors(item: Any) -> tuple[int, Any, Any, AnchorType]:
+    """(count, scene vertex, local vertex, anchor kind) of a polygon or polyline."""
+    from PyQt6.QtCore import QPointF
+
+    if hasattr(item, "polygon") and callable(item.polygon):
+        polygon = item.polygon()
+        return (polygon.count(), lambda i: item.mapToScene(polygon.at(i)),
+                lambda i: polygon.at(i), AnchorType.CORNER)
+    if hasattr(item, "points"):
+        points = item.points
+        return (len(points), lambda i: item.mapToScene(points[i]),
+                lambda i: QPointF(points[i]), AnchorType.ENDPOINT)
+    raise OperationRefused(
+        "intraobject_unsupported",
+        "Two edges of the same object can be related only on a polygon or polyline.",
+    )
+
+
+def _edge_index(anchor: AnchorPoint, n: int, vertex: Any) -> int:
+    # Midpoint proximity, as the tools matched it (a rectangle's EDGE index is 0).
+    best, best_d = 0, float("inf")
+    for i in range(n):
+        p1, p2 = vertex(i), vertex((i + 1) % n)
+        d = math.hypot(anchor.point.x() - (p1.x() + p2.x()) / 2,
+                       anchor.point.y() - (p1.y() + p2.y()) / 2)
+        if d < best_d:
+            best_d, best = d, i
+    return best
+
+
+def _plan_intraobject_angle(a: AnchorPoint, b: AnchorPoint, target_deg: float) -> ConstraintPlan:
+    item = a.item
+    n, vertex, _local, kind = _vertex_accessors(item)
+    if n < 3:
+        raise OperationRefused(
+            "too_few_vertices", "The object needs at least 3 vertices for a corner angle."
+        )
+    i_a, i_b = _edge_index(a, n, vertex), _edge_index(b, n, vertex)
+    if i_a == i_b:
+        raise OperationRefused("same_edge", "Anchors a and b name the same edge.")
+    if (i_a + 1) % n == i_b:
+        p1, v, p2 = i_a, (i_a + 1) % n, (i_b + 1) % n
+    elif (i_b + 1) % n == i_a:
+        p1, v, p2 = (i_a + 1) % n, i_a, i_b
+    else:
+        raise OperationRefused(
+            "not_adjacent",
+            "Two edges of the same polygon can be made perpendicular only when they are "
+            "adjacent (share a vertex).",
+        )
+    uid = item.item_id  # type: ignore[attr-defined]
+    return ConstraintPlan(
+        _CT.ANGLE, AnchorRef(uid, kind, p1), AnchorRef(uid, kind, v), target_deg,
+        anchor_c=AnchorRef(uid, kind, p2),
+    )
+
+
+def _plan_intraobject_parallel(a: AnchorPoint, b: AnchorPoint) -> ConstraintPlan:
+    """Make two non-adjacent edges of one polygon parallel by moving edge b's end vertex."""
+    from PyQt6.QtCore import QPointF
+
+    item = a.item
+    n, vertex, local, _kind = _vertex_accessors(item)
+    if n < 4:
+        raise OperationRefused(
+            "too_few_vertices",
+            "The polygon needs at least 4 vertices for a parallel constraint between "
+            "non-adjacent edges.",
+        )
+    i_a, i_b = _edge_index(a, n, vertex), _edge_index(b, n, vertex)
+    if i_a == i_b:
+        raise OperationRefused("same_edge", "Anchors a and b name the same edge.")
+    if (i_a + 1) % n == i_b or (i_b + 1) % n == i_a:
+        raise OperationRefused(
+            "adjacent_edges",
+            "Adjacent edges of the same polygon cannot be made parallel; to set a corner "
+            "angle use the ANGLE type.",
+        )
+    p_a1, p_a2 = vertex(i_a), vertex((i_a + 1) % n)
+    p_b1, p_b2 = vertex(i_b), vertex((i_b + 1) % n)
+    da_x, da_y = p_a2.x() - p_a1.x(), p_a2.y() - p_a1.y()
+    db_x, db_y = p_b2.x() - p_b1.x(), p_b2.y() - p_b1.y()
+    if math.hypot(da_x, da_y) < 1e-9 or math.hypot(db_x, db_y) < 1e-9:
+        raise OperationRefused("degenerate_edge", "One of the edges has no length.")
+    # The rotation from edge b's direction to edge a's, on the shorter arc.
+    delta = math.atan2(da_y, da_x) - math.atan2(db_y, db_x)
+    while delta > math.pi / 2:
+        delta -= math.pi
+    while delta <= -math.pi / 2:
+        delta += math.pi
+    if abs(delta) < 1e-6:
+        raise OperationRefused(
+            "already_parallel", "The two edges are already parallel; nothing to change."
+        )
+    cos_d, sin_d = math.cos(delta), math.sin(delta)
+    rel_x, rel_y = p_b2.x() - p_b1.x(), p_b2.y() - p_b1.y()
+    new_b2 = QPointF(p_b1.x() + cos_d * rel_x - sin_d * rel_y,
+                     p_b1.y() + sin_d * rel_x + cos_d * rel_y)
+    vertex_idx = (i_b + 1) % n
+    return ConstraintPlan(
+        _CT.PARALLEL, _ref(a), _ref(b), float(getattr(item, "rotation_angle", 0.0)),
+        vertex_moves=[(item, vertex_idx, local(vertex_idx), item.mapFromScene(new_b2))],
+        mode="direct",
+    )
+
+
+def _plan_fixed(ctx: OpContext, item: Any) -> ConstraintPlan:
+    """FIXED pins the item's ``pos()`` (not its centre) through its CENTER anchor."""
+    graph = ctx.scene.constraint_graph
+    item_id = item.item_id
+    if any(c.constraint_type == _CT.FIXED and c.anchor_a.item_id == item_id
+           for c in graph.constraints.values()):
+        raise OperationRefused(
+            "already_locked",
+            "The object's position is already locked; nothing to change. "
+            "Use unlock_object_position to release it.",
+        )
+    ref = AnchorRef(item_id=item_id, anchor_type=AnchorType.CENTER, anchor_index=0)
+    pos = item.pos()
+    return ConstraintPlan(_CT.FIXED, ref, ref, 0.0,
+                          target_x=float(pos.x()), target_y=float(pos.y()))
+
+
+# --------------------------------------------------------------------------- commit
+
+
+def _uses_attached_datum(ctx: OpContext, plan: ConstraintPlan) -> bool:
+    from open_garden_planner.core.reference_points import is_attached_reference_point
+
+    for anchor in (plan.anchor_a, plan.anchor_b, plan.anchor_c):
+        if anchor is None:
+            continue
+        if is_attached_reference_point(ctx.scene.find_item_by_id(anchor.item_id)):
+            return True
+    return False
+
+
+def find_conflicts(
+    ctx: OpContext, plan: ConstraintPlan, *, fail_closed: bool = False
+) -> list[uuid.UUID] | None:
+    """The existing constraints a trial solve with ``plan`` forces out of tolerance.
+
+    ``None`` when the scan itself fails: the interactive path then proceeds (the
+    GUI's fail-open, known debt); ``fail_closed=True`` (the rectangle size probe)
+    reports a failed scan as ``[uuid.UUID(int=0)]``, a conflict.
+    """
+    from open_garden_planner.core.measure_snapper import anchor_offset_table
+    from open_garden_planner.core.reference_points import constraint_pins
+    from open_garden_planner.ui.canvas.items import GardenItemMixin
+    from open_garden_planner.ui.canvas.items.construction_item import (
+        ConstructionCircleItem,
+        ConstructionLineItem,
+    )
+
+    view = ctx.view
+    graph = ctx.scene.constraint_graph
+    if not graph.constraints:
+        return []
+    trial = Constraint(
+        constraint_id=uuid.uuid4(),
+        anchor_a=plan.anchor_a,
+        anchor_b=plan.anchor_b,
+        target_distance=plan.target,
+        constraint_type=plan.constraint_type,
+        anchor_c=plan.anchor_c,
+        target_x=plan.target_x,
+        target_y=plan.target_y,
+    )
+    item_positions: dict[Any, tuple[float, float]] = {}
+    item_map: dict[Any, Any] = {}
+    anchor_offsets: dict[Any, Any] = {}
+    construction_ids: set[Any] = set()
+    for item in ctx.scene.items():
+        is_garden = isinstance(item, GardenItemMixin)
+        is_construction = isinstance(item, (ConstructionLineItem, ConstructionCircleItem))
+        if not (is_garden or is_construction):
+            continue
+        uid = item.item_id  # type: ignore[union-attr]
+        item_map[uid] = item
+        pos = item.pos()
+        item_positions[uid] = (pos.x(), pos.y())
+        for (anchor_type, anchor_index), offset in anchor_offset_table(item).items():
+            anchor_offsets[(uid, anchor_type, anchor_index)] = offset
+        if is_construction:
+            construction_ids.add(uid)
+    deformable_items, deformable_vertices = view._gather_deformable_info(item_map)
+    try:
+        conflict_ids = graph.find_conflicting_constraints(
+            trial_constraint=trial,
+            item_positions=item_positions,
+            anchor_offsets=anchor_offsets,
+            deformable_items=deformable_items,
+            deformable_vertices=deformable_vertices,
+            tolerance=1.0,
+            # #670 review P1: the scan must pin what the application pins.
+            pinned_items=construction_ids | constraint_pins(item_map)
+            | view._constraint_reference_pins(plan.anchor_a, plan.anchor_b),
+        )
+    except Exception:
+        return [uuid.UUID(int=0)] if fail_closed else None
+    return list(conflict_ids)
+
+
+def _moved_ids(command: AddConstraintCommand) -> list[str]:
+    moved = {getattr(item, "item_id", None) for item, *_rest in command._item_moves}
+    moved |= {getattr(item, "item_id", None) for item, *_rest in command._item_rotations}
+    moved |= {getattr(item, "item_id", None) for item, *_rest in command._vertex_moves}
+    moved |= {getattr(item, "item_id", None) for item, *_rest in command._child_moves}
+    return sorted(str(uid) for uid in moved if uid is not None)
+
+
+def _anchor_record(ref: AnchorRef | None) -> dict[str, Any] | None:
+    if ref is None:
+        return None
+    return {"item_id": str(ref.item_id), "anchor_type": ref.anchor_type.name,
+            "anchor_index": int(ref.anchor_index)}
+
+
+def commit_plan(
+    ctx: OpContext,
+    plan: ConstraintPlan,
+    *,
+    replace_conflicting: bool = False,
+    remove_constraint_ids: Sequence[uuid.UUID] | None = None,
+) -> dict[str, Any]:
+    """Add ``plan``'s constraint with its solver moves as ONE undo step.
+
+    The extracted ``CanvasView._execute_constraint_with_solve``: the constraint is
+    added on trial, the solver computes what must move, the trial is undone, the
+    moves are stored on the command, and the command is executed through the stack.
+
+    Args:
+        replace_conflicting: Remove every constraint the conflict scan names, in the
+            same undo step (the dialog's Override with every row selected).
+        remove_constraint_ids: Remove exactly these, in the same undo step, and skip
+            the scan (the dialog's answer: the user may pick a subset).
+
+    Raises:
+        OperationRefused: ``attached_reference_point``, ``not_feasible``,
+            ``unknown_constraint``; :class:`ConstraintConflict` for a conflict.
+    """
+    from open_garden_planner.core.commands import (
+        AddConstraintCommand,
+        CompoundCommand,
+        RemoveConstraintCommand,
+    )
+
+    view = ctx.view
+    graph = ctx.scene.constraint_graph
+    if plan.constraint_type != _CT.FIXED and _uses_attached_datum(ctx, plan):
+        raise OperationRefused(
+            "attached_reference_point",
+            "A reference point that is attached to a parent cannot be used in a "
+            "geometric constraint; detach it first, or lock its position instead.",
+        )
+    if plan.check_feasible and not view.is_constraint_feasible(
+        plan.anchor_a, plan.anchor_b, plan.target, plan.constraint_type,
+        anchor_c=plan.anchor_c,
+    ):
+        raise OperationRefused(
+            "not_feasible",
+            "This constraint conflicts with existing constraints and cannot be applied; "
+            "the plan is unchanged. Inspect them with list_constraints and remove or "
+            "edit the one in the way.",
+        )
+
+    remove_ids: list[uuid.UUID] = []
+    if plan.mode != "direct":
+        if remove_constraint_ids is not None:
+            remove_ids = list(remove_constraint_ids)
+        elif not plan.conflicts_checked:
+            conflicts = find_conflicts(ctx, plan)
+            if conflicts:
+                if not replace_conflicting:
+                    raise ConstraintConflict(conflicts)
+                remove_ids = conflicts
+    for cid in remove_ids:
+        if cid not in graph.constraints:
+            raise OperationRefused(
+                "unknown_constraint", f"No constraint with id {cid} to replace."
+            )
+
+    command = AddConstraintCommand(
+        graph=graph,
+        anchor_a=plan.anchor_a,
+        anchor_b=plan.anchor_b,
+        target_distance=plan.target,
+        constraint_type=plan.constraint_type,
+        anchor_c=plan.anchor_c,
+        item_moves=list(plan.item_moves),
+        item_rotations=list(plan.item_rotations),
+        target_x=plan.target_x,
+        target_y=plan.target_y,
+    )
+    command._vertex_moves = list(plan.vertex_moves)
+    removals = [RemoveConstraintCommand(graph, graph.constraints[cid]) for cid in remove_ids]
+    moves: list[Any] = []
+    vertex_moves: list[Any] = []
+    if plan.mode != "direct":
+        for removal in removals:
+            removal.execute()
+        try:
+            # CAD convention: A is constrained to B, so A moves and B stays. Asked
+            # after the replaced constraints are gone (one of them may be A's lock).
+            extra_pinned = view._constraint_reference_pins(plan.anchor_a, plan.anchor_b) or None
+            command.execute()
+            try:
+                # #670 review P0: solve only the component the trial answered for.
+                component = graph.get_connected_component(plan.anchor_a.item_id)
+                if plan.mode == "edge_length":
+                    moves, vertex_moves = view._compute_edge_length_constraint_moves(command)
+                else:
+                    moves, vertex_moves = view._compute_constraint_solve_moves(
+                        extra_pinned=extra_pinned, scope_ids=component
+                    )
+            finally:
+                command.undo()
+        finally:
+            for removal in reversed(removals):
+                removal.undo()
+        command._item_moves = moves
+        command._vertex_moves = vertex_moves
+    step: Command = (
+        CompoundCommand([*removals, command], description=command.description)
+        if removals else command
+    )
+    ctx.command_manager.execute(step)
+    ctx.scene.update_dimension_lines()
+    constraint = graph.constraints[command._constraint_id]  # type: ignore[index]
+    return {
+        "action": "add_constraint",
+        "undo_description": step.description,
+        "constraint_id": str(constraint.constraint_id),
+        "constraint_type": constraint.constraint_type.name,
+        "anchor_a": _anchor_record(constraint.anchor_a),
+        "anchor_b": _anchor_record(constraint.anchor_b),
+        "anchor_c": _anchor_record(constraint.anchor_c),
+        "value": float(constraint.target_distance),
+        "moved_item_ids": _moved_ids(command),
+        "removed_constraint_ids": [str(cid) for cid in remove_ids],
+    }
+
+
+def apply_constraint(
+    ctx: OpContext,
+    *,
+    constraint_type: ConstraintType,
+    a: AnchorPoint,
+    b: AnchorPoint | None = None,
+    c: AnchorPoint | None = None,
+    value: float | None = None,
+    replace_conflicting: bool = False,
+    remove_constraint_ids: Sequence[uuid.UUID] | None = None,
+) -> dict[str, Any]:
+    """Plan and commit one constraint from picked anchors: the body every GUI tool
+    and the agent's ``add_constraint`` share."""
+    plan = plan_constraint(ctx, constraint_type, a, b, c, value=value)
+    return commit_plan(ctx, plan, replace_conflicting=replace_conflicting,
+                       remove_constraint_ids=remove_constraint_ids)
+
+
+def commit_command(
+    ctx: OpContext,
+    *,
+    command: AddConstraintCommand,
+    conflicts_checked: bool = False,
+    remove_constraint_ids: Sequence[uuid.UUID] | None = None,
+) -> dict[str, Any]:
+    """Commit a hand-built ``AddConstraintCommand``'s request (``CanvasView.
+    _execute_constraint_with_solve``, kept for callers that build one): its fields
+    become a plan with no feasibility check, as that method had."""
+    plan = ConstraintPlan(
+        constraint_type=command._constraint_type,
+        anchor_a=command._anchor_a,
+        anchor_b=command._anchor_b,
+        target=command._target_distance,
+        anchor_c=command._anchor_c,
+        target_x=command._target_x,
+        target_y=command._target_y,
+        item_moves=list(command._item_moves),
+        item_rotations=list(command._item_rotations),
+        vertex_moves=list(command._vertex_moves),
+        mode=_mode_for(command._constraint_type),
+        conflicts_checked=conflicts_checked,
+    )
+    return commit_plan(ctx, plan, remove_constraint_ids=remove_constraint_ids)
+
+
+# --------------------------------------------------------------------------- resolving
+
+
+def _scene_item(ctx: OpContext, item_id: Any, role: str) -> Any:
+    """A garden or construction item by its id, as the anchor pickers reach it."""
+    from open_garden_planner.ui.canvas.items import GardenItemMixin
+    from open_garden_planner.ui.canvas.items.construction_item import (
+        ConstructionCircleItem,
+        ConstructionLineItem,
+    )
+
+    if not isinstance(item_id, str):
+        raise OperationRefused("invalid_id", f"{role} needs an object id string (list_objects).")
+    try:
+        uid = uuid.UUID(item_id)
+    except ValueError:
+        raise OperationRefused(
+            "invalid_id", f"Not a valid object id for {role}: {item_id!r}."
+        ) from None
+    for item in ctx.scene.items():
+        if getattr(item, "item_id", None) == uid and isinstance(
+            item, (GardenItemMixin, ConstructionLineItem, ConstructionCircleItem)
+        ):
+            return item
+    raise OperationRefused("unknown_item", f"No object with id {item_id} ({role}).")
+
+
+def _require_selectable(item: Any, role: str) -> None:
+    # The pickers skip what cannot be selected: items on hidden or locked layers.
+    if not item.flags() & item.GraphicsItemFlag.ItemIsSelectable:
+        raise OperationRefused(
+            "not_selectable",
+            f"The object of {role} is on a hidden or locked layer; unlock or show the "
+            "layer first (set_layer_property).",
+        )
+
+
+def _parse_anchor_type(name: Any, role: str) -> AnchorType:
+    try:
+        return AnchorType[str(name)]
+    except KeyError:
+        raise OperationRefused(
+            "unknown_anchor_type",
+            f"Unknown anchor type for {role}: {name!r}. Use one of "
+            f"{', '.join(t.name for t in AnchorType)}.",
+        ) from None
+
+
+def resolve_anchor(
+    ctx: OpContext, item_id: Any, anchor_type: Any, anchor_index: Any, role: str
+) -> AnchorPoint:
+    """The live anchor an agent names. A polygon's or polyline's edge is found by
+    its INDEX whatever EDGE_* kind is passed (the kind follows the edge's current
+    direction, TD-007); the result carries the anchor actually bound."""
+    item = _scene_item(ctx, item_id, role)
+    _require_selectable(item, role)
+    kind = _parse_anchor_type(anchor_type, role)
+    if isinstance(anchor_index, bool) or not isinstance(anchor_index, int):
+        raise OperationRefused("invalid_index", f"{role}'s anchor index must be an integer.")
+    anchors = get_anchor_points(item)
+    for point in anchors:
+        if point.anchor_index != anchor_index:
+            continue
+        if point.anchor_type == kind or (
+            kind in EDGE_ANCHOR_TYPES and point.anchor_type in EDGE_ANCHOR_TYPES
+            and is_vertex_deformable(item)
+        ):
+            return point
+    raise OperationRefused(
+        "unknown_anchor",
+        f"The object of {role} has no {kind.name} anchor with index {anchor_index}; "
+        "list_anchors lists its anchors.",
+    )
+
+
+def _constraint_type(name: Any) -> ConstraintType:
+    try:
+        kind = ConstraintType[str(name)]
+    except KeyError:
+        raise OperationRefused(
+            "unknown_constraint_type",
+            f"Unknown constraint type {name!r}. Use one of "
+            f"{', '.join(sorted(t.name for t in CREATABLE_TYPES))}.",
+        ) from None
+    if kind in EXCLUDED_TYPES:
+        raise OperationRefused("not_creatable", EXCLUDED_TYPES[kind])
+    return kind
+
+
+def _garden_item(ctx: OpContext, item_id: Any) -> Any:
+    from open_garden_planner.ui.canvas.items import GardenItemMixin
+
+    item = _scene_item(ctx, item_id, "item_id")
+    if not isinstance(item, GardenItemMixin):
+        raise OperationRefused(
+            "not_lockable", "Construction geometry is always fixed; it cannot be locked."
+        )
+    return item
+
+
+def _require_unlocked_layer(ctx: OpContext, item: Any) -> None:
+    # The menu entry is disabled on a locked layer.
+    layer_id = getattr(item, "layer_id", None)
+    if layer_id is not None and ctx.scene.is_layer_locked(layer_id):
+        raise OperationRefused(
+            "layer_locked",
+            "The object is on a locked layer; unlock the layer first (set_layer_property).",
+        )
+
+
+def _parse_constraint_id(ctx: OpContext, text: Any) -> uuid.UUID:
+    if not isinstance(text, str):
+        raise OperationRefused("invalid_id", "A constraint id must be a string (list_constraints).")
+    try:
+        cid = uuid.UUID(text)
+    except ValueError:
+        raise OperationRefused(
+            "invalid_id", f"Not a valid constraint id: {text!r}. Use list_constraints."
+        ) from None
+    if cid not in ctx.scene.constraint_graph.constraints:
+        raise OperationRefused(
+            "unknown_constraint", f"No constraint with id {text}. Use list_constraints."
+        )
+    return cid
+
+
+# --------------------------------------------------------------------------- operations
+
+_COMPASS = ("east", "north-east", "north", "north-west", "west", "south-west", "south",
+            "south-east")
+
+
+def _compass(dx: float, dy: float) -> str | None:
+    """The scene direction (y north) from an object's centre to an anchor."""
+    if math.hypot(dx, dy) < 1e-6:
+        return None
+    sector = round(math.degrees(math.atan2(dy, dx)) / 45.0) % 8
+    return _COMPASS[sector]
+
+
+@operation(domain="constraints", effect="read", gate="open")
+def list_anchors(ctx: OpContext, *, item_id: str) -> dict[str, Any]:
+    """Every anchor of one object, with its scene position and compass direction."""
+    item = _scene_item(ctx, item_id, "item_id")
+    anchors = get_anchor_points(item)
+    centre = next((p.point for p in anchors if p.anchor_type == AnchorType.CENTER), None)
+    if centre is None:
+        centre = item.sceneBoundingRect().center()
+    return {
+        "item_id": item_id,
+        "anchors": [
+            {
+                "anchor_type": p.anchor_type.name,
+                "anchor_index": int(p.anchor_index),
+                "x": float(p.point.x()),
+                "y": float(p.point.y()),
+                "compass": (
+                    None if p.anchor_type == AnchorType.CENTER
+                    else _compass(p.point.x() - centre.x(), p.point.y() - centre.y())
+                ),
+            }
+            for p in anchors
+        ],
+    }
+
+
+@operation(domain="constraints", effect="read", gate="open")
+def list_constraints(ctx: OpContext, *, item_id: str | None = None) -> dict[str, Any]:
+    """Every constraint (or every one on ``item_id``), in the plan's saved order."""
+    from open_garden_planner.ui.canvas.geometry_inspect import constraint_record
+    from open_garden_planner.ui.constraint_presentation import constraint_satisfied
+
+    graph = ctx.scene.constraint_graph
+    constraints: list[Constraint] = list(graph.constraints.values())
+    if item_id is not None:
+        uid = _scene_item(ctx, item_id, "item_id").item_id
+        constraints = [
+            c for c in constraints
+            if uid in {c.anchor_a.item_id, c.anchor_b.item_id,
+                       c.anchor_c.item_id if c.anchor_c is not None else None}
+        ]
+    return {
+        "constraints": [
+            {**constraint_record(c), "satisfied": bool(constraint_satisfied(ctx.scene, c))}
+            for c in constraints
+        ],
+    }
+
+
+@operation(domain="constraints", effect="plan_write", gate="write_token")
+def add_constraint(
+    ctx: OpContext,
+    *,
+    constraint_type: str,
+    a_item_id: str,
+    a_anchor_type: str = "CENTER",
+    a_anchor_index: int = 0,
+    b_item_id: str | None = None,
+    b_anchor_type: str = "CENTER",
+    b_anchor_index: int = 0,
+    c_item_id: str | None = None,
+    c_anchor_type: str = "CENTER",
+    c_anchor_index: int = 0,
+    value: float | None = None,
+    replace_conflicting: bool = False,
+) -> dict[str, Any]:
+    """Create one constraint as the type's GUI tool does: one undo step (#819)."""
+    kind = _constraint_type(constraint_type)
+    if not isinstance(replace_conflicting, bool):
+        raise OperationRefused("invalid_flag", "replace_conflicting must be true or false.")
+    if kind == _CT.FIXED:
+        if str(a_anchor_type) != "CENTER" or a_anchor_index != 0:
+            raise OperationRefused(
+                "wrong_anchors", "FIXED takes the object itself: anchor a CENTER, index 0."
+            )
+        item = _garden_item(ctx, a_item_id)
+        _require_selectable(item, "a")
+        a = AnchorPoint(point=item.pos(), anchor_type=AnchorType.CENTER, item=item)
+    else:
+        a = resolve_anchor(ctx, a_item_id, a_anchor_type, a_anchor_index, "a")
+    b = (resolve_anchor(ctx, b_item_id, b_anchor_type, b_anchor_index, "b")
+         if b_item_id is not None else None)
+    c = (resolve_anchor(ctx, c_item_id, c_anchor_type, c_anchor_index, "c")
+         if c_item_id is not None else None)
+    return apply_constraint(ctx, constraint_type=kind, a=a, b=b, c=c, value=value,
+                            replace_conflicting=replace_conflicting)
+
+
+@operation(domain="constraints", effect="plan_write", gate="write_token")
+def edit_constraint_value(ctx: OpContext, *, constraint_id: str, value: float) -> dict[str, Any]:
+    """Change a DISTANCE, EDGE_LENGTH (polygon/polyline), HORIZONTAL_DISTANCE or
+    VERTICAL_DISTANCE target with its solver moves: one ``EditConstraintDistanceCommand``.
+
+    The body of a dimension's double-click (``CanvasView._edit_constraint_distance``,
+    which keeps its dialog). Like it, no conflict scan runs.
+    """
+    from open_garden_planner.core.commands import EditConstraintDistanceCommand
+
+    view = ctx.view
+    graph = ctx.scene.constraint_graph
+    cid = _parse_constraint_id(ctx, constraint_id)
+    constraint = graph.constraints[cid]
+    if constraint.constraint_type == _CT.EDGE_LENGTH:
+        # A rigid shape cannot change its own edge length through the positional
+        # solver (round-4 review P0); a rectangle is resized instead.
+        item = view._find_any_item(constraint.anchor_a.item_id)
+        if item is None or not is_vertex_deformable(item):
+            raise OperationRefused(
+                "rigid_edge_length",
+                "This edge length belongs to a rigid shape. Remove the constraint and "
+                "resize the shape instead (resize_object).",
+            )
+    if constraint.constraint_type not in EDITABLE_TYPES:
+        raise OperationRefused(
+            "not_editable",
+            f"A {constraint.constraint_type.name} constraint has no editable value; only "
+            "DISTANCE, EDGE_LENGTH, HORIZONTAL_DISTANCE and VERTICAL_DISTANCE do. Remove "
+            "it and add a new one instead.",
+        )
+    new_value = _length_value(value, constraint.constraint_type)
+    old_value = constraint.target_distance
+    if abs(new_value - old_value) <= EDIT_EPSILON_CM:
+        raise OperationRefused(
+            "unchanged", "The constraint already has that value; nothing to change."
+        )
+    # #670 round-3 P1: scope the solve to the edited constraint's component and use
+    # the ONE pin rule.
+    extra_pinned = view._constraint_reference_pins(constraint.anchor_a, constraint.anchor_b) or None
+    scope_ids = graph.get_connected_component(constraint.anchor_a.item_id)
+    constraint.target_distance = new_value
+    try:
+        item_moves, vertex_moves = view._compute_constraint_solve_moves(
+            extra_pinned=extra_pinned, scope_ids=scope_ids
+        )
+    finally:
+        constraint.target_distance = old_value  # the command sets it
+    command = EditConstraintDistanceCommand(
+        graph=graph, constraint_id=cid, old_distance=old_value, new_distance=new_value,
+        item_moves=item_moves,
+    )
+    command._vertex_moves = vertex_moves
+    ctx.command_manager.execute(command)
+    moved = {getattr(item, "item_id", None) for item, *_rest in item_moves}
+    moved |= {getattr(item, "item_id", None) for item, *_rest in vertex_moves}
+    return {
+        "action": "edit_constraint_value",
+        "undo_description": command.description,
+        "constraint_id": str(cid),
+        "constraint_type": constraint.constraint_type.name,
+        "value": float(new_value),
+        "moved_item_ids": sorted(str(uid) for uid in moved if uid is not None),
+    }
+
+
+@operation(domain="constraints", effect="plan_write", gate="write_token")
+def remove_constraints(
+    ctx: OpContext, *, constraint_ids: list[str] | None = None, all: bool = False
+) -> dict[str, Any]:
+    """Remove the named constraints, or every one, as ONE undo step (#819).
+
+    The Constraints panel's row delete and "delete all" run this body; before #819
+    "delete all" pushed one undo step per constraint.
+    """
+    from open_garden_planner.core.commands import CompoundCommand, RemoveConstraintCommand
+
+    graph = ctx.scene.constraint_graph
+    if not isinstance(all, bool):
+        raise OperationRefused("invalid_flag", "all must be true or false.")
+    if all and constraint_ids is not None:
+        raise OperationRefused(
+            "ambiguous", "Pass either constraint_ids or all=true, not both."
+        )
+    if all:
+        ids = list(graph.constraints)
+        if not ids:
+            raise OperationRefused("no_constraints", "The plan has no constraints to remove.")
+    else:
+        if not isinstance(constraint_ids, list) or not constraint_ids:
+            raise OperationRefused(
+                "nothing_selected",
+                "Name the constraints to remove in constraint_ids (list_constraints), or "
+                "pass all=true.",
+            )
+        ids = [_parse_constraint_id(ctx, text) for text in constraint_ids]
+        if len(set(ids)) != len(ids):
+            raise OperationRefused("repeated_id", "A constraint id is listed twice.")
+        order = list(graph.constraints)
+        ids.sort(key=order.index)
+    commands: list[Command] = [RemoveConstraintCommand(graph, graph.constraints[cid]) for cid in ids]
+    step = commands[0] if len(commands) == 1 else CompoundCommand(commands)
+    ctx.command_manager.execute(step)
+    ctx.scene.update_dimension_lines()
+    return {
+        "action": "remove_constraints",
+        "undo_description": step.description,
+        "removed_constraint_ids": [str(cid) for cid in ids],
+    }
+
+
+def lock_item(
+    ctx: OpContext, *, item: Any, remove_constraint_ids: Sequence[uuid.UUID] | None = None
+) -> dict[str, Any]:
+    """Pin ``item`` where it is (a FIXED constraint): the menu entry and the agent."""
+    plan = _plan_fixed(ctx, item)
+    result = commit_plan(ctx, plan, remove_constraint_ids=remove_constraint_ids)
+    refresh = getattr(item, "refresh_lock_badge", None)
+    if callable(refresh):
+        refresh()
+    return {
+        "action": "lock_object_position",
+        "undo_description": result["undo_description"],
+        "item_id": str(item.item_id),
+        "constraint_id": result["constraint_id"],
+    }
+
+
+@operation(domain="constraints", effect="plan_write", gate="write_token")
+def lock_object_position(ctx: OpContext, *, item_id: str) -> dict[str, Any]:
+    """Lock an object's position: a FIXED constraint, one undo step (the menu entry)."""
+    item = _garden_item(ctx, item_id)
+    _require_unlocked_layer(ctx, item)
+    return lock_item(ctx, item=item)
+
+
+@operation(domain="constraints", effect="plan_write", gate="write_token")
+def unlock_object_position(ctx: OpContext, *, item_id: str) -> dict[str, Any]:
+    """Unlock an object's position: its FIXED constraint removed, one undo step."""
+    from open_garden_planner.core.commands import RemoveConstraintCommand
+
+    item = _garden_item(ctx, item_id)
+    _require_unlocked_layer(ctx, item)
+    graph = ctx.scene.constraint_graph
+    target = next((c for c in graph.constraints.values()
+                   if c.constraint_type == _CT.FIXED and c.anchor_a.item_id == item.item_id),
+                  None)
+    if target is None:
+        raise OperationRefused(
+            "not_locked", "The object's position is not locked; nothing to change."
+        )
+    command = RemoveConstraintCommand(graph, target)
+    ctx.command_manager.execute(command)
+    ctx.scene.update_dimension_lines()
+    refresh = getattr(item, "refresh_lock_badge", None)
+    if callable(refresh):
+        refresh()
+    return {
+        "action": "unlock_object_position",
+        "undo_description": command.description,
+        "item_id": item_id,
+        "constraint_id": str(target.constraint_id),
+    }

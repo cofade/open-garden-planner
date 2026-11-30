@@ -26,8 +26,7 @@ from PyQt6.QtWidgets import (
     QVBoxLayout,
 )
 
-from open_garden_planner.core.commands import AddConstraintCommand
-from open_garden_planner.core.constraints import AnchorRef, ConstraintGraph, ConstraintType
+from open_garden_planner.core.constraints import ConstraintGraph, ConstraintType
 from open_garden_planner.core.i18n import LocalizedNumber, format_decimal
 from open_garden_planner.core.measure_snapper import (
     AnchorPoint,
@@ -44,6 +43,24 @@ if TYPE_CHECKING:
     from open_garden_planner.ui.canvas.canvas_view import CanvasView
 
 _log = logging.getLogger(__name__)
+
+#: The tools whose dialog answer is the constraint's length (#819: the other
+#: two-anchor tools pass no value, the relation itself is the target).
+_LENGTH_TOOL_TYPES = frozenset({
+    ConstraintType.DISTANCE,
+    ConstraintType.HORIZONTAL_DISTANCE,
+    ConstraintType.VERTICAL_DISTANCE,
+})
+
+
+def _log_refusal(refused: Exception) -> None:
+    """A refusal the tool has no message for: the gesture ends with nothing pushed.
+
+    The tools guard the obvious cases before calling (the same anchor twice, a
+    missing item id), so this is a picking corner case, logged, never raised: an
+    exception escaping a Qt event handler aborts the app.
+    """
+    _log.info("Constraint not created: %s", refused)
 
 # Visual constants
 ANCHOR_INDICATOR_RADIUS = 6.0
@@ -368,7 +385,7 @@ class ConstraintTool(BaseTool):
         anchor_b: AnchorPoint,
         target_distance: float,
     ) -> None:
-        """Create a constraint via the command pattern."""
+        """Create the constraint through the shared ``add_constraint`` body (#819)."""
         scene = self._view.scene()
         if not scene:
             return
@@ -378,28 +395,15 @@ class ConstraintTool(BaseTool):
         ):
             return
 
-        ref_a = AnchorRef(
-            item_id=anchor_a.item.item_id,
-            anchor_type=anchor_a.anchor_type,
-            anchor_index=anchor_a.anchor_index,
+        refused = self._view.apply_constraint(
+            self._CONSTRAINT_TYPE,
+            anchor_a,
+            anchor_b,
+            value=target_distance if self._CONSTRAINT_TYPE in _LENGTH_TOOL_TYPES else None,
         )
-        ref_b = AnchorRef(
-            item_id=anchor_b.item.item_id,
-            anchor_type=anchor_b.anchor_type,
-            anchor_index=anchor_b.anchor_index,
-        )
-
-        from open_garden_planner.core.reference_points import is_attached_reference_point
-
-        if is_attached_reference_point(anchor_a.item) or is_attached_reference_point(anchor_b.item):
-            from open_garden_planner.ui.reference_points import attachment_constraint_message
-
-            self._view.set_status_message(attachment_constraint_message())
+        if refused is None:
             return
-
-        if not self._view.is_constraint_feasible(
-            ref_a, ref_b, target_distance, self._CONSTRAINT_TYPE
-        ):
+        if refused.code == "not_feasible":
             QMessageBox.warning(
                 self._view,
                 QCoreApplication.translate("ConstraintTool", "Conflicting Constraint"),
@@ -410,15 +414,7 @@ class ConstraintTool(BaseTool):
                 ),
             )
             return
-
-        command = AddConstraintCommand(
-            graph=scene.constraint_graph,
-            anchor_a=ref_a,
-            anchor_b=ref_b,
-            target_distance=target_distance,
-            constraint_type=self._CONSTRAINT_TYPE,
-        )
-        self._view._execute_constraint_with_solve(command)
+        _log_refusal(refused)
 
     def mouse_move(self, _event: QMouseEvent, scene_pos: QPointF) -> bool:
         self._show_anchor_indicators(scene_pos)
@@ -661,52 +657,14 @@ class CoincidentConstraintTool(ConstraintTool):
             edge.item, "item_id"
         ):
             return
-
-        ref_a = AnchorRef(
-            item_id=self._anchor_a.item.item_id,
-            anchor_type=self._anchor_a.anchor_type,
-            anchor_index=self._anchor_a.anchor_index,
+        start = AnchorPoint(point=edge.p1_scene, anchor_type=edge.anchor_type,
+                            item=edge.item, anchor_index=edge.idx_start)
+        end = AnchorPoint(point=edge.p2_scene, anchor_type=edge.anchor_type,
+                          item=edge.item, anchor_index=edge.idx_end)
+        refused = self._view.apply_constraint(
+            ConstraintType.POINT_ON_EDGE, self._anchor_a, start, end
         )
-        ref_b = AnchorRef(
-            item_id=edge.item.item_id,
-            anchor_type=edge.anchor_type,
-            anchor_index=edge.idx_start,
-        )
-        ref_c = AnchorRef(
-            item_id=edge.item.item_id,
-            anchor_type=edge.anchor_type,
-            anchor_index=edge.idx_end,
-        )
-
-        if not self._view.is_constraint_feasible(
-            ref_a, ref_b, 0.0, ConstraintType.POINT_ON_EDGE, anchor_c=ref_c
-        ):
-            QMessageBox.warning(
-                self._view,
-                QCoreApplication.translate(
-                    "CoincidentConstraintTool", "Conflicting Constraint"
-                ),
-                QCoreApplication.translate(
-                    "CoincidentConstraintTool",
-                    "This constraint conflicts with existing constraints "
-                    "and cannot be applied. The existing constraints are unchanged.",
-                ),
-            )
-            return
-
-        scene = self._view.scene()
-        if not scene:
-            return
-
-        command = AddConstraintCommand(
-            graph=scene.constraint_graph,
-            anchor_a=ref_a,
-            anchor_b=ref_b,
-            target_distance=0.0,
-            constraint_type=ConstraintType.POINT_ON_EDGE,
-            anchor_c=ref_c,
-        )
-        self._view._execute_constraint_with_solve(command)
+        self._report_coincident_refusal(refused)
 
     def _apply_point_on_circle(self) -> None:
         """Create a POINT_ON_CIRCLE constraint for the currently hovered circle."""
@@ -719,21 +677,17 @@ class CoincidentConstraintTool(ConstraintTool):
             circle.item, "item_id"
         ):
             return
-
-        ref_a = AnchorRef(
-            item_id=self._anchor_a.item.item_id,
-            anchor_type=self._anchor_a.anchor_type,
-            anchor_index=self._anchor_a.anchor_index,
+        centre = AnchorPoint(point=circle.center_scene, anchor_type=_AnchorType.CENTER,
+                             item=circle.item, anchor_index=0)
+        refused = self._view.apply_constraint(
+            ConstraintType.POINT_ON_CIRCLE, self._anchor_a, centre
         )
-        ref_b = AnchorRef(
-            item_id=circle.item.item_id,
-            anchor_type=_AnchorType.CENTER,
-            anchor_index=0,
-        )
+        self._report_coincident_refusal(refused)
 
-        if not self._view.is_constraint_feasible(
-            ref_a, ref_b, circle.radius, ConstraintType.POINT_ON_CIRCLE
-        ):
+    def _report_coincident_refusal(self, refused) -> None:
+        if refused is None:
+            return
+        if refused.code == "not_feasible":
             QMessageBox.warning(
                 self._view,
                 QCoreApplication.translate(
@@ -746,19 +700,7 @@ class CoincidentConstraintTool(ConstraintTool):
                 ),
             )
             return
-
-        scene = self._view.scene()
-        if not scene:
-            return
-
-        command = AddConstraintCommand(
-            graph=scene.constraint_graph,
-            anchor_a=ref_a,
-            anchor_b=ref_b,
-            target_distance=circle.radius,
-            constraint_type=ConstraintType.POINT_ON_CIRCLE,
-        )
-        self._view._execute_constraint_with_solve(command)
+        _log_refusal(refused)
 
     def _update_preview(self, end_pos: QPointF) -> None:
         """Show coincident preview, 'On Edge' label, or 'On Circle' label."""
@@ -1403,36 +1345,15 @@ class AngleConstraintTool(BaseTool):
         anchor_c: AnchorPoint,
         target_deg: float,
     ) -> None:
-        """Create an angle constraint via the command pattern."""
+        """Create the angle constraint through the shared ``add_constraint`` body."""
         scene = self._view.scene()
         if not scene:
             return
-
-        ref_a = AnchorRef(
-            item_id=anchor_a.item.item_id,
-            anchor_type=anchor_a.anchor_type,
-            anchor_index=anchor_a.anchor_index,
+        refused = self._view.apply_constraint(
+            ConstraintType.ANGLE, anchor_a, anchor_b, anchor_c, value=target_deg
         )
-        ref_b = AnchorRef(
-            item_id=anchor_b.item.item_id,
-            anchor_type=anchor_b.anchor_type,
-            anchor_index=anchor_b.anchor_index,
-        )
-        ref_c = AnchorRef(
-            item_id=anchor_c.item.item_id,
-            anchor_type=anchor_c.anchor_type,
-            anchor_index=anchor_c.anchor_index,
-        )
-
-        command = AddConstraintCommand(
-            graph=scene.constraint_graph,
-            anchor_a=ref_a,
-            anchor_b=ref_b,
-            target_distance=target_deg,
-            constraint_type=ConstraintType.ANGLE,
-            anchor_c=ref_c,
-        )
-        self._view._execute_constraint_with_solve(command)
+        if refused is not None:
+            _log_refusal(refused)
 
     def mouse_move(self, _event: QMouseEvent, scene_pos: QPointF) -> bool:
         self._show_anchor_indicators(scene_pos)
@@ -1697,10 +1618,10 @@ class SymmetryConstraintTool(BaseTool):
         anchor_b: AnchorPoint,
         axis: str,
     ) -> None:
-        """Create a symmetry constraint via the command pattern.
+        """Create the symmetry constraint through the shared ``add_constraint`` body.
 
-        The axis position is set to the midpoint between the two anchors
-        at creation time, so the constraint is immediately satisfied.
+        The axis is set to the midpoint between the two anchors at creation time
+        (by the operation), so the constraint is immediately satisfied.
         """
         scene = self._view.scene()
         if not scene:
@@ -1709,34 +1630,13 @@ class SymmetryConstraintTool(BaseTool):
             anchor_b.item, "item_id"
         ):
             return
-
-        # Compute axis coordinate from the midpoint at creation time
-        if axis == "H":
-            axis_pos = (anchor_a.point.y() + anchor_b.point.y()) / 2.0
-            constraint_type = ConstraintType.SYMMETRY_HORIZONTAL
-        else:
-            axis_pos = (anchor_a.point.x() + anchor_b.point.x()) / 2.0
-            constraint_type = ConstraintType.SYMMETRY_VERTICAL
-
-        ref_a = AnchorRef(
-            item_id=anchor_a.item.item_id,
-            anchor_type=anchor_a.anchor_type,
-            anchor_index=anchor_a.anchor_index,
+        constraint_type = (
+            ConstraintType.SYMMETRY_HORIZONTAL if axis == "H"
+            else ConstraintType.SYMMETRY_VERTICAL
         )
-        ref_b = AnchorRef(
-            item_id=anchor_b.item.item_id,
-            anchor_type=anchor_b.anchor_type,
-            anchor_index=anchor_b.anchor_index,
-        )
-
-        command = AddConstraintCommand(
-            graph=scene.constraint_graph,
-            anchor_a=ref_a,
-            anchor_b=ref_b,
-            target_distance=axis_pos,
-            constraint_type=constraint_type,
-        )
-        self._view._execute_constraint_with_solve(command)
+        refused = self._view.apply_constraint(constraint_type, anchor_a, anchor_b)
+        if refused is not None:
+            _log_refusal(refused)
 
     def mouse_move(self, _event: QMouseEvent, scene_pos: QPointF) -> bool:
         self._show_anchor_indicators(scene_pos)
@@ -1799,6 +1699,7 @@ def _plan_edge_rotation(
     Keep the established second-edge preference, including the first-edge
     fallback for existing orientation chains. A chain is one rotation group:
     any FIXED member pins it. Try the other group before refusing the edit.
+    Returns ``None`` when neither can turn; it opens no window (#819).
     """
     from open_garden_planner.ui.canvas.geometry_apply import apply_rotation
 
@@ -1831,17 +1732,7 @@ def _plan_edge_rotation(
             old_angle = item.rotation()
             changes.append((item, old_angle, old_angle + delta, apply_rotation))
         return moving.rotation() + delta, changes
-
-    QMessageBox.warning(
-        view,
-        QCoreApplication.translate("ConstraintTools", "Constraint cannot be applied"),
-        QCoreApplication.translate(
-            "ConstraintTools",
-            "The selected edges cannot be aligned without changing a locked object "
-            "or an existing orientation constraint. Unlock an object or remove "
-            "the conflicting constraint first.",
-        ),
-    )
+    # The caller refuses ("rotation_blocked"); the tool shows the message (#819).
     return None
 
 
@@ -2421,86 +2312,13 @@ class EdgeLengthConstraintTool(BaseTool):
         target_cm = dialog.distance_cm()
         if not hasattr(edge.item, "item_id"):
             return True
-        ref_a = AnchorRef(
-            item_id=p1.item.item_id,
-            anchor_type=p1.anchor_type,
-            anchor_index=p1.anchor_index,
-        )
-        ref_b = AnchorRef(
-            item_id=p2.item.item_id,
-            anchor_type=p2.anchor_type,
-            anchor_index=p2.anchor_index,
-        )
-        command = AddConstraintCommand(
-            graph=scene.constraint_graph,
-            anchor_a=ref_a,
-            anchor_b=ref_b,
-            target_distance=target_cm,
-            constraint_type=ConstraintType.EDGE_LENGTH,
-        )
-        # Rectangles cannot deform in the vertex solver. Probe the proposed
-        # canonical size before feasibility, then bundle the same applier on
-        # the graph command. Restore exact geometry on refusal or probe errors.
-        from open_garden_planner.ui.canvas.geometry_apply import (
-            apply_rect_like_geometry,
-            capture_rect_like_geometry,
-        )
-        from open_garden_planner.ui.canvas.items import RectangleItem
-
-        is_rectangle = isinstance(edge.item, RectangleItem)
-        feasible = False
+        # The shared body probes a rectangle's proposed size (restoring its exact
+        # geometry on refusal or on a probe error) and solves a polygon (#819).
         try:
-            if is_rectangle:
-                original_geometry = capture_rect_like_geometry(edge.item)
-                equal_dimensions = []
-                for c in scene.constraint_graph.constraints.values():
-                    if c.constraint_type != ConstraintType.EQUAL:
-                        continue
-                    for ref in (c.anchor_a, c.anchor_b):
-                        if ref.item_id != edge.item.item_id:
-                            continue
-                        candidate = next((a for a in get_anchor_points(edge.item)
-                                          if a.anchor_type == ref.anchor_type
-                                          and a.anchor_index == ref.anchor_index), None)
-                        if candidate is not None:
-                            equal_dimensions.append((candidate, _compute_equal_dimension(candidate)))
-                old_size, apply_size = _build_equal_resize_fn(edge.item, edge.anchor_type)
-                # No event loop or modal callback may observe this proposal.
-                try:
-                    if old_size is not None and apply_size is not None:
-                        command._item_rotations = [(edge.item, old_size, target_cm, apply_size)]
-                        apply_size(edge.item, target_cm)
-                        pos = edge.item.pos()
-                        violates_fixed = any(
-                            c.constraint_type == ConstraintType.FIXED
-                            and c.anchor_a.item_id == edge.item.item_id
-                            and (abs(pos.x() - c.target_x) > 1e-9
-                                 or abs(pos.y() - c.target_y) > 1e-9)
-                            for c in scene.constraint_graph.constraints.values()
-                            if c.target_x is not None and c.target_y is not None
-                        )
-                        # EQUAL is skipped by the solver. Refuse a changed shared
-                        # dimension; unrelated equal dimensions remain valid.
-                        violates_equal = any(
-                            before != _compute_equal_dimension(candidate)
-                            for candidate, before in equal_dimensions
-                        )
-                        feasible = (
-                            not violates_fixed and not violates_equal
-                            and self._view.is_constraint_feasible(
-                                ref_a, ref_b, target_cm, ConstraintType.EDGE_LENGTH
-                            )
-                            and self._view._resolve_constraint_conflicts(
-                                command, allow_override=False
-                            )
-                        )
-                finally:
-                    apply_rect_like_geometry(edge.item, original_geometry)
-            else:
-                feasible = self._view.is_constraint_feasible(
-                    ref_a, ref_b, target_cm, ConstraintType.EDGE_LENGTH
-                )
-            if not feasible:
+            refused = self._view.apply_constraint(
+                ConstraintType.EDGE_LENGTH, edge, value=target_cm
+            )
+            if refused is not None and refused.code == "not_feasible":
                 QMessageBox.warning(
                     self._view,
                     QCoreApplication.translate(
@@ -2511,8 +2329,8 @@ class EdgeLengthConstraintTool(BaseTool):
                         "This constraint conflicts with existing constraints and cannot be applied. The existing constraints are unchanged.",
                     ),
                 )
-                return True
-            self._view._execute_constraint_with_solve(command, conflicts_checked=is_rectangle)
+            elif refused is not None:
+                _log_refusal(refused)
         finally:
             self._reset()
         return True
@@ -2733,9 +2551,7 @@ class EqualConstraintTool(BaseTool):
         return True
 
     def _create_equal_constraint(self, anchor_a, anchor_b) -> None:
-        from open_garden_planner.core.commands import AddConstraintCommand
-        from open_garden_planner.core.constraints import AnchorRef, ConstraintType
-
+        """Make B's size equal A's through the shared ``add_constraint`` body (#819)."""
         scene = self._view.scene()
         if not scene:
             return
@@ -2743,9 +2559,10 @@ class EqualConstraintTool(BaseTool):
             anchor_b.item, "item_id"
         ):
             return
-
-        dim_a = _compute_equal_dimension(anchor_a)
-        if dim_a is None:
+        refused = self._view.apply_constraint(ConstraintType.EQUAL, anchor_a, anchor_b)
+        if refused is None:
+            return
+        if refused.code == "no_dimension":
             QMessageBox.warning(
                 self._view,
                 QCoreApplication.translate(
@@ -2757,39 +2574,7 @@ class EqualConstraintTool(BaseTool):
                 ),
             )
             return
-
-        ref_a = AnchorRef(
-            item_id=anchor_a.item.item_id,
-            anchor_type=anchor_a.anchor_type,
-            anchor_index=anchor_a.anchor_index,
-        )
-        ref_b = AnchorRef(
-            item_id=anchor_b.item.item_id,
-            anchor_type=anchor_b.anchor_type,
-            anchor_index=anchor_b.anchor_index,
-        )
-
-        # Resize item B to match item A's dimension
-        old_size_b, apply_fn = _build_equal_resize_fn(
-            anchor_b.item, anchor_b.anchor_type
-        )
-        item_sizes: list = []
-        if (
-            apply_fn is not None
-            and old_size_b is not None
-            and abs(dim_a - old_size_b) > 0.01
-        ):
-            item_sizes = [(anchor_b.item, old_size_b, dim_a, apply_fn)]
-
-        command = AddConstraintCommand(
-            graph=scene.constraint_graph,
-            anchor_a=ref_a,
-            anchor_b=ref_b,
-            target_distance=dim_a,
-            constraint_type=ConstraintType.EQUAL,
-            item_rotations=item_sizes,
-        )
-        self._view._execute_constraint_with_solve(command)
+        _log_refusal(refused)
 
     def mouse_move(self, _event: QMouseEvent, scene_pos: QPointF) -> bool:
         self._show_edge_indicators(scene_pos)
@@ -3013,19 +2798,19 @@ class ParallelConstraintTool(BaseTool):
         return True
 
     def _create_parallel_constraint(self, edge_a, edge_b) -> None:
-        import math as _math  # noqa: F401
+        """Make the edges parallel through the shared ``add_constraint`` body (#819).
 
-        from open_garden_planner.core.commands import AddConstraintCommand
-        from open_garden_planner.core.constraints import AnchorRef, ConstraintType
-
+        Two edges of one polygon deform it (one vertex moves); two objects turn.
+        """
         scene = self._view.scene()
         if not scene:
             return
         if not hasattr(edge_a.item, "item_id") or not hasattr(edge_b.item, "item_id"):
             return
-
-        alpha_a = _compute_edge_scene_angle(edge_a)
-        if alpha_a is None:
+        refused = self._view.apply_constraint(ConstraintType.PARALLEL, edge_a, edge_b)
+        if refused is None:
+            return
+        if refused.code == "no_edge_angle_a":
             QMessageBox.warning(
                 self._view,
                 QCoreApplication.translate(
@@ -3037,9 +2822,7 @@ class ParallelConstraintTool(BaseTool):
                 ),
             )
             return
-
-        alpha_b = _compute_edge_scene_angle(edge_b)
-        if alpha_b is None:
+        if refused.code == "no_edge_angle_b":
             QMessageBox.warning(
                 self._view,
                 QCoreApplication.translate(
@@ -3051,39 +2834,7 @@ class ParallelConstraintTool(BaseTool):
                 ),
             )
             return
-
-        # Intra-object: use one-time vertex deformation (not an ANGLE constraint).
-        if edge_a.item.item_id == edge_b.item.item_id:
-            _create_intraobject_parallel_from_edges(self._view, edge_a, edge_b)
-            return
-
-        plan = _plan_edge_rotation(
-            self._view, edge_a, edge_b, alpha_a, alpha_b, perpendicular=False,
-        )
-        if plan is None:
-            return
-        target_rotation, item_rotations = plan
-
-        ref_a = AnchorRef(
-            item_id=edge_a.item.item_id,
-            anchor_type=edge_a.anchor_type,
-            anchor_index=edge_a.anchor_index,
-        )
-        ref_b = AnchorRef(
-            item_id=edge_b.item.item_id,
-            anchor_type=edge_b.anchor_type,
-            anchor_index=edge_b.anchor_index,
-        )
-
-        command = AddConstraintCommand(
-            graph=scene.constraint_graph,
-            anchor_a=ref_a,
-            anchor_b=ref_b,
-            target_distance=target_rotation,
-            constraint_type=ConstraintType.PARALLEL,
-            item_rotations=item_rotations,
-        )
-        self._view._execute_constraint_with_solve(command)
+        _report_orientation_refusal(self._view, refused, perpendicular=False)
 
     def mouse_move(self, _event: QMouseEvent, scene_pos: QPointF) -> bool:
         self._show_edge_indicators(scene_pos)
@@ -3313,19 +3064,19 @@ class PerpendicularConstraintTool(BaseTool):
         return True
 
     def _create_perpendicular_constraint(self, edge_a, edge_b) -> None:
-        import math as _math  # noqa: F401
+        """Make the edges perpendicular through the shared ``add_constraint`` body (#819).
 
-        from open_garden_planner.core.commands import AddConstraintCommand
-        from open_garden_planner.core.constraints import AnchorRef, ConstraintType
-
+        Two adjacent edges of one polygon become an ANGLE(90) constraint.
+        """
         scene = self._view.scene()
         if not scene:
             return
         if not hasattr(edge_a.item, "item_id") or not hasattr(edge_b.item, "item_id"):
             return
-
-        alpha_a = _compute_edge_scene_angle(edge_a)
-        if alpha_a is None:
+        refused = self._view.apply_constraint(ConstraintType.PERPENDICULAR, edge_a, edge_b)
+        if refused is None:
+            return
+        if refused.code == "no_edge_angle_a":
             QMessageBox.warning(
                 self._view,
                 QCoreApplication.translate(
@@ -3337,9 +3088,7 @@ class PerpendicularConstraintTool(BaseTool):
                 ),
             )
             return
-
-        alpha_b = _compute_edge_scene_angle(edge_b)
-        if alpha_b is None:
+        if refused.code == "no_edge_angle_b":
             QMessageBox.warning(
                 self._view,
                 QCoreApplication.translate(
@@ -3351,40 +3100,7 @@ class PerpendicularConstraintTool(BaseTool):
                 ),
             )
             return
-
-        # Intra-object: rotating the whole item would shift both edges equally.
-        # Instead, deform the polygon vertices via an ANGLE(90°) constraint.
-        if edge_a.item.item_id == edge_b.item.item_id:
-            _create_intraobject_angle_from_edges(self._view, edge_a, edge_b, 90.0)
-            return
-
-        plan = _plan_edge_rotation(
-            self._view, edge_a, edge_b, alpha_a, alpha_b, perpendicular=True,
-        )
-        if plan is None:
-            return
-        target_rotation, item_rotations = plan
-
-        ref_a = AnchorRef(
-            item_id=edge_a.item.item_id,
-            anchor_type=edge_a.anchor_type,
-            anchor_index=edge_a.anchor_index,
-        )
-        ref_b = AnchorRef(
-            item_id=edge_b.item.item_id,
-            anchor_type=edge_b.anchor_type,
-            anchor_index=edge_b.anchor_index,
-        )
-
-        command = AddConstraintCommand(
-            graph=scene.constraint_graph,
-            anchor_a=ref_a,
-            anchor_b=ref_b,
-            target_distance=target_rotation,
-            constraint_type=ConstraintType.PERPENDICULAR,
-            item_rotations=item_rotations,
-        )
-        self._view._execute_constraint_with_solve(command)
+        _report_orientation_refusal(self._view, refused, perpendicular=True)
 
     def mouse_move(self, _event: QMouseEvent, scene_pos: QPointF) -> bool:
         self._show_edge_indicators(scene_pos)
@@ -3409,41 +3125,28 @@ class PerpendicularConstraintTool(BaseTool):
         self._reset()
 
 
-# ─── Intra-object edge helper ────────────────────────────────────────────────
+# ─── Orientation refusals ────────────────────────────────────────────────────
 
 
-def _create_intraobject_angle_from_edges(view, edge_a, edge_b, target_deg: float) -> None:
-    """Convert an intra-polygon edge relationship to an ANGLE constraint.
+def _report_orientation_refusal(view, refused, *, perpendicular: bool) -> None:
+    """Show what a parallel/perpendicular refusal showed before #819.
 
-    Works for PolygonItem (CORNER anchors) and PolylineItem (ENDPOINT anchors).
-    Finds the shared vertex between the two adjacent edges by midpoint proximity,
-    then delegates to _execute_constraint_with_solve (vertex-deformation path).
+    The planning moved into ``ui.operations.constraints``; the messages, in their
+    original translation contexts, stay with the tools.
     """
-    import math as _imath
-
-    from open_garden_planner.core.commands import AddConstraintCommand
-    from open_garden_planner.core.constraints import AnchorRef, ConstraintType
-    from open_garden_planner.core.measure_snapper import AnchorType
-
-    item = edge_a.item
-    scene = view.scene()
-    if not scene:
-        return
-
-    # Resolve item type → vertex accessor
-    if hasattr(item, "polygon") and callable(item.polygon):
-        pg = item.polygon()
-        n = pg.count()
-        vtype = AnchorType.CORNER
-        def _get_v(i: int):
-            return item.mapToScene(pg.at(i))
-    elif hasattr(item, "points"):
-        pts = item.points
-        n = len(pts)
-        vtype = AnchorType.ENDPOINT
-        def _get_v(i: int):
-            return item.mapToScene(pts[i])
-    else:
+    code = refused.code
+    if code == "rotation_blocked":
+        QMessageBox.warning(
+            view,
+            QCoreApplication.translate("ConstraintTools", "Constraint cannot be applied"),
+            QCoreApplication.translate(
+                "ConstraintTools",
+                "The selected edges cannot be aligned without changing a locked object "
+                "or an existing orientation constraint. Unlock an object or remove "
+                "the conflicting constraint first.",
+            ),
+        )
+    elif code == "intraobject_unsupported":
         QMessageBox.information(
             view,
             QCoreApplication.translate("ConstraintTool", "Constraint"),
@@ -3452,38 +3155,7 @@ def _create_intraobject_angle_from_edges(view, edge_a, edge_b, target_deg: float
                 "Intra-object edge constraints are only supported for polygons and polylines.",
             ),
         )
-        return
-
-    if n < 3:
-        return
-
-    # Match each edge anchor to its polygon-edge index by midpoint proximity.
-    # anchor_index is unreliable for rectangle EDGE_* anchors (set to None),
-    # so geometry-based matching is used for all item types.
-    def _edge_idx(anchor) -> int:
-        best, best_d = 0, float("inf")
-        for i in range(n):
-            p1, p2 = _get_v(i), _get_v((i + 1) % n)
-            mid_x = (p1.x() + p2.x()) / 2
-            mid_y = (p1.y() + p2.y()) / 2
-            d = _imath.hypot(anchor.point.x() - mid_x, anchor.point.y() - mid_y)
-            if d < best_d:
-                best_d, best = d, i
-        return best
-
-    i_a = _edge_idx(edge_a)
-    i_b = _edge_idx(edge_b)
-
-    if i_a == i_b:
-        return  # Same edge (guard already prevents this, but be safe)
-
-    # Adjacent edges share exactly one vertex.
-    # Edge i: vertex[i] → vertex[(i+1) % n]
-    if (i_a + 1) % n == i_b:
-        p1_idx, v_idx, p2_idx = i_a, (i_a + 1) % n, (i_b + 1) % n
-    elif (i_b + 1) % n == i_a:
-        p1_idx, v_idx, p2_idx = (i_a + 1) % n, i_a, i_b
-    else:
+    elif code == "not_adjacent":
         QMessageBox.information(
             view,
             QCoreApplication.translate("ConstraintTool", "Constraint"),
@@ -3492,73 +3164,7 @@ def _create_intraobject_angle_from_edges(view, edge_a, edge_b, target_deg: float
                 "Please select two adjacent (connected) edges of the same polygon.",
             ),
         )
-        return
-
-    uid = item.item_id
-    ref_a = AnchorRef(item_id=uid, anchor_type=vtype, anchor_index=p1_idx)
-    ref_b = AnchorRef(item_id=uid, anchor_type=vtype, anchor_index=v_idx)
-    ref_c = AnchorRef(item_id=uid, anchor_type=vtype, anchor_index=p2_idx)
-
-    command = AddConstraintCommand(
-        graph=scene.constraint_graph,
-        anchor_a=ref_a,
-        anchor_b=ref_b,
-        target_distance=target_deg,
-        constraint_type=ConstraintType.ANGLE,
-        anchor_c=ref_c,
-    )
-    view._execute_constraint_with_solve(command)
-
-
-def _create_intraobject_parallel_from_edges(view, edge_a, edge_b) -> None:
-    """Make two non-adjacent edges of the same polygon parallel via vertex deformation.
-
-    Rotates the end-vertex of edge B around its start-vertex by the angle delta
-    that aligns edge B's direction with edge A's direction.  The deformation is
-    pushed as a MoveVertexCommand so it is fully undoable.
-
-    Adjacent edges are rejected with an informational message because making
-    adjacent edges parallel would collapse the shared vertex (180° corner).
-    """
-    import math as _imath
-
-    from PyQt6.QtCore import QPointF
-
-    from open_garden_planner.core.commands import AddConstraintCommand
-    from open_garden_planner.core.constraints import AnchorRef, ConstraintType
-
-    item = edge_a.item
-    scene = view.scene()
-    if not scene:
-        return
-
-    # Resolve item type → vertex access
-    if hasattr(item, "polygon") and callable(item.polygon):
-        pg = item.polygon()
-        n = pg.count()
-        def _get_v(i: int) -> QPointF:
-            return item.mapToScene(pg.at(i))
-        def _local(i: int) -> QPointF:
-            return pg.at(i)
-    elif hasattr(item, "points"):
-        pts = item.points
-        n = len(pts)
-        def _get_v(i: int) -> QPointF:
-            return item.mapToScene(pts[i])
-        def _local(i: int) -> QPointF:
-            return QPointF(pts[i])
-    else:
-        QMessageBox.information(
-            view,
-            QCoreApplication.translate("ConstraintTool", "Constraint"),
-            QCoreApplication.translate(
-                "ConstraintTool",
-                "Intra-object edge constraints are only supported for polygons and polylines.",
-            ),
-        )
-        return
-
-    if n < 4:
+    elif code == "too_few_vertices" and not perpendicular:
         QMessageBox.information(
             view,
             QCoreApplication.translate("ConstraintTool", "Parallel Constraint"),
@@ -3568,28 +3174,7 @@ def _create_intraobject_parallel_from_edges(view, edge_a, edge_b) -> None:
                 "between non-adjacent edges.",
             ),
         )
-        return
-
-    # Match each edge anchor to its polygon-edge index by midpoint proximity
-    def _edge_idx(anchor) -> int:
-        best, best_d = 0, float("inf")
-        for i in range(n):
-            p1, p2 = _get_v(i), _get_v((i + 1) % n)
-            mid_x = (p1.x() + p2.x()) / 2
-            mid_y = (p1.y() + p2.y()) / 2
-            d = _imath.hypot(anchor.point.x() - mid_x, anchor.point.y() - mid_y)
-            if d < best_d:
-                best_d, best = d, i
-        return best
-
-    i_a = _edge_idx(edge_a)
-    i_b = _edge_idx(edge_b)
-
-    if i_a == i_b:
-        return  # Same edge; already guarded upstream
-
-    # Adjacent edges share a vertex — making them parallel collapses that vertex
-    if (i_a + 1) % n == i_b or (i_b + 1) % n == i_a:
+    elif code == "adjacent_edges":
         QMessageBox.information(
             view,
             QCoreApplication.translate("ConstraintTool", "Parallel Constraint"),
@@ -3599,59 +3184,10 @@ def _create_intraobject_parallel_from_edges(view, edge_a, edge_b) -> None:
                 "To set a specific corner angle, use the Angle constraint tool.",
             ),
         )
-        return
-
-    # Scene positions of the four relevant vertices
-    p_a1 = _get_v(i_a)
-    p_a2 = _get_v((i_a + 1) % n)
-    p_b1 = _get_v(i_b)
-    p_b2 = _get_v((i_b + 1) % n)
-
-    da_x = p_a2.x() - p_a1.x()
-    da_y = p_a2.y() - p_a1.y()
-    db_x = p_b2.x() - p_b1.x()
-    db_y = p_b2.y() - p_b1.y()
-
-    if _imath.hypot(da_x, da_y) < 1e-9 or _imath.hypot(db_x, db_y) < 1e-9:
-        return  # Degenerate edge
-
-    # Rotation delta from edge B direction to edge A direction,
-    # normalised to (-π/2, π/2] so we pick the shorter arc (parallel = 0° or 180°)
-    delta = _imath.atan2(da_y, da_x) - _imath.atan2(db_y, db_x)
-    while delta > _imath.pi / 2:
-        delta -= _imath.pi
-    while delta <= -_imath.pi / 2:
-        delta += _imath.pi
-
-    if abs(delta) < 1e-6:
-        return  # Already parallel
-
-    # Rotate p_b2 around p_b1 by delta (preserves edge length, aligns direction)
-    cos_d, sin_d = _imath.cos(delta), _imath.sin(delta)
-    rel_x = p_b2.x() - p_b1.x()
-    rel_y = p_b2.y() - p_b1.y()
-    new_b2_scene = QPointF(
-        p_b1.x() + cos_d * rel_x - sin_d * rel_y,
-        p_b1.y() + sin_d * rel_x + cos_d * rel_y,
-    )
-
-    vertex_idx = (i_b + 1) % n
-    old_local = _local(vertex_idx)
-    new_local = item.mapFromScene(new_b2_scene)
-
-    uid = item.item_id
-    ref_a = AnchorRef(item_id=uid, anchor_type=edge_a.anchor_type, anchor_index=edge_a.anchor_index)
-    ref_b = AnchorRef(item_id=uid, anchor_type=edge_b.anchor_type, anchor_index=edge_b.anchor_index)
-
-    cmd = AddConstraintCommand(
-        graph=scene.constraint_graph,
-        anchor_a=ref_a,
-        anchor_b=ref_b,
-        target_distance=getattr(item, "rotation_angle", 0.0),
-        constraint_type=ConstraintType.PARALLEL,
-    )
-    cmd._vertex_moves = [(item, vertex_idx, old_local, new_local)]
-    scene.get_command_manager().execute(cmd)
+    else:
+        # The same edge, a degenerate edge, edges already parallel, or a triangle's
+        # corner: the tools ended these gestures silently before #819 too.
+        _log_refusal(refused)
 
 
 # ─── Fix in place constraint ──────────────────────────────────────────────────
@@ -3721,32 +3257,15 @@ class FixedConstraintTool(BaseTool):
         if hit is None:
             return True
 
-        item_id = hit.item_id
-        graph = scene.constraint_graph
-
-        from open_garden_planner.core.constraints import ConstraintType as _CT
-
-        # Prevent double-fixing the same item
-        for c in graph.constraints.values():
-            if c.constraint_type == _CT.FIXED and c.anchor_a.item_id == item_id:
-                return True
-
-        pos = hit.pos()
-        from open_garden_planner.core.commands import AddConstraintCommand
-        from open_garden_planner.core.constraints import AnchorRef, ConstraintType
         from open_garden_planner.core.measure_snapper import AnchorType
 
-        ref = AnchorRef(item_id=item_id, anchor_type=AnchorType.CENTER, anchor_index=0)
-        command = AddConstraintCommand(
-            graph=graph,
-            anchor_a=ref,
-            anchor_b=ref,
-            target_distance=0.0,
-            constraint_type=ConstraintType.FIXED,
-            target_x=pos.x(),
-            target_y=pos.y(),
+        # An already fixed item is ignored silently ("already_locked"), as before.
+        refused = self._view.apply_constraint(
+            ConstraintType.FIXED,
+            AnchorPoint(point=hit.pos(), anchor_type=AnchorType.CENTER, item=hit),
         )
-        self._view._execute_constraint_with_solve(command)
+        if refused is not None and refused.code != "already_locked":
+            _log_refusal(refused)
         return True
 
     def mouse_move(self, _event: QMouseEvent, scene_pos: QPointF) -> bool:

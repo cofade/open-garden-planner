@@ -2770,6 +2770,9 @@ class GardenPlannerApp(QMainWindow):
         self.constraints_panel.constraint_delete_requested.connect(
             self._on_constraint_delete_requested
         )
+        self.constraints_panel.constraints_delete_requested.connect(
+            self._on_constraints_delete_requested
+        )
         constraints_collapsible = CollapsiblePanel(
             self.tr("Constraints"), self.constraints_panel, expanded=False
         )
@@ -5095,24 +5098,40 @@ class GardenPlannerApp(QMainWindow):
         self.constraints_panel.refresh()
 
     def _on_constraint_delete_requested(self, constraint_id: object) -> None:
-        """Handle constraint delete from constraints panel.
+        """Handle a row's delete in the constraints panel (one undo step).
 
         Args:
             constraint_id: UUID of the constraint to delete
         """
+        self._on_constraints_delete_requested([constraint_id])
+
+    def _on_constraints_delete_requested(self, constraint_ids: list) -> None:
+        """Remove constraints from the panel as ONE undo step (#819).
+
+        The body is the agent's ``remove_constraints`` operation; the panel's
+        "delete all" sends every id in one request.
+        """
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.constraints import remove_constraints
+
+        graph = self.canvas_scene.constraint_graph
+        ids = [str(cid) for cid in constraint_ids if self._as_uuid(cid) in graph.constraints]
+        if not ids:
+            return
+        try:
+            remove_constraints(self._agent_host.op_context, constraint_ids=ids)
+        except OperationRefused as refused:
+            # Never raised out of a Qt slot: an escaping exception aborts the app.
+            logger.warning("Constraint removal refused: %s", refused)
+
+    @staticmethod
+    def _as_uuid(value: object) -> object:
         from uuid import UUID
 
-        from open_garden_planner.core.commands import RemoveConstraintCommand
-
-        cid = constraint_id if isinstance(constraint_id, UUID) else UUID(str(constraint_id))
-        graph = self.canvas_scene.constraint_graph
-        constraint = graph.constraints.get(cid)
-        if constraint is None:
-            return
-
-        cmd = RemoveConstraintCommand(graph, constraint)
-        self.canvas_view.command_manager.execute(cmd)
-        self.canvas_scene.update_dimension_lines()
+        try:
+            return value if isinstance(value, UUID) else UUID(str(value))
+        except ValueError:
+            return None
 
     def _init_object_snap_from_settings(self) -> None:
         """Initialize object snap state from persisted settings."""
