@@ -4073,9 +4073,8 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
             <translation>(tous)</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/find_replace_panel.py" line="343" />
             <source>(skipped {constrained} with constraints and {locked} on locked layers)</source>
-            <translation>({constrained} avec contraintes et {locked} sur des calques verrouillés ignorées)</translation>
+            <translation type="vanished">({constrained} avec contraintes et {locked} sur des calques verrouillés ignorées)</translation>
         </message>
         <message>
             <location filename="../../ui/panels/find_replace_panel.py" line="226" />
@@ -4138,9 +4137,14 @@ Utiliser 0.1 pour un DXF en mm, 100 pour un DXF en mètres.</translation>
             <translation>Remplacer l’espèce :</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/find_replace_panel.py" line="339" />
+            <location filename="../../ui/panels/find_replace_panel.py" line="341" />
             <source>Replaced the species of {count} plant(s)</source>
             <translation>Espèce remplacée pour {count} plante(s)</translation>
+        </message>
+        <message>
+            <location filename="../../ui/panels/find_replace_panel.py" line="347" />
+            <source>Replaced the species of {count} plant(s) (skipped {constrained} with constraints and {locked} on locked layers)</source>
+            <translation>Espèce remplacée pour {count} plante(s) ({constrained} avec contraintes et {locked} sur des calques verrouillés ignorées)</translation>
         </message>
         <message>
             <location filename="../../ui/panels/find_replace_panel.py" line="76" />
@@ -5878,7 +5882,7 @@ Voulez-vous le récupérer ?</translation>
         </message>
         <message>
             <location filename="../../app/application.py" line="2073" />
-            <location filename="../../app/application.py" line="7042" />
+            <location filename="../../app/application.py" line="7044" />
             <source>Current season year — use File &gt; Manage Seasons to configure</source>
             <translation>Année de la saison actuelle — configurer via Fichier &gt; Gérer les saisons</translation>
         </message>
@@ -5915,7 +5919,7 @@ Voulez-vous le récupérer ?</translation>
             <translation>Supprimer toutes les contraintes</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6845" />
+            <location filename="../../app/application.py" line="6847" />
             <source>Delete journal note</source>
             <translation>Supprimer la note du journal</translation>
         </message>
@@ -5925,7 +5929,7 @@ Voulez-vous le récupérer ?</translation>
             <translation>Supprimer les objets sélectionnés</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6846" />
+            <location filename="../../app/application.py" line="6848" />
             <source>Delete this journal note?</source>
             <translation>Supprimer cette note du journal ?</translation>
         </message>
@@ -5980,7 +5984,7 @@ Voulez-vous le récupérer ?</translation>
             <location filename="../../app/application.py" line="3809" />
             <location filename="../../app/application.py" line="3840" />
             <location filename="../../app/application.py" line="6342" />
-            <location filename="../../app/application.py" line="7080" />
+            <location filename="../../app/application.py" line="7082" />
             <source>Error</source>
             <translation>Erreur</translation>
         </message>
@@ -6087,7 +6091,7 @@ Voulez-vous le récupérer ?</translation>
             <translation>Exporté : {path}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7081" />
+            <location filename="../../app/application.py" line="7083" />
             <source>Failed to create season file:
 {error}</source>
             <translation>Impossible de créer le fichier de saison :
@@ -6188,7 +6192,7 @@ Voulez-vous le récupérer ?</translation>
             <translation>Rechercher et remplacer les objets par nom, type, calque ou espèce</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7005" />
+            <location filename="../../app/application.py" line="7007" />
             <source>First fall frost</source>
             <translation>Première gelée d’automne</translation>
         </message>
@@ -6214,7 +6218,7 @@ Voulez-vous le récupérer ?</translation>
         </message>
         <message>
             <location filename="../../app/application.py" line="2065" />
-            <location filename="../../app/application.py" line="6984" />
+            <location filename="../../app/application.py" line="6986" />
             <source>Garden GPS location — use File &gt; Set Garden Location to configure</source>
             <translation>Position GPS du jardin — configurer via Fichier &gt; Définir la position du jardin</translation>
         </message>
@@ -6319,7 +6323,7 @@ Voulez-vous le récupérer ?</translation>
             <translation>Insérer une association…</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6809" />
+            <location filename="../../app/application.py" line="6811" />
             <source>Journal note added</source>
             <translation>Note ajoutée au journal</translation>
         </message>
@@ -6338,12 +6342,12 @@ Please restart the application for the change to take effect.</source>
 Redémarrer l’application pour appliquer la modification.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7003" />
+            <location filename="../../app/application.py" line="7005" />
             <source>Last spring frost</source>
             <translation>Dernière gelée de printemps</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6996" />
+            <location filename="../../app/application.py" line="6998" />
             <source>Latitude: {lat}, Longitude: {lon}</source>
             <translation>Latitude : {lat}, longitude : {lon}</translation>
         </message>
@@ -6368,7 +6372,7 @@ Redémarrer l’application pour appliquer la modification.</translation>
             <translation>Fond satellite chargé ({cols}x{rows} tuiles, zoom {zoom}) — canevas redimensionné à {w_m} x {h_m}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7089" />
+            <location filename="../../app/application.py" line="7091" />
             <source>New Season Created</source>
             <translation>Nouvelle saison créée</translation>
         </message>
@@ -6410,7 +6414,7 @@ Redémarrer l’application pour appliquer la modification.</translation>
         </message>
         <message>
             <location filename="../../app/application.py" line="2064" />
-            <location filename="../../app/application.py" line="6982" />
+            <location filename="../../app/application.py" line="6984" />
             <source>No location set</source>
             <translation>Aucune position définie</translation>
         </message>
@@ -6504,7 +6508,7 @@ Redémarrer l’application pour appliquer la modification.</translation>
             <translation>Superposer en transparence les positions des plantes de la saison précédente</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7139" />
+            <location filename="../../app/application.py" line="7141" />
             <source>Overlay {year} season plants (ghosted)</source>
             <translation>Superposer les plantes de la saison {year} (en transparence)</translation>
         </message>
@@ -6700,7 +6704,7 @@ Redémarrer l’application pour appliquer la modification.</translation>
             <translation>Saison</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7090" />
+            <location filename="../../app/application.py" line="7092" />
             <source>Season {year} has been created.
 
 Open the new season now?</source>
@@ -6709,18 +6713,18 @@ Open the new season now?</source>
 Ouvrir la nouvelle saison maintenant ?</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7047" />
+            <location filename="../../app/application.py" line="7049" />
             <source>Season {year} — use File &gt; Manage Seasons to manage seasons</source>
             <translation>Saison {year} — gérer les saisons via Fichier &gt; Gérer les saisons</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7045" />
+            <location filename="../../app/application.py" line="7047" />
             <source>Season: {year}</source>
             <translation>Saison : {year}</translation>
         </message>
         <message>
             <location filename="../../app/application.py" line="2072" />
-            <location filename="../../app/application.py" line="7040" />
+            <location filename="../../app/application.py" line="7042" />
             <source>Season: —</source>
             <translation>Saison : —</translation>
         </message>
@@ -6976,7 +6980,7 @@ Ouvrir la nouvelle saison maintenant ?</translation>
             <translation>La dimension du plan {field} doit être comprise entre 50 et 100000 cm.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6805" />
+            <location filename="../../app/application.py" line="6807" />
             <source>The journal note could not be added; nothing changed</source>
             <translation>La note du journal n’a pas pu être ajoutée ; rien n’a changé</translation>
         </message>
@@ -7001,12 +7005,12 @@ Ouvrir la nouvelle saison maintenant ?</translation>
             <translation>Thème changé : {theme}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6859" />
+            <location filename="../../app/application.py" line="6861" />
             <source>This journal pin is on a locked layer; unlock the layer first</source>
             <translation>Cette épingle de journal se trouve sur un calque verrouillé ; déverrouillez d'abord le calque</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6857" />
+            <location filename="../../app/application.py" line="6859" />
             <source>This journal pin is part of a group; ungroup it first</source>
             <translation>Cette épingle de journal fait partie d'un groupe ; dissociez-la d'abord</translation>
         </message>
@@ -7160,7 +7164,7 @@ Please save your project to a permanent location.</source>
 Enregistrer le projet dans un emplacement permanent.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6999" />
+            <location filename="../../app/application.py" line="7001" />
             <source>Zone</source>
             <translation>Zone</translation>
         </message>
@@ -7190,12 +7194,12 @@ Enregistrer le projet dans un emplacement permanent.</translation>
             <translation>Réduire le plan</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7208" />
+            <location filename="../../app/application.py" line="7210" />
             <source>frost alert</source>
             <translation>alerte gel</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7208" />
+            <location filename="../../app/application.py" line="7210" />
             <source>frost alerts</source>
             <translation>alertes gel</translation>
         </message>
@@ -11522,12 +11526,12 @@ pour leur associer les données d’une espèce.</translation>
     <context>
         <name>PolygonItem</name>
         <message>
-            <location filename="../../ui/canvas/items/polygon_item.py" line="853" />
+            <location filename="../../ui/canvas/items/polygon_item.py" line="855" />
             <source>Array Along Path...</source>
             <translation>Répétition le long d’un tracé...</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/polygon_item.py" line="843" />
+            <location filename="../../ui/canvas/items/polygon_item.py" line="845" />
             <source>Boolean</source>
             <translation>Combiner les formes</translation>
         </message>
@@ -11547,7 +11551,7 @@ pour leur associer les données d’une espèce.</translation>
             <translation>Créer une répétition linéaire...</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/polygon_item.py" line="818" />
+            <location filename="../../ui/canvas/items/polygon_item.py" line="820" />
             <source>Delete</source>
             <translation>Supprimer</translation>
         </message>
@@ -11557,37 +11561,37 @@ pour leur associer les données d’une espèce.</translation>
             <translation>Dupliquer</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/polygon_item.py" line="782" />
+            <location filename="../../ui/canvas/items/polygon_item.py" line="784" />
             <source>Edit Label</source>
             <translation>Modifier l’étiquette</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/polygon_item.py" line="778" />
+            <location filename="../../ui/canvas/items/polygon_item.py" line="780" />
             <source>Edit Vertices</source>
             <translation>Modifier les sommets</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/polygon_item.py" line="775" />
+            <location filename="../../ui/canvas/items/polygon_item.py" line="777" />
             <source>Exit Vertex Edit Mode</source>
             <translation>Quitter le mode de modification des sommets</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/polygon_item.py" line="847" />
+            <location filename="../../ui/canvas/items/polygon_item.py" line="849" />
             <source>Intersect</source>
             <translation>Intersection</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/polygon_item.py" line="811" />
+            <location filename="../../ui/canvas/items/polygon_item.py" line="813" />
             <source>Show Area</source>
             <translation>Afficher la surface</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/polygon_item.py" line="849" />
+            <location filename="../../ui/canvas/items/polygon_item.py" line="851" />
             <source>Subtract</source>
             <translation>Soustraction</translation>
         </message>
         <message>
-            <location filename="../../ui/canvas/items/polygon_item.py" line="844" />
+            <location filename="../../ui/canvas/items/polygon_item.py" line="846" />
             <source>Union</source>
             <translation>Fusionner</translation>
         </message>
@@ -14789,7 +14793,7 @@ L’inventaire vous appartient, pas à un plan : chaque plan ouvert affiche les 
             <translation>Diviser la forme en {count} pièces</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/cad_edits.py" line="468" />
+            <location filename="../../ui/operations/cad_edits.py" line="472" />
             <source>Split {count} shapes</source>
             <translation>Diviser {count} formes</translation>
         </message>

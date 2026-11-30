@@ -180,7 +180,8 @@ def test_cut_objects_refusals_leave_the_plan_and_the_clipboard(window: Any, qtbo
         ("cut_objects", {"item_ids": [str(kept.item_id)], "contained_plants": "everything"}),
     ])
 
-    assert bad.isError and "contained_plants must be" in bad.content[0].text
+    # contained_plants is a Literal now (as delete_objects'), so the schema refuses it
+    assert bad.isError and "Input should be 'keep' or 'delete'" in bad.content[0].text
     assert window.canvas_view._clipboard == [{"marker": "old"}]
     assert all_ids(window) == before and depth(window) == d0
 

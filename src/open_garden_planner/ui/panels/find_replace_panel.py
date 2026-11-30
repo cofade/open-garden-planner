@@ -336,14 +336,19 @@ class FindReplacePanel(QWidget):
         except OperationRefused:
             view.set_status_message(self.tr("The matching plants already have that species"))
             return
-        message = self.tr("Replaced the species of {count} plant(s)").format(
-            count=len(outcome.changed)
+        if not (locked or constrained):
+            view.set_status_message(
+                self.tr("Replaced the species of {count} plant(s)").format(
+                    count=len(outcome.changed)
+                )
+            )
+            return
+        view.set_status_message(
+            self.tr(
+                "Replaced the species of {count} plant(s) (skipped {constrained} with "
+                "constraints and {locked} on locked layers)"
+            ).format(count=len(outcome.changed), constrained=len(constrained), locked=len(locked))
         )
-        if locked or constrained:
-            message += " " + self.tr(
-                "(skipped {constrained} with constraints and {locked} on locked layers)"
-            ).format(constrained=len(constrained), locked=len(locked))
-        view.set_status_message(message)
 
     def _eligible_matches(self) -> list[Any]:
         """Revalidate date presence; matched wrappers keep these temporary ids

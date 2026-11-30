@@ -201,8 +201,9 @@ class TestSpeciesReplace:
         panel._on_search()
         panel._replace_species_edit.setText("Moon cheese")
         panel._on_replace_species()
-        assert len(said) == 1 and '"Moon cheese"' in said[0]
-        assert "bundled" in said[0], "the message says only the bundled database is searched"
+        # the message says only the bundled database is searched (ADR-084 #832 addendum)
+        assert said == ['No species named "Moon cheese" in the bundled plant database '
+                        '(online species are not searched here)']
         assert plant.metadata["plant_species"]["scientific_name"] == "Lactuca sativa"
         assert canvas.command_manager.undo_depth == 0
 
@@ -267,8 +268,8 @@ class TestSpeciesReplace:
         panel._on_replace_species()
         assert free.metadata["plant_species"]["scientific_name"] == "Spinacia oleracea"
         assert shut.metadata["plant_species"]["scientific_name"] == "Lactuca sativa"
-        assert said and "2" in said[-1] and "1" in said[-1], said
-        assert "locked" in said[-1] and "constrain" in said[-1], said
+        assert said == ["Replaced the species of 1 plant(s) (skipped 2 with constraints "
+                        "and 1 on locked layers)"]
 
     def test_plants_that_already_have_the_species_push_no_step(
         self, canvas: CanvasView, qtbot: object, monkeypatch: pytest.MonkeyPatch
