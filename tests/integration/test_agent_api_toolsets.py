@@ -172,7 +172,12 @@ def test_a_filtered_client_does_not_switch_off_validation_for_an_unfiltered_one(
     call that skips that check is the warning "not listed, no validation will be
     performed"; the filtered client's call logs it, the unfiltered one's must not
     (PF-API-25). The unfiltered client lists first, so a stale full cache could not be
-    what rescues its call."""
+    what rescues its call.
+
+    This test depends on the warning text and the logger name of ``mcp`` 1.30
+    (``mcp.server.lowlevel.server``, "not listed, no validation will be performed"):
+    a later SDK that rewords or moves the warning makes the counts below read 0, and
+    the marker is then what to update, not the server."""
     server, calls = served
     marker = "not listed, no validation will be performed"
 
