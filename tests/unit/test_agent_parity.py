@@ -136,6 +136,11 @@ def copy(_shared: tuple[Path, dict, set]) -> Iterator[Path]:
     """
     root, state, directories = _shared
     yield root
+    restore(root, state, directories)
+
+
+def restore(root: Path, state: dict[Path, tuple[int, int]], directories: set[Path]) -> None:
+    """Put a copy made by ``project`` back as ``state`` recorded it."""
     now = _state(root)
     for path in now.keys() - state.keys():
         path.unlink()
@@ -586,6 +591,15 @@ def test_a_missing_baseline_fails_and_update_writes_it(copy: Path) -> None:
     (copy / BASELINE).unlink()
     assert check(copy) == [f"{BASELINE}: missing; create it with --update-baseline"]
     assert update_baseline(copy) == ([], True)
+    # A fresh file cannot invent G4's GUI-only parameter table (each entry has a
+    # reason and an issue), so the one known gap is reported until it is written.
+    errors = check(copy)
+    assert len(errors) == 1 and "delete_contained_plants" in errors[0], errors
+    data = baseline(copy)
+    data["gui_only_parameters"] = json.loads((REPO / BASELINE).read_text(encoding="utf-8"))[
+        "gui_only_parameters"
+    ]
+    write_baseline(copy, data)
     assert check(copy) == []
 
 
@@ -685,7 +699,8 @@ def test_an_exemption_with_a_bad_category_fails(copy: Path) -> None:
     )
     assert check(copy) == [
         f"{EXEMPTIONS}: entry 0 (zoom_in): category 'convenience' is not allowed; the only "
-        "categories are security, os_dialog, help, process"
+        "categories are security, os_dialog, help, process",
+        f"{EXEMPTIONS}: zoom_in is exempted but is not an operation; drop the entry",
     ]
 
 

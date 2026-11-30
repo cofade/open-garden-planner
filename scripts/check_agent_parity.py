@@ -12,6 +12,11 @@ that the GUI and the MCP tool both call. These gates make the build enforce it:
   inside a ``Command`` subclass (the undo path itself) and an object's calls on
   itself are not counted. A partition check keeps the store table complete.
 - **G3** counts the constructions of ``ChangePropertyCommand`` anywhere.
+- **G4** (``scripts/agent_parity_tools.py``) pairs operations and tools: every tool
+  names a registered operation, every operation is reached by a tool (or resource or
+  prompt) or is exempted, no exemption is dead, and every operation parameter reaches
+  the agent unless the shrink-only ``gui_only_parameters`` table lists it.
+- **G5** is the parity scenario suite under ``tests/parity/`` (pytest; it needs the app).
 - **G6** forbids dialogs and ``.exec(`` calls inside ``ui/operations/``.
 - **G7** (#815, ``scripts/agent_parity_gui_sources.py``) counts the GUI entry points
   that do not declare their operation through ``ui/operations/binding.py``.
@@ -74,6 +79,7 @@ from scripts.agent_parity_sources import (
     mentions,
     scan,
 )
+from scripts.agent_parity_tools import check_g4, scan_surface, validate_gui_only
 
 BASELINE = "quality/agent-parity-baseline.json"
 EXEMPTIONS = "quality/agent-parity-exemptions.json"
@@ -114,6 +120,7 @@ BASELINE_COMMENT = (
     "property applicator were merged in."
 )
 LIVE_PREVIEW_KEYS = {"file", "function", "commands", "reason"}
+GUI_ONLY = "gui_only_parameters"
 
 
 @dataclass
@@ -580,7 +587,9 @@ def _validate_baseline(data: Any, tree: Tree) -> tuple[dict[str, dict[str, int]]
     if not isinstance(data, dict):
         return {}, [f"{BASELINE}: must be a JSON object"]
     errors: list[str] = []
-    allowed = {"_comment", "schema_version", "live_preview_exceptions", *SECTIONS, G7_SECTION}
+    allowed = {
+        "_comment", "schema_version", "live_preview_exceptions", GUI_ONLY, *SECTIONS, G7_SECTION
+    }
     for key in sorted(set(data) - allowed):
         errors.append(f"{BASELINE}: unknown key {key!r}")
     if data.get("schema_version") != 1:
@@ -674,6 +683,16 @@ def run(root: Path) -> Report:
     errors += _g6(tree)
     exemptions, problem = _read_json(root, EXEMPTIONS)
     errors += [problem] if problem else validate_exemptions(exemptions)
+    gui_only, gui_only_errors = validate_gui_only(
+        data.get(GUI_ONLY) if isinstance(data, dict) else None, BASELINE
+    )
+    errors += gui_only_errors
+    surface = scan_surface(root)
+    if (root / PACKAGE / "agent_api").is_dir() and not surface.tools():
+        errors.append(f"{PACKAGE}/agent_api/tools: G4 found no tool; wrong --root?")
+    # Without a baseline file the GUI-only table is unknown, so the parameter check
+    # waits: "missing; create it" is the one finding until the file exists.
+    errors += check_g4(surface, exemptions, gui_only if data is not None else None, BASELINE)
     if data is None and not problem:
         errors.append(f"{BASELINE}: missing; create it with --update-baseline")
         # G7's scan findings (malformed declarations, unknown operations) still count.
@@ -715,6 +734,7 @@ def update_baseline(root: Path) -> tuple[list[str], bool]:
         "_comment": data.get("_comment", BASELINE_COMMENT),
         "schema_version": 1,
         "live_preview_exceptions": data.get("live_preview_exceptions", []),
+        GUI_ONLY: data.get(GUI_ONLY, []),
     }
     for section in SECTIONS:
         out[section] = dict(sorted(report.counts.sections[section].items()))
@@ -793,6 +813,18 @@ def compare_with_base(
                     "baseline number is never raised; build the change inside an operation"
                 )
     errors += _g7_raised(old_data.get(G7_SECTION), new_data.get(G7_SECTION), base)
+    old_gui = {json.dumps(e, sort_keys=True) for e in old_data.get(GUI_ONLY) or []}
+    for entry in new_data.get(GUI_ONLY) or []:
+        if json.dumps(entry, sort_keys=True) not in old_gui:
+            name = (
+                f"{entry.get('operation')}.{entry.get('parameter')}"
+                if isinstance(entry, dict) else entry
+            )
+            errors.append(
+                f"{BASELINE}: the GUI-only parameter {name!r} is new against {base}. The "
+                f"{GUI_ONLY} table only ever shrinks, whatever the labels: give the tool the "
+                "parameter instead"
+            )
     old_live = {
         json.dumps(e, sort_keys=True) for e in old_data.get("live_preview_exceptions") or []
     }
