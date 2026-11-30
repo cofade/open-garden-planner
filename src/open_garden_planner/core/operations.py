@@ -109,7 +109,9 @@ class OperationSpec:
         timeout_s: How long the dispatcher waits for the main thread to run it.
         waits_for_sun_map: The body paints the sun map (a render or a PDF), so the
             dispatcher runs it behind the sun-map export gate, which first lets a
-            running sun-map calculation finish (``ui/sun_export_gate.py``).
+            running sun-map calculation finish (``ui/sun_export_gate.py``). The gate
+            keeps its own wait, so this refuses ``retry_codes`` and a ``timeout_s``
+            other than the default.
         retry_codes: Refusal codes that mean "not yet" rather than "no": when the body
             raises an exception whose ``code`` is in this set, the dispatcher asks
             again, from its worker thread, until a bounded wait runs out. The 3D view's
@@ -150,6 +152,13 @@ class OperationSpec:
             raise OperationError(f"{self.name}: a read pushes no undo step.")
         if not self.timeout_s > 0:
             raise OperationError(f"{self.name}: timeout_s must be positive.")
+        if self.waits_for_sun_map and (self.retry_codes or self.timeout_s != DEFAULT_TIMEOUT_S):
+            # The sun-map gate keeps its own wait (SunExportGate.run_worker): the
+            # dispatcher would ignore these fields without a word.
+            raise OperationError(
+                f"{self.name}: waits_for_sun_map takes neither retry_codes nor its own "
+                "timeout_s; the sun-map gate keeps its own wait."
+            )
 
     @property
     def params(self) -> tuple[str, ...]:
