@@ -7,7 +7,7 @@ from tests.parity.scenario import Bag, Refusal, Scenario, Variant
 from tests.parity.scenarios._common import bed, constrained_pair, make, plant, polygon, rectangle
 
 UNKNOWN = "00000000-0000-0000-0000-000000000000"
-NO_OBJECT = "No object with id"
+NO_OBJECT = f"No object with id {UNKNOWN}"
 
 
 def _rect(h: Harness, bag: Bag) -> None:
@@ -112,7 +112,11 @@ SCENARIOS: dict[str, Scenario] = {
             Variant({"object_type": "PERENNIAL", "x": 500.0, "y": 500.0, "radius": 20.0,
                      "species": "Basil"}, setup=_bed_with_plant),
         ),
-        refusals=(Refusal({"object_type": "NO_SUCH_TYPE", "x": 1.0, "y": 1.0}, "NO_SUCH_TYPE"),),
+        refusals=(
+            Refusal({"object_type": "NO_SUCH_TYPE", "x": 1.0, "y": 1.0},
+                    "create_object cannot create 'NO_SUCH_TYPE' — it is not a known creatable",
+                    redo=True),
+        ),
     ),
     "move_object": Scenario(
         setup=_rect,
@@ -126,7 +130,8 @@ SCENARIOS: dict[str, Scenario] = {
         ),
         refusals=(
             Refusal({"item_id": UNKNOWN, "dx": 1.0, "dy": 1.0}, NO_OBJECT),
-            Refusal(lambda bag: {"item_id": bag["a"], "dx": 10.0, "dy": 0.0}, "constraint",
+            Refusal(lambda bag: {"item_id": bag["a"], "dx": 10.0, "dy": 0.0},
+                    "move_object does not support constrained objects",
                     setup=constrained_pair),
         ),
     ),
@@ -163,7 +168,10 @@ SCENARIOS: dict[str, Scenario] = {
                     setup=_three_overlapping),
         ),
         refusals=(
-            Refusal(lambda bag: {"item_id": bag["below"], "action": "sideways"}, "sideways"),
+            # The tool's schema refuses it (action is a Literal), before any operation runs.
+            Refusal(lambda bag: {"item_id": bag["below"], "action": "sideways"},
+                    "Input should be 'bring_to_front', 'bring_forward', 'send_backward' or "
+                    "'send_to_back'"),
             Refusal({"item_id": UNKNOWN, "action": "bring_to_front"}, NO_OBJECT),
         ),
     ),

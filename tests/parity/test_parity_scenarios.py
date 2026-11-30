@@ -101,6 +101,30 @@ def test_only_a_tool_with_no_one_step_operation_may_skip_the_successful_call() -
 
 
 @pytest.mark.guard
+def test_every_domain_with_refusals_runs_one_with_a_redo_step() -> None:
+    """A refusal that clears the redo stack is caught only with a step on it."""
+    lacking = [
+        domain
+        for domain, scenarios in domains().items()
+        if any(s.refusals for s in scenarios.values())
+        and not any(r.redo for s in scenarios.values() for r in s.refusals)
+    ]
+    assert lacking == []
+
+
+@pytest.mark.guard
+def test_every_refusal_match_is_a_phrase_not_a_word() -> None:
+    """A bare word ("width", "99") is also in a schema error or a crash's text."""
+    short = [
+        f"{tool}: {refusal.match!r}"
+        for tool, scenario in all_scenarios().items()
+        for refusal in scenario.refusals
+        if len(refusal.match.split()) < 3
+    ]
+    assert short == []
+
+
+@pytest.mark.guard
 def test_the_observed_file_names_exactly_the_registered_tools() -> None:
     observed = _observed_file()
     assert set(observed) == set(_registered_tools())

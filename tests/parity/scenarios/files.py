@@ -56,35 +56,56 @@ def _check_open(h: Harness, bag: Bag, result: Result) -> None:
     assert h.depth() == 0
 
 
+#: A file in a directory that does not exist: every file writer refuses it, and
+#: creates nothing (no directory, no file).
 NO_DIR = "no-such-directory/plan"
+NO_PARENT = "Parent directory does not exist: "
 
 SCENARIOS: dict[str, Scenario] = {
     "save_plan": Scenario(
         setup=_garden,
         call=_path("plan.ogp"),
         check=_written("plan.ogp"),
-        refusals=(Refusal({}, "No file is currently open", setup=_dirty),),
+        refusals=(
+            Refusal({}, "No file is currently open — pass file_path", setup=_dirty,
+                    redo=True),
+        ),
     ),
     "export_pdf": Scenario(
         setup=_garden,
         call=lambda bag: {"file_path": str(Path(bag["files"]) / "plan.pdf"), "paper_size": "A4"},
         check=_written("plan.pdf"),
+        refusals=(Refusal(_path(f"{NO_DIR}.pdf"), NO_PARENT, setup=_garden),),
     ),
-    "export_dxf": Scenario(setup=_garden, call=_path("plan.dxf"), check=_written("plan.dxf")),
+    "export_dxf": Scenario(
+        setup=_garden,
+        call=_path("plan.dxf"),
+        check=_written("plan.dxf"),
+        refusals=(Refusal(_path(f"{NO_DIR}.dxf"), NO_PARENT, setup=_garden),),
+    ),
     "export_csv": Scenario(
         setup=_garden,
         call=lambda bag: {
             "kind": "shopping_list", "file_path": str(Path(bag["files"]) / "list.csv")
         },
         check=_written("list.csv"),
+        refusals=(
+            Refusal(
+                lambda bag: {
+                    "kind": "shopping_list", "file_path": str(Path(bag["files"]) / f"{NO_DIR}.csv")
+                },
+                NO_PARENT,
+                setup=_garden,
+            ),
+        ),
     ),
     "new_plan": Scenario(
         setup=_dirty,
         call={"force": True},
         check=_check_new,
         refusals=(
-            Refusal({}, "unsaved changes", setup=_dirty),
-            Refusal({"force": True, "width_cm": 10.0}, "width_cm"),
+            Refusal({}, "The open plan has unsaved changes. Re-run with force=true", setup=_dirty),
+            Refusal({"force": True, "width_cm": 10.0}, "Invalid plan value (canvas): width_cm"),
         ),
     ),
     "open_plan": Scenario(
@@ -92,10 +113,10 @@ SCENARIOS: dict[str, Scenario] = {
         call=lambda bag: {"file_path": bag["saved"], "force": True},
         check=_check_open,
         refusals=(
-            Refusal(lambda bag: {"file_path": bag["saved"]}, "unsaved changes"),
+            Refusal(lambda bag: {"file_path": bag["saved"]}, "The open plan has unsaved changes. Re-run with force=true"),
             Refusal(
                 lambda bag: {"file_path": str(Path(bag["files"]) / "absent.ogp"), "force": True},
-                "No such plan file",
+                "No such plan file: ",
             ),
         ),
     ),

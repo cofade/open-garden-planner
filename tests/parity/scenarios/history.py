@@ -50,12 +50,13 @@ SCENARIOS: dict[str, Scenario] = {
         call={},
         setup=_one_step,
         check=_check_undo,
-        refusals=(Refusal({}, "undo", setup=_nothing),),
+        # The redo stack holds one step and the undo stack none: still nothing to undo.
+        refusals=(Refusal({}, "Nothing to undo.", setup=_nothing, redo=True),),
     ),
     "redo": Scenario(
         call={},
         setup=_one_undone_step,
         check=_check_redo,
-        refusals=(Refusal({}, "redo", setup=_nothing),),
+        refusals=(Refusal({}, "Nothing to redo.", setup=_nothing),),
     ),
 }

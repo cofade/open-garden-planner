@@ -7,6 +7,7 @@ from tests.parity.scenario import Bag, Refusal, Scenario, Variant
 from tests.parity.scenarios._common import bed, plant, rectangle
 
 UNKNOWN = "00000000-0000-0000-0000-000000000000"
+NO_TASK = f"No manual task has id '{UNKNOWN}'"
 YEAR = 2026
 SLOT = {
     "species_key": "lactuca sativa",
@@ -96,27 +97,28 @@ SCENARIOS: dict[str, Scenario] = {
         refusals=(
             Refusal(
                 lambda bag: {"bed_id": bag["bed"], "entries": [SLOT, SLOT], "year": YEAR},
-                "overlap",
+                "Entries 0 and 1 overlap",
             ),
-            Refusal({"bed_id": UNKNOWN, "entries": [SLOT], "year": YEAR}, UNKNOWN),
+            Refusal({"bed_id": UNKNOWN, "entries": [SLOT], "year": YEAR},
+                    f"No object with id '{UNKNOWN}' exists in this plan", redo=True),
         ),
     ),
     "add_manual_task": Scenario(
         call={"title": "Order seed", "date": "2026-03-01", "notes": "early"},
         refusals=(
-            Refusal({"title": "   "}, "title"),
-            Refusal({"title": "Order seed", "date": "tomorrow"}, "date"),
+            Refusal({"title": "   "}, "title is required and must not be empty"),
+            Refusal({"title": "Order seed", "date": "tomorrow"}, "date='tomorrow' is not an ISO date"),
         ),
     ),
     "edit_manual_task": Scenario(
         setup=_task,
         call=lambda bag: {"task_id": bag["task"], "title": "Order more seed"},
-        refusals=(Refusal({"task_id": UNKNOWN, "title": "x"}, UNKNOWN, setup=_task),),
+        refusals=(Refusal({"task_id": UNKNOWN, "title": "x"}, NO_TASK, setup=_task),),
     ),
     "delete_manual_task": Scenario(
         setup=_task,
         call=lambda bag: {"task_id": bag["task"]},
-        refusals=(Refusal({"task_id": UNKNOWN}, UNKNOWN, setup=_task),),
+        refusals=(Refusal({"task_id": UNKNOWN}, NO_TASK, setup=_task),),
     ),
     "record_soil_test": Scenario(
         setup=_bed,
@@ -124,7 +126,8 @@ SCENARIOS: dict[str, Scenario] = {
             "bed_id": bag["bed"], "ph": 6.5, "n_level": 2, "test_date": "2026-04-01"
         },
         variants=(Variant({"ph": 7.1, "test_date": "2026-05-01"}),),
-        refusals=(Refusal(lambda bag: {"bed_id": bag["bed"], "n_level": 40}, "0-4"),),
+        refusals=(Refusal(lambda bag: {"bed_id": bag["bed"], "n_level": 40},
+                            "is outside the Rapitest kit scale (0-4)"),),
     ),
     "set_species": Scenario(
         setup=_plant_and_rect,
@@ -135,7 +138,8 @@ SCENARIOS: dict[str, Scenario] = {
             Variant(lambda bag: {"item_id": bag["plant"], "species": None}),
         ),
         refusals=(
-            Refusal(lambda bag: {"item_id": bag["rect"], "species": "Basil"}, "plant"),
+            Refusal(lambda bag: {"item_id": bag["rect"], "species": "Basil"},
+                    "is a GENERIC_RECTANGLE, not a plant, so set_species does not apply"),
         ),
     ),
     "set_parent_bed": Scenario(
@@ -145,7 +149,8 @@ SCENARIOS: dict[str, Scenario] = {
             Variant(lambda bag: {"item_id": bag["plant"], "bed_id": None}, setup=_bed_with_plant),
         ),
         refusals=(
-            Refusal(lambda bag: {"item_id": bag["plant"], "bed_id": bag["rect"]}, "bed"),
+            Refusal(lambda bag: {"item_id": bag["plant"], "bed_id": bag["rect"]},
+                    "is a GENERIC_RECTANGLE, which cannot hold plants"),
         ),
     ),
 }

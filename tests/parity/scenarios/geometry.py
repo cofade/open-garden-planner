@@ -7,7 +7,7 @@ from tests.parity.scenario import Bag, Refusal, Scenario, Variant
 from tests.parity.scenarios._common import bed, constrained_pair, make, plant, polygon, rectangle
 
 UNKNOWN = "00000000-0000-0000-0000-000000000000"
-NO_OBJECT = "No object with id"
+NO_OBJECT = f"No object with id {UNKNOWN}"
 
 
 def _rect(h: Harness, bag: Bag) -> None:
@@ -38,7 +38,7 @@ SCENARIOS: dict[str, Scenario] = {
         setup=_rect,
         call=lambda bag: {"item_id": bag["rect"]},
         check=_check_geometry,
-        refusals=(Refusal({"item_id": UNKNOWN}, NO_OBJECT),),
+        refusals=(Refusal({"item_id": UNKNOWN}, NO_OBJECT, redo=True),),
     ),
     "resize_object": Scenario(
         setup=_shapes,
@@ -49,8 +49,10 @@ SCENARIOS: dict[str, Scenario] = {
             Variant(lambda bag: {"item_id": bag["plant"], "radius": 35.0}, setup=_bed_with_plant),
         ),
         refusals=(
-            Refusal(lambda bag: {"item_id": bag["poly"], "width": 320.0}, "no width/height box"),
-            Refusal(lambda bag: {"item_id": bag["rect"], "width": -5.0}, "width"),
+            Refusal(lambda bag: {"item_id": bag["poly"], "width": 320.0},
+                    "which has no width/height box, so resize_object cannot resize it"),
+            Refusal(lambda bag: {"item_id": bag["rect"], "width": -5.0},
+                    "width must be greater than 0, got -5.0"),
         ),
     ),
     "rotate_object": Scenario(
@@ -63,7 +65,8 @@ SCENARIOS: dict[str, Scenario] = {
         ),
         refusals=(
             Refusal({"item_id": UNKNOWN, "angle": 30.0}, NO_OBJECT),
-            Refusal(lambda bag: {"item_id": bag["a"], "angle": 30.0}, "constraint",
+            Refusal(lambda bag: {"item_id": bag["a"], "angle": 30.0},
+                    "rotate_object does not support constrained objects",
                     setup=constrained_pair),
         ),
     ),
@@ -71,7 +74,8 @@ SCENARIOS: dict[str, Scenario] = {
         setup=_shapes,
         call=lambda bag: {"item_id": bag["poly"], "index": 0, "x": 80.0, "y": 90.0},
         refusals=(
-            Refusal(lambda bag: {"item_id": bag["poly"], "index": 99, "x": 1.0, "y": 1.0}, "99"),
+            Refusal(lambda bag: {"item_id": bag["poly"], "index": 99, "x": 1.0, "y": 1.0},
+                    "set vertex index 99 is outside the valid range 0..3"),
         ),
     ),
     "add_vertex": Scenario(
@@ -82,13 +86,15 @@ SCENARIOS: dict[str, Scenario] = {
                     setup=_polyline),
         ),
         refusals=(
-            Refusal(lambda bag: {"item_id": bag["poly"], "index": 99, "x": 1.0, "y": 1.0}, "99"),
+            Refusal(lambda bag: {"item_id": bag["poly"], "index": 99, "x": 1.0, "y": 1.0},
+                    "add vertex index 99 is outside the valid range 0..4"),
         ),
     ),
     "delete_vertex": Scenario(
         setup=_shapes,
         call=lambda bag: {"item_id": bag["poly"], "index": 0},
         variants=(Variant(lambda bag: {"item_id": bag["line"], "index": 1}, setup=_polyline),),
-        refusals=(Refusal(lambda bag: {"item_id": bag["poly"], "index": 99}, "99"),),
+        refusals=(Refusal(lambda bag: {"item_id": bag["poly"], "index": 99},
+                          "delete vertex index 99 is outside the valid range 0..3"),),
     ),
 }

@@ -7,6 +7,7 @@ from tests.parity.scenario import Bag, Refusal, Scenario, Variant
 from tests.parity.scenarios._common import bed, layer_ids, new_layer, plant, rectangle
 
 UNKNOWN = "00000000-0000-0000-0000-000000000000"
+NO_LAYER = f"No layer with id {UNKNOWN}. Use list_layers"
 
 
 def _two_layers(h: Harness, bag: Bag) -> None:
@@ -48,14 +49,18 @@ SCENARIOS: dict[str, Scenario] = {
     "list_layers": Scenario(call={}, setup=_two_layers, check=_check_list),
     "create_layer": Scenario(
         call={"name": "Vegetables"},
-        refusals=(Refusal({"name": "   "}, "at least one character"),),
+        refusals=(
+            Refusal({"name": "   "}, "A layer name must contain at least one character",
+                    redo=True),
+        ),
     ),
     "rename_layer": Scenario(
         setup=_two_layers,
         call=lambda bag: {"layer_id": bag["layer"], "name": "Herbs"},
         refusals=(
-            Refusal(lambda bag: {"layer_id": bag["layer"], "name": "Beds"}, "already"),
-            Refusal({"layer_id": UNKNOWN, "name": "Herbs"}, "No layer with id"),
+            Refusal(lambda bag: {"layer_id": bag["layer"], "name": "Beds"},
+                    "Layer 'Beds' already has that name; nothing to do"),
+            Refusal({"layer_id": UNKNOWN, "name": "Herbs"}, NO_LAYER),
         ),
     ),
     "delete_layer": Scenario(
@@ -65,15 +70,16 @@ SCENARIOS: dict[str, Scenario] = {
             Variant(lambda bag: {"layer_id": bag["first"]}, setup=_garden_on_first_layer),
         ),
         refusals=(
-            Refusal(lambda bag: {"layer_id": bag["only"]}, "only", setup=_only_layer),
-            Refusal({"layer_id": UNKNOWN}, "No layer with id"),
+            Refusal(lambda bag: {"layer_id": bag["only"]}, "it is the plan's only layer",
+                    setup=_only_layer),
+            Refusal({"layer_id": UNKNOWN}, NO_LAYER),
         ),
     ),
     "set_active_layer": Scenario(
         setup=_object_and_layer,
         call=lambda bag: {"layer_id": bag["first"]},
         check=_check_active,
-        refusals=(Refusal({"layer_id": UNKNOWN}, "No layer with id"),),
+        refusals=(Refusal({"layer_id": UNKNOWN}, NO_LAYER),),
     ),
     "set_layer_property": Scenario(
         setup=_two_layers,
@@ -83,12 +89,14 @@ SCENARIOS: dict[str, Scenario] = {
             Variant(lambda bag: {"layer_id": bag["layer"], "visible": False}),
         ),
         refusals=(
-            Refusal(lambda bag: {"layer_id": bag["layer"]}, "nothing to change"),
+            Refusal(lambda bag: {"layer_id": bag["layer"]},
+                    "there is nothing to change otherwise"),
             Refusal(
                 lambda bag: {"layer_id": bag["layer"], "visible": False, "opacity": 0.5},
-                "exactly ONE",
+                "Pass exactly ONE of 'visible'/'opacity'/'locked' per call",
             ),
-            Refusal(lambda bag: {"layer_id": bag["layer"], "opacity": 2.0}, "opacity"),
+            Refusal(lambda bag: {"layer_id": bag["layer"], "opacity": 2.0},
+                    "opacity must be a number between 0.0 and 1.0, got 2.0"),
         ),
     ),
     "reorder_layers": Scenario(
@@ -98,8 +106,10 @@ SCENARIOS: dict[str, Scenario] = {
         call=lambda bag: {"layer_ids": bag["layers"]},
         check=_check_order,
         refusals=(
-            Refusal(lambda bag: {"layer_ids": bag["layers"][::-1]}, "already"),
-            Refusal(lambda bag: {"layer_ids": bag["layers"][:1]}, "must list EVERY layer"),
+            Refusal(lambda bag: {"layer_ids": bag["layers"][::-1]},
+                    "The layers are already in that order; nothing to change"),
+            Refusal(lambda bag: {"layer_ids": bag["layers"][:1]},
+                    "layer_ids must list EVERY layer of the plan"),
         ),
     ),
     "set_object_layer": Scenario(
@@ -110,8 +120,10 @@ SCENARIOS: dict[str, Scenario] = {
                     setup=_garden_on_first_layer),
         ),
         refusals=(
-            Refusal(lambda bag: {"item_id": bag["rect"], "layer_id": bag["first"]}, "already"),
-            Refusal(lambda bag: {"item_id": UNKNOWN, "layer_id": bag["layer"]}, "No object with id"),
+            Refusal(lambda bag: {"item_id": bag["rect"], "layer_id": bag["first"]},
+                    "is already on layer 'Layer 1'; nothing to do"),
+            Refusal(lambda bag: {"item_id": UNKNOWN, "layer_id": bag["layer"]},
+                    f"No object with id {UNKNOWN}"),
         ),
     ),
 }

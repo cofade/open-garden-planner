@@ -24,7 +24,10 @@ SCENARIOS: dict[str, Scenario] = {
         setup=_rect,
         call={"x": 0.0, "y": 0.0, "width": 800.0, "height": 600.0, "image_width_px": 256},
         check=_check_png,
-        refusals=(Refusal({"x": 0.0}, "all be given together"),),
+        refusals=(
+            Refusal({"x": 0.0}, "x, y, width, and height must all be given together",
+                    redo=True),
+        ),
     ),
     "render_3d_view": Scenario(
         call=None,
@@ -33,6 +36,9 @@ SCENARIOS: dict[str, Scenario] = {
             "Quick 3D cannot render; the tool states that refusal, which is proven here, "
             "and the picture itself is proven by the render tier (#1052)"
         ),
-        refusals=(Refusal({"image_width_px": 320, "image_height_px": 240}, "3D"),),
+        refusals=(
+            Refusal({"image_width_px": 320, "image_height_px": 240},
+                    "is not available on this computer"),
+        ),
     ),
 }
