@@ -12,8 +12,7 @@ Two tabs (collapsed to one in edit mode):
 """
 from __future__ import annotations
 
-import shutil
-import uuid
+import contextlib
 from datetime import date as _date
 from pathlib import Path
 from typing import Any
@@ -41,6 +40,8 @@ from PyQt6.QtWidgets import (
 )
 
 from open_garden_planner.app.paths import default_dialog_dir
+from open_garden_planner.core.operations import OperationRefused
+from open_garden_planner.core.record_photos import copy_photo_into_project
 from open_garden_planner.models.pest_log import PestLogHistory, PestLogRecord
 from open_garden_planner.ui.date_fields import as_date_field
 from open_garden_planner.ui.theme import theme_color
@@ -58,7 +59,7 @@ class PestLogDialog(QDialog):
         edit_mode: bool = False,
         edit_record: PestLogRecord | None = None,
         project_manager: Any | None = None,
-        command_manager: Any | None = None,
+        operation_context: Any | None = None,
     ) -> None:
         super().__init__(parent)
         self._target_id = target_id
@@ -66,7 +67,8 @@ class PestLogDialog(QDialog):
         self._edit_mode = edit_mode
         self._edit_record_id = edit_record.id if (edit_mode and edit_record) else None
         self._project_manager = project_manager
-        self._command_manager = command_manager
+        # The app's OpContext: the History tab's Edit and Delete run through it (#820).
+        self._operation_context = operation_context
         self._existing_history = existing_history
         # Stored as project-relative path (POSIX-style separators) once attached.
         self._photo_path: str | None = (
@@ -242,7 +244,7 @@ class PestLogDialog(QDialog):
 
         if (
             self._project_manager is not None
-            and self._command_manager is not None
+            and self._operation_context is not None
         ):
             edit_btn = QPushButton(self.tr("Edit"))
             edit_btn.setFixedWidth(60)
@@ -286,11 +288,12 @@ class PestLogDialog(QDialog):
         )
         if sub.exec() != QDialog.DialogCode.Accepted:
             return
-        from open_garden_planner.core import EditPestLogCommand
+        from open_garden_planner.ui.operations.records import edit_pest_record
 
         new_record = sub.result_record()
-        cmd = EditPestLogCommand(self._project_manager, self._target_id, new_record)
-        self._command_manager.execute(cmd)
+        # An entry deleted elsewhere is refused; the reload below shows the truth.
+        with contextlib.suppress(OperationRefused):
+            edit_pest_record(self._operation_context, self._target_id, new_record)
         self._reload_history_after_change()
 
     def _on_delete_record(self, rec: PestLogRecord) -> None:
@@ -306,12 +309,10 @@ class PestLogDialog(QDialog):
         )
         if reply != QMessageBox.StandardButton.Yes:
             return
-        from open_garden_planner.core import DeletePestLogCommand
+        from open_garden_planner.ui.operations.garden import delete_pest_log
 
-        cmd = DeletePestLogCommand(
-            self._project_manager, self._target_id, rec.id
-        )
-        self._command_manager.execute(cmd)
+        with contextlib.suppress(OperationRefused):  # already gone: the reload shows the truth
+            delete_pest_log(self._operation_context, target_id=self._target_id, record_id=rec.id)
         self._reload_history_after_change()
 
     def _reload_history_after_change(self) -> None:
@@ -352,12 +353,8 @@ class PestLogDialog(QDialog):
         if not path_str:
             return
         src = Path(path_str)
-        photos_dir = project_dir / "pest_photos"
-        photos_dir.mkdir(parents=True, exist_ok=True)
-        dest_name = f"{uuid.uuid4().hex}_{src.name}"
-        dest = photos_dir / dest_name
         try:
-            shutil.copy2(src, dest)
+            rel = copy_photo_into_project(project_dir, src, "pest")
         except OSError as exc:
             QMessageBox.warning(
                 self,
@@ -367,7 +364,6 @@ class PestLogDialog(QDialog):
             return
         # Always store with POSIX separators so the path round-trips across
         # platforms (the .ogp file may be opened on Windows or Linux).
-        rel = dest.relative_to(project_dir).as_posix()
         self._photo_path = rel
         self._update_photo_thumbnail()
 

@@ -1333,3 +1333,149 @@ def set_parent_bed(ctx: OpContext, *, item_id: str, bed_id: str | None) -> dict[
         "new_parent_bed_id": str(new_parent_id) if new_parent_id else None,
         "link_is_geometric": link_is_geometric,
     }
+
+
+# -- garden records (#820): pest and disease, harvest, soil, journal -----------------
+#
+# Each operation takes the tool's flat values, refuses what an agent must not do and calls
+# the record-level helper of ``ui/operations/records.py`` that the dialogs call as well.
+
+
+@operation(domain="garden", effect="read", gate="open")
+def list_pest_logs(ctx: OpContext, *, target_id: str | None) -> dict[str, Any]:
+    """Main-thread body of the read-only ``list_pest_logs`` tool (#820)."""
+    from open_garden_planner.ui.operations import records
+
+    canonical = None if target_id is None else records.canonical_id(target_id)
+    if canonical is not None:
+        records.require_known_log_target(
+            ctx, canonical, ctx.project_manager.pest_logs, "pest or disease entry"
+        )
+    return {"target_id": canonical, "records": records.pest_entries(ctx, canonical)}
+
+
+@operation(domain="garden", effect="plan_write", gate="write_token")
+def add_pest_log(
+    ctx: OpContext,
+    *,
+    target_id: str,
+    name: str,
+    entry_type: str,
+    severity: str,
+    date: str | None,
+    treatment: str,
+    notes: str,
+    resolved: bool,
+    photo_file: str | None,
+) -> dict[str, Any]:
+    """Main-thread body of the token-gated ``add_pest_log`` tool (#820).
+
+    Everything is checked BEFORE the photo is copied and the command built, so a refused
+    call leaves the plan, the undo stack and the disk untouched. The empty name the
+    dialog lets a user confirm is refused here: an agent has no one to confirm with.
+    """
+    from open_garden_planner.core.operations import OperationRefused
+    from open_garden_planner.models.pest_log import ENTRY_TYPES, SEVERITIES, PestLogRecord
+    from open_garden_planner.ui.operations import records
+
+    item = records.require_record_target(ctx, target_id, "pest or disease entry")
+    clean_name = records.require_text(name, "name").strip()
+    if not clean_name:
+        raise OperationRefused(
+            "empty_name",
+            "name must say what was seen, for example 'Aphids' or 'Powdery mildew'.",
+        )
+    kind = records.require_choice(entry_type, "entry_type", ENTRY_TYPES)
+    level = records.require_choice(severity, "severity", SEVERITIES)
+    date_text = _parse_agent_date(date, ctx.plan_date(), "date").isoformat()
+    treatment_text = records.require_text(treatment, "treatment")
+    notes_text = records.require_text(notes, "notes")
+    solved = records.require_flag(resolved, "resolved")
+    photo = None if photo_file is None else records.check_photo_file(ctx, photo_file)
+    photo_path = None if photo is None else records.store_photo(ctx, photo, "pest")
+    record = PestLogRecord(
+        date=date_text, entry_type=kind, name=clean_name, severity=level,
+        treatment=treatment_text, notes=notes_text, photo_path=photo_path, resolved=solved,
+    )
+    return records.add_pest_record(ctx, str(item.item_id), record)
+
+
+@operation(domain="garden", effect="plan_write", gate="write_token")
+def edit_pest_log(
+    ctx: OpContext,
+    *,
+    target_id: str,
+    record_id: str,
+    name: str | None,
+    entry_type: str | None,
+    severity: str | None,
+    date: str | None,
+    treatment: str | None,
+    notes: str | None,
+    resolved: bool | None,
+    photo_file: str | None,
+    remove_photo: bool,
+) -> dict[str, Any]:
+    """Main-thread body of the token-gated ``edit_pest_log`` tool (#820).
+
+    Only the fields that are given change; the record keeps its id. A call that changes
+    nothing is refused, so no undo step is empty. The entry is found in the STORED history
+    of the target, so an entry on a plant that has since been deleted can still be edited.
+    """
+    import dataclasses
+
+    from open_garden_planner.core.operations import OperationRefused
+    from open_garden_planner.models.pest_log import ENTRY_TYPES, SEVERITIES
+    from open_garden_planner.ui.operations import records
+
+    target = records.canonical_id(target_id)
+    existing = records.find_record(
+        ctx.project_manager.get_pest_log_history(target).records, record_id
+    )
+    if existing is None:
+        raise records.no_pest_record(target, record_id)
+    changes: dict[str, Any] = {}
+    if name is not None:
+        clean_name = records.require_text(name, "name").strip()
+        if not clean_name:
+            raise OperationRefused(
+                "empty_name", "name must say what was seen, for example 'Aphids'."
+            )
+        changes["name"] = clean_name
+    if entry_type is not None:
+        changes["entry_type"] = records.require_choice(entry_type, "entry_type", ENTRY_TYPES)
+    if severity is not None:
+        changes["severity"] = records.require_choice(severity, "severity", SEVERITIES)
+    if date is not None:
+        changes["date"] = _parse_agent_date(date, ctx.plan_date(), "date").isoformat()
+    if treatment is not None:
+        changes["treatment"] = records.require_text(treatment, "treatment")
+    if notes is not None:
+        changes["notes"] = records.require_text(notes, "notes")
+    if resolved is not None:
+        changes["resolved"] = records.require_flag(resolved, "resolved")
+    photo = records.plan_photo_change(ctx, photo_file, remove_photo, existing.photo_path, changes)
+    if not changes and photo is None:
+        raise OperationRefused(
+            "nothing_to_change",
+            "Pass at least one field to change (name, entry_type, severity, date, "
+            "treatment, notes, resolved, photo_file or remove_photo).",
+        )
+    changed = dataclasses.replace(existing, **changes)
+    if photo is None and changed == existing:
+        raise OperationRefused(
+            "unchanged", "The entry already has those values; nothing to change."
+        )
+    if photo is not None:
+        changed = dataclasses.replace(changed, photo_path=records.store_photo(ctx, photo, "pest"))
+    return records.edit_pest_record(ctx, target, changed)
+
+
+@operation(domain="garden", effect="plan_write", gate="write_token")
+def delete_pest_log(ctx: OpContext, *, target_id: str, record_id: str) -> dict[str, Any]:
+    """Main-thread body of the token-gated ``delete_pest_log`` tool (#820).
+
+    Also what the dialog's History tab runs after its own confirmation question."""
+    from open_garden_planner.ui.operations import records
+
+    return records.delete_pest_record(ctx, records.canonical_id(target_id), record_id)

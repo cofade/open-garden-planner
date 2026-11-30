@@ -11,6 +11,10 @@ from typing import TYPE_CHECKING, Any
 import anyio
 from pydantic import StrictFloat, StrictInt
 
+from open_garden_planner.core.agent.records_schema import (
+    PestLogListView,
+    RecordWriteResult,
+)
 from open_garden_planner.core.agent.schema import (
     AmendmentPlanView,
     CompanionSuggestion,
@@ -555,6 +559,32 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         )
         return SoilMismatchBedsView(**result)
 
+    # [pest] read tools
+    @r.tool(effect="read", gate="open", toolset="garden")
+    async def list_pest_logs(target_id: str | None = None) -> PestLogListView:
+        """List pest and disease log entries, newest first (#820).
+
+        Pass target_id (a bed, container, trellis or plant id) for the entries logged
+        on that one object, or omit it for every entry in the plan. Each entry carries
+        the `record_id` that edit_pest_log and delete_pest_log take, plus the target's
+        id and current name. `entry_type` ('pest' or 'disease') and `severity` ('low',
+        'medium' or 'high') are stable English keys; `resolved` is true once the issue
+        is dealt with. The entries of an object that was deleted from the plan stay
+        readable under its id.
+
+        Fails if target_id is not a valid id, or names neither an object of the plan
+        that can carry entries nor an id that has entries.
+
+        Read-only; no token required.
+
+        Args:
+            target_id: Bed or plant UUID, or omit for the whole plan.
+        """
+        result = await anyio.to_thread.run_sync(
+            lambda: providers.call("list_pest_logs", target_id=target_id)
+        )
+        return PestLogListView(**result)
+
     if r.writes_active:
 
         @r.tool(effect="plan_write", gate="write_token", toolset="garden",
@@ -888,3 +918,161 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 lambda: providers.call("set_parent_bed", item_id=item_id, bed_id=bed_id)
             )
             return WriteResult(**result)
+
+        # [pest] write tools
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=True, idempotent=False)
+        async def add_pest_log(
+            target_id: str,
+            name: str,
+            entry_type: str = "pest",
+            severity: str = "low",
+            date: str | None = None,
+            treatment: str = "",
+            notes: str = "",
+            resolved: bool = False,
+            photo_file: str | None = None,
+        ) -> RecordWriteResult:
+            """Log a pest or disease on a bed, container, trellis or plant (#820).
+
+            The same entry the Pest/Disease Log dialog saves. ONE call is ONE undo step:
+            a single Ctrl+Z removes the entry. The entry shows in the bed's or plant's
+            dialog and in the Active Pest/Disease Issues panel at once, and is saved
+            with the plan.
+
+            `entry_type` is 'pest' or 'disease'; `severity` is 'low', 'medium' or
+            'high' (English keys, never translated). `date` is ISO YYYY-MM-DD and
+            defaults to the plan's current date.
+
+            `photo_file` is the absolute path of an image (png, jpg, jpeg, gif, bmp or
+            webp) on this computer. The app COPIES it into a pest_photos folder next to
+            the plan, so the plan must have been saved once. Undoing the entry does not
+            delete the copy.
+
+            Refused, leaving the plan, the undo stack and the disk untouched, when
+            target_id is not a valid id, is not in the plan, or is not a bed, container,
+            trellis or plant; name is empty (the dialog lets a user confirm an empty name,
+            an agent may not); entry_type or severity is not one of the values above;
+            date is not an ISO date; or photo_file is not an absolute path to a readable
+            image, or the plan has never been saved (call save_plan first).
+
+            This is a write tool and requires the Agent API token.
+
+            Args:
+                target_id: UUID of the bed or plant (from list_objects).
+                name: What was seen, for example 'Aphids'. Required.
+                entry_type: 'pest' (default) or 'disease'.
+                severity: 'low' (default), 'medium' or 'high'.
+                date: ISO date; defaults to the plan's current date.
+                treatment: Treatment applied, free text.
+                notes: Free text.
+                resolved: True if the issue is already dealt with.
+                photo_file: Absolute path of an image to attach, or omit.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "add_pest_log",
+                    target_id=target_id,
+                    name=name,
+                    entry_type=entry_type,
+                    severity=severity,
+                    date=date,
+                    treatment=treatment,
+                    notes=notes,
+                    resolved=resolved,
+                    photo_file=photo_file,
+                )
+            )
+            return RecordWriteResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=False, idempotent=False)
+        async def edit_pest_log(
+            target_id: str,
+            record_id: str,
+            name: str | None = None,
+            entry_type: str | None = None,
+            severity: str | None = None,
+            date: str | None = None,
+            treatment: str | None = None,
+            notes: str | None = None,
+            resolved: bool | None = None,
+            photo_file: str | None = None,
+            remove_photo: bool = False,
+        ) -> RecordWriteResult:
+            """Change fields of one pest or disease entry (#820).
+
+            Only the fields you pass change; every other field, and the entry's id,
+            stay as they are. Typical use: pass resolved=True to mark an entry dealt
+            with. ONE call is ONE undo step: a single Ctrl+Z restores the entry exactly.
+
+            Values are checked as add_pest_log checks them. photo_file replaces the photo
+            with a COPY of that image (the plan must have been saved; the earlier copy
+            stays on disk); remove_photo=True drops the reference only (the file stays).
+            Passing both is refused. Because a photo is copied again every time, a call
+            with photo_file is not idempotent.
+
+            Refused, leaving the plan, the undo stack and the disk untouched, when the
+            target has no entry with that record_id (see list_pest_logs); no field is
+            passed; every value passed equals the stored one; a value is invalid (see
+            add_pest_log); or name is passed empty.
+
+            This is a write tool and requires the Agent API token.
+
+            Args:
+                target_id: UUID of the bed or plant the entry was logged on.
+                record_id: The entry's record_id from list_pest_logs.
+                name: New name, or omit to keep.
+                entry_type: 'pest' or 'disease', or omit to keep.
+                severity: 'low', 'medium' or 'high', or omit to keep.
+                date: ISO date, or omit to keep.
+                treatment: New treatment text ('' clears it), or omit to keep.
+                notes: New notes ('' clears them), or omit to keep.
+                resolved: True or False, or omit to keep.
+                photo_file: Absolute path of an image to attach instead, or omit.
+                remove_photo: True to detach the photo.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "edit_pest_log",
+                    target_id=target_id,
+                    record_id=record_id,
+                    name=name,
+                    entry_type=entry_type,
+                    severity=severity,
+                    date=date,
+                    treatment=treatment,
+                    notes=notes,
+                    resolved=resolved,
+                    photo_file=photo_file,
+                    remove_photo=remove_photo,
+                )
+            )
+            return RecordWriteResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=False, idempotent=True)
+        async def delete_pest_log(target_id: str, record_id: str) -> RecordWriteResult:
+            """Delete one pest or disease entry (#820).
+
+            ONE call is ONE undo step: a single Ctrl+Z brings the entry back at its place.
+            An attached photo file stays on disk. The dialog's History tab runs the same
+            operation after asking the user to confirm; asking is your client's job.
+
+            Refused, leaving the plan and the undo stack untouched, when the target has no
+            entry with that record_id (see list_pest_logs). A repeat of the same call is
+            therefore refused and changes nothing.
+
+            This is a write tool and requires the Agent API token.
+
+            Args:
+                target_id: UUID of the bed or plant the entry was logged on.
+                record_id: The entry's record_id from list_pest_logs.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "delete_pest_log", target_id=target_id, record_id=record_id
+                )
+            )
+            return RecordWriteResult(**result)

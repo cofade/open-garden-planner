@@ -11,8 +11,6 @@ Two tabs (collapsed to one in edit mode):
 """
 from __future__ import annotations
 
-import shutil
-import uuid
 from datetime import date as _date
 from pathlib import Path
 from typing import Any
@@ -44,8 +42,10 @@ from open_garden_planner.core.harvest_units import (
     UNIT_CHOICES,
     default_mass_unit,
     harvest_unit_label,
+    stored_unit_key,
 )
 from open_garden_planner.core.i18n import format_trimmed
+from open_garden_planner.core.record_photos import copy_photo_into_project
 from open_garden_planner.models.harvest_log import HarvestHistory, HarvestRecord
 from open_garden_planner.ui.date_fields import as_date_field
 from open_garden_planner.ui.theme import set_text_role, theme_color
@@ -355,12 +355,8 @@ class HarvestLogDialog(QDialog):
         if not path_str:
             return
         src = Path(path_str)
-        photos_dir = project_dir / "harvest_photos"
-        photos_dir.mkdir(parents=True, exist_ok=True)
-        dest_name = f"{uuid.uuid4().hex}_{src.name}"
-        dest = photos_dir / dest_name
         try:
-            shutil.copy2(src, dest)
+            rel = copy_photo_into_project(project_dir, src, "harvest")
         except OSError as exc:
             QMessageBox.warning(
                 self,
@@ -368,7 +364,6 @@ class HarvestLogDialog(QDialog):
                 self.tr("Could not copy photo: {err}").format(err=str(exc)),
             )
             return
-        rel = dest.relative_to(project_dir).as_posix()
         self._photo_path = rel
         self._update_photo_thumbnail()
 
@@ -490,16 +485,7 @@ class HarvestLogDialog(QDialog):
 
     def _stored_unit(self) -> str:
         """The stable unit key: the chosen item's data, a typed translated label, or text."""
-        data = self._unit_combo.currentData()
-        text = self._unit_combo.currentText().strip()
-        if data is not None and text == harvest_unit_label(str(data)):
-            return str(data)
-        # A German user may type the label they see ("Bund") instead of the
-        # stored key; it must not split the aggregation from "bunch".
-        for unit in UNIT_CHOICES:
-            if text and text == harvest_unit_label(unit):
-                return unit
-        return text or default_mass_unit()
+        return stored_unit_key(self._unit_combo.currentText(), self._unit_combo.currentData())
 
     # ── Test helpers ─────────────────────────────────────────────────────────
 

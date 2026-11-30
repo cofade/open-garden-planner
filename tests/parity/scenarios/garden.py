@@ -53,6 +53,29 @@ def _check_value(h: Harness, bag: Bag, result: Result) -> None:
     assert result.value() is not None
 
 
+# -- garden records (#820) ----------------------------------------------------------
+NO_PEST = "has no pest or disease entry with id"
+
+
+def _bed_with_pest(h: Harness, bag: Bag) -> None:
+    bed(h, bag)
+    bag["pest"] = h.setup(
+        "add_pest_log", {"target_id": bag["bed"], "name": "Aphids", "date": "2026-05-01"}
+    )["record_id"]
+
+
+def _check_pest_listed(h: Harness, bag: Bag, result: Result) -> None:
+    value = result.value()
+    assert [r["name"] for r in value["records"]] == ["Aphids"]
+    assert value["records"][0]["record_id"] == bag["pest"]
+
+
+def _check_record_result(h: Harness, bag: Bag, result: Result) -> None:
+    value = result.value()
+    assert value["record_id"] and value["undo_description"]
+    assert value["action"] == result.tool
+
+
 SCENARIOS: dict[str, Scenario] = {
     # -- reads -----------------------------------------------------------------
     "suggest_companions": Scenario(call={"species_key": "Tomato"}, check=_check_value),
@@ -152,5 +175,52 @@ SCENARIOS: dict[str, Scenario] = {
             Refusal(lambda bag: {"item_id": bag["plant"], "bed_id": bag["rect"]},
                     "is a GENERIC_RECTANGLE, which cannot hold plants"),
         ),
+    ),
+    # -- garden records (#820): pest and disease --------------------------------------
+    "list_pest_logs": Scenario(
+        setup=_bed_with_pest,
+        call=lambda bag: {"target_id": bag["bed"]},
+        check=_check_pest_listed,
+        refusals=(Refusal({"target_id": UNKNOWN}, "exists in this plan"),),
+    ),
+    "add_pest_log": Scenario(
+        setup=_bed,
+        call=lambda bag: {"target_id": bag["bed"], "name": "Aphids", "severity": "medium"},
+        check=_check_record_result,
+        variants=(
+            Variant(lambda bag: {"target_id": bag["plant"], "name": "Mildew",
+                                 "entry_type": "disease", "resolved": True},
+                    setup=_bed_with_plant),
+        ),
+        refusals=(
+            Refusal(lambda bag: {"target_id": bag["bed"], "name": "  "},
+                    "name must say what was seen", redo=True),
+            Refusal(lambda bag: {"target_id": bag["bed"], "name": "Aphids", "severity": "severe"},
+                    "is not one of low, medium, high"),
+            Refusal(lambda bag: {"target_id": bag["rect"], "name": "Aphids"},
+                    "not a bed, container, trellis or plant", setup=_plant_and_rect),
+        ),
+    ),
+    "edit_pest_log": Scenario(
+        setup=_bed_with_pest,
+        call=lambda bag: {"target_id": bag["bed"], "record_id": bag["pest"], "resolved": True},
+        check=_check_record_result,
+        variants=(
+            Variant(lambda bag: {"target_id": bag["bed"], "record_id": bag["pest"],
+                                 "name": "Mildew", "entry_type": "disease", "severity": "high"}),
+        ),
+        refusals=(
+            Refusal(lambda bag: {"target_id": bag["bed"], "record_id": UNKNOWN, "resolved": True},
+                    NO_PEST, setup=_bed_with_pest, redo=True),
+            Refusal(lambda bag: {"target_id": bag["bed"], "record_id": bag["pest"]},
+                    "Pass at least one field to change"),
+        ),
+    ),
+    "delete_pest_log": Scenario(
+        setup=_bed_with_pest,
+        call=lambda bag: {"target_id": bag["bed"], "record_id": bag["pest"]},
+        check=_check_record_result,
+        refusals=(Refusal(lambda bag: {"target_id": bag["bed"], "record_id": UNKNOWN},
+                          NO_PEST, setup=_bed_with_pest),),
     ),
 }

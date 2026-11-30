@@ -244,6 +244,10 @@ async def _plan_state(session: Any, ids: list[str]) -> tuple[Any, ...]:
     tasks = await session.call_tool("get_tasks", {})
     assert not tasks.isError, tasks.content
     parts.append(tasks.structuredContent)
+    for records_read in ("list_pest_logs",):  # the garden records (#820)
+        listed = await session.call_tool(records_read, {})
+        assert not listed.isError, listed.content
+        parts.append(listed.structuredContent)
     return tuple(parts)
 
 
@@ -290,6 +294,14 @@ async def _case_edit_manual_task(session: Any, _tmp: Path, _gui: Gui) -> Case:
 async def _case_delete_manual_task(session: Any, _tmp: Path, _gui: Gui) -> Case:
     task = (await _ok(session, "add_manual_task", {"title": "Order seed"}))["task_id"]
     return "delete_manual_task", {"task_id": task}, [], []
+
+
+async def _case_delete_pest_log(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    bed = await _create(
+        session, object_type="RAISED_BED", x=800.0, y=600.0, width=400.0, height=300.0
+    )
+    entry = await _ok(session, "add_pest_log", {"target_id": bed, "name": "Aphids"})
+    return "delete_pest_log", {"target_id": bed, "record_id": entry["record_id"]}, [bed], []
 
 
 async def _file_case(session: Any, tmp: Path, tool: str, name: str, **extra: Any) -> Case:
@@ -362,6 +374,7 @@ _REST: dict[str, Setup] = {
     "set_vertex": _case_set_vertex,
     "edit_manual_task": _case_edit_manual_task,
     "delete_manual_task": _case_delete_manual_task,
+    "delete_pest_log": _case_delete_pest_log,
     "export_pdf": _case_export_pdf,
     "export_dxf": _case_export_dxf,
     "export_csv": _case_export_csv,

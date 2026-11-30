@@ -49,3 +49,22 @@ def harvest_unit_label(unit: str) -> str:
     if unit == "L":
         return QCoreApplication.translate("HarvestUnits", "L")
     return unit
+
+
+def stored_unit_key(text: str, data: object = None) -> str:
+    """The stable unit key for what a user chose or typed in the unit box (#820).
+
+    ``data`` is the key of the chosen combo item (``None`` when the user typed their
+    own text); ``text`` is what the box shows. A typed translated label ("Bund") maps
+    back to its key ("bunch"), so it never splits the aggregation from the English
+    entry. Anything else is custom text, kept as typed; empty text means the
+    profile's default mass unit. The harvest dialog and the agent's harvest tools
+    share this one rule.
+    """
+    text = text.strip()
+    if data is not None and text == harvest_unit_label(str(data)):
+        return str(data)
+    for unit in UNIT_CHOICES:
+        if text and (text == unit or text == harvest_unit_label(unit)):
+            return unit
+    return text or default_mass_unit()

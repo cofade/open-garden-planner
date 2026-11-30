@@ -2,6 +2,9 @@
   "add_manual_task": [
     "AddManualTaskCommand"
   ],
+  "add_pest_log": [
+    "AddPestLogCommand"
+  ],
   "add_vertex": [
     "AddVertexCommand"
   ],
@@ -32,11 +35,17 @@
     "DeleteItemsCommand",
     "RemoveConstraintCommand"
   ],
+  "delete_pest_log": [
+    "DeletePestLogCommand"
+  ],
   "delete_vertex": [
     "DeleteVertexCommand"
   ],
   "edit_manual_task": [
     "EditManualTaskCommand"
+  ],
+  "edit_pest_log": [
+    "EditPestLogCommand"
   ],
   "export_csv": [],
   "export_dxf": [],
@@ -61,6 +70,7 @@
   "list_object_heights": [],
   "list_object_properties": [],
   "list_objects": [],
+  "list_pest_logs": [],
   "measure_area": [],
   "measure_clearance": [],
   "measure_distance": [],

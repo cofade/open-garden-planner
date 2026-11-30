@@ -6530,11 +6530,11 @@ class GardenPlannerApp(QMainWindow):
         self._refresh_pest_overview()
 
     def _open_pest_log_dialog(self, target_id: str, display_name: str) -> None:
-        """Open the pest/disease dialog and execute AddPestLogCommand on accept."""
+        """Open the pest/disease dialog and add the entry on accept (one undo step)."""
         from PyQt6.QtWidgets import QDialog
 
-        from open_garden_planner.core import AddPestLogCommand
         from open_garden_planner.ui.dialogs import PestLogDialog
+        from open_garden_planner.ui.operations.records import add_pest_record
 
         if not display_name:
             display_name = self._lookup_bed_display_name(target_id) or self._lookup_item_name(target_id)
@@ -6545,7 +6545,7 @@ class GardenPlannerApp(QMainWindow):
             target_name=display_name,
             existing_history=history,
             project_manager=self._project_manager,
-            command_manager=self.canvas_view.command_manager,
+            operation_context=self._agent_host.op_context,
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
@@ -6556,8 +6556,7 @@ class GardenPlannerApp(QMainWindow):
             return
 
         record = dialog.result_record()
-        cmd = AddPestLogCommand(self._project_manager, target_id, record)
-        self.canvas_view.command_manager.execute(cmd)
+        add_pest_record(self._agent_host.op_context, target_id, record)
         self.statusBar().showMessage(self.tr("Pest/disease log recorded"), 3000)
         self._refresh_pest_overview()
 

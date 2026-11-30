@@ -141,6 +141,7 @@
         "get_soil_status",
         "recommend_amendments",
         "get_soil_mismatches",
+        "list_pest_logs",
         "render_canvas_image",
         "render_3d_view"
       ],
@@ -3377,6 +3378,149 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
+          "description": "List pest and disease log entries, newest first (#820).\n\n        Pass target_id (a bed, container, trellis or plant id) for the entries logged\n        on that one object, or omit it for every entry in the plan. Each entry carries\n        the `record_id` that edit_pest_log and delete_pest_log take, plus the target's\n        id and current name. `entry_type` ('pest' or 'disease') and `severity` ('low',\n        'medium' or 'high') are stable English keys; `resolved` is true once the issue\n        is dealt with. The entries of an object that was deleted from the plan stay\n        readable under its id.\n\n        Fails if target_id is not a valid id, or names neither an object of the plan\n        that can carry entries nor an id that has entries.\n\n        Read-only; no token required.\n\n        Args:\n            target_id: Bed or plant UUID, or omit for the whole plan.\n        ",
+          "inputSchema": {
+            "properties": {
+              "target_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Target Id"
+              }
+            },
+            "title": "list_pest_logsArguments",
+            "type": "object"
+          },
+          "name": "list_pest_logs",
+          "outputSchema": {
+            "$defs": {
+              "PestLogEntry": {
+                "description": "One pest or disease entry.",
+                "properties": {
+                  "date": {
+                    "description": "ISO date 'YYYY-MM-DD'.",
+                    "title": "Date",
+                    "type": "string"
+                  },
+                  "entry_type": {
+                    "description": "'pest' or 'disease'.",
+                    "title": "Entry Type",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "What it is, for example 'Aphids' or 'Powdery mildew'.",
+                    "title": "Name",
+                    "type": "string"
+                  },
+                  "notes": {
+                    "description": "Free text, or ''.",
+                    "title": "Notes",
+                    "type": "string"
+                  },
+                  "photo_path": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The attached photo, relative to the plan's folder, or null.",
+                    "title": "Photo Path"
+                  },
+                  "record_id": {
+                    "description": "Stable id of the entry; edit and delete take it.",
+                    "title": "Record Id",
+                    "type": "string"
+                  },
+                  "resolved": {
+                    "description": "True once the issue is resolved.",
+                    "title": "Resolved",
+                    "type": "boolean"
+                  },
+                  "severity": {
+                    "description": "'low', 'medium' or 'high'.",
+                    "title": "Severity",
+                    "type": "string"
+                  },
+                  "target_id": {
+                    "description": "Id of the bed or plant the entry was logged on.",
+                    "title": "Target Id",
+                    "type": "string"
+                  },
+                  "target_name": {
+                    "description": "That object's name if it is still in the plan and has one, else ''.",
+                    "title": "Target Name",
+                    "type": "string"
+                  },
+                  "treatment": {
+                    "description": "The treatment applied, or ''.",
+                    "title": "Treatment",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "record_id",
+                  "target_id",
+                  "target_name",
+                  "date",
+                  "entry_type",
+                  "name",
+                  "severity",
+                  "treatment",
+                  "notes",
+                  "resolved"
+                ],
+                "title": "PestLogEntry",
+                "type": "object"
+              }
+            },
+            "description": "Pest and disease entries, newest first.",
+            "properties": {
+              "records": {
+                "description": "Newest first (date, then insertion).",
+                "items": {
+                  "$ref": "#/$defs/PestLogEntry"
+                },
+                "title": "Records",
+                "type": "array"
+              },
+              "target_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The target the list was asked for; null for the whole plan.",
+                "title": "Target Id"
+              }
+            },
+            "required": [
+              "target_id",
+              "records"
+            ],
+            "title": "PestLogListView",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
           "description": "Area and perimeter of one closed object (rectangle, polygon, circle, ellipse).\n\n        Units: area in cm2 (and m2), perimeter in cm (and m). Rotation is\n        applied; circle/ellipse use the same closed forms as the canvas. Null\n        if the id is unknown; an error if the object is not a single closed\n        outline. Example: measure_area(\"<driveway id>\") -> area_m2 18.9 for a\n        driveway 3 m by 6.3 m. For a line/fence/wall length use measure_length.\n        Which measure tool: gap between two objects measure_clearance; centre to\n        centre measure_distance; any two points measure_points; along a route\n        measure_path; a point to an edge measure_to_object.\n\n        Args:\n            item_id: UUID of a top-level object.\n        ",
           "inputSchema": {
             "properties": {
@@ -6061,6 +6205,7 @@
         "get_soil_status",
         "recommend_amendments",
         "get_soil_mismatches",
+        "list_pest_logs",
         "set_succession_plan",
         "add_manual_task",
         "edit_manual_task",
@@ -6068,6 +6213,9 @@
         "record_soil_test",
         "set_species",
         "set_parent_bed",
+        "add_pest_log",
+        "edit_pest_log",
+        "delete_pest_log",
         "save_plan",
         "export_pdf",
         "export_dxf",
@@ -6167,6 +6315,136 @@
               "date"
             ],
             "title": "ManualTaskResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Log a pest or disease on a bed, container, trellis or plant (#820).\n\n            The same entry the Pest/Disease Log dialog saves. ONE call is ONE undo step:\n            a single Ctrl+Z removes the entry. The entry shows in the bed's or plant's\n            dialog and in the Active Pest/Disease Issues panel at once, and is saved\n            with the plan.\n\n            `entry_type` is 'pest' or 'disease'; `severity` is 'low', 'medium' or\n            'high' (English keys, never translated). `date` is ISO YYYY-MM-DD and\n            defaults to the plan's current date.\n\n            `photo_file` is the absolute path of an image (png, jpg, jpeg, gif, bmp or\n            webp) on this computer. The app COPIES it into a pest_photos folder next to\n            the plan, so the plan must have been saved once. Undoing the entry does not\n            delete the copy.\n\n            Refused, leaving the plan, the undo stack and the disk untouched, when\n            target_id is not a valid id, is not in the plan, or is not a bed, container,\n            trellis or plant; name is empty (the dialog lets a user confirm an empty name,\n            an agent may not); entry_type or severity is not one of the values above;\n            date is not an ISO date; or photo_file is not an absolute path to a readable\n            image, or the plan has never been saved (call save_plan first).\n\n            This is a write tool and requires the Agent API token.\n\n            Args:\n                target_id: UUID of the bed or plant (from list_objects).\n                name: What was seen, for example 'Aphids'. Required.\n                entry_type: 'pest' (default) or 'disease'.\n                severity: 'low' (default), 'medium' or 'high'.\n                date: ISO date; defaults to the plan's current date.\n                treatment: Treatment applied, free text.\n                notes: Free text.\n                resolved: True if the issue is already dealt with.\n                photo_file: Absolute path of an image to attach, or omit.\n            ",
+          "inputSchema": {
+            "properties": {
+              "date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Date"
+              },
+              "entry_type": {
+                "default": "pest",
+                "title": "Entry Type",
+                "type": "string"
+              },
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "notes": {
+                "default": "",
+                "title": "Notes",
+                "type": "string"
+              },
+              "photo_file": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Photo File"
+              },
+              "resolved": {
+                "default": false,
+                "title": "Resolved",
+                "type": "boolean"
+              },
+              "severity": {
+                "default": "low",
+                "title": "Severity",
+                "type": "string"
+              },
+              "target_id": {
+                "title": "Target Id",
+                "type": "string"
+              },
+              "treatment": {
+                "default": "",
+                "title": "Treatment",
+                "type": "string"
+              }
+            },
+            "required": [
+              "target_id",
+              "name"
+            ],
+            "title": "add_pest_logArguments",
+            "type": "object"
+          },
+          "name": "add_pest_log",
+          "outputSchema": {
+            "description": "Outcome of a write on a soil, pest, harvest or journal record.",
+            "properties": {
+              "action": {
+                "description": "The tool that ran, for example 'add_pest_log' or 'delete_soil_test'.",
+                "title": "Action",
+                "type": "string"
+              },
+              "pin_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Journal tools only: the id of the note's pin on the canvas, the id move_object and set_object_position take. Null for every other record.",
+                "title": "Pin Id"
+              },
+              "record_id": {
+                "description": "Id of the record the call added, changed or deleted. For the journal tools it is the note id.",
+                "title": "Record Id",
+                "type": "string"
+              },
+              "target_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Id of the bed or plant the record belongs to; 'global' for the plan-wide soil test; null for a journal note (a note belongs to no object).",
+                "title": "Target Id"
+              },
+              "undo_description": {
+                "description": "The label of the ONE undo step the call pushed (the command's own label, in the user's language), for example 'Add pest/disease log'.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "record_id"
+            ],
+            "title": "RecordWriteResult",
             "type": "object"
           }
         },
@@ -8424,6 +8702,87 @@
         {
           "annotations": {
             "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Delete one pest or disease entry (#820).\n\n            ONE call is ONE undo step: a single Ctrl+Z brings the entry back at its place.\n            An attached photo file stays on disk. The dialog's History tab runs the same\n            operation after asking the user to confirm; asking is your client's job.\n\n            Refused, leaving the plan and the undo stack untouched, when the target has no\n            entry with that record_id (see list_pest_logs). A repeat of the same call is\n            therefore refused and changes nothing.\n\n            This is a write tool and requires the Agent API token.\n\n            Args:\n                target_id: UUID of the bed or plant the entry was logged on.\n                record_id: The entry's record_id from list_pest_logs.\n            ",
+          "inputSchema": {
+            "properties": {
+              "record_id": {
+                "title": "Record Id",
+                "type": "string"
+              },
+              "target_id": {
+                "title": "Target Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "target_id",
+              "record_id"
+            ],
+            "title": "delete_pest_logArguments",
+            "type": "object"
+          },
+          "name": "delete_pest_log",
+          "outputSchema": {
+            "description": "Outcome of a write on a soil, pest, harvest or journal record.",
+            "properties": {
+              "action": {
+                "description": "The tool that ran, for example 'add_pest_log' or 'delete_soil_test'.",
+                "title": "Action",
+                "type": "string"
+              },
+              "pin_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Journal tools only: the id of the note's pin on the canvas, the id move_object and set_object_position take. Null for every other record.",
+                "title": "Pin Id"
+              },
+              "record_id": {
+                "description": "Id of the record the call added, changed or deleted. For the journal tools it is the note id.",
+                "title": "Record Id",
+                "type": "string"
+              },
+              "target_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Id of the bed or plant the record belongs to; 'global' for the plan-wide soil test; null for a journal note (a note belongs to no object).",
+                "title": "Target Id"
+              },
+              "undo_description": {
+                "description": "The label of the ONE undo step the call pushed (the command's own label, in the user's language), for example 'Add pest/disease log'.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "record_id"
+            ],
+            "title": "RecordWriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
             "idempotentHint": false,
             "openWorldHint": false,
             "readOnlyHint": false
@@ -8830,6 +9189,188 @@
               "date"
             ],
             "title": "ManualTaskResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Change fields of one pest or disease entry (#820).\n\n            Only the fields you pass change; every other field, and the entry's id,\n            stay as they are. Typical use: pass resolved=True to mark an entry dealt\n            with. ONE call is ONE undo step: a single Ctrl+Z restores the entry exactly.\n\n            Values are checked as add_pest_log checks them. photo_file replaces the photo\n            with a COPY of that image (the plan must have been saved; the earlier copy\n            stays on disk); remove_photo=True drops the reference only (the file stays).\n            Passing both is refused. Because a photo is copied again every time, a call\n            with photo_file is not idempotent.\n\n            Refused, leaving the plan, the undo stack and the disk untouched, when the\n            target has no entry with that record_id (see list_pest_logs); no field is\n            passed; every value passed equals the stored one; a value is invalid (see\n            add_pest_log); or name is passed empty.\n\n            This is a write tool and requires the Agent API token.\n\n            Args:\n                target_id: UUID of the bed or plant the entry was logged on.\n                record_id: The entry's record_id from list_pest_logs.\n                name: New name, or omit to keep.\n                entry_type: 'pest' or 'disease', or omit to keep.\n                severity: 'low', 'medium' or 'high', or omit to keep.\n                date: ISO date, or omit to keep.\n                treatment: New treatment text ('' clears it), or omit to keep.\n                notes: New notes ('' clears them), or omit to keep.\n                resolved: True or False, or omit to keep.\n                photo_file: Absolute path of an image to attach instead, or omit.\n                remove_photo: True to detach the photo.\n            ",
+          "inputSchema": {
+            "properties": {
+              "date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Date"
+              },
+              "entry_type": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Entry Type"
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Name"
+              },
+              "notes": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Notes"
+              },
+              "photo_file": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Photo File"
+              },
+              "record_id": {
+                "title": "Record Id",
+                "type": "string"
+              },
+              "remove_photo": {
+                "default": false,
+                "title": "Remove Photo",
+                "type": "boolean"
+              },
+              "resolved": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Resolved"
+              },
+              "severity": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Severity"
+              },
+              "target_id": {
+                "title": "Target Id",
+                "type": "string"
+              },
+              "treatment": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Treatment"
+              }
+            },
+            "required": [
+              "target_id",
+              "record_id"
+            ],
+            "title": "edit_pest_logArguments",
+            "type": "object"
+          },
+          "name": "edit_pest_log",
+          "outputSchema": {
+            "description": "Outcome of a write on a soil, pest, harvest or journal record.",
+            "properties": {
+              "action": {
+                "description": "The tool that ran, for example 'add_pest_log' or 'delete_soil_test'.",
+                "title": "Action",
+                "type": "string"
+              },
+              "pin_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Journal tools only: the id of the note's pin on the canvas, the id move_object and set_object_position take. Null for every other record.",
+                "title": "Pin Id"
+              },
+              "record_id": {
+                "description": "Id of the record the call added, changed or deleted. For the journal tools it is the note id.",
+                "title": "Record Id",
+                "type": "string"
+              },
+              "target_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Id of the bed or plant the record belongs to; 'global' for the plan-wide soil test; null for a journal note (a note belongs to no object).",
+                "title": "Target Id"
+              },
+              "undo_description": {
+                "description": "The label of the ONE undo step the call pushed (the command's own label, in the user's language), for example 'Add pest/disease log'.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "record_id"
+            ],
+            "title": "RecordWriteResult",
             "type": "object"
           }
         },
@@ -12215,6 +12756,149 @@
               "result"
             ],
             "title": "list_objectsOutput",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "List pest and disease log entries, newest first (#820).\n\n        Pass target_id (a bed, container, trellis or plant id) for the entries logged\n        on that one object, or omit it for every entry in the plan. Each entry carries\n        the `record_id` that edit_pest_log and delete_pest_log take, plus the target's\n        id and current name. `entry_type` ('pest' or 'disease') and `severity` ('low',\n        'medium' or 'high') are stable English keys; `resolved` is true once the issue\n        is dealt with. The entries of an object that was deleted from the plan stay\n        readable under its id.\n\n        Fails if target_id is not a valid id, or names neither an object of the plan\n        that can carry entries nor an id that has entries.\n\n        Read-only; no token required.\n\n        Args:\n            target_id: Bed or plant UUID, or omit for the whole plan.\n        ",
+          "inputSchema": {
+            "properties": {
+              "target_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Target Id"
+              }
+            },
+            "title": "list_pest_logsArguments",
+            "type": "object"
+          },
+          "name": "list_pest_logs",
+          "outputSchema": {
+            "$defs": {
+              "PestLogEntry": {
+                "description": "One pest or disease entry.",
+                "properties": {
+                  "date": {
+                    "description": "ISO date 'YYYY-MM-DD'.",
+                    "title": "Date",
+                    "type": "string"
+                  },
+                  "entry_type": {
+                    "description": "'pest' or 'disease'.",
+                    "title": "Entry Type",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "What it is, for example 'Aphids' or 'Powdery mildew'.",
+                    "title": "Name",
+                    "type": "string"
+                  },
+                  "notes": {
+                    "description": "Free text, or ''.",
+                    "title": "Notes",
+                    "type": "string"
+                  },
+                  "photo_path": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The attached photo, relative to the plan's folder, or null.",
+                    "title": "Photo Path"
+                  },
+                  "record_id": {
+                    "description": "Stable id of the entry; edit and delete take it.",
+                    "title": "Record Id",
+                    "type": "string"
+                  },
+                  "resolved": {
+                    "description": "True once the issue is resolved.",
+                    "title": "Resolved",
+                    "type": "boolean"
+                  },
+                  "severity": {
+                    "description": "'low', 'medium' or 'high'.",
+                    "title": "Severity",
+                    "type": "string"
+                  },
+                  "target_id": {
+                    "description": "Id of the bed or plant the entry was logged on.",
+                    "title": "Target Id",
+                    "type": "string"
+                  },
+                  "target_name": {
+                    "description": "That object's name if it is still in the plan and has one, else ''.",
+                    "title": "Target Name",
+                    "type": "string"
+                  },
+                  "treatment": {
+                    "description": "The treatment applied, or ''.",
+                    "title": "Treatment",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "record_id",
+                  "target_id",
+                  "target_name",
+                  "date",
+                  "entry_type",
+                  "name",
+                  "severity",
+                  "treatment",
+                  "notes",
+                  "resolved"
+                ],
+                "title": "PestLogEntry",
+                "type": "object"
+              }
+            },
+            "description": "Pest and disease entries, newest first.",
+            "properties": {
+              "records": {
+                "description": "Newest first (date, then insertion).",
+                "items": {
+                  "$ref": "#/$defs/PestLogEntry"
+                },
+                "title": "Records",
+                "type": "array"
+              },
+              "target_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The target the list was asked for; null for the whole plan.",
+                "title": "Target Id"
+              }
+            },
+            "required": [
+              "target_id",
+              "records"
+            ],
+            "title": "PestLogListView",
             "type": "object"
           }
         },
@@ -19928,6 +20612,7 @@
         "get_soil_status",
         "recommend_amendments",
         "get_soil_mismatches",
+        "list_pest_logs",
         "render_canvas_image",
         "render_3d_view"
       ],
@@ -23154,6 +23839,149 @@
               "result"
             ],
             "title": "list_objectsOutput",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "List pest and disease log entries, newest first (#820).\n\n        Pass target_id (a bed, container, trellis or plant id) for the entries logged\n        on that one object, or omit it for every entry in the plan. Each entry carries\n        the `record_id` that edit_pest_log and delete_pest_log take, plus the target's\n        id and current name. `entry_type` ('pest' or 'disease') and `severity` ('low',\n        'medium' or 'high') are stable English keys; `resolved` is true once the issue\n        is dealt with. The entries of an object that was deleted from the plan stay\n        readable under its id.\n\n        Fails if target_id is not a valid id, or names neither an object of the plan\n        that can carry entries nor an id that has entries.\n\n        Read-only; no token required.\n\n        Args:\n            target_id: Bed or plant UUID, or omit for the whole plan.\n        ",
+          "inputSchema": {
+            "properties": {
+              "target_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Target Id"
+              }
+            },
+            "title": "list_pest_logsArguments",
+            "type": "object"
+          },
+          "name": "list_pest_logs",
+          "outputSchema": {
+            "$defs": {
+              "PestLogEntry": {
+                "description": "One pest or disease entry.",
+                "properties": {
+                  "date": {
+                    "description": "ISO date 'YYYY-MM-DD'.",
+                    "title": "Date",
+                    "type": "string"
+                  },
+                  "entry_type": {
+                    "description": "'pest' or 'disease'.",
+                    "title": "Entry Type",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "What it is, for example 'Aphids' or 'Powdery mildew'.",
+                    "title": "Name",
+                    "type": "string"
+                  },
+                  "notes": {
+                    "description": "Free text, or ''.",
+                    "title": "Notes",
+                    "type": "string"
+                  },
+                  "photo_path": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The attached photo, relative to the plan's folder, or null.",
+                    "title": "Photo Path"
+                  },
+                  "record_id": {
+                    "description": "Stable id of the entry; edit and delete take it.",
+                    "title": "Record Id",
+                    "type": "string"
+                  },
+                  "resolved": {
+                    "description": "True once the issue is resolved.",
+                    "title": "Resolved",
+                    "type": "boolean"
+                  },
+                  "severity": {
+                    "description": "'low', 'medium' or 'high'.",
+                    "title": "Severity",
+                    "type": "string"
+                  },
+                  "target_id": {
+                    "description": "Id of the bed or plant the entry was logged on.",
+                    "title": "Target Id",
+                    "type": "string"
+                  },
+                  "target_name": {
+                    "description": "That object's name if it is still in the plan and has one, else ''.",
+                    "title": "Target Name",
+                    "type": "string"
+                  },
+                  "treatment": {
+                    "description": "The treatment applied, or ''.",
+                    "title": "Treatment",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "record_id",
+                  "target_id",
+                  "target_name",
+                  "date",
+                  "entry_type",
+                  "name",
+                  "severity",
+                  "treatment",
+                  "notes",
+                  "resolved"
+                ],
+                "title": "PestLogEntry",
+                "type": "object"
+              }
+            },
+            "description": "Pest and disease entries, newest first.",
+            "properties": {
+              "records": {
+                "description": "Newest first (date, then insertion).",
+                "items": {
+                  "$ref": "#/$defs/PestLogEntry"
+                },
+                "title": "Records",
+                "type": "array"
+              },
+              "target_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The target the list was asked for; null for the whole plan.",
+                "title": "Target Id"
+              }
+            },
+            "required": [
+              "target_id",
+              "records"
+            ],
+            "title": "PestLogListView",
             "type": "object"
           }
         },
