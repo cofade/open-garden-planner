@@ -258,11 +258,13 @@ class ViewControls:
         elif key == "autosave_interval_minutes":
             window._autosave_manager.restart()
         elif key == "theme_mode":
+            from typing import cast
+
             from PyQt6.QtWidgets import QApplication
 
             from open_garden_planner.ui.theme import apply_theme
 
-            apply_theme(QApplication.instance(), value)
+            apply_theme(cast(QApplication, QApplication.instance()), value)
         elif key in ("view3d_quality", "view3d_reduced_motion", "view3d_sky_model"):
             window._workspace.apply_look_settings()
         # The remaining keys (language, frost limits, startup flags, skipped version)

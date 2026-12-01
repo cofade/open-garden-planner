@@ -92,7 +92,7 @@ def test_the_tools_are_listed_with_their_toolsets_and_hints(window: GardenPlanne
         _run(server, body, qtbot)
     finally:
         server.stop()
-    assert NINE <= set(listed)
+    assert set(listed) >= NINE
     for name in ("get_app_settings", "get_view_state", "get_selection", "get_sun_clock"):
         assert listed[name].annotations.readOnlyHint is True, name
     for name in ("set_app_setting", "set_view_state", "set_selection", "set_active_tool",
@@ -236,3 +236,33 @@ def test_a_selected_group_member_reports_its_group(window: GardenPlannerApp, qtb
     result = _value(selected)
     assert result["selected_ids"] == [group_id]
     assert result["selected_groups"] == [{"requested_id": ids[0], "group_id": group_id}]
+
+
+def test_a_repeated_call_leaves_the_app_as_the_first_did(window: GardenPlannerApp, qtbot: Any) -> None:
+    """The four tools declared idempotent: the same call twice leaves the view, the
+    selection, the tool and the settings as the first call left them (a refused repeat
+    counts as no change)."""
+    from open_garden_planner.ui.canvas.items import RectangleItem
+
+    scene = window.canvas_scene
+    item = RectangleItem(400, 400, 80, 60, object_type=ObjectType.GENERIC_RECTANGLE,
+                         layer_id=scene.active_layer.id)
+    scene.addItem(item)
+    item_id = str(item.item_id)
+    calls: list[tuple[str, dict[str, Any]]] = [
+        ("set_view_state", {"zoom": 2.0, "center_x": 600.0, "center_y": 500.0, "grid": True,
+                            "tab": "plan"}),
+        ("set_selection", {"item_ids": [item_id]}),
+        ("set_active_tool", {"tool": "measure"}),
+        ("set_app_setting", {"key": "show_labels", "value": False}),
+    ]
+    for name, args in calls:
+        first, _, repeat, state_after_repeat = _session(
+            window, qtbot,
+            [(name, args), ("get_view_state", {}), (name, args), ("get_view_state", {})],
+        )
+        state_after_first = _session(window, qtbot, [("get_view_state", {})])[0]
+        assert _value(state_after_repeat) == _value(state_after_first), name
+        assert not first.isError, name
+        assert (not repeat.isError) or "nothing to change" in repeat.content[0].text, name
+    assert _value(_session(window, qtbot, [("get_selection", {})])[0])["item_ids"] == [item_id]

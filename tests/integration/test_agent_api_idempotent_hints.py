@@ -864,6 +864,8 @@ _OWN_TESTS: set[str] = {
     "add_plant_list_entry", "update_plant_list_entry", "remove_plant_list_entry",
     "rename_plant_list", "delete_plant_list", "set_favorite", "delete_seed_packet",
     "delete_custom_plant", "save_guild_template", "add_to_guild", "remove_from_guild",
+    # #824: view and setting state, repeated in tests/integration/test_agent_view_and_settings.py
+    "set_app_setting", "set_view_state", "set_selection", "set_active_tool",
 }
 
 

@@ -4944,7 +4944,7 @@ class GardenPlannerApp(QMainWindow):
             return False
         return True
 
-    def _run_set_view_state(self, **changes: object) -> bool:
+    def _run_set_view_state(self, **changes: Any) -> bool:
         """Run the ``set_view_state`` operation for a menu entry (#824); True when it ran.
 
         A refusal is logged and the ticks are put back in line with the live state.

@@ -63,7 +63,10 @@ def _rect_payload(rect: Any) -> dict[str, float]:
 
 def _visible_rect(ctx: OpContext) -> Any:
     view = ctx.view
-    return view.mapToScene(view.viewport().rect()).boundingRect()
+    viewport = view.viewport()
+    if viewport is None:  # a view being torn down
+        raise OperationRefused("no_window", "The plan view is not available.")
+    return view.mapToScene(viewport.rect()).boundingRect()
 
 
 def _active_tool_name(ctx: OpContext) -> str:

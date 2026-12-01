@@ -68,18 +68,18 @@ def test_every_group_a_property_has_a_setter() -> None:
 def test_the_token_is_pinned_in_group_b_by_name() -> None:
     """``agent_api_token`` has no setter, so a "has a setter" walk would miss it."""
     assert "agent_api_token" in NEVER_EXPOSED
-    assert getattr(AppSettings, "agent_api_token").fset is None
+    assert AppSettings.agent_api_token.fset is None
     for name in NEVER_EXPOSED_METHODS:
         assert callable(getattr(AppSettings, name))
-    assert NEVER_EXPOSED_METHODS == {"regenerate_agent_api_token"}
+    assert {"regenerate_agent_api_token"} == NEVER_EXPOSED_METHODS
 
 
 def test_group_b_names_every_secret_and_agent_api_switch() -> None:
-    assert NEVER_EXPOSED == {
+    assert {
         "agent_api_enabled", "agent_api_port", "agent_api_writes_enabled", "agent_api_token",
         "google_maps_api_key", "trefle_api_token", "perenual_api_key", "permapeople_key_id",
         "permapeople_key_secret",
-    }
+    } == NEVER_EXPOSED
     assert not {spec.key for spec in ADJUSTABLE} & NEVER_EXPOSED
 
 

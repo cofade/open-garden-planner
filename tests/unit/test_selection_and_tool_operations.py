@@ -247,3 +247,20 @@ def test_a_type_without_a_tool_is_refused_not_left_toolless(
     assert caught.value.code == "unknown_tool"
     assert "measure" not in str(caught.value).split("Use one of:")[1]
     assert ctx.view.tool_manager.active_tool_type is ToolType.SELECT
+
+
+@pytest.mark.guard
+def test_only_the_view_state_operations_reach_the_selection_controls() -> None:
+    """``ui/operations`` never reads the selection (the contract test), except the two
+    selection tools; their accessors live in ``selection_controls`` and nothing else in
+    ``ui/operations`` may import that module."""
+    from pathlib import Path
+
+    import open_garden_planner
+
+    operations = Path(open_garden_planner.__file__).parent / "ui" / "operations"
+    importers = sorted(
+        path.name for path in operations.glob("*.py")
+        if "selection_controls" in path.read_text(encoding="utf-8")
+    )
+    assert importers == ["view_state.py"]

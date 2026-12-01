@@ -4157,6 +4157,20 @@ it from `repr`. `tests/unit/test_network_fetch.py` fakes the failure at the `req
 with a recognisable key and asserts it is in no result, error text or log line (it fails
 without the redaction). No Agent API tool reads or writes a key or an Agent API setting.
 
+### 8.11.8 Settings no tool may reach (#824)
+
+`core/app_settings.NEVER_EXPOSED` is the list: `agent_api_enabled`, `agent_api_port`,
+`agent_api_writes_enabled`, `agent_api_token` (and `regenerate_agent_api_token`),
+`google_maps_api_key`, `trefle_api_token`, `perenual_api_key`, `permapeople_key_id` and
+`permapeople_key_secret`. No tool lists, reads or writes them, whatever the name it is given;
+`set_app_setting` answers a Group B key with the sentence it gives an unknown key, so the answer
+does not say a secret exists, and the code never calls their getters (reading
+`agent_api_token` creates and stores a token). `tests/unit/test_app_settings_operations.py`
+plants a recognisable fake in each, calls `get_app_settings` and `set_app_setting` with every
+Group B key, and asserts no fake appears in a result or an error text and none changed;
+`tests/integration/test_agent_view_and_settings.py` repeats it over a real MCP client. A
+property added to `AppSettings` without a decision fails the partition test.
+
 ## 8.12 Constraint Solver Architecture
 
 The constraint solver lives in [`core/constraints.py`](../../src/open_garden_planner/core/constraints.py) and [`core/constraint_solver_newton.py`](../../src/open_garden_planner/core/constraint_solver_newton.py). It supports 17 constraint types and runs in two phases.
@@ -5712,6 +5726,25 @@ frost dates; the calendar-month fallback that handles that lived in
 `resolve_season_segments(year, location) -> (segments, are_fallback)` as the single
 entry point both the dialog and the agent call. Copying it would have let an agent
 and the GUI disagree about what "summer" means for the same bed.
+
+**Settings, the view state, the selection and the sun clock (#824, ADR-084 addendum).** Nine
+tools (`get_app_settings`, `set_app_setting`, `get_view_state`, `set_view_state`,
+`get_selection`, `set_selection`, `set_active_tool`, `get_sun_clock`, `set_sun_clock`) that no
+undo step records. Rules: (1) the only settings an assistant reaches are the rows of
+`core/app_settings.ADJUSTABLE`; the partition test requires every `AppSettings` property in
+exactly one of adjustable, never-exposed (§8.11.8) or not-a-choice; (2) a View-menu entry is
+the view, its tick and (for a saved setting) the setting, changed together by
+`app/view_controls.ViewControls`, which both the menu handlers and the operations reach through
+`OpContext.view_controls`; a handler maps a refusal to nothing or to its own translated text and
+re-ticks the menu from the live state; (3) positions are scene centimetres with y north, and a
+fit rectangle is shown by `CanvasView.fit_rect_in_view`, after which `zoom_factor` is the
+transform's real scale; (4) the selection is read and written only in
+`ui/canvas/selection_controls.py` (the operation contract bars `ui/operations` otherwise), through
+`select_by_ids`; (5) the sun clock is written as one naive wall reading in the plan's zone and is
+refused while a camera tour holds it. To test such a tool: assert the view, the menu tick and the
+saved setting after the tool AND after `action.trigger()`, centre on a known object and check the
+visible rectangle contains it (and that the y-mirrored point is outside), and run every registered
+tool type through `set_active_tool`.
 
 ## 8.20 Solar Coordinate Discipline (Phase 14 sun/shade)
 
