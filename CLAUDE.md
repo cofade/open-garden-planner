@@ -266,16 +266,16 @@ Full how-to (step-by-step, `.ts` format, recompile command): see `docs/08-crossc
 
 - The issue tracker is the only work list. Read the issue and the roadmap's
   "Current work" section, then `git status` and `git log --oneline -20`.
-- Current release: **v1.47.1** (2026-12-01). No roadmap phase is active.
+- Current release: **v1.48.0** (2026-12-02). No roadmap phase is active.
   See the roadmap's Current work table and the open issues.
 - Open follow-ups: #1061 (3D backlog smells, `priority: high`), #804 (a year lapse;
   a recorded tour costs ~11-17 MB a date), #855 (open-frame path cost at a grazing
   sun), #1029 (SVG polish). Owner calls
   wait on #806 (eye-level night), #809, #831 (pane AO) and #1012 (`aoBias` swim).
 - Live decisions that constrain the next change:
-  - Agent parity (epic #810, ADR-084): next P4 (#824, #835, #825), then P5 (#826).
-    P3 rules (GUI refusal text, path tools behind the token, plan-relative paths, widget
-    contexts): ADR-084 package-3 addendum and §8.19.
+  - Agent parity (epic #810, ADR-084): P1-P4 shipped (P4 #824, #835, #825 in v1.48.0);
+    next P5 (#826), the close-out with the final Claude Fable review. Rules: ADR-084 and
+    ADR-036 addenda, §8.19 (P3), §8.11.8 (P4).
   - 3D Model reuse (#531, ADR-069 addendum): a regrown part loads new buffers into the
     geometry object its live Model already has (`BufferGeometry.reload`); never a new
     geometry object on a live Model. Cache releases count `Quick3DSink.items_retired`.
