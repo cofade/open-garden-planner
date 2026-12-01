@@ -11,3 +11,11 @@ One entry per lesson, each under its permanent `PF-<AREA>-<NN>` ID. Each entry g
 - **Legacy:** none (new entry)
 
 The canvas clamp (`CanvasView._clamp_items_to_canvas`, the delta clamps and the Agent API's twin in `agent_host`) fed `sceneBoundingRect()` to `canvas_bounds`. A plant's rectangle includes its spacing ring (400 cm of an 800 cm spread), so a plant near the plan edge was pulled back on every move. The frame is the geometry; the ring is advisory paint.
+
+### PF-CAN-81
+
+- **Rule:** `pos()` is in the item's PARENT frame: solve a position for it with `mapToParent`, never `mapToScene`, and never hand a group member to the constraint solver, which treats `pos()` as a scene position. Top-level items hide both mistakes.
+- **Pinned by:** `tests/integration/test_group_member_agent_tools.py::test_the_properties_panel_resizes_a_member_where_it_stands`; `tests/integration/test_group_member_agent_tools.py::test_a_member_plant_keeps_its_place_when_it_takes_a_species`; `tests/integration/test_constrained_agent_tools.py::test_a_constraint_into_a_turned_group_is_refused`
+- **Source:** #825 (`geometry_apply._resize_geometry` and `CircleItem.set_radius_centered` solved a member's anchor with `mapToScene`; the GUI nudge still moves a grouped constraint partner in the wrong frame, pinned in `test_constrained_gui_matrix.py`)
+- **Status:** standing
+- **Legacy:** none (new entry)

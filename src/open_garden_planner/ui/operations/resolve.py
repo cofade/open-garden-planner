@@ -481,7 +481,7 @@ def object_type_name(item: Any) -> str:
     return str(name) if name else type(item).__name__
 
 
-def item_center(ctx: OpContext, item: Any) -> tuple[float, float]:
+def item_center(ctx: OpContext, item: Any) -> tuple[float, float]:  # noqa: ARG001  (callers pass it)
     """The object's centre in scene cm, using the SAME source the read tools do.
 
     ``get_object``/``list_objects`` report the serialised-geometry centre
@@ -514,7 +514,11 @@ def item_center(ctx: OpContext, item: Any) -> tuple[float, float]:
         # A pin's anchor is its tip, ``pos()``: its bounding rect is in screen pixels
         # (it ignores transformations), so a centre derived from it would be wrong.
         return item.pos().x(), item.pos().y()
-    data = ctx.project_manager._serialize_item(item)
+    from open_garden_planner.core.project import ProjectManager
+
+    # A static serializer: read from the class, so a context without a project manager
+    # (the operation unit tests) reports the same centre.
+    data = ProjectManager._serialize_item(item)
     if data is not None:
         return queries.object_center(data)
     c = item.sceneBoundingRect().center()
