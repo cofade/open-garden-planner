@@ -277,16 +277,26 @@ def test_a_tour_refuses_a_number_that_is_not_finite_and_an_empty_path(
     assert caught.value.code == code
 
 
+def _probes(monkeypatch: pytest.MonkeyPatch, error: OSError | None = None) -> list[Path]:
+    """Every file the write probe tried to create, and the probe made to fail with
+    ``error``: the module's own ``open`` (its global), nothing patched process-wide."""
+    tried: list[Path] = []
+
+    def probe_open(path: Any, mode: str = "r", *args: Any, **kwargs: Any) -> Any:
+        tried.append(Path(path))
+        if error is not None:
+            raise error
+        return open(path, mode, *args, **kwargs)
+
+    monkeypatch.setattr(operations, "open", probe_open, raising=False)
+    return tried
+
+
 def test_a_folder_no_file_can_be_written_to_is_refused_before_the_tour_starts(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """``C:/Windows/System32/x.mp4`` used to start and then fail with no frames and no
     reason (#835 dogfood): a probe file is written first."""
-    import tempfile
-
-    def refused(*_args: Any, **_kwargs: Any) -> Any:
-        raise PermissionError(13, "Access is denied")
-
-    monkeypatch.setattr(tempfile, "TemporaryFile", refused)
+    _probes(monkeypatch, PermissionError(13, "Access is denied"))
     with pytest.raises(OperationRefused) as caught:
         OPERATIONS["record_3d_tour"].fn(_tour_context(tmp_path), format="mp4",
                                         file_path=str(tmp_path / "x.mp4"), duration_s=1.0,
@@ -294,24 +304,53 @@ def test_a_folder_no_file_can_be_written_to_is_refused_before_the_tour_starts(
     assert caught.value.code == "not_writable" and "Nothing was changed" in str(caught.value)
     monkeypatch.undo()
     operations._require_writable(tmp_path)   # a folder that is writable passes
+    assert list(tmp_path.iterdir()) == [], "the probe file went again"
 
 
-
-def _probes(monkeypatch: pytest.MonkeyPatch, error: OSError | None = None) -> list[Any]:
-    """Every folder the write probe tried, and the probe made to fail with ``error``."""
+def test_the_probe_tries_once_and_never_uses_tempfile(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The exe hung on ``C:/Windows/System32``: ``tempfile`` on Windows takes a
+    ``PermissionError`` in a folder ``os.access`` calls writable for a name clash and tries
+    again up to ``os.TMP_MAX`` (2**31 - 1) names (CPython #66305). The probe makes ONE
+    attempt, and ``tempfile`` is never asked (#835 exe check)."""
     import tempfile
 
-    tried: list[Any] = []
-    real = tempfile.TemporaryFile
+    def no_tempfile(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("the write probe must not use tempfile")
 
-    def probe(*args: Any, **kwargs: Any) -> Any:
-        tried.append(kwargs.get("dir"))
-        if error is not None:
-            raise error
-        return real(*args, **kwargs)
+    for name in ("TemporaryFile", "NamedTemporaryFile", "mkstemp", "_mkstemp_inner"):
+        monkeypatch.setattr(tempfile, name, no_tempfile)
+    tried = _probes(monkeypatch, PermissionError(13, "Access is denied"))
+    with pytest.raises(OperationRefused) as caught:
+        operations._require_writable(tmp_path)
+    assert caught.value.code == "not_writable"
+    assert len(tried) == 1 and tried[0].parent == tmp_path
 
-    monkeypatch.setattr(tempfile, "TemporaryFile", probe)
-    return tried
+
+@pytest.mark.skipif(__import__("sys").platform != "win32", reason="a Windows ACL")
+def test_a_real_folder_that_denies_writing_is_refused_at_once(tmp_path: Path) -> None:
+    """A real folder whose ACL denies the user the right to create files, as System32 does:
+    refused at once, not after a loop over names."""
+    import getpass
+    import subprocess
+    import time
+
+    folder = tmp_path / "locked"
+    folder.mkdir()
+    user = getpass.getuser()
+    deny = subprocess.run(["icacls", str(folder), "/deny", f"{user}:(W)"],
+                          capture_output=True, text=True, check=False)
+    if deny.returncode != 0:
+        pytest.skip(f"icacls could not set a deny ACL here: {deny.stderr.strip()}")
+    try:
+        started = time.monotonic()
+        with pytest.raises(OperationRefused) as caught:
+            operations._require_writable(folder)
+        assert caught.value.code == "not_writable"
+        assert time.monotonic() - started < 2.0
+    finally:
+        subprocess.run(["icacls", str(folder), "/remove:d", user],
+                       capture_output=True, check=False)
 
 
 def test_a_tour_the_view_cannot_render_yet_writes_no_probe_file(
@@ -337,7 +376,7 @@ def test_a_png_tour_into_a_folder_that_exists_probes_that_folder(
     with pytest.raises(OperationRefused) as caught:
         OPERATIONS["record_3d_tour"].fn(ctx, format="png", motion="held", keys=[_KEY],
                                         file_path=str(folder))
-    assert caught.value.code == "not_writable" and tried == [folder]
+    assert caught.value.code == "not_writable" and [t.parent for t in tried] == [folder]
 
 
 def test_a_folder_that_vanished_is_reported_as_missing_not_protected(

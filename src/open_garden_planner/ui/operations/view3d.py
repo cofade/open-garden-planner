@@ -658,13 +658,22 @@ def save_3d_photo(
 
 
 def _require_writable(folder: Path) -> None:
-    """Refuse a folder no file can be written to, before anything starts: a probe file is
-    created and removed (``os.access`` says yes to a protected folder on Windows)."""
-    import tempfile
+    """Refuse a folder no file can be written to, before anything starts: ONE probe file
+    with a random name is created exclusively and removed (``os.access`` says yes to a
+    protected folder on Windows).
 
+    Never ``tempfile`` here: on Windows ``tempfile._mkstemp_inner`` takes a
+    ``PermissionError`` in a folder that exists and that ``os.access`` calls writable for a
+    name clash and tries again, up to ``os.TMP_MAX`` (2**31 - 1) names (CPython #66305), so
+    a probe of ``C:/Windows/System32`` spun the main thread for minutes (#835 exe check).
+    One attempt, whatever it raises, is the answer."""
+    import uuid
+
+    probe = folder / f".ogp-write-probe-{uuid.uuid4().hex}.tmp"
+    created = False
     try:
-        with tempfile.TemporaryFile(dir=folder):
-            pass
+        with open(probe, "xb"):
+            created = True
     except FileNotFoundError:
         raise OperationRefused(
             "bad_path",
@@ -679,6 +688,13 @@ def _require_writable(folder: Path) -> None:
             "No file can be written in that folder (it is protected or read-only). Choose "
             "another path, for example one next to the plan. Nothing was changed.",
         ) from None
+    finally:
+        try:
+            if created:   # only the file this probe made, never one it did not
+                probe.unlink(missing_ok=True)
+        except OSError as error:   # the probe was made and cannot go: say so, never raise
+            _LOG.warning("record_3d_tour: the write probe %s stayed (%s)",
+                         log_text(str(probe)), type(error).__name__)
 
 
 def _camera_key(raw: Any, what: str, *, fov_default: float) -> Any:

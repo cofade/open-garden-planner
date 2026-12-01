@@ -1526,6 +1526,10 @@ Eleven tools (one read, ten writes; toolset `view`) over eleven operations in
     threshold as given, as Preferences does.
   - *The write probe* runs after `capture_blocker()` (a warming-up retry writes no file),
     probes an existing PNG folder itself, and reports a missing folder as `bad_path`.
+    It is ONE exclusive create of a uuid-named file, never `tempfile`: on Windows
+    `tempfile` takes a `PermissionError` in a folder `os.access` calls writable for a name
+    clash and retries up to `os.TMP_MAX` (2**31 - 1) names (CPython #66305), which hung the
+    exe's main thread on `C:/Windows/System32` (pinned by a real deny-ACL folder test).
 - **G7.** Every 3D control entry declares its operation, so the G7 counts went down; the
   merged numbers are in `quality/agent-parity-baseline.json`, the record (per-branch
   receipts from before the package was integrated contradicted them and were removed).
