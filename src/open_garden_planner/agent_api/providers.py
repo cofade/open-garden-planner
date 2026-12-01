@@ -468,3 +468,51 @@ class AgentProviders:
 STATIC_READS: dict[str, Callable[..., Any]] = {
     "list_creatable_types": list_creatable_types,
 }
+
+
+#: The optional fields a tool reads besides :meth:`AgentProviders.call`: whether the
+#: server has a 3D view (``render_3d``), whether the app holds the plant lists
+#: (``get_plant_lists``; without it the resource reads the library store itself) and
+#: the plan's date for a prompt (``plan_date``, a plain callable, not an operation).
+_OPTIONAL_FIELDS = ("render_3d", "get_plant_lists", "plan_date")
+
+
+class StubDispatcherRefusal(LookupError):
+    """An operation a :func:`stub_dispatcher` was not given an answer for."""
+
+
+def stub_dispatcher(**answers: Callable[..., Any]) -> AgentProviders:
+    """A server bundle whose dispatcher refuses every operation except those named (#826).
+
+    For a server without the app: ``--selftest`` (which names none, so any tool call
+    fails loudly) and the tests that serve a stand-in plan. ``answers`` maps an
+    operation name to a callable that receives the operation's named arguments, as
+    :meth:`AgentProviders.call` passes them; every other operation raises
+    :class:`StubDispatcherRefusal` naming the operations it answers.
+
+    Naming ``render_3d`` or ``get_plant_lists`` also tells the tools that the server
+    has a 3D view or the app's plant lists, as the app's own bundle does; naming
+    ``plan_date`` gives a prompt the plan's date. Left out, each reads as absent.
+
+    The one seam between the server and a stand-in dispatcher: callers never build a
+    provider bundle themselves, so the bundle's shape can change behind it.
+    """
+    named = sorted(answers)
+
+    def run(operation: str, /, **params: Any) -> Any:
+        answer = answers.get(operation)
+        if answer is None:
+            raise StubDispatcherRefusal(
+                f"This stub dispatcher refuses {operation!r}; it answers only "
+                f"{', '.join(named) or 'no operation'}."
+            )
+        return answer(**params)
+
+    def unused(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("a stub dispatcher's bundle is reached through call() only")
+
+    fields: dict[str, Any] = dict.fromkeys(AgentProviders.__dataclass_fields__, unused)
+    for name in _OPTIONAL_FIELDS:
+        fields[name] = answers.get(name)
+    fields["operations"] = OperationDispatcher(run=run)
+    return AgentProviders(**fields)
