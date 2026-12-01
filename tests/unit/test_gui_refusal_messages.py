@@ -219,7 +219,7 @@ REFUSAL_HELPERS = {
 }
 #: Helpers that turn a refusal's chained cause (``refused.__cause__``) into its own
 #: translated text. They take the cause, not the refusal.
-CAUSE_HELPERS = {"_plan_error_message"}
+CAUSE_HELPERS = {"_plan_error_message", "_image_error_text"}
 _BROAD = {"ValueError", "Exception", "BaseException"}
 #: ``ui.operations`` modules whose names are helpers, not operations.
 _NOT_OPERATIONS = {"binding", "context", "resolve"}
@@ -409,6 +409,38 @@ def _calls_an_operation(body: list[ast.stmt], operations: set[str]) -> bool:
     return False
 
 
+def _returns_a_refusal(annotation: ast.expr | None) -> bool:
+    """Whether a return annotation is exactly ``OperationRefused``, ``OperationRefused | None``
+    (either order) or ``Optional[OperationRefused]``. Parsed, not matched as text:
+    ``list[OperationRefused]`` and ``NotOperationRefused`` are not it."""
+    if annotation is None:
+        return False
+    if isinstance(annotation, ast.Constant) and isinstance(annotation.value, str):
+        try:  # a quoted annotation
+            annotation = ast.parse(annotation.value, mode="eval").body
+        except SyntaxError:
+            return False
+
+    def refusal(node: ast.expr) -> bool:
+        return (isinstance(node, ast.Name) and node.id == "OperationRefused") or (
+            isinstance(node, ast.Attribute) and node.attr == "OperationRefused"
+        )
+
+    def none(node: ast.expr) -> bool:
+        return isinstance(node, ast.Constant) and node.value is None
+
+    if refusal(annotation):
+        return True
+    if isinstance(annotation, ast.BinOp) and isinstance(annotation.op, ast.BitOr):
+        left, right = annotation.left, annotation.right
+        return (refusal(left) and none(right)) or (none(left) and refusal(right))
+    if isinstance(annotation, ast.Subscript):
+        name = annotation.value
+        called = name.id if isinstance(name, ast.Name) else getattr(name, "attr", "")
+        return called == "Optional" and refusal(annotation.slice)
+    return False
+
+
 def _touches_a_refusal(helper: ast.FunctionDef) -> list[int]:
     """Lines where a cause helper (it is given ``refused.__cause__``) names a refusal: the
     ``OperationRefused`` type anywhere, including its parameter annotations, or
@@ -432,7 +464,7 @@ def _leaks(source: str) -> list[int]:
         if isinstance(node, ast.FunctionDef) and node.name in REFUSAL_HELPERS:
             params = [a.arg for a in node.args.args if a.arg not in ("self", "cls")]
             if params:
-                returns = node.returns is not None and "OperationRefused" in ast.unparse(node.returns)
+                returns = _returns_a_refusal(node.returns)
                 bad.extend(_bad_uses(
                     params[0], node.body, parents, helper=True, returns_refusal=returns
                 ))
@@ -634,3 +666,37 @@ def test_a_cause_helper_may_stringify_the_cause_it_was_given() -> None:
         "    return MESSAGES[error.category].format(field=error.field)\n"
     )
     assert _leaks(helper) == []
+
+
+@pytest.mark.parametrize(
+    "annotation, hands_back",
+    [
+        ("OperationRefused", True),
+        ("OperationRefused | None", True),
+        ("None | OperationRefused", True),
+        ("Optional[OperationRefused]", True),
+        ("typing.Optional[OperationRefused]", True),
+        ("'OperationRefused | None'", True),
+        ("core.operations.OperationRefused", True),
+        ("list[OperationRefused]", False),
+        ("NotOperationRefused", False),
+        ("OperationRefusedLike | None", False),
+        ("OperationRefused | str", False),
+        ("dict[str, OperationRefused]", False),
+        ("str", False),
+    ],
+)
+def test_only_a_parsed_refusal_annotation_lets_a_helper_hand_the_refusal_back(
+    annotation: str, hands_back: bool
+) -> None:
+    source = (
+        f"def _file_refusal_text(self, refused) -> {annotation}:\n    return refused\n"
+    )
+    assert (_leaks(source) == []) is hands_back, annotation
+
+
+def test_an_image_cause_helper_may_stringify_its_cause_only() -> None:
+    fine = "def _image_error_text(error: Exception) -> str:\n    return str(error)\n"
+    assert _leaks(fine) == []
+    bad = "def _image_error_text(error, refused: OperationRefused):\n    return str(error)\n"
+    assert _leaks(bad)

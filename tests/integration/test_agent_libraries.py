@@ -146,7 +146,7 @@ def test_the_plant_lists_panel_runs_the_operations(
 def test_the_import_tool_refuses_a_text_over_its_own_limit_and_the_panel_does_not(
     app: GardenPlannerApp, libs: Libraries, qtbot: Any
 ) -> None:
-    from open_garden_planner.agent_api.tools.libraries import MAX_IMPORT_CHARS as tool_limit
+    from open_garden_planner.agent_api.tools.libraries import MCP_IMPORT_MAX_CHARS as tool_limit
     from open_garden_planner.ui.operations.libraries import MAX_IMPORT_CHARS as panel_limit
 
     assert tool_limit < panel_limit

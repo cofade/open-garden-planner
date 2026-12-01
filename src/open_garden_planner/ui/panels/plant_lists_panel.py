@@ -496,9 +496,14 @@ class PlantListsPanel(QWidget):
                 # The file's size is checked before it is read whole: a UTF-8 character is
                 # at most 4 bytes, so a file over 4x the limit is over it in characters too.
                 if os.path.getsize(file_path) > library_operations.MAX_IMPORT_CHARS * 4:
-                    raise OperationRefused(
-                        "too_large", "The file is larger than any plant list the app imports."
+                    QMessageBox.warning(
+                        self,
+                        self.tr("Import Failed"),
+                        self.tr("Could not import list: {error}").format(
+                            error=self.list_file_refusal_messages()["too_large"]
+                        ),
                     )
+                    return
                 with open(file_path, encoding="utf-8") as f:
                     content = f.read()
                 created = library_operations.import_plant_list(

@@ -482,7 +482,6 @@ def test_global_store_singleton(tmp_path: Path) -> None:
     reset_plant_list_store()
 
 
-
 @pytest.mark.parametrize(
     "document",
     [

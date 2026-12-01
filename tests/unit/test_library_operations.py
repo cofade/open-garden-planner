@@ -298,23 +298,41 @@ def test_the_tools_import_limit_stays_under_the_transports_for_an_exported_list(
     ctx: OpContext, libs: Libraries
 ) -> None:
     """The MCP transport answers HTTP 413 to a body over 4 MiB before any tool runs. An export
-    is ASCII (``ensure_ascii``), so JSON-RPC escaping inflates it by 1.1-1.2x (quotes and
-    newlines); the tool's limit times that stays under the transport's. A text of mostly
-    quotes or escaped characters can still reach the 413, which changes nothing either."""
+    is ASCII (``ensure_ascii``: a non-ASCII character is written ``\\uXXXX``), and JSON-RPC
+    escaping inflates it again (a quote, a newline or the backslash of an escape costs one
+    more byte). The ratio of the request body to the exported text is measured on an English
+    export and on one with German umlauts and Cyrillic names; the tool's limit times the
+    worst of them stays under the transport's. A text of mostly quotes or escapes can still
+    reach the 413, which changes nothing either."""
     from mcp.server.transport_security import DEFAULT_MAX_REQUEST_BODY_SIZE
 
-    from open_garden_planner.agent_api.tools.libraries import MAX_IMPORT_CHARS as tool_limit
+    from open_garden_planner.agent_api.tools.libraries import MCP_IMPORT_MAX_CHARS
+    from open_garden_planner.models.plant_data import PlantSpeciesData
 
-    assert tool_limit < ops.MAX_IMPORT_CHARS
-    a = ops.create_plant_list(ctx, name="Herbs")["list_id"]
+    def ratio(list_id: str) -> float:
+        text = ops.export_plant_list(ctx, list_id=list_id)["json_text"]
+        assert text.isascii()
+        return len(json.dumps({"json_text": text}).encode("utf-8")) / len(text)
+
+    assert MCP_IMPORT_MAX_CHARS < ops.MAX_IMPORT_CHARS
+    english = ops.create_plant_list(ctx, name="Herbs")["list_id"]
     for key in ("tomato", "basil", "carrot"):
-        ops.add_plant_list_entry(ctx, list_id=a, species_key=key)
-    text = ops.export_plant_list(ctx, list_id=a)["json_text"]
-    assert text.isascii()
-    body = json.dumps({"json_text": text}).encode("utf-8")
-    inflation = len(body) / len(text)
-    assert 1.0 < inflation < 1.3, inflation
-    assert tool_limit * 1.3 < DEFAULT_MAX_REQUEST_BODY_SIZE
+        ops.add_plant_list_entry(ctx, list_id=english, species_key=key)
+    foreign = ops.create_plant_list(ctx, name="Gr\u00fcne Br\u00e4ute / \u0422\u0440\u0430\u0432\u044b")["list_id"]
+    for index, common in enumerate(
+        ("M\u00f6hre \u00fcber Gr\u00f6\u00dfe", "\u041f\u043e\u043c\u0438\u0434\u043e\u0440 \u043a\u0440\u0430\u0441\u043d\u044b\u0439",
+         "Kr\u00e4uter-Mischung", "\u0421\u0432\u0435\u043a\u043b\u0430")
+    ):
+        libs.plant_lists.add_entry(
+            foreign,
+            PlantSpeciesData(
+                scientific_name=f"Species {index}", common_name=common,
+                description=f"{common}: \u00dcbersicht / \u043e\u043f\u0438\u0441\u0430\u043d\u0438\u0435 " * 20),
+        )
+    ratios = {"english": ratio(english), "foreign": ratio(foreign)}
+    assert all(1.0 < value < 1.5 for value in ratios.values()), ratios
+    worst = max(ratios.values())
+    assert MCP_IMPORT_MAX_CHARS * worst < DEFAULT_MAX_REQUEST_BODY_SIZE, (ratios, worst)
 
 
 def test_reads_show_what_the_store_holds(ctx: OpContext, libs: Libraries) -> None:

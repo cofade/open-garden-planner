@@ -34,7 +34,7 @@ if TYPE_CHECKING:
 #: this stays under it for what ``export_plant_list`` returns; a text of mostly quotes or
 #: escaped characters can still reach the transport's 413, which changes nothing either.
 #: The GUI's Import has no transport and keeps the operation's own default.
-MAX_IMPORT_CHARS = 3_000_000
+MCP_IMPORT_MAX_CHARS = 3_000_000
 
 
 def register(r: Registrar, providers: AgentProviders) -> None:
@@ -61,7 +61,9 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         """Return the JSON text the Plant Lists panel's Export would save (#822).
 
         `json_text` is a complete document; pass it to import_plant_list to bring the
-        list into the app again (as a new list). Nothing is written to disk.
+        list into the app again (as a new list). Nothing is written to disk. The
+        import_plant_list tool takes at most 3 million characters, so a larger export
+        can only be imported in the app (Plant Lists > Import).
 
         Fails if list_id is not the id of a plant list (see list_plant_lists).
 
@@ -349,7 +351,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             """
             result = await anyio.to_thread.run_sync(
                 lambda: providers.call(
-                    "import_plant_list", json_text=json_text, max_chars=MAX_IMPORT_CHARS
+                    "import_plant_list", json_text=json_text, max_chars=MCP_IMPORT_MAX_CHARS
                 )
             )
             return LibraryWriteResult(**result)

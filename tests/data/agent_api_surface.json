@@ -282,7 +282,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "Return the JSON text the Plant Lists panel's Export would save (#822).\n\n        `json_text` is a complete document; pass it to import_plant_list to bring the\n        list into the app again (as a new list). Nothing is written to disk.\n\n        Fails if list_id is not the id of a plant list (see list_plant_lists).\n\n        Read-only; no token required.\n\n        Args:\n            list_id: A list id from list_plant_lists ('favorites' is allowed).\n        ",
+          "description": "Return the JSON text the Plant Lists panel's Export would save (#822).\n\n        `json_text` is a complete document; pass it to import_plant_list to bring the\n        list into the app again (as a new list). Nothing is written to disk. The\n        import_plant_list tool takes at most 3 million characters, so a larger export\n        can only be imported in the app (Plant Lists > Import).\n\n        Fails if list_id is not the id of a plant list (see list_plant_lists).\n\n        Read-only; no token required.\n\n        Args:\n            list_id: A list id from list_plant_lists ('favorites' is allowed).\n        ",
           "inputSchema": {
             "properties": {
               "list_id": {
@@ -16745,7 +16745,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "Return the JSON text the Plant Lists panel's Export would save (#822).\n\n        `json_text` is a complete document; pass it to import_plant_list to bring the\n        list into the app again (as a new list). Nothing is written to disk.\n\n        Fails if list_id is not the id of a plant list (see list_plant_lists).\n\n        Read-only; no token required.\n\n        Args:\n            list_id: A list id from list_plant_lists ('favorites' is allowed).\n        ",
+          "description": "Return the JSON text the Plant Lists panel's Export would save (#822).\n\n        `json_text` is a complete document; pass it to import_plant_list to bring the\n        list into the app again (as a new list). Nothing is written to disk. The\n        import_plant_list tool takes at most 3 million characters, so a larger export\n        can only be imported in the app (Plant Lists > Import).\n\n        Fails if list_id is not the id of a plant list (see list_plant_lists).\n\n        Read-only; no token required.\n\n        Args:\n            list_id: A list id from list_plant_lists ('favorites' is allowed).\n        ",
           "inputSchema": {
             "properties": {
               "list_id": {
@@ -37287,7 +37287,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "Return the JSON text the Plant Lists panel's Export would save (#822).\n\n        `json_text` is a complete document; pass it to import_plant_list to bring the\n        list into the app again (as a new list). Nothing is written to disk.\n\n        Fails if list_id is not the id of a plant list (see list_plant_lists).\n\n        Read-only; no token required.\n\n        Args:\n            list_id: A list id from list_plant_lists ('favorites' is allowed).\n        ",
+          "description": "Return the JSON text the Plant Lists panel's Export would save (#822).\n\n        `json_text` is a complete document; pass it to import_plant_list to bring the\n        list into the app again (as a new list). Nothing is written to disk. The\n        import_plant_list tool takes at most 3 million characters, so a larger export\n        can only be imported in the app (Plant Lists > Import).\n\n        Fails if list_id is not the id of a plant list (see list_plant_lists).\n\n        Read-only; no token required.\n\n        Args:\n            list_id: A list id from list_plant_lists ('favorites' is allowed).\n        ",
           "inputSchema": {
             "properties": {
               "list_id": {
