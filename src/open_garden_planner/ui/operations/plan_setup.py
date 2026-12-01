@@ -417,17 +417,17 @@ def create_season(
         )
     if not isinstance(keep_plants, bool):
         raise OperationRefused("invalid_keep_plants", "keep_plants must be true or false.")
-    if year == pm.season_year:
-        raise OperationRefused(
-            "year_exists",
-            f"The open plan is the {year} season itself. Pick another year.",
-        )
     current = pm.current_file
     if current is None:
         raise OperationRefused(
             "plan_not_saved",
             "The plan has not been saved yet, and a season is linked to the saved plan file. "
             "Save it first with save_plan(file_path), then create the season.",
+        )
+    if year == pm.season_year:
+        raise OperationRefused(
+            "year_exists",
+            f"The open plan is the {year} season itself. Pick another year.",
         )
     if file_path is None:
         target = suggest_season_path(current, year)
@@ -451,7 +451,7 @@ def create_season(
     ]
     if linked and not any(_same_path(Path(path), target) for path in linked):
         # The link is keyed by year: a second file for a year the plan already links
-        # would be written and never reachable (r1 review). Writing that season's own
+        # would be written and never reachable. Writing that season's own
         # file again (the GUI's confirmed overwrite) is allowed.
         raise OperationRefused(
             "year_exists",

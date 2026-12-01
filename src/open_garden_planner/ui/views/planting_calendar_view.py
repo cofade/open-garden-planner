@@ -1280,7 +1280,7 @@ class PlantingCalendarView(QWidget):
         self._plan_state: PlanState | None = None
         self._soil_service: Any | None = None
         #: The app's operation context (``set_operation_context``); without one a write
-        #: is dropped and logged as an error (#821, r1 review).
+        #: is dropped and logged as an error (#821).
         self._op_context: Any | None = None
         # Debounced refresh so the view can be wired to stack_changed (undo/redo)
         # without heavyweight churn; skips work while the tab is hidden (#225).

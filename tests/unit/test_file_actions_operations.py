@@ -387,7 +387,7 @@ def test_import_dxf_scales_and_places_objects_and_undo_removes_all_of_it(
 def test_undoing_an_import_does_not_leave_an_imported_layer_active(
     ctx: OpContext, tmp_path: Path
 ) -> None:
-    """r1 review: the user activates an imported layer, then Ctrl+Z takes the layers
+    """The user activates an imported layer, then Ctrl+Z takes the layers
     away; the active layer must not point at a layer the plan no longer has."""
     active_before = ctx.scene.active_layer
     files.import_dxf(ctx, file_path=str(_dxf(tmp_path / "site.dxf")))
@@ -403,7 +403,7 @@ def test_undoing_an_import_does_not_leave_an_imported_layer_active(
 def test_import_dxf_reads_a_file_with_another_extension_and_a_relative_path(
     ctx: OpContext, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """r1 review: the dialog offers All Files, so the input's name is never rewritten to
+    """The dialog offers All Files, so the input's name is never rewritten to
     ``.dxf``; a relative path is looked up next to the plan (the dialogs' folder), never
     in the process's working folder."""
     from open_garden_planner.config.paths import default_dialog_dir
@@ -417,6 +417,15 @@ def test_import_dxf_reads_a_file_with_another_extension_and_a_relative_path(
     assert files.list_dxf_layers(ctx, file_path="site.txt")["file_path"] == str(drawing)
     result = files.import_dxf(ctx, file_path="site.txt")
     assert result["created_count"] == 3 and result["file_path"] == str(drawing)
+
+
+def test_a_folder_is_refused_as_not_a_file(ctx: OpContext, tmp_path: Path) -> None:
+    """A folder named as the drawing is "not a file", not "no such file"."""
+    folder = tmp_path / "drawings.dxf"
+    folder.mkdir()
+    error = _refuse(ctx, "import_dxf", "not_a_file", file_path=str(folder))
+    assert "is a folder" in str(error)
+    _refuse(ctx, "list_dxf_layers", "not_a_file", file_path=str(folder))
 
 
 def test_import_dxf_layer_filter_and_an_existing_layer_is_reused(
@@ -645,7 +654,7 @@ def test_save_plan_as_template_refuses_both_neither_and_the_two_forbidden_target
 def test_a_failed_template_write_is_not_reported_as_a_forbidden_target(
     ctx: OpContext, tmp_path: Path, templates_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """r1 review: ``except ValueError`` around the write turned every ValueError (a plan
+    """``except ValueError`` around the write turned every ValueError (a plan
     validation error, a value JSON cannot hold) into "choose another file"."""
     from open_garden_planner.core.plan_io import PlanValidationError
 
@@ -660,7 +669,7 @@ def test_a_failed_template_write_is_not_reported_as_a_forbidden_target(
 def test_new_plan_from_template_reads_a_relative_path_from_the_plans_folder(
     ctx: OpContext, tmp_path: Path, templates_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """r1 review: a relative template path was resolved against the working folder."""
+    """A relative template path was resolved against the working folder."""
     from open_garden_planner.config.paths import default_dialog_dir
 
     folder = default_dialog_dir(None)

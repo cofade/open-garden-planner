@@ -322,7 +322,7 @@ def test_save_writes_a_user_file_and_replaces_only_on_request(ctx: OpContext, li
 def test_a_new_template_saved_with_replace_existing_is_saved_not_replaced(
     ctx: OpContext, libs: Libraries
 ) -> None:
-    """r1 review: the detail was computed after the save, so a NEW template saved with
+    """The detail was computed after the save, so a NEW template saved with
     replace_existing=True was reported as 'replaced'."""
     first = ops.save_guild_template(ctx, template=_template(), replace_existing=True)
     assert first["detail"] == "saved"

@@ -1,9 +1,9 @@
-"""An operation context for a widget a test builds on its own (#821, r1 review).
+"""An operation context for a widget a test builds on its own (#821).
 
 The app gives every view and dialog that writes plan data its ONE context
-(``AgentHost.op_context``). A widget a test builds without the app has none, and since
-the r1 review a widget never makes one for itself (a write without a context is dropped
-and logged as an error). A test gives it this one, as the app would give it its own.
+(``AgentHost.op_context``). A widget a test builds without the app has none, and a
+widget never makes one for itself (a write without a context is dropped and logged as an
+error). A test gives it this one, as the app would give it its own.
 """
 
 from __future__ import annotations

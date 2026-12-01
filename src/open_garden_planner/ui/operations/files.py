@@ -283,8 +283,14 @@ def _dxf_input(ctx: OpContext, file_path: Any) -> Path:
         raise OperationRefused("path_required", "A DXF file path is required.")
     try:
         return resolve_input_path(file_path, project_manager=ctx.project_manager)
-    except ExportRefused:
+    except ExportRefused as error:
         path = resolve_plan_relative(file_path.strip(), project_manager=ctx.project_manager)
+        if error.code == "not_a_file":
+            raise OperationRefused(
+                "not_a_file",
+                f"{path} is a folder, not a DXF file. Pass the full path of an existing "
+                ".dxf file.",
+            ) from None
         raise OperationRefused(
             "no_such_file",
             f"No such DXF file: {path}. Pass the full path of an existing .dxf file.",
@@ -605,7 +611,7 @@ def save_plan_as_template(
     target = _template_target(ctx, name, file_path)
     # The target rule is asked first, by itself: every other failure of the write (a
     # plan that does not validate, a value JSON cannot hold, a disk error) is its own
-    # refusal, never "choose another file" (r1 review).
+    # refusal, never "choose another file".
     if ctx.project_manager.is_forbidden_template_target(target):
         raise OperationRefused(
             "template_target",
@@ -706,13 +712,13 @@ def clear_recent_plans(ctx: OpContext) -> dict[str, Any]:  # noqa: ARG001  (app-
 
 
 # ---------------------------------------------------------------------------
-# The GUI's text for a refusal (r1 review): the File menu never shows an agent's text
+# The GUI's text for a refusal: the File menu never shows an agent's text
 # ---------------------------------------------------------------------------
 
 #: The refusal codes a File-menu handler can meet (the dialogs check the rest first).
 GUI_CODES = frozenset({
     "garden_year_out_of_range", "bad_path", "width_out_of_range", "dpi_out_of_range",
-    "too_many_pixels", "path_required", "no_such_file", "unreadable_dxf",
+    "too_many_pixels", "path_required", "no_such_file", "not_a_file", "unreadable_dxf",
     "nothing_importable", "no_layers_selected", "unknown_layer", "scale_out_of_range",
     "template_target", "write_failed", "bad_template_path", "not_a_plan",
     "unsaved_changes",
@@ -746,6 +752,7 @@ def refusal_messages() -> dict[str, str]:
         ),
         "path_required": translate("FileActions", "No file was chosen"),
         "no_such_file": translate("FileActions", "The file no longer exists"),
+        "not_a_file": translate("FileActions", "That is a folder, not a file"),
         "unreadable_dxf": translate("FileActions", "The file could not be read as a DXF drawing"),
         "nothing_importable": nothing,
         "no_layers_selected": nothing,

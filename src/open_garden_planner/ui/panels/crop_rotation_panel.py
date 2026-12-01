@@ -127,7 +127,7 @@ class CropRotationPanel(QWidget):
         self._cached_item: object | None = None
         self._project_manager: Any = None
         #: The app's operation context (``set_operation_context``); without one a write
-        #: is dropped and logged as an error (#821, r1 review).
+        #: is dropped and logged as an error (#821).
         self._op_context: Any = None
         self._setup_ui()
         self.update_for_bed(None, None)

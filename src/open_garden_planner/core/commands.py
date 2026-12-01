@@ -2153,7 +2153,7 @@ class ApplySpeciesCommand(Command):
 
     def changes_anything(self) -> bool:
         """Whether running the command would change the plant: its species record, its
-        spacing override, its footprint or its species name (#834 r1 review: re-applying
+        spacing override, its footprint or its species name (re-applying
         the same record still resets a resized footprint)."""
         radius_changes = self._new_radius is not None and (
             self._old_radius is None or abs(self._new_radius - self._old_radius) > 1e-9
@@ -4222,7 +4222,7 @@ class AddImportedLayersCommand(Command):
         An imported layer the user made active meanwhile is not left active (the plan
         would draw on, and save a ``layer_id`` of, a layer it no longer has): the
         active layer goes back to the one active at the import, as
-        ``CanvasScene.remove_layer`` and ``AddLayerCommand.undo`` repair it (r1 review).
+        ``CanvasScene.remove_layer`` and ``AddLayerCommand.undo`` repair it.
         """
         layers = self._scene.layers  # type: ignore[attr-defined]
         for layer in self._layers:
@@ -5801,7 +5801,7 @@ class SetShoppingItemCommand(_PlanDataCommand):
     @property
     def description(self) -> str:
         if self._excluded is not None and self._price is None and not self._clear_price:
-            # Named by the value: unticking "Have" is not "mark as owned" (r1 review).
+            # Named by the value: unticking "Have" is not "mark as owned".
             if self._excluded:
                 return QCoreApplication.translate("Commands", "Mark shopping item as owned")
             return QCoreApplication.translate("Commands", "Mark shopping item as needed")

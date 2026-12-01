@@ -99,7 +99,7 @@ class TasksView(QWidget):
         self._soil_service: Any | None = None
         self._frost_alerts: list = []
         #: The app's operation context (``set_operation_context``); without one a write
-        #: is dropped and logged as an error (r1 review).
+        #: is dropped and logged as an error.
         self._op_context: Any | None = None
         #: Each row's action buttons sit in a box; all boxes get one width after
         #: a rebuild, so the columns left of them line up (#796).

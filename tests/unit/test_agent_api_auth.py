@@ -276,7 +276,7 @@ WRITE_TOOL_NAMES = frozenset(
         "new_plan_from_template",
         "list_recent_plans",
         "clear_recent_plans",
-        # P3 review (section 8.19): reads that name files on the owner's machine.
+        # Reads that name files on the owner's machine (section 8.19).
         "list_seasons",
         "list_background_images",
         "list_guild_templates",
@@ -336,14 +336,14 @@ def test_registry_gates_exactly_the_hand_written_write_tools() -> None:
 
 
 def test_write_tool_names_count() -> None:
-    # 84 scene/document writes (reorder_layers since #813, three property writes since
-    # #816, set_object_height since #1043, seven multi-object tools since #817, eleven
-    # copy-and-repeat tools since #832, twelve drawing-board tools since #818, five
-    # constraint writes since #819, eleven record writes since #820, six plan-data writes
-    # since #821, eleven plan-setup writes since #833, sixteen library and guild writes
-    # since #822, four network tools since #834) plus the four file tools (#812) and the
-    # eleven File-menu tools (#823), and the three reads that name the owner's files and
-    # moved behind the token in the P3 review (list_seasons, list_background_images,
+    # 133 in all: 115 scene, document, plan-data, library and network writes (among them
+    # reorder_layers since #813, three property writes since #816, set_object_height since
+    # #1043, seven multi-object tools since #817, eleven copy-and-repeat tools since #832,
+    # twelve drawing-board tools since #818, five constraint writes since #819, eleven
+    # record writes since #820, six plan-data writes since #821, eleven plan-setup writes
+    # since #833, sixteen library and guild writes since #822, four network tools since
+    # #834), the four file tools (#812), the eleven File-menu tools (#823) and the three
+    # reads that name files on the owner's machine (list_seasons, list_background_images,
     # list_guild_templates).
     assert len(WRITE_TOOL_NAMES) == 133
 

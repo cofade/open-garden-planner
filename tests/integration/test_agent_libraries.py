@@ -510,13 +510,13 @@ def test_a_custom_plant_is_a_species_key_for_lists_favourites_and_guilds_but_not
     assert libs.plant_lists.is_favorite(seen["id"])
 
 
-# -- the library widgets write in the app's context (r1 review) -------------------------
+# -- the library widgets write in the app's context -------------------------
 
 
 def test_a_custom_plant_made_in_the_details_panel_refreshes_an_open_library_dialog(
     app: GardenPlannerApp, libs: Libraries, qtbot: Any
 ) -> None:
-    """r1 review: the Plant Details panel wrote through a bare context, so its write ran
+    """The Plant Details panel wrote through a bare context, so its write ran
     none of the app's refresh hooks and an open Manage Custom Plants dialog kept its old
     rows. It now runs in the app's context."""
     from open_garden_planner.core.object_types import ObjectType

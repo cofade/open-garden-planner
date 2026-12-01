@@ -128,7 +128,7 @@ def test_each_operation_is_declared(name: str, effect: str, gate: str, undo: str
 
 
 def test_the_catalog_search_reads_the_contexts_custom_plants(qtbot: Any) -> None:
-    """r1 review: the search read the app-wide library, not the context's, so a test or
+    """The search read the app-wide library, not the context's, so a test or
     a second library could not be searched."""
     from open_garden_planner.models.plant_data import PlantSpeciesData
 
@@ -271,7 +271,7 @@ def test_applying_the_same_record_again_is_refused(ctx: OpContext) -> None:
 
 
 def test_the_same_record_again_resets_a_resized_footprint(ctx: OpContext) -> None:
-    """r1 review: the dialog always let the user re-apply a species to reset a plant
+    """The dialog always let the user re-apply a species to reset a plant
     resized by hand; the "unchanged" refusal blocked that. It is refused only when
     nothing at all would change."""
     plant = _plant(ctx)
@@ -465,7 +465,7 @@ def test_an_unusable_picture_is_refused(ctx: OpContext, image: Any) -> None:
 
 
 def test_a_picture_for_another_plan_is_refused(ctx: OpContext) -> None:
-    """r1 review: a plan opened during the fetch must not receive the picture."""
+    """A plan opened during the fetch must not receive the picture."""
     generation = ctx.scene.document_generation
     ctx.scene.reset_document_diagnostics()
     _refused("plan_changed", apply_satellite_background, ctx, image=_satellite(),
@@ -477,7 +477,7 @@ def test_a_picture_for_another_plan_is_refused(ctx: OpContext) -> None:
 
 
 def test_a_picture_larger_than_a_canvas_can_be_is_refused(ctx: OpContext) -> None:
-    """r1 review: a stitched mosaic can overshoot the area; a canvas over the limit
+    """A stitched mosaic can overshoot the area; a canvas over the limit
     would make the saved plan unopenable (``validate_plan_data``)."""
     before = (ctx.scene.width_cm, ctx.scene.height_cm)
     _refused("invalid_area_size", apply_satellite_background, ctx,
@@ -487,7 +487,7 @@ def test_a_picture_larger_than_a_canvas_can_be_is_refused(ctx: OpContext) -> Non
 
 
 def test_replacing_an_image_under_calibration_stops_the_calibration(ctx: OpContext) -> None:
-    """r1 review: the satellite import removes the old images as remove_background_image
+    """The satellite import removes the old images as remove_background_image
     does, so a calibration of one of them ends first."""
     old = BackgroundImageItem.from_fetch_result(
         "old.png", _satellite(50, 50).png_bytes, meters_per_pixel=0.1,

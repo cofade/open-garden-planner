@@ -690,7 +690,7 @@ class TestShoppingItem:
                           "item_id": item, "excluded": True, "price_each": 4.0}
 
     def test_the_owned_flag_is_named_by_its_value(self, shop: tuple[OpContext, str]) -> None:
-        """r1 review: unticking "Have" was labelled "Mark shopping item as owned"."""
+        """Unticking "Have" was labelled "Mark shopping item as owned"."""
         ctx, item = shop
         owned = set_shopping_item(ctx, item_id=item, excluded=True)
         assert owned["undo_description"] == "Mark shopping item as owned"

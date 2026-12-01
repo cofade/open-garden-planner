@@ -24,7 +24,7 @@ from tests.op_context import standalone_context
 
 def _set_price(service: ShoppingListService, item: object, price: float | None) -> None:
     """Price a row through the operation the dialog and the agent run (one undo step);
-    ``ShoppingListService.update_price`` had no production caller and is gone (r1 review)."""
+    ``ShoppingListService.update_price`` had no production caller and is gone."""
     from open_garden_planner.ui.operations.plan_data import apply_shopping_item
 
     context = standalone_context(
@@ -258,7 +258,7 @@ class TestMaterialsKgAutoFormat:
 
 
 class TestPricePersistence:
-    def test_update_price_writes_to_project_manager(self, qtbot) -> None:
+    def test_a_price_set_through_the_operation_is_stored_and_rebuilt(self, qtbot) -> None:
         scene = _make_scene()
         _add_plant(scene, common_name="Tomato", source_id="t")
         pm = ProjectManager()

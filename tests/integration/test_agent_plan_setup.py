@@ -480,6 +480,32 @@ class _FakeSeasonDialog:
         return False
 
 
+def test_a_failed_season_write_shows_the_plan_errors_own_text(
+    window: GardenPlannerApp, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The Season Manager shows a failed write as the plan error's translated sentence,
+    never the raw exception (the field name and category of a PlanValidationError)."""
+    import open_garden_planner.ui.dialogs.season_manager_dialog as module
+    from open_garden_planner.core.plan_io import PlanValidationError
+
+    monkeypatch.setattr(module, "SeasonManagerDialog", _FakeSeasonDialog)
+    plan = tmp_path / "Garden_2025.ogp"
+    window._project_manager.set_season(2025)
+    window._project_manager.save(window.canvas_scene, plan)
+
+    def failing(*_a: Any, **_k: Any) -> None:
+        raise PlanValidationError("width_cm", "canvas")
+
+    monkeypatch.setattr(window._project_manager, "create_new_season", failing)
+    shown: list[str] = []
+    monkeypatch.setattr(QMessageBox, "critical", lambda _p, _t, text, *_a: shown.append(text))
+    _FakeSeasonDialog.answer = {"path": str(tmp_path / "Garden_2026.ogp"), "year": 2026}
+
+    window._on_manage_seasons()
+
+    assert shown and window._plan_error_message(PlanValidationError("width_cm", "canvas")) in shown[0]
+
+
 def test_the_season_manager_writes_a_linked_season_without_an_undo_step(
     window: GardenPlannerApp, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -701,7 +727,7 @@ def test_the_write_tools_are_absent_without_the_token_and_the_reads_stay(
     finally:
         server.stop()
     assert {"get_garden_location", "list_guides"} <= names["tools"]
-    # A read that names files on this computer needs the token (r1 review, §8.19).
+    # A read that names files on this computer needs the token (§8.19).
     assert not names["tools"] & {
         "list_background_images", "list_seasons",
         "set_garden_location", "clear_garden_location", "set_canvas_size", "set_guides",

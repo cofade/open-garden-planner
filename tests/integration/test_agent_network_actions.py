@@ -466,7 +466,7 @@ def test_the_search_dialog_applies_through_the_same_operation(
 def test_a_plant_that_cannot_take_the_species_is_refused_in_the_users_language(
     window: GardenPlannerApp, monkeypatch: pytest.MonkeyPatch, state: str
 ) -> None:
-    """r1 review: a constrained plant raised a plain ValueError past the handler's
+    """A constrained plant raised a plain ValueError past the handler's
     ``except OperationRefused`` (the crash dialog), and the "apply database values?"
     question came before the plant was checked. Now every such plant is refused first,
     with translated text, and nothing changes."""

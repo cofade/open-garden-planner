@@ -239,9 +239,9 @@ def required_context(context: OpContext | None, owner: str) -> OpContext | None:
 
     The views and dialogs that write plan data run the app's ONE context
     (``AgentHost.op_context``), set when the app builds them, so a write refreshes every
-    other open view and lands on the app's undo stack. A widget without one used to make
-    a private context with a stack of its own, silently (r1 review); now the write is
-    dropped and said loudly. A test gives the widget a context like the app does.
+    other open view and lands on the app's undo stack. A widget without one never makes a
+    private context (whose undo stack and refreshes nobody else would see): the write is
+    dropped and logged. A test gives the widget a context like the app does.
     """
     if context is None:
         _logger.error(
@@ -286,7 +286,7 @@ def app_operation_context(widget: Any) -> OpContext | None:
 
 
 def library_context(widget: Any, **stores: Any) -> OpContext:
-    """The context a library widget's write runs with (#822, r1 review).
+    """The context a library widget's write runs with (#822).
 
     The app's own context when the widget is in the app's window, so a write runs the
     app's refresh hooks (an open Manage Custom Plants dialog, the Seed Inventory tab);

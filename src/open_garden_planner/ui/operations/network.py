@@ -140,7 +140,7 @@ def require_species_target(ctx: OpContext, item_id: str) -> Any:
     A species assignment resizes the plant's footprint, so it clears the same
     constraint gate ``set_species`` and ``resize_object`` do. The GUI asks it before its
     "apply the database values?" question, so a plant that cannot take the species is
-    refused before the user is asked anything (r1 review).
+    refused before the user is asked anything.
     """
     item = resolve_plant(ctx, item_id, "apply_online_species")
     require_unconstrained(ctx, item, item_id, "apply_online_species")

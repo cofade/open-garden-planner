@@ -3577,7 +3577,7 @@ class GardenPlannerApp(QMainWindow):
     @staticmethod
     def _file_refusal_text(refused: OperationRefused) -> str:
         """The translated text of a File-menu operation's refusal (never the agent's
-        English sentence, which names tools; r1 review)."""
+        English sentence, which names tools)."""
         from open_garden_planner.core.tools.refusal_messages import message_for
         from open_garden_planner.ui.operations.files import refusal_messages
 
@@ -6591,7 +6591,12 @@ class GardenPlannerApp(QMainWindow):
                 import_background_image(self._agent_host.op_context, file_path=file_path)
             except OperationRefused as refused:
                 # An undecodable file carries the image item's own (translated) reason.
-                reason = refused.__cause__ or message_for(refusal_messages(), refused)
+                cause = refused.__cause__
+                reason = (
+                    cause
+                    if refused.code == "unreadable_image" and cause is not None
+                    else message_for(refusal_messages(), refused)
+                )
                 QMessageBox.critical(
                     self,
                     self.tr("Error"),
@@ -7353,7 +7358,14 @@ class GardenPlannerApp(QMainWindow):
                 )
             except OperationRefused as refused:
                 from PyQt6.QtWidgets import QMessageBox
-                reason = refused.__cause__ or message_for(refusal_messages(), refused)
+
+                # A failed write keeps the plan error's own translated explanation.
+                cause = refused.__cause__
+                reason = (
+                    self._plan_error_message(cause)
+                    if refused.code == "write_failed" and isinstance(cause, Exception)
+                    else message_for(refusal_messages(), refused)
+                )
                 QMessageBox.critical(
                     self,
                     self.tr("Error"),

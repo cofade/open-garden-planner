@@ -1,8 +1,8 @@
-"""German, Spanish and French targets for the agent-parity P3 review fixes (#821-#834).
+"""German, Spanish and French targets for the GUI refusal texts of the agent-parity operations (#821-#834).
 
 The GUI's own text for each refusal code (the File menu, the satellite import, the guild
-template editor, the plant-list import, a season year that is taken) and the two labels
-the review corrected. Russian has no fill script: its targets are entered in the ``.ts``
+template editor, the plant-list import and export, a season year that is taken) and two
+labels. Russian has no fill script: its targets are entered in the ``.ts``
 file, as for every other string, and ``update_translations.py`` keeps them.
 """
 
@@ -26,6 +26,7 @@ DE = {
         "The file is not a garden plan (.ogp) or no longer exists":
             "Die Datei ist kein Gartenplan (.ogp) oder existiert nicht mehr",
         "The file no longer exists": "Die Datei existiert nicht mehr",
+        "That is a folder, not a file": "Das ist ein Ordner, keine Datei",
         "The folder does not exist": "Der Ordner existiert nicht",
         "The garden year must be between {low} and {high}":
             "Das Gartenjahr muss zwischen {low} und {high} liegen",
@@ -89,6 +90,7 @@ ES = {
         "The file is not a garden plan (.ogp) or no longer exists":
             "El archivo no es un plano de jardín (.ogp) o ya no existe",
         "The file no longer exists": "El archivo ya no existe",
+        "That is a folder, not a file": "Eso es una carpeta, no un archivo",
         "The folder does not exist": "La carpeta no existe",
         "The garden year must be between {low} and {high}":
             "El año del jardín debe estar entre {low} y {high}",
@@ -153,6 +155,7 @@ FR = {
         "The file is not a garden plan (.ogp) or no longer exists":
             "Le fichier n'est pas un plan de jardin (.ogp) ou n'existe plus",
         "The file no longer exists": "Le fichier n'existe plus",
+        "That is a folder, not a file": "C'est un dossier, pas un fichier",
         "The folder does not exist": "Le dossier n'existe pas",
         "The garden year must be between {low} and {high}":
             "L'année du jardin doit être comprise entre {low} et {high}",

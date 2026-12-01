@@ -3657,7 +3657,7 @@ for _ctx, _strings in _RECORDS_TRANSLATIONS.items():
 for _ctx, _strings in _PLAN_SETUP_TRANSLATIONS.items():
     TRANSLATIONS.setdefault(_ctx, {}).update(_strings)
 
-# ── The GUI's refusal texts of the agent-parity P3 review (#821-#834) ──
+# ── The GUI's refusal texts of the agent-parity operations (#821-#834) ──
 for _ctx, _strings in _P3_REVIEW_TRANSLATIONS.items():
     TRANSLATIONS.setdefault(_ctx, {}).update(_strings)
 

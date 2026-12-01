@@ -1017,8 +1017,8 @@ Nine tools and five commands for data the GUI wrote straight into `ProjectManage
   `clear_price` (the dialog clears on an empty or a negative entry, and keeps doing so). A negative price is
   refused by the tool. `SetShoppingItemCommand` patches only that item's key of the price table in `execute`
   and `undo`: `prune_stale_prices` writes the table outside the stack. `ShoppingListService.update_price`
-  had no production caller and was removed in the P3 review (its tests run the operation), so the one G2
-  write of `set_shopping_list_prices` left is `prune_stale_prices`, which the issue says to leave alone.
+  had no production caller and is removed (its tests run the operation), so the one G2 write of
+  `set_shopping_list_prices` left is `prune_stale_prices`, which the issue says to leave alone.
 - **The GUI behaviour that changed.** Every one of the listed actions is now an undo step and marks the
   document dirty through the stack (they did mark it dirty before, through the setter); a request that
   changes nothing does nothing, silently (before, a repeated "Done" rewrote the done date); an Edit in the
@@ -1131,9 +1131,9 @@ Eleven tools and three named changes (tier B, package 3 of the parity epic). The
   `gate=write_token`: they show files, devices and paths of the owner's machine, and
   `garden://examples` already leaves the owner's templates off the open surface on purpose
   (`examples_resource`: "intentionally excludes personal templates"). A reader without the token can
-  still list the bundled examples through that resource. The P3 review made this the rule for every
-  new tool that names a file or a path on the owner's machine (§8.19, "Paths and the token"; the
-  P3 review addendum below).
+  still list the bundled examples through that resource. This is the rule for every new tool that
+  names a file or a path on the owner's machine (§8.19, "Paths and the token"; the package-3 rules
+  addendum below).
 - **Pictures.** `export_png` and `export_svg` call `ExportService` through the operation and are
   `waits_for_sun_map` (the dispatcher runs them behind `SunExportGate.run_worker`); the GUI
   handlers wrap the same call in `run_gui`, so the wait dialog and `ExportCanceled` survive. The
@@ -1147,9 +1147,8 @@ Eleven tools and three named changes (tier B, package 3 of the parity epic). The
   the message is unchanged for the four older tools and a new operation can make it an
   `OperationRefused`. A DXF to READ goes through `resolve_input_path`, built on the same base
   folder (`resolve_plan_relative`: the plan's folder, never the working folder): the name is used
-  as given (the dialog offers All Files) and the file must exist. The first version ran the input
-  through `resolve_export_path`, which rewrote its extension to `.dxf`; the P3 review replaced
-  that. A template to open joins the same base folder (`resolve_plan_relative`) and is then
+  as given (the dialog offers All Files; `resolve_export_path` would rewrite the extension) and
+  the file must exist. A template to open joins the same base folder (`resolve_plan_relative`) and is then
   checked by `validate_open_plan`, as `open_plan` does, so its refusal text stays the same.
 - **The DXF import is one undo step, which it was not.** `DxfImportService.import_file` added
   the layers a file named to the scene while it parsed, outside any command: undoing the import
@@ -1246,7 +1245,7 @@ switches are fifteen operations in a new domain `plan_setup` (`ui/operations/pla
 - **Not here.** The satellite background (#834, a network request). `resize_canvas` and
   `set_guide_lines([])` stay direct calls in the new-document path (`_new_project_document`), which
   is neither the user's Canvas Size action nor a guide edit: a new document has no undo history to
-  join. The satellite import composes `ResizeCanvasCommand` (#834, P3 review).
+  join. The satellite import composes `ResizeCanvasCommand` (#834).
 
 ## ADR-084 addendum: actions that use the network (#834)
 
@@ -1292,63 +1291,65 @@ plus the offline catalog search the same dialog starts with (FR-AGENT-79 to 82).
   `apply_satellite_background`; the companion panel runs `prepare_companion_fetch`, then the
   fetch on a daemon thread polled by a timer, then `store_companion_data`, so the window no
   longer freezes during the request. The dialogs themselves stay.
-- **The satellite import is one `CompoundCommand` of #833's commands** (P3 review):
+- **The satellite import is one `CompoundCommand` of #833's commands**:
   `DeleteItemsCommand` for the old images, `ResizeCanvasCommand`, `CreateItemCommand` for the new
-  one. The first version had its own `LoadSatelliteBackgroundCommand`, written before #833 was
-  merged; it kept the restack flags' safe default and did not stop a calibration of a removed
-  image (`remove_background_image` does; the apply now does too). The apply also refuses a plan
+  one, so the restack flags and the bed bookkeeping are those commands' own. A calibration of a
+  removed image is stopped first, as `remove_background_image` does. The apply also refuses a plan
   opened or started during the fetch (`plan_changed`: the prepare operation and the GUI capture
   `scene.document_generation`, the apply compares it, as `guild_actions.add_to_guild` does).
 - **Area limits.** `MapPickerDialog` enforces only a degenerate-rectangle limit (each side above
   1e-6 degrees). The tool adds what a request needs: Web Mercator's latitudes, no antimeridian
   crossing, and an area whose picture gives a canvas `validate_canvas_size` accepts (0.5 m to
   1000 m a side), all checked in phase 1 before a billed request. Phase 3 checks the size of the
-  picture it got against the same limits (P3 review: a stitched mosaic can overshoot the area, and
-  the map picker has no limit), so a canvas a saved plan could not reload is never made.
+  picture it got against the same limits (a stitched mosaic can overshoot the area, and the
+  map picker has no limit), so a canvas a saved plan could not reload is never made.
 - **No key, no setting through a tool.** Refusals name the Preferences tab ("Online services")
   and never a key; no tool reads or writes a key or any Agent API setting.
 
-## ADR-084 addendum: the P3 review (#821, #822, #823, #833, #834)
+## ADR-084 addendum: the package-3 rules (#821, #822, #823, #833, #834)
 
-The first review round of package 3 (two reports) found the same few shapes in several places.
-One rule each:
+Package 3 has the same few shapes in several places. One rule each:
 
 - **A refusal in the GUI.** A handler never shows `str(refused)` (the agent's English sentence,
   which names tools). It maps `refused.code` through an exhaustive `code -> translated text` map
   with `message_for`, whose generic sentence covers an unknown code. The maps are
   `files.refusal_messages()`, `plan_setup.refusal_messages()`, the main window's species and
-  satellite maps, the guild template editor's and the Plant Lists panel's import map; the
+  satellite maps, the guild template editor's and the Plant Lists panel's file map; the
   operation modules declare the codes (`network.APPLY_SPECIES_CODES`, `SATELLITE_CODES`,
-  `guilds.SAVE_TEMPLATE_CODES`, `libraries.IMPORT_LIST_CODES`, `files.GUI_CODES`). The resolve
-  helpers raise `OperationRefused` with a code at the source (`require_unconstrained` ->
-  `constrained`; `resolve_layer`, `require_layer_name`, `resolve_read_item`,
-  `require_unique_items`, `creation_target_layer`), keeping the agent's text, so a constrained plant
-  in Search Plant Database is a status message and no longer the crash dialog. An AST test keeps
-  `str(refused)` out of `app/` and `ui/`.
-- **Paths and the token.** A NEW tool whose result names a file or path on the owner's machine is
+  `guilds.SAVE_TEMPLATE_CODES`, `libraries.IMPORT_LIST_CODES`, `EXPORT_LIST_CODES`,
+  `files.GUI_CODES`). The resolve helpers raise `OperationRefused` with a code at the source
+  (`require_unconstrained` -> `constrained`; `resolve_layer`, `require_layer_name`,
+  `resolve_read_item`, `require_unique_items`, `creation_target_layer`) and keep the agent's text,
+  so a constrained plant in Search Plant Database is a status message. An AST guard enforces it
+  (§8.19 says exactly what it scans).
+- **Paths and the token.** A new tool whose result names a file or path on the owner's machine is
   behind the write token, reads included: `list_seasons` (file paths), `list_background_images`
-  (the image's file name) and `list_guild_templates` (`errors[].file`) moved behind it, joining the
-  four #823 reads. The open reads return ids and values only (`list_custom_plants` carries web
-  image URLs, `list_seed_packets` only `has_photo`, `export_plant_list` species keys and notes).
-  Tools shipped before P3 keep their gate. A path a tool takes is joined to the plan's folder
+  (the image's file name), `list_guild_templates` (`errors[].file`) and the four #823 reads. The
+  open reads return ids and values only (`list_custom_plants` carries web image URLs,
+  `list_seed_packets` only `has_photo`, `export_plant_list` species keys and notes). Tools shipped
+  before package 3 keep their gate. A path a tool takes is joined to the plan's folder
   (`resolve_plan_relative`), never to the working folder. `resolve_input_path` (a file read as
   named, which must exist) serves the DXF import; the template, the background image and
   `create_season`'s target join the same folder but keep their own checks (`validate_open_plan`,
-  `check_image_path`, the `.ogp` check), so their refusal codes and agent text did not change.
+  `check_image_path`, the `.ogp` check), their refusal codes and their agent text.
 - **The context a widget writes with.** A view or dialog runs the app's `OpContext`; one built
-  without it logs an error and drops the write (`required_context`) instead of making a private
-  context with its own undo stack, whose writes refreshed no other view. Library widgets use
-  `library_context`: the app's context, found through the widget's window, with the widget's own
-  store first, so an open Manage Custom Plants dialog follows a write in the Plant Details panel.
+  without it logs an error and drops the write (`required_context`) and never makes a private
+  context with its own undo stack. Library widgets use `library_context`: the app's context, found
+  through the widget's window, with the widget's own store first, so an open Manage Custom Plants
+  dialog follows a write in the Plant Details panel. `CanvasView.operation_context` keeps its
+  fallback over the view itself (its own scene and `command_manager`, the app's undo stack in the
+  app), documented in §8.19.
 - **Containment.** The five #821 plan-data commands touch only `ProjectManager` data and are
   registered in `CONTAINMENT_NEUTRAL_COMMANDS` and the guard's named set
   (`test_plant_above_parent_stacking.py`), the deliberate decision the guard asks for.
-- **Smaller fixes.** Undoing a DXF import no longer leaves an imported layer active;
-  `create_season` refuses the plan's own year and a year it links to another file
-  (`year_exists`; writing that season's own file again stays allowed); `.tif` images are accepted;
-  `save_guild_template` reports `replaced` only for a template that existed; re-applying the same
-  species resets a footprint resized by hand (`unchanged` only when nothing would change); Search
-  Plant Database checks the plant before it asks about database values; unticking Have is "Mark
-  shopping item as needed"; `search_plant_catalog` reads the context's custom plants.
-- **Not done.** The Insert Guild dialog still builds the guild command once for its own checks and
-  the operation builds it again (a cost only, no behaviour).
+- **Smaller rules.** Undoing a DXF import restores the layer that was active before it;
+  `create_season` refuses an unsaved plan first, then the plan's own year and a year it links to
+  another file (`year_exists`; writing that season's own file again is allowed); `.tif` images are
+  accepted; `save_guild_template` reports `replaced` only for a template that existed;
+  re-applying the same species resets a footprint resized by hand (`unchanged` only when nothing
+  would change); Search Plant Database checks the plant before it asks about database values;
+  unticking Have is "Mark shopping item as needed"; `search_plant_catalog` reads the context's
+  custom plants; a folder named as a DXF is `not_a_file`.
+- **Not done.** The Insert Guild dialog builds the guild command once for its own checks and the
+  operation builds it again (a cost only, no behaviour). The GUI refusal maps stay beside their
+  handlers rather than in each operation module (the texts keep their translation contexts).

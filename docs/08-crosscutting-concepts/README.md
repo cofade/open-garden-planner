@@ -5016,7 +5016,7 @@ range is refused with the bound named, never clamped. Tests check what was writt
 pixel size, an SVG's title, a CSV's rows, a PDF's page count, imported positions), not that a
 file exists.
 
-**Paths and the token (agent parity P3 review, #821-#834).** One rule for every tool since P3:
+**Paths and the token (#821-#834).** One rule for every tool since agent-parity package 3:
 a tool whose result names a file or a path on the owner's computer (a season's file, a
 background image's file name, a user template file that failed to load, a template, a recent
 plan) is behind the write token, even when it only reads (`list_seasons`,
@@ -5032,27 +5032,37 @@ import reads through `resolve_input_path`; a template to open, a background imag
 through `resolve_plan_relative` / `check_image_path(base_dir=...)` and keep their own checks,
 codes and agent text (`validate_open_plan`, `check_image_path`).
 
-**A refusal in the GUI (P3 review).** A GUI handler never shows a refusal's `str()`: that is the
-agent's English sentence and names tools. It maps `refused.code` with
+**A refusal in the GUI.** A GUI handler never shows a refusal's `str()`: that is the agent's
+English sentence and names tools. It maps `refused.code` with
 `core/tools/refusal_messages.message_for` over an exhaustive `code -> self.tr(...)` map
 (`files.refusal_messages()`, `plan_setup.refusal_messages()`, the species, satellite, guild
-template and plant-list import maps); an unknown code is logged and shown as one generic
-sentence. A resolve helper raises `OperationRefused` with a code at its source
-(`require_unconstrained` -> `constrained`, `resolve_layer` -> `invalid_layer_id`/`unknown_layer`,
-`resolve_read_item`, `creation_target_layer` -> `locked_layer`), so no GUI path ends in the crash
-dialog; the agent's text is unchanged. `tests/unit/test_gui_refusal_messages.py` checks each
-declared code has a text and that no `except OperationRefused as x` in `app/` or `ui/` (outside
-`ui/operations/`) uses `x` other than `.code`, `.__cause__`, `message_for`, a `*refusal*` helper
-or a logger. A handler may log and drop a refusal only where the GUI cannot produce it.
+template and plant-list file maps); an unknown code is logged and shown as one generic sentence.
+A resolve helper raises `OperationRefused` with a code at its source (`require_unconstrained` ->
+`constrained`, `resolve_layer` -> `invalid_layer_id`/`unknown_layer`, `resolve_read_item`,
+`creation_target_layer` -> `locked_layer`), so no GUI path ends in the crash dialog; the agent's
+text is unchanged. A handler may log and drop a refusal only where the GUI cannot produce it.
+`tests/unit/test_gui_refusal_messages.py` checks each declared code has a text and scans `app/`,
+`ui/` (outside `ui/operations/`) and `core/tools/`: inside `except OperationRefused as x`, `x` is
+read only as `.code`/`.__cause__` (or `getattr(x, "code")`) or passed to `message_for`, a logger
+or one of exactly four mapping helpers (`_file_refusal_text`, `_report_constraint_refusal`,
+`_boolean_refusal_text`, `_notify_trim_refused`), whose own bodies may not `str()` it; and a `try`
+that runs an operation (a name imported from `ui.operations`, `OPERATIONS[name].fn`,
+`run_operation(...)`, or a callable passed in as `operation`/`body`) handles `OperationRefused`
+before any broad `ValueError`/`Exception` handler that shows the exception. It cannot see an
+operation reached through another name or a refusal text built outside these shapes.
 
-**The context a widget writes with (P3 review).** A view or dialog that writes plan data runs the
+**The context a widget writes with.** A view or dialog that writes plan data runs the
 app's ONE `OpContext` (`AgentHost.op_context`, given by `set_operation_context` or the
 `operation_context` argument), so its write lands on the app's undo stack and refreshes the
 other views. A widget without one never builds a private context: `required_context` logs an
 error and the write is dropped (tests give the widget a context, `tests/op_context.py`). A
 library widget (custom plants, plant lists, seed inventory, the guild template editor, the stars
 and Add to List menus) writes through `library_context(widget, store=...)`: the app's context,
-found through the widget's window, with the widget's own store in front.
+found through the widget's window, with the widget's own store in front. One exception:
+`CanvasView.operation_context` falls back to a context over the view itself when the app has
+not set `op_context` (134 test files build a bare view). That fallback holds the view's own
+scene and the view's own `command_manager`, which is the app's undo stack in the app, so it
+makes no second stack; the app always sets `op_context`.
 
 **Resources & prompts (US-D1.5).** Seven read-only resources today (US-D1.5 shipped
 the first five below; `garden://examples` and `garden://plant-lists` came later) — `garden://plan`

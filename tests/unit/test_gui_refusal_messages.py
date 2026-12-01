@@ -131,7 +131,7 @@ def test_an_unmapped_code_falls_back_without_raising(qtbot: Any) -> None:
     assert refusal_code(ValueError("no code")) == NO_CODE
 
 
-# ------------------------------------------------ package 3 (r1 review): the same convention
+# ------------------------------------------------ package 3: the same convention
 
 
 def _species_map() -> dict[str, str]:
@@ -197,7 +197,7 @@ def test_the_file_menus_codes_have_a_text(qtbot: Any) -> None:
     assert NO_CODE in messages
 
 
-# The convention, enforced (r1 review). A GUI module (``app/``, ``ui/`` outside
+# The convention, enforced. A GUI module (``app/``, ``ui/`` outside
 # ``ui/operations/``) never shows a refusal's agent text:
 #
 # * inside ``except OperationRefused as x``, ``x`` is read only as ``x.code`` /
@@ -209,7 +209,10 @@ def test_the_file_menus_codes_have_a_text(qtbot: Any) -> None:
 _ALLOWED_ATTRS = {"code", "__cause__"}
 _LOGGER_CALLS = {"warning", "info", "debug", "error", "exception"}
 #: Helpers that map a refusal's code to text; their bodies are scanned too.
-REFUSAL_HELPERS = {"_file_refusal_text", "_report_constraint_refusal", "_boolean_refusal_text"}
+REFUSAL_HELPERS = {
+    "_file_refusal_text", "_report_constraint_refusal", "_boolean_refusal_text",
+    "_notify_trim_refused",
+}
 _BROAD = {"ValueError", "Exception", "BaseException"}
 #: ``ui.operations`` modules whose names are helpers, not operations.
 _NOT_OPERATIONS = {"binding", "context", "resolve"}
@@ -219,8 +222,18 @@ def _gui_modules() -> list[Any]:
     from pathlib import Path
 
     root = Path(__file__).resolve().parents[2] / "src" / "open_garden_planner"
-    paths = [*sorted((root / "app").glob("*.py")), *sorted((root / "ui").rglob("*.py"))]
+    paths = [
+        *sorted((root / "app").glob("*.py")),
+        *sorted((root / "ui").rglob("*.py")),
+        *sorted((root / "core" / "tools").glob("*.py")),
+    ]
     return [p for p in paths if (root / "ui" / "operations") not in p.parents]
+
+
+#: Callee names that run an operation without naming it: the registry's
+#: ``OPERATIONS[name].fn``, ``view.run_operation("...")`` and an operation passed in as a
+#: parameter (``_run_plan_setup(operation, ...)``, ``body(context, ...)``).
+_INDIRECT_CALLS = {"run_operation", "operation", "body"}
 
 
 def _parents(tree: ast.AST) -> dict[ast.AST, ast.AST]:
@@ -249,6 +262,11 @@ def _bad_uses(name: str, body: list[ast.stmt], parents: dict[ast.AST, ast.AST]) 
             if isinstance(parent, ast.Call) and node in parent.args:
                 called = _called_name(parent)
                 if called == "message_for" or called in _LOGGER_CALLS or called in REFUSAL_HELPERS:
+                    continue
+                # ``getattr(x, "code", "")`` reads the code, as ``x.code`` does.
+                if called == "getattr" and len(parent.args) > 1 and isinstance(
+                    parent.args[1], ast.Constant
+                ) and parent.args[1].value in _ALLOWED_ATTRS:
                     continue
             bad.append(node.lineno)
     return bad
@@ -297,10 +315,16 @@ def _calls_an_operation(body: list[ast.stmt], operations: set[str]) -> bool:
         if not isinstance(node, ast.Call):
             continue
         func = node.func
-        if isinstance(func, ast.Name) and func.id in operations:
+        if isinstance(func, ast.Name) and (func.id in operations or func.id in _INDIRECT_CALLS):
             return True
         if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name) \
                 and func.value.id in operations:
+            return True
+        if isinstance(func, ast.Attribute) and func.attr in _INDIRECT_CALLS:
+            return True
+        if isinstance(func, ast.Attribute) and func.attr == "fn" \
+                and isinstance(func.value, ast.Subscript) \
+                and getattr(func.value.value, "id", "") == "OPERATIONS":
             return True
     return False
 
@@ -383,3 +407,12 @@ def test_the_guard_catches_a_leak() -> None:
     assert _leaks(helper) == [2]
     assert _leaks(module) == [5]
     assert _leaks(nested) == []
+    registry = "try:\n    OPERATIONS[name].fn(ctx)\nexcept ValueError as e:\n    show(str(e))\n"
+    by_view = "try:\n    view.run_operation('x')\nexcept Exception as e:\n    show(f'{e}')\n"
+    passed = (
+        "def run(operation):\n    try:\n        operation(ctx)\n"
+        "    except ValueError as e:\n        show(str(e))\n"
+    )
+    assert _leaks(registry) == [4]
+    assert _leaks(by_view) == [4]
+    assert _leaks(passed) == [5]

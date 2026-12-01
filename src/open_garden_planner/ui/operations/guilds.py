@@ -157,7 +157,7 @@ def save_guild_template(
                     f"{key!r} is not a catalogue species that records the function "
                     f"{role.function!r}; choose another suggested species for that role.",
                 )
-    # Asked BEFORE the save: afterwards a new template is in user_paths too (r1 review).
+    # Asked BEFORE the save: afterwards a new template is in user_paths too.
     existed = checked.id in library.user_paths
     try:
         library.save(checked)

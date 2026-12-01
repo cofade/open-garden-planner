@@ -276,7 +276,7 @@ def check_image_path(file_path: Any, *, base_dir: Path) -> Path:
     """The image file an import names, checked before any image is decoded.
 
     A relative ``file_path`` is joined to ``base_dir`` (the plan's folder, where the
-    GUI's dialogs open), never to the process's working folder (#199, r1 review).
+    GUI's dialogs open), never to the process's working folder (#199).
 
     Raises:
         OperationRefused: empty, no such file, not a file, or not one of

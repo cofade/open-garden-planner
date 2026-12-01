@@ -47,7 +47,7 @@ def _context(service: ShoppingListService) -> object:
 
 def _set_price(service: ShoppingListService, item: object, price: float | None) -> None:
     """Price a row through the operation the dialog and the agent run (one undo step);
-    ``ShoppingListService.update_price`` had no production caller and is gone (r1 review)."""
+    ``ShoppingListService.update_price`` had no production caller and is gone."""
     from open_garden_planner.ui.operations.plan_data import apply_shopping_item
 
     context = standalone_context(

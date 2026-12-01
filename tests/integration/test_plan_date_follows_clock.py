@@ -110,7 +110,7 @@ class TestCalendarAndTasks:
     def test_a_view_without_the_apps_context_drops_the_write_loudly(
         self, qtbot, caplog: pytest.LogCaptureFixture
     ) -> None:
-        """r1 review: a view without the app's context used to make a private one with
+        """A view without the app's context used to make a private one with
         an undo stack of its own, so its write refreshed no other view and never reached
         the app's Ctrl+Z. Now the write is dropped and logged as an error."""
         from open_garden_planner.services.task_generator import Task

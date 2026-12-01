@@ -84,7 +84,7 @@ class CustomPlantsDialog(QDialog):
 
     def _context(self) -> OpContext:
         """What the operations run against: THIS dialog's library, in the app's context
-        when the dialog is in the app's window (r1 review)."""
+        when the dialog is in the app's window."""
         return library_context(self, plant_library=self._library)
 
     def _setup_ui(self) -> None:

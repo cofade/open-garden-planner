@@ -82,7 +82,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         """Export the full garden PDF report (cover, overview, plant list, legend).
 
         The options are those of File > Export PDF Report; each default is what the
-        report always contained. An existing file at the path is replaced.
+        report always contained.
 
         Args:
             file_path: Optional destination path. Omit for a default name next

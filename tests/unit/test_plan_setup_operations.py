@@ -563,7 +563,7 @@ def test_create_season_refusals(ctx: OpContext, tmp_path: Path) -> None:
 def test_create_season_refuses_the_plans_own_or_a_linked_year(
     ctx: OpContext, tmp_path: Path
 ) -> None:
-    """r1 review: a second file for a year the plan is or links was written and never
+    """A second file for a year the plan is or links was written and never
     reachable (the link is keyed by year)."""
     _saved(ctx, tmp_path)
     _refuses(ctx, "year_exists", ops.create_season, year=2025,
@@ -578,10 +578,17 @@ def test_create_season_refuses_the_plans_own_or_a_linked_year(
                       overwrite=True)
 
 
+def test_an_unsaved_plan_is_refused_before_its_year(ctx: OpContext) -> None:
+    """The first thing to fix is saving the plan: an unsaved plan whose season is the
+    asked year is refused as not saved."""
+    ctx.project_manager.set_season(2025)
+    _refuses(ctx, "plan_not_saved", ops.create_season, year=2025)
+
+
 def test_relative_paths_are_taken_from_the_plans_folder_not_the_working_folder(
     ctx: OpContext, tmp_path: Path, png: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """r1 review: a relative path resolved against the process's working folder (the
+    """A relative path resolved against the process's working folder (the
     install folder in the frozen build, #199)."""
     plan = _saved(ctx, tmp_path)
     elsewhere = tmp_path / "cwd"

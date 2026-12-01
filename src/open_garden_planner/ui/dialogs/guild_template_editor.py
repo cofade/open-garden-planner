@@ -190,7 +190,7 @@ class GuildTemplateEditor(QDialog):
     def refusal_messages() -> dict[str, str]:
         """The dialog's own words for each code ``save_guild_template`` refuses with
         (``guilds.SAVE_TEMPLATE_CODES``); an unknown code gets ``message_for``'s generic
-        sentence, never the agent's English text (r1 review)."""
+        sentence, never the agent's English text."""
         from PyQt6.QtCore import QCoreApplication
 
         ineligible = QCoreApplication.translate("GuildTemplateEditor", "Replace unresolved or function-ineligible suggested species")

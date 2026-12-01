@@ -6103,7 +6103,7 @@ class CanvasView(QGraphicsView):
                 "The result would have {count} vertices; the plan supports "
                 "at most {limit}. Keep the shapes separate."
             ).format(**refused.details)
-        # An unmapped code: the generic sentence (logged), never the agent's text (r1 review).
+        # An unmapped code: the generic sentence (logged), never the agent's text.
         from open_garden_planner.core.tools.refusal_messages import message_for
 
         return message_for({}, refused)

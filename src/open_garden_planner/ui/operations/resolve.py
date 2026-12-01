@@ -341,7 +341,7 @@ def require_unconstrained(ctx: OpContext, item: Any, item_id: str, tool_name: st
     and vertex writes.
 
     Raises ``OperationRefused`` with the code ``constrained`` (a ``ValueError``), so a
-    GUI caller maps it to its own text like every other refusal (r1 review).
+    GUI caller maps it to its own text like every other refusal.
     """
     from open_garden_planner.core.operations import OperationRefused
 
