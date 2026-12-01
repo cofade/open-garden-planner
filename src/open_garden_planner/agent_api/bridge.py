@@ -31,6 +31,7 @@ import contextlib
 import threading
 from collections.abc import Callable
 from concurrent.futures import Future, InvalidStateError
+from concurrent.futures import wait as _wait_futures
 from typing import Any, TypeVar
 
 from PyQt6.QtCore import QObject, Qt, QThread, pyqtSignal
@@ -87,14 +88,14 @@ class MainThreadBridge(QObject):
             self._pending.add(future)
         try:
             self._invoke.emit(fn, future)
-            try:
-                return future.result(timeout=timeout)
-            except TimeoutError:
-                if future.done() and isinstance(future.exception(), TimeoutError):
-                    raise   # ``fn`` itself raised a TimeoutError: its own message stands
-                # the same exception type as before, with a sentence instead of an empty
-                # text (an agent saw "Error executing tool get_3d_state: "; #1139)
-                raise TimeoutError(busy_message(timeout)) from None
+            # Waiting apart from reading the result (#1139): a TimeoutError raised by
+            # ``fn`` itself keeps its own text, even when ``fn`` finishes just after the
+            # wait gave up; the bridge's own timeout carries a sentence instead of the
+            # empty text an agent saw ("Error executing tool get_3d_state: ").
+            done, _ = _wait_futures((future,), timeout=timeout)
+            if future not in done:
+                raise TimeoutError(busy_message(timeout))
+            return future.result()
         finally:
             with self._lock:
                 self._pending.discard(future)
