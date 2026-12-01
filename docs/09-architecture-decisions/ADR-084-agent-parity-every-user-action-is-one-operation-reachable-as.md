@@ -1122,6 +1122,72 @@ custom plants, the guild templates and the guilds in the plan. Decisions:
   `ShoppingListService` reads) is untouched, as the issue asks; the operations use the app-wide
   store the tab shows. The oddity is for the owner to decide.
 
+## ADR-084 addendum: the File menu (#823)
+
+Eleven tools and three named changes (tier B, package 3 of the parity epic). The decisions:
+
+- **The write token covers every new tool, the four reads too.** `list_dxf_layers`,
+  `list_printers`, `list_plan_templates` and `list_recent_plans` are `effect=read` but
+  `gate=write_token`: they show files, devices and paths of the owner's machine, and
+  `garden://examples` already leaves the owner's templates off the open surface on purpose
+  (`examples_resource`: "intentionally excludes personal templates"). A reader without the token can
+  still list the bundled examples through that resource. Opening any of the four later
+  is a one-word change; the snapshot would show it.
+- **Pictures.** `export_png` and `export_svg` call `ExportService` through the operation and are
+  `waits_for_sun_map` (the dispatcher runs them behind `SunExportGate.run_worker`); the GUI
+  handlers wrap the same call in `run_gui`, so the wait dialog and `ExportCanceled` survive. The
+  PNG has its own result model (`ImageExportResult`): `ExportResult.format` is a closed
+  `Literal` and a field added to it would change four tools' published schemas. Bounds: dpi 72
+  to 600, width 1 to 500 cm, at most 100 million pixels. The pixel bound is ours: Qt returns a
+  null image without an error beyond what the machine can allocate, which would have painted
+  into nothing.
+- **One path resolver.** Every output goes through `resolve_export_path`. Its refusal for a
+  missing folder is now an `ExportRefused` (a `ValueError` subclass with the code `bad_path`), so
+  the message is unchanged for the four older tools and a new operation can make it an
+  `OperationRefused`. A DXF to READ uses the same function with the extension the caller gave
+  (a relative path is looked up where an export would write; `~` expands) plus an `is_file` check, rather than a second resolver; an
+  `.ogp` template to open uses `validate_open_plan`, as `open_plan` does.
+- **The DXF import is one undo step, which it was not.** `DxfImportService.import_file` added
+  the layers a file named to the scene while it parsed, outside any command: undoing the import
+  left them, and a refusal after the parse left them too. It now leaves the scene untouched and
+  returns the layers the items need (`DxfImportResult.new_layers`); the operation puts them in
+  the same `CompoundCommand` as the items through the new `AddImportedLayersCommand`, which
+  appends them at the bottom like `CanvasScene.add_layer` did and activates nothing
+  (`AddLayerCommand` inserts at the top and activates, which an import must not do). This
+  changes the GUI's Import DXF too: its Ctrl+Z removes the layers as well.
+- **Printing.** `print_plan` prints to a named printer or the system's default with no preview:
+  `GardenPrintManager.print_to(printer)` runs `_render_to_printer`, the routine the preview
+  dialog also runs per page. A printer that cannot be opened is a refusal (the routine used to
+  return silently). The printer is built by `open_printer(name)` of `ui/operations/files.py`, the
+  one place a device is asked for and the seam the tests replace with a PDF-writing printer. File >
+  Print keeps its options dialog and the preview: the user's last click in the preview is the
+  print command, and the operation has no moment in which to open one. `include_grid` and
+  `include_labels` are `None` by default, meaning what the canvas shows now, as the dialog's boxes.
+  The page count is the dialog's own `tile_grid` of the page the printer was given.
+- **Templates.** `save_plan_as_template` takes exactly one of `name` (the app's templates folder)
+  and `file_path`; the two refusals of `ProjectManager.save_template` become one English sentence
+  with the code `template_target`, which the GUI maps back to its translated text. It does not
+  flush the side panels: the menu entry does not, and a flush could dirty the plan. An
+  existing template is replaced without a question, like every export. `new_plan_from_template`
+  mirrors `open_plan` with `as_template=True`; a file that cannot be read is a refusal that keeps
+  the load error as its cause, which the GUI shows in its own translated words.
+- **The GUI handlers call the operations.** New Project (with the dialog's year), New from
+  example and template, Save as template, the five exports, Import DXF and Clear Recent
+  Projects run the operation after their dialog (`force=True` where the unsaved-changes question
+  was asked first). New, Open, Save and Save As, whose tools exist, and Print declare their
+  operation through `bind_action` without running it (their GUI paths keep the recovery offer, the autosave
+  clean-up and the preview). The PDF dialog's progress bar is the operation's `progress_callback`, and
+  its name field the operation's `project_name`: both are left out of the tool.
+- **Exit is not exempted.** The issue asked for an entry with category `process`, but G4 accepts
+  an exemption only for an OPERATION that no tool reaches, and Exit has none; an entry would be
+  "exempted but is not an operation" and fail. The entry stays undeclared in the G7 baseline
+  (the owner decides, here or later, whether `view_only` or a new category is right).
+- **Known gap.** The PDF dialog's `project_name` is not a tool parameter (the issue's list has
+  none); a tool call names the report after the plan.
+- **Baselines lowered.** G1 `CreateItemsCommand` 3 to 2 and `execute` 57 to 56; G2
+  `AppSettings.clear_recent_files` 2 to 1 and `ProjectManager.save_template` 1 to 0; G7 `qaction`
+  97 to 79 and `connect:triggered` 115 to 99.
+
 ## ADR-084 addendum: the plan's own settings (#833)
 
 Location, canvas size, ruler guides, background images, seasons and the two permaculture

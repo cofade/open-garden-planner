@@ -52,6 +52,7 @@
   "clear_garden_location": [
     "SetLocationCommand"
   ],
+  "clear_recent_plans": [],
   "copy_objects": [],
   "create_arc": [
     "CreateItemCommand"
@@ -157,6 +158,8 @@
   "export_dxf": [],
   "export_pdf": [],
   "export_plant_list": [],
+  "export_png": [],
+  "export_svg": [],
   "extend_object": [
     "ExtendPolylineCommand"
   ],
@@ -190,6 +193,11 @@
   "import_background_image": [
     "CreateItemCommand"
   ],
+  "import_dxf": [
+    "AddImportedLayersCommand",
+    "CompoundCommand",
+    "CreateItemsCommand"
+  ],
   "import_plant_list": [],
   "insert_guild": [
     "InsertGuildCommand"
@@ -199,6 +207,7 @@
   "list_constraints": [],
   "list_creatable_types": [],
   "list_custom_plants": [],
+  "list_dxf_layers": [],
   "list_guides": [],
   "list_guild_templates": [],
   "list_guilds": [],
@@ -209,8 +218,11 @@
   "list_object_properties": [],
   "list_objects": [],
   "list_pest_logs": [],
+  "list_plan_templates": [],
   "list_plant_lists": [],
   "list_planting_records": [],
+  "list_printers": [],
+  "list_recent_plans": [],
   "list_seasons": [],
   "list_seed_packets": [],
   "list_soil_tests": [],
@@ -238,6 +250,7 @@
   ],
   "nearest_objects": [],
   "new_plan": [],
+  "new_plan_from_template": [],
   "objects_in": [],
   "objects_in_region": [],
   "offset_object": [
@@ -248,6 +261,7 @@
     "CreateItemsCommand"
   ],
   "plants_in_bed": [],
+  "print_plan": [],
   "recommend_amendments": [],
   "record_soil_test": [
     "AddSoilTestCommand"
@@ -289,6 +303,7 @@
   "save_custom_plant": [],
   "save_guild_template": [],
   "save_plan": [],
+  "save_plan_as_template": [],
   "save_seed_packet": [],
   "set_active_layer": [],
   "set_amendment_preferences": [

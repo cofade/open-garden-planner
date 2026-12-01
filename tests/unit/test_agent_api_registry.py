@@ -308,6 +308,8 @@ ADDITIVE = frozenset({
     "import_background_image", "create_food_forest_layers",
     # #822: a new list, an imported list (always a new one) and a new guild only add
     "create_plant_list", "import_plant_list", "insert_guild",
+    # #823: a DXF import only adds objects (and layers the plan lacks)
+    "import_dxf",
 })
 
 #: The changing tools whose repeat with the same arguments changes nothing more
@@ -324,6 +326,12 @@ IDEMPOTENT_WRITES = frozenset(
         "export_pdf",
         "export_dxf",
         "export_csv",
+        # #823: the same call writes the same file again / finds the list already empty
+        # (refused); print_plan and import_dxf repeat their effect, so they are not here
+        "export_png",
+        "export_svg",
+        "save_plan_as_template",
+        "clear_recent_plans",
         "edit_manual_task",
         "delete_manual_task",
         "set_species",
@@ -414,7 +422,7 @@ def surface() -> Any:
 
 def test_every_tool_states_effect_gate_and_toolset(surface: Any) -> None:
     tools = [x for x in surface.registrations if x.kind == "tool"]
-    assert len(tools) == 173  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools, seven #819 tools, fifteen #820 tools, nine #821 tools, fifteen #833 tools, twenty-two #822 tools
+    assert len(tools) == 184  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools, seven #819 tools, fifteen #820 tools, nine #821 tools, fifteen #833 tools, twenty-two #822 tools, eleven #823 tools
     for x in tools:
         assert x.effect in EFFECTS, x
         assert x.gate in GATES, x

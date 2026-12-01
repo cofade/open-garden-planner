@@ -217,6 +217,12 @@ _MASKS: dict[str, re.Pattern[bytes]] = {
         + rb'|(?<=xmpMM:DocumentID="uuid:)' + _UUID
     ),
     ".csv": re.compile(rb"(?!)"),  # matches nothing: a CSV is compared as written
+    # #823: a PNG and an SVG hold no time and are compared as written. A TEMPLATE
+    # (``save_plan_as_template``, the only ``.ogp`` repeat case) carries its write time and
+    # nothing else that differs: its item ids are the open plan's own, so ids stay unmasked.
+    ".png": re.compile(rb"(?!)"),
+    ".svg": re.compile(rb"(?!)"),
+    ".ogp": re.compile(_ISO_TIME),
 }
 
 
@@ -365,6 +371,18 @@ async def _case_export_dxf(session: Any, tmp: Path, _gui: Gui) -> Case:
 
 async def _case_export_csv(session: Any, tmp: Path, _gui: Gui) -> Case:
     return await _file_case(session, tmp, "export_csv", "idem.csv", kind="shopping_list")
+
+
+async def _case_export_png(session: Any, tmp: Path, _gui: Gui) -> Case:
+    return await _file_case(session, tmp, "export_png", "idem.png", dpi=72, output_width_cm=10.0)
+
+
+async def _case_export_svg(session: Any, tmp: Path, _gui: Gui) -> Case:
+    return await _file_case(session, tmp, "export_svg", "idem.svg", output_width_cm=10.0)
+
+
+async def _case_save_plan_as_template(session: Any, tmp: Path, _gui: Gui) -> Case:
+    return await _file_case(session, tmp, "save_plan_as_template", "idem.ogp")
 
 
 async def _case_set_object_properties(session: Any, _tmp: Path, _gui: Gui) -> Case:
@@ -598,6 +616,9 @@ _REST: dict[str, Setup] = {
     "export_pdf": _case_export_pdf,
     "export_dxf": _case_export_dxf,
     "export_csv": _case_export_csv,
+    "export_png": _case_export_png,
+    "export_svg": _case_export_svg,
+    "save_plan_as_template": _case_save_plan_as_template,
     "set_object_properties": _case_set_object_properties,
     "set_object_properties:preset+stroke": _case_preset_and_stroke,
     "set_object_properties:font-size-snap": _case_font_size_snaps,
@@ -641,7 +662,9 @@ _REFUSES_REPEAT = {
 
 def _tool(case: str) -> str:
     return case.split(":", 1)[0]
-_FILE_TOOLS = {"export_pdf", "export_dxf", "export_csv"}
+_FILE_TOOLS = {
+    "export_pdf", "export_dxf", "export_csv", "export_png", "export_svg", "save_plan_as_template",
+}
 
 
 def _add_text_note(app: GardenPlannerApp) -> Gui:
@@ -763,9 +786,40 @@ def test_a_repeated_auto_assign_switch_changes_nothing_more(
     assert out["after_first"] is True and out["after_repeat"] is True
 
 
+def test_clearing_the_recent_list_twice_leaves_it_as_the_first_call_did(
+    app: GardenPlannerApp, qtbot: Any, tmp_path: Path
+) -> None:
+    """``clear_recent_plans`` (#823) changes only the app-wide recent list, which the
+    plan comparison cannot see: here the list itself is read after the first call and
+    after a repeat, which is refused as already empty and changes nothing."""
+    settings = get_settings()
+    saved = list(settings.recent_files)
+    settings.recent_files = [str(tmp_path / "a.ogp"), str(tmp_path / "b.ogp")]
+
+    async def body(session: Any, out: dict[str, Any]) -> None:
+        before = await _plan_state(session, [])
+        first = await _ok(session, "clear_recent_plans", {})
+        after_first = (await _ok(session, "list_recent_plans", {}))["plans"]
+        repeat = await session.call_tool("clear_recent_plans", {})
+        out["counts"] = (first["cleared_count"], len(after_first))
+        out["repeat_refused"] = repeat.isError and "already empty" in " ".join(
+            getattr(part, "text", "") for part in repeat.content
+        )
+        out["after_repeat"] = (await _ok(session, "list_recent_plans", {}))["plans"]
+        out["plan_unchanged"] = await _plan_state(session, []) == before
+        out["tool"] = "clear_recent_plans"
+
+    try:
+        out = _run(app, body, qtbot)
+    finally:
+        settings.recent_files = saved
+    assert out["counts"] == (2, 0) and out["repeat_refused"] and out["after_repeat"] == []
+    assert out["plan_unchanged"]
+
+
 #: Idempotent tools with a test of their own above (their effect is not plan state).
 _OWN_TESTS: set[str] = {
-    "copy_objects", "create_season", "set_permaculture_auto_assign",
+    "copy_objects", "create_season", "set_permaculture_auto_assign", "clear_recent_plans",
     # #822: the library and guild tools change no plan state; their repeats are run (and
     # compared against the libraries) in tests/integration/test_agent_libraries.py and
     # tests/integration/test_agent_guilds.py.

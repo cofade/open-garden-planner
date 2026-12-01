@@ -175,13 +175,26 @@ class OpContext:
         """Commit a half-typed edit in a side panel before the document changes."""
         self._source._flush_pending_panel_edits()
 
-    def new_document(self, *, width_cm: float, height_cm: float) -> None:
+    def new_document(
+        self, *, width_cm: float, height_cm: float, garden_year: int | None = None
+    ) -> None:
         """Start a new empty plan: the method File > New runs after its dialog."""
-        self._source._new_project_document(width_cm=width_cm, height_cm=height_cm)
+        if garden_year is None:
+            self._source._new_project_document(width_cm=width_cm, height_cm=height_cm)
+        else:
+            self._source._new_project_document(
+                width_cm=width_cm, height_cm=height_cm, garden_year=garden_year
+            )
 
-    def load_project_file(self, path: str) -> None:
-        """Load a ``.ogp`` file, RAISING on a parse failure (no message box)."""
-        self._source._load_project_file(path)
+    def load_project_file(self, path: str, *, as_template: bool = False) -> None:
+        """Load a ``.ogp`` file, RAISING on a parse failure (no message box).
+
+        ``as_template`` opens it as File > New from template does: an untitled copy
+        that counts as changed and is not added to the recent list."""
+        if as_template:
+            self._source._load_project_file(path, as_template=True)
+        else:
+            self._source._load_project_file(path)
 
     def end_showcase_after_save(self, path: Path) -> None:
         """End a bundled example's showcase once it is saved as the user's plan (#795)."""

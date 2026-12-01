@@ -59,9 +59,9 @@ def _providers(scene: Any) -> AgentProviders:
         # prompt coverage, so the tools are registered but never invoked.
         new_plan=lambda *_a, **_k: {},
         open_plan=lambda *_a, **_k: {},
-        export_pdf=lambda file_path, paper_size, orientation: bridge.run_on_main(
+        export_pdf=lambda file_path, paper_size, orientation, **options: bridge.run_on_main(
             lambda: export_pdf_file(
-                scene, project_manager, file_path, paper_size, orientation
+                scene, project_manager, file_path, paper_size, orientation, **options
             )
         ),
         export_dxf=lambda file_path: bridge.run_on_main(

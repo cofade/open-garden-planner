@@ -255,6 +255,9 @@ class Harness:
     client: McpClient
     files: Path
     _dispatched: list[str] = field(default_factory=list)
+    #: The test's ``monkeypatch``: a scenario that needs a seam (the printer, #823) patches
+    #: through it, so the patch is undone with the test.
+    monkeypatch: Any = None
 
     # -- the plan ------------------------------------------------------------
     @property
@@ -412,7 +415,7 @@ def harness(qtbot: Any, monkeypatch: Any, files: Path) -> Iterator[Harness]:
         )
         client = McpClient(server.url, TOKEN)
         client.start()
-        h = Harness(app, server, client, files, dispatched)
+        h = Harness(app, server, client, files, dispatched, monkeypatch)
         try:
             yield h
         finally:

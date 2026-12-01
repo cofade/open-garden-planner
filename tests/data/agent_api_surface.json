@@ -8905,6 +8905,17 @@
         "export_csv",
         "new_plan",
         "open_plan",
+        "export_png",
+        "export_svg",
+        "list_dxf_layers",
+        "import_dxf",
+        "list_printers",
+        "print_plan",
+        "list_plan_templates",
+        "save_plan_as_template",
+        "new_plan_from_template",
+        "list_recent_plans",
+        "clear_recent_plans",
         "render_canvas_image",
         "render_3d_view",
         "find_objects",
@@ -11328,6 +11339,36 @@
               "details"
             ],
             "title": "SetupWriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Empty the recent-plans list (File > Open Recent > Clear Recent Projects).\n\n            Only the list is emptied; no plan file is touched. Not an undo step: the\n            list is an app-wide setting, not part of the plan.\n\n            Fails if the list is already empty.\n            ",
+          "inputSchema": {
+            "properties": {},
+            "title": "clear_recent_plansArguments",
+            "type": "object"
+          },
+          "name": "clear_recent_plans",
+          "outputSchema": {
+            "description": "Result of ``clear_recent_plans``.",
+            "properties": {
+              "cleared_count": {
+                "description": "How many entries the list held.",
+                "title": "Cleared Count",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "cleared_count"
+            ],
+            "title": "RecentPlansCleared",
             "type": "object"
           }
         },
@@ -16585,7 +16626,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Export a CSV: the shopping list, or garden-wide harvest totals.\n\n        Args:\n            kind: 'shopping_list' (plants/seeds/materials to buy) or\n                'harvest' (per-species/year totals from the harvest log).\n            file_path: Optional destination path. Omit for a default name next\n                to the open project (or the app's Documents folder).\n        ",
+          "description": "Export a CSV: the shopping list, garden-wide harvest totals, or the plant list.\n\n        Args:\n            kind: 'shopping_list' (plants/seeds/materials to buy),\n                'harvest' (per-species/year totals from the harvest log) or\n                'plant_list' (every tree, shrub and perennial of the plan with its\n                species data, as File > Export Plant List as CSV; row_count is the\n                number of plants).\n            file_path: Optional destination path. Omit for a default name next\n                to the open project (or the app's Documents folder).\n        ",
           "inputSchema": {
             "properties": {
               "file_path": {
@@ -16604,7 +16645,8 @@
                 "default": "shopping_list",
                 "enum": [
                   "shopping_list",
-                  "harvest"
+                  "harvest",
+                  "plant_list"
                 ],
                 "title": "Kind",
                 "type": "string"
@@ -16756,9 +16798,14 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Export the full garden PDF report (cover, overview, plant list, legend).\n\n        Args:\n            file_path: Optional destination path. Omit for a default name next\n                to the open project (or the app's Documents folder).\n            paper_size: 'A4', 'A3', 'Letter', or 'Legal'.\n            orientation: 'landscape' or 'portrait'.\n        ",
+          "description": "Export the full garden PDF report (cover, overview, plant list, legend).\n\n        The options are those of File > Export PDF Report; each default is what the\n        report always contained. An existing file at the path is replaced.\n\n        Args:\n            file_path: Optional destination path. Omit for a default name next\n                to the open project (or the app's Documents folder).\n            paper_size: 'A4', 'A3', 'Letter', or 'Legal'.\n            orientation: 'landscape' or 'portrait'.\n            include_cover: The cover page (plan name, author, date).\n            include_overview: The overview page: the plan drawn to scale.\n            include_bed_details: One page per bed with its plants. Off by default.\n            include_plant_list: The plant list page.\n            include_garden_notes: The garden notes (journal) page. Off by default.\n            include_harvest_summary: The harvest summary page. Off by default.\n            include_legend: The legend on the overview.\n            author: The author named on the cover. Empty for none.\n        ",
           "inputSchema": {
             "properties": {
+              "author": {
+                "default": "",
+                "title": "Author",
+                "type": "string"
+              },
               "file_path": {
                 "anyOf": [
                   {
@@ -16770,6 +16817,41 @@
                 ],
                 "default": null,
                 "title": "File Path"
+              },
+              "include_bed_details": {
+                "default": false,
+                "title": "Include Bed Details",
+                "type": "boolean"
+              },
+              "include_cover": {
+                "default": true,
+                "title": "Include Cover",
+                "type": "boolean"
+              },
+              "include_garden_notes": {
+                "default": false,
+                "title": "Include Garden Notes",
+                "type": "boolean"
+              },
+              "include_harvest_summary": {
+                "default": false,
+                "title": "Include Harvest Summary",
+                "type": "boolean"
+              },
+              "include_legend": {
+                "default": true,
+                "title": "Include Legend",
+                "type": "boolean"
+              },
+              "include_overview": {
+                "default": true,
+                "title": "Include Overview",
+                "type": "boolean"
+              },
+              "include_plant_list": {
+                "default": true,
+                "title": "Include Plant List",
+                "type": "boolean"
               },
               "orientation": {
                 "default": "landscape",
@@ -16897,6 +16979,217 @@
               "json_text"
             ],
             "title": "PlantListExport",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Draw the plan to a PNG picture, as File > Export as PNG.\n\n            The picture is the whole plan, drawn after the hours-of-sun map is up to\n            date, so a call can take a few seconds. Its height follows the plan's\n            aspect ratio: width_px = output_width_cm / 2.54 * dpi. An existing file\n            at the path is replaced. Not an undo step: it writes a file and does not\n            change the plan.\n\n            Fails if dpi or output_width_cm is outside its range, if the picture\n            would hold more than 100 million pixels, or if the folder of file_path\n            does not exist.\n\n            Args:\n                file_path: Optional destination path; the extension is forced to\n                    .png and a relative path is taken next to the open plan. Omit\n                    for a default name there (or in the Documents folder).\n                dpi: Resolution, 72 to 600. The dialog offers 72, 150 (default) and\n                    300.\n                output_width_cm: The picture's width on paper in centimetres, 1 to\n                    500. 29.7 is A4 landscape (default), 42.0 A3, 27.94 Letter.\n            ",
+          "inputSchema": {
+            "properties": {
+              "dpi": {
+                "default": 150,
+                "title": "Dpi",
+                "type": "integer"
+              },
+              "file_path": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "File Path"
+              },
+              "output_width_cm": {
+                "default": 29.7,
+                "title": "Output Width Cm",
+                "type": "number"
+              }
+            },
+            "title": "export_pngArguments",
+            "type": "object"
+          },
+          "name": "export_png",
+          "outputSchema": {
+            "description": "Result of ``export_png`` and ``export_svg``.",
+            "properties": {
+              "dpi": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "PNG only: the resolution used.",
+                "title": "Dpi"
+              },
+              "file_path": {
+                "description": "Absolute path of the file written.",
+                "title": "File Path",
+                "type": "string"
+              },
+              "format": {
+                "description": "File format written.",
+                "enum": [
+                  "png",
+                  "svg"
+                ],
+                "title": "Format",
+                "type": "string"
+              },
+              "height_px": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "PNG only: the picture's height in pixels. Null for an SVG.",
+                "title": "Height Px"
+              },
+              "output_width_cm": {
+                "description": "The width of the picture on paper, in centimetres; the height follows the plan's aspect ratio.",
+                "title": "Output Width Cm",
+                "type": "number"
+              },
+              "width_px": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "PNG only: the picture's width in pixels. Null for an SVG.",
+                "title": "Width Px"
+              }
+            },
+            "required": [
+              "file_path",
+              "format",
+              "output_width_cm"
+            ],
+            "title": "ImageExportResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Draw the plan to an SVG vector file, as File > Export as SVG.\n\n            The file carries the plan's name as its title and \"Created with Open\n            Garden Planner\" as its description. It is drawn after the hours-of-sun\n            map is up to date. An existing file at the path is replaced. Not an undo\n            step: it writes a file and does not change the plan.\n\n            Fails if output_width_cm is outside 1-500 or the folder of file_path does\n            not exist.\n\n            Args:\n                file_path: Optional destination path; the extension is forced to\n                    .svg and a relative path is taken next to the open plan. Omit\n                    for a default name there (or in the Documents folder).\n                output_width_cm: The drawing's width on paper in centimetres, 1 to\n                    500. 29.7 is A4 landscape (default).\n            ",
+          "inputSchema": {
+            "properties": {
+              "file_path": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "File Path"
+              },
+              "output_width_cm": {
+                "default": 29.7,
+                "title": "Output Width Cm",
+                "type": "number"
+              }
+            },
+            "title": "export_svgArguments",
+            "type": "object"
+          },
+          "name": "export_svg",
+          "outputSchema": {
+            "description": "Result of ``export_png`` and ``export_svg``.",
+            "properties": {
+              "dpi": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "PNG only: the resolution used.",
+                "title": "Dpi"
+              },
+              "file_path": {
+                "description": "Absolute path of the file written.",
+                "title": "File Path",
+                "type": "string"
+              },
+              "format": {
+                "description": "File format written.",
+                "enum": [
+                  "png",
+                  "svg"
+                ],
+                "title": "Format",
+                "type": "string"
+              },
+              "height_px": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "PNG only: the picture's height in pixels. Null for an SVG.",
+                "title": "Height Px"
+              },
+              "output_width_cm": {
+                "description": "The width of the picture on paper, in centimetres; the height follows the plan's aspect ratio.",
+                "title": "Output Width Cm",
+                "type": "number"
+              },
+              "width_px": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "PNG only: the picture's width in pixels. Null for an SVG.",
+                "title": "Width Px"
+              }
+            },
+            "required": [
+              "file_path",
+              "format",
+              "output_width_cm"
+            ],
+            "title": "ImageExportResult",
             "type": "object"
           }
         },
@@ -20548,6 +20841,109 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
+          "description": "Import a DXF drawing into the plan (one undoable step).\n\n            Lines, open polylines, arcs (sampled in 32 segments) and splines (through\n            their control points) become polylines, closed polylines become polygons,\n            circles and ellipses stay circles and ellipses. A DXF's\n            y axis points up like the plan's, so an entity north of another stays\n            north of it; coordinates are multiplied by scale_factor to give scene\n            centimetres. A DXF layer the plan has no layer of that name for becomes a\n            new layer. One Ctrl+Z removes every imported object and the layers the\n            import created.\n\n            Fails if the file is missing or unreadable, scale_factor is outside\n            0.001-10000, a name in layers is not in the file, or the file holds\n            nothing importable (the plan is then unchanged).\n\n            Args:\n                file_path: Path of the .dxf file. A relative path is taken next to\n                    the open plan.\n                scale_factor: DXF units to centimetres: 1.0 for a drawing in\n                    centimetres, 0.1 for millimetres, 100 for metres.\n                layers: Names of the DXF layers to import, from list_dxf_layers.\n                    Omit to import every layer.\n            ",
+          "inputSchema": {
+            "properties": {
+              "file_path": {
+                "title": "File Path",
+                "type": "string"
+              },
+              "layers": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Layers"
+              },
+              "scale_factor": {
+                "default": 1.0,
+                "title": "Scale Factor",
+                "type": "number"
+              }
+            },
+            "required": [
+              "file_path"
+            ],
+            "title": "import_dxfArguments",
+            "type": "object"
+          },
+          "name": "import_dxf",
+          "outputSchema": {
+            "description": "Result of ``import_dxf``.",
+            "properties": {
+              "created_count": {
+                "description": "How many objects were added to the plan.",
+                "title": "Created Count",
+                "type": "integer"
+              },
+              "file_path": {
+                "description": "Absolute path of the DXF file that was read.",
+                "title": "File Path",
+                "type": "string"
+              },
+              "item_ids": {
+                "description": "The stable ids of the objects that were added.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              },
+              "layers_created": {
+                "description": "Names of the plan layers the import created because the plan had no layer of that name. One undo removes them with the objects.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Layers Created",
+                "type": "array"
+              },
+              "skipped_count": {
+                "description": "Entities that were not imported (a type the importer does not read, or a degenerate shape).",
+                "title": "Skipped Count",
+                "type": "integer"
+              },
+              "skipped_types": {
+                "description": "The DXF types of the skipped entities.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Skipped Types",
+                "type": "array"
+              },
+              "undo_description": {
+                "description": "The label of the ONE undo step the call pushed.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "file_path",
+              "created_count",
+              "item_ids",
+              "layers_created",
+              "skipped_count",
+              "skipped_types",
+              "undo_description"
+            ],
+            "title": "DxfImportSummary",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
           "description": "Import a plant list from the JSON text export_plant_list returns (#822).\n\n            Always creates a NEW list (a fresh id, and a unique name: 'Name (1)' when the\n            name is taken); the favourites list is never overwritten. The text is\n            treated as untrusted: anything that is not a plant list is refused.\n\n            NOT an undo step (an app-wide library, outside the plan): delete_plant_list\n            removes the imported list. A repeat imports another copy.\n\n            Refused when json_text is empty, not valid JSON, not a plant list, or over\n            5 million characters. Nothing is changed then.\n\n            This is a write tool and requires the Agent API token.\n\n            Args:\n                json_text: The `json_text` of export_plant_list (the file the Export\n                    button writes).\n            ",
           "inputSchema": {
             "properties": {
@@ -21249,6 +21645,53 @@
               "plants"
             ],
             "title": "CustomPlantListView",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "List the layers of a DXF file, before import_dxf reads it.\n\n            These are the tick boxes of File > Import DXF. Changes nothing, and the\n            file is only read.\n\n            Fails if the file does not exist or cannot be read as a DXF drawing.\n\n            Args:\n                file_path: Path of the .dxf file. A relative path is taken next to\n                    the open plan.\n            ",
+          "inputSchema": {
+            "properties": {
+              "file_path": {
+                "title": "File Path",
+                "type": "string"
+              }
+            },
+            "required": [
+              "file_path"
+            ],
+            "title": "list_dxf_layersArguments",
+            "type": "object"
+          },
+          "name": "list_dxf_layers",
+          "outputSchema": {
+            "description": "Result of ``list_dxf_layers``.",
+            "properties": {
+              "file_path": {
+                "description": "Absolute path of the DXF file that was read.",
+                "title": "File Path",
+                "type": "string"
+              },
+              "layers": {
+                "description": "The names of the layers that hold at least one entity, sorted.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Layers",
+                "type": "array"
+              }
+            },
+            "required": [
+              "file_path",
+              "layers"
+            ],
+            "title": "DxfLayerList",
             "type": "object"
           }
         },
@@ -22658,6 +23101,86 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
+          "description": "List the bundled example plans and the owner's own templates.\n\n            Changes nothing. Each entry's path is what new_plan_from_template takes;\n            kind says whether it is a bundled 'example' or a 'user' template.\n            ",
+          "inputSchema": {
+            "properties": {},
+            "title": "list_plan_templatesArguments",
+            "type": "object"
+          },
+          "name": "list_plan_templates",
+          "outputSchema": {
+            "$defs": {
+              "PlanTemplate": {
+                "description": "One bundled example or personal template.",
+                "properties": {
+                  "description": {
+                    "default": "",
+                    "description": "What the plan shows (examples only).",
+                    "title": "Description",
+                    "type": "string"
+                  },
+                  "kind": {
+                    "description": "'example' ships with the app; 'user' is the owner's own template.",
+                    "enum": [
+                      "example",
+                      "user"
+                    ],
+                    "title": "Kind",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "The display name.",
+                    "title": "Name",
+                    "type": "string"
+                  },
+                  "path": {
+                    "description": "Absolute path of the .ogp file: what new_plan_from_template takes.",
+                    "title": "Path",
+                    "type": "string"
+                  },
+                  "tags": {
+                    "description": "Search tags (examples only).",
+                    "items": {
+                      "type": "string"
+                    },
+                    "title": "Tags",
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "name",
+                  "kind",
+                  "path"
+                ],
+                "title": "PlanTemplate",
+                "type": "object"
+              }
+            },
+            "description": "Result of ``list_plan_templates``.",
+            "properties": {
+              "templates": {
+                "description": "Bundled examples first, then personal templates.",
+                "items": {
+                  "$ref": "#/$defs/PlanTemplate"
+                },
+                "title": "Templates",
+                "type": "array"
+              }
+            },
+            "required": [
+              "templates"
+            ],
+            "title": "PlanTemplateList",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
           "description": "List every plant list with its entries (#822).\n\n        The same lists the Plant Lists panel shows and the garden://plant-lists\n        resource returns: the reserved favourites list first (`is_favorites` true,\n        id 'favorites'), then the user's lists by name. Each entry carries the\n        `entry_id` the entry tools take and the `species_key` the species tools take.\n        The lists are shared by every plan; they are not part of the open plan.\n\n        Read-only; no token required.\n        ",
           "inputSchema": {
             "properties": {},
@@ -22895,6 +23418,143 @@
               "records"
             ],
             "title": "PlantingRecordsView",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "List the printers the system offers, and which one is the default.\n\n            Changes nothing. The names are what print_plan takes as printer_name.\n            ",
+          "inputSchema": {
+            "properties": {},
+            "title": "list_printersArguments",
+            "type": "object"
+          },
+          "name": "list_printers",
+          "outputSchema": {
+            "$defs": {
+              "PrinterEntry": {
+                "description": "One printer the system offers.",
+                "properties": {
+                  "description": {
+                    "default": "",
+                    "description": "The printer's own description, if any.",
+                    "title": "Description",
+                    "type": "string"
+                  },
+                  "is_default": {
+                    "description": "True for the system's default printer.",
+                    "title": "Is Default",
+                    "type": "boolean"
+                  },
+                  "name": {
+                    "description": "The name to pass to print_plan as printer_name.",
+                    "title": "Name",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "is_default"
+                ],
+                "title": "PrinterEntry",
+                "type": "object"
+              }
+            },
+            "description": "Result of ``list_printers``.",
+            "properties": {
+              "default_printer": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The default printer's name; null when the system has none.",
+                "title": "Default Printer"
+              },
+              "printers": {
+                "description": "Every printer the system offers.",
+                "items": {
+                  "$ref": "#/$defs/PrinterEntry"
+                },
+                "title": "Printers",
+                "type": "array"
+              }
+            },
+            "required": [
+              "printers",
+              "default_printer"
+            ],
+            "title": "PrinterList",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "List the plans File > Open Recent shows, most recent first.\n\n            Changes nothing. exists is false for a file that is gone; open_plan takes\n            a file_path from here.\n            ",
+          "inputSchema": {
+            "properties": {},
+            "title": "list_recent_plansArguments",
+            "type": "object"
+          },
+          "name": "list_recent_plans",
+          "outputSchema": {
+            "$defs": {
+              "RecentPlan": {
+                "description": "One entry of the recent list.",
+                "properties": {
+                  "exists": {
+                    "description": "False when the file is gone (open_plan would fail).",
+                    "title": "Exists",
+                    "type": "boolean"
+                  },
+                  "file_path": {
+                    "description": "The path as the list stores it.",
+                    "title": "File Path",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "The file name without its extension.",
+                    "title": "Name",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file_path",
+                  "name",
+                  "exists"
+                ],
+                "title": "RecentPlan",
+                "type": "object"
+              }
+            },
+            "description": "Result of ``list_recent_plans``.",
+            "properties": {
+              "plans": {
+                "description": "Most recent first.",
+                "items": {
+                  "$ref": "#/$defs/RecentPlan"
+                },
+                "title": "Plans",
+                "type": "array"
+              }
+            },
+            "required": [
+              "plans"
+            ],
+            "title": "RecentPlanList",
             "type": "object"
           }
         },
@@ -25235,13 +25895,25 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Discard the open plan and start a fresh, empty one.\n\n            Without this an agent can only ever work on whatever plan the user\n            happens to have open, so every session either inherits the user's\n            document or is useless. The canvas keeps the current size unless\n            you give one.\n\n            This DISCARDS the open document, so it is refused when the plan\n            has unsaved changes unless force=true. The GUI asks the user at\n            that point; an agent cannot raise a prompt, so it must be told\n            explicitly. Save first with save_plan if the work matters.\n\n            Not an undo step: a new document resets the undo stack, so there is\n            nothing to Ctrl+Z back to. The new plan starts clean and is not\n            marked dirty until something is added to it.\n\n            Fails if a dimension is not finite or is outside 50-100000 cm, or\n            if the plan is dirty and force is not set.\n\n            Args:\n                width_cm: Canvas width in centimetres. Omit to keep the\n                    current width.\n                height_cm: Canvas height in centimetres. Omit to keep the\n                    current height.\n                force: Discard unsaved changes instead of refusing.\n            ",
+          "description": "Discard the open plan and start a fresh, empty one.\n\n            Without this an agent can only ever work on whatever plan the user\n            happens to have open, so every session either inherits the user's\n            document or is useless. The canvas keeps the current size unless\n            you give one.\n\n            This DISCARDS the open document, so it is refused when the plan\n            has unsaved changes unless force=true. The GUI asks the user at\n            that point; an agent cannot raise a prompt, so it must be told\n            explicitly. Save first with save_plan if the work matters.\n\n            Not an undo step: a new document resets the undo stack, so there is\n            nothing to Ctrl+Z back to. The new plan starts clean and is not\n            marked dirty until something is added to it.\n\n            Fails if a dimension is not finite or is outside 50-100000 cm, if\n            garden_year is outside 2000-2100, or if the plan is dirty and force\n            is not set.\n\n            Args:\n                width_cm: Canvas width in centimetres. Omit to keep the\n                    current width.\n                height_cm: Canvas height in centimetres. Omit to keep the\n                    current height.\n                force: Discard unsaved changes instead of refusing.\n                garden_year: Optional garden year (2000-2100) the new plan's\n                    season starts with, as the New Project dialog's year field.\n                    Setting a season counts as a change, so the new plan is then\n                    marked as having unsaved changes. Omit for a plan without a\n                    season.\n            ",
           "inputSchema": {
             "properties": {
               "force": {
                 "default": false,
                 "title": "Force",
                 "type": "boolean"
+              },
+              "garden_year": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Garden Year"
               },
               "height_cm": {
                 "anyOf": [
@@ -25272,6 +25944,80 @@
             "type": "object"
           },
           "name": "new_plan",
+          "outputSchema": {
+            "description": "Result of ``new_plan`` / ``open_plan`` (issue #365).\n\nDeliberately NOT ``ExportResult``. Those two tools change which document is\nopen; they do not WRITE a file, so there is no format to report — and\nreusing ``ExportResult`` meant every successful call raised a pydantic\n``ValidationError`` (missing ``format``, and ``file_path: None`` against a\n``str`` field), i.e. both tools were non-functional over the wire while\nevery test that called the main-thread body directly stayed green.\n\n``was_dirty`` is the fact an agent most needs when it passed\n``force=true``: it says whether unsaved work was just discarded.",
+            "properties": {
+              "file_path": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Path of the now-open plan file; null for a new plan, which has never been saved, and for a bundled example opened as an untitled copy.",
+                "title": "File Path"
+              },
+              "height_cm": {
+                "description": "Canvas height now in effect, in centimetres.",
+                "title": "Height Cm",
+                "type": "number"
+              },
+              "opened_as_copy": {
+                "default": false,
+                "description": "True when the opened file is a bundled example that became an untitled copy: file_path is null and the first save is a save-as.",
+                "title": "Opened As Copy",
+                "type": "boolean"
+              },
+              "was_dirty": {
+                "description": "True if the previous plan had unsaved changes that this call discarded. Always false when the call was refused.",
+                "title": "Was Dirty",
+                "type": "boolean"
+              },
+              "width_cm": {
+                "description": "Canvas width now in effect, in centimetres.",
+                "title": "Width Cm",
+                "type": "number"
+              }
+            },
+            "required": [
+              "file_path",
+              "width_cm",
+              "height_cm",
+              "was_dirty"
+            ],
+            "title": "PlanLifecycleResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Replace the open plan with a copy of a template or bundled example.\n\n            The copy has NO FILE NAME yet: it counts as changed, it is not added to\n            the recent list, and save_plan without file_path refuses, so save it with\n            save_plan(file_path=...) when it should be kept. The template file itself\n            is never written.\n\n            This REPLACES the open document, so it is refused when the plan has\n            unsaved changes unless force=true. Tell the user about the unsaved changes\n            first. Not an undo step: a new document resets the undo stack.\n\n            Fails if file_path is not an existing .ogp file or cannot be read as a\n            plan, or if the plan is dirty and force is not set.\n\n            Args:\n                file_path: A path from list_plan_templates.\n                force: Discard unsaved changes instead of refusing.\n            ",
+          "inputSchema": {
+            "properties": {
+              "file_path": {
+                "title": "File Path",
+                "type": "string"
+              },
+              "force": {
+                "default": false,
+                "title": "Force",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "file_path"
+            ],
+            "title": "new_plan_from_templateArguments",
+            "type": "object"
+          },
+          "name": "new_plan_from_template",
           "outputSchema": {
             "description": "Result of ``new_plan`` / ``open_plan`` (issue #365).\n\nDeliberately NOT ``ExportResult``. Those two tools change which document is\nopen; they do not WRITE a file, so there is no format to report — and\nreusing ``ExportResult`` meant every successful call raised a pydantic\n``ValidationError`` (missing ``format``, and ``file_path: None`` against a\n``str`` field), i.e. both tools were non-functional over the wire while\nevery test that called the main-thread body directly stayed green.\n\n``was_dirty`` is the fact an agent most needs when it passed\n``force=true``: it says whether unsaved work was just discarded.",
             "properties": {
@@ -26270,6 +27016,113 @@
               "result"
             ],
             "title": "plants_in_bedOutput",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Print the plan on a printer, with no preview window.\n\n            Sends a real print job: one paper sheet per page_count, A4 landscape.\n            Use list_printers first and tell the user which printer it goes to. Not\n            an undo step: it prints and does not change the plan.\n\n            Fails if printer_name is not an installed printer, if there is no default\n            printer, or if scale_denominator is not one of the offered scales.\n\n            Args:\n                printer_name: A name from list_printers. Omit for the default printer.\n                scale_denominator: 0 to fit the plan on one page (default), or\n                    20, 50, 100, 200 or 500 for a 1:N scale, which may span several\n                    pages.\n                include_grid: Print the grid. Omit to follow whether the canvas shows\n                    its grid now.\n                include_labels: Print the object labels. Omit to follow whether the\n                    canvas shows labels now.\n                include_legend: Print the footer with the plan's name, the scale and\n                    the date (default true).\n            ",
+          "inputSchema": {
+            "properties": {
+              "include_grid": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Include Grid"
+              },
+              "include_labels": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Include Labels"
+              },
+              "include_legend": {
+                "default": true,
+                "title": "Include Legend",
+                "type": "boolean"
+              },
+              "printer_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Printer Name"
+              },
+              "scale_denominator": {
+                "default": 0,
+                "title": "Scale Denominator",
+                "type": "integer"
+              }
+            },
+            "title": "print_planArguments",
+            "type": "object"
+          },
+          "name": "print_plan",
+          "outputSchema": {
+            "description": "Result of ``print_plan``.",
+            "properties": {
+              "include_grid": {
+                "description": "Whether the grid was printed.",
+                "title": "Include Grid",
+                "type": "boolean"
+              },
+              "include_labels": {
+                "description": "Whether the object labels were printed.",
+                "title": "Include Labels",
+                "type": "boolean"
+              },
+              "include_legend": {
+                "description": "Whether the footer (name, scale, date) was printed.",
+                "title": "Include Legend",
+                "type": "boolean"
+              },
+              "page_count": {
+                "description": "How many sheets the job holds.",
+                "title": "Page Count",
+                "type": "integer"
+              },
+              "printer_name": {
+                "description": "The printer the job was sent to.",
+                "title": "Printer Name",
+                "type": "string"
+              },
+              "scale_denominator": {
+                "description": "0 for fit to page, otherwise N for a 1:N scale.",
+                "title": "Scale Denominator",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "printer_name",
+              "scale_denominator",
+              "page_count",
+              "include_grid",
+              "include_labels",
+              "include_legend"
+            ],
+            "title": "PrintResult",
             "type": "object"
           }
         },
@@ -29767,6 +30620,99 @@
             "type": "object"
           },
           "name": "save_plan",
+          "outputSchema": {
+            "description": "Result of a file-producing Agent API tool (export_pdf/export_dxf/export_csv/save_plan).",
+            "properties": {
+              "file_path": {
+                "description": "Absolute path of the file written.",
+                "title": "File Path",
+                "type": "string"
+              },
+              "format": {
+                "description": "File format written.",
+                "enum": [
+                  "pdf",
+                  "dxf",
+                  "csv",
+                  "ogp"
+                ],
+                "title": "Format",
+                "type": "string"
+              },
+              "previous_file_path": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The project's prior current_file (save_plan only), if this call changed it — e.g. a save-as to a new path. Null if unchanged or not applicable.",
+                "title": "Previous File Path"
+              },
+              "row_count": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Rows written, for export_csv only; null otherwise.",
+                "title": "Row Count"
+              }
+            },
+            "required": [
+              "file_path",
+              "format"
+            ],
+            "title": "ExportResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Save the plan as a template, as File > Save as template.\n\n            A template leaves out what is personal: the location, journal notes and\n            pins, harvest and pest logs, soil tests, season links, crop history, seed\n            inventory, manual tasks, shopping data, background images and photos.\n            Geometry, species, layers, guilds and constraints stay. The open plan, its\n            file name and its unsaved-changes state are not touched. An existing\n            template of that name is replaced. Not an undo step: it writes a file.\n\n            Pass exactly one of name and file_path. Fails if both or neither is\n            given, if name has a path separator or another character a file name\n            cannot hold, if the target is the open plan's own file or lies inside the\n            bundled examples, or if the folder of file_path does not exist.\n\n            Args:\n                name: A template name; the file goes into the app's templates folder\n                    (where File > New from template... looks) and shows in\n                    list_plan_templates.\n                file_path: Instead of name, any destination path; the extension is\n                    forced to .ogp.\n            ",
+          "inputSchema": {
+            "properties": {
+              "file_path": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "File Path"
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Name"
+              }
+            },
+            "title": "save_plan_as_templateArguments",
+            "type": "object"
+          },
+          "name": "save_plan_as_template",
           "outputSchema": {
             "description": "Result of a file-producing Agent API tool (export_pdf/export_dxf/export_csv/save_plan).",
             "properties": {

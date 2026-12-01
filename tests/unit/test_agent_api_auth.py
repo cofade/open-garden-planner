@@ -258,6 +258,19 @@ WRITE_TOOL_NAMES = frozenset(
         "insert_guild",
         "add_to_guild",
         "remove_from_guild",
+        # #823: the rest of the File menu. All eleven are behind the token, the four
+        # reads too: they show paths, files and devices of the owner's machine.
+        "export_png",
+        "export_svg",
+        "list_dxf_layers",
+        "import_dxf",
+        "list_printers",
+        "print_plan",
+        "list_plan_templates",
+        "save_plan_as_template",
+        "new_plan_from_template",
+        "list_recent_plans",
+        "clear_recent_plans",
     }
 )
 
@@ -319,8 +332,8 @@ def test_write_tool_names_count() -> None:
     # copy-and-repeat tools since #832, twelve drawing-board tools since #818, five
     # constraint writes since #819, eleven record writes since #820, six plan-data writes
     # since #821, eleven plan-setup writes since #833, sixteen library and guild writes
-    # since #822) plus the four file tools (#812).
-    assert len(WRITE_TOOL_NAMES) == 115
+    # since #822) plus the four file tools (#812) and the eleven File-menu tools (#823).
+    assert len(WRITE_TOOL_NAMES) == 126
 
 
 @pytest.mark.parametrize("name", FILE_TOOL_NAMES)

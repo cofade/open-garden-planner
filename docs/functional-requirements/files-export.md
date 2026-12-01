@@ -32,7 +32,7 @@ prefixes: ["FR-FILE", "FR-EXP", "FR-IMP", "FR-SAFETY", "FR-EXAMPLE"]
 - **FR-IMP-01**: Import `.ogp` project files
 - **FR-IMP-02**: Import SVG as editable objects (basic support, future)
 - **FR-IMP-03**: Import plant list from CSV (batch add plants, future)
-- **FR-IMP-04**: Import DXF (LINE, LWPOLYLINE, CIRCLE, ARC, ELLIPSE, SPLINE); configurable scale factor; layer selection; single undo action
+- **FR-IMP-04**: Import DXF (LINE, LWPOLYLINE, CIRCLE, ARC, ELLIPSE, SPLINE); configurable scale factor; layer selection; single undo action (the layers the import creates are part of that step, #823)
 
 ## Data and download safety
 
