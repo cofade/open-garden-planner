@@ -1824,6 +1824,27 @@ class ChangeObjectTypeCommand(Command):
         self._old_ridge_id = (
             metadata.get("ridge_item_id") if isinstance(metadata, dict) else None
         )
+        # Bed membership rides in the same undo step (round-5 review): a bed turned
+        # into a plain shape lets its plants go (or hands them to a real bed around
+        # them), and a shape turned into a bed takes the plants standing in it, as a
+        # bed drawn around them does (#443). Built on the first execute, before the
+        # type changes, so its "before" and child order are the pre-command state.
+        self._membership: BedMembershipChange | None = None
+        self._membership_built = False
+
+    def _membership_change(self) -> BedMembershipChange | None:
+        from open_garden_planner.core.object_types import is_plant_parent_type
+
+        scene = self._item.scene() or self._scene
+        item_id = getattr(self._item, "item_id", None)
+        if scene is None or item_id is None:
+            return None
+        if not (
+            is_plant_parent_type(self._old_state.get("object_type"))
+            or is_plant_parent_type(self._new_state.get("object_type"))
+        ):
+            return None
+        return BedMembershipChange(scene, focus_parents={item_id})
 
     @property
     def item(self) -> QGraphicsItem:
@@ -1865,6 +1886,19 @@ class ChangeObjectTypeCommand(Command):
         self._link(None)
 
     def execute(self) -> None:
+        if not self._membership_built:
+            self._membership_built = True
+            self._membership = self._membership_change()
+        self._execute_type()
+        if self._membership is not None:
+            self._membership.reconcile()
+
+    def undo(self) -> None:
+        self._undo_type()
+        if self._membership is not None:
+            self._membership.restore()
+
+    def _execute_type(self) -> None:
         from open_garden_planner.ui.canvas.roof_ridge_link import (
             apply_ridge_look,
             build_linked_ridge,
@@ -1906,7 +1940,7 @@ class ChangeObjectTypeCommand(Command):
             # leftover key makes the scene treat it as a ridge owner).
             self._link(None)
 
-    def undo(self) -> None:
+    def _undo_type(self) -> None:
         from open_garden_planner.core.object_types import is_ridge_bearing_type
         from open_garden_planner.ui.canvas.roof_ridge_link import (
             apply_ridge_look,
