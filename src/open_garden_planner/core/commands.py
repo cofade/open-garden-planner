@@ -482,13 +482,11 @@ def decide_plant_link(
     arrow key and the agent's moves) both ask this. *index* (``scene_parent_index``)
     saves a scene walk per lookup.
     """
-    from open_garden_planner.ui.canvas.footprints import (
-        shape_contains,
-        strictly_smaller_parent,
-    )
+    from open_garden_planner.ui.canvas.footprints import strictly_smaller_parent
     from open_garden_planner.ui.canvas.items import GardenItemMixin
 
     find = getattr(scene, "find_smallest_bed_containing", None)
+    holds = getattr(scene, "plant_parent_holds", None)  # the one point-in-bed predicate
     best = find(point) if callable(find) else None
     target = best if isinstance(best, GardenItemMixin) else None
     if held is not None and (target is None or target.item_id != held):
@@ -500,7 +498,8 @@ def decide_plant_link(
         if (
             holder is not None
             and holder.scene() is scene
-            and shape_contains(holder, point)
+            and callable(holds)
+            and holds(holder, point)
             and (target is None or not strictly_smaller_parent(target, holder))
         ):
             return held
