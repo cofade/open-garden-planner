@@ -2151,6 +2151,20 @@ class ApplySpeciesCommand(Command):
         self._old_species_name = old_species_name
         self._new_species_name = new_species_name
 
+    def changes_anything(self) -> bool:
+        """Whether running the command would change the plant: its species record, its
+        spacing override, its footprint or its species name (#834 r1 review: re-applying
+        the same record still resets a resized footprint)."""
+        radius_changes = self._new_radius is not None and (
+            self._old_radius is None or abs(self._new_radius - self._old_radius) > 1e-9
+        )
+        return bool(
+            self._old_species != self._new_species
+            or self._old_spacing_override != self._new_spacing_override
+            or radius_changes
+            or self._old_species_name != self._new_species_name
+        )
+
     @property
     def description(self) -> str:
         """Human-readable description."""
@@ -5787,7 +5801,10 @@ class SetShoppingItemCommand(_PlanDataCommand):
     @property
     def description(self) -> str:
         if self._excluded is not None and self._price is None and not self._clear_price:
-            return QCoreApplication.translate("Commands", "Mark shopping item as owned")
+            # Named by the value: unticking "Have" is not "mark as owned" (r1 review).
+            if self._excluded:
+                return QCoreApplication.translate("Commands", "Mark shopping item as owned")
+            return QCoreApplication.translate("Commands", "Mark shopping item as needed")
         return QCoreApplication.translate("Commands", "Edit shopping list item")
 
     def _patch_price(self, price: float | None) -> None:

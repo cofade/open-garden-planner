@@ -126,9 +126,8 @@ class CropRotationPanel(QWidget):
         self._current_area_id: str | None = None
         self._cached_item: object | None = None
         self._project_manager: Any = None
-        #: The app's operation context (``set_operation_context``); a panel built on its
-        #: own (a test) writes through one made from its own project, with an undo stack
-        #: of its own (#821).
+        #: The app's operation context (``set_operation_context``); without one a write
+        #: is dropped and logged as an error (#821, r1 review).
         self._op_context: Any = None
         self._setup_ui()
         self.update_for_bed(None, None)
@@ -594,19 +593,10 @@ class CropRotationPanel(QWidget):
         return reason
 
     def _operation_context(self) -> Any:
-        """The context a record write runs with."""
-        if self._op_context is not None:
-            return self._op_context
-        from open_garden_planner.core.commands import CommandManager
-        from open_garden_planner.ui.operations.plan_data import standalone_context
+        """The app's context a record write runs with, or ``None`` (logged)."""
+        from open_garden_planner.ui.operations.context import required_context
 
-        scene = getattr(self._cached_item, "scene", None)
-        self._op_context = standalone_context(
-            scene=scene() if callable(scene) else None,
-            project_manager=self._project_manager,
-            command_manager=CommandManager(),
-        )
-        return self._op_context
+        return required_context(self._op_context, "CropRotationPanel")
 
     def _replace_bed_records(
         self, change: Callable[[list[PlantingRecord]], list[PlantingRecord]]
@@ -630,8 +620,11 @@ class CropRotationPanel(QWidget):
         current = [
             rec for rec in crop_rotation_history(pm.crop_rotation).records if rec.area_id == area_id
         ]
+        context = self._operation_context()
+        if context is None:
+            return
         try:
-            replace_bed_records(self._operation_context(), area_id, change(current))
+            replace_bed_records(context, area_id, change(current))
         except OperationRefused as refused:
             if refused.code != "unchanged":
                 logger.warning("Crop rotation change refused: %s", refused)

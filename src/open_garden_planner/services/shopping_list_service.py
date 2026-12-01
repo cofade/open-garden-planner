@@ -379,19 +379,6 @@ class ShoppingListService:
             if price is not None:
                 item.price_each = float(price)
 
-    def update_price(self, item: ShoppingListItem, price: float | None) -> None:
-        """Mutate ``item`` and persist the change to ``ProjectManager``.
-
-        Zero is a real price and round-trips; only ``None`` clears the entry.
-        """
-        item.price_each = price
-        prices = dict(self._project_manager.shopping_list_prices)
-        if price is None:
-            prices.pop(item.id, None)
-        else:
-            prices[item.id] = float(price)
-        self._project_manager.set_shopping_list_prices(prices)
-
     def prune_stale_prices(self) -> None:
         """Drop price entries whose item ID is no longer in the current list.
 

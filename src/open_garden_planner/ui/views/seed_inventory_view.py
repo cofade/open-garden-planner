@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import datetime
 import logging
-from types import SimpleNamespace
 
 from PyQt6.QtCore import QSortFilterProxyModel, Qt
 from PyQt6.QtWidgets import (
@@ -46,7 +45,7 @@ from open_garden_planner.ui.dialogs.seed_inventory_dialog import (
 )
 from open_garden_planner.ui.operations import libraries as library_operations
 from open_garden_planner.ui.operations.binding import bind_signal
-from open_garden_planner.ui.operations.context import OpContext
+from open_garden_planner.ui.operations.context import OpContext, library_context
 from open_garden_planner.ui.theme import set_text_role
 
 logger = logging.getLogger(__name__)
@@ -77,10 +76,9 @@ class SeedInventoryView(QWidget):
 
     def _context(self) -> OpContext:
         """What the operations run against: THIS tab's store (the app's own one in the
-        running app). The tab reloads itself after each action, so the context's hook for
-        the tab is the no-op of a detached source."""
-        return OpContext(
-            SimpleNamespace(seed_inventory=self._store, canvas_scene=self._canvas_scene)
+        running app), in the app's context when the tab is in the app's window."""
+        return library_context(
+            self, seed_inventory=self._store, canvas_scene=self._canvas_scene
         )
 
     def _save(self, packet: SeedPacket, *, new: bool) -> None:

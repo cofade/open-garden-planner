@@ -46,8 +46,8 @@ from open_garden_planner.ui.operations.plan_data import (
     set_propagation_dates,
     set_shopping_item,
     set_task_status,
-    standalone_context,
 )
+from tests.op_context import standalone_context
 
 TODAY = datetime.date(2026, 6, 15)
 
@@ -688,6 +688,14 @@ class TestShoppingItem:
         result = _one_step(ctx, lambda: set_shopping_item(ctx, item_id=item, excluded=True, price=4.0))
         assert result == {"action": "set_shopping_item", "undo_description": "Edit shopping list item",
                           "item_id": item, "excluded": True, "price_each": 4.0}
+
+    def test_the_owned_flag_is_named_by_its_value(self, shop: tuple[OpContext, str]) -> None:
+        """r1 review: unticking "Have" was labelled "Mark shopping item as owned"."""
+        ctx, item = shop
+        owned = set_shopping_item(ctx, item_id=item, excluded=True)
+        assert owned["undo_description"] == "Mark shopping item as owned"
+        needed = set_shopping_item(ctx, item_id=item, excluded=False)
+        assert needed["undo_description"] == "Mark shopping item as needed"
 
     def test_zero_is_a_price_and_clear_removes_it(self, shop: tuple[OpContext, str]) -> None:
         ctx, item = shop

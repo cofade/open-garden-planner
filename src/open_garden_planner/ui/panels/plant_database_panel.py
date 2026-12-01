@@ -5,7 +5,6 @@ import logging
 from collections.abc import Callable
 from copy import deepcopy
 from datetime import date
-from types import SimpleNamespace
 from typing import Any, cast
 
 from PyQt6.QtCore import QDate, QObject, QSignalBlocker, Qt, QThread, pyqtSignal
@@ -59,7 +58,7 @@ from open_garden_planner.ui.canvas.items.garden_item import note_plan_changed
 from open_garden_planner.ui.date_fields import as_date_field
 from open_garden_planner.ui.edible_parts import display_edible_parts, parse_edible_parts
 from open_garden_planner.ui.library_actions import toggle_favorite
-from open_garden_planner.ui.operations.context import OpContext
+from open_garden_planner.ui.operations.context import library_context
 from open_garden_planner.ui.operations.libraries import save_custom_plant
 from open_garden_planner.ui.plant_species_assignment import (
     apply_species_to_item,
@@ -1108,21 +1107,22 @@ class PlantDatabasePanel(QWidget):
 
             # The library write is the ``save_custom_plant`` operation (#822), with this
             # panel's whole record: the widgets bound it already.
-            library_context = OpContext(SimpleNamespace())
+            # The app's context, so an open Manage Custom Plants dialog refreshes.
+            custom_context = library_context(self)
             try:
                 if self._current_plant_data.data_source == "custom":
                     # Already a custom plant - update it in the library
                     plant_id = self._current_plant_data.source_id
                     if plant_id:
                         save_custom_plant(
-                            library_context, plant_id=plant_id,
+                            custom_context, plant_id=plant_id,
                             fields=self._current_plant_data.to_dict(), trusted=True,
                         )
                 else:
                     # API-sourced plant being modified - convert to custom
                     self._current_plant_data.data_source = "custom"
                     plant_id = save_custom_plant(
-                        library_context, fields=self._current_plant_data.to_dict(),
+                        custom_context, fields=self._current_plant_data.to_dict(),
                         trusted=True,
                     )["plant_id"]
                     self._current_plant_data.source_id = plant_id
@@ -2372,7 +2372,7 @@ class PlantDatabasePanel(QWidget):
     def _on_toggle_favorite(self) -> None:
         """Toggle favorite status for currently displayed plant."""
         if self._current_plant_data:
-            toggle_favorite(self._list_store, self._current_plant_data)
+            toggle_favorite(self._list_store, self._current_plant_data, self)
             self._update_favorite_button()
 
     def _update_favorite_button(self) -> None:
@@ -2477,7 +2477,7 @@ class PlantDatabasePanel(QWidget):
         species_dict = merge_calendar_data(custom_plant.to_dict())
         try:
             plant_id = save_custom_plant(
-                OpContext(SimpleNamespace()), fields=custom_plant.to_dict(), trusted=True
+                library_context(self), fields=custom_plant.to_dict(), trusted=True
             )["plant_id"]
         except OperationRefused as refused:
             logger.warning("Custom plant not created: %s", refused)

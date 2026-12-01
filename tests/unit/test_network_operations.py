@@ -127,6 +127,22 @@ def test_each_operation_is_declared(name: str, effect: str, gate: str, undo: str
 # ------------------------------------------------------------------ catalog
 
 
+def test_the_catalog_search_reads_the_contexts_custom_plants(qtbot: Any) -> None:
+    """r1 review: the search read the app-wide library, not the context's, so a test or
+    a second library could not be searched."""
+    from open_garden_planner.models.plant_data import PlantSpeciesData
+
+    class _Library:
+        def get_all_plants(self) -> list[tuple[str, PlantSpeciesData]]:
+            return [("custom-1", PlantSpeciesData(
+                scientific_name="Zzyzxia injecta", common_name="Injected plant",
+                data_source="custom", source_id="custom-1"))]
+
+    context = OpContext(SimpleNamespace(plant_library=_Library()))
+    found = search_plant_catalog(context, text="zzyzxia")
+    assert [match["scientific_name"] for match in found["results"]] == ["Zzyzxia injecta"]
+
+
 def test_the_catalog_search_is_offline_and_honours_the_limit(ctx: OpContext) -> None:
     result = search_plant_catalog(ctx, text="tomato", limit=1)
     assert result["total"] >= 1 and len(result["results"]) == 1
@@ -252,6 +268,20 @@ def test_applying_the_same_record_again_is_refused(ctx: OpContext) -> None:
     apply_species_record(ctx, item_id=str(plant.item_id), species=dict(APPLE))
     _refused("unchanged", apply_species_record, ctx, item_id=str(plant.item_id),
              species=dict(APPLE))
+
+
+def test_the_same_record_again_resets_a_resized_footprint(ctx: OpContext) -> None:
+    """r1 review: the dialog always let the user re-apply a species to reset a plant
+    resized by hand; the "unchanged" refusal blocked that. It is refused only when
+    nothing at all would change."""
+    plant = _plant(ctx)
+    apply_species_record(ctx, item_id=str(plant.item_id), species=dict(APPLE))
+    assert plant.radius == pytest.approx(300.0)
+    plant.set_radius_centered(120.0)  # resized by hand
+    assert plant.radius == pytest.approx(120.0)
+    depth = _depth(ctx)
+    apply_species_record(ctx, item_id=str(plant.item_id), species=dict(APPLE))
+    assert plant.radius == pytest.approx(300.0) and _depth(ctx) == depth + 1
 
 
 def test_a_plant_removed_meanwhile_is_refused_cleanly(ctx: OpContext) -> None:

@@ -98,8 +98,8 @@ class TasksView(QWidget):
         self._cmd = command_manager
         self._soil_service: Any | None = None
         self._frost_alerts: list = []
-        #: The app's operation context (``set_operation_context``); a view built on its
-        #: own (a test) writes through one made from its own members.
+        #: The app's operation context (``set_operation_context``); without one a write
+        #: is dropped and logged as an error (r1 review).
         self._op_context: Any | None = None
         #: Each row's action buttons sit in a box; all boxes get one width after
         #: a rebuild, so the columns left of them line up (#796).
@@ -126,22 +126,10 @@ class TasksView(QWidget):
         self._op_context = context
 
     def _operation_context(self) -> Any:
-        """The context a task-status write runs with (#821)."""
-        if self._op_context is not None:
-            return self._op_context
-        from open_garden_planner.core.commands import CommandManager
-        from open_garden_planner.ui.operations.plan_data import standalone_context
+        """The app's context a task-status write runs with (#821), or ``None`` (logged)."""
+        from open_garden_planner.ui.operations.context import required_context
 
-        if self._cmd is None:
-            self._cmd = CommandManager()  # a view built on its own gets a stack of its own
-        return standalone_context(
-            scene=self._scene,
-            project_manager=self._pm,
-            command_manager=self._cmd,
-            soil_service=self._soil_service,
-            tasks_view=self,
-            _agent_frost_alerts=self._frost_alerts,
-        )
+        return required_context(self._op_context, "TasksView")
 
     def _set_status(self, task: Task, status: str, snooze_until: str | None = None) -> None:
         """Run the one task-status body on ``task`` (one undo step), or do nothing.
@@ -151,8 +139,11 @@ class TasksView(QWidget):
         """
         from open_garden_planner.ui.operations.plan_data import apply_task_status
 
+        context = self._operation_context()
+        if context is None:
+            return
         try:
-            apply_task_status(self._operation_context(), task.task_id, status, snooze_until)
+            apply_task_status(context, task.task_id, status, snooze_until)
         except OperationRefused as refused:
             if refused.code != "unchanged":
                 logger.warning("Task status change refused: %s", refused)

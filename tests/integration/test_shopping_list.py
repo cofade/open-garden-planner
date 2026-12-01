@@ -34,6 +34,30 @@ from open_garden_planner.ui.dialogs.shopping_list_dialog import (
     _COL_PRICE,
     ShoppingListDialog,
 )
+from tests.op_context import standalone_context
+
+
+def _context(service: ShoppingListService) -> object:
+    """The context the app gives the dialog (``operation_context``), over the service's plan."""
+    return standalone_context(
+        scene=service.scene, project_manager=service.project_manager,
+        soil_service=service.soil_service,
+    )
+
+
+def _set_price(service: ShoppingListService, item: object, price: float | None) -> None:
+    """Price a row through the operation the dialog and the agent run (one undo step);
+    ``ShoppingListService.update_price`` had no production caller and is gone (r1 review)."""
+    from open_garden_planner.ui.operations.plan_data import apply_shopping_item
+
+    context = standalone_context(
+        scene=service.scene, project_manager=service.project_manager,
+        soil_service=service.soil_service,
+    )
+    if price is None:
+        apply_shopping_item(context, item.id, clear_price=True)
+    else:
+        apply_shopping_item(context, item.id, price=price)
 
 
 def _add_plant(scene: CanvasScene, common_name: str, source_id: str) -> CircleItem:
@@ -71,7 +95,7 @@ class TestDialogPopulation:
         )
 
         svc = ShoppingListService(scene, soil_service, pm)
-        dialog = ShoppingListDialog(service=svc)
+        dialog = ShoppingListDialog(service=svc, operation_context=_context(svc))
         qtbot.addWidget(dialog)
 
         # Three category headers + at least one row each (1 plant, 1 seed gap, 1 material).
@@ -91,7 +115,7 @@ class TestDialogPopulation:
         soil_service = MagicMock()
         soil_service.get_effective_record.return_value = None
         svc = ShoppingListService(scene, soil_service, pm)
-        dialog = ShoppingListDialog(service=svc)
+        dialog = ShoppingListDialog(service=svc, operation_context=_context(svc))
         qtbot.addWidget(dialog)
         # No items collected and the export buttons are disabled.
         assert dialog._items == []
@@ -110,7 +134,7 @@ class TestPriceEditing:
         _add_plant(scene, "Tomato", "solanum_lycopersicum")
         pm = ProjectManager()
         svc = ShoppingListService(scene, MagicMock(), pm)
-        dialog = ShoppingListDialog(service=svc)
+        dialog = ShoppingListDialog(service=svc, operation_context=_context(svc))
         qtbot.addWidget(dialog)
 
         # First data row is the plant (header row 0 is the "Plants" group).
@@ -134,7 +158,7 @@ class TestPriceEditing:
         _add_plant(scene, "Tomato", "solanum_lycopersicum")
         pm = ProjectManager()
         svc = ShoppingListService(scene, MagicMock(), pm)
-        dialog = ShoppingListDialog(service=svc)
+        dialog = ShoppingListDialog(service=svc, operation_context=_context(svc))
         qtbot.addWidget(dialog)
 
         cell = dialog._table.item(1, _COL_PRICE)
@@ -155,7 +179,7 @@ class TestPriceEditing:
         _add_plant(scene, "Tomato", "solanum_lycopersicum")
         pm = ProjectManager()
         svc = ShoppingListService(scene, MagicMock(), pm)
-        dialog = ShoppingListDialog(service=svc)
+        dialog = ShoppingListDialog(service=svc, operation_context=_context(svc))
         qtbot.addWidget(dialog)
 
         cell = dialog._table.item(1, _COL_PRICE)
@@ -172,7 +196,7 @@ class TestPriceEditing:
         _add_plant(scene, "Tomato", "solanum_lycopersicum")
         pm = ProjectManager()
         svc = ShoppingListService(scene, MagicMock(), pm)
-        dialog = ShoppingListDialog(service=svc)
+        dialog = ShoppingListDialog(service=svc, operation_context=_context(svc))
         qtbot.addWidget(dialog)
 
         cell = dialog._table.item(1, _COL_PRICE)
@@ -191,7 +215,7 @@ class TestPriceEditing:
         _add_plant(scene, "Tomato", "solanum_lycopersicum")
         pm = ProjectManager()
         svc = ShoppingListService(scene, MagicMock(), pm)
-        dialog = ShoppingListDialog(service=svc)
+        dialog = ShoppingListDialog(service=svc, operation_context=_context(svc))
         qtbot.addWidget(dialog)
 
         cell = dialog._table.item(1, _COL_PRICE)
@@ -207,7 +231,7 @@ class TestPriceEditing:
         _add_plant(scene, "Tomato", "solanum_lycopersicum")
         pm = ProjectManager()
         svc = ShoppingListService(scene, MagicMock(), pm)
-        dialog = ShoppingListDialog(service=svc)
+        dialog = ShoppingListDialog(service=svc, operation_context=_context(svc))
         qtbot.addWidget(dialog)
 
         cell = dialog._table.item(1, _COL_PRICE)
@@ -308,7 +332,7 @@ class TestProjectRoundTrip:
 
         items = svc.build()
         plant = next(i for i in items if i.category is ShoppingListCategory.PLANTS)
-        svc.update_price(plant, 3.25)
+        _set_price(svc, plant, 3.25)
 
         save_path = tmp_path / "garden.ogp"
         pm.save(scene, save_path)
@@ -381,7 +405,7 @@ class TestExcludedItems:
         _add_plant(scene, "Basil", "ocimum_basilicum")
         pm = ProjectManager()
         svc = ShoppingListService(scene, MagicMock(), pm)
-        dialog = ShoppingListDialog(service=svc)
+        dialog = ShoppingListDialog(service=svc, operation_context=_context(svc))
         qtbot.addWidget(dialog)
 
         # Tick "Have" on the first plant data row → exclusion persists to pm.
@@ -418,7 +442,7 @@ class TestExcludedItems:
         _add_plant(scene, "Basil", "ocimum_basilicum")
         pm = ProjectManager()
         svc = ShoppingListService(scene, MagicMock(), pm)
-        dialog = ShoppingListDialog(service=svc)
+        dialog = ShoppingListDialog(service=svc, operation_context=_context(svc))
         qtbot.addWidget(dialog)
 
         # Two priced rows: 4.00 and 7.00 → grand total = 11.00.
@@ -444,7 +468,7 @@ class TestExcludedItems:
         _add_plant(scene, "Tomato", "solanum_lycopersicum")
         pm = ProjectManager()
         svc = ShoppingListService(scene, MagicMock(), pm)
-        dialog = ShoppingListDialog(service=svc)
+        dialog = ShoppingListDialog(service=svc, operation_context=_context(svc))
         qtbot.addWidget(dialog)
 
         plant_row = 1
@@ -531,7 +555,7 @@ class TestPricePrune:
         # Record a price for the plant.
         items = svc.build()
         plant_item = next(i for i in items if i.category is ShoppingListCategory.PLANTS)
-        svc.update_price(plant_item, 2.50)
+        _set_price(svc, plant_item, 2.50)
         assert pm.shopping_list_prices
 
         # Remove the plant, then simulate what save() does: prune + save.
@@ -557,7 +581,7 @@ class TestPricePrune:
 
         items = svc.build()
         plant_item = next(i for i in items if i.category is ShoppingListCategory.PLANTS)
-        svc.update_price(plant_item, 1.50)
+        _set_price(svc, plant_item, 1.50)
         svc.prune_stale_prices()  # nothing stale
 
         assert pm.shopping_list_prices == {plant_item.id: 1.50}
@@ -598,11 +622,11 @@ class TestSoilMulchMaterials:
 
         pm = ProjectManager()
         svc = ShoppingListService(scene, _no_amendments_soil_service(), pm)
-        dialog = ShoppingListDialog(service=svc, parent=None)
+        dialog = ShoppingListDialog(service=svc, parent=None, operation_context=_context(svc))
         qtbot.addWidget(dialog)
 
         soil_item = next(i for i in svc.build() if i.id == "soil_fill:m3")
-        svc.update_price(soil_item, 15.00)
+        _set_price(svc, soil_item, 15.00)
 
         rebuilt = next(i for i in svc.build() if i.id == "soil_fill:m3")
         assert rebuilt.price_each == pytest.approx(15.00)

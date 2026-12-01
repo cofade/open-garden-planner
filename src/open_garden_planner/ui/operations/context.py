@@ -20,6 +20,7 @@ This module imports nothing from ``agent_api`` or ``app``; the source is typed
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -228,3 +229,69 @@ class OpContext:
         if held is not None:
             return cast("datetime.date", held)
         return self.sim_clock.plan_date
+
+
+_logger = logging.getLogger(__name__)
+
+
+def required_context(context: OpContext | None, owner: str) -> OpContext | None:
+    """``context``, or ``None`` with a logged ERROR when a widget was never given one.
+
+    The views and dialogs that write plan data run the app's ONE context
+    (``AgentHost.op_context``), set when the app builds them, so a write refreshes every
+    other open view and lands on the app's undo stack. A widget without one used to make
+    a private context with a stack of its own, silently (r1 review); now the write is
+    dropped and said loudly. A test gives the widget a context like the app does.
+    """
+    if context is None:
+        _logger.error(
+            "%s has no operation context; the write was dropped (the app sets one with "
+            "set_operation_context or the operation_context argument)", owner,
+        )
+    return context
+
+
+class _Overlay:
+    """A context source: the given attributes first, then the app's own source."""
+
+    def __init__(self, base: Any, overrides: dict[str, Any]) -> None:
+        self.__dict__["_overlay_base"] = base
+        self.__dict__.update(overrides)
+
+    def __getattr__(self, name: str) -> Any:
+        base = self.__dict__["_overlay_base"]
+        if base is None:
+            raise AttributeError(name)
+        return getattr(base, name)
+
+
+def app_operation_context(widget: Any) -> OpContext | None:
+    """The app's one context (``AgentHost.op_context``) for a widget inside the app's
+    window, or ``None`` for a widget built on its own (a test)."""
+    candidates: list[Any] = []
+    current = widget
+    while current is not None:
+        candidates.append(current)
+        parent = getattr(current, "parentWidget", None)
+        current = parent() if callable(parent) else None
+    window = getattr(widget, "window", None)
+    if callable(window):
+        candidates.append(window())
+    for candidate in candidates:
+        host = getattr(candidate, "_agent_host", None)
+        context = getattr(host, "op_context", None)
+        if isinstance(context, OpContext):
+            return context
+    return None
+
+
+def library_context(widget: Any, **stores: Any) -> OpContext:
+    """The context a library widget's write runs with (#822, r1 review).
+
+    The app's own context when the widget is in the app's window, so a write runs the
+    app's refresh hooks (an open Manage Custom Plants dialog, the Seed Inventory tab);
+    ``stores`` (the widget's own store, the one a test injects) come first. A widget
+    built on its own gets a context over ``stores`` alone, whose hooks do nothing.
+    """
+    app = app_operation_context(widget) if widget is not None else None
+    return OpContext(_Overlay(app._source if app is not None else None, stores))

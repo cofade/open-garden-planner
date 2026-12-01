@@ -84,9 +84,7 @@ def _limit(value: Any, highest: int) -> int:
 
 
 @operation(domain="network", effect="read", gate="open")
-def search_plant_catalog(
-    ctx: OpContext, *, text: str, limit: int = 20  # noqa: ARG001  (app-wide data and settings only)
-) -> dict[str, Any]:
+def search_plant_catalog(ctx: OpContext, *, text: str, limit: int = 20) -> dict[str, Any]:
     """Search the bundled species and the user's custom plants, offline (#834).
 
     The first step of Plants > Search Plant Database, which searches offline before it
@@ -98,7 +96,8 @@ def search_plant_catalog(
 
     query = _text(text, "text", "empty_text")
     count = _limit(limit, MAX_CATALOG_LIMIT)
-    records = search_offline(query)
+    # The context's custom plants (the app's library, or the one a test injects).
+    records = search_offline(query, library=ctx.plant_library)
     return {
         "text": query,
         "total": len(records),
@@ -206,8 +205,8 @@ def apply_species_record(
     database values, false keeps the user's.
 
     Refuses when the plant is gone or no longer a plant (the user may have changed the
-    plan during the fetch), when it is locked or constrained, and when it already has
-    exactly this record.
+    plan during the fetch), when it is locked or constrained, and when applying it
+    would change nothing (the same record and footprint).
     """
     from open_garden_planner.services.bundled_species_db import merge_calendar_data
     from open_garden_planner.ui.plant_species_assignment import build_species_command
@@ -223,11 +222,13 @@ def apply_species_record(
         raise OperationRefused("not_a_bool", "apply_database_size must be true or false.")
     item = require_species_target(ctx, item_id)
     merged = merge_calendar_data(dict(species))
-    if item.metadata.get("plant_species") == merged:
+    command = build_species_command(item, merged, confirm=lambda: apply_database_size)
+    # The same record again still applies when it would reset a resized footprint (the
+    # dialog always allowed that); only a call that changes nothing at all is refused.
+    if not command.changes_anything():
         raise OperationRefused(
             "unchanged", f"{item_id} already has exactly this species record; nothing to change."
         )
-    command = build_species_command(item, merged, confirm=lambda: apply_database_size)
     ctx.command_manager.execute(command)
     refresh_soil_mismatches(ctx)
     cx, cy = item_center(ctx, item)

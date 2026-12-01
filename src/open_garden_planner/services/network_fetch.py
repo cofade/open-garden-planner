@@ -12,8 +12,10 @@ skill, "Actions that use the network or take long"):
    text can hold the request URL, and the URL can hold the key);
 3. **apply**, on the main thread: a second operation applies the answer.
 
-The GUI (the companion panel, the plant search dialog, the satellite picker) and the
-Agent API's tools run the same functions, so there is one copy of each fetch.
+The companion panel and the Agent API's tools run the same functions. The Search Plant
+Database dialog and the satellite map picker still call the same clients directly
+(``PlantAPIManager.search``/``get_by_id``, ``google_maps_service.fetch_bbox``), which the
+functions here wrap: one client per service, two call sites for those two fetches.
 
 Qt-free and socket-free: the requests go through the existing clients
 (``services/plant_api/``, ``services/google_maps_service.py``), which are the modules

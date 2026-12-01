@@ -16,7 +16,6 @@ from __future__ import annotations
 import datetime
 import logging
 import math
-from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 from open_garden_planner.core.agent.plan_data_schema import OMITTED
@@ -35,37 +34,6 @@ logger = logging.getLogger(__name__)
 
 
 # -- shared pieces ---------------------------------------------------------------
-
-
-def standalone_context(
-    *,
-    scene: Any,
-    project_manager: Any,
-    command_manager: Any | None = None,
-    soil_service: Any | None = None,
-    **extra: Any,
-) -> OpContext:
-    """A context over a widget's own members, for a widget built outside the app.
-
-    The app passes its one context (``AgentHost.op_context``) to the views and dialogs
-    that write plan data. A widget a test builds on its own has no app, so it makes this
-    one from what it holds: the scene, the project and, when it has one, the undo stack
-    (a stack of its own otherwise, so a write still works and is undoable on it).
-    ``extra`` names more attributes the operation may read (``tasks_view``,
-    ``_agent_frost_alerts``).
-    """
-    from open_garden_planner.core.commands import CommandManager
-
-    manager = command_manager if command_manager is not None else CommandManager()
-    return OpContext(
-        SimpleNamespace(
-            canvas_scene=scene,
-            canvas_view=SimpleNamespace(command_manager=manager),
-            _project_manager=project_manager,
-            _soil_service=soil_service,
-            **extra,
-        )
-    )
 
 
 def plan_day(ctx: OpContext) -> datetime.date:

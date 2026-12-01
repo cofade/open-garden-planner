@@ -290,21 +290,14 @@ class AmendmentPlanDialog(QDialog):
         A request that changes nothing does nothing, silently; any other refusal is
         logged, never raised out of a Qt slot.
         """
-        from open_garden_planner.core.commands import CommandManager
-        from open_garden_planner.ui.operations.plan_data import (
-            set_amendment_preferences,
-            standalone_context,
-        )
+        from open_garden_planner.ui.operations.context import required_context
+        from open_garden_planner.ui.operations.plan_data import set_amendment_preferences
 
-        if self._operation_context is None:
-            self._operation_context = standalone_context(
-                scene=self._canvas_scene,
-                project_manager=self._project_manager,
-                command_manager=CommandManager(),
-                soil_service=self._soil_service,
-            )
+        context = required_context(self._operation_context, "AmendmentPlanDialog")
+        if context is None:
+            return
         try:
-            set_amendment_preferences(self._operation_context, **changes)
+            set_amendment_preferences(context, **changes)
         except OperationRefused as refused:
             if refused.code != "unchanged":
                 logger.warning("Amendment preference change refused: %s", refused)

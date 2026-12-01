@@ -219,13 +219,13 @@ class _ThumbnailButton(QToolButton):
                 QCoreApplication.translate("CategoryDropdown", "Remove from Favorites")
             )
             if fav_action is not None:
-                fav_action.triggered.connect(lambda: toggle_favorite(store, obj))
+                fav_action.triggered.connect(lambda: toggle_favorite(store, obj, self))
         else:
             fav_action = menu.addAction(
                 QCoreApplication.translate("CategoryDropdown", "Add to Favorites")
             )
             if fav_action is not None:
-                fav_action.triggered.connect(lambda: toggle_favorite(store, obj))
+                fav_action.triggered.connect(lambda: toggle_favorite(store, obj, self))
 
         custom_lists = [pl for pl in store.all_lists() if pl.id != store.FAVORITES_ID]
         if custom_lists:
@@ -238,7 +238,7 @@ class _ThumbnailButton(QToolButton):
                     if action is not None:
                         action.triggered.connect(
                             lambda _checked=False, target_id=pl.id: add_to_list(
-                                store, target_id, self._get_species_obj()
+                                store, target_id, self._get_species_obj(), self
                             )
                         )
 

@@ -11,12 +11,11 @@ exception must never escape a Qt slot.
 from __future__ import annotations
 
 import logging
-from types import SimpleNamespace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from open_garden_planner.core.operations import OperationRefused
 from open_garden_planner.ui.operations import libraries
-from open_garden_planner.ui.operations.context import OpContext
+from open_garden_planner.ui.operations.context import OpContext, library_context
 
 if TYPE_CHECKING:
     from open_garden_planner.models.plant_data import PlantSpeciesData
@@ -25,26 +24,33 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def _context(store: PlantListStore) -> OpContext:
-    return OpContext(SimpleNamespace(plant_list_store=store))
+def _context(store: PlantListStore, widget: Any) -> OpContext:
+    """The app's context (when ``widget`` is in the app's window) with ``store`` first."""
+    return library_context(widget, plant_list_store=store)
 
 
-def toggle_favorite(store: PlantListStore, species: PlantSpeciesData) -> bool:
-    """Flip the species' star; returns whether it is a favourite now."""
+def toggle_favorite(
+    store: PlantListStore, species: PlantSpeciesData, widget: Any = None
+) -> bool:
+    """Flip the species' star; returns whether it is a favourite now. ``widget`` is the
+    widget the user clicked (its window's app context runs the write)."""
     try:
         libraries.set_favorite(
-            _context(store), favorite=not store.is_favorite(species), species=species.to_dict()
+            _context(store, widget), favorite=not store.is_favorite(species),
+            species=species.to_dict(),
         )
     except OperationRefused as refused:
         logger.warning("Favourite not changed: %s", refused)
     return store.is_favorite(species)
 
 
-def add_to_list(store: PlantListStore, list_id: str, species: PlantSpeciesData) -> None:
+def add_to_list(
+    store: PlantListStore, list_id: str, species: PlantSpeciesData, widget: Any = None
+) -> None:
     """Add the species to a list; one that is already there stays as it is."""
     try:
         libraries.add_plant_list_entry(
-            _context(store), list_id=list_id, species=species.to_dict()
+            _context(store, widget), list_id=list_id, species=species.to_dict()
         )
     except OperationRefused as refused:
         if refused.code != "already_listed":

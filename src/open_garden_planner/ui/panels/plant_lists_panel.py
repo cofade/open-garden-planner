@@ -10,7 +10,6 @@ from __future__ import annotations
 import contextlib
 import json
 import logging
-from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 from PyQt6.QtCore import QPoint, Qt
@@ -43,7 +42,7 @@ from open_garden_planner.models.plant_lists import (
 )
 from open_garden_planner.ui.operations import libraries as library_operations
 from open_garden_planner.ui.operations.binding import bind_action, bind_signal
-from open_garden_planner.ui.operations.context import OpContext
+from open_garden_planner.ui.operations.context import OpContext, library_context
 from open_garden_planner.ui.theme import set_text_role, theme_color, theme_qcolor
 
 if TYPE_CHECKING:
@@ -112,8 +111,8 @@ class PlantListsPanel(QWidget):
     def _context(self) -> OpContext:
         """What the operations run against: THIS panel's store (the app's own one in the
         running app), so a test that injects a store sees the same one the panel shows."""
-        return OpContext(
-            SimpleNamespace(plant_list_store=self._store, canvas_scene=self._canvas_scene)
+        return library_context(
+            self, plant_list_store=self._store, canvas_scene=self._canvas_scene
         )
 
     def _setup_ui(self) -> None:

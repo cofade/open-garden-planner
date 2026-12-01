@@ -22,8 +22,12 @@ def offline_catalog(
 
 
 def search_offline(text: str = "", *, layers: set[str] | None = None,
-                   functions: set[str] | None = None, limit: int | None = None) -> list[PlantSpeciesData]:
-    """Filter the entire catalog before imposing a presentation limit."""
-    records = [PlantSpeciesData.from_dict(r) for r in offline_catalog().values()
+                   functions: set[str] | None = None, limit: int | None = None,
+                   library: plant_library.PlantLibrary | None = None) -> list[PlantSpeciesData]:
+    """Filter the entire catalog before imposing a presentation limit.
+
+    ``library`` is the custom plants to search (``offline_catalog``'s); the app-wide
+    library when omitted."""
+    records = [PlantSpeciesData.from_dict(r) for r in offline_catalog(library).values()
                if matches_traits(r, text, layers=layers, functions=functions)]
     return records if limit is None else records[:limit]

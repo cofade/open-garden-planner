@@ -1,6 +1,5 @@
 """User-file guild authoring; no plan mutation or history entry."""
 
-from types import SimpleNamespace
 from typing import Any, cast
 from uuid import uuid4
 
@@ -31,7 +30,7 @@ from open_garden_planner.services.guild_library import GuildLibrary
 from open_garden_planner.services.species_catalog import offline_catalog
 from open_garden_planner.ui.guild_errors import guild_error_message
 from open_garden_planner.ui.operations import guilds as guild_operations
-from open_garden_planner.ui.operations.context import OpContext
+from open_garden_planner.ui.operations.context import library_context
 from open_garden_planner.ui.plant_traits import species_display_name
 from open_garden_planner.ui.widgets.trait_filters import trait_label
 from open_garden_planner.ui.widgets.unit_spin_box import LengthSpinBox
@@ -217,7 +216,7 @@ class GuildTemplateEditor(QDialog):
             # operation's; its refusal comes back as this dialog's translated text.
             try:
                 guild_operations.save_guild_template(
-                    OpContext(SimpleNamespace(guild_library=self.library)),
+                    library_context(self, guild_library=self.library),
                     template=template.to_dict(),
                     replace_existing=self.original is not None and not self.duplicate,
                 )

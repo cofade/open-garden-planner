@@ -122,7 +122,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             was removed while the record was fetched; if source is not trefle, perenual
             or permapeople (a bundled species is assigned with set_species), or that
             database has no key; if the database has no such record or does not answer
-            within 60 seconds; or if the plant already has exactly this record. A
+            within 60 seconds; or if the plant already has exactly this record and its
+            footprint (re-applying it resets a footprint resized by hand). A
             refused call changes nothing.
 
             One Ctrl+Z (or the undo tool) undoes the whole assignment.

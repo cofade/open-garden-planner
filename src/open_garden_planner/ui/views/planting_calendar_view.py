@@ -1279,10 +1279,9 @@ class PlantingCalendarView(QWidget):
         #: two cannot disagree about which frost anchor years exist (#414).
         self._plan_state: PlanState | None = None
         self._soil_service: Any | None = None
-        #: The app's operation context (``set_operation_context``); a view built on its
-        #: own (a test) writes through one made from its own members (#821).
+        #: The app's operation context (``set_operation_context``); without one a write
+        #: is dropped and logged as an error (#821, r1 review).
         self._op_context: Any | None = None
-        self._fallback_commands: Any | None = None
         # Debounced refresh so the view can be wired to stack_changed (undo/redo)
         # without heavyweight churn; skips work while the tab is hidden (#225).
         self._refresh_timer = QTimer(self)
@@ -1306,21 +1305,11 @@ class PlantingCalendarView(QWidget):
         self._op_context = context
 
     def _operation_context(self) -> Any:
-        """The context a task-status or propagation-date write runs with (#821)."""
-        if self._op_context is not None:
-            return self._op_context
-        from open_garden_planner.core.commands import CommandManager
-        from open_garden_planner.ui.operations.plan_data import standalone_context
+        """The app's context a task-status or propagation-date write runs with (#821), or
+        ``None`` (logged)."""
+        from open_garden_planner.ui.operations.context import required_context
 
-        if self._fallback_commands is None:
-            self._fallback_commands = CommandManager()  # a view on its own: a stack of its own
-        return standalone_context(
-            scene=self._canvas_scene,
-            project_manager=self._project_manager,
-            command_manager=self._fallback_commands,
-            soil_service=self._soil_service,
-            _agent_frost_alerts=self._current_frost_alerts,
-        )
+        return required_context(self._op_context, "PlantingCalendarView")
 
     def schedule_refresh(self) -> None:
         """Coalesce refresh requests (debounced) — safe to wire to stack_changed."""
@@ -1714,8 +1703,11 @@ class PlantingCalendarView(QWidget):
         """
         from open_garden_planner.ui.operations.plan_data import apply_task_status
 
+        context = self._operation_context()
+        if context is None:
+            return
         try:
-            apply_task_status(self._operation_context(), task_id, "done" if done else "open")
+            apply_task_status(context, task_id, "done" if done else "open")
         except OperationRefused as refused:
             # The toggle already shows the state: a no-change request does nothing.
             if refused.code != "unchanged":
@@ -1787,9 +1779,12 @@ class PlantingCalendarView(QWidget):
         from open_garden_planner.ui.operations.plan_data import apply_propagation_steps
 
         refused: list[str] = []
+        context = self._operation_context()
+        if context is None:
+            return
         try:
             # The whole gesture is ONE undo step (the same body set_propagation_dates runs).
-            apply_propagation_steps(self._operation_context(), species_key, list(writes))
+            apply_propagation_steps(context, species_key, list(writes))
         except OperationRefused as refusal:
             # "unchanged": every step already has these dates; nothing to store.
             if refusal.code != "unchanged":
@@ -1852,9 +1847,12 @@ class PlantingCalendarView(QWidget):
         """Clear a propagation step override and revert to calculated dates."""
         from open_garden_planner.ui.operations.plan_data import apply_propagation_steps
 
+        context = self._operation_context()
+        if context is None:
+            return
         try:
             apply_propagation_steps(
-                self._operation_context(),
+                context,
                 species_key,
                 [(step_id, None, None)],
                 action="reset_propagation_dates",

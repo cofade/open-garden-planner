@@ -264,9 +264,8 @@ def import_background_image(ctx: OpContext, *, file_path: str) -> dict[str, Any]
 
     File > Import Background Image's body; the file dialog stays in the GUI.
     """
-    from open_garden_planner.ui.canvas.items import BackgroundImageItem
-
     from open_garden_planner.config.paths import default_dialog_dir
+    from open_garden_planner.ui.canvas.items import BackgroundImageItem
 
     path = check_image_path(
         file_path, base_dir=default_dialog_dir(ctx.project_manager.current_file)

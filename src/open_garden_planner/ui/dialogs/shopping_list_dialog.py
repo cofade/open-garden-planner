@@ -332,18 +332,10 @@ class ShoppingListDialog(QDialog):
         self._update_grand_total()
 
     def _context(self) -> Any:
-        """The context a shopping-list write runs with."""
-        if self._operation_context is None:
-            from open_garden_planner.core.commands import CommandManager
-            from open_garden_planner.ui.operations.plan_data import standalone_context
+        """The app's context a shopping-list write runs with, or ``None`` (logged)."""
+        from open_garden_planner.ui.operations.context import required_context
 
-            self._operation_context = standalone_context(
-                scene=self._service.scene,
-                project_manager=self._service.project_manager,
-                command_manager=CommandManager(),
-                soil_service=self._service.soil_service,
-            )
-        return self._operation_context
+        return required_context(self._operation_context, "ShoppingListDialog")
 
     def _set_item(self, item: ShoppingListItem, **changes: Any) -> None:
         """Store a changed row through the one operation (one undo step).
@@ -353,8 +345,11 @@ class ShoppingListDialog(QDialog):
         """
         from open_garden_planner.ui.operations.plan_data import apply_shopping_item
 
+        context = self._context()
+        if context is None:
+            return
         try:
-            apply_shopping_item(self._context(), item.id, **changes)
+            apply_shopping_item(context, item.id, **changes)
         except OperationRefused as refused:
             if refused.code != "unchanged":
                 logger.warning("Shopping list change refused: %s", refused)

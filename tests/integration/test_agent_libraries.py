@@ -508,3 +508,48 @@ def test_a_custom_plant_is_a_species_key_for_lists_favourites_and_guilds_but_not
     guild = list_guilds(app._agent_host.op_context)["guilds"][0]
     assert seen["id"] in {m["species_key"] for m in guild["members"]}
     assert libs.plant_lists.is_favorite(seen["id"])
+
+
+# -- the library widgets write in the app's context (r1 review) -------------------------
+
+
+def test_a_custom_plant_made_in_the_details_panel_refreshes_an_open_library_dialog(
+    app: GardenPlannerApp, libs: Libraries, qtbot: Any
+) -> None:
+    """r1 review: the Plant Details panel wrote through a bare context, so its write ran
+    none of the app's refresh hooks and an open Manage Custom Plants dialog kept its old
+    rows. It now runs in the app's context."""
+    from open_garden_planner.core.object_types import ObjectType
+    from open_garden_planner.ui.canvas.items import CircleItem
+    from open_garden_planner.ui.dialogs.custom_plants_dialog import CustomPlantsDialog
+
+    plant = CircleItem(center_x=400.0, center_y=400.0, radius=20.0, object_type=ObjectType.TREE)
+    app.canvas_scene.addItem(plant)
+    panel = app.plant_database_panel
+    panel._current_plant_item = plant
+    dialog = CustomPlantsDialog(app)
+    qtbot.addWidget(dialog)
+    dialog.show()
+    before = dialog.table.rowCount()
+
+    panel._on_create_custom_plant()
+
+    assert len(libs.plants.get_all_plants()) == before + 1
+    assert dialog.table.rowCount() == before + 1, "the open dialog was not refreshed"
+    dialog.done(0)
+
+
+def test_a_library_widget_outside_the_app_gets_its_own_store_first(qtbot: Any) -> None:
+    """The overlay: the widget's own store wins, the app's hooks run when there is an app,
+    and a widget built on its own gets hooks that do nothing."""
+    from PyQt6.QtWidgets import QWidget
+
+    from open_garden_planner.ui.operations.context import library_context
+
+    store = object()
+    alone = QWidget()
+    qtbot.addWidget(alone)
+    context = library_context(alone, plant_list_store=store)
+    assert context.plant_list_store is store
+    context.refresh_custom_plants()  # no app: nothing to refresh, nothing raised
+    context.refresh_seed_inventory()

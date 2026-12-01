@@ -47,8 +47,8 @@ from open_garden_planner.core import (
     calculate_area_and_perimeter,
 )
 from open_garden_planner.core.i18n import format_decimal, format_trimmed, list_separator
-from open_garden_planner.core.operations import OperationRefused
 from open_garden_planner.core.measurement_display import area_text, length_text
+from open_garden_planner.core.operations import OperationRefused
 from open_garden_planner.core.plan_time import plan_now, plan_timezone
 from open_garden_planner.core.plant_renderer import is_plant_type
 from open_garden_planner.core.solar import plan_place
@@ -3875,9 +3875,8 @@ class GardenPlannerApp(QMainWindow):
         """Gallery and file picker share the normal atomic document replacement."""
         if not self._confirm_discard_changes():
             return
-        from open_garden_planner.ui.operations.files import new_plan_from_template
-
         from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.files import new_plan_from_template
 
         try:
             # The question was asked above; its answer is force (the same operation as
@@ -3948,11 +3947,12 @@ class GardenPlannerApp(QMainWindow):
             self.tr("Open Garden Planner (*.ogp);;All Files (*)"),
         )
         if path:
-            from open_garden_planner.ui.operations.files import save_plan_as_template
-
             from open_garden_planner.core.operations import OperationRefused
             from open_garden_planner.core.tools.refusal_messages import message_for
-            from open_garden_planner.ui.operations.files import refusal_messages
+            from open_garden_planner.ui.operations.files import (
+                refusal_messages,
+                save_plan_as_template,
+            )
 
             try:
                 save_plan_as_template(self._agent_host.op_context, file_path=path)

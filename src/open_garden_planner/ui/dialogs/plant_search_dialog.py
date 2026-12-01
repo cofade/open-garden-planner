@@ -331,7 +331,7 @@ class PlantSearchDialog(QDialog):
     def _on_toggle_favorite(self) -> None:
         """Toggle favorite status for currently selected plant."""
         if self._selected_plant:
-            toggle_favorite(self._list_store, self._selected_plant)
+            toggle_favorite(self._list_store, self._selected_plant, self)
             self._update_favorite_button()
 
     def _update_favorite_button(self) -> None:

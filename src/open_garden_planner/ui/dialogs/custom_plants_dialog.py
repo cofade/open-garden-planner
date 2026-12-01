@@ -3,7 +3,6 @@
 import contextlib
 import logging
 import weakref
-from types import SimpleNamespace
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
@@ -26,7 +25,7 @@ from open_garden_planner.models.plant_data import PlantSpeciesData
 from open_garden_planner.services import get_plant_library
 from open_garden_planner.ui.operations import libraries as library_operations
 from open_garden_planner.ui.operations.binding import bind_signal
-from open_garden_planner.ui.operations.context import OpContext
+from open_garden_planner.ui.operations.context import OpContext, library_context
 from open_garden_planner.ui.theme import set_text_role
 
 logger = logging.getLogger(__name__)
@@ -84,8 +83,9 @@ class CustomPlantsDialog(QDialog):
         super().done(result)
 
     def _context(self) -> OpContext:
-        """What the operations run against: THIS dialog's library."""
-        return OpContext(SimpleNamespace(plant_library=self._library))
+        """What the operations run against: THIS dialog's library, in the app's context
+        when the dialog is in the app's window (r1 review)."""
+        return library_context(self, plant_library=self._library)
 
     def _setup_ui(self) -> None:
         """Set up the dialog UI."""

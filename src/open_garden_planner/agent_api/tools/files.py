@@ -389,8 +389,10 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             """Print the plan on a printer, with no preview window.
 
             Sends a real print job: one paper sheet per page_count, A4 landscape.
-            Use list_printers first and tell the user which printer it goes to. Not
-            an undo step: it prints and does not change the plan.
+            Use list_printers first and tell the user which printer it goes to. A
+            printer that writes a file (such as "Microsoft Print to PDF") may open its
+            own save dialog on the user's screen and wait there; for a file, use
+            export_pdf instead. Not an undo step: it prints and does not change the plan.
 
             Fails if printer_name is not an installed printer, if there is no default
             printer, or if scale_denominator is not one of the offered scales.
