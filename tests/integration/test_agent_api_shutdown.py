@@ -33,9 +33,9 @@ from typing import Any
 
 import pytest
 
-from open_garden_planner.agent_api import AgentApiServer, AgentProviders
+from open_garden_planner.agent_api import AgentApiServer
+from open_garden_planner.agent_api.providers import stub_dispatcher
 from tests.agent_api_helpers import free_port, start_server
-from tests.integration.agent_task_soil_stubs import TASK_SOIL_STUBS
 
 #: A healthy stop is ~0.2 s idle and ~1.3-2.2 s with a streaming client (the
 #: graceful bound is part of that); a #373 regression is ~10 s.
@@ -43,53 +43,8 @@ from tests.integration.agent_task_soil_stubs import TASK_SOIL_STUBS
 _PROMPT_SHUTDOWN_MAX_S = 4.0
 
 
-def _unused(*_a: Any, **_k: Any) -> dict[str, Any]:
-    raise AssertionError("no provider should run during a start/stop test")
-
-
-def _providers() -> AgentProviders:
-    return AgentProviders(
-        snapshot=lambda: {},
-        diagnostics=lambda: [],
-        render=_unused,
-        save_plan=_unused,
-        new_plan=_unused,
-        open_plan=_unused,
-        export_pdf=_unused,
-        export_dxf=_unused,
-        export_csv=_unused,
-        create_object=_unused,
-        get_geometry=_unused,
-        get_succession_plan=_unused,
-        find_succession_gaps=_unused,
-        suggest_succession=_unused,
-        set_succession_plan=_unused,
-        move_object=_unused,
-        set_object_position=_unused,
-        delete_object=_unused,
-        resize_object=_unused,
-        rotate_object=_unused,
-        set_vertex=_unused,
-        add_vertex=_unused,
-        delete_vertex=_unused,
-        set_species=_unused,
-        set_parent_bed=_unused,
-        arrange_object=_unused,
-        set_object_layer=_unused,
-        create_layer=_unused,
-        rename_layer=_unused,
-        delete_layer=_unused,
-        set_active_layer=_unused,
-        set_layer_property=_unused,
-        undo=_unused,
-        redo=_unused,
-        **TASK_SOIL_STUBS,
-        get_history=_unused,
-        suggest_companions=_unused,
-        find_compatible_sets=_unused,
-        find_sets_for_bed=_unused,
-        check_placement=_unused,
-    )
+def _providers() -> Any:
+    return stub_dispatcher()
 
 
 def _assert_own_server_thread_stopped(server: AgentApiServer) -> None:

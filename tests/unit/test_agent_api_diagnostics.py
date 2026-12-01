@@ -8,13 +8,12 @@ the ``kind`` filter works.
 from __future__ import annotations
 
 import asyncio
-import dataclasses
 import re
 from pathlib import Path
 from typing import Any
 
 from open_garden_planner.agent_api.diagnostics import diagnostics_from_records
-from open_garden_planner.agent_api.providers import AgentProviders
+from open_garden_planner.agent_api.providers import stub_dispatcher
 from open_garden_planner.agent_api.schema import Diagnostic
 from open_garden_planner.agent_api.server import build_server
 
@@ -141,10 +140,7 @@ class TestDocumentedKinds:
         # The description as the server publishes it, not a file's text: the tool
         # moved out of server.py into agent_api/tools/ (#812), and the published
         # description is what an agent actually reads.
-        def _never(*_a: Any, **_k: Any) -> Any:
-            raise AssertionError("no provider runs while the tools are listed")
-
-        providers = AgentProviders(**{f.name: _never for f in dataclasses.fields(AgentProviders)})
+        providers = stub_dispatcher()
         tools = asyncio.run(build_server(providers).list_tools())
         doc = next(t.description for t in tools if t.name == "get_diagnostics") or ""
         missing = {k for k in self._emitted_kinds() if f"'{k}'" not in doc}

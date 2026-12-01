@@ -9,13 +9,12 @@ from the registry would make that test prove nothing.
 from __future__ import annotations
 
 import asyncio
-import dataclasses
 from typing import Any
 
 import pytest
 from mcp.server.fastmcp import FastMCP
 
-from open_garden_planner.agent_api.providers import AgentProviders
+from open_garden_planner.agent_api.providers import stub_dispatcher
 from open_garden_planner.agent_api.registry import (
     EFFECTS,
     GATES,
@@ -41,11 +40,8 @@ def _names(mcp: FastMCP) -> set[str]:
     return {t.name for t in asyncio.run(mcp.list_tools())}
 
 
-def _inert_providers() -> AgentProviders:
-    def _never(*_a: Any, **_k: Any) -> Any:
-        raise AssertionError("no provider runs while the surface is listed")
-
-    return AgentProviders(**{f.name: _never for f in dataclasses.fields(AgentProviders)})
+def _inert_providers() -> Any:
+    return stub_dispatcher()
 
 
 # --- the registrar -------------------------------------------------------------
