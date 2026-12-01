@@ -72,28 +72,6 @@ def get_app_settings(ctx: OpContext) -> dict[str, Any]:  # noqa: ARG001  (app-wi
     return {"settings": [_row(spec) for spec in ADJUSTABLE]}
 
 
-_FROST_ORANGE, _FROST_RED = "frost_warning_orange_c", "frost_warning_red_c"
-
-
-def _require_frost_order(key: str, new: Any) -> None:
-    """The red alert is the colder level: a red threshold above the orange one would never
-    show (a day warmer than the orange threshold is no warning at all, ``get_frost_alerts``),
-    so it is refused. Equal is allowed: one level, every frost day red."""
-    if key not in (_FROST_ORANGE, _FROST_RED):
-        return
-    from open_garden_planner.core.app_settings import frost_order_ok
-
-    orange = float(new) if key == _FROST_ORANGE else float(_stored(_FROST_ORANGE))
-    red = float(new) if key == _FROST_RED else float(_stored(_FROST_RED))
-    if not frost_order_ok(orange, red):
-        raise OperationRefused(
-            "frost_order",
-            f"The red frost alert is the colder level: frost_warning_red_c ({red:g} C) "
-            f"must not be above frost_warning_orange_c ({orange:g} C). Set the other "
-            "threshold first, or choose a value on the right side of it.",
-        )
-
-
 @operation(domain="settings", effect="app_data", gate="write_token",
            undo="not_undoable", reason=SETTINGS_REASON)
 def set_app_setting(ctx: OpContext, *, key: str, value: Any) -> dict[str, Any]:
@@ -111,7 +89,6 @@ def set_app_setting(ctx: OpContext, *, key: str, value: Any) -> dict[str, Any]:
     if spec is None:
         raise not_adjustable(key)
     new = validate_value(spec, value)
-    _require_frost_order(spec.key, new)
     previous = _stored(spec.key)
     if new == previous:
         raise OperationRefused(

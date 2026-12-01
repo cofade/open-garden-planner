@@ -218,3 +218,37 @@ def test_an_agent_cannot_start_a_recording_the_preview_would_hide(h: Harness) ->
     assert not h.call("record_3d_tour", {"format": "png", "duration_s": 1.0, "fps": 24,
                                          "file_path": str(h.files / "shown")}).is_error
     _end(h.app._workspace.capture)
+
+
+
+def test_a_growth_jump_stops_the_toolbars_year_animation(h: Harness) -> None:
+    """#835 review r6: the year animation moves the date at its next tick, which ends a
+    jump (``GrowthJump._on_date``); a jump stops it, as it stops a day sweep. A day
+    animation moves only the time and plays on."""
+    from PyQt6.QtTest import QTest
+
+    from open_garden_planner.core.playback import PlaybackMode
+
+    _quiet(h)
+    h.setup("set_workspace_mode", {"mode": "split"})
+    _ready(h)
+    workspace, toolbar = h.app._workspace, h.app._sun_toolbar
+    toolbar.set_playback_mode(PlaybackMode.YEAR)
+    toolbar.set_animation_active(True)
+    try:
+        assert toolbar.animation_active
+        workspace.jump_actions[1].trigger()
+        assert not toolbar.animation_active, "the year animation stopped"
+        origin = workspace.growth.origin
+        assert origin is not None
+        QTest.qWait(400)   # several animation ticks would have come by now
+        assert workspace.growth.origin == origin, "the jump survived the animation"
+        workspace.back_action.trigger()
+        toolbar.set_playback_mode(PlaybackMode.DAY)
+        toolbar.set_animation_active(True)
+        workspace.jump_actions[1].trigger()
+        assert toolbar.animation_active, "a day animation plays on"
+    finally:
+        toolbar.set_animation_active(False)
+        if workspace.growth.origin is not None:
+            workspace.back_action.trigger()

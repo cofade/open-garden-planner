@@ -1491,9 +1491,7 @@ Eleven tools (one read, ten writes; toolset `view`) over eleven operations in
     (`not_writable`) and refuses an empty `file_path` (as `save_3d_photo` does); a failed run
     reports `last_recording.reason` (`write_failed`, `frame_failed`; a code, never the
     writer's message). `set_sun_clock` takes only `YYYY-MM-DD`. The P4 tools' switches are `StrictBool`, as
-    `set_app_setting` refuses `"true"` for a switch. A red frost threshold warmer than the
-    orange one is refused (`frost_order`): `get_frost_alerts` skips every day warmer than the
-    orange threshold, so such a red level could never show.
+    `set_app_setting` refuses `"true"` for a switch.
   - *Non-finite numbers.* Every P4 float is checked with `math.isfinite`. A JSON client
     cannot send NaN: the MCP clients serialise it as `null`, which is "not given", so the
     dogfood's `duration_s=NaN` arrived as the default; the operations refuse a real NaN.
@@ -1515,9 +1513,14 @@ Eleven tools (one read, ten writes; toolset `view`) over eleven operations in
   - *A jump past 2999* stops in 2999 for the agent as for the +1/+3/+10 entries
     (`add_years(..., highest=MAX_PLAN_DATE)`); the result says `clamped`. A jump that
     cannot move at all is refused `unchanged` (no `date_limit` any more).
-  - *The frost order* is `core/app_settings.frost_order_ok`, asked by `set_app_setting`
-    and by the Preferences dialog, which refuses to save the pair with a translated
-    message.
+  - *No frost order (coordinator decision after review r6).* A red threshold warmer
+    than the orange one was refused for a while (`frost_order`, round 5), first by both
+    paths, then only by the agent. It is gone from both: the product on master stores
+    the pair as given, the master test
+    `test_preferences_save_commits_uncommitted_frost_edit_before_unit_switch` saves such
+    a pair (orange 35 F = 1.67 C beside the default red 2.0 C), and GUI/agent parity
+    outranks a validation the issue did not ask for. `set_app_setting` stores each
+    threshold as given, as Preferences does.
   - *The write probe* runs after `capture_blocker()` (a warming-up retry writes no file),
     probes an existing PNG folder itself, and reports a missing folder as `bad_path`.
 - **G7.** Every 3D control entry declares its operation, so the G7 counts went down; the

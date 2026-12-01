@@ -9751,7 +9751,10 @@ SimClock ──instant_changed / date_changed───────────�
 - *Growth jump*: the before-picture in `jump`, the after-picture in the first
   `applied` pass whose `Scene3DController.pass_date` is the new date — two frames per
   jump, the only frames besides the click's pick (the frame-taker scan in
-  `test_view3d_workspace_widget.py` names both).
+  `test_view3d_workspace_widget.py` names both). Any change of the plan date that is not
+  the jump's own (the toolbar, the year animation, a tour's date range, `set_sun_clock`)
+  ends the way back in `GrowthJump._on_date`, and "Back to <date>" is disabled; a jump
+  stops the toolbar's year animation (`Workspace.date_wanted`), as it stops a sweep.
 - *The strip's control row wraps* (`workspace._WrapRow`): it asks for its widest
   control, not the sum, so the Analyze button fits beside "Reset 3D View" and "Walk"
   in a 455 px Split pane in every language.

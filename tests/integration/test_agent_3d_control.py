@@ -923,7 +923,9 @@ def test_a_jump_past_the_clocks_latest_date_stops_there_as_the_menu_does(
     rig.clock.set_datetime(datetime(2995, 6, 1, 12, 0))
     result = rig.run("set_3d_years_ahead", years=10)
     assert result["clamped"] is True and result["plan_date"] == "2999-06-01"
-    assert rig.refusal("set_3d_years_ahead", years=1).code == "unchanged", "nowhere to go"
+    stuck = rig.refusal("set_3d_years_ahead", years=1)
+    assert stuck.code == "unchanged", "nowhere to go"
+    assert "2999-06-01" in str(stuck) and "2999-12-31" not in str(stuck)
     rig.run("set_3d_years_ahead", years=0)
     assert rig.clock.plan_date == date(2995, 6, 1)
     assert rig.run("set_3d_years_ahead", years=3)["clamped"] is False

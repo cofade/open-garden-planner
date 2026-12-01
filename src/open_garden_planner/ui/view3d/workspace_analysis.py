@@ -53,7 +53,12 @@ class WorkspaceAnalysisCoordinator:
         parent_widget: QWidget,
         get_north: Callable[[], float] | None = None,
         operate: Callable[..., Any] | None = None,
+        date_wanted: Callable[[], None] | None = None,
     ) -> None:
+        #: A growth jump is about to move the plan date: whatever else plays the date (the
+        #: sun toolbar's year animation) must stop, or its next tick ends the jump
+        #: (``GrowthJump._on_date``, #824/#835 review r6). None: nothing else plays it.
+        self._date_wanted = date_wanted or (lambda: None)
         #: The workspace's way to an operation (``Workspace._run_operation``, #835): every
         #: action of the Analyze menu runs the operation the agent's tool runs. None: a
         #: coordinator built on its own, whose actions do nothing.
@@ -378,6 +383,7 @@ class WorkspaceAnalysisCoordinator:
             return
         if self._analysis is not None:
             self._analysis.stop_sweep()
+        self._date_wanted()   # the toolbar's year animation too, as the sweep
         before = self._wipe.wipe.after_image() if self._wipe.is_shown() and self._wipe.wipe is not None else None
         self._wipe.close_wipe()
         self._jump.jump(years, before)

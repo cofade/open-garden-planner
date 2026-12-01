@@ -2585,6 +2585,8 @@ class GardenPlannerApp(QMainWindow):
         self._workspace.recording_status.connect(self._show_recording_status)
         # the director's cut (L6): a tour plays the clock itself, and saves like everything else
         self._workspace.capture.clock_wanted.connect(self._sun_toolbar.stop_animation)
+        # a growth jump moves the date: the year animation would move it on at once
+        self._workspace.date_wanted.connect(self._stop_year_animation)
         self._workspace.default_save_path = self._default_save_path
         # #737: named tours live in the plan, and every edit of them is one undo step
         self._workspace.capture.connect_tours(
@@ -2904,6 +2906,16 @@ class GardenPlannerApp(QMainWindow):
         if shown and status_bar.currentMessage() == shown:
             status_bar.clearMessage()
         self._agent_notice_text = ""
+
+    def _stop_year_animation(self) -> None:
+        """A growth jump moves the plan date (#824/#835 review r6): the sun toolbar's YEAR
+        animation would move it on at its next tick and so end the jump; it stops, as a
+        day sweep does. A day animation moves only the time and keeps playing."""
+        from open_garden_planner.core.playback import PlaybackMode
+
+        toolbar = self._sun_toolbar
+        if toolbar.animation_active and toolbar.playback_mode is PlaybackMode.YEAR:
+            toolbar.stop_animation()
 
     def _show_recording_status(self, text: str) -> None:
         """#835 review: the status bar's word on a camera tour that records a file (it

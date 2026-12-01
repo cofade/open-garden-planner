@@ -117,21 +117,24 @@ class TestMainThreadBridge:
         assert str(captured["error"]) == "the callable's own timeout"
 
     def test_a_call_that_finishes_in_the_race_window_still_says_busy(
-            self, qtbot: Any, monkeypatch: Any) -> None:
+            self, qtbot: Any) -> None:
         """The wait timed out, and the main thread completed the call a moment later: the
-        error is still the sentence, not the empty text (#835 review r5)."""
+        error is still the sentence, not the empty text (#835 review r5). The late future
+        is this one bridge's own (its ``_new_future`` seam): nothing else is patched."""
         from concurrent.futures import Future
 
-        bridge = MainThreadBridge()
-        real_result = Future.result
+        class LateFuture(Future[Any]):
+            def result(self, timeout: float | None = None) -> Any:
+                if timeout is not None and not self.done():
+                    self.set_result(1)   # done just after the wait gave up
+                    raise FutureTimeoutError()
+                return super().result(timeout)
 
-        def late(self: Any, timeout: float | None = None) -> Any:
-            if timeout is not None:
-                self.set_result(1)   # done just after the wait gave up
-                raise FutureTimeoutError()
-            return real_result(self, timeout)
+        class LateBridge(MainThreadBridge):
+            def _new_future(self) -> Future[Any]:
+                return LateFuture()
 
-        monkeypatch.setattr(Future, "result", late)
+        bridge = LateBridge()
         captured: dict[str, Any] = {}
 
         def worker() -> None:

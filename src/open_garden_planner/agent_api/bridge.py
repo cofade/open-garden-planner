@@ -82,7 +82,7 @@ class MainThreadBridge(QObject):
         """
         if QThread.currentThread() is self.thread():
             return fn()
-        future: Future[T] = Future()
+        future: Future[T] = self._new_future()
         with self._lock:
             self._pending.add(future)
         try:
@@ -98,6 +98,11 @@ class MainThreadBridge(QObject):
         finally:
             with self._lock:
                 self._pending.discard(future)
+
+    def _new_future(self) -> Future[Any]:
+        """The future one call waits on: a seam for a test that needs a future of its own
+        (the race between a timeout and a late result), never patched process-wide."""
+        return Future()
 
     def abort_pending(self) -> None:
         """Fail every in-flight :meth:`run_on_main` call immediately.

@@ -418,10 +418,11 @@ def set_3d_years_ahead(ctx: OpContext, *, years: int) -> dict[str, Any]:
         if target == today:
             raise OperationRefused(
                 "unchanged",
-                f"The plan date is {MAX_PLAN_DATE.isoformat()}, the latest the clock "
-                "allows, so it cannot move further ahead. Nothing was changed.",
+                f"The plan date is {today.isoformat()}, in {MAX_PLAN_DATE.year}, the "
+                "latest year the clock allows, so it cannot move further ahead. Nothing was "
+                "changed.",
             )
-        clamped = today.year + years > MAX_PLAN_DATE.year or target.year != today.year + years
+        clamped = target.year != today.year + years
         workspace.jump_years(years)
     now = ctx.sim_clock.plan_date
     return {
@@ -880,9 +881,10 @@ def record_3d_tour(
     blocker = capture.capture_blocker()
     if blocker is not None:
         raise _blocked(blocker)   # first: a warming-up retry writes no probe file
-    _require_writable(target if format == "png" and target.is_dir() else target.parent)
     pixels = shown[size]
     writer: FrameSink
+    # the last check before a writer is built, after every refusal that writes nothing
+    _require_writable(target if format == "png" and target.is_dir() else target.parent)
     if format == "mp4":
         writer = Mp4Writer(target, pixels, spec.fps, capture, quality=DEFAULT_VIDEO_QUALITY)
     else:
