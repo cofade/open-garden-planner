@@ -135,7 +135,7 @@ def test_the_build_floor_supports_pep_639() -> None:
 
 
 SPEC = ROOT / "installer" / "ogp.spec"
-PIN_LINE = "a.binaries = pin_openssl_pair(list(a.binaries))\n"
+PIN_LINE = "a.binaries, a.datas = pin_openssl_tocs(list(a.binaries), list(a.datas))\n"
 
 
 def _minimal_pe_with_imports(dll_names: tuple[str, ...], *, pe32: bool = False) -> bytes:
@@ -145,16 +145,19 @@ def _minimal_pe_with_imports(dll_names: tuple[str, ...], *, pe32: bool = False) 
     sec_rva = 0x1000
     sec_raw_ptr = 0x200
 
-    # Build .idata section: (len(dll_names) + 1) descriptors followed by NUL-terminated names.
-    names_rel_off = (len(dll_names) + 1) * 20
+    # Build .idata section: (len(dll_names) + 1) descriptors, then a dummy IAT, then NUL names.
+    iat_rel_off = (len(dll_names) + 1) * 20
+    iat_size = max(8, len(dll_names) * 8)
+    names_rel_off = iat_rel_off + iat_size
     name_blobs = bytearray()
     descriptors = bytearray()
-    for dll in dll_names:
+    for idx, dll in enumerate(dll_names):
         name_rva = sec_rva + names_rel_off + len(name_blobs)
+        iat_rva = sec_rva + iat_rel_off + idx * 8
         name_blobs.extend(dll.encode("ascii") + b"\x00")
-        descriptors.extend(struct.pack("<IIIII", 0, 0, 0, name_rva, 0))
+        descriptors.extend(struct.pack("<IIIII", 0, 0, 0, name_rva, iat_rva))
     descriptors.extend(b"\x00" * 20)
-    idata = bytes(descriptors + name_blobs)
+    idata = bytes(descriptors + (b"\x00" * iat_size) + name_blobs)
     raw_size = max(0x200, ((len(idata) + 0x1FF) // 0x200) * 0x200)
     idata_padded = idata.ljust(raw_size, b"\x00")
 
@@ -209,16 +212,21 @@ def _openssl_toc(
 def check_openssl_pin_call_site(source: str, tmp_path: Path) -> None:
     """Execute ``source`` with stub PyInstaller callables and verify pinned DLLs reach COLLECT."""
     names = ("libssl-3.dll", "libcrypto-3.dll")
-    stray_toc, dlls, _stray = _openssl_toc(tmp_path, names)
-    collected_binaries: list[tuple[str, str, str]] = []
+    stray_toc, dlls, stray = _openssl_toc(tmp_path, names)
+    unrelated = ("unrelated.dll", str(tmp_path / "unrelated.dll"), "BINARY")
+    stray_toc.append(unrelated)
+    stray_symlink = ("libssl-3.dll", str(stray / "libssl-3.dll"), "SYMLINK")
+    collected_entries: dict[str, tuple[str, str, str]] = {}
     collect_calls = 0
+    # PyInstaller 6.22.3 TOC normalization priority: SYMLINK outranks BINARY/EXTENSION.
+    toc_priority = {"SYMLINK": 2, "BINARY": 1, "EXTENSION": 1}
 
     def fake_analysis(*_args: object, **_kwargs: object) -> SimpleNamespace:
         return SimpleNamespace(
             binaries=list(stray_toc),
             pure=[],
             zipped_data=[],
-            datas=[],
+            datas=[stray_symlink],
             zipfiles=[],
             scripts=[],
         )
@@ -226,8 +234,6 @@ def check_openssl_pin_call_site(source: str, tmp_path: Path) -> None:
     def fake_collect(*args: object, **_kwargs: object) -> SimpleNamespace:
         nonlocal collect_calls
         collect_calls += 1
-        # Simulate PyInstaller's first-entry-wins TOC normalization across all iterable TOC args.
-        seen: set[str] = set()
         for arg in args:
             if isinstance(arg, (str, bytes)) or not isinstance(arg, Iterable):
                 continue
@@ -235,12 +241,12 @@ def check_openssl_pin_call_site(source: str, tmp_path: Path) -> None:
                 if (
                     isinstance(entry, tuple)
                     and len(entry) == 3
-                    and entry[2] in {"BINARY", "EXTENSION"}
+                    and entry[2] in toc_priority
                 ):
                     key = entry[0].lower()
-                    if key not in seen:
-                        seen.add(key)
-                        collected_binaries.append(entry)
+                    prev = collected_entries.get(key)
+                    if prev is None or toc_priority[entry[2]] > toc_priority[prev[2]]:
+                        collected_entries[key] = entry
         return SimpleNamespace()
 
     hooks_mod = ModuleType("PyInstaller.utils.hooks")
@@ -284,10 +290,11 @@ def check_openssl_pin_call_site(source: str, tmp_path: Path) -> None:
     assert collect_calls == 1, f"expected 1 COLLECT call, got {collect_calls}"
     expected_rows = [
         ("_ssl.pyd", str(dlls / "_ssl.pyd"), "EXTENSION"),
+        unrelated,
         *[(name, str(dlls / name), "BINARY") for name in names],
     ]
-    assert sorted(collected_binaries) == sorted(expected_rows), (
-        f"COLLECT received unexpected binaries: {collected_binaries}"
+    assert sorted(collected_entries.values()) == sorted(expected_rows), (
+        f"COLLECT received unexpected entries: {list(collected_entries.values())}"
     )
 
 
@@ -304,6 +311,8 @@ def test_the_spec_pins_the_openssl_pair_at_the_right_place(tmp_path: Path) -> No
         "after_collect",
         "result_discarded",
         "wrong_input",
+        "sliced_input",
+        "symlink_not_stripped",
         "restored_before_collect",
         "setattr_restored_before_collect",
         "alias_mutated_before_collect",
@@ -324,9 +333,19 @@ def test_the_call_site_check_fails_for_a_broken_spec(mutant: str, tmp_path: Path
     elif mutant == "after_collect":
         broken = source.replace(PIN_LINE, "") + "\n" + PIN_LINE
     elif mutant == "result_discarded":
-        broken = source.replace(PIN_LINE, "pin_openssl_pair(list(a.binaries))\n")
+        broken = source.replace(PIN_LINE, "pin_openssl_tocs(list(a.binaries), list(a.datas))\n")
     elif mutant == "wrong_input":
-        broken = source.replace(PIN_LINE, "a.binaries = pin_openssl_pair([])\n")
+        broken = source.replace(
+            PIN_LINE, "a.binaries, a.datas = pin_openssl_tocs([], list(a.datas))\n"
+        )
+    elif mutant == "sliced_input":
+        broken = source.replace(
+            PIN_LINE, "a.binaries, a.datas = pin_openssl_tocs(list(a.binaries)[:1], list(a.datas))\n"
+        )
+    elif mutant == "symlink_not_stripped":
+        broken = source.replace(
+            PIN_LINE, "a.binaries = pin_openssl_tocs(list(a.binaries), list(a.datas))[0]\n"
+        )
     elif mutant == "restored_before_collect":
         broken = source.replace(
             PIN_LINE,
@@ -504,6 +523,28 @@ def test_pe_imported_dlls_rejects_overlapping_section_rvas(tmp_path: Path) -> No
     pe_path = tmp_path / "_ssl.pyd"
     pe_path.write_bytes(pe_bytes)
     with pytest.raises(ValueError, match="overlapping section virtual ranges"):
+        pe_imported_dlls(pe_path)
+
+
+def test_pe_imported_dlls_rejects_zero_first_thunk(tmp_path: Path) -> None:
+    pe_bytes = bytearray(_minimal_pe_with_imports(("libssl-3.dll", "libcrypto-3.dll")))
+    # Zero FirstThunk (offset +16 of the first descriptor at section raw ptr 0x200).
+    struct.pack_into("<I", pe_bytes, 0x200 + 16, 0)
+    pe_path = tmp_path / "_ssl.pyd"
+    pe_path.write_bytes(pe_bytes)
+    with pytest.raises(ValueError, match="invalid import FirstThunk"):
+        pe_imported_dlls(pe_path)
+
+
+def test_pe_imported_dlls_rejects_data_directories_overflowing_optional_header(
+    tmp_path: Path,
+) -> None:
+    pe_bytes = bytearray(_minimal_pe_with_imports(("libssl-3.dll", "libcrypto-3.dll")))
+    pe_off = struct.unpack_from("<I", pe_bytes, 0x3C)[0]
+    struct.pack_into("<I", pe_bytes, pe_off + 24 + 108, 17)
+    pe_path = tmp_path / "_ssl.pyd"
+    pe_path.write_bytes(pe_bytes)
+    with pytest.raises(ValueError, match="exceeding SizeOfOptionalHeader"):
         pe_imported_dlls(pe_path)
 
 

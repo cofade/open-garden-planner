@@ -106,7 +106,7 @@ from PyInstaller.utils.hooks import collect_submodules, copy_metadata
 if str(SPECPATH) not in sys.path:
     sys.path.insert(0, str(SPECPATH))
 from build_environment import warn_if_unpinned  # noqa: E402
-from openssl_pin import pin_openssl_pair  # noqa: E402
+from openssl_pin import pin_openssl_tocs  # noqa: E402
 from runtime_closure import runtime_distribution_names  # noqa: E402
 from frozen_inventory import MANIFEST_NAME, collected_metadata, write_manifest  # noqa: E402
 
@@ -325,7 +325,7 @@ a = Analysis(
 # 3.5.x: `import ssl` died with 0xc0000139 in the frozen exe). The route into the
 # bundle is not identified; the pair that sits beside _ssl.pyd is pinned instead
 # (installer/openssl_pin.py; tests/unit/test_packaging_metadata.py pins this line).
-a.binaries = pin_openssl_pair(list(a.binaries))
+a.binaries, a.datas = pin_openssl_tocs(list(a.binaries), list(a.datas))
 
 # Requires-Dist is a minimum, not the shipped inventory. Hooks can collect
 # build/dev packages and copies vendored by setuptools; index actual source

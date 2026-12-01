@@ -60,6 +60,10 @@ def pe_imported_dlls(path: Path) -> list[str]:
     if size_of_image == 0:
         raise ValueError(f"{path} has zero SizeOfImage")
     (num_rva,) = struct.unpack_from("<I", data, num_rva_off)
+    if dd_off + num_rva * 8 > opt_off + opt_size:
+        raise ValueError(
+            f"{path} declares {num_rva} data directories exceeding SizeOfOptionalHeader ({opt_size})"
+        )
     if num_rva <= 1:
         return []
 
@@ -132,6 +136,8 @@ def pe_imported_dlls(path: Path) -> list[str]:
         if not (orig_first or time_stamp or fwd_chain or name_rva or first_thunk):
             terminated = True
             break
+        if first_thunk == 0 or rva_to_slice(first_thunk) is None:
+            raise ValueError(f"{path} has invalid import FirstThunk RVA 0x{first_thunk:x}")
         name_loc = rva_to_slice(name_rva)
         if name_loc is None:
             raise ValueError(f"{path} has unmapped import name RVA 0x{name_rva:x}")
@@ -150,28 +156,17 @@ def pe_imported_dlls(path: Path) -> list[str]:
     return dlls
 
 
-def pin_openssl_pair(
-    binaries: Iterable[tuple[str, str, str]],
-) -> list[tuple[str, str, str]]:
-    """Return ``binaries`` with the exact OpenSSL pair imported by ``_ssl.pyd``.
-
-    Each entry is ``(destination, source, kind)``. A list without top-level
-    ``_ssl.pyd`` is returned unchanged. The exact ``libssl`` and ``libcrypto``
-    filenames imported by ``_ssl.pyd`` (read from its PE import directory) must
-    share the same suffix and both exist beside ``_ssl.pyd``, otherwise
-    ``SystemExit`` (a half pair or mixed-suffix pair is rejected). Only top-level
-    destinations carrying one of the pair's names (compared lower-cased) are
-    replaced; a vendored ``pkg/libcrypto-3.dll`` is kept. Each pinned file keeps
-    its on-disk file name as the destination.
-    """
-    entries = list(binaries)
+def _resolve_openssl_pair(
+    entries: list[tuple[str, str, str]],
+) -> dict[str, Path] | None:
+    """Return ``{lower_name: path}`` beside top-level ``_ssl.pyd``, or ``None`` if absent."""
     ssl_path: Path | None = None
     for dest, src, _kind in entries:
         if _is_top_level(dest) and dest.lower() == "_ssl.pyd":
             ssl_path = Path(src)
             break
     if ssl_path is None:
-        return entries
+        return None
 
     try:
         imported = pe_imported_dlls(ssl_path)
@@ -223,8 +218,49 @@ def pin_openssl_pair(
             f"PF-CI-22: {ssl_path} imports {sorted(required_by_lower.values())}, "
             f"missing {sorted(missing)} beside {ssl_dir}"
         )
+    return pair
 
+
+def pin_openssl_pair(
+    binaries: Iterable[tuple[str, str, str]],
+) -> list[tuple[str, str, str]]:
+    """Return ``binaries`` with the exact OpenSSL pair imported by ``_ssl.pyd``.
+
+    Each entry is ``(destination, source, kind)``. A list without top-level
+    ``_ssl.pyd`` is returned unchanged. The exact ``libssl`` and ``libcrypto``
+    filenames imported by ``_ssl.pyd`` (read from its PE import directory) must
+    share the same suffix and both exist beside ``_ssl.pyd``, otherwise
+    ``SystemExit`` (a half pair or mixed-suffix pair is rejected). Only top-level
+    destinations carrying one of the pair's names (compared lower-cased) are
+    replaced; a vendored ``pkg/libcrypto-3.dll`` is kept. Each pinned file keeps
+    its on-disk file name as the destination.
+    """
+    entries = list(binaries)
+    pair = _resolve_openssl_pair(entries)
+    if pair is None:
+        return entries
     kept = [b for b in entries if not (_is_top_level(b[0]) and b[0].lower() in pair)]
     for path in pair.values():
         kept.append((path.name, str(path), "BINARY"))
     return kept
+
+
+def pin_openssl_tocs(
+    binaries: Iterable[tuple[str, str, str]],
+    datas: Iterable[tuple[str, str, str]],
+) -> tuple[list[tuple[str, str, str]], list[tuple[str, str, str]]]:
+    """Pin the OpenSSL pair in ``binaries`` and drop colliding top-level symlinks from ``datas``."""
+    bin_entries = list(binaries)
+    data_entries = list(datas)
+    pair = _resolve_openssl_pair(bin_entries)
+    if pair is None:
+        return bin_entries, data_entries
+    kept_bins = [b for b in bin_entries if not (_is_top_level(b[0]) and b[0].lower() in pair)]
+    for path in pair.values():
+        kept_bins.append((path.name, str(path), "BINARY"))
+    kept_datas = [
+        d
+        for d in data_entries
+        if not (d[2] == "SYMLINK" and _is_top_level(d[0]) and d[0].lower() in pair)
+    ]
+    return kept_bins, kept_datas
