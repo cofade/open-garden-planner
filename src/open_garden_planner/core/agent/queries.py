@@ -446,16 +446,9 @@ def _find_member(
 
 
 def _group_to_parent(group: dict[str, Any], x: float, y: float) -> tuple[float, float]:
-    """Map a point of ``group``'s own frame into its parent's frame, as Qt does: the
-    saved base transform first, then the turn about the saved pivot, then the offset."""
-    base = group.get("transform")
-    if isinstance(base, dict):
-        x, y = (
-            float(base.get("m11", 1.0)) * x + float(base.get("m21", 0.0)) * y
-            + float(base.get("dx", 0.0)),
-            float(base.get("m12", 0.0)) * x + float(base.get("m22", 1.0)) * y
-            + float(base.get("dy", 0.0)),
-        )
+    """Map a point of ``group``'s own frame into its parent's frame, as Qt's
+    ``mapToParent`` does (measured): the turn about the saved pivot, then the saved base
+    transform (a nested group's compensating translation), then the offset."""
     angle = float(group.get("rotation", 0.0) or 0.0)
     if angle:
         origin = group.get("transform_origin") or {}
@@ -465,6 +458,14 @@ def _group_to_parent(group: dict[str, Any], x: float, y: float) -> tuple[float, 
         x, y = (
             ox + cos_a * (x - ox) - sin_a * (y - oy),
             oy + sin_a * (x - ox) + cos_a * (y - oy),
+        )
+    base = group.get("transform")
+    if isinstance(base, dict):
+        x, y = (
+            float(base.get("m11", 1.0)) * x + float(base.get("m21", 0.0)) * y
+            + float(base.get("dx", 0.0)),
+            float(base.get("m12", 0.0)) * x + float(base.get("m22", 1.0)) * y
+            + float(base.get("dy", 0.0)),
         )
     return x + float(group.get("x", 0.0)), y + float(group.get("y", 0.0))
 

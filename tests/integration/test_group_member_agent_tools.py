@@ -1,0 +1,286 @@
+"""A member of a group follows the drill-down's rules through the agent tools (#825).
+
+The GUI edits one member of a group through the drill-down focus (ADR-075, FR-DRILL-02):
+it may be moved, resized and rotated inside its group and its appearance, species and
+notes edited; its layer cannot change, Cut and Delete are refused, and a member that is
+(or whose group is) constrained does not move. The agent's tools follow the same list:
+
+=====================  ======================================================
+may (a member)         move_object, set_object_position, resize_object,
+                       rotate_object, set_species, set_object_properties;
+                       get_object, get_geometry, list_object_properties read it
+may not                delete_object, set_object_layer, the vertex writes, and
+                       every other write; a constrained member; a member of a
+                       scaled group
+=====================  ======================================================
+
+Each allowed write is one undo step and leaves the member in its group; the cases run
+in a group that is offset, turned and nested, where a frame mistake would show.
+"""
+
+from __future__ import annotations
+
+import math
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from PyQt6.QtCore import QPointF
+
+from open_garden_planner.core.agent import queries
+from open_garden_planner.core.commands import RotateItemCommand
+from open_garden_planner.core.object_types import ObjectType
+from open_garden_planner.core.operations import OperationRefused
+from open_garden_planner.core.project import ProjectManager
+from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
+from open_garden_planner.ui.canvas.canvas_view import CanvasView
+from open_garden_planner.ui.canvas.geometry_apply import apply_rotation
+from open_garden_planner.ui.canvas.items import CircleItem, RectangleItem
+from open_garden_planner.ui.operations import constraints as constraint_ops
+from open_garden_planner.ui.operations import garden as garden_ops
+from open_garden_planner.ui.operations import geometry as geometry_ops
+from open_garden_planner.ui.operations import layers as layer_ops
+from open_garden_planner.ui.operations import objects as object_ops
+from open_garden_planner.ui.operations import properties as property_ops
+from open_garden_planner.ui.operations.context import OpContext
+from open_garden_planner.ui.operations.resolve import item_center
+from open_garden_planner.ui.operations.selection import group_items
+
+
+@pytest.fixture
+def ctx(qtbot: Any) -> OpContext:
+    scene = CanvasScene(width_cm=5000, height_cm=3000)
+    view = CanvasView(scene=scene)
+    qtbot.addWidget(view)
+    view.set_snap_enabled(False)
+    return OpContext(SimpleNamespace(canvas_scene=scene, canvas_view=view,
+                                     _project_manager=ProjectManager()))
+
+
+def _rect(ctx: OpContext, x: float, y: float, w: float = 200.0, h: float = 100.0) -> Any:
+    item = RectangleItem(0, 0, w, h, layer_id=ctx.scene.active_layer.id)
+    item.setPos(x, y)
+    item.setTransformOriginPoint(item.rect().center())
+    ctx.scene.addItem(item)
+    return item
+
+
+def grouped(ctx: OpContext, *, angle: float, nested: bool) -> dict[str, Any]:
+    """A table (rectangle) and a bench (a plant, so it can take a species) in a group
+    that is turned by ``angle``; ``nested`` puts that group inside an outer group."""
+    table = _rect(ctx, 1000.0, 1000.0)
+    bench = CircleItem(1300.0, 1050.0, 30.0, object_type=ObjectType.PERENNIAL,
+                       layer_id=ctx.scene.active_layer.id)
+    ctx.scene.addItem(bench)
+    inner = group_items(ctx, [table, bench]).group
+    if angle:
+        ctx.command_manager.execute(RotateItemCommand(inner, 0.0, angle, apply_rotation))
+    outer = None
+    if nested:
+        other = _rect(ctx, 2000.0, 2000.0)
+        outer = group_items(ctx, [inner, other]).group
+    return {"table": table, "bench": bench, "inner": inner, "outer": outer}
+
+
+def snapshot(ctx: OpContext) -> dict[str, Any]:
+    return ProjectManager().snapshot_dict(ctx.scene)
+
+
+POSES = [(0.0, False), (25.0, False), (25.0, True)]
+
+
+@pytest.mark.parametrize(("angle", "nested"), POSES)
+def test_reads_address_a_member_in_the_scene_frame(
+    ctx: OpContext, angle: float, nested: bool
+) -> None:
+    case = grouped(ctx, angle=angle, nested=nested)
+    member = case["table"]
+    qt_centre = member.mapToScene(member.rect().center())
+    detail = queries.get_object(snapshot(ctx), str(member.item_id))
+    assert detail is not None
+    assert detail.center_x_cm == pytest.approx(qt_centre.x(), abs=1e-6)
+    assert detail.center_y_cm == pytest.approx(qt_centre.y(), abs=1e-6)
+    assert detail.rotation_deg == pytest.approx(angle)
+    geometry = geometry_ops.get_geometry(ctx, item_id=str(member.item_id))
+    assert geometry["item_id"] == str(member.item_id)
+    assert item_center(ctx, member) == pytest.approx((qt_centre.x(), qt_centre.y()))
+    assert property_ops.list_object_properties(ctx, item_id=str(member.item_id))
+
+
+@pytest.mark.parametrize(("angle", "nested"), POSES)
+@pytest.mark.parametrize("tool", ["move_object", "set_object_position"])
+def test_a_member_moves_inside_its_group(
+    ctx: OpContext, tool: str, angle: float, nested: bool
+) -> None:
+    case = grouped(ctx, angle=angle, nested=nested)
+    member, inner = case["table"], case["inner"]
+    start, group_pos = item_center(ctx, member), QPointF(inner.pos())
+    before, depth = snapshot(ctx), ctx.command_manager.undo_depth
+    if tool == "move_object":
+        result = object_ops.move_object(ctx, item_id=str(member.item_id), dx=40.0, dy=-30.0)
+    else:
+        result = object_ops.set_object_position(
+            ctx, item_id=str(member.item_id), x=start[0] + 40.0, y=start[1] - 30.0)
+    # The member moved by the scene offset asked for, inside its group; the group stayed.
+    assert (result["x"], result["y"]) == pytest.approx((start[0] + 40.0, start[1] - 30.0))
+    assert item_center(ctx, member) == pytest.approx((start[0] + 40.0, start[1] - 30.0))
+    assert member.parentItem() is inner and inner.pos() == group_pos
+    assert ctx.command_manager.undo_depth == depth + 1
+    ctx.command_manager.undo()
+    assert snapshot(ctx)["objects"] == before["objects"]
+
+
+@pytest.mark.parametrize(("angle", "nested"), POSES)
+def test_a_member_is_resized_and_turned_inside_its_group(
+    ctx: OpContext, angle: float, nested: bool
+) -> None:
+    case = grouped(ctx, angle=angle, nested=nested)
+    member = case["table"]
+    centre = item_center(ctx, member)
+    before = snapshot(ctx)
+    geometry_ops.resize_object(ctx, item_id=str(member.item_id), width=260.0, height=None,
+                               radius=None)
+    assert member.rect().width() == pytest.approx(260.0)
+    assert item_center(ctx, member) == pytest.approx(centre), "its centre held"
+    geometry_ops.rotate_object(ctx, item_id=str(member.item_id), angle=15.0, relative=True)
+    assert member.rotation_angle == pytest.approx(15.0)
+    assert item_center(ctx, member) == pytest.approx(centre)
+    assert member.parentItem() is case["inner"]
+    ctx.command_manager.undo()
+    ctx.command_manager.undo()
+    assert snapshot(ctx)["objects"] == before["objects"]
+
+
+def test_a_member_takes_a_species_and_a_colour(ctx: OpContext) -> None:
+    """Manual test 5 of #825: "make the bench in that group red"."""
+    case = grouped(ctx, angle=25.0, nested=False)
+    bench = case["bench"]
+    depth = ctx.command_manager.undo_depth
+    property_ops.set_object_properties(
+        ctx, item_ids=[str(bench.item_id)], properties={"fill_color": "#FF0000"})
+    garden_ops.set_species(ctx, item_id=str(bench.item_id), species="Tomato",
+                           apply_database_size=True)
+    assert bench.metadata.get("plant_species") is not None
+    assert bench.parentItem() is case["inner"]
+    assert ctx.command_manager.undo_depth == depth + 2
+
+
+def refuses(ctx: OpContext, code: str, call: Any) -> str:
+    before = (snapshot(ctx)["objects"], ctx.scene.constraint_graph.to_list(),
+              ctx.command_manager.undo_depth, len(ctx.command_manager._redo_stack))
+    with pytest.raises(OperationRefused) as caught:
+        call()
+    assert caught.value.code == code, caught.value
+    after = (snapshot(ctx)["objects"], ctx.scene.constraint_graph.to_list(),
+             ctx.command_manager.undo_depth, len(ctx.command_manager._redo_stack))
+    assert after == before
+    return str(caught.value)
+
+
+@pytest.mark.parametrize("nested", [False, True])
+def test_what_the_drill_down_refuses_is_refused(ctx: OpContext, nested: bool) -> None:
+    from open_garden_planner.models.layer import Layer
+
+    case = grouped(ctx, angle=25.0, nested=nested)
+    member = case["table"]
+    item_id = str(member.item_id)
+    other_layer = Layer(name="Other")
+    ctx.scene.add_layer(other_layer)
+    refuses(ctx, "group_member", lambda: object_ops.delete_object(ctx, item_id=item_id))
+    refuses(ctx, "group_member", lambda: layer_ops.set_object_layer(
+        ctx, item_id=item_id, layer_id=str(other_layer.id)))
+
+
+@pytest.mark.parametrize("nested", [False, True])
+@pytest.mark.parametrize("tool", ["move_object", "set_object_position", "resize_object",
+                                  "rotate_object"])
+def test_a_constrained_member_or_group_is_refused(
+    ctx: OpContext, tool: str, nested: bool
+) -> None:
+    """The drill-down refuses movement of a member whose own id, or its group's, takes
+    part in a constraint; the agent refuses it, and the other geometry writes, too."""
+    case = grouped(ctx, angle=25.0, nested=nested)
+    member = case["table"]
+    # The lock is on a GROUP around the member (the outermost one when nested), the
+    # case a defect would miss.
+    top = case["outer"] if nested else case["inner"]
+    constraint_ops.lock_object_position(ctx, item_id=str(top.item_id))
+    item_id = str(member.item_id)
+    calls = {
+        "move_object": lambda: object_ops.move_object(ctx, item_id=item_id, dx=5.0, dy=0.0),
+        "set_object_position": lambda: object_ops.set_object_position(
+            ctx, item_id=item_id, x=100.0, y=100.0),
+        "resize_object": lambda: geometry_ops.resize_object(
+            ctx, item_id=item_id, width=250.0, height=None, radius=None),
+        "rotate_object": lambda: geometry_ops.rotate_object(
+            ctx, item_id=item_id, angle=10.0, relative=True),
+    }
+    refuses(ctx, "constrained_group_member", calls[tool])
+
+
+def test_a_member_of_a_scaled_group_is_refused(ctx: OpContext) -> None:
+    case = grouped(ctx, angle=0.0, nested=False)
+    case["inner"].setScale(1.5)
+    refuses(ctx, "group_member", lambda: object_ops.move_object(
+        ctx, item_id=str(case["table"].item_id), dx=5.0, dy=0.0))
+
+
+def test_a_member_vertex_write_is_refused(ctx: OpContext) -> None:
+    from open_garden_planner.ui.canvas.items import PolygonItem
+
+    poly = PolygonItem([QPointF(0, 0), QPointF(100, 0), QPointF(50, 80)],
+                       layer_id=ctx.scene.active_layer.id)
+    ctx.scene.addItem(poly)
+    group_items(ctx, [poly, _rect(ctx, 500.0, 500.0)])
+    refuses(ctx, "group_member", lambda: geometry_ops.set_vertex(
+        ctx, item_id=str(poly.item_id), index=0, x=10.0, y=10.0))
+
+
+def test_the_drill_down_and_the_agent_move_a_member_alike(ctx: OpContext) -> None:
+    """Equivalence: the arrow key on a drilled-down member and move_object end alike."""
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtGui import QKeyEvent
+
+    case = grouped(ctx, angle=25.0, nested=True)
+    member = case["table"]
+    view = ctx.view
+    ctx.scene.clearSelection()
+    case["outer"].setSelected(True)
+    view.begin_group_drill_down(member)
+    assert view.drill_down_item is member
+    start = item_center(ctx, member)
+    view._move_selected_items(
+        QKeyEvent(QKeyEvent.Type.KeyPress, Qt.Key.Key_Right, Qt.KeyboardModifier.NoModifier))
+    gui = item_center(ctx, member)
+    ctx.command_manager.undo()
+    object_ops.move_object(ctx, item_id=str(member.item_id), dx=gui[0] - start[0],
+                           dy=gui[1] - start[1])
+    assert item_center(ctx, member) == pytest.approx(gui, abs=1e-6)
+    assert math.hypot(gui[0] - start[0], gui[1] - start[1]) > 1.0
+
+
+@pytest.mark.parametrize(("angle", "nested"), POSES)
+def test_the_properties_panel_resizes_a_member_where_it_stands(
+    qtbot: Any, ctx: OpContext, angle: float, nested: bool
+) -> None:
+    """The size fields keep a member's corner where it is (found by #825): the resize's
+    anchor was solved in scene coordinates while pos() is in the group's frame, so a
+    member of an offset or turned group jumped by its group's offset."""
+    from PyQt6.QtWidgets import QDoubleSpinBox
+
+    from open_garden_planner.ui.panels.properties_panel import PropertiesPanel
+
+    case = grouped(ctx, angle=angle, nested=nested)
+    member = case["table"]
+    corner = member.mapToScene(member.rect().topLeft())
+    panel = PropertiesPanel(command_manager=ctx.command_manager)
+    qtbot.addWidget(panel)
+    width, height = QDoubleSpinBox(), QDoubleSpinBox()
+    width.setRange(0, 1e6)
+    height.setRange(0, 1e6)
+    width.setValue(260.0)
+    height.setValue(member.rect().height())
+    panel._on_dimension_changed(member, "rect_size", width_spin=width, height_spin=height)
+    assert member.rect().width() == pytest.approx(260.0)
+    moved = member.mapToScene(member.rect().topLeft())
+    assert (moved.x(), moved.y()) == pytest.approx((corner.x(), corner.y()), abs=1e-6)
