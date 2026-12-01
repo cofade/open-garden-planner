@@ -31,6 +31,9 @@
   "boolean_objects": [
     "BooleanShapeCommand"
   ],
+  "calibrate_background_image": [
+    "SetBackgroundImageStateCommand"
+  ],
   "chamfer_corner": [
     "ChamferCornerCommand",
     "CompoundCommand",
@@ -42,6 +45,9 @@
     "ZBatchedCompoundCommand"
   ],
   "check_placement": [],
+  "clear_garden_location": [
+    "SetLocationCommand"
+  ],
   "copy_objects": [],
   "create_arc": [
     "CreateItemCommand"
@@ -61,6 +67,9 @@
   "create_construction_line": [
     "CreateItemCommand"
   ],
+  "create_food_forest_layers": [
+    "FoodForestLayersCommand"
+  ],
   "create_grid_array": [
     "GridArrayCommand"
   ],
@@ -74,6 +83,7 @@
     "CreateItemCommand",
     "CreateItemsCommand"
   ],
+  "create_season": [],
   "create_text": [
     "CreateItemCommand"
   ],
@@ -152,6 +162,7 @@
   "find_succession_gaps": [],
   "get_amendment_preferences": [],
   "get_diagnostics": [],
+  "get_garden_location": [],
   "get_geometry": [],
   "get_history": [],
   "get_object": [],
@@ -167,9 +178,14 @@
   "group_objects": [
     "GroupCommand"
   ],
+  "import_background_image": [
+    "CreateItemCommand"
+  ],
   "list_anchors": [],
+  "list_background_images": [],
   "list_constraints": [],
   "list_creatable_types": [],
+  "list_guides": [],
   "list_harvest_records": [],
   "list_journal_notes": [],
   "list_layers": [],
@@ -178,6 +194,7 @@
   "list_objects": [],
   "list_pest_logs": [],
   "list_planting_records": [],
+  "list_seasons": [],
   "list_soil_tests": [],
   "lock_object_position": [
     "AddConstraintCommand"
@@ -218,6 +235,9 @@
     "AddSoilTestCommand"
   ],
   "redo": [],
+  "remove_background_image": [
+    "DeleteItemsCommand"
+  ],
   "remove_constraints": [
     "CompoundCommand",
     "RemoveConstraintCommand"
@@ -248,8 +268,20 @@
   "set_amendment_preferences": [
     "SetAmendmentPreferencesCommand"
   ],
+  "set_background_image": [
+    "SetBackgroundImageStateCommand"
+  ],
+  "set_canvas_size": [
+    "ResizeCanvasCommand"
+  ],
   "set_curve_geometry": [
     "SetCurveGeometryCommand"
+  ],
+  "set_garden_location": [
+    "SetLocationCommand"
+  ],
+  "set_guides": [
+    "SetGuidesCommand"
   ],
   "set_layer_property": [
     "SetLayerPropertyCommand"
@@ -270,6 +302,9 @@
   ],
   "set_parent_bed": [
     "SetParentBedCommand"
+  ],
+  "set_permaculture_auto_assign": [
+    "AutoAssignPermacultureCommand"
   ],
   "set_plant_details": [
     "ChangePropertyCommand",

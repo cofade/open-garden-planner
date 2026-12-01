@@ -304,6 +304,8 @@ ADDITIVE = frozenset({
     "create_arc", "create_bezier", "offset_object",
     # #820: the three tools that add one record and change nothing that exists
     "add_pest_log", "add_harvest_record", "add_journal_note",
+    # #833: an image is only added; the food-forest layers are only added
+    "import_background_image", "create_food_forest_layers",
 })
 
 #: The changing tools whose repeat with the same arguments changes nothing more
@@ -371,6 +373,19 @@ IDEMPOTENT_WRITES = frozenset(
         "set_planting_records",
         "set_amendment_preferences",
         "set_shopping_item",
+        # #833: a repeat is refused (unchanged / unknown id / the season file exists),
+        # plan and files untouched. Not here: create_food_forest_layers (additive, which
+        # the rule keeps apart from idempotent), calibrate_background_image
+        # (the points are measured on the image as it is, so a repeat rescales again) and
+        # import_background_image (a second call adds a second image).
+        "set_garden_location",
+        "clear_garden_location",
+        "set_canvas_size",
+        "set_guides",
+        "set_background_image",
+        "remove_background_image",
+        "create_season",
+        "set_permaculture_auto_assign",
     }
 )
 
@@ -382,7 +397,7 @@ def surface() -> Any:
 
 def test_every_tool_states_effect_gate_and_toolset(surface: Any) -> None:
     tools = [x for x in surface.registrations if x.kind == "tool"]
-    assert len(tools) == 136  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools, seven #819 tools, fifteen #820 tools, nine #821 tools
+    assert len(tools) == 151  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools, seven #819 tools, fifteen #820 tools, nine #821 tools, fifteen #833 tools
     for x in tools:
         assert x.effect in EFFECTS, x
         assert x.gate in GATES, x

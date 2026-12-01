@@ -14,6 +14,7 @@ is the counter-check that the comparison sees a change at all.
 from __future__ import annotations
 
 import asyncio
+import base64
 import datetime
 import re
 import threading
@@ -248,6 +249,14 @@ async def _plan_state(session: Any, ids: list[str]) -> tuple[Any, ...]:
     calendar = await session.call_tool("get_task_calendar", {})  # moved propagation dates (#821)
     assert not calendar.isError, calendar.content
     parts.append(calendar.structuredContent)
+    # The plan's own settings (#833): the canvas size, the location, the guides, the images.
+    for setting_read in ("get_plan_summary", "get_garden_location", "list_guides",
+                         "list_background_images"):
+        setting = await session.call_tool(setting_read, {})
+        assert not setting.isError, setting.content
+        content = dict(setting.structuredContent)
+        content.pop("is_dirty", None)  # the dirty flag is not a plan setting
+        parts.append(content)
     # the garden records (#820) and the plan data of #821 (crop rotation, amendments, shopping)
     for records_read in ("list_pest_logs", "list_harvest_records", "list_soil_tests", "list_journal_notes",
                          "list_planting_records", "get_amendment_preferences", "get_shopping_list"):
@@ -450,6 +459,50 @@ async def _case_replace_species(session: Any, _tmp: Path, _gui: Gui) -> Case:
     return "replace_species", {"item_ids": trees, "species": "Tomato"}, trees, []
 
 
+#: A 1x1 PNG, so a case can import an image without drawing one off the main thread.
+_TINY_PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+)
+
+BERLIN = {"latitude": 52.52, "longitude": 13.405, "last_spring_frost": "05-10"}
+
+
+async def _case_set_garden_location(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    return "set_garden_location", dict(BERLIN), [], []
+
+
+async def _case_clear_garden_location(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    await _ok(session, "set_garden_location", dict(BERLIN))
+    return "clear_garden_location", {}, [], []
+
+
+async def _case_set_canvas_size(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    return "set_canvas_size", {"width_cm": 3300.0, "height_cm": 2200.0}, [], []
+
+
+async def _case_set_guides(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    guides = [{"orientation": "vertical", "position_cm": 200.0},
+              {"orientation": "horizontal", "position_cm": 100.0}]
+    return "set_guides", {"guides": guides}, [], []
+
+
+async def _imported(session: Any, tmp: Path) -> str:
+    path = tmp / "tiny.png"
+    path.write_bytes(_TINY_PNG)
+    done = await _ok(session, "import_background_image", {"file_path": str(path)})
+    return str(done["details"]["image"]["image_id"])
+
+
+async def _case_set_background_image(session: Any, tmp: Path, _gui: Gui) -> Case:
+    image = await _imported(session, tmp)
+    return "set_background_image", {"image_id": image, "opacity": 0.5, "locked": True}, [], []
+
+
+async def _case_remove_background_image(session: Any, tmp: Path, _gui: Gui) -> Case:
+    image = await _imported(session, tmp)
+    return "remove_background_image", {"image_id": image}, [], []
+
+
 async def _awkward_rects(session: Any, count: int, *, turned: bool) -> list[str]:
     """Rectangles at fractional positions and sizes, optionally turned: the inputs whose
     repeated align once pushed a ghost step of about 1e-13 cm (package-2 review)."""
@@ -567,6 +620,12 @@ _REST: dict[str, Setup] = {
     "set_planting_records": _case_set_planting_records,
     "set_amendment_preferences": _case_set_amendment_preferences,
     "set_shopping_item": _case_set_shopping_item,
+    "set_garden_location": _case_set_garden_location,
+    "clear_garden_location": _case_clear_garden_location,
+    "set_canvas_size": _case_set_canvas_size,
+    "set_guides": _case_set_guides,
+    "set_background_image": _case_set_background_image,
+    "remove_background_image": _case_remove_background_image,
 }
 #: The property tools refuse a repeat as ``unchanged`` (ADR-084 addendum, #816).
 _REFUSES_REPEAT = {
@@ -575,6 +634,8 @@ _REFUSES_REPEAT = {
     # #821: each refuses the repeat ("already has ...", "already as asked", "already apply")
     "set_task_status", "set_propagation_dates", "reset_propagation_dates",
     "set_planting_records", "set_amendment_preferences", "set_shopping_item",
+    # #833: the repeat is refused ("already exactly that", "already ... that opacity")
+    "set_garden_location", "set_canvas_size", "set_guides", "set_background_image",
 }
 
 
@@ -661,8 +722,49 @@ def test_a_repeated_copy_leaves_the_clipboard_as_the_first_copy_did(
     assert out["counts"] == (2, 2, 2, 2)
 
 
+def test_a_repeated_create_season_changes_nothing_more(
+    app: GardenPlannerApp, qtbot: Any, tmp_path: Path
+) -> None:
+    """``create_season`` (#833) writes a FILE, so no plan read shows its first call: the
+    folder does. A repeat is refused (the file exists) and leaves every file as it was."""
+    plan = tmp_path / "Garden_2025.ogp"
+    app._project_manager.set_season(2025)
+    app._project_manager.save(app.canvas_scene, plan)
+    app._project_manager.mark_clean()
+
+    async def body(session: Any, out: dict[str, Any]) -> None:
+        await _ok(session, "list_seasons", {})
+        first = await _ok(session, "create_season", {"year": 2026})
+        files_first = {p.name: p.read_bytes() for p in sorted(tmp_path.iterdir())}
+        assert (tmp_path / "Garden_2026.ogp").is_file()
+        assert first["undo_description"] is None
+        repeat = await session.call_tool("create_season", {"year": 2026})
+        assert repeat.isError and "already exists" in repeat.content[0].text
+        assert {p.name: p.read_bytes() for p in sorted(tmp_path.iterdir())} == files_first
+        out["tool"] = "create_season"
+
+    assert _run(app, body, qtbot)["tool"] == "create_season"
+
+
+def test_a_repeated_auto_assign_switch_changes_nothing_more(
+    app: GardenPlannerApp, qtbot: Any
+) -> None:
+    """The switch (#833) is project state no read tool shows; the manager is read directly."""
+
+    async def body(session: Any, out: dict[str, Any]) -> None:
+        await _ok(session, "set_permaculture_auto_assign", {"enabled": True})
+        out["after_first"] = app._project_manager.auto_assign_permaculture_layers
+        repeat = await session.call_tool("set_permaculture_auto_assign", {"enabled": True})
+        assert repeat.isError and "already on" in repeat.content[0].text
+        out["after_repeat"] = app._project_manager.auto_assign_permaculture_layers
+        out["tool"] = "set_permaculture_auto_assign"
+
+    out = _run(app, body, qtbot)
+    assert out["after_first"] is True and out["after_repeat"] is True
+
+
 #: Idempotent tools with a test of their own above (their effect is not plan state).
-_OWN_TESTS: set[str] = {"copy_objects"}
+_OWN_TESTS: set[str] = {"copy_objects", "create_season", "set_permaculture_auto_assign"}
 
 
 def test_the_parametrised_cases_cover_every_remaining_idempotent_tool() -> None:

@@ -228,6 +228,19 @@ WRITE_TOOL_NAMES = frozenset(
         "export_pdf",
         "export_dxf",
         "export_csv",
+        # #833: the plan's own settings (location, canvas size, guides, background
+        # images, a season file, the permaculture switches).
+        "set_garden_location",
+        "clear_garden_location",
+        "set_canvas_size",
+        "set_guides",
+        "import_background_image",
+        "set_background_image",
+        "calibrate_background_image",
+        "remove_background_image",
+        "create_season",
+        "create_food_forest_layers",
+        "set_permaculture_auto_assign",
     }
 )
 
@@ -288,8 +301,8 @@ def test_write_tool_names_count() -> None:
     # #816, set_object_height since #1043, seven multi-object tools since #817, eleven
     # copy-and-repeat tools since #832, twelve drawing-board tools since #818, five
     # constraint writes since #819, eleven record writes since #820, six plan-data writes
-    # since #821) plus the four file tools (#812).
-    assert len(WRITE_TOOL_NAMES) == 88
+    # since #821, eleven plan-setup writes since #833) plus the four file tools (#812).
+    assert len(WRITE_TOOL_NAMES) == 99
 
 
 @pytest.mark.parametrize("name", FILE_TOOL_NAMES)

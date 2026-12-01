@@ -4788,6 +4788,21 @@ screen-pixel bounding rect.
 
 **Plan data (#821, ADR-084).** Task status, propagation step dates, the crop-rotation records, the amendment preferences and the shopping list are project data the views and dialogs used to write straight into `ProjectManager`, so none was undoable. Each has a command (`_PlanDataCommand` subclasses: they skip the scene's ground-band and containment scans, touching no item), an operation in `ui/operations/plan_data.py` and a tool in `agent_api/tools/plan_data.py`; the widgets run the same bodies, so each user action and each tool call is one undo step. Rules a new plan-data write follows: the operation checks what an agent can get wrong (an id, a status, a date), then runs the body the widgets call with the row, task or step they already hold (a widget's own list needs no look-up, and the widgets' existing tests use ids no plan generates); a request that changes nothing raises `unchanged` and the widget does nothing, silently; a gesture that stores several steps is ONE command; the command patches only the keys it owns (`SetShoppingItemCommand` one entry of the price table: `prune_stale_prices` writes the table outside the stack), and the crop-rotation command replaces a dict built from the CURRENT one. A widget built outside the app (a test) gets `standalone_context(...)` from its own members; in the app the views, panel and dialogs take the app's context (`set_operation_context(...)` / `operation_context=`). `null` and omitted differ for `set_amendment_preferences(enabled_amendment_ids)` (null is "all enabled"), so the tool maps its own omission to `OMITTED` and keeps the marker out of the published schema, as `create_object`'s `box_dx` does.
 
+**The plan's own settings (#833, ADR-084).** The garden location, the canvas size, the ruler
+guides, the background images, the seasons and the two permaculture switches (domain `plan_setup`,
+fifteen tools) were direct setters; each is now a command pushed by one operation. Rules a new
+plan-wide setting follows: the setting changes through ONE command whose `execute` and `undo` call
+the same setter (`ProjectManager.set_location`, so every listener hears both; `scene.resize_canvas`),
+and `CommandManager` marks the document dirty, so no handler calls `mark_dirty`; a mouse gesture
+that edits such a setting works on a DRAFT held by the view and runs the operation once when the
+gesture ends (`CanvasView._begin_guide_gesture` / `_end_guide_gesture`), never once per move; an
+operation's GUI-only leniency is a keyword the tool does not expose (`set_guides(bounded=False)`,
+`create_season(overwrite=True)`), not a second code path; a replaced collection (`set_guides`,
+`set_garden_location`) is said to REPLACE in the tool description; and a file the operation writes
+(`create_season`) is declared `not_undoable` with the reason. A scale measured on an object that is
+itself drawn at a scale (a calibrated image) is measured in scene units, so the calibration divides
+by the current scale (`calibrated_scale_factor`).
+
 **Lifecycle.** `AgentApiServer` builds a `FastMCP`, takes its
 `streamable_http_app()` ASGI app, and runs a `uvicorn.Server` we own on a
 **daemon `threading.Thread`** with its own asyncio loop. `start()` pre-binds the
