@@ -133,12 +133,6 @@ def set_sun_clock(
         clock = ctx.sim_clock
         wall = clock.wall
         ctx.sim_clock.set_datetime(datetime.combine(day or wall.date(), moment or wall.time()))
-        if day is not None:
-            # a date of the agent's own: the 3D view's years-ahead jump has nothing to go
-            # back to any more (set_3d_years_ahead(years=0) would undo this write)
-            growth = getattr(ctx.workspace, "growth", None)
-            if growth is not None:
-                growth.forget()
     if animate is not None:
         toolbar.set_animation_active(animate)
     if hours_of_sun_map is not None:

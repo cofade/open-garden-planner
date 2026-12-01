@@ -252,7 +252,8 @@ _KEY = {"eye": [0, 0, 100], "target": [10, 10, 0]}
 
 def _tour_context(tmp_path: Path) -> OpContext:
     """A workspace whose capture runs no tour: enough for the checks before a start."""
-    capture = _Capture(recording=False, recording_file=False, reduced_motion=lambda: False)
+    capture = _Capture(recording=False, recording_file=False, reduced_motion=lambda: False,
+                       capture_blocker=lambda: None)
     return OpContext(SimpleNamespace(
         _workspace=SimpleNamespace(capture=capture),
         _project_manager=SimpleNamespace(current_file=None, file_stem="plan")))
@@ -293,3 +294,55 @@ def test_a_folder_no_file_can_be_written_to_is_refused_before_the_tour_starts(
     assert caught.value.code == "not_writable" and "Nothing was changed" in str(caught.value)
     monkeypatch.undo()
     operations._require_writable(tmp_path)   # a folder that is writable passes
+
+
+
+def _probes(monkeypatch: pytest.MonkeyPatch, error: OSError | None = None) -> list[Any]:
+    """Every folder the write probe tried, and the probe made to fail with ``error``."""
+    import tempfile
+
+    tried: list[Any] = []
+    real = tempfile.TemporaryFile
+
+    def probe(*args: Any, **kwargs: Any) -> Any:
+        tried.append(kwargs.get("dir"))
+        if error is not None:
+            raise error
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(tempfile, "TemporaryFile", probe)
+    return tried
+
+
+def test_a_tour_the_view_cannot_render_yet_writes_no_probe_file(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The blocker is asked first: a warming-up retry (the dispatcher asks again) leaves
+    no file behind (#835 review r5)."""
+    tried = _probes(monkeypatch)
+    ctx = _tour_context(tmp_path)
+    ctx.workspace.capture.capture_blocker = lambda: "warming_up"
+    with pytest.raises(OperationRefused) as caught:
+        OPERATIONS["record_3d_tour"].fn(ctx, format="png", motion="held", keys=[_KEY],
+                                        file_path=str(tmp_path / "t"))
+    assert caught.value.code == "warming_up" and tried == []
+
+
+def test_a_png_tour_into_a_folder_that_exists_probes_that_folder(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    folder = tmp_path / "frames"
+    folder.mkdir()
+    tried = _probes(monkeypatch, PermissionError(13, "Access is denied"))
+    ctx = _tour_context(tmp_path)
+    ctx.workspace.capture.capture_blocker = lambda: None
+    with pytest.raises(OperationRefused) as caught:
+        OPERATIONS["record_3d_tour"].fn(ctx, format="png", motion="held", keys=[_KEY],
+                                        file_path=str(folder))
+    assert caught.value.code == "not_writable" and tried == [folder]
+
+
+def test_a_folder_that_vanished_is_reported_as_missing_not_protected(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _probes(monkeypatch, FileNotFoundError(2, "No such directory"))
+    with pytest.raises(OperationRefused) as caught:
+        operations._require_writable(tmp_path / "gone")
+    assert caught.value.code == "bad_path" and "does not exist" in str(caught.value)

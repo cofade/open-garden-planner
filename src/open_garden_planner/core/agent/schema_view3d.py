@@ -133,6 +133,12 @@ class ThreeDChange(BaseModel):
     plan_date: str | None = Field(default=None, description="The plan date now, ISO.")
     start_date: str | None = Field(default=None, description="The date before the jump, or null.")
     years_ahead: int | None = Field(default=None, description="Whole years ahead of the start date.")
+    clamped: bool | None = Field(
+        default=None,
+        description="set_3d_years_ahead: true when the jump stopped in 2999, the clock's "
+        "latest year, instead of going the full number of years (plan_date is where it "
+        "stopped), as the pane's +1/+3/+10 entries do; false otherwise; null for other "
+        "tools.")
     weather: str | None = Field(default=None, description="The weather now.")
     wildlife: bool | None = Field(default=None, description="Wildlife shows.")
     photo_mode: bool | None = Field(default=None, description="Photo mode is on.")

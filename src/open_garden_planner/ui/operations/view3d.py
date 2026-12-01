@@ -410,16 +410,18 @@ def set_3d_years_ahead(ctx: OpContext, *, years: int) -> dict[str, Any]:
                 "Nothing was changed.",
             )
         workspace.growth_back()
+        clamped = False
     else:
-        if today.year + years > MAX_PLAN_DATE.year or add_years(
-                today, years, lowest=MIN_PLAN_DATE, highest=MAX_PLAN_DATE) <= today:
+        # the +1/+3/+10 entries' own rule: the date stops at the clock's latest
+        # (``add_years(..., highest=MAX_PLAN_DATE)``), and the result says it did
+        target = add_years(today, years, lowest=MIN_PLAN_DATE, highest=MAX_PLAN_DATE)
+        if target == today:
             raise OperationRefused(
-                "date_limit",
-                f"{years} years ahead of {today.isoformat()} is past "
-                f"{MAX_PLAN_DATE.isoformat()}, the latest date the clock allows; the jump "
-                "is refused rather than cut short. Ask for fewer years. Nothing was "
-                "changed.",
+                "unchanged",
+                f"The plan date is {MAX_PLAN_DATE.isoformat()}, the latest the clock "
+                "allows, so it cannot move further ahead. Nothing was changed.",
             )
+        clamped = today.year + years > MAX_PLAN_DATE.year or target.year != today.year + years
         workspace.jump_years(years)
     now = ctx.sim_clock.plan_date
     return {
@@ -427,6 +429,7 @@ def set_3d_years_ahead(ctx: OpContext, *, years: int) -> dict[str, Any]:
         "plan_date": now.isoformat(),
         "start_date": growth.origin.isoformat() if growth.origin else None,
         "years_ahead": _years_ahead(growth.origin, now),
+        "clamped": bool(clamped),
     }
 
 
@@ -661,6 +664,12 @@ def _require_writable(folder: Path) -> None:
     try:
         with tempfile.TemporaryFile(dir=folder):
             pass
+    except FileNotFoundError:
+        raise OperationRefused(
+            "bad_path",
+            "The folder for the recording does not exist (any more). Choose a folder that "
+            "exists. Nothing was changed.",
+        ) from None
     except OSError as error:
         _LOG.info("record_3d_tour: %s is not writable (%s)", log_text(str(folder)),
                   type(error).__name__)
@@ -868,10 +877,10 @@ def record_3d_tour(
     target = _file_path(
         ctx, file_path, default_name="garden-tour.mp4" if format == "mp4" else "garden-tour",
         suffixes=(".mp4",), folder=format == "png")
-    _require_writable(target.parent)
     blocker = capture.capture_blocker()
     if blocker is not None:
-        raise _blocked(blocker)
+        raise _blocked(blocker)   # first: a warming-up retry writes no probe file
+    _require_writable(target if format == "png" and target.is_dir() else target.parent)
     pixels = shown[size]
     writer: FrameSink
     if format == "mp4":

@@ -913,15 +913,24 @@ def test_a_preview_that_moves_the_clock_refuses_years_ahead_and_a_sweep(rig: Thr
 # ── the dogfood of 5c6976c4 (#835) ──────────────────────────────────────────
 
 
-def test_a_jump_past_the_clocks_latest_date_is_refused_not_cut_short(rig: ThreeDRig) -> None:
+def test_a_jump_past_the_clocks_latest_date_stops_there_as_the_menu_does(
+        rig: ThreeDRig) -> None:
+    """The +1/+3/+10 entries stop at 2999-12-31 (``add_years(..., highest=...)``); the
+    agent's jump does the same and says so (#835 review r5: one rule for both)."""
     from datetime import datetime
 
     rig.open_by_tool()
     rig.clock.set_datetime(datetime(2995, 6, 1, 12, 0))
-    refused = rig.refusal("set_3d_years_ahead", years=10)
-    assert refused.code == "date_limit" and "2999-12-31" in str(refused)
-    assert rig.clock.plan_date == date(2995, 6, 1), "nothing moved"
-    assert rig.run("set_3d_years_ahead", years=3)["plan_date"] == "2998-06-01"
+    result = rig.run("set_3d_years_ahead", years=10)
+    assert result["clamped"] is True and result["plan_date"] == "2999-06-01"
+    assert rig.refusal("set_3d_years_ahead", years=1).code == "unchanged", "nowhere to go"
+    rig.run("set_3d_years_ahead", years=0)
+    assert rig.clock.plan_date == date(2995, 6, 1)
+    assert rig.run("set_3d_years_ahead", years=3)["clamped"] is False
+    # the pane's own entry, from the same date, ends at the same place
+    rig.run("set_3d_years_ahead", years=0)
+    rig.workspace.jump_actions[10].trigger()
+    assert rig.clock.plan_date == date(2999, 6, 1)
 
 
 def test_a_date_set_on_the_sun_clock_ends_the_years_ahead_jump(rig: ThreeDRig) -> None:
@@ -933,6 +942,25 @@ def test_a_date_set_on_the_sun_clock_ends_the_years_ahead_jump(rig: ThreeDRig) -
     assert rig.workspace.growth.origin is None
     assert rig.refusal("set_3d_years_ahead", years=0).code == "at_start"
     assert rig.clock.plan_date == date(2030, 5, 1), "years=0 did not jump back to an old date"
+
+
+def test_the_owners_date_edit_ends_the_years_ahead_jump_too(rig: ThreeDRig) -> None:
+    """The rule lives in ``GrowthJump`` (#824/#835 review r5): any writer of the plan date
+    other than the jump itself - here the sun toolbar's own path, ``SimClock.set_date`` -
+    leaves Back nothing to return to, and the Back entry is disabled."""
+    rig.open_by_tool()
+    rig.workspace.jump_actions[1].trigger()
+    growth = rig.workspace.growth
+    assert growth.origin is not None and rig.workspace.back_action.isEnabled()
+    rig.clock.set_date(date(2031, 3, 1))   # what the toolbar's date edit writes
+    assert growth.origin is None
+    assert not rig.workspace.back_action.isEnabled()
+    assert rig.refusal("set_3d_years_ahead", years=0).code == "at_start"
+    assert rig.clock.plan_date == date(2031, 3, 1)
+    # a jump's own move, and a time of day, keep it
+    rig.run("set_3d_years_ahead", years=1)
+    rig.clock.set_time_of_day(__import__("datetime").time(15, 0))
+    assert growth.origin == date(2031, 3, 1)
 
 
 def test_a_failed_recording_says_why(rig: ThreeDRig) -> None:

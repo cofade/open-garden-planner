@@ -282,11 +282,13 @@ def test_no_tool_set_active_tool_accepts_opens_a_window(
         assert opened == [], tool_type
         assert QApplication.activeModalWidget() is None, tool_type
         set_active_tool(ctx, tool="select")
-    # the instrument sees a prompt: the owner's own pick of Fillet still asks
-    window.canvas_view.set_active_tool(ToolType.FILLET)
-    qtbot.wait(5)
-    assert opened and opened[0] in ("QDialog.exec", "QInputDialog.getDouble"), opened
-    window.canvas_view.set_active_tool(ToolType.SELECT)
+    # the instrument sees a prompt: the owner's own pick of Fillet and Chamfer still asks
+    for tool_type in (ToolType.FILLET, ToolType.CHAMFER):
+        opened.clear()
+        window.canvas_view.set_active_tool(tool_type)
+        qtbot.wait(5)
+        assert opened and opened[0] in ("QDialog.exec", "QInputDialog.getDouble"), tool_type
+        window.canvas_view.set_active_tool(ToolType.SELECT)
 
 
 def test_the_toolbar_highlight_follows(window: GardenPlannerApp, ctx: OpContext) -> None:

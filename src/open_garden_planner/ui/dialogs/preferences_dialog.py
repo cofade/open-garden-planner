@@ -721,6 +721,16 @@ class PreferencesDialog(QDialog):
         self._frost_red_spin.interpretText()
         frost_orange_c = self._frost_orange_spin.value()
         frost_red_c = self._frost_red_spin.value()
+        from open_garden_planner.core.app_settings import frost_order_ok
+
+        if not frost_order_ok(frost_orange_c, frost_red_c):
+            # the agent's set_app_setting refuses the same pair (one rule, #824 review r5)
+            QMessageBox.warning(
+                self, self.tr("Preferences"),
+                self.tr("The red alert threshold must not be warmer than the orange "
+                        "warning threshold: red is the colder alert. Nothing was saved."))
+            self._frost_red_spin.setFocus()
+            return
 
         settings = get_settings()
         profile = self._profile_from_combos()
