@@ -460,8 +460,11 @@ def test_the_other_constraint_types_hold_or_refuse(ctx: OpContext, tool: str, ki
         assert symmetric(constraint, items)
     else:
         assert all_satisfied(ctx)
+    after = plan_state(ctx)
     ctx.command_manager.undo()
     assert plan_state(ctx)[:2] == before[:2]
+    ctx.command_manager.redo()
+    assert plan_state(ctx)[:2] == after[:2], "one redo gives back the plan after the call"
 
 
 #: What each (tool, type) does: "ok" (the constraint holds after one step) or a code.
@@ -522,7 +525,8 @@ def _square(ctx: OpContext) -> Any:
 
 def _holds_or_refused(ctx: OpContext, call: Any, *, expect: str) -> None:
     """``expect`` "ok": one step, every constraint holds, one undo restores the plan;
-    otherwise the refusal code, with the plan and both stacks untouched."""
+    one redo gives back the post-call plan; otherwise the refusal code, with the plan
+    and both stacks untouched."""
     before, depth = plan_state(ctx), ctx.command_manager.undo_depth
     if expect != "ok":
         with pytest.raises(OperationRefused) as caught:
@@ -533,8 +537,12 @@ def _holds_or_refused(ctx: OpContext, call: Any, *, expect: str) -> None:
     call()
     assert ctx.command_manager.undo_depth == depth + 1
     assert all_satisfied(ctx)
+    after = plan_state(ctx)
     ctx.command_manager.undo()
     assert plan_state(ctx)[:2] == before[:2]
+    ctx.command_manager.redo()
+    assert plan_state(ctx)[:2] == after[:2], "one redo gives back the plan after the call"
+    assert all_satisfied(ctx)
 
 
 def test_an_edge_length_survives_its_edge_turning_past_45_degrees(ctx: OpContext) -> None:
@@ -1097,8 +1105,12 @@ def test_set_species_on_a_fresh_h_or_v_constrained_plant(
     assert first.metadata.get("plant_species") is not None
     assert ctx.command_manager.undo_depth == depth + 1
     assert all_satisfied(ctx)
+    after = plan_state(ctx)
     ctx.command_manager.undo()
     assert plan_state(ctx)[:2] == before[:2]
+    ctx.command_manager.redo()
+    assert plan_state(ctx)[:2] == after[:2], "one redo gives back the plan after the call"
+    assert all_satisfied(ctx)
 
 
 @pytest.mark.parametrize("kind", ["HORIZONTAL", "VERTICAL"])
@@ -1131,8 +1143,12 @@ def test_set_species_moves_a_partner_held_to_the_plants_edge(ctx: OpContext, kin
     assert str(partner.item_id) in moved_ids(result)
     assert ctx.command_manager.undo_depth == depth + 1
     assert all_satisfied(ctx)
+    after = plan_state(ctx)
     ctx.command_manager.undo()
     assert plan_state(ctx)[:2] == before[:2]
+    ctx.command_manager.redo()
+    assert plan_state(ctx)[:2] == after[:2], "one redo gives back the plant and partner"
+    assert all_satisfied(ctx)
 
 
 def test_the_gui_species_undo_is_exact(ctx: OpContext, qtbot: Any) -> None:
@@ -1158,5 +1174,8 @@ def test_the_gui_species_undo_is_exact(ctx: OpContext, qtbot: Any) -> None:
     assert record is not None
     panel._apply_species_to_item(plant, merge_calendar_data(dict(record)))
     assert plant.radius == pytest.approx(45.0)
+    after = plan_state(ctx)
     ctx.command_manager.undo()
     assert plan_state(ctx)[:2] == before[:2]
+    ctx.command_manager.redo()
+    assert plan_state(ctx)[:2] == after[:2], "one redo gives back the plan after the call"
