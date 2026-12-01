@@ -116,6 +116,24 @@ def test_check_mermaid_catches_unmatched_closer_dangling_edge_and_tab_header(tmp
     assert check_mermaid.check_docs(tmp_path) == []
 
     acc_ok.unlink()
+    reserved = tmp_path / "reserved.md"
+    reserved.write_text(
+        "```mermaid\nsequenceDiagram\n    participant Links as BedMembershipChange\n    Command->>Links: reconcile\n```\n",
+        encoding="utf-8",
+    )
+    reserved_errs = check_mermaid.check_docs(tmp_path)
+    assert len(reserved_errs) == 2
+    assert all("reserved Mermaid keyword" in err.message for err in reserved_errs)
+
+    reserved.unlink()
+    else_colon = tmp_path / "else_colon.md"
+    else_colon.write_text(
+        "```mermaid\nsequenceDiagram\n    alt ok\n        A->>B: hi\n    else:\n        B->>A: bye\n    end\n```\n",
+        encoding="utf-8",
+    )
+    assert any("unrecognized sequenceDiagram statement" in err.message for err in check_mermaid.check_docs(tmp_path))
+
+    else_colon.unlink()
     tabbed = tmp_path / "tabbed.md"
     tabbed.write_text("```mermaid\nflowchart\tTD\n    A[Render\n```\n", encoding="utf-8")
     assert any("unterminated delimiter" in err.message for err in check_mermaid.check_docs(tmp_path))

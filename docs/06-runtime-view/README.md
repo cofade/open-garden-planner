@@ -1204,17 +1204,17 @@ sequenceDiagram
     participant View as CanvasView
     participant Solver as Constraint graph
     participant Command as RotateItemCommand
-    participant Links as BedMembershipChange
+    participant ItemLinks as BedMembershipChange
     User->>View: drag rotation handle
     View->>Solver: solve with rotated item pinned
     Solver-->>View: partner translations and vertex corrections
     View->>View: carry only unconstrained bed children
     User->>View: release
     View->>Command: register angle and all partner corrections
-    Command->>Links: reconcile affected plant links
+    Command->>ItemLinks: reconcile affected plant links
     User->>Command: undo
     Command->>Command: restore all recorded geometry
-    Command->>Links: restore recorded links
+    Command->>ItemLinks: restore recorded links
 ```
 
 A returned-to-start angle still records partner changes. A gesture with no

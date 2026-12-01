@@ -29,9 +29,17 @@ _VALID_HEADER = re.compile(
 )
 
 _SEQ_BLOCK_OPEN = re.compile(
-    r"^(?:alt|opt|loop|par|rect|critical|break|box)\b"
+    r"^(alt|opt|loop|par|rect|critical|break|box)(?:\s|$)"
 )
-_SEQ_BLOCK_MID = re.compile(r"^(?:else|and|option)\b")
+_SEQ_BLOCK_MID = re.compile(r"^(else|and|option)(?:\s|$)")
+_SEQ_RESERVED_IDS = frozenset({
+    "link", "links", "properties", "details", "end", "else", "and", "option",
+    "alt", "opt", "loop", "par", "rect", "critical", "break", "box", "note",
+    "participant", "actor", "activate", "deactivate", "autonumber",
+})
+_SEQ_PARTICIPANT_DECL = re.compile(
+    r"^(?:create\s+)?(?:participant|actor)\s+([^\s:]+)", re.IGNORECASE
+)
 _SEQ_KEYWORD_STMT = re.compile(
     r"^(?:participant\s+\S|actor\s+\S|create\s+(?:participant|actor)\s+\S"
     r"|destroy\s+\S|activate\s+\S|deactivate\s+\S|autonumber\b"
@@ -41,7 +49,7 @@ _SEQ_KEYWORD_STMT = re.compile(
 )
 _SEQ_NOTE_STMT = re.compile(r"^Note\s+(?:right of|left of|over)\s+.+?:", re.IGNORECASE)
 _SEQ_MSG_STMT = re.compile(
-    r"^[^:\s][^:]*?(?:<<-->>|<<->>|-->>|->>|-->|->|--x|-x|--\)|-\))[+-]?\s*[^:\s][^:]*?:"
+    r"^([^:\s][^:]*?)\s*(?:<<-->>|<<->>|-->>|->>|-->|->|--x|-x|--\)|-\))[+-]?\s*([^:\s][^:]*?)\s*:"
 )
 _HTML_ENTITY = re.compile(r"&[A-Za-z]+;|#\d+;|#x[0-9A-Fa-f]+;")
 # Flowchart node shapes with unquoted labels (first char inside delimiter is not '"')
@@ -132,10 +140,12 @@ def check_block(path: Path, start_line: int, body: list[tuple[int, str]]) -> lis
                         "unescaped ';' in sequenceDiagram (Mermaid treats ';' as a statement separator; use ',' or '#59;')",
                     )
                 )
-            if _SEQ_BLOCK_OPEN.match(stripped):
-                block_stack.append(stripped.split()[0])
-            elif _SEQ_BLOCK_MID.match(stripped):
-                kw = stripped.split()[0]
+            open_match = _SEQ_BLOCK_OPEN.match(stripped)
+            mid_match = _SEQ_BLOCK_MID.match(stripped)
+            if open_match:
+                block_stack.append(open_match.group(1))
+            elif mid_match:
+                kw = mid_match.group(1)
                 expected_owner = _SEQ_BLOCK_MID_OWNER[kw]
                 if not block_stack:
                     errors.append(
@@ -156,14 +166,34 @@ def check_block(path: Path, start_line: int, body: list[tuple[int, str]]) -> lis
                     block_stack.pop()
             elif stripped.startswith("Note ") and ":" not in stripped:
                 errors.append(MermaidError(path, ln, "Note statement missing ':'"))
-            elif not (
-                _SEQ_KEYWORD_STMT.match(stripped)
-                or _SEQ_NOTE_STMT.match(stripped)
-                or _SEQ_MSG_STMT.match(stripped)
-            ):
-                errors.append(
-                    MermaidError(path, ln, f"unrecognized sequenceDiagram statement: {stripped!r}")
-                )
+            else:
+                msg_match = _SEQ_MSG_STMT.match(stripped)
+                part_match = _SEQ_PARTICIPANT_DECL.match(stripped)
+                if part_match and part_match.group(1).lower() in _SEQ_RESERVED_IDS:
+                    errors.append(
+                        MermaidError(
+                            path,
+                            ln,
+                            f"reserved Mermaid keyword {part_match.group(1)!r} cannot be used as a participant ID",
+                        )
+                    )
+                elif msg_match:
+                    for endpoint in (msg_match.group(1).strip(), msg_match.group(2).strip()):
+                        if endpoint.lower() in _SEQ_RESERVED_IDS:
+                            errors.append(
+                                MermaidError(
+                                    path,
+                                    ln,
+                                    f"reserved Mermaid keyword {endpoint!r} cannot be used as a sequence participant ID",
+                                )
+                            )
+                elif not (
+                    _SEQ_KEYWORD_STMT.match(stripped)
+                    or _SEQ_NOTE_STMT.match(stripped)
+                ):
+                    errors.append(
+                        MermaidError(path, ln, f"unrecognized sequenceDiagram statement: {stripped!r}")
+                    )
         elif is_flowchart:
             if stripped.startswith("subgraph ") or stripped == "subgraph":
                 block_stack.append("subgraph")
