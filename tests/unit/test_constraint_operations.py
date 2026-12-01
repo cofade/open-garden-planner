@@ -731,3 +731,22 @@ def test_a_curve_can_still_be_locked(ctx: OpContext, curve: str) -> None:
     assert ctx.command_manager.undo_depth == depth + 1
     [record] = ops.list_constraints(ctx, item_id=target)["constraints"]
     assert record["constraint_type"] == "FIXED"
+
+
+@pytest.mark.parametrize("curve", ["arc", "bezier"])
+def test_a_locked_curve_reports_its_position_and_is_satisfied(ctx: OpContext, curve: str) -> None:
+    """The live re-dogfood: a locked arc or Bezier curve listed ``satisfied: false``, while
+    a locked rectangle listed true. The satisfied test resolved the lock's CENTER anchor
+    through the dimension lines, which find only garden and construction items. The lock
+    holds, and its target is the curve's pos() (its geometry is local to it, so a curve
+    drawn in place sits at pos (0, 0); here it was moved first)."""
+    target = _arc(ctx) if curve == "arc" else _bezier(ctx)
+    item = next(i for i in ctx.scene.items() if str(getattr(i, "item_id", "")) == target)
+    item.setPos(150.0, 80.0)
+    ops.lock_object_position(ctx, item_id=target)
+    [record] = ops.list_constraints(ctx, item_id=target)["constraints"]
+    assert (record["target_x"], record["target_y"]) == (150.0, 80.0)
+    assert record["satisfied"] is True
+    rect = _rect(ctx, 1200.0, 800.0)
+    ops.lock_object_position(ctx, item_id=rect)
+    assert all(r["satisfied"] for r in ops.list_constraints(ctx)["constraints"])

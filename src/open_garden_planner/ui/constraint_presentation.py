@@ -145,6 +145,14 @@ def constraint_satisfied(scene: CanvasScene | None, constraint: Constraint) -> b
     if scene is None:
         return False
 
+    if constraint.constraint_type == ConstraintType.FIXED:
+        # A lock holds while its object is on the plan: the solver pins it at its stored
+        # pos() (``target_x/target_y``). Asked before the anchors, which the dimension
+        # lines resolve for garden and construction items only, so a locked arc or
+        # Bezier curve read as unsatisfied (#819 review).
+        item_id = constraint.anchor_a.item_id
+        return any(getattr(item, "item_id", None) == item_id for item in scene.items())
+
     dlm = scene.dimension_line_manager
     # A satisfaction check must NOT accept the dimension-line centre
     # fallback: a converted shape would read as satisfied at its centre.
@@ -239,10 +247,6 @@ def constraint_satisfied(scene: CanvasScene | None, constraint: Constraint) -> b
         if dim_a is None or dim_b is None:
             return False
         return bool(abs(dim_a - dim_b) < 1.0)
-
-    if constraint.constraint_type == ConstraintType.FIXED:
-        # FIXED is always considered satisfied (the solver enforces it)
-        return True
 
     if constraint.constraint_type == ConstraintType.HORIZONTAL_DISTANCE:
         return bool(abs(abs(pos_b.x() - pos_a.x()) - constraint.target_distance) < 1.0)
