@@ -26,7 +26,10 @@ from PyQt6.QtWidgets import (
 
 from open_garden_planner.core.plan_timeline import month_number
 from open_garden_planner.core.sim_clock import MAX_PLAN_DATE, MIN_PLAN_DATE, SimClock
-from open_garden_planner.ui.widgets.sun_sim_toolbar import SunSimToolbar
+from open_garden_planner.ui.widgets.sun_sim_toolbar import (
+    SunSimToolbar,
+    wire_toolbar_to_clock,
+)
 from tests.integration.test_view3d_workspace import build_app3d
 
 
@@ -53,11 +56,7 @@ class PlanAndSun:
         qtbot.addWidget(self._host)
         self._sun_toolbar = SunSimToolbar(self._host)
         self._host.addToolBar(self._sun_toolbar)
-        self._sun_toolbar.set_datetime_local(self._sim_clock.wall)
-        self._sun_toolbar.datetime_changed.connect(self._sim_clock.set_datetime)
-        self._sun_toolbar.date_requested.connect(self._sim_clock.set_date)
-        self._sim_clock.instant_changed.connect(
-            lambda change: self._sun_toolbar.set_datetime_local(change.current.wall))
+        wire_toolbar_to_clock(self._sun_toolbar, self._sim_clock)
         self._host.show()
         qtbot.waitExposed(self._host)
 

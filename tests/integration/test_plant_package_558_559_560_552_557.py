@@ -105,9 +105,9 @@ def test_fixed_lock_refuses_panel_move_and_unlock_allows_it(
     assert rect.pos() == before
     assert manager.undo_depth == steps
     # The refused values are restored on the widgets, not left visible.
-    pinned = rect.mapToScene(rect.boundingRect().topLeft())
-    assert x_spin.value() == pinned.x()
-    assert y_spin.value() == pinned.y()
+    pinned_x, pinned_y = props._position_xy(rect)
+    assert x_spin.value() == pinned_x
+    assert y_spin.value() == pinned_y
 
     # Unlock (its own undo step), then the panel moves again.
     menu2 = QMenu()
@@ -755,12 +755,12 @@ def test_the_panel_constrained_move_keeps_a_group_child_local_delta(
     )
     before_group = QPointF(group.scenePos())
     before_plant = QPointF(plant.scenePos())
-    old_top_left = group.mapToScene(group.boundingRect().topLeft())
+    old_x, old_y = props._position_xy(group)
     x_spin, y_spin = QDoubleSpinBox(), QDoubleSpinBox()
     for spin in (x_spin, y_spin):
         spin.setRange(-10000.0, 10000.0)
-    x_spin.setValue(old_top_left.x() + 50.0)
-    y_spin.setValue(old_top_left.y())
+    x_spin.setValue(old_x + 50.0)
+    y_spin.setValue(old_y)
 
     props._on_position_changed(group, x_spin, y_spin)
 

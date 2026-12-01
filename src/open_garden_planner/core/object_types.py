@@ -834,7 +834,9 @@ def get_valid_types_for_shape(
             ObjectType.GARAGE_SHED,
             ObjectType.GREENHOUSE,
             ObjectType.GARDEN_BED,
-            ObjectType.HEDGE_SECTION,
+            # HEDGE_SECTION is legacy: loading migrates rectangle HEDGE_SECTION
+            # records to HEDGE_POLYGON polygons, so rectangles may not be
+            # retyped to HEDGE_SECTION (#1115).
             ObjectType.TABLE_RECTANGULAR,
             ObjectType.CHAIR,
             ObjectType.BENCH,

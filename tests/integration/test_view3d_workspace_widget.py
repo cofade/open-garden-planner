@@ -31,6 +31,7 @@ from open_garden_planner.core.commands import (
 )
 from open_garden_planner.core.object_height import METADATA_KEY
 from open_garden_planner.core.object_types import ObjectType
+from open_garden_planner.core.plan_time import plan_timezone
 from open_garden_planner.core.scene3d import RecordingSink
 from open_garden_planner.core.scene3d.camera import FOV_DEG, Bounds, opening_pose
 from open_garden_planner.core.sim_clock import SimClock
@@ -235,7 +236,7 @@ class Bench:
                  location: Any = None, north: Any = None) -> None:
         self.view, self.qtbot, self.folder = view, qtbot, folder
         self.scene, self.commands = view.scene(), view.command_manager
-        self.clock = SimClock(NOON)
+        self.clock = SimClock(NOON, tz=plan_timezone(location))
         self.hosts: list[FakeHost] = []
         self.sinks: list[RecordingSink] = []
         self.factory_calls: list[bool] = []
@@ -935,6 +936,7 @@ def test_no_steady_path_takes_a_frame_from_the_live_view(
     assert host.frames_taken == []
 
 
+@pytest.mark.guard
 def test_the_workspaces_modules_never_ask_a_host_for_a_frame() -> None:
     """The same rule, read from the source: not one call of a frame-taking method in the
     modules of the workspace — but ONE, allowed by name and by place (L1.8): the click

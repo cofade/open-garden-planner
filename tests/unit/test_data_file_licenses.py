@@ -11,6 +11,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 DATA_DIR = Path(__file__).parent.parent.parent / "src" / "open_garden_planner" / "resources" / "data"
 
 # Files that must have license + attribution
@@ -53,5 +55,6 @@ class TestDataFileLicenses:
             spdx = data["license"]["spdx"]
             assert spdx == "CC-BY-SA-4.0", f"{filename} has unexpected SPDX: {spdx}"
 
+    @pytest.mark.guard
     def test_provenance_md_exists(self) -> None:
         assert (DATA_DIR / "PROVENANCE.md").exists(), "Missing PROVENANCE.md"

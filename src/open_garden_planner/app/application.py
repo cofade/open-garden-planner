@@ -2356,11 +2356,8 @@ class GardenPlannerApp(QMainWindow):
         self.addToolBarBreak()
         self.addToolBar(self._sun_toolbar)
         self._sun_toolbar.setVisible(True)
-        # The toolbar is a view of the clock: it shows the clock's wall time
-        # (it seeded its own "now" — the clock wins) and writes user edits back.
-        self._sun_toolbar.set_datetime_local(self._sim_clock.wall)
-        self._sun_toolbar.datetime_changed.connect(self._on_sun_sim_datetime)
-        self._sun_toolbar.date_requested.connect(self._sim_clock.set_date)
+        # Toolbar-to-clock wiring runs via wire_toolbar_to_clock below (after
+        # _sun_controller subscribes to instant_changed, #1102).
         self._sun_toolbar.location_requested.connect(self._on_set_location)
         self._sun_toolbar.animation_toggled.connect(self._on_sun_animation_toggled)
         self._date_diagnostics_deferred = False
@@ -2402,9 +2399,10 @@ class GardenPlannerApp(QMainWindow):
         # Through connect_qobject (L1.3, ADR-053 addendum): every QObject on the
         # clock is disconnected when Qt destroys it, not only when Python does.
         from open_garden_planner.ui.sim_clock_subscription import connect_qobject
+        from open_garden_planner.ui.widgets.sun_sim_toolbar import wire_toolbar_to_clock
 
         connect_qobject(self._sim_clock.date_changed, self._on_sim_date_changed)
-        connect_qobject(self._sim_clock.instant_changed, self._on_sim_instant_changed)
+        wire_toolbar_to_clock(self._sun_toolbar, self._sim_clock)
 
         from open_garden_planner.ui.live_sun_map import LiveSunMap
         from open_garden_planner.ui.sun_export_gate import SunExportGate

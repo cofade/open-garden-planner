@@ -29,9 +29,9 @@ SUPPORT = "tests.integration.quick3d_render_support"
 #: A render-tier file imports one of these from the support module.
 TIER_NAMES = frozenset({"render_tier", "render_tier_skip_reason"})
 #: A name or string key in a PARALLEL test's comparison that reads like a time, a rate or
-#: a memory figure. The issue's pattern, with ``_ms`` / ``_s`` / ``ms`` anchored at the
-#: end of the token: unanchored, ``_s`` matched every ``_size`` and ``_share``.
-TIMING = re.compile(r"(?:_ms|_s|ms)$|p95|median|fps|mb_per_cycle|slope|stall|wait")
+#: a memory figure. ``ms`` matches only as a whole token or after an underscore (#1085),
+#: and ``_s`` is anchored at the end, so ``items``, ``seams`` and ``_size`` are never hit.
+TIMING = re.compile(r"(?:^|_)ms$|_s$|p95|median|fps|mb_per_cycle|slope|stall|wait")
 
 ALONE: dict[str, set[str]] = {
     "tests/integration/test_agent_render_while_planned_render.py": {
@@ -416,30 +416,6 @@ STRUCTURAL_OK: dict[str, tuple[frozenset[str], str]] = {
             "stream['mbit_s'] > 0.0",
             "video['duration_ms'] == 2000",
         }), "the video's own duration (frames at 30 fps) and its bitrate, read from the file"),
-    "tests/integration/test_quick3d_render.py::test_an_engine_call_that_fails_mid_transaction_is_recovered_by_reset":
-        (frozenset({
-            "reset['sink_items'] == []",
-            "{name: pick['hit'] for name, pick in after['picks'].items()} == {'a': 'a', 'b': 'b', 'c': 'c', 'd': 'd'}",
-        }), "items are dictionary views and the sink's item list"),
-    "tests/integration/test_quick3d_render.py::test_every_material_kind_renders_with_its_tint":
-        (frozenset({
-            "info['items'] == 6",
-        }), "items counts the scenario's items"),
-    "tests/integration/test_scene3d_ground_render.py::test_the_offscreen_path_shows_the_baked_ground":
-        (frozenset({
-            "whole['items'] == 98",
-        }), "items counts the plan's records in the frame"),
-    "tests/integration/test_scene3d_ground_render.py::test_low_along_a_border_the_lawn_has_no_line":
-        (frozenset({
-            "dips['ground_seams'] < 4.0",
-        }), "ground_seams names the seam scenario; the value is a luma dip"),
-    "tests/integration/test_scene3d_ground_render.py::test_bare_ground_in_tiles_is_the_bare_rectangles_colour":
-        (frozenset({
-            "seams['bare_rectangle']['ground_tiled'] is False",
-            "seams['bare_rectangle']['tiles_in_scene'] == 0",
-            "seams['bare_tiles']['ground_tiled'] is True",
-            "seams['bare_tiles']['tiles_in_scene'] == 6",
-        }), "seams is the seam scenario's answers: tile counts and flags"),
     "tests/integration/test_view3d_foliage_render.py::test_at_rest_nothing_moves_and_the_woods_shader_shows_nothing":
         (frozenset({
             "max(still_data[subject]['fps30']['change']) == 0.0",
@@ -449,10 +425,6 @@ STRUCTURAL_OK: dict[str, tuple[frozenset[str], str]] = {
             'freqs > fps / 3.0',
             'power[freqs > fps / 3.0].sum() <= 0.01 * power.sum()',
         }), "fps is the frame-index rate the driver steps, not a measured frame rate"),
-    "tests/integration/test_view3d_selection_render.py::test_a_real_click_in_the_3d_window_selects_on_the_canvas_what_the_ray_meets":
-        (frozenset({
-            'len(items) >= 10',
-        }), "items is the set of picked plan items"),
 }
 
 
@@ -742,9 +714,11 @@ def test_control_4_a_timing_assert_in_a_parallel_test_fails() -> None:
         planted = source + "    assert result['elapsed_ms'] < 50\n"
         found = _check(planted, set(), {"test_quick"}, allowed)
         assert any(line.startswith("4:") and "elapsed_ms" in line for line in found), found
-    # not a comparison, or not a timing word: no finding
+    # not a comparison, or not a timing word: no finding (#1085: items/seams end in 'ms'
+    # but are not millisecond tokens)
     for body in ("assert run['taken_size'] == run['size']", "assert run['changed_share'] < 0.1",
-                 "assert run['settled']"):
+                 "assert run['settled']", "assert info['items'] == 6",
+                 "assert dips['ground_seams'] < 4.0", "assert len(items) >= 10"):
         source = _HEAD + f"def test_plain(run):\n    {body}\n"
         assert _check(source, set(), {"test_plain"}) == [], body
     stale = _check(_CLEAN, {"test_fast"}, {"test_draws"}, {f"{_FILE}::test_elsewhere": (frozenset({"x['a_ms'] < 1"}), "gone")})

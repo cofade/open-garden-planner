@@ -236,6 +236,7 @@ def test_the_memory_soak_runs_its_child_with_the_products_random_hash_seed(
     "workspace_gate_hook.py", "workspace_gate_child.py", "workspace_gate_measure.py",
     "test_view3d_default_render.py", "workspace_default_measure.py",
 ])
+@pytest.mark.guard
 def test_every_child_of_the_workspace_tests_gets_its_environment_from_the_helper(name: str) -> None:
     """The engine story's rule (``child_environment_problems``), held here too: no child
     is ever handed the developer's own environment, data or profile."""

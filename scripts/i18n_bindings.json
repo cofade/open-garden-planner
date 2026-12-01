@@ -10,6 +10,13 @@
         "display_name"
       ]
     },
+    "gravel_colors": {
+      "file": "core/fill_patterns.py",
+      "context": "PropertiesPanel",
+      "symbol": "GRAVEL_COLORS",
+      "selector": "call:QT_TRANSLATE_NOOP:1",
+      "scope": ""
+    },
     "paths": {
       "file": "core/object_types.py",
       "context": "PathFenceStyle",
@@ -527,6 +534,15 @@
       "context": "TaskText",
       "sources": [
         "task_text"
+      ]
+    },
+    {
+      "file": "core/fill_patterns.py",
+      "scope": "gravel_color_display_name",
+      "expression": "name",
+      "context": "PropertiesPanel",
+      "sources": [
+        "gravel_colors"
       ]
     }
   ],

@@ -98,6 +98,7 @@ class TestPreviewOutranksBed:
             assert all(p.zValue() > bed.zValue() for p in previews)
 
 
+@pytest.mark.guard
 def test_preview_band_constants_match_the_source() -> None:
     """Drift guard: every preview-building module is either in the band or has
     its own established one.

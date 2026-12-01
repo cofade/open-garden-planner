@@ -1974,3 +1974,18 @@ class TestOneCasterWalk:
         assert controller.recompute_count == count + 4  # … and nothing recomputed
         assert tip() == pytest.approx((38.0 + 60.0) / tan_a, abs=0.01)  # the overlay: still 40 cm
         controller.set_enabled(False)
+
+
+WARM_REASON = (
+    "parses src/ Python files once for this module's AST guards so lazy AST parsing "
+    "in source_index.warm() (#1106) stays within the per-test duration budget"
+)
+
+
+def warm_shared_caches() -> None:
+    """Pre-parse src/ ASTs scanned by this module's guards (#1059, #1106)."""
+    for path in source_index.files("src"):
+        try:
+            source_index.tree(path)
+        except (SyntaxError, UnicodeDecodeError, ValueError):
+            continue

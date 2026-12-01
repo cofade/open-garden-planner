@@ -3854,15 +3854,16 @@ differs from the harness fails.
 
 **The sun-stepping logic** (`tests/integration/test_plan_sun_stepping.py`). The
 date and time fields step inside `SunSimToolbar`; the window only connects the
-toolbar to the session `SimClock`. The harness `PlanAndSun` builds both and
-makes the connections of `application.py`:
+toolbar to the session `SimClock`. Both `application.py` and the harness
+`PlanAndSun` call `wire_toolbar_to_clock(toolbar, clock)` in
+`ui/widgets/sun_sim_toolbar.py` (#1102), which makes every toolbar-to-clock
+connection in one place:
 
-- `toolbar.set_datetime_local(clock.wall)` once, as the window does after it
-  builds the toolbar;
-- `toolbar.datetime_changed` to `clock.set_datetime` (the window's
-  `_on_sun_sim_datetime`) and `toolbar.date_requested` to `clock.set_date`;
-- `clock.instant_changed` to `toolbar.set_datetime_local(change.current.wall)`
-  (the window's `_on_sim_instant_changed`).
+- `toolbar.set_datetime_local(clock.wall)` once;
+- `toolbar.datetime_changed` to `clock.set_datetime` and `toolbar.date_requested`
+  to `clock.set_date`;
+- `clock.instant_changed` to `toolbar._on_sim_instant_changed` through
+  `connect_qobject`.
 
 It does not reproduce two things. The window builds the toolbar with
 `scene=` (the scene's `timeline_changed` refreshes the month slider and the button
@@ -3877,10 +3878,9 @@ The toolbar sits in a shown `QMainWindow`, so focus and key delivery are real.
 The harness uses the window's attribute names (`_sim_clock`, `_sun_toolbar`), so
 one test body runs on either object. Each `test_*_in_the_main_window` test calls
 one parametrised body with the real window (`build_app3d`), and the spin-button
-test runs only there. The window tests catch a drift only for a behaviour that
-has a window case: if you add a connection between the toolbar and the clock in
-`application.py`, add it to `PlanAndSun` and give it a window case (#1102 would
-make both call one wiring function).
+test runs only there. Because `application.py` and `PlanAndSun` share
+`wire_toolbar_to_clock`, any new toolbar-to-clock connection reaches both
+automatically (#1102).
 
 **An opened example** (`tests/integration/test_example_plans.py`). A test that
 reads only the scene and the project manager after the load uses `ExamplePlan`:

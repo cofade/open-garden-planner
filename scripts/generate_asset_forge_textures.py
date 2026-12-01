@@ -735,11 +735,17 @@ def _pack_stones(rng: random.Random, classes: list[tuple[int, float, float]],
 
 def generate_gravel(rng: random.Random) -> Image.Image:
     """Arizona gravel (decomposed granite / river rock): packed, rounded stones
-    of three sizes in tans, rust, greys and pink granite, each with its own
-    rim -> crown shading and a small highlight, dark contact shadows in the
+    of four size classes in tans, rust, greys and pink granite, each with its
+    own rim -> crown shading and a small highlight, dark contact shadows in the
     gaps between them and loose fines in the cracks. The stones differ in
     LIGHTNESS as well as hue, so the luminance-map tint (#502) still shows
-    stones, not a flat colour."""
+    stones, not a flat colour.
+
+    Metric scale (#1118): the 512-px detail tile covers 256 cm (2 px/cm,
+    1 px = 0.5 cm), so the four radius classes (1.0–1.5, 1.7–2.6, 2.8–4.2,
+    4.6–6.6 px) correspond to stone diameters of 1.0–1.5 cm (fine pea gravel),
+    1.7–2.6 cm (standard 20 mm garden gravel), 2.8–4.2 cm (coarse pebbles)
+    and 4.6–6.6 cm (occasional accent cobbles)."""
     gap_col = (74, 64, 56)
     t = Tile((118, 104, 88))
     t.mottle(rng, 5, 3, 0.10)

@@ -105,6 +105,7 @@ def test_version_sync_cli_rejects_inputs_before_writing(tmp_path: Path, tag: str
     assert list(tmp_path.iterdir()) == []
 
 
+@pytest.mark.guard
 def test_protection_cli_reads_fixture_and_never_mutates(tmp_path: Path) -> None:
     payload = ROOT / "quality/master-protection.json"
     response = tmp_path / "response.json"

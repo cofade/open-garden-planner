@@ -77,6 +77,7 @@ class TestRegistry:
                 continue
             assert pattern in _TEXTURE_FILES, pattern.name
 
+    @pytest.mark.guard
     def test_legacy_qt_generator_is_gone(self) -> None:
         """One generator, one contract (#309): the Qt-painted script must not
         come back as a second, ungated source of textures."""

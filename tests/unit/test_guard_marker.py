@@ -118,6 +118,12 @@ NOT_A_GUARD: dict[str, str] = {
     "tests/integration/test_view3d_workspace.py::test_a_replaced_document_reaches_the_workspace_through_the_scenes_signal_alone": "hands the helper a tmp_path tree",
     "tests/integration/test_workspace_gate.py::test_the_guard_refuses_a_store_under_any_other_organisation": "hands the helper a tmp_path tree",
     "tests/unit/test_plant_art_mutation_script.py::test_run_reports_what_pytest_did": "hands the helper a tmp_path tree",
+    "tests/unit/test_scene3d_builders_mutation_script.py::test_only_exit_code_1_with_a_failed_test_is_a_kill": "hands the helper a tmp_path tree",
+    "tests/unit/test_scene3d_builders_mutation_script.py::test_a_run_that_is_not_all_kills_fails_the_script": "hands the helper a tmp_path tree",
+    "tests/unit/test_scene3d_builders_mutation_script.py::test_it_refuses_a_dirty_tree": "hands the helper a tmp_path tree",
+    "tests/unit/test_scene3d_builders_mutation_script.py::test_a_restore_that_fails_for_a_moment_is_tried_again": "hands the helper a tmp_path tree",
+    "tests/unit/test_scene3d_mutation_script.py::test_only_failed_tests_count_as_a_kill": "hands the helper a tmp_path tree",
+    "tests/unit/test_scene3d_mutation_script.py::test_a_broken_run_fails_the_script": "hands the helper a tmp_path tree",
     "tests/unit/test_quick3d_boundary.py::test_importing_the_package_is_free": "hands the helper a tmp_path tree",
     "tests/integration/test_distribution_inventory_pipeline.py::test_pipeline_generates_and_verifies_a_bundle": "hands the helper a tmp_path tree",
     "tests/integration/test_distribution_inventory_pipeline.py::test_pipeline_fails_closed_on_lock_drift": "hands the helper a tmp_path tree",
@@ -243,25 +249,120 @@ DOCUMENT = re.compile(
     r"(\.(md|ya?ml|toml|py)$)|(^|/)(docs|\.github|\.claude|\.agents|\.codex)(/|$)")
 
 
-def _repository_receiver(node: ast.AST) -> bool:
-    """A module constant (``ROOT``, ``DOCS``) or ``Path("literal")`` in the receiver."""
+#: Parameter names in helper modules (``scripts/``, ``installer/``, ``tests/``)
+#: that carry a repository root (#1096).
+_ROOT_PARAM_NAMES = frozenset({"root", "repo", "repo_root", "project_root"})
+
+
+def _is_file_path_expr(node: ast.AST) -> bool:
+    """True when *node* builds a path from ``__file__`` (e.g. ``Path(__file__).resolve().parents[2]``)."""
+    return any(isinstance(c, ast.Name) and c.id == "__file__" for c in ast.walk(node))
+
+
+def _repository_receiver(node: ast.AST, local_roots: set[str] | None = None) -> bool:
+    """A module constant (``ROOT``, ``DOCS``), ``Path("literal")``, or a local root (#1096)."""
     for child in ast.walk(node):
-        if isinstance(child, ast.Name) and child.id.isupper() and len(child.id) > 1:
-            return True
+        if isinstance(child, ast.Name):
+            if child.id.isupper() and len(child.id) > 1:
+                return True
+            if local_roots and child.id in local_roots:
+                return True
         if (isinstance(child, ast.Call) and getattr(child.func, "id", "") == "Path"
                 and child.args and isinstance(child.args[0], ast.Constant)):
             return True
     return False
 
 
-def _is_walk(node: ast.AST) -> bool:
+def _is_path_root_expr(node: ast.AST, local_roots: set[str]) -> bool:
+    """True when *node* is a repository-rooted path expression (not e.g. ``SimClock(NOON)``)."""
+    if _is_file_path_expr(node):
+        return True
+    if isinstance(node, ast.Name):
+        return (node.id.isupper() and len(node.id) > 1) or node.id in local_roots
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
+        return _is_path_root_expr(node.left, local_roots)
+    if isinstance(node, ast.Call):
+        func = node.func
+        if isinstance(func, ast.Name) and func.id == "Path" and node.args:
+            return isinstance(node.args[0], ast.Constant) or _is_path_root_expr(node.args[0], local_roots)
+        if isinstance(func, ast.Attribute) and func.attr in {"resolve", "parent"}:
+            return _is_path_root_expr(func.value, local_roots)
+    if isinstance(node, ast.Attribute) and node.attr in {"parent", "parents"}:
+        return _is_path_root_expr(node.value, local_roots)
+    if isinstance(node, ast.Subscript):
+        return _is_path_root_expr(node.value, local_roots)
+    return False
+
+
+def _target_names(target: ast.AST) -> list[str]:
+    """Plain local variable names bound by *target* (never attributes like ``self.x``)."""
+    if isinstance(target, ast.Name):
+        return [target.id] if not target.id.isupper() else []
+    if isinstance(target, ast.Tuple | ast.List):
+        out: list[str] = []
+        for elt in target.elts:
+            out.extend(_target_names(elt))
+        return out
+    return []
+
+
+def _local_roots(
+    node: ast.AST,
+    nodes: list[ast.AST],
+    *,
+    helper_module: bool = False,
+) -> set[str]:
+    """Lower-case local names inside *node* that hold repository-rooted paths (#1096)."""
+    roots: set[str] = set()
+    if helper_module and isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+        for arg in (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs):
+            if arg.arg in _ROOT_PARAM_NAMES:
+                roots.add(arg.arg)
+    # Reuse the single ast.walk(node) from _facts and filter once to binding statements.
+    bindings = [
+        child for child in nodes if isinstance(child, ast.Assign | ast.AnnAssign | ast.For)
+    ]
+    if not bindings:
+        return roots
+    # Two passes capture `root = Path(__file__)...; docs = root / 'docs'`.
+    for _ in range(2):
+        changed = False
+        for child in bindings:
+            if isinstance(child, ast.Assign) and child.value is not None:
+                if _is_path_root_expr(child.value, roots):
+                    for target in child.targets:
+                        before = len(roots)
+                        roots.update(_target_names(target))
+                        changed = changed or len(roots) != before
+            elif isinstance(child, ast.AnnAssign) and child.value is not None:
+                if _is_path_root_expr(child.value, roots):
+                    before = len(roots)
+                    roots.update(_target_names(child.target))
+                    changed = changed or len(roots) != before
+            elif isinstance(child, ast.For) and _is_path_root_expr(child.iter, roots):
+                before = len(roots)
+                roots.update(_target_names(child.target))
+                changed = changed or len(roots) != before
+        if not changed:
+            break
+    return roots
+
+
+def _call_passes_repo_root(call: ast.Call, local_roots: set[str] | None) -> bool:
+    """True when any argument to *call* is a repository-rooted path (#1096)."""
+    roots = local_roots or set()
+    args = [*call.args, *(kw.value for kw in call.keywords)]
+    return any(_is_path_root_expr(arg, roots) for arg in args)
+
+
+def _is_walk(node: ast.AST, local_roots: set[str] | None = None) -> bool:
     """``rglob``, ``os.walk``, ``git ls-files``, or a ``glob``/``iterdir`` over a
     repository folder.
 
     A ``glob`` counts when its pattern recurses (``**``) or its receiver is
     repository-rooted (a module constant such as ``ROOT``, ``DOCS``, ``WORKFLOWS``,
-    or ``Path("docs")``); ``iterdir`` counts with such a receiver. A ``tmp_path``
-    glob does not.
+    ``Path("docs")``, or a local root / helper root parameter); ``iterdir`` counts
+    with such a receiver. A ``tmp_path`` glob does not.
     """
     if isinstance(node, ast.Call):
         func = node.func
@@ -273,21 +374,23 @@ def _is_walk(node: ast.AST) -> bool:
         if isinstance(func, ast.Attribute) and func.attr in {"glob", "iglob"}:
             recursive = any(isinstance(arg, ast.Constant) and isinstance(arg.value, str)
                             and "**" in arg.value for arg in node.args)
-            return recursive or _repository_receiver(func.value)
+            return recursive or _repository_receiver(func.value, local_roots)
         if isinstance(func, ast.Attribute) and func.attr == "iterdir":
-            return _repository_receiver(func.value)
+            return _repository_receiver(func.value, local_roots)
     return isinstance(node, ast.Constant) and node.value == "ls-files"
 
 
-def _is_read(node: ast.AST) -> bool:
-    """A repository-rooted file read: ``(ROOT / name).read_text()``, ``open(ROOT / x)``."""
+def _is_read(node: ast.AST, local_roots: set[str] | None = None) -> bool:
+    """A repository-rooted file read or metadata check (``read_text``, ``stat``, ``exists``, ``is_file``)."""
     if not isinstance(node, ast.Call):
         return False
     func = node.func
-    if isinstance(func, ast.Attribute) and func.attr in {"read_text", "read_bytes", "open"}:
-        return _repository_receiver(func.value)
+    if isinstance(func, ast.Attribute) and func.attr in {
+        "read_text", "read_bytes", "open", "stat", "exists", "is_file",
+    }:
+        return _repository_receiver(func.value, local_roots)
     if isinstance(func, ast.Name) and func.id == "open" and node.args:
-        return _repository_receiver(node.args[0])
+        return _repository_receiver(node.args[0], local_roots)
     return False
 
 
@@ -337,6 +440,8 @@ def _bindings(tree: ast.Module, module: str) -> tuple[dict[str, tuple[str, str]]
             for alias in node.names:
                 if alias.asname:
                     modules[alias.asname] = alias.name
+                else:
+                    modules[alias.name] = alias.name
         elif isinstance(node, ast.ImportFrom):
             base = node.module or ""
             if node.level:
@@ -405,11 +510,15 @@ class _Facts(NamedTuple):
     documents: set[str]
 
 
-def _facts(tree: ast.Module, module: str) -> _Facts:
+    roots: dict[str, set[str]]
+
+
+def _facts(tree: ast.Module, module: str, *, helper_module: bool = False) -> _Facts:
     names, modules = _bindings(tree, module)
     definitions, _ = _definitions(tree)
     refs: dict[str, set[str]] = {}
     nodes_of: dict[str, list[ast.AST]] = {}
+    roots_of: dict[str, set[str]] = {}
     walks: set[str] = set()
     readers: set[str] = set()
     documents: set[str] = set()
@@ -426,17 +535,19 @@ def _facts(tree: ast.Module, module: str) -> _Facts:
                 used.add(f"{owner}.{child.attr}")
         refs[name] = used
         nodes = nodes_of[name] = list(ast.walk(node))  # one walk serves every question
-        if any(_is_walk(child) for child in nodes):
+        roots = roots_of[name] = _local_roots(node, nodes, helper_module=helper_module)
+        if any(_is_walk(child, roots) for child in nodes):
             walks.add(name)
-        if any(_is_read(child) for child in nodes):
+        if any(_is_read(child, roots) for child in nodes):
             readers.add(name)
         if _names_document(nodes):
             documents.add(name)
-    return _Facts(names, modules, definitions, refs, nodes_of, walks, readers, documents)
+    return _Facts(names, modules, definitions, refs, nodes_of, walks, readers, documents, roots_of)
 
 
 def _walking(tree: ast.Module, module: str, helpers: dict[str, set[str]],
              scripts: set[str], facts: _Facts | None = None,
+             root_helpers: dict[str, set[str]] | None = None,
              ) -> tuple[set[str], set[str], dict[str, ast.AST]]:
     """(definitions that walk themselves, definitions that call a walking helper, all).
 
@@ -445,23 +556,56 @@ def _walking(tree: ast.Module, module: str, helpers: dict[str, set[str]],
     if facts is None:
         facts = _facts(tree, module)
     names, modules, definitions, refs = facts.names, facts.modules, facts.definitions, facts.refs
+    r_helpers = root_helpers or {}
 
     # One alternation for all script names: the same verdict as one search per name.
     script_name = re.compile("|".join(
         rf"(?<![\w.-]){re.escape(script)}\b" for script in sorted(scripts))) if scripts else None
 
-    def helper_call(nodes: list[ast.AST]) -> bool:
+    def _matches(call: ast.Call, table: dict[str, set[str]], *, deep_only_with_root: bool = False,
+                 local_roots: set[str] | None = None) -> bool:
+        func = call.func
+        if isinstance(func, ast.Name) and func.id in names:
+            source, attribute = names[func.id]
+            return attribute in table.get(source, ())
+        if isinstance(func, ast.Attribute):
+            # Unwind attribute chains: `sc.Repository.scan(ROOT)`,
+            # `scripts.scanner.Repository.scan(ROOT)`, `Repository.scan(ROOT)` (#1090).
+            parts: list[str] = []
+            cur: ast.AST = func
+            while isinstance(cur, ast.Attribute):
+                parts.append(cur.attr)
+                cur = cur.value
+            if not isinstance(cur, ast.Name):
+                return False
+            parts.append(cur.id)
+            parts.reverse()
+            # 1) Match longest imported module prefix (aliased or dotted `import a.b`).
+            for split in range(len(parts) - 1, 0, -1):
+                prefix = ".".join(parts[:split])
+                if prefix in modules:
+                    rest = parts[split:]
+                    target = ".".join(rest)
+                    mod_helpers = table.get(modules[prefix], ())
+                    if target in mod_helpers:
+                        return not (len(rest) >= 2 and deep_only_with_root and not _call_passes_repo_root(call, local_roots))
+                    break
+            # 2) Match `from mod import Class; Class.method(...)`.
+            if parts[0] in names:
+                source, attribute = names[parts[0]]
+                rest = parts[1:]
+                target = f"{attribute}.{'.'.join(rest)}" if rest else attribute
+                if target in table.get(source, ()):
+                    return not (rest and deep_only_with_root and not _call_passes_repo_root(call, local_roots))
+        return False
+
+    def helper_call(nodes: list[ast.AST], local_roots: set[str]) -> bool:
         """A call of a walking helper function, or a string naming a walking script."""
         for child in nodes:
             if isinstance(child, ast.Call):
-                func = child.func
-                if isinstance(func, ast.Name) and func.id in names:
-                    source, attribute = names[func.id]
-                    if attribute in helpers.get(source, ()):
-                        return True
-                elif (isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name)
-                      and func.value.id in modules
-                      and func.attr in helpers.get(modules[func.value.id], ())):
+                if _matches(child, helpers, deep_only_with_root=True, local_roots=local_roots):
+                    return True
+                if r_helpers and _matches(child, r_helpers) and _call_passes_repo_root(child, local_roots):
                     return True
             elif (script_name is not None and isinstance(child, ast.Constant)
                   and isinstance(child.value, str) and script_name.search(child.value)):
@@ -470,7 +614,7 @@ def _walking(tree: ast.Module, module: str, helpers: dict[str, set[str]],
 
     own = set(facts.walks)
     borrowed = {name for name in definitions
-                if name not in own and helper_call(facts.nodes[name])}
+                if name not in own and helper_call(facts.nodes[name], facts.roots[name])}
     readers = set(facts.readers)
     documents = set(facts.documents)
     for found in (own, borrowed, readers, documents):
@@ -505,7 +649,7 @@ def _tree_of(root: Path, path: Path) -> ast.Module:
 
 #: ``walking_helpers(ROOT)``, computed once per process: the fixed point over every
 #: helper module is the scan's largest cost, and three tests ask for it.
-_REPOSITORY_HELPERS: tuple[dict[str, set[str]], set[str]] | None = None
+_REPOSITORY_HELPERS: tuple[dict[str, set[str]], set[str], dict[str, set[str]]] | None = None
 
 
 def walking_helpers(root: Path = ROOT) -> tuple[dict[str, set[str]], set[str]]:
@@ -515,16 +659,25 @@ def walking_helpers(root: Path = ROOT) -> tuple[dict[str, set[str]], set[str]]:
     not a test file; a name walks when it walks itself or calls another walking helper.
     Each call returns its own copy.
     """
+    helpers, scripts, _ = _cached_helpers(root)
+    return helpers, scripts
+
+
+def _cached_helpers(root: Path = ROOT) -> tuple[dict[str, set[str]], set[str], dict[str, set[str]]]:
     global _REPOSITORY_HELPERS
     if root == ROOT:
         if _REPOSITORY_HELPERS is None:
             _REPOSITORY_HELPERS = _walking_helpers(root)
-        helpers, scripts = _REPOSITORY_HELPERS
-        return {module: set(names) for module, names in helpers.items()}, set(scripts)
+        helpers, scripts, root_helpers = _REPOSITORY_HELPERS
+        return (
+            {module: set(names) for module, names in helpers.items()},
+            set(scripts),
+            {module: set(names) for module, names in root_helpers.items()},
+        )
     return _walking_helpers(root)
 
 
-def _walking_helpers(root: Path) -> tuple[dict[str, set[str]], set[str]]:
+def _walking_helpers(root: Path) -> tuple[dict[str, set[str]], set[str], dict[str, set[str]]]:
     trees: dict[str, ast.Module] = {}
     for folder in HELPER_FOLDERS:
         for path in _python_files(root, folder):
@@ -543,17 +696,43 @@ def _walking_helpers(root: Path) -> tuple[dict[str, set[str]], set[str]]:
         changed = False
         for module, tree in trees.items():
             own, borrowed, _ = _walking(tree, module, helpers, set(), facts[module])
-            names = {name.split(".")[0] for name in own | borrowed}
+            names = set(own | borrowed)
             if names - helpers.get(module, set()):
                 helpers[module] = helpers.get(module, set()) | names
                 changed = True
+    # Second table (#1096): scripts/ helpers that walk/read under a `root`/`repo`
+    # parameter (such as `generate_doc_indexes.check(REPO)` or `Repository.scan(ROOT)`).
+    # A test calling one of these is only a walker when it passes a repository-rooted
+    # argument, so `tmp_path` unit tests are never falsely flagged.
+    root_facts = {
+        module: _facts(tree, module, helper_module=True)
+        for module, tree in trees.items()
+        if module.startswith("scripts.")
+    }
+    root_helpers: dict[str, set[str]] = {}
+    changed = True
+    while changed:
+        changed = False
+        combined = {
+            mod: helpers.get(mod, set()) | root_helpers.get(mod, set())
+            for mod in helpers.keys() | root_helpers.keys()
+        }
+        for module, f in root_facts.items():
+            own, borrowed, _ = _walking(
+                trees[module], module, combined, set(), f,
+            )
+            names = set(own | borrowed) - helpers.get(module, set())
+            if names - root_helpers.get(module, set()):
+                root_helpers[module] = root_helpers.get(module, set()) | names
+                changed = True
     scripts = {module.rsplit(".", 1)[-1] + ".py" for module in helpers
                if module.startswith(("scripts.", "installer."))}
-    return helpers, scripts
+    return helpers, scripts, root_helpers
 
 
 def walking_tests(source: str | ast.Module, helpers: dict[str, set[str]] | None = None,
-                  scripts: set[str] | None = None, module: str = "tests.probe") -> dict[str, bool]:
+                  scripts: set[str] | None = None, module: str = "tests.probe",
+                  root_helpers: dict[str, set[str]] | None = None) -> dict[str, bool]:
     """Each test that walks the tree -> whether it carries the ``guard`` marker.
 
     ``source`` is the module's text, or its parsed tree (only read here). The key
@@ -561,7 +740,9 @@ def walking_tests(source: str | ast.Module, helpers: dict[str, set[str]] | None 
     """
     tree = ast.parse(source) if isinstance(source, str) else source
     module_guard = _pytestmark_guard(tree.body)
-    own, borrowed, definitions = _walking(tree, module, helpers or {}, scripts or set())
+    own, borrowed, definitions = _walking(
+        tree, module, helpers or {}, scripts or set(), root_helpers=root_helpers,
+    )
     _, loose = _definitions(tree)
     result: dict[str, bool] = {}
     for name, node in definitions.items():
@@ -585,11 +766,13 @@ def walking_tests(source: str | ast.Module, helpers: dict[str, set[str]] | None 
 
 def unmarked_walkers(root: Path = ROOT) -> dict[str, list[str]]:
     """Files under ``tests/`` with walking tests that lack the marker."""
-    helpers, scripts = walking_helpers(root)
+    helpers, scripts, root_helpers = _cached_helpers(root)
     found: dict[str, list[str]] = {}
     for path in _python_files(root, "tests", "test_*.py"):
         rel = path.relative_to(root).as_posix()
-        walks = walking_tests(_tree_of(root, path), helpers, scripts, _module_of(rel))
+        walks = walking_tests(
+            _tree_of(root, path), helpers, scripts, _module_of(rel), root_helpers=root_helpers,
+        )
         missing = [name for name, marked in walks.items()
                    if not marked and f"{rel}::{name}" not in NOT_A_GUARD]
         if missing:
@@ -604,13 +787,13 @@ def test_every_walking_test_carries_the_guard_marker() -> None:
 
 
 def test_the_exemptions_are_exact() -> None:
-    helpers, scripts = walking_helpers()
+    helpers, scripts, root_helpers = _cached_helpers()
     stale = []
     for key in NOT_A_GUARD:
         rel, _, name = key.partition("::")
         path = ROOT / rel
         walks = walking_tests(source_index.tree(path), helpers, scripts,
-                              _module_of(rel)) if path.is_file() else {}
+                              _module_of(rel), root_helpers=root_helpers) if path.is_file() else {}
         if not name or name not in walks:  # a whole-file key is not accepted
             stale.append(key)
     assert stale == [], f"NOT_A_GUARD names files that no longer walk: {stale}"
@@ -742,8 +925,135 @@ def test_a_whole_file_exemption_is_not_accepted(monkeypatch: pytest.MonkeyPatch)
         test_the_exemptions_are_exact()
 
 
+def test_attribute_chain_helper_with_repo_root_is_reported(tmp_path: Path) -> None:
+    """Planted control for #1090: ``module.Class.method(ROOT)``, ``import scripts.scanner``,
+    and ``from scripts.scanner import Repository`` all catch ``Repository.scan(ROOT)``, while
+    ``tmp_path`` and a non-walking sibling method ``Repository.noop(ROOT)`` are not flagged."""
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "scanner.py").write_text(
+        "from pathlib import Path\n\n"
+        "class Repository:\n"
+        "    @classmethod\n"
+        "    def scan(cls, root: Path) -> list[Path]:\n"
+        "        return sorted(root.rglob('*.py'))\n\n"
+        "    @classmethod\n"
+        "    def noop(cls, root: Path) -> int:\n"
+        "        return 0\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_attr.py").write_text(
+        "from pathlib import Path\n"
+        "import scripts.scanner\n"
+        "import scripts.scanner as sc\n"
+        "from scripts.scanner import Repository\n\n"
+        "ROOT = Path(__file__).resolve().parents[1]\n\n"
+        "def test_aliased():\n"
+        "    assert sc.Repository.scan(ROOT)\n\n"
+        "def test_unaliased():\n"
+        "    assert scripts.scanner.Repository.scan(ROOT)\n\n"
+        "def test_from_import():\n"
+        "    assert Repository.scan(ROOT)\n\n"
+        "def test_noop():\n"
+        "    assert sc.Repository.noop(ROOT) == 0\n\n"
+        "def test_tmp(tmp_path):\n"
+        "    assert sc.Repository.scan(tmp_path) == []\n",
+        encoding="utf-8",
+    )
+    assert unmarked_walkers(tmp_path) == {
+        "tests/test_attr.py": ["test_aliased", "test_unaliased", "test_from_import"]
+    }
+
+
+def test_module_with_both_ordinary_and_root_only_helpers_keeps_both(tmp_path: Path) -> None:
+    """#1096 review: root-helper pass must union per-module helper sets, never overwrite."""
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "mixed.py").write_text(
+        "from pathlib import Path\n\n"
+        "class Scanner:\n"
+        "    @classmethod\n"
+        "    def recursive(cls, root: Path) -> list[Path]:\n"
+        "        return sorted(root.rglob('*.py'))\n\n"
+        "    @classmethod\n"
+        "    def flat(cls, root: Path) -> list[Path]:\n"
+        "        return sorted((root / 'docs').glob('*.md'))\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "scripts" / "caller.py").write_text(
+        "from pathlib import Path\n"
+        "from scripts.mixed import Scanner\n\n"
+        "def wrapper(root: Path) -> list[Path]:\n"
+        "    return Scanner.recursive(root)\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_mixed.py").write_text(
+        "from pathlib import Path\n"
+        "from scripts.caller import wrapper\n\n"
+        "ROOT = Path(__file__).resolve().parents[1]\n\n"
+        "def test_calls_wrapper():\n"
+        "    assert wrapper(ROOT) == []\n",
+        encoding="utf-8",
+    )
+    helpers, _scripts, root_helpers = _walking_helpers(tmp_path)
+    assert "Scanner.recursive" in helpers.get("scripts.mixed", set())
+    assert "Scanner.flat" in root_helpers.get("scripts.mixed", set())
+    assert unmarked_walkers(tmp_path) == {"tests/test_mixed.py": ["test_calls_wrapper"]}
+
+
+def test_root_param_helper_stat_exists_loop_var_and_local_root_are_reported(tmp_path: Path) -> None:
+    """Planted controls for #1096: root-parameter helper, .stat()/.exists()/.is_file(),
+    loop variable over a module constant, and lower-case local root from __file__."""
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "doc_check.py").write_text(
+        "from pathlib import Path\n\n"
+        "def check(root: Path) -> list[Path]:\n"
+        "    return sorted((root / 'docs').glob('*.md'))\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_shapes.py").write_text(
+        "from pathlib import Path\n"
+        "from scripts import doc_check as dc\n\n"
+        "REPO = Path(__file__).resolve().parents[1]\n"
+        "_DOCS = (REPO / 'docs' / 'a.md',)\n\n"
+        "def test_root_helper():\n"
+        "    assert dc.check(REPO) == []\n\n"
+        "def test_root_helper_tmp(tmp_path):\n"
+        "    assert dc.check(tmp_path) == []\n\n"
+        "def test_stat_size():\n"
+        "    assert (REPO / 'README.md').stat().st_size > 0\n\n"
+        "def test_exists_doc():\n"
+        "    assert (REPO / 'docs' / 'roadmap.md').exists()\n\n"
+        "def test_loop_var():\n"
+        "    for p in _DOCS:\n"
+        "        assert p.read_text()\n\n"
+        "def test_local_root():\n"
+        "    root = Path(__file__).resolve().parents[1]\n"
+        "    assert (root / 'docs' / 'readme.md').read_text()\n",
+        encoding="utf-8",
+    )
+    assert unmarked_walkers(tmp_path) == {
+        "tests/test_shapes.py": [
+            "test_root_helper",
+            "test_stat_size",
+            "test_exists_doc",
+            "test_loop_var",
+            "test_local_root",
+        ]
+    }
+
+
+WARM_REASON = (
+    "computes the helper fixed point and parses tests/test_*.py once for the guard-marker "
+    "tests so lazy AST parsing in source_index.warm() (#1106) never pushes a test over budget"
+)
+
+
 def warm_shared_caches() -> None:
-    """Fill this module's per-process cache (the fixed point over every helper module)
-    before the first test of a budgeted run: no test of the module pays it for the
-    others (#1059)."""
+    """Fill this module's per-process cache (the fixed point over every helper module
+    plus the test-file ASTs this module walks) before the first test of a budgeted run
+    (#1059, #1106)."""
     walking_helpers()
+    for path in _python_files(ROOT, "tests", "test_*.py"):
+        source_index.tree(path)

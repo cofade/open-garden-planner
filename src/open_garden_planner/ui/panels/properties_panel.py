@@ -29,6 +29,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from open_garden_planner.core.canvas_bounds import clamp_delta_within_canvas
 from open_garden_planner.core.commands import (
     Command,
     CommandManager,
@@ -37,10 +38,11 @@ from open_garden_planner.core.fill_patterns import (
     GRAVEL_COLORS,
     FillPattern,
     FillTransform,
+    gravel_color_display_name,
     gravel_color_key,
 )
 from open_garden_planner.core.furniture_renderer import get_furniture_svg_path
-from open_garden_planner.core.item_geometry import scene_frame_rect
+from open_garden_planner.core.item_geometry import scene_frame_rect, scene_frame_tuple
 from open_garden_planner.core.item_look import (
     MAX_FENCE_WIDTH_CM,
     MAX_LINE_WIDTH_CM,
@@ -1260,14 +1262,16 @@ class PropertiesPanel(QWidget):
 
     @staticmethod
     def _position_xy(item: QGraphicsItem) -> tuple[float, float]:
-        """Scene-space top-left of the item's bounding box (CAD bottom-left).
+        """Scene-space top-left of the item's geometric frame (CAD bottom-left).
 
-        In scene coords (Y-down) the bounding-box topLeft is the visual
-        bottom-left after the Y-flip, so its scene X/Y are the CAD origin shown
-        in the Position field. Shared by the field builder and its refresher so
-        a canvas drag/undo updates the spin boxes without a rebuild (#206).
+        In scene coords (Y-down) the geometric frame's topLeft is the visual
+        bottom-left after the Y-flip, matching the datum used by the canvas
+        clamp (``scene_frame_rect``, #1044/#1119) so a plant's spacing ring
+        does not shift its reported Position. Shared by the field builder and
+        its refresher so a canvas drag/undo updates the spin boxes without a
+        rebuild (#206).
         """
-        top_left_scene = item.mapToScene(item.boundingRect().topLeft())
+        top_left_scene = scene_frame_rect(item).topLeft()
         return top_left_scene.x(), top_left_scene.y()
 
     def _add_geometry_properties(self, item: QGraphicsItem) -> None:
@@ -2570,12 +2574,12 @@ class PropertiesPanel(QWidget):
                 finally:
                     self._history_refresh = False
                 with contextlib.suppress(Exception):
-                    pinned = item.mapToScene(item.boundingRect().topLeft())
+                    pinned_x, pinned_y = self._position_xy(item)
                     x_spin.blockSignals(True)
-                    x_spin.setValue(pinned.x())
+                    x_spin.setValue(pinned_x)
                     x_spin.blockSignals(False)
                     y_spin.blockSignals(True)
-                    y_spin.setValue(pinned.y())
+                    y_spin.setValue(pinned_y)
                     y_spin.blockSignals(False)
                 return
         except Exception:
@@ -2586,10 +2590,8 @@ class PropertiesPanel(QWidget):
         new_scene_x = x_spin.value()
         new_scene_y = y_spin.value()
 
-        # Get current position (topLeft of bbox = CAD bottom-left)
-        bbox = item.boundingRect()
-        top_left_local = bbox.topLeft()
-        old_top_left_scene = item.mapToScene(top_left_local)
+        # Get current position (topLeft of geometric frame = CAD bottom-left, #1119)
+        old_scene_x, old_scene_y = self._position_xy(item)
 
         scene = item.scene()
         if not scene:
@@ -2614,32 +2616,38 @@ class PropertiesPanel(QWidget):
                     self._history_refresh = False
                 return
 
-        # Calculate delta in scene coordinates
-        delta = QPointF(
-            new_scene_x - old_top_left_scene.x(),
-            new_scene_y - old_top_left_scene.y()
-        )
-        # Validate bounds - don't allow moving outside canvas area (0, 0, width, height in scene coords)
+        # Calculate delta in scene coordinates and clamp through the single
+        # shared canvas_bounds rule (#1044/#1119).
         canvas_rect = scene.canvas_rect  # QRectF(0, 0, width_cm, height_cm)
-        # Calculate where the object's geometric frame would be after the move: the
-        # same frame the drag, the nudge and the Agent API clamp by (#1044), so a
-        # plant's spacing ring never keeps a typed X/Y off the plan edge.
-        frame = scene_frame_rect(item)
-        top_left_after = frame.topLeft() + delta
-        bottom_right_after = frame.bottomRight() + delta
+        req_dx = new_scene_x - old_scene_x
+        req_dy = new_scene_y - old_scene_y
+        clamped_dx, clamped_dy = clamp_delta_within_canvas(
+            [scene_frame_tuple(item)],
+            req_dx,
+            req_dy,
+            canvas_rect.width(),
+            canvas_rect.height(),
+        )
+        was_clamped = (
+            abs(clamped_dx - req_dx) > 1e-6 or abs(clamped_dy - req_dy) > 1e-6
+        )
+        delta = QPointF(clamped_dx, clamped_dy)
 
-        # Clamp to canvas bounds (not scene bounds with padding)
-        if top_left_after.x() < canvas_rect.left():
-            delta.setX(delta.x() + (canvas_rect.left() - top_left_after.x()))
-        if top_left_after.y() < canvas_rect.top():
-            delta.setY(delta.y() + (canvas_rect.top() - top_left_after.y()))
-        if bottom_right_after.x() > canvas_rect.right():
-            delta.setX(delta.x() - (bottom_right_after.x() - canvas_rect.right()))
-        if bottom_right_after.y() > canvas_rect.bottom():
-            delta.setY(delta.y() - (bottom_right_after.y() - canvas_rect.bottom()))
+        def _sync_spins_if_clamped() -> None:
+            if not was_clamped:
+                return
+            actual_x, actual_y = self._position_xy(item)
+            x_spin.blockSignals(True)
+            x_spin.setValue(actual_x)
+            x_spin.blockSignals(False)
+            y_spin.blockSignals(True)
+            y_spin.setValue(actual_y)
+            y_spin.blockSignals(False)
 
-        # Skip if no movement
+        # Skip if no movement (still write back clamped value so a focused
+        # field never keeps showing the rejected coordinate, #1119 review).
         if abs(delta.x()) < 0.01 and abs(delta.y()) < 0.01:
+            _sync_spins_if_clamped()
             return
 
         # A drilled-down group member lives in its group's frame: a scene-space
@@ -2690,12 +2698,14 @@ class PropertiesPanel(QWidget):
                             )
                             if self._command_manager:
                                 self._command_manager.execute(command)
+                            _sync_spins_if_clamped()
                             return
 
         # No constraints or no propagation - simple move
         command = MoveItemsCommand([item], move_delta, delta_frame="local")
         if self._command_manager:
             self._command_manager.execute(command)
+        _sync_spins_if_clamped()
 
     def _refuse_rigid_edge_length_resize(
         self,
@@ -2986,11 +2996,9 @@ class PropertiesPanel(QWidget):
 
         combo = QComboBox()
         _style_combo(combo)
-        names = {"grey": self.tr("Grey"), "rust": self.tr("Rust"),
-                 "yellow": self.tr("Yellow"), "tan": self.tr("Tan")}
         combo.addItem(self.tr("Custom"), None)
         for key, _name, _hex_rgb in GRAVEL_COLORS:
-            combo.addItem(names[key], key)
+            combo.addItem(gravel_color_display_name(key), key)
         combo.setObjectName("gravel_color_combo")
         label = QLabel(self.tr("Gravel Color:"))
         self._form_layout.addRow(label, combo)

@@ -293,8 +293,7 @@ defaults and the next save wrote them over the user's colours (#438/#469). The l
 now restores those attributes through `core/item_look.restore_stored_look`, and the
 serializer no longer falls back to a texture brush's black `color()` for `fill_color`.
 
-
-## ADR-042 addendum: the tint keeps a pattern's stone hues where it lists them (issue #1046)
+## ADR-042 addendum: the tint keeps a pattern's stone hues where it lists them (issue #1046, 30 November 2026)
 
 A pure luminance map gives every pixel the fill's hue, so a gravel picture of tan, grey, rust
 and pink stones came out as stones of one colour, and a blue-grey plan fill made blue-grey

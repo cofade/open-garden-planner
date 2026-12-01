@@ -41,17 +41,15 @@ REPO = Path(__file__).resolve().parents[1]
 
 #: Folders never listed by :func:`files`, at any depth: byte-code caches.
 SKIPPED_FOLDERS = frozenset({"__pycache__"})
-#: Folders never listed when they lie directly under ``REPO``: the virtual environments.
+#: Folders never listed when they lie directly under ``REPO``: virtual environments,
+#: VCS metadata, and build/test output folders (#1106).
 #: A nested folder of that name (``src/pkg/venv``) is ordinary source and is listed.
-ROOT_SKIPPED_FOLDERS = frozenset({".venv", "venv"})
+ROOT_SKIPPED_FOLDERS = frozenset({".venv", "venv", "build", "dist", ".git", ".pytest_cache"})
 #: Folders below ``REPO`` never listed: the agents' own worktrees (whole checkouts).
 SKIPPED_PATHS = frozenset({REPO / ".claude" / "worktrees"})
 
 
-def in_repository(path: Path) -> bool:
-    """Whether ``path`` (made absolute and resolved) lies inside ``REPO``, outside the
-    skipped folders - that is, whether the index may serve it."""
-    resolved = path.resolve()
+def _is_resolved_in_repository(resolved: Path) -> bool:
     if not resolved.is_relative_to(REPO):
         return False
     relative = resolved.relative_to(REPO)
@@ -60,13 +58,20 @@ def in_repository(path: Path) -> bool:
             and not any(resolved.is_relative_to(skipped) for skipped in SKIPPED_PATHS))
 
 
+def in_repository(path: Path) -> bool:
+    """Whether ``path`` (made absolute and resolved) lies inside ``REPO``, outside the
+    skipped folders - that is, whether the index may serve it."""
+    return _is_resolved_in_repository(path.resolve())
+
+
 def _inside(path: Path) -> Path:
     """``path`` resolved, or ``ValueError`` when the index may not serve it."""
-    if not in_repository(path):
+    resolved = path.resolve()
+    if not _is_resolved_in_repository(resolved):
         raise ValueError(
             f"{path} is not a repository file; the source index caches only the "
             "repository's own files - use source_index.parse for a planted file")
-    return path.resolve()
+    return resolved
 
 
 def files(root: str, pattern: str = "*.py") -> tuple[Path, ...]:
@@ -146,29 +151,29 @@ def text_or_read(path: Path) -> str:
     return text(path) if in_repository(path) else path.read_text(encoding="utf-8")
 
 
-#: The folders whose Python files :func:`warm` parses: what the guards parse (#1059).
+#: The folders whose Python files :func:`warm` lists and reads (#1059, #1106).
 WARM_ROOTS = ("src", "tests", "scripts", "installer")
 #: Why :func:`warm` may exceed the per-test duration budget (``tests/slow_test_warning.py``).
 WARM_REASON = (
-    "parses every Python file of src, tests, scripts and installer (about 1,440) and reads "
-    "every Markdown file, once per process, for all the guard tests of that process"
+    "lists and reads the Python files of src, tests, scripts and installer and the "
+    "repository Markdown files once per process (AST parsing is lazy per file, #1106)"
 )
 
 
 def warm() -> None:
-    """Fill the caches before the first test of a process (#1059).
+    """Fill the file-listing and text caches before the first guard test of a process (#1059, #1106).
 
-    The per-test duration budget charges a cold cache to whichever test reaches it first
-    in its xdist worker, which changes from run to run; ``tests/slow_test_warning.py``
-    calls this once per process in a budgeted run so that every guard pays only its own
-    work. A file that does not parse or decode is left to the guard that reads it, which
-    then reports it.
+    AST parsing (:func:`tree`) is intentionally lazy per file (#1106): most guard tests
+    never parse ``tests/`` (65 % of parse time), so eagerly parsing all 1,500+ Python files
+    on every xdist worker wasted ~450 CPU-s per CI run. File listings and UTF-8 text reads
+    are warmed here (<1 s per worker), and each file's AST is parsed on first request and
+    cached for the process.
     """
     for root in WARM_ROOTS:
         for path in files(root):
             try:
-                tree(path)
-            except (SyntaxError, UnicodeDecodeError, ValueError):
+                text(path)
+            except (UnicodeDecodeError, ValueError):
                 continue
     for path in files("", "*.md"):
         try:

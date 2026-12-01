@@ -3,6 +3,7 @@
 import ast
 from pathlib import Path
 
+import pytest
 from PyQt6.QtWidgets import QWidget
 
 from open_garden_planner.ui.widgets.gallery_data import GalleryCategory
@@ -22,6 +23,7 @@ def _destroyed_connects(source: str) -> list[int]:
     ]
 
 
+@pytest.mark.guard
 def test_global_search_field_has_no_destroyed_signal_closure(qtbot) -> None:
     """Issue #482: GlobalSearchField has no closure connected to destroyed, and teardown is clean."""
     search_file = _SRC / "ui" / "widgets" / "global_search.py"
