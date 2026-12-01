@@ -103,7 +103,7 @@ MUTANTS: tuple[Mutant, ...] = (
            (STACKING,), "TestLinkAndLiftAskTheSamePoint"),
     # Every command's reconcile and auto-parenting ask the scene's one decision at the
     # plant's link point since the round-4 review (was core/commands.py).
-    Mutant("auto-parenting (create, bulk create, paste) asks the bounding rect's centre",
+    Mutant("the one link decision (plant_link_target) asks the bounding rect's centre",
            SRC + "ui/canvas/canvas_scene.py",
            "        point = bed_membership_point(plant)\n",
            "        point = plant.mapToScene(plant.boundingRect().center())\n",

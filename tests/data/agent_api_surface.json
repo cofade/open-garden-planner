@@ -9211,6 +9211,14 @@
                 "title": "Item Ids",
                 "type": "array"
               },
+              "relinked_plant_ids": {
+                "description": "change_object_type only: the plants whose bed link the same step changed. A bed turned into a kind that holds no plants lets its plants go (or hands them to a bed around them); a shape turned into a bed, container or trellis takes the plants standing in it. Empty for the other two tools.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Relinked Plant Ids",
+                "type": "array"
+              },
               "undo_description": {
                 "description": "The undo menu's text for this step, named after the call's first change (e.g. 'Change name'); one undo (Ctrl+Z, or the undo tool) still reverses the whole call.",
                 "title": "Undo Description",
@@ -25643,6 +25651,14 @@
                 "title": "Item Ids",
                 "type": "array"
               },
+              "relinked_plant_ids": {
+                "description": "change_object_type only: the plants whose bed link the same step changed. A bed turned into a kind that holds no plants lets its plants go (or hands them to a bed around them); a shape turned into a bed, container or trellis takes the plants standing in it. Empty for the other two tools.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Relinked Plant Ids",
+                "type": "array"
+              },
               "undo_description": {
                 "description": "The undo menu's text for this step, named after the call's first change (e.g. 'Change name'); one undo (Ctrl+Z, or the undo tool) still reverses the whole call.",
                 "title": "Undo Description",
@@ -26036,6 +26052,14 @@
                   "type": "string"
                 },
                 "title": "Item Ids",
+                "type": "array"
+              },
+              "relinked_plant_ids": {
+                "description": "change_object_type only: the plants whose bed link the same step changed. A bed turned into a kind that holds no plants lets its plants go (or hands them to a bed around them); a shape turned into a bed, container or trellis takes the plants standing in it. Empty for the other two tools.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Relinked Plant Ids",
                 "type": "array"
               },
               "undo_description": {
