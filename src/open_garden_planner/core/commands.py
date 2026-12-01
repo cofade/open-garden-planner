@@ -2118,8 +2118,15 @@ class ApplySpeciesCommand(Command):
         *,
         old_species_name: str,
         new_species_name: str,
+        old_geometry: dict[str, Any] | None = None,
+        apply_geometry: Callable[[QGraphicsItem, dict[str, Any]], None] | None = None,
     ) -> None:
         """Initialize the apply-species command.
+
+        ``old_geometry`` / ``apply_geometry``: the footprint's exact geometry before the
+        command and the function that writes such a geometry back (the canonical
+        ``capture_rect_like_geometry`` / ``apply_rect_like_geometry``); with both, undo of
+        a resizing assignment restores the footprint exactly (#825).
 
         Args:
             item: The plant item to modify (must expose ``metadata`` and
@@ -2150,6 +2157,14 @@ class ApplySpeciesCommand(Command):
         self._new_radius = new_radius
         self._old_species_name = old_species_name
         self._new_species_name = new_species_name
+        # The footprint's exact geometry before the command (rect AND pos) and how to
+        # write it back, from the builder (``build_species_command``): undo restores it,
+        # so a plant drawn with its rect away from its origin (the circle tool draws it
+        # that way) is not left in the centred form ``set_radius_centered`` produces.
+        # The plant looked the same either way, but its stored pose differed after an
+        # undo (#825: an agent's trial must restore the plan exactly).
+        self._old_geometry = old_geometry if self.resizes_footprint else None
+        self._apply_geometry = apply_geometry
 
     @property
     def resizes_footprint(self) -> bool:
@@ -2214,9 +2229,11 @@ class ApplySpeciesCommand(Command):
                     self._new_species_name)
 
     def undo(self) -> None:
-        """Restore the previous species + spacing override + footprint radius."""
+        """Restore the previous species + spacing override + footprint, exactly."""
         self._apply(self._old_species, self._old_spacing_override, self._old_radius,
                     self._old_species_name)
+        if self._old_geometry is not None and self._apply_geometry is not None:
+            self._apply_geometry(self._item, self._old_geometry)
 
 
 class ResizeItemCommand(Command):

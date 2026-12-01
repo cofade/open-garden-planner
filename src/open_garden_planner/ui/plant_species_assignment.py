@@ -230,6 +230,12 @@ def build_species_command(
             # No conflicting override → silently adopt the database footprint.
             new_radius = db_radius
 
+    from open_garden_planner.ui.canvas.geometry_apply import (
+        apply_rect_like_geometry,
+        capture_rect_like_geometry,
+        is_resizable_rect_like,
+    )
+
     return ApplySpeciesCommand(
         plant_item,
         old_species,
@@ -240,6 +246,12 @@ def build_species_command(
         new_radius,
         old_species_name=old_name,
         new_species_name=new_name,
+        # Undo writes the footprint back exactly, rect and position (#825).
+        old_geometry=(
+            capture_rect_like_geometry(plant_item) if is_resizable_rect_like(plant_item)
+            else None
+        ),
+        apply_geometry=apply_rect_like_geometry,
     )
 
 

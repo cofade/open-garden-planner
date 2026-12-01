@@ -266,6 +266,15 @@ whose operation now handles constraints: `move_object`, `set_object_position`,
   topology undo re-adds a dropped constraint at its place in the saved order
   (`capture_topology_state` records it), so the saved list is unchanged, for the GUI's
   undo of Delete Vertex too.
+- *A species' resize undoes exactly.* `ApplySpeciesCommand` resizes a plant with
+  `set_radius_centered`, which stores the circle in its centred form (rect at the
+  origin, the centre in `pos()`); its undo used to leave that form behind, so a plant
+  drawn with its rect away from its origin (as the circle tool draws one) looked the
+  same after an undo but was stored differently. The trial's exact restore found that
+  and failed `set_species` on every fresh constrained plant. The builder
+  (`build_species_command`) now hands the command the footprint's exact geometry and
+  the canonical apply function, and undo writes it back. This is a GUI fix too: the
+  Plant Details panel's species assignment undoes to the exact stored pose.
 - *What the trial cannot see is refused.* A constraint whose anchor names an object the
   solver does not place (a missing object; an arc or a bezier curve takes only a lock,
   alone in its component) is refused up front (`constraint_unverifiable`): neither the
