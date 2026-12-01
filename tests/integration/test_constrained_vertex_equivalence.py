@@ -70,7 +70,14 @@ def plan(ctx: OpContext) -> Any:
 
 
 def same(gui: Any, agent: Any) -> None:
-    """Equal plans; numbers to 1e-6 cm (a drag's and a call's last bits may differ)."""
+    """Equal plans; numbers to 1e-6 cm (a drag's and a call's last bits may differ).
+
+    The set_vertex cases are chosen so the comparison is exact to that: ``set_vertex``
+    applies the release corrections down to the solver's noise floor, while the GUI's
+    drag drops those under 0.01 cm per axis (up to about 0.014 cm), so a case with such
+    a correction could differ in that band. Each case asserts it has no correction at
+    all (:func:`assert_no_release_corrections`).
+    """
     if isinstance(gui, dict):
         assert set(gui) == set(agent), (gui, agent)
         for key in gui:
@@ -83,6 +90,13 @@ def same(gui: Any, agent: Any) -> None:
         assert gui == pytest.approx(agent, abs=1e-6)
     else:
         assert gui == agent
+
+
+def assert_no_release_corrections(ctx: OpContext, poly: Any, index: int) -> None:
+    """The release solve of a vertex edit corrects nothing here, at ANY size: the shape
+    has one constrained vertex, so it is not deformable and the solve has no vertex to
+    correct. (The call is the agent's own: with nothing to correct it changes nothing.)"""
+    assert ctx.view.apply_vertex_release_corrections(poly, index, drop_below=0.0) == []
 
 
 def all_satisfied(ctx: OpContext) -> bool:
@@ -169,6 +183,7 @@ def test_set_vertex_on_a_held_corner_ends_where_the_drag_ends(ctx: OpContext) ->
     geometry_ops.set_vertex(ctx, item_id=str(poly.item_id), index=1,
                             x=reached.x(), y=reached.y())
     same(plan(ctx), gui)
+    assert_no_release_corrections(ctx, poly, 1)
 
 
 def test_set_vertex_on_a_free_corner_of_a_constrained_shape_matches_the_drag(
@@ -185,6 +200,7 @@ def test_set_vertex_on_a_free_corner_of_a_constrained_shape_matches_the_drag(
     geometry_ops.set_vertex(ctx, item_id=str(poly.item_id), index=3,
                             x=reached.x(), y=reached.y())
     same(plan(ctx), gui)
+    assert_no_release_corrections(ctx, poly, 3)
     assert all_satisfied(ctx)
 
 

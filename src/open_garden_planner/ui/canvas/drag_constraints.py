@@ -610,14 +610,14 @@ class DragConstraints:
             # Re-enforce intra-object PARALLEL constraints.
             host._reenforce_parallel_after_vertex_move(item, vertex_index)
         except Exception:
-            # Leave nothing half-corrected behind an error (#825 review).
+            # Leave nothing half-corrected behind an error (#825).
             for shape, i, old_v in snapshots:
                 if hasattr(shape, '_move_vertex_to'):
                     shape._move_vertex_to(i, old_v)
             raise
 
         # Every vertex that changed AT ALL is recorded: a PARALLEL re-alignment can be
-        # smaller than any threshold and would otherwise survive an undo (#825 review).
+        # smaller than any threshold and would otherwise survive an undo (#825).
         changes: list[tuple[Any, int, QPointF, QPointF]] = []
         current = {
             id(shape): host._iter_item_vertices(shape) for shape in shapes
@@ -991,7 +991,7 @@ class DragConstraints:
             if uid in construction_ids:
                 continue
             gitem = item_map.get(uid)
-            if gitem is not None and (abs(pdx) > drop_below or abs(pdy) > drop_below):
+            if gitem is not None and not (abs(pdx) <= drop_below and abs(pdy) <= drop_below):
                 old_pos = gitem.pos()
                 moves.append(
                     (gitem, old_pos, QPointF(old_pos.x() + pdx, old_pos.y() + pdy))
@@ -1004,7 +1004,7 @@ class DragConstraints:
             gitem = item_map.get(uid)
             if gitem is None:
                 continue
-            if (abs(vdx) < drop_below and abs(vdy) < drop_below) or (vdx == 0 and vdy == 0):
+            if abs(vdx) <= drop_below and abs(vdy) <= drop_below:
                 continue
             # Get current vertex in item-local coords
             old_local = host._get_vertex_local(gitem, vi)

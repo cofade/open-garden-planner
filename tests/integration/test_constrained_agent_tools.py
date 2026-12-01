@@ -967,12 +967,12 @@ def test_an_angle_whose_far_correction_is_under_a_hundredth_is_accepted(
     assert max(_residuals(ctx)) <= APPLY_TOLERANCE_CM
 
 
-def test_a_constrained_ridge_is_judged_like_any_object(ctx: OpContext) -> None:
-    """Review round 3: only an UNCONSTRAINED ridge linked to an owner in the trial is
-    exempt from the drift report (its re-derivation is legitimate). A ridge that itself
-    takes part in a constraint is judged like any object: the trial's undo re-derives its
-    hand-dragged end, the snapshot is written back, and the call fails loudly instead of
-    quietly moving a constrained object."""
+def test_a_constraint_on_a_rebuilt_ridge_refuses_the_edit(ctx: OpContext) -> None:
+    """A ridge linked to the building an edit changes is rebuilt with it, so a constraint
+    on the ridge itself is judged like the component's: turning the house would break
+    the ridge's HORIZONTAL, so the call is refused (``constraint_broken``, naming that
+    constraint and remove_constraints) with the plan and both stacks as they were, the
+    hand-dragged ridge end included. A RuntimeError is kept for a restore that fails."""
     from open_garden_planner.ui.operations import constraints as constraint_ops
     from open_garden_planner.ui.operations import geometry as geometry_ops
     from tests.integration.constrained_cases import rect
@@ -982,14 +982,13 @@ def test_a_constrained_ridge_is_judged_like_any_object(ctx: OpContext) -> None:
     end = ridge.mapToScene(ridge.points[0])
     marker.setPos(marker.pos() + QPointF(0.0, end.y() - marker.mapToScene(
         marker.rect().center()).y()))
-    constraint_ops.add_constraint(
+    added = constraint_ops.add_constraint(
         ctx, constraint_type="HORIZONTAL", a_item_id=str(ridge.item_id),
         a_anchor_type="ENDPOINT", a_anchor_index=0, b_item_id=str(marker.item_id))
-    before = plan_state(ctx)
-    with pytest.raises(RuntimeError, match="did not restore the plan exactly"):
-        geometry_ops.rotate_object(ctx, item_id=str(house.item_id), angle=10.0,
-                                   relative=True)
-    assert plan_state(ctx) == before
+    with_redo(ctx, {"C": marker})
+    refusal = refuses(ctx, "constraint_broken", lambda: geometry_ops.rotate_object(
+        ctx, item_id=str(house.item_id), angle=10.0, relative=True))
+    assert added["constraint_id"] in str(refusal) and "remove_constraints" in str(refusal)
 
 
 def test_a_failing_follow_undo_still_undoes_the_edit(
@@ -1033,3 +1032,26 @@ def test_a_failing_restore_does_not_mask_the_error_in_flight(
     with pytest.raises(ZeroDivisionError) as caught:
         object_ops.move_object(ctx, item_id=str(items["A"].item_id), dx=30.0, dy=0.0)
     assert any("could not be restored" in note for note in caught.value.__notes__)
+
+
+def test_a_failing_restore_carries_the_undo_errors(
+    ctx: OpContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """When the restore itself fails with no other error leaving the trial, the
+    restore's error propagates and carries every undo failure as a note."""
+    from open_garden_planner.core.commands import ConstraintFollowCommand
+    from open_garden_planner.ui.operations import constrained
+
+    items = build_case(ctx, "DISTANCE")
+
+    def undo_error(_self: Any) -> None:
+        raise ZeroDivisionError("follow undo exploded")
+
+    def restore_error(*_a: Any, **_k: Any) -> str:
+        raise KeyError("restore exploded")
+
+    monkeypatch.setattr(ConstraintFollowCommand, "undo", undo_error)
+    monkeypatch.setattr(constrained, "restore_trial", restore_error)
+    with pytest.raises(KeyError) as caught:
+        object_ops.move_object(ctx, item_id=str(items["A"].item_id), dx=30.0, dy=0.0)
+    assert any("follow undo exploded" in note for note in caught.value.__notes__)

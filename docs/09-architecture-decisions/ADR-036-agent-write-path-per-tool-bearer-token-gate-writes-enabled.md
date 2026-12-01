@@ -227,48 +227,45 @@ whose operation now handles constraints: `move_object`, `set_object_position`,
   `EditWriteResult`, `ObjectsMoveResult`, so other write tools' schemas are unchanged).
 - *An edit that would leave a held constraint out of tolerance is refused with nothing
   changed* (`constraints_unsatisfiable` after the component solve, `constraint_broken`
-  after a vertex write, which solves no partner). Corrected after review round 1: the
-  first version gated on the solver's global convergence, which also counted
-  pre-existing violations and pairs the edit holds still (it refused a move of two
-  objects whose DISTANCE was 0.2 cm off), and judged the vertex writes only with the
-  panel's display tolerances (1 cm, 0.5 degrees, no SYMMETRY). Now ONE per-constraint
-  measure, `constraint_presentation.constraint_residual`, covers every type (the
-  solver's own residual for the positional types and SYMMETRY_*, the edge angles for
-  PARALLEL/PERPENDICULAR, the compared dimensions for EQUAL, the stored target for
-  FIXED; angles weigh 100 cm per degree, as in the solver), and is taken before and
-  after the trial on the solve path and the three vertex paths alike. A constraint that
-  held before (within `APPLY_TOLERANCE_CM`, or satisfied by the panel's test, so a
-  relation a live drag left a fraction of a centimetre off still counts) must afterwards
-  be within the larger of `APPLY_TOLERANCE_CM` (plus float noise) and its residual
-  before: a held relation may not get worse. No margin is needed because the agent's
-  solve drops no correction: the solve-move computation takes the drop threshold as a
-  parameter (`drop_below`), the GUI keeps its 0.01 cm, and the agent's trial and commit
-  pass 0 (review round 3; round 2 had added a 0.06 cm margin instead, derived wrongly: a
-  dropped move can be about 0.014 cm, since the drop is per axis, and the same number
-  meant 0.0006 degrees for PARALLEL, PERPENDICULAR and ANGLE, so an angle a dropped
-  correction left 0.016 degrees off was refused while the GUI committed it). A SYMMETRY
-  is held by its residual alone (the panel's test has no SYMMETRY branch). A constraint already broken, or removed by the edit itself (a
-  deleted vertex's), is not judged; the strict reading would refuse every edit of a plan
-  with one red row, which the GUI does not. The check runs on a trial: the change and
-  the solve are applied directly, measured, and put back. The restore writes back
-  EVERY item's captured state (pose, rect, polygon, polyline points, angle) and the
-  constraint list, comparing to 1e-9 cm, before anything is judged; a linked roof
-  ridge, which an undo legitimately re-derives (a hand-dragged end is not sticky), is
-  written back last and silently, but only when it is linked to an owner among the
-  trial's items and is itself unconstrained (review round 3; an orphan or constrained
-  ridge is judged like any object). Each undo of the trial runs on its own, so a failing
-  follow-up undo cannot skip the edit's; the constraint list is written back through
-  `ConstraintGraph.replace_from_list`; and a restore that itself fails while another
-  error is leaving the trial becomes a note on that error. If an undo had left anything else changed, the plan
-  is written back first and then `RuntimeError` is raised; an error already on its way
-  out of the trial propagates as itself, with the drift added to it as a note (review
-  round 2: the first self-check compared derived geometry exactly, raised before
-  writing back, and so left a re-derived ridge changed with no undo entry). Only then does the one command run through the stack, so a refusal leaves
-  the plan and BOTH stacks untouched (an `execute` and a roll-back would have cleared
-  the redo stack). A vertex write's topology undo re-adds a dropped constraint at its
-  place in the saved order (`capture_topology_state` records it; before the review the
-  constraint came back at the end, so a refused insertion or deletion changed the list,
-  and so did the GUI's own undo of Delete Vertex).
+  after a vertex write, which solves no partner, or when the edit rebuilds a linked roof
+  ridge whose own constraint would break). One per-constraint measure,
+  `constraint_presentation.constraint_residual`, covers every type: the solver's own
+  residual for the positional types and SYMMETRY_*, the edge angles for
+  PARALLEL/PERPENDICULAR, the compared dimensions for EQUAL, the stored target for FIXED;
+  angles weigh 100 per degree, as in the solver. It is taken before and after the trial,
+  on the solve path and the three vertex paths alike, over the edit's constraint
+  component and the constraints of every ridge linked to an object the edit changes. A
+  constraint that held before (within `APPLY_TOLERANCE_CM`, or satisfied by the panel's
+  test, so a relation a live drag left a fraction of a centimetre off still counts; a
+  SYMMETRY by its residual alone, the panel's test has no SYMMETRY branch) must
+  afterwards be within the larger of `APPLY_TOLERANCE_CM` and its residual before: a
+  held relation may not get worse. The only allowance on top is the solver's noise floor
+  (`SOLVER_NOISE_FLOOR_CM`, 1e-6 cm, the one correction the solve does not report),
+  scaled by the angle measure to 1e-4. Nothing else is dropped: the solve-move
+  computation takes its drop threshold as a parameter (`drop_below`); the GUI keeps
+  0.01 cm, the agent's trial and commit pass 0. Why no wider margin: a per-axis drop of
+  0.01 cm leaves a move up to about 0.014 cm out, and any margin in cm means a
+  different, far stricter thing for the angle types. The global convergence of the
+  solve is not a criterion either: it also counts pre-existing violations and pairs the
+  edit holds still. A constraint already broken, or removed by the edit itself (a
+  deleted vertex's), is not judged; the strict reading would refuse every edit of a
+  plan with one red row, which the GUI does not.
+- *The trial puts the plan back exactly.* The change and the solve are applied
+  directly, measured, and undone; each undo runs on its own, so a failing one cannot
+  skip the other. Then EVERY item's captured state (position, rect, polygon, polyline
+  points, angle) and the constraint list (`ConstraintGraph.replace_from_list`) are
+  written back, compared to 1e-9 cm. A ridge linked to an object the edit changes is
+  written back last and its difference is not reported: rebuilding its owner re-derives
+  it (ADR-046) on the edit and on the undo, so a hand-dragged end does not survive
+  either. Any other difference means an undo did not restore what its execute changed:
+  after the write-back, `RuntimeError` is raised (chained to an undo's own error, with
+  every undo failure as a note). An error already leaving the trial propagates as
+  itself, with the drift, or a restore that failed, added as a note. Only then does the
+  one command run through the stack, so a refusal leaves the plan and BOTH stacks
+  untouched (an `execute` and a roll-back would clear the redo stack). A vertex write's
+  topology undo re-adds a dropped constraint at its place in the saved order
+  (`capture_topology_state` records it), so the saved list is unchanged, for the GUI's
+  undo of Delete Vertex too.
 - *What the trial cannot see is refused.* A constraint whose anchor names an object the
   solver does not place (a missing object; an arc or a bezier curve takes only a lock,
   alone in its component) is refused up front (`constraint_unverifiable`): neither the
@@ -276,8 +273,7 @@ whose operation now handles constraints: `move_object`, `set_object_position`,
   edit would change (an EQUAL partner a resize carries) is refused (`fixed`): a FIXED
   always reads as satisfied, so the pose of every locked object is compared instead.
   SYMMETRY_HORIZONTAL/VERTICAL, which the panel's test cannot judge, are measured by
-  `constraint_residual` like every other type (the first version claimed the solver's
-  convergence covered them; on the vertex paths nothing did).
+  `constraint_residual` like every other type.
 - *The vertex writes follow the GUI's vertex editing, not the component solve*
   (equivalence tests, `test_constrained_vertex_equivalence.py`, added after the first
   review). The GUI's vertex drag projects the cursor onto what the constraints allow
