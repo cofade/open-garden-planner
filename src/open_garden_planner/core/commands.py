@@ -518,6 +518,17 @@ def _detach_from_parent(scene: QGraphicsScene, item: QGraphicsItem) -> None:
     set_parent_link(scene, item, None)
 
 
+def _parent_area(item: Any) -> float:
+    """A plant-parent's area in cm²: its model geometry (``_compute_area_cm2``), or its
+    ``boundingRect`` for a kind without one."""
+    compute = getattr(item, "_compute_area_cm2", None)
+    area = compute() if callable(compute) else None
+    if area is None:
+        rect = item.boundingRect()
+        area = rect.width() * rect.height()
+    return float(abs(area))
+
+
 class BedMembershipChange:
     """Re-derive plant→bed links from geometry, with exact undo data.
 
@@ -564,6 +575,14 @@ class BedMembershipChange:
             plant: plant.parent_bed_id
             for plant in self._plants
         }
+        # What the copy stated: each created plant whose (remapped) link names a parent
+        # created in the same step. Frozen here, before the items are added, so a redo
+        # (after undo detached the plant) re-applies the same link.
+        self._copied_links: dict[Any, UUID] = {
+            plant: parent
+            for plant in self._always
+            if (parent := self._before.get(plant)) is not None and parent in self._copied
+        }
         self.changed = False
 
     def _affects(self, plant: QGraphicsItem, target: UUID | None) -> bool:
@@ -576,55 +595,77 @@ class BedMembershipChange:
             or self._before.get(plant) in self._focus
         )
 
-    def _keeps_copied_link(self, plant: QGraphicsItem, target: UUID | None) -> bool:
-        """Whether a copy leaves ``plant``'s current link alone (see ``copied_parents``).
+    def _item(self, parent_id: UUID | None) -> Any:
+        """The live parent ``parent_id`` names in this scene, else None."""
+        find = getattr(self._scene, "find_item_by_id", None)
+        if parent_id is None or not callable(find):
+            return None
+        item = find(parent_id)
+        return item if item is not None and item.scene() is self._scene else None
 
-        The link is kept when its parent still holds the plant's point and is no larger
-        than the parent the geometry would pick: a copied plant stays with its copied
-        parent and an existing plant with its own, so equal overlapping beds no longer
-        trade plants, while a strictly smaller parent still wins (#443).
-        """
+    def _holds(self, parent: Any, plant: QGraphicsItem) -> bool:
+        """Whether ``parent``'s shape holds ``plant``'s link point (the #443 predicate)."""
         from open_garden_planner.ui.canvas.footprints import bed_membership_point
 
-        current = plant.parent_bed_id  # type: ignore[attr-defined]
-        if current is None or target is None or target == current:
-            return False
-        copied_plant = plant in self._always and current in self._copied
-        if not copied_plant and target not in self._copied:
-            return False
-        find = getattr(self._scene, "find_item_by_id", None)
         holds = getattr(self._scene, "plant_parent_holds", None)
-        if not callable(find) or not callable(holds):
-            return False
-        holder, offered = find(current), find(target)
-        if holder is None or offered is None or holder.scene() is not self._scene:
-            return False
-        if not holds(holder, bed_membership_point(plant)):
-            return False
+        return callable(holds) and bool(holds(parent, bed_membership_point(plant)))
 
-        def area(item: Any) -> float:
-            rect = item.boundingRect()
-            return float(rect.width() * rect.height())
+    def _strictly_smaller(self, first: UUID | None, second: UUID | None) -> bool:
+        """Whether parent ``first`` is strictly smaller than ``second``, by model area.
 
-        # boundingRect carries the pen and a selection margin, which differ by a few
-        # centimetres between a bed and its fresh copy (306 x 206 against 307 x 207 for a
-        # 300 x 200 bed): "no larger" allows that 2 %; a nested bed is far smaller.
-        return area(holder) <= area(offered) * 1.02
+        ``_parent_area`` reads the model geometry, so a bed and its copy are exactly equal
+        at any size or turn (round-2 review P1-a: ``boundingRect`` carries a pen and
+        selection margin that made a fresh copy about 1 cm larger per side).
+        """
+        a, b = self._item(first), self._item(second)
+        if a is None or b is None:
+            return False
+        return _parent_area(a) < _parent_area(b) * (1.0 - 1e-9)
+
+    def _copied_parent_holding(self, plant: QGraphicsItem) -> UUID | None:
+        """The copied parent the copy linked ``plant`` to, while its shape still holds the
+        plant's point; else None (the plant falls back to the geometry rule)."""
+        parent_id = self._copied_links.get(plant)
+        parent = self._item(parent_id)
+        return parent_id if parent is not None and self._holds(parent, plant) else None
+
+    def _keeps_existing_link(self, plant: QGraphicsItem, target: UUID | None) -> bool:
+        """Whether a copied parent leaves an EXISTING plant with its current parent: the
+        current parent still holds it and the copy is not strictly smaller, so an equal
+        copy dropped over its original takes nothing (dogfood D)."""
+        if target not in self._copied:
+            return False
+        current = plant.parent_bed_id  # type: ignore[attr-defined]
+        if current is None or current == target:
+            return False
+        holder = self._item(current)
+        if holder is None or not self._holds(holder, plant):
+            return False
+        return not self._strictly_smaller(target, current)
 
     def reconcile(self) -> bool:
-        """Point the affected plants at the bed their CURRENT position asks for."""
-        targets = {
-            plant: plant_membership_target(self._scene, plant)
-            for plant in self._plants
-        }
+        """Point the affected plants at the bed their CURRENT position asks for.
+
+        The smallest parent that holds a plant's point wins (#443), with one tie rule for
+        a copy, which knows what it copied (``_copied_links``): a plant the copy created
+        keeps its copied parent while that parent holds it, unless a strictly smaller
+        parent holds it too; and a copied parent takes an existing plant only from a
+        strictly larger parent. Sizes are model areas, never ``boundingRect``.
+        """
         moved = False
-        for plant, target in targets.items():
-            if not self._affects(plant, target):
-                continue
-            if self._copied and self._keeps_copied_link(plant, target):
-                continue
+        for plant in self._plants:
             if plant.scene() is not self._scene:
                 continue
+            target = plant_membership_target(self._scene, plant)
+            copied = self._copied_parent_holding(plant) if self._copied_links else None
+            if copied is not None:
+                if target is None or not self._strictly_smaller(target, copied):
+                    target = copied
+            else:
+                if not self._affects(plant, target):
+                    continue
+                if self._copied and self._keeps_existing_link(plant, target):
+                    continue
             if set_parent_link(self._scene, plant, target, refresh_soil=False):
                 moved = True
         if moved:

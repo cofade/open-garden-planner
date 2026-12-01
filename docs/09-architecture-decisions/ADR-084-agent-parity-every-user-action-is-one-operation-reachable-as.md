@@ -915,11 +915,16 @@ The decisions they changed:
   spacing only when it divides the stretch (the dialog's long-standing behaviour, kept for GUI
   parity).
 - **Copies keep their links.** During a paste or duplicate (`BedMembershipChange
-  (copied_parents=)`), a plant keeps its current link while that parent still holds it and is
-  no larger (2 % slack for the pen) than the parent the geometry would pick: a copied plant
-  stays with its copied bed (at the default offset it went to the overlapping original, also
-  in master's GUI) and an equal copy does not take an existing plant; a strictly smaller bed
-  still wins (#443).
+  (copied_parents=)`), the command knows what it copied: each created plant whose remapped
+  link names a parent created in the same step is recorded before the items are added. That
+  plant keeps its copied parent while the parent's shape holds its point, unless a strictly
+  smaller parent holds it too; a copied parent takes an existing plant only from a strictly
+  larger parent. Sizes are model areas (`_compute_area_cm2`), never `boundingRect`, whose pen
+  and selection margin made a fresh copy about 1 cm larger per side, so a 2 % slack held only
+  for beds over about 100 cm a side (round-2 review). The link is re-stated on redo. At the
+  default offset a copied plant had gone to the overlapping original, also in master's GUI
+  (#443; `test_a_copied_bed_keeps_its_copied_plants_even_over_the_original`, 30-300 cm and
+  turned).
 - **Boolean** refuses a shape with garden records (`tracking_records`, as the split) and a
   subtract whose second shape lies inside the first (`has_hole`: it made a keyhole polygon).
 - **Trim** of a polygon or rectangle walks every corner once (the edge's start corner was lost

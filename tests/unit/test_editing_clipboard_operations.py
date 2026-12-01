@@ -127,19 +127,38 @@ def test_duplicating_a_bed_copies_its_plants_and_relinks_them(ctx: OpContext) ->
     assert plant.parent_bed_id == bed.item_id
 
 
+#: (width, height, rotation): a fresh copy's ``boundingRect`` is about 1 cm larger per
+#: side than its original's, which an area comparison read as "larger" for a bed under
+#: about 100 cm a side (round-2 review P1-a); the link must not depend on the size.
+BED_SHAPES = [(300.0, 200.0, 0.0), (60.0, 60.0, 0.0), (30.0, 30.0, 0.0), (60.0, 60.0, 30.0)]
+
+
+@pytest.mark.parametrize(("width", "height", "rotation"), BED_SHAPES)
 @pytest.mark.parametrize("offset", [20.0, 1000.0])
 @pytest.mark.parametrize("how", ["duplicate", "paste"])
 def test_a_copied_bed_keeps_its_copied_plants_even_over_the_original(
-    ctx: OpContext, offset: float, how: str
+    ctx: OpContext, offset: float, how: str, width: float, height: float, rotation: float
 ) -> None:
     """Dogfood D: at the default (20, 20) offset the copy overlaps the original bed, and
     the copied plants were linked to the ORIGINAL bed (the new bed had no children)."""
-    bed, plant = _bed_with_plant(ctx)
-    second = CircleItem(center_x=700.0, center_y=640.0, radius=20.0,
-                        object_type=ObjectType.PERENNIAL, name="Thyme")
-    ctx.scene.addItem(second)
-    bed.add_child_id(second.item_id)
-    second.parent_bed_id = bed.item_id
+    bed = RectangleItem(x=500.0, y=500.0, width=width, height=height,
+                        object_type=ObjectType.RAISED_BED, name="Bed")
+    ctx.scene.addItem(bed)
+    if rotation:
+        bed._apply_rotation(rotation)
+    centre = bed.sceneBoundingRect().center()
+    radius = min(20.0, width / 10.0)
+    plants = []
+    # Every plant lies inside the inscribed circle, so inside the bed at any turn. At the
+    # (20, 20) offset the first copied plant lands inside the ORIGINAL bed, and the third
+    # original plant stands inside the COPY, at every size.
+    for name, fx, fy in (("Basil", -0.25, -0.25), ("Thyme", 0.1, 0.05), ("Sage", 0.3, 0.3)):
+        plant = CircleItem(center_x=centre.x() + fx * width, center_y=centre.y() + fy * height,
+                           radius=radius, object_type=ObjectType.PERENNIAL, name=name)
+        ctx.scene.addItem(plant)
+        bed.add_child_id(plant.item_id)
+        plant.parent_bed_id = bed.item_id
+        plants.append(plant)
     if how == "duplicate":
         result = duplicate_objects(ctx, item_ids=[_ids(bed)], dx=offset, dy=offset)
     else:
@@ -148,11 +167,41 @@ def test_a_copied_bed_keeps_its_copied_plants_even_over_the_original(
     new = [_find(ctx, i) for i in result["item_ids"]]
     new_bed = next(i for i in new if i.object_type is ObjectType.RAISED_BED)
     new_plants = [i for i in new if i.object_type is ObjectType.PERENNIAL]
-    assert len(new_plants) == 2
-    assert all(p.parent_bed_id == new_bed.item_id for p in new_plants)
-    assert set(new_bed.child_item_ids) == {p.item_id for p in new_plants}
-    assert set(bed.child_item_ids) == {plant.item_id, second.item_id}
-    assert plant.parent_bed_id == bed.item_id and second.parent_bed_id == bed.item_id
+    assert len(new_plants) == 3
+
+    def links_hold() -> None:
+        assert all(p.parent_bed_id == new_bed.item_id for p in new_plants)
+        assert set(new_bed.child_item_ids) == {p.item_id for p in new_plants}
+        assert set(bed.child_item_ids) == {p.item_id for p in plants}
+        assert all(p.parent_bed_id == bed.item_id for p in plants)
+
+    links_hold()
+    # Undo detaches the copied plants; a redo must state the copied links again.
+    ctx.command_manager.undo()
+    assert set(bed.child_item_ids) == {p.item_id for p in plants}
+    ctx.command_manager.redo()
+    links_hold()
+
+
+def test_a_smaller_copied_bed_still_takes_an_existing_plant(ctx: OpContext) -> None:
+    """Smallest bed wins for a plant that already existed (#443): a small bed pasted over
+    a plant standing in a large bed takes it; one undo gives it back."""
+    big = RectangleItem(x=0.0, y=0.0, width=600.0, height=600.0,
+                        object_type=ObjectType.GARDEN_BED, name="Big")
+    small = RectangleItem(x=1000.0, y=1000.0, width=60.0, height=60.0,
+                          object_type=ObjectType.RAISED_BED, name="Small")
+    plant = CircleItem(center_x=320.0, center_y=320.0, radius=5.0,
+                       object_type=ObjectType.PERENNIAL, name="Basil")
+    for item in (big, small, plant):
+        ctx.scene.addItem(item)
+    big.add_child_id(plant.item_id)
+    plant.parent_bed_id = big.item_id
+    result = duplicate_objects(ctx, item_ids=[_ids(small)], dx=-700.0, dy=-700.0)
+    copy = _find(ctx, result["item_ids"][0])
+    assert plant.parent_bed_id == copy.item_id
+    assert plant.item_id in copy.child_item_ids and plant.item_id not in big.child_item_ids
+    ctx.command_manager.undo()
+    assert plant.parent_bed_id == big.item_id and plant.item_id in big.child_item_ids
 
 
 @pytest.mark.parametrize(
@@ -348,15 +397,29 @@ def test_cut_then_paste_moves_an_object(ctx: OpContext) -> None:
     assert _centre(_find(ctx, result["item_ids"][0])) == start
 
 
+@pytest.mark.parametrize("side", [300.0, 60.0])
+@pytest.mark.parametrize("how", ["duplicate", "paste"])
 def test_the_gui_duplicate_at_its_default_offset_keeps_the_copied_links(
-    ctx: OpContext,
+    ctx: OpContext, how: str, side: float
 ) -> None:
-    """Edit > Duplicate runs the same body (and master's had the same bug, dogfood D)."""
-    bed, plant = _bed_with_plant(ctx)
+    """Edit > Duplicate and Edit > Paste run the same body (and master's had the same bug,
+    dogfood D); a 60 cm bed is below the size a boundingRect comparison let through."""
+    bed = RectangleItem(x=500.0, y=500.0, width=side, height=side,
+                        object_type=ObjectType.RAISED_BED, name="Bed")
+    ctx.scene.addItem(bed)
+    plant = CircleItem(center_x=500.0 + side / 4, center_y=500.0 + side / 4, radius=5.0,
+                       object_type=ObjectType.PERENNIAL, name="Basil")
+    ctx.scene.addItem(plant)
+    bed.add_child_id(plant.item_id)
+    plant.parent_bed_id = bed.item_id
     view = ctx.view
     ctx.scene.clearSelection()
     bed.setSelected(True)
-    view.duplicate_selected()
+    if how == "duplicate":
+        view.duplicate_selected()
+    else:
+        view.copy_selected()
+        view.paste()
     new_bed = next(i for i in ctx.scene.items()
                    if getattr(i, "object_type", None) is ObjectType.RAISED_BED and i is not bed)
     new_plant = next(i for i in ctx.scene.items()
