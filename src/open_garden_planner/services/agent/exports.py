@@ -21,6 +21,8 @@ a surprise directory tree.
 
 from __future__ import annotations
 
+import math
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -36,9 +38,21 @@ if TYPE_CHECKING:
     from open_garden_planner.services.soil_service import SoilService
     from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
 
-CsvKind = Literal["shopping_list", "harvest"]
+CsvKind = Literal["shopping_list", "harvest", "plant_list"]
 PaperSize = Literal["A4", "A3", "Letter", "Legal"]
 Orientation = Literal["landscape", "portrait"]
+
+
+class ExportRefused(ValueError):
+    """A file request that cannot be honoured: a missing folder, a value out of its bound.
+
+    Carries the short ``code`` the operation turns into its ``OperationRefused``; this
+    module does not import ``core.operations``.
+    """
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 def resolve_export_path(
@@ -70,7 +84,7 @@ def resolve_export_path(
             path = default_dialog_dir(project_manager.current_file) / path
     path = path.with_suffix(suffix)
     if not path.parent.is_dir():
-        raise ValueError(f"Parent directory does not exist: {path.parent}")
+        raise ExportRefused("bad_path", f"Parent directory does not exist: {path.parent}")
     return path
 
 
@@ -138,6 +152,110 @@ def validate_open_plan(file_path: str) -> Path:
     return path
 
 
+#: Bounds of ``export_png`` (#823). The dpi range is the dialog's three presets widened
+#: to the printable extremes; the width one is a sheet of paper at both ends.
+PNG_DPI_RANGE = (72, 600)
+OUTPUT_WIDTH_RANGE_CM = (1.0, 500.0)
+#: The most pixels one PNG may hold. A 32-bit pixel is 4 bytes, so this is 400 MB in
+#: memory while the picture is painted; Qt gives a null image (and no error) beyond
+#: what the machine can allocate, so the size is refused up front.
+MAX_PNG_PIXELS = 100_000_000
+#: The A4 landscape width the GUI's SVG export uses, and the PNG dialog's default.
+DEFAULT_OUTPUT_WIDTH_CM = ExportService.PAPER_A4_LANDSCAPE_WIDTH_CM
+#: The ``<desc>`` of every SVG the app writes.
+SVG_DESCRIPTION = "Created with Open Garden Planner"
+
+
+def validate_output_width(output_width_cm: float) -> float:
+    """``output_width_cm`` as a float inside ``OUTPUT_WIDTH_RANGE_CM``, or refuse."""
+    low, high = OUTPUT_WIDTH_RANGE_CM
+    if isinstance(output_width_cm, bool) or not isinstance(output_width_cm, (int, float)):
+        raise ExportRefused("width_out_of_range", "output_width_cm must be a number of centimetres.")
+    width = float(output_width_cm)
+    if not (math.isfinite(width) and low <= width <= high):
+        raise ExportRefused(
+            "width_out_of_range",
+            f"output_width_cm must lie between {low:g} and {high:g} (the width of the "
+            f"picture on paper, in centimetres); got {output_width_cm!r}.",
+        )
+    return width
+
+
+def export_png_file(
+    scene: CanvasScene,
+    project_manager: ProjectManager,
+    file_path: str | None,
+    dpi: int,
+    output_width_cm: float,
+) -> dict[str, Any]:
+    """Draw the plan to a PNG, as File > Export as PNG does; the size is checked first.
+
+    Runs on the main thread, behind the sun-map gate (the operation declares it).
+    """
+    low, high = PNG_DPI_RANGE
+    if isinstance(dpi, bool) or not isinstance(dpi, int) or not low <= dpi <= high:
+        raise ExportRefused(
+            "dpi_out_of_range",
+            f"dpi must be a whole number between {low} and {high} (150 is a good "
+            f"print quality); got {dpi!r}.",
+        )
+    width_cm = validate_output_width(output_width_cm)
+    canvas_w, canvas_h = float(scene.width_cm), float(scene.height_cm)
+    width_px, height_px = ExportService.calculate_image_size(canvas_w, canvas_h, width_cm, dpi)
+    if width_px < 1 or height_px < 1 or width_px * height_px > MAX_PNG_PIXELS:
+        raise ExportRefused(
+            "too_many_pixels",
+            f"A {width_px} x {height_px} pixel picture is outside what can be drawn "
+            f"(1 to {MAX_PNG_PIXELS:,} pixels in all). Lower dpi or output_width_cm.",
+        )
+    resolved = resolve_export_path(
+        file_path,
+        default_filename=project_manager.file_stem + ".png",
+        suffix=".png",
+        project_manager=project_manager,
+    )
+    ExportService.export_to_png(scene, resolved, dpi=dpi, output_width_cm=width_cm)
+    return {
+        "file_path": str(resolved),
+        "format": "png",
+        "width_px": width_px,
+        "height_px": height_px,
+        "dpi": dpi,
+        "output_width_cm": width_cm,
+    }
+
+
+def export_svg_file(
+    scene: CanvasScene,
+    project_manager: ProjectManager,
+    file_path: str | None,
+    output_width_cm: float,
+) -> dict[str, Any]:
+    """Draw the plan to an SVG, as File > Export as SVG does (same title and description)."""
+    width_cm = validate_output_width(output_width_cm)
+    resolved = resolve_export_path(
+        file_path,
+        default_filename=project_manager.file_stem + ".svg",
+        suffix=".svg",
+        project_manager=project_manager,
+    )
+    ExportService.export_to_svg(
+        scene,
+        resolved,
+        output_width_cm=width_cm,
+        title=project_manager.display_name,
+        description=SVG_DESCRIPTION,
+    )
+    return {
+        "file_path": str(resolved),
+        "format": "svg",
+        "width_px": None,
+        "height_px": None,
+        "dpi": None,
+        "output_width_cm": width_cm,
+    }
+
+
 def save_plan_file(
     scene: CanvasScene,
     project_manager: ProjectManager,
@@ -190,8 +308,26 @@ def export_pdf_file(
     file_path: str | None,
     paper_size: PaperSize,
     orientation: Orientation,
+    *,
+    include_cover: bool = True,
+    include_overview: bool = True,
+    include_bed_details: bool = False,
+    include_plant_list: bool = True,
+    include_garden_notes: bool = False,
+    include_harvest_summary: bool = False,
+    include_legend: bool = True,
+    author: str = "",
+    project_name: str | None = None,
+    progress_callback: Callable[[int, int], None] | None = None,
 ) -> dict[str, Any]:
-    """Render the full garden PDF report — same pipeline as File > Export PDF Report."""
+    """Render the full garden PDF report — same pipeline as File > Export PDF Report.
+
+    Every option is keyword-only with today's default, so a caller that passes only the
+    paper and the orientation gets the report it always did. The garden notes and the
+    harvest logs are handed to the options only when their page is on, as the dialog's
+    handler does. ``project_name`` and ``progress_callback`` are the GUI's: the dialog's
+    name field and its progress bar.
+    """
     resolved = resolve_export_path(
         file_path,
         default_filename=project_manager.file_stem + ".pdf",
@@ -201,10 +337,22 @@ def export_pdf_file(
     opts = PdfReportOptions(
         paper_size=paper_size,
         orientation=orientation,
-        project_name=project_manager.display_name,
+        include_cover=include_cover,
+        include_overview=include_overview,
+        include_bed_details=include_bed_details,
+        include_plant_list=include_plant_list,
+        include_garden_notes=include_garden_notes,
+        garden_journal_notes=(
+            project_manager.garden_journal_notes if include_garden_notes else None
+        ),
+        include_harvest_summary=include_harvest_summary,
+        harvest_logs=project_manager.harvest_logs if include_harvest_summary else None,
+        include_legend=include_legend,
+        project_name=project_name if project_name is not None else project_manager.display_name,
+        author=author,
         north_angle_deg=project_manager.north_angle_deg,
     )
-    PdfReportService.generate(scene, opts, resolved)
+    PdfReportService.generate(scene, opts, resolved, progress_callback)
     return {"file_path": str(resolved), "format": "pdf", "row_count": None, "previous_file_path": None}
 
 
@@ -231,15 +379,19 @@ def export_csv_file(
     kind: CsvKind,
     file_path: str | None,
 ) -> dict[str, Any]:
-    """Export a CSV — shopping list or garden-wide harvest totals.
+    """Export a CSV — shopping list, garden-wide harvest totals, or the plant list.
 
-    Same underlying data + writer as the shopping-list dialog's CSV export and
-    the Harvest dashboard's CSV export, respectively.
+    Same underlying data + writer as the shopping-list dialog's CSV export, the
+    Harvest dashboard's CSV export and File > Export Plant List as CSV (trees, shrubs
+    and perennials, with their species data), respectively. The plant list does not
+    draw the plan, so unlike the other exports it needs no sun-map wait.
     """
     if kind == "shopping_list":
         default_filename = project_manager.file_stem + "_shopping_list.csv"
     elif kind == "harvest":
         default_filename = project_manager.file_stem + "_harvest.csv"
+    elif kind == "plant_list":
+        default_filename = project_manager.file_stem + "_plants.csv"
     else:
         raise ValueError(f"Unknown csv kind: {kind!r}")
 
@@ -252,6 +404,10 @@ def export_csv_file(
     if kind == "shopping_list":
         items = ShoppingListService(scene, soil_service, project_manager).build()
         row_count = ExportService.export_shopping_list_to_csv(items, resolved)
+    elif kind == "plant_list":
+        row_count = ExportService.export_plant_list_to_csv(
+            scene, resolved, include_species_data=True
+        )
     else:
         row_count = ExportService.export_harvest_to_csv(project_manager.harvest_logs, resolved)
     return {

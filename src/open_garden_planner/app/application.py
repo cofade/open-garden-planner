@@ -1114,27 +1114,33 @@ class GardenPlannerApp(QMainWindow):
     def _setup_file_menu(self, menu: QMenu) -> None:
         """Set up the File menu actions."""
         # New Project
-        new_action = QAction(self.tr("&New Project"), self)
-        new_action.setShortcut(QKeySequence("Ctrl+N"))
+        new_action = bind_action(
+            self.tr("&New Project"), op="new_plan", parent=self,
+            shortcut=QKeySequence("Ctrl+N"), triggered=self._on_new_project,
+        )
         new_action.setStatusTip(self.tr("Create a new garden project"))
-        new_action.triggered.connect(self._on_new_project)
         self._set_action_icon(new_action, "file_new")
         menu.addAction(new_action)
 
-        example_action = QAction(self.tr("New from example..."), self)
-        example_action.triggered.connect(self._on_new_from_example)
+        example_action = bind_action(
+            self.tr("New from example..."), op="new_plan_from_template", parent=self,
+            triggered=self._on_new_from_example,
+        )
         self._set_action_icon(example_action, "file_new")
         menu.addAction(example_action)
-        template_action = QAction(self.tr("New from template..."), self)
-        template_action.triggered.connect(self._on_new_from_template)
+        template_action = bind_action(
+            self.tr("New from template..."), op="new_plan_from_template", parent=self,
+            triggered=self._on_new_from_template,
+        )
         self._set_action_icon(template_action, "file_open")
         menu.addAction(template_action)
 
         # Open Project
-        open_action = QAction(self.tr("&Open..."), self)
-        open_action.setShortcut(QKeySequence("Ctrl+O"))
+        open_action = bind_action(
+            self.tr("&Open..."), op="open_plan", parent=self,
+            shortcut=QKeySequence("Ctrl+O"), triggered=self._on_open_project,
+        )
         open_action.setStatusTip(self.tr("Open an existing project"))
-        open_action.triggered.connect(self._on_open_project)
         self._set_action_icon(open_action, "file_open")
         menu.addAction(open_action)
 
@@ -1146,23 +1152,27 @@ class GardenPlannerApp(QMainWindow):
         menu.addSeparator()
 
         # Save
-        save_action = QAction(self.tr("&Save"), self)
-        save_action.setShortcut(QKeySequence("Ctrl+S"))
+        save_action = bind_action(
+            self.tr("&Save"), op="save_plan", parent=self,
+            shortcut=QKeySequence("Ctrl+S"), triggered=self._on_save,
+        )
         save_action.setStatusTip(self.tr("Save the current project"))
-        save_action.triggered.connect(self._on_save)
         self._set_action_icon(save_action, "file_save")
         menu.addAction(save_action)
 
         # Save As
-        save_as_action = QAction(self.tr("Save &As..."), self)
-        save_as_action.setShortcut(QKeySequence("Ctrl+Shift+S"))
+        save_as_action = bind_action(
+            self.tr("Save &As..."), op="save_plan", parent=self,
+            shortcut=QKeySequence("Ctrl+Shift+S"), triggered=self._on_save_as,
+        )
         save_as_action.setStatusTip(self.tr("Save the project with a new name"))
-        save_as_action.triggered.connect(self._on_save_as)
         self._set_action_icon(save_as_action, "file_save_as")
         menu.addAction(save_as_action)
 
-        save_template_action = QAction(self.tr("Save as template..."), self)
-        save_template_action.triggered.connect(self._on_save_template)
+        save_template_action = bind_action(
+            self.tr("Save as template..."), op="save_plan_as_template", parent=self,
+            triggered=self._on_save_template,
+        )
         self._set_action_icon(save_template_action, "file_save_as")
         menu.addAction(save_template_action)
 
@@ -1196,9 +1206,11 @@ class GardenPlannerApp(QMainWindow):
         self._update_satellite_menu_state()
 
         # Import DXF
-        import_dxf_action = QAction(self.tr("Import &DXF..."), self)
+        import_dxf_action = bind_action(
+            self.tr("Import &DXF..."), op="import_dxf", parent=self,
+            triggered=self._on_import_dxf,
+        )
         import_dxf_action.setStatusTip(self.tr("Import a DXF CAD file onto the canvas"))
-        import_dxf_action.triggered.connect(self._on_import_dxf)
         self._set_action_icon(import_dxf_action, "file_import")
         menu.addAction(import_dxf_action)
 
@@ -1224,43 +1236,56 @@ class GardenPlannerApp(QMainWindow):
         export_menu = menu.addMenu(self.tr("&Export"))
         self._set_action_icon(export_menu.menuAction(), "file_export")
 
-        export_png = QAction(self.tr("Export as &PNG..."), self)
+        export_png = bind_action(
+            self.tr("Export as &PNG..."), op="export_png", parent=self,
+            triggered=self._on_export_png,
+        )
         export_png.setStatusTip(self.tr("Export the plan as a PNG image"))
-        export_png.triggered.connect(self._on_export_png)
         self._set_action_icon(export_png, "export_png")
         export_menu.addAction(export_png)
 
-        export_svg = QAction(self.tr("Export as &SVG..."), self)
+        export_svg = bind_action(
+            self.tr("Export as &SVG..."), op="export_svg", parent=self,
+            triggered=self._on_export_svg,
+        )
         export_svg.setStatusTip(self.tr("Export the plan as an SVG vector file"))
-        export_svg.triggered.connect(self._on_export_svg)
         self._set_action_icon(export_svg, "export_svg")
         export_menu.addAction(export_svg)
 
-        export_csv = QAction(self.tr("Export Plant List as &CSV..."), self)
+        export_csv = bind_action(
+            self.tr("Export Plant List as &CSV..."), op="export_csv", parent=self,
+            triggered=self._on_export_plant_csv,
+        )
         export_csv.setStatusTip(self.tr("Export all plants to a CSV spreadsheet"))
-        export_csv.triggered.connect(self._on_export_plant_csv)
         self._set_action_icon(export_csv, "export_csv")
         export_menu.addAction(export_csv)
 
-        export_dxf = QAction(self.tr("Export as D&XF..."), self)
+        export_dxf = bind_action(
+            self.tr("Export as D&XF..."), op="export_dxf", parent=self,
+            triggered=self._on_export_dxf,
+        )
         export_dxf.setStatusTip(self.tr("Export the plan as a DXF file for CAD software"))
-        export_dxf.triggered.connect(self._on_export_dxf)
         self._set_action_icon(export_dxf, "export_dxf")
         export_menu.addAction(export_dxf)
 
-        export_pdf_report = QAction(self.tr("Export PDF &Report..."), self)
+        export_pdf_report = bind_action(
+            self.tr("Export PDF &Report..."), op="export_pdf", parent=self,
+            triggered=self._on_export_pdf_report,
+        )
         export_pdf_report.setStatusTip(self.tr("Generate a multi-page PDF report of the garden plan"))
-        export_pdf_report.triggered.connect(self._on_export_pdf_report)
         self._set_action_icon(export_pdf_report, "export_pdf")
         export_menu.addAction(export_pdf_report)
 
         menu.addSeparator()
 
         # Print
-        print_action = QAction(self.tr("&Print..."), self)
-        print_action.setShortcut(QKeySequence("Ctrl+P"))
+        # The preview keeps the options dialog and the page-by-page preview; the paint
+        # routine behind it is the one print_plan runs (GardenPrintManager.print_to).
+        print_action = bind_action(
+            self.tr("&Print..."), op="print_plan", parent=self,
+            shortcut=QKeySequence("Ctrl+P"), triggered=self._on_print,
+        )
         print_action.setStatusTip(self.tr("Print the garden plan"))
-        print_action.triggered.connect(self._on_print)
         self._set_action_icon(print_action, "print")
         menu.addAction(print_action)
 
@@ -3360,12 +3385,20 @@ class GardenPlannerApp(QMainWindow):
         )
 
         if dialog.exec():
-            # User clicked OK - create new project with specified dimensions
-            self._new_project_document(
-                width_cm=dialog.width_cm,
-                height_cm=dialog.height_cm,
-                garden_year=dialog.garden_year,
-            )
+            # User clicked OK: the same operation the agent's new_plan runs. The
+            # unsaved-changes question was asked above, so the answer is force.
+            from open_garden_planner.ui.operations.files import new_plan
+
+            try:
+                new_plan(
+                    self._agent_host.op_context,
+                    width_cm=dialog.width_cm,
+                    height_cm=dialog.height_cm,
+                    force=True,
+                    garden_year=dialog.garden_year,
+                )
+            except ValueError as error:
+                QMessageBox.critical(self, self.tr("Error"), str(error))
 
     def _new_project_document(
         self,
@@ -3690,7 +3723,10 @@ class GardenPlannerApp(QMainWindow):
 
         recent_files = get_settings().recent_files
         if not recent_files:
-            no_recent = QAction(self.tr("No recent projects"), self)
+            no_recent = bind_action(
+                self.tr("No recent projects"), parent=self,
+                view_only="a disabled note that the recent list is empty",
+            )
             no_recent.setEnabled(False)
             self._recent_menu.addAction(no_recent)
             return
@@ -3698,16 +3734,19 @@ class GardenPlannerApp(QMainWindow):
         for file_path in recent_files:
             path = Path(file_path)
             if path.exists():
-                action = QAction(path.stem, self)
+                action = bind_action(
+                    path.stem, op="open_plan", parent=self,
+                    triggered=lambda _checked, fp=str(path): self._on_open_recent_file(fp),
+                )
                 action.setToolTip(str(path))
                 action.setData(str(path))
-                action.triggered.connect(
-                    lambda _checked, fp=str(path): self._on_open_recent_file(fp)
-                )
                 self._recent_menu.addAction(action)
             else:
                 # Show missing files with indicator (grayed out)
-                action = QAction(self.tr("{name} (not found)").format(name=path.stem), self)
+                action = bind_action(
+                    self.tr("{name} (not found)").format(name=path.stem), parent=self,
+                    view_only="a disabled note that a recent file is gone",
+                )
                 action.setToolTip(self.tr("File not found: {path}").format(path=path))
                 action.setEnabled(False)
                 self._recent_menu.addAction(action)
@@ -3715,8 +3754,10 @@ class GardenPlannerApp(QMainWindow):
         self._recent_menu.addSeparator()
 
         # Clear recent files action
-        clear_action = QAction(self.tr("Clear Recent Projects"), self)
-        clear_action.triggered.connect(self._on_clear_recent_files)
+        clear_action = bind_action(
+            self.tr("Clear Recent Projects"), op="clear_recent_plans", parent=self,
+            triggered=self._on_clear_recent_files,
+        )
         self._recent_menu.addAction(clear_action)
 
     def _on_open_recent_file(self, file_path: str) -> None:
@@ -3731,9 +3772,11 @@ class GardenPlannerApp(QMainWindow):
 
     def _on_clear_recent_files(self) -> None:
         """Handle clearing recent files list."""
-        from open_garden_planner.app.settings import get_settings
+        from open_garden_planner.ui.operations.files import clear_recent_plans
 
-        get_settings().clear_recent_files()
+        # An empty list is refused: the menu then held only its note, nothing to clear.
+        with contextlib.suppress(ValueError):
+            clear_recent_plans(self._agent_host.op_context)
         self.statusBar().showMessage(self.tr("Recent projects list cleared"), 2000)
 
     def _on_save(self) -> None:
@@ -3747,12 +3790,18 @@ class GardenPlannerApp(QMainWindow):
         """Gallery and file picker share the normal atomic document replacement."""
         if not self._confirm_discard_changes():
             return
+        from open_garden_planner.ui.operations.files import new_plan_from_template
+
         try:
-            self._load_project_file(file_path, as_template=True)
+            # The question was asked above; its answer is force (the same operation as
+            # the agent's new_plan_from_template).
+            new_plan_from_template(self._agent_host.op_context, file_path=file_path, force=True)
         except Exception as error:
+            # A plan that could not be read keeps its own translated explanation.
+            cause = error.__cause__ if isinstance(error.__cause__, Exception) else error
             QMessageBox.critical(self, self.tr("Error"),
                                  self.tr("Failed to open file:\n{error}").format(
-                                     error=self._plan_error_message(error)))
+                                     error=self._plan_error_message(cause)))
 
     def _on_new_from_example(self) -> None:
         from PyQt6.QtWidgets import QDialog, QVBoxLayout
@@ -3801,12 +3850,20 @@ class GardenPlannerApp(QMainWindow):
             self.tr("Open Garden Planner (*.ogp);;All Files (*)"),
         )
         if path:
+            from open_garden_planner.ui.operations.files import save_plan_as_template
+
             try:
-                self._project_manager.save_template(self.canvas_scene, Path(path))
+                save_plan_as_template(self._agent_host.op_context, file_path=path)
             except Exception as error:
+                if getattr(error, "code", None) == "template_target":
+                    shown = QCoreApplication.translate(
+                        "ProjectManager",
+                        "Choose a template filename outside the current project and bundled examples.",
+                    )
+                else:
+                    shown = self._plan_error_message(error)
                 QMessageBox.critical(self, self.tr("Error"),
-                                     self.tr("Failed to save file:\n{error}").format(
-                                         error=self._plan_error_message(error)))
+                                     self.tr("Failed to save file:\n{error}").format(error=shown))
 
     def _on_save_as(self) -> None:
         """Handle Save As action."""
@@ -3891,14 +3948,18 @@ class GardenPlannerApp(QMainWindow):
         if file_path.suffix.lower() != ".png":
             file_path = file_path.with_suffix(".png")
 
+        from open_garden_planner.ui.operations.files import export_png
+
         try:
-            self._sun_export_gate.run_gui(lambda: ExportService.export_to_png(
-                self.canvas_scene,
-                file_path,
+            result = self._sun_export_gate.run_gui(lambda: export_png(
+                self._agent_host.op_context,
+                file_path=str(file_path),
                 dpi=dialog.selected_dpi,
                 output_width_cm=dialog.selected_output_width_cm,
             ))
-            self.statusBar().showMessage(self.tr("Exported: {path}").format(path=file_path))
+            self.statusBar().showMessage(
+                self.tr("Exported: {path}").format(path=result["file_path"])
+            )
         except ExportCanceled:
             return
         except Exception as e:
@@ -3923,15 +3984,17 @@ class GardenPlannerApp(QMainWindow):
         if file_path.suffix.lower() != ".svg":
             file_path = file_path.with_suffix(".svg")
 
+        from open_garden_planner.ui.operations.files import export_svg
+
         try:
-            self._sun_export_gate.run_gui(lambda: ExportService.export_to_svg(
-                self.canvas_scene,
-                file_path,
+            result = self._sun_export_gate.run_gui(lambda: export_svg(
+                self._agent_host.op_context,
+                file_path=str(file_path),
                 output_width_cm=ExportService.PAPER_A4_LANDSCAPE_WIDTH_CM,
-                title=self._project_manager.display_name,
-                description="Created with Open Garden Planner",
             ))
-            self.statusBar().showMessage(self.tr("Exported: {path}").format(path=file_path))
+            self.statusBar().showMessage(
+                self.tr("Exported: {path}").format(path=result["file_path"])
+            )
         except ExportCanceled:
             return
         except Exception as e:
@@ -3956,12 +4019,14 @@ class GardenPlannerApp(QMainWindow):
         if file_path.suffix.lower() != ".csv":
             file_path = file_path.with_suffix(".csv")
 
+        from open_garden_planner.ui.operations.files import export_csv
+
         try:
-            count = ExportService.export_plant_list_to_csv(
-                self.canvas_scene,
-                file_path,
-                include_species_data=True,
+            written = export_csv(
+                self._agent_host.op_context, kind="plant_list", file_path=str(file_path)
             )
+            count = written["row_count"]
+            file_path = Path(written["file_path"])
             if count == 0:
                 QMessageBox.information(
                     self,
@@ -4016,9 +4081,8 @@ class GardenPlannerApp(QMainWindow):
 
     def _on_import_dxf(self) -> None:
         """Handle Import DXF action."""
-        from open_garden_planner.core.commands import CreateItemsCommand
-        from open_garden_planner.services.dxf_service import DxfImportService
         from open_garden_planner.ui.dialogs.dxf_import_dialog import DxfImportDialog
+        from open_garden_planner.ui.operations.files import import_dxf
 
         file_path, _ = QFileDialog.getOpenFileName(
             self,
@@ -4034,40 +4098,36 @@ class GardenPlannerApp(QMainWindow):
             return
 
         try:
-            result = DxfImportService.import_file(
-                self.canvas_scene,
-                file_path,
+            result = import_dxf(
+                self._agent_host.op_context,
+                file_path=file_path,
                 scale_factor=dialog.scale_factor,
-                selected_layers=dialog.selected_layers,
+                layers=dialog.selected_layers,
             )
-        except Exception as e:
+        except ValueError as error:
+            if getattr(error, "code", None) in ("nothing_importable", "no_layers_selected"):
+                QMessageBox.information(
+                    self,
+                    self.tr("Nothing Imported"),
+                    self.tr("No supported entities found in the selected layers."),
+                )
+                return
             QMessageBox.critical(
-                self, self.tr("Import Error"), self.tr("Failed to import DXF:\n{error}").format(error=e)
+                self, self.tr("Import Error"), self.tr("Failed to import DXF:\n{error}").format(error=error)
             )
             return
 
-        if not result.items:
-            QMessageBox.information(
-                self,
-                self.tr("Nothing Imported"),
-                self.tr("No supported entities found in the selected layers."),
-            )
-            return
-
-        cmd = CreateItemsCommand(self.canvas_scene, result.items, "DXF import")
-        self.canvas_view.command_manager.execute(cmd)
-
-        msg = self.tr("Imported {n} item(s) from DXF.").format(n=len(result.items))
-        if result.skipped_count:
-            types = ", ".join(result.skipped_types)
+        msg = self.tr("Imported {n} item(s) from DXF.").format(n=result["created_count"])
+        if result["skipped_count"]:
+            types = ", ".join(result["skipped_types"])
             msg += " " + self.tr("Skipped {k} unsupported entity/entities ({types}).").format(
-                k=result.skipped_count, types=types
+                k=result["skipped_count"], types=types
             )
         self.statusBar().showMessage(msg)
 
     def _on_export_dxf(self) -> None:
         """Handle Export as DXF action."""
-        from open_garden_planner.services.dxf_service import DxfExportService
+        from open_garden_planner.ui.operations.files import export_dxf
 
         default_name = self._default_save_path(self._project_manager.project_name + ".dxf")
         file_path, _ = QFileDialog.getSaveFileName(
@@ -4084,8 +4144,10 @@ class GardenPlannerApp(QMainWindow):
             file_path_obj = file_path_obj.with_suffix(".dxf")
 
         try:
-            DxfExportService.export(self.canvas_scene, file_path_obj)
-            self.statusBar().showMessage(self.tr("Exported: {path}").format(path=file_path_obj))
+            written = export_dxf(self._agent_host.op_context, file_path=str(file_path_obj))
+            self.statusBar().showMessage(
+                self.tr("Exported: {path}").format(path=written["file_path"])
+            )
         except Exception as e:
             QMessageBox.critical(
                 self, self.tr("Export Error"), self.tr("Failed to export DXF:\n{error}").format(error=e)
@@ -4095,11 +4157,8 @@ class GardenPlannerApp(QMainWindow):
         """Handle Export PDF Report action."""
         from PyQt6.QtWidgets import QProgressDialog
 
-        from open_garden_planner.services.pdf_report_service import (
-            PdfReportOptions,
-            PdfReportService,
-        )
         from open_garden_planner.ui.dialogs.pdf_report_dialog import PdfReportDialog
+        from open_garden_planner.ui.operations.files import export_pdf
 
         dialog = PdfReportDialog(
             project_name=self._project_manager.display_name,
@@ -4122,32 +4181,7 @@ class GardenPlannerApp(QMainWindow):
         if file_path_obj.suffix.lower() != ".pdf":
             file_path_obj = file_path_obj.with_suffix(".pdf")
 
-        opts = PdfReportOptions(
-            paper_size=dialog.paper_size,
-            orientation=dialog.orientation,
-            include_cover=dialog.include_cover,
-            include_overview=dialog.include_overview,
-            include_bed_details=dialog.include_bed_details,
-            include_plant_list=dialog.include_plant_list,
-            include_garden_notes=dialog.include_garden_notes,
-            garden_journal_notes=(
-                self._project_manager.garden_journal_notes
-                if dialog.include_garden_notes
-                else None
-            ),
-            include_harvest_summary=dialog.include_harvest_summary,
-            harvest_logs=(
-                self._project_manager.harvest_logs
-                if dialog.include_harvest_summary
-                else None
-            ),
-            include_legend=dialog.include_legend,
-            project_name=dialog.project_name,
-            author=dialog.author,
-            north_angle_deg=self._project_manager.north_angle_deg,
-        )
-
-        def generate() -> None:
+        def generate() -> dict[str, Any]:
             # Construct only after readiness: QProgressDialog can retain its
             # constructor's delayed-show timer even after changing its duration.
             progress = QProgressDialog(
@@ -4159,15 +4193,35 @@ class GardenPlannerApp(QMainWindow):
                 if total > 0:
                     progress.setValue(int(current / total * 100))
             try:
-                PdfReportService.generate(self.canvas_scene, opts, file_path_obj, on_progress)
+                # The same operation the agent's export_pdf runs; the dialog's
+                # answers are its options, the progress bar its callback.
+                written = export_pdf(
+                    self._agent_host.op_context,
+                    file_path=str(file_path_obj),
+                    paper_size=dialog.paper_size,
+                    orientation=dialog.orientation,
+                    include_cover=dialog.include_cover,
+                    include_overview=dialog.include_overview,
+                    include_bed_details=dialog.include_bed_details,
+                    include_plant_list=dialog.include_plant_list,
+                    include_garden_notes=dialog.include_garden_notes,
+                    include_harvest_summary=dialog.include_harvest_summary,
+                    include_legend=dialog.include_legend,
+                    author=dialog.author,
+                    project_name=dialog.project_name,
+                    progress_callback=on_progress,
+                )
                 progress.setValue(100)
+                return written
             finally:
                 progress.close()
                 progress.deleteLater()
 
         try:
-            self._sun_export_gate.run_gui(generate)
-            self.statusBar().showMessage(self.tr("Exported: {path}").format(path=file_path_obj))
+            written = self._sun_export_gate.run_gui(generate)
+            self.statusBar().showMessage(
+                self.tr("Exported: {path}").format(path=written["file_path"])
+            )
         except ExportCanceled:
             return
         except Exception as e:

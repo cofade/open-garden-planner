@@ -262,6 +262,7 @@ class GardenPrintManager:
         self._snapshot_validator = snapshot_validator
         self._preview: QPrintPreviewDialog | None = None
         self._render_error: Exception | None = None
+        self._painter_failed = False
         self._scale_denom = 0
         self._include_grid = False
         self._include_labels = True
@@ -318,6 +319,28 @@ class GardenPrintManager:
         if self._render_error is not None:
             raise self._render_error
 
+    def print_to(self, printer: QPrinter) -> None:
+        """Print the plan on ``printer`` with no preview window (#823).
+
+        The one paint routine the preview dialog also runs for every page it asks
+        for, so a printout and its preview are the same drawing. The caller owns
+        the printer (its name, its page layout, a PDF file name); the page layout
+        of a printer built for this call is ``default_page_layout()``.
+
+        Raises:
+            RuntimeError: the printer could not be opened for painting (an unknown
+                device, a file that cannot be written); nothing was printed.
+        """
+        self._preview, self._render_error = None, None
+        self._painter_failed = False
+        self._render_to_printer(printer)
+        if self._painter_failed:
+            raise RuntimeError(
+                QCoreApplication.translate(
+                    "GardenPrintManager", "The printer could not be opened."
+                )
+            )
+
     def _render_to_printer(self, printer: QPrinter) -> None:
         """Render the scene to the printer.
 
@@ -353,6 +376,7 @@ class GardenPrintManager:
         try:
             painter = QPainter()
             if not painter.begin(printer):
+                self._painter_failed = True
                 return
 
             # A constant-pixel-size label is 13 device pixels tall: a quarter of

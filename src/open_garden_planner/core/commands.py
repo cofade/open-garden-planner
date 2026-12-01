@@ -4168,6 +4168,45 @@ class AddLayerCommand(Command):
         self._scene.set_active_layer(self._prev_active)  # type: ignore[attr-defined]
 
 
+class AddImportedLayersCommand(Command):
+    """Append the layers a file import brings, at the bottom of the order (undoable).
+
+    The layer half of the DXF import's ONE undo step (#823): ``CompoundCommand`` runs
+    it before the ``CreateItemsCommand`` that places the items on those layers, and
+    undoes it after. It is ``CanvasScene.add_layer``'s placement (appended, the layer's
+    own ``z_order`` kept) and, unlike ``AddLayerCommand``, it neither activates a layer
+    nor re-numbers the others: an import must not change which layer the user draws on.
+    """
+
+    def __init__(self, scene: QGraphicsScene, layers: Sequence["Layer"]) -> None:
+        """Initialise the command.
+
+        Args:
+            scene: The canvas scene.
+            layers: The (not yet added) layers, in the order they are appended.
+        """
+        self._scene = scene
+        self._layers = tuple(layers)
+
+    @property
+    def description(self) -> str:
+        return QCoreApplication.translate("Commands", "Add imported layers")
+
+    def execute(self) -> None:
+        """Append the layers, in order, that the scene does not hold yet."""
+        for layer in self._layers:
+            if layer not in self._scene.layers:  # type: ignore[attr-defined]
+                self._scene.add_layer(layer)  # type: ignore[attr-defined]
+
+    def undo(self) -> None:
+        """Take the layers out again."""
+        layers = self._scene.layers  # type: ignore[attr-defined]
+        for layer in self._layers:
+            if layer in layers:
+                layers.remove(layer)
+        self._scene.layers_changed.emit()  # type: ignore[attr-defined]
+
+
 class DeleteLayerCommand(Command):
     """Delete a layer, moving its items to a replacement layer (undoable).
 

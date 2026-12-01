@@ -216,6 +216,9 @@ class DxfImportResult:
     items: list[QGraphicsItem] = field(default_factory=list)
     skipped_count: int = 0
     skipped_types: list[str] = field(default_factory=list)
+    #: Layers the file needs that the scene does not have yet. ``import_file`` never
+    #: adds them: the caller puts them in the same undo step as the items (#823).
+    new_layers: list[Any] = field(default_factory=list)
 
 
 class DxfImportService:
@@ -245,7 +248,9 @@ class DxfImportService:
     ) -> DxfImportResult:
         """Parse a DXF file and return scene items ready to be added.
 
-        The caller is responsible for adding items to the scene via a Command.
+        The caller is responsible for adding items to the scene via a Command, and
+        ``result.new_layers`` (the layers the items sit on that the scene lacks) in
+        the same step; this method leaves the scene untouched (#823).
         Y-coordinates are scaled only; no negation (DXF Y-up matches OGP scene Y-up).
         """
         import ezdxf
@@ -266,7 +271,7 @@ class DxfImportService:
                     result.skipped_types.append(dxf_type)
                 continue
 
-            layer_id = DxfImportService._get_or_create_layer(scene, dxf_layer)
+            layer_id = DxfImportService._get_or_create_layer(scene, dxf_layer, result)
             item = DxfImportService._entity_to_item(entity, dxf_type, scale_factor, layer_id)
             if item is not None:
                 result.items.append(item)
@@ -278,27 +283,28 @@ class DxfImportService:
         return result
 
     @staticmethod
-    def _get_or_create_layer(scene: CanvasScene, dxf_layer_name: str) -> Any:
-        """Return existing OGP layer matching dxf_layer_name or create a new one."""
+    def _get_or_create_layer(
+        scene: CanvasScene, dxf_layer_name: str, result: DxfImportResult
+    ) -> Any:
+        """Return the id of the layer named ``dxf_layer_name``: the scene's own, or a new one.
+
+        A new layer is NOT added to the scene: it is recorded in ``result.new_layers``
+        (the first of that name wins) and the caller adds it with the items in one
+        undo step. Its ``z_order`` is the one the old in-place add gave it.
+        """
         from open_garden_planner.models.layer import Layer
 
-        if hasattr(scene, "layers"):
-            for layer in scene.layers:
-                if layer.name == dxf_layer_name:
-                    return layer.id
-            # Create new layer
-            new_layer = Layer(name=dxf_layer_name)
-            if hasattr(scene, "add_layer"):
-                scene.add_layer(new_layer)
-            elif hasattr(scene, "_layers"):
-                scene._layers.append(new_layer)
-                if hasattr(scene, "layers_changed"):
-                    scene.layers_changed.emit()
-            # Assign a unique z_order so items on different DXF layers stack
-            # deterministically rather than all defaulting to z_order=0.
-            new_layer.z_order = len(scene.layers) - 1 if hasattr(scene, "layers") else 0
-            return new_layer.id
-        return None
+        if not hasattr(scene, "layers"):
+            return None
+        for layer in [*scene.layers, *result.new_layers]:
+            if layer.name == dxf_layer_name:
+                return layer.id
+        new_layer = Layer(name=dxf_layer_name)
+        # Assign a unique z_order so items on different DXF layers stack
+        # deterministically rather than all defaulting to z_order=0.
+        new_layer.z_order = len(scene.layers) + len(result.new_layers)
+        result.new_layers.append(new_layer)
+        return new_layer.id
 
     @staticmethod
     def _entity_to_item(
