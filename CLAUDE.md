@@ -266,21 +266,22 @@ Full how-to (step-by-step, `.ts` format, recompile command): see `docs/08-crossc
 
 - The issue tracker is the only work list. Read the issue and the roadmap's
   "Current work" section, then `git status` and `git log --oneline -20`.
-- Current release: **v1.46.0** (2026-12-01). No roadmap phase is active.
+- Current release: **v1.47.0** (2026-12-01). No roadmap phase is active.
   See the roadmap's Current work table and the open issues.
 - Open follow-ups: #1061 (3D backlog smells, `priority: high`), #804 (a year lapse;
   a recorded tour costs ~11-17 MB a date), #855 (open-frame path cost at a grazing
   sun), #1029 (SVG polish). Owner calls
   wait on #806 (eye-level night), #809, #831 (pane AO) and #1012 (`aoBias` swim).
 - Live decisions that constrain the next change:
-  - Agent parity (epic #810, ADR-084): P1 #812-#816 shipped in v1.45.0, P2
-    #817/#832/#818-#820 in v1.46.0; next P3 #821, #833, #822, #834, #823.
+  - Agent parity (epic #810, ADR-084): next P4 (#824, #835, #825), then P5 (#826).
+    P3 rules (GUI refusal text, path tools behind the token, plan-relative paths, widget
+    contexts): ADR-084 package-3 addendum and §8.19.
   - 3D Model reuse (#531, ADR-069 addendum): a regrown part loads new buffers into the
     geometry object its live Model already has (`BufferGeometry.reload`); never a new
     geometry object on a live Model. Cache releases count `Quick3DSink.items_retired`.
-    Plant seasons cross as ids + one float64 buffer (`host.season_payload`, #598).
-    A lawn's colour is held while the date keeps changing (`_season_date_for`, ADR-069
-    addendum 2); a recorded tour sets `hold_season = False`.
+    Plant seasons cross as ids + one float64 buffer (`host.season_payload`, #598, ADR-064,
+    §8.29). A lawn's colour holds while the date changes (ADR-069 addendum 2); a recorded
+    tour sets `hold_season = False`.
   - 3D rest/release/move frames (#1014/#1015/#1020, ADR-060 L6a, ADR-069 add. 3): one
     `Workspace.at_rest()` rule, one `EngineSink.items_retired` release counter
     (`RecordingSink` uses `core.scene3d.model_reuse_key`), scene residuals mapped into
@@ -293,27 +294,18 @@ Full how-to (step-by-step, `.ts` format, recompile command): see `docs/08-crossc
     applied when its cached bitmap is laid down, so one species shares a pixmap, and
     the canvas prefetches the next zoom level in idle time; a repeated SVG picture is
     written once and placed with `<use>`, carrying the placement delta.
-  - Plant Grid typed values and snapping (#1003, ADR-082 addendum, §8.9.21): size, column
-    spacing, width and height are `LengthSpinBox` fields (units profile; the model stays in
-    cm; the column field shows the column pitch and the row pitch is Height ÷ rows);
-    `core/plant_grid.py` owns the Qt-free geometry; `ui/canvas/viewport_overlay.py` owns
-    the control strip's placement; a snap-enabled resize snaps the dragged HANDLE (not the
-    raw cursor, whose grab offset would push the edge off the line) and rounds per-cell
-    spacing to whole centimetres. The tool has `plant_grid.svg`.
+  - Plant Grid (#1003): `core/plant_grid.py` owns geometry; read the ADR-082 addendum, §8.9.21.
   - Group moves and bed links (#1001, PF-CAN-70): `core/commands.plants_in_items()` walks
     the Qt child tree; membership changes undo in the group-move step. Every move names its
     delta frame (`scene` = a total scene displacement, `local` = parent-relative); a scene
     residual is mapped into the child's parent frame, and a bed's non-carried children
     follow the bed's NET scene delta.
-  - Native-pixel oracle (#1017, PF-CAN-67): `canvas_native_pixels.settled_grab()` waits for
-    two identical frames before comparing a partial repaint.
+  - Native-pixel oracle (#1017, PF-CAN-67): use `canvas_native_pixels.settled_grab()`.
   - Tool drafts (#1002, ADR-082, §8.9.21): a multi-press tool draft paints through
     `BaseTool.paint_foreground` (a paint only reads); a pinch calls
-    `cancel_pointer_press()`; Esc stays the view's single rule. Plant searches use
-    `PlantAPIManager.from_settings()`.
-  - Bloom hardiness & CAN pitfall index (ADR-014 addendum, ADR-061 addendum, PF-CAN-68):
-    `frost_hardy_bloom` lives on `plant_species.json`; CAN pitfalls PF-CAN-49+
-    belong in `pitfalls/01b-canvas-rendering.md` and `index/01b-canvas-rendering.md`.
+    `cancel_pointer_press()`. Plant searches use `PlantAPIManager.from_settings()`.
+  - Bloom hardiness & CAN pitfalls (ADR-014/061 addenda, PF-CAN-68): new CAN pitfalls
+    PF-CAN-49+ go in `pitfalls/01b-canvas-rendering.md` and its index.
   - Plan time zone (#945, ADR-053 addendum, PF-DOM-35): `location["timezone"]`
     is read by the clock, the toolbar, a tour's wall-time range and "Today";
     `SimClock.set_timezone` keeps the wall reading, and a document boundary
@@ -326,13 +318,10 @@ Full how-to (step-by-step, `.ts` format, recompile command): see `docs/08-crossc
     step; it has no footprint and no 3D form.
   - Locales (#553): en/de/es/ru/fr are all required. `scripts/fill_translations.py`
     now fills German, Spanish and French; a new UI string needs all five.
-  - Split (#828, ADR-075 addenda 4 and 5): a preselection scopes the cut.
-    A straight cut of a sprite-painted, rectangle-only object (a raised bed
-    or hedge section) keeps its type and picture. `shape_split.axis_parallel_rect`
-    makes the decision once.
-  - CAD Esc plumbing (#829): one Esc rule in the view, explicit
-    `is_inline_text_editor` markers, and every tool switch through
-    `CanvasView.set_active_tool`.
+  - CAD editing (#664/#771/#828/#829): one Esc rule in the view; tool switches via
+    `CanvasView.set_active_tool`; `is_inline_text_editor` markers; read ADR-075 (+ addenda 4/5),
+    §8.35, PF-CAN-48 before touching group drill-down, a split, a rebuild that changes an
+    object's type, or Esc handling.
   - Documentation before advertising (#976): the user-facing documents
     describe today's product; `tests/unit/test_docs_truth.py` guards them.
   - Measurement units (#673/#907, ADR-078/ADR-081): display units are per quantity
@@ -347,23 +336,17 @@ Full how-to (step-by-step, `.ts` format, recompile command): see `docs/08-crossc
     `is_ridge_bearing_type`, never `== HOUSE`; a structure's 2D picture and 3D build
     share one layout (`core/pergola.py`, `core/greenhouse.py`); a sprite whose
     natural aspect is opposite its item's turns via `core/sprite_orientation.py`.
-    The Smart Symbols panel and bundled templates are retired.
-  - CAD editing (#664/#771): read ADR-075, §8.35 and PF-CAN-48 before touching
-    group drill-down, a rebuild that changes an object's type, or Esc handling.
   - 2D canvas, exports and locale (#784-#796, #836): read §8.9.14-§8.9.18, §8.36,
     §8.37, ADR-076 and ADR-077 before touching a canvas painter, a plan label, an
     export or a number or date field. Scene-wide paint state is kept and invalidated
     through the scene's paint revision, never rebuilt inside a paint; UI numbers and
     dates go through `core/i18n.py`, `ui/number_fields.py` and `ui/date_fields.py`.
-  - 2D sun study truth (#830, #1007, #852; ADR-059 addendum, FR-SUN-13/15/16/17,
-    PF-CAN-71/72): a parasol is a raised canopy, a glasshouse carries the 3D builder's
-    frame alone, and a plant spares its own map cells. A weighted map takes presence
-    from the union and settles seam cells by point-in-polygon; hour labels are placed
-    by their box; contours are one device-cached layer.
-  - Tree shade (PR #1050, ADR-070 amendment, FR-SUN-16): a circular `TREE` with a
-    crown archetype casts from its 3D crown shell (`plants.crown_shadow_shell` as
-    convex `roof_triangles`), spares nothing in the map, and its centre cell keeps
-    the ground's value; shrubs and perennials keep #830's sparing.
+  - 2D sun study truth (#830, #1007, #852; ADR-059 addendum, ADR-070 amendment,
+    FR-SUN-13/15/16/17, PF-CAN-71/72): a parasol is a raised canopy, a glasshouse carries
+    the 3D builder's frame alone, and a plant spares its own map cells (a crowned `TREE`
+    casts from its crown shell and spares none). A weighted map takes presence from the
+    union and settles seam cells by point-in-polygon; hour labels are placed by their box;
+    contours are one device-cached layer.
   - Plan truth and reports: north reads the ADR-037 addendum and §8.20; the
     plan date reads ADR-062, §8.31 and FR-TASK-01/04; the identity of an opened
     bundled example reads the ADR-066 addendum and §8.33.
@@ -383,17 +366,9 @@ Full how-to (step-by-step, `.ts` format, recompile command): see `docs/08-crossc
     (`scripts/generate_examples.py`, `--check` in the suite); a plan's row in
     `tests/example_specs.py` is stated by hand. After a change to the look, re-shoot
     the README with `scripts/capture_readme_media.py` (real window, graphics card).
-  - Open frames (#855): `open_frame_effective_length` trims an open frame's swept
-    prism to its own far member tip (both ground and elevated receiver sweeps);
-    the transmittance is measured against that trimmed prism, so FR-SUN-13's area
-    is unchanged and the shade ends where the frame does. The table's reach column
-    and `scripts/measure_built_world_shadows.py` carry the numbers.
 - Docs of record: `docs/roadmap.md` (current work and status), the ADRs (decisions),
   `docs/functional-requirements/` (capabilities), and the `ogp-architecture-contract`
   skill (invariants). If a fact is not there, it does not belong in this file.
-- This section is a handoff, not a changelog. On each release, replace the
-  current-release line and the next-work pointer; do not append a narrative. Shipped
-  detail lives in the GitHub release, the ADR, and the issue.
 - The shared SimClock retains the toolbar's local wall date (ADR-053/062). Subscribe to
   its signals. Every rect resize uses `geometry_apply.py`; every Arrange surface uses
   `build_arrange_command`; scene teardown uses `CanvasScene.clear()`; autosave uses the live project's
@@ -405,5 +380,3 @@ Full how-to (step-by-step, `.ts` format, recompile command): see `docs/08-crossc
   `scripts/check_agent_context.py`. Never remove binding rules to satisfy a byte limit.
 
 **Maintaining this file:** This is a rulebook and a current handoff, not a changelog. Keep the Quick Reference current and the handoff to the current release and next work. Shipped work belongs in the GitHub release, the ADR, and the issue — not here. `CLAUDE.md` and `AGENTS.md` are a synchronized pair: if either changes, update both and run `venv/Scripts/python.exe scripts/check_agent_context.py`.
-
-**Version note:** CI release workflow (`release.yml`) is the sole source of truth for versions. Never create git tags manually.
