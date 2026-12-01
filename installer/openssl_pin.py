@@ -77,15 +77,29 @@ def pe_imported_dlls(path: Path) -> list[str]:
         raise ValueError(f"{path} has truncated section headers")
 
     sections: list[tuple[int, int, int]] = []
+    mapped_spans: list[tuple[int, int]] = []
     for i in range(num_sections):
         entry_off = sec_off + i * 40
-        _vsize, vaddr, raw_size, raw_ptr = struct.unpack_from("<IIII", data, entry_off + 8)
+        vsize, vaddr, raw_size, raw_ptr = struct.unpack_from("<IIII", data, entry_off + 8)
         if raw_size and raw_ptr + raw_size > len(data):
             raise ValueError(
                 f"{path} has truncated section {i} "
                 f"(raw range {raw_ptr}+{raw_size} exceeds file size {len(data)})"
             )
+        span = max(vsize, raw_size)
+        if span > 0:
+            mapped_spans.append((vaddr, vaddr + span))
         sections.append((vaddr, raw_size, raw_ptr))
+
+    mapped_spans.sort()
+    for (prev_start, prev_end), (curr_start, _curr_end) in zip(
+        mapped_spans, mapped_spans[1:], strict=False
+    ):
+        if curr_start < prev_end:
+            raise ValueError(
+                f"{path} has overlapping section virtual ranges "
+                f"(0x{prev_start:x}..0x{prev_end:x} overlaps 0x{curr_start:x})"
+            )
 
     def rva_to_slice(rva: int) -> tuple[int, int] | None:
         if rva >= size_of_image:
@@ -182,15 +196,34 @@ def pin_openssl_pair(
         )
 
     ssl_dir = ssl_path.parent
-    on_disk = {p.name.lower(): p for p in ssl_dir.iterdir() if p.is_file()}
-    missing = [name for key, name in required_by_lower.items() if key not in on_disk]
+    on_disk: dict[str, list[Path]] = {}
+    for p in ssl_dir.iterdir():
+        if p.is_file():
+            on_disk.setdefault(p.name.lower(), []).append(p)
+
+    pair: dict[str, Path] = {}
+    missing: list[str] = []
+    for key, req_name in required_by_lower.items():
+        candidates = on_disk.get(key, [])
+        if not candidates:
+            missing.append(req_name)
+        elif len(candidates) == 1:
+            pair[key] = candidates[0]
+        else:
+            exact = [p for p in candidates if p.name == req_name]
+            if len(exact) == 1:
+                pair[key] = exact[0]
+            else:
+                raise SystemExit(
+                    f"PF-CI-22: ambiguous matches for {req_name} beside {ssl_dir}: "
+                    f"{sorted(p.name for p in candidates)}"
+                )
     if missing:
         raise SystemExit(
             f"PF-CI-22: {ssl_path} imports {sorted(required_by_lower.values())}, "
             f"missing {sorted(missing)} beside {ssl_dir}"
         )
 
-    pair = {key: on_disk[key] for key in required_by_lower}
     kept = [b for b in entries if not (_is_top_level(b[0]) and b[0].lower() in pair)]
     for path in pair.values():
         kept.append((path.name, str(path), "BINARY"))

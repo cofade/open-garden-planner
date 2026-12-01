@@ -17,6 +17,7 @@ import re
 import struct
 import sys
 import tomllib
+from collections.abc import Iterable
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from unittest.mock import patch
@@ -225,10 +226,10 @@ def check_openssl_pin_call_site(source: str, tmp_path: Path) -> None:
     def fake_collect(*args: object, **_kwargs: object) -> SimpleNamespace:
         nonlocal collect_calls
         collect_calls += 1
-        # Simulate PyInstaller's first-entry-wins TOC normalization across all TOC args.
+        # Simulate PyInstaller's first-entry-wins TOC normalization across all iterable TOC args.
         seen: set[str] = set()
         for arg in args:
-            if not isinstance(arg, list):
+            if isinstance(arg, (str, bytes)) or not isinstance(arg, Iterable):
                 continue
             for entry in arg:
                 if (
@@ -281,9 +282,12 @@ def check_openssl_pin_call_site(source: str, tmp_path: Path) -> None:
         exec(compile(source, str(SPEC), "exec"), namespace)
 
     assert collect_calls == 1, f"expected 1 COLLECT call, got {collect_calls}"
-    pair = {dest: Path(src).parent for dest, src, _ in collected_binaries if dest.startswith("lib")}
-    assert pair == dict.fromkeys(names, dlls), (
-        f"COLLECT did not receive the pinned OpenSSL pair from {dlls}: got {pair}"
+    expected_rows = [
+        ("_ssl.pyd", str(dlls / "_ssl.pyd"), "EXTENSION"),
+        *[(name, str(dlls / name), "BINARY") for name in names],
+    ]
+    assert sorted(collected_binaries) == sorted(expected_rows), (
+        f"COLLECT received unexpected binaries: {collected_binaries}"
     )
 
 
@@ -306,8 +310,10 @@ def test_the_spec_pins_the_openssl_pair_at_the_right_place(tmp_path: Path) -> No
         "annotated_alias_mutated_before_collect",
         "nested_alias_mutated_before_collect",
         "helper_mutated_before_collect",
+        "ssl_pyd_dropped_after_pin",
         "collect_uses_other_binaries",
         "collect_extra_binaries_arg",
+        "collect_extra_tuple_arg",
     ],
 )
 def test_the_call_site_check_fails_for_a_broken_spec(mutant: str, tmp_path: Path) -> None:
@@ -351,16 +357,26 @@ def test_the_call_site_check_fails_for_a_broken_spec(mutant: str, tmp_path: Path
             PIN_LINE,
             f"_orig_bins = list(a.binaries)\n{PIN_LINE}def _restore(b):\n    b[:] = _orig_bins\n_restore(a.binaries)\n",
         )
+    elif mutant == "ssl_pyd_dropped_after_pin":
+        broken = source.replace(
+            PIN_LINE,
+            f'{PIN_LINE}a.binaries = [b for b in a.binaries if b[0] != "_ssl.pyd"]\n',
+        )
     elif mutant == "collect_uses_other_binaries":
         broken = source.replace(
             PIN_LINE,
             f"_orig_bins = list(a.binaries)\n{PIN_LINE}",
         ).replace("    a.binaries,\n", "    _orig_bins,\n", 1)
-    else:
+    elif mutant == "collect_extra_binaries_arg":
         broken = source.replace(
             PIN_LINE,
             f"_orig_bins = list(a.binaries)\n{PIN_LINE}",
         ).replace("    a.binaries,\n", "    _orig_bins,\n    a.binaries,\n", 1)
+    else:
+        broken = source.replace(
+            PIN_LINE,
+            f"_orig_bins = list(a.binaries)\n{PIN_LINE}",
+        ).replace("    a.binaries,\n", "    tuple(_orig_bins),\n    a.binaries,\n", 1)
     assert broken != source
     with pytest.raises(AssertionError):
         check_openssl_pin_call_site(broken, tmp_path)
@@ -474,6 +490,20 @@ def test_pe_imported_dlls_rejects_zero_size_of_image(tmp_path: Path) -> None:
     pe_path = tmp_path / "_ssl.pyd"
     pe_path.write_bytes(pe_bytes)
     with pytest.raises(ValueError, match="zero SizeOfImage"):
+        pe_imported_dlls(pe_path)
+
+
+def test_pe_imported_dlls_rejects_overlapping_section_rvas(tmp_path: Path) -> None:
+    pe_bytes = bytearray(_minimal_pe_with_imports(("libssl-3.dll", "libcrypto-3.dll")))
+    pe_off = struct.unpack_from("<I", pe_bytes, 0x3C)[0]
+    opt_size = struct.unpack_from("<H", pe_bytes, pe_off + 20)[0]
+    sec_off = pe_off + 24 + opt_size
+    # Duplicate the single section header right after it and bump NumberOfSections to 2.
+    struct.pack_into("<H", pe_bytes, pe_off + 6, 2)
+    pe_bytes[sec_off + 40 : sec_off + 80] = pe_bytes[sec_off : sec_off + 40]
+    pe_path = tmp_path / "_ssl.pyd"
+    pe_path.write_bytes(pe_bytes)
+    with pytest.raises(ValueError, match="overlapping section virtual ranges"):
         pe_imported_dlls(pe_path)
 
 
