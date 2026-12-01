@@ -1489,3 +1489,90 @@ def test_live_bed_propagation_skips_a_plant_the_group_carries(
     canvas.command_manager.undo()
     for plant, start_pos in zip(plants, before, strict=True):
         assert plant.pos() == start_pos
+
+
+@pytest.mark.parametrize("enclosing", [False, True])
+@pytest.mark.parametrize("how", ["command", "drag"])
+def test_a_bed_turned_into_a_plain_shape_lets_its_plant_go_on_the_next_move(
+    canvas: CanvasView, enclosing: bool, how: str
+) -> None:
+    """Round-4 review P1: a GARDEN_BED changed into a GENERIC_RECTANGLE keeps its plant's
+    link (the type change does not detach it). The tie rule kept that held link on every
+    move, because the "still holds it" check did not ask whether the holder is still a
+    plant-parent, so the stale link stuck and was saved. The next move now drops it, or
+    hands the plant to a real bed enclosing it, through the move command and through the
+    drag, arrow-key and agent decision (``bed_link_change``)."""
+    from open_garden_planner.ui.operations.objects import bed_link_change
+    from open_garden_planner.ui.operations.properties import run_object_type_change
+
+    scene = canvas.scene()
+    big = None
+    if enclosing:
+        big = RectangleItem(x=0.0, y=0.0, width=1000.0, height=1000.0,
+                            object_type=ObjectType.GARDEN_BED)
+        scene.addItem(big)
+    bed = RectangleItem(x=100.0, y=100.0, width=300.0, height=300.0,
+                        object_type=ObjectType.GARDEN_BED)
+    scene.addItem(bed)
+    plant = CircleItem(200.0, 200.0, 3.0, object_type=ObjectType.PERENNIAL)
+    scene.addItem(plant)
+    bed.add_child_id(plant.item_id)
+    plant.parent_bed_id = bed.item_id
+    run_object_type_change(canvas.command_manager, [bed], ObjectType.GENERIC_RECTANGLE)
+    expected = big.item_id if big is not None else None
+    if how == "drag":
+        change = bed_link_change(scene, plant, delta=QPointF(10.0, 0.0))
+        assert change == (bed.item_id, expected)
+    else:
+        canvas.command_manager.execute(MoveItemsCommand([plant], QPointF(10.0, 0.0)))
+        assert plant.parent_bed_id == expected
+        assert plant.item_id not in bed.child_item_ids
+        if big is not None:
+            assert big.child_item_ids == [plant.item_id]
+
+
+def test_a_round_bed_and_a_square_rank_by_model_area(canvas: CanvasView) -> None:
+    """An intended change (ADR-037 addendum): a round bed of 110 cm (9503 cm²) is smaller
+    than a 100 cm square (10000 cm²), so a plant dragged into both goes to the round
+    bed. Ranked by ``boundingRect`` (which carries the pen) it went to the square."""
+    from open_garden_planner.ui.operations.objects import bed_link_change
+
+    scene = canvas.scene()
+    round_bed = CircleItem(500.0, 500.0, 55.0, object_type=ObjectType.GARDEN_BED)
+    square = RectangleItem(x=450.0, y=450.0, width=100.0, height=100.0,
+                           object_type=ObjectType.RAISED_BED)
+    scene.addItem(round_bed)
+    scene.addItem(square)
+    plant = CircleItem(400.0, 500.0, 3.0, object_type=ObjectType.PERENNIAL)
+    scene.addItem(plant)
+    assert bed_link_change(scene, plant, delta=QPointF(100.0, 0.0)) == (None, round_bed.item_id)
+    canvas.command_manager.execute(MoveItemsCommand([plant], QPointF(100.0, 0.0)))
+    assert plant.parent_bed_id == round_bed.item_id
+
+
+@pytest.mark.parametrize("linked_to_top", [False, True])
+def test_a_linked_plant_dragged_into_two_equal_beds_keeps_its_link(
+    canvas: CanvasView, linked_to_top: bool
+) -> None:
+    """An intended change (ADR-037 addendum): where two equal beds overlap, a plant
+    keeps the bed it is linked to; the topmost bed no longer takes it."""
+    from open_garden_planner.ui.operations.objects import bed_link_change
+
+    scene = canvas.scene()
+    lower = RectangleItem(x=0.0, y=0.0, width=200.0, height=200.0,
+                          object_type=ObjectType.GARDEN_BED)
+    upper = RectangleItem(x=100.0, y=0.0, width=200.0, height=200.0,
+                          object_type=ObjectType.GARDEN_BED)
+    scene.addItem(lower)
+    scene.addItem(upper)
+    upper.setZValue(lower.zValue() + 1.0)
+    home = upper if linked_to_top else lower
+    x = 250.0 if linked_to_top else 50.0
+    plant = CircleItem(x, 100.0, 3.0, object_type=ObjectType.PERENNIAL)
+    scene.addItem(plant)
+    home.add_child_id(plant.item_id)
+    plant.parent_bed_id = home.item_id
+    delta = QPointF(-100.0 if linked_to_top else 100.0, 0.0)
+    assert bed_link_change(scene, plant, delta=delta) is None
+    canvas.command_manager.execute(MoveItemsCommand([plant], delta))
+    assert plant.parent_bed_id == home.item_id

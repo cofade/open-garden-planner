@@ -9,7 +9,7 @@ import contextlib
 import weakref
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from typing import TYPE_CHECKING, Any, cast
 from uuid import UUID
@@ -204,6 +204,28 @@ class GuideLine:
     is_horizontal: bool
     position: float
 
+
+
+@dataclass
+class PlantLinkContext:
+    """One walk of the scene for a batch of plant-link decisions (one reconcile).
+
+    ``by_id``: every garden item by id. ``parents``: the plant-parents, topmost first.
+    ``area``: a parent's ``footprints.plant_parent_area``, computed once per parent
+    (a polygon's is a pass over its vertices; a reconcile asks it per plant).
+    """
+
+    by_id: dict[UUID, Any]
+    parents: list[Any]
+    areas: dict[int, float] = field(default_factory=dict)
+
+    def area(self, parent: Any) -> float:
+        from open_garden_planner.ui.canvas.footprints import plant_parent_area
+
+        key = id(parent)
+        if key not in self.areas:
+            self.areas[key] = plant_parent_area(parent)
+        return self.areas[key]
 
 class CanvasScene(QGraphicsScene):
     """Graphics scene for the garden canvas.
@@ -2634,51 +2656,120 @@ class CanvasScene(QGraphicsScene):
                 return item
         return None
 
+    def plant_link_context(self) -> PlantLinkContext:
+        """The scene's plant-parents for a batch of link decisions, gathered in one walk
+        (see :class:`PlantLinkContext`). Build one per reconcile: geometry and items may
+        change between two."""
+        from open_garden_planner.core.object_types import is_plant_parent_type
+        from open_garden_planner.ui.canvas.items import GardenItemMixin
+
+        by_id: dict[UUID, Any] = {}
+        parents: list[Any] = []
+        for item in self.items():  # topmost first, the order a tie used to fall to
+            if not isinstance(item, GardenItemMixin):
+                continue
+            by_id[item.item_id] = item
+            if is_plant_parent_type(item.object_type):
+                parents.append(item)
+        return PlantLinkContext(by_id=by_id, parents=parents)
+
     def plant_parent_holds(self, parent: QGraphicsItem, scene_point: QPointF) -> bool:
-        """Whether ``parent``'s shape contains ``scene_point``: the test
-        :meth:`find_smallest_bed_containing` applies to each candidate, for a caller that
-        asks about ONE parent (a copy keeping a plant's link, dogfood D)."""
+        """Whether ``parent`` is a plant-parent on this scene whose shape contains
+        ``scene_point``: the test :meth:`find_smallest_bed_containing` applies to each
+        candidate, for a caller that asks about ONE parent.
+
+        Eligibility is part of the question (round-4 review P1): a bed whose type was
+        changed to a plain shape holds no plant, so a link to it is not kept."""
+        from open_garden_planner.core.object_types import is_plant_parent_type
         from open_garden_planner.ui.canvas.footprints import shape_contains
 
-        return bool(shape_contains(parent, scene_point))
+        return (
+            parent.scene() is self
+            and is_plant_parent_type(getattr(parent, "object_type", None))
+            and bool(shape_contains(parent, scene_point))
+        )
 
-    def find_smallest_bed_containing(self, scene_point: QPointF) -> QGraphicsItem | None:
+    def find_smallest_bed_containing(
+        self, scene_point: QPointF, context: PlantLinkContext | None = None
+    ) -> QGraphicsItem | None:
         """Find the smallest plant-parent whose shape contains *scene_point*.
 
         Plant-parents are beds, containers, wall planters, and trellises
         (:func:`is_plant_parent_type`). When they are nested (e.g. a raised
         bed inside a garden bed, or a pot inside a bed), the smallest enclosing
         parent is returned so the plant is parented to the most specific one.
+        Sizes are model areas (``footprints.plant_parent_area``), never
+        ``boundingRect`` (its pen and selection-only margin). Equal sizes keep the
+        first (topmost) candidate; :meth:`decide_plant_link` settles a tie by the
+        link a plant holds. ``context`` reuses one walk and one area per parent.
 
         Args:
             scene_point: Point in scene coordinates.
+            context: A :meth:`plant_link_context` for a batch of decisions.
 
         Returns:
             The best-matching plant-parent item, or None.
         """
-        from open_garden_planner.core.object_types import is_plant_parent_type
-        from open_garden_planner.ui.canvas.footprints import (
-            plant_parent_area,
-            shape_contains,
-        )
-        from open_garden_planner.ui.canvas.items import GardenItemMixin
+        from open_garden_planner.ui.canvas.footprints import shape_contains
 
+        if context is None:
+            context = self.plant_link_context()
         best_bed: QGraphicsItem | None = None
         best_area = float("inf")
-
-        # Sizes are model areas (``plant_parent_area``), the measure every reconcile tie
-        # rule uses; ``boundingRect`` carried the pen and a selection-only margin. Equal
-        # sizes keep the first (topmost) candidate; a caller that knows the current
-        # link settles a tie by it (``BedMembershipChange``).
-        for item in self.items():
-            if not isinstance(item, GardenItemMixin):
-                continue
-            if not is_plant_parent_type(item.object_type):
-                continue
+        for item in context.parents:
             if shape_contains(item, scene_point):
-                area = plant_parent_area(item)
+                area = context.area(item)
                 if area < best_area * (1.0 - 1e-9):
                     best_area = area
                     best_bed = item
-
         return best_bed
+
+    def decide_plant_link(
+        self,
+        scene_point: QPointF,
+        held: UUID | None = None,
+        context: PlantLinkContext | None = None,
+    ) -> UUID | None:
+        """The ONE bed-link decision for a plant whose link point is ``scene_point``.
+
+        The smallest plant-parent holding the point wins (#443, ADR-037 addendum); an
+        exact tie keeps ``held``, the link the plant holds, while that parent is still
+        a plant-parent holding the point (:meth:`plant_parent_holds`). Every command's
+        reconcile (``BedMembershipChange``), auto-parenting (``held=None``) and the
+        drag, arrow-key and agent moves (``bed_link_change``) ask this.
+        """
+        from open_garden_planner.ui.canvas.footprints import strictly_smaller_parent
+
+        if context is None:
+            context = self.plant_link_context()
+        target = self.find_smallest_bed_containing(scene_point, context)
+        if held is not None and (target is None or target.item_id != held):
+            holder = context.by_id.get(held)
+            if (
+                holder is not None
+                and self.plant_parent_holds(holder, scene_point)
+                and (
+                    target is None
+                    or not strictly_smaller_parent(
+                        target, holder, context.area(target), context.area(holder)
+                    )
+                )
+            ):
+                return held
+        return target.item_id if target is not None else None
+
+    def plant_link_target(
+        self,
+        plant: QGraphicsItem,
+        held: UUID | None = None,
+        context: PlantLinkContext | None = None,
+        delta: QPointF | None = None,
+    ) -> UUID | None:
+        """:meth:`decide_plant_link` at ``plant``'s link point
+        (``footprints.bed_membership_point``), shifted by ``delta`` when given."""
+        from open_garden_planner.ui.canvas.footprints import bed_membership_point
+
+        point = bed_membership_point(plant)
+        if delta is not None:
+            point = point + delta
+        return self.decide_plant_link(point, held, context)

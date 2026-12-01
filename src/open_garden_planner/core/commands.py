@@ -438,72 +438,15 @@ def plants_in_items(items: Sequence[QGraphicsItem]) -> list[QGraphicsItem]:
 def plant_membership_target(
     scene: QGraphicsScene, item: QGraphicsItem
 ) -> UUID | None:
-    """The plant-parent whose shape contains *item*'s link point, else None.
+    """The plant-parent *item*'s link point asks for, holding no link (auto-parenting).
 
-    One predicate, one point: ``find_smallest_bed_containing`` over
-    ``footprints.bed_membership_point``. That point is the plant's stable
-    geometric centre (issue #443 (iii)), so link decisions and the L1 lift
-    (``item_base_cm``) can no longer disagree about which plants a bed holds.
+    The scene's one decision (``CanvasScene.plant_link_target``, ADR-037 addendum):
+    the smallest plant-parent holding ``footprints.bed_membership_point``, the plant's
+    stable geometric centre (#443 (iii)), so the link and the L1 lift agree. A scene
+    double without it links nothing.
     """
-    from open_garden_planner.ui.canvas.footprints import bed_membership_point
-    from open_garden_planner.ui.canvas.items import GardenItemMixin
-
-    find = getattr(scene, "find_smallest_bed_containing", None)
-    if not callable(find):
-        return None
-    best_bed = find(bed_membership_point(item))
-    if isinstance(best_bed, GardenItemMixin):
-        return best_bed.item_id
-    return None
-
-
-def scene_parent_index(scene: QGraphicsScene) -> dict[UUID, Any]:
-    """Every garden item of *scene* by id, built in one walk, for a caller that resolves
-    many link ids (``find_item_by_id`` walks the whole scene per call)."""
-    from open_garden_planner.ui.canvas.items import GardenItemMixin
-
-    return {item.item_id: item for item in scene.items() if isinstance(item, GardenItemMixin)}
-
-
-def decide_plant_link(
-    scene: QGraphicsScene,
-    point: QPointF,
-    held: UUID | None,
-    index: "dict[UUID, Any] | None" = None,
-) -> UUID | None:
-    """The ONE bed-link decision for a plant whose link point is *point*.
-
-    The smallest plant-parent whose shape holds the point wins (#443); an exact tie
-    keeps *held*, the link the plant holds, while that parent still holds the point.
-    Sizes are ``footprints.plant_parent_area`` (model areas), the measure
-    ``find_smallest_bed_containing`` ranks by, so a strictly smaller parent still
-    wins and an equal one (a copy laid over its original) never takes the plant.
-    ``BedMembershipChange`` (every command) and ``bed_link_change`` (the drag, the
-    arrow key and the agent's moves) both ask this. *index* (``scene_parent_index``)
-    saves a scene walk per lookup.
-    """
-    from open_garden_planner.ui.canvas.footprints import strictly_smaller_parent
-    from open_garden_planner.ui.canvas.items import GardenItemMixin
-
-    find = getattr(scene, "find_smallest_bed_containing", None)
-    holds = getattr(scene, "plant_parent_holds", None)  # the one point-in-bed predicate
-    best = find(point) if callable(find) else None
-    target = best if isinstance(best, GardenItemMixin) else None
-    if held is not None and (target is None or target.item_id != held):
-        if index is not None:
-            holder = index.get(held)
-        else:
-            finder = getattr(scene, "find_item_by_id", None)
-            holder = finder(held) if callable(finder) else None
-        if (
-            holder is not None
-            and holder.scene() is scene
-            and callable(holds)
-            and holds(holder, point)
-            and (target is None or not strictly_smaller_parent(target, holder))
-        ):
-            return held
-    return target.item_id if target is not None else None
+    decide = getattr(scene, "plant_link_target", None)
+    return decide(item) if callable(decide) else None
 
 
 def set_parent_link(
@@ -594,7 +537,7 @@ class BedMembershipChange:
         self._scene = scene
         self._focus: set[UUID] = set(focus_parents or ())
         # A copy (paste, duplicate, mirror, array): the parents created as copies. A
-        # plant the copy linked to one of them holds that link in a tie (``decide_plant_link``;
+        # plant the copy linked to one of them holds that link in a tie (``CanvasScene.decide_plant_link``;
         # dogfood D: at the default offset the copy overlaps its original).
         self._copied: set[UUID] = set(copied_parents or ())
         self._always: set[QGraphicsItem] = set(plants or ())
@@ -621,13 +564,9 @@ class BedMembershipChange:
             if (parent := self._before.get(plant)) is not None and parent in self._copied
         }
         # Each parent's child order before the change, so an undo that re-links plants
-        # gives them back in their order (a re-link appends).
-        self._child_order: dict[UUID, list[UUID]] = {}
-        index = scene_parent_index(scene)
-        for parent_id in {p for p in self._before.values() if p is not None}:
-            parent = index.get(parent_id)
-            if parent is not None:
-                self._child_order[parent_id] = parent.child_item_ids
+        # gives them back in their order (a re-link appends). Taken by the first
+        # reconcile, from its own walk of the scene, before any link changes.
+        self._child_order: dict[UUID, list[UUID]] | None = None
         self.changed = False
 
     def _affects(self, plant: QGraphicsItem, target: UUID | None) -> bool:
@@ -643,22 +582,32 @@ class BedMembershipChange:
     def reconcile(self) -> bool:
         """Point the affected plants at the bed their CURRENT position asks for.
 
-        The decision is ``decide_plant_link``: the smallest parent that holds a plant's
-        point wins (#443), and an exact tie keeps the link the plant holds. A plant the
-        copy created holds the copied parent the copy linked it to (``_copied_links``,
-        frozen before the add, so a redo after undo detached the plant states it again);
-        every other plant holds its current link. So an equal copy laid over its
-        original (paste, duplicate, mirror, an array) takes none of its plants.
+        The decision is the scene's one (``CanvasScene.decide_plant_link``): the
+        smallest plant-parent that holds a plant's point wins (#443), and an exact tie
+        keeps the link the plant holds while that parent is still a plant-parent
+        holding it. A plant the copy created holds the copied parent the copy linked it
+        to (``_copied_links``, frozen before the add, so a redo after undo detached the
+        plant states it again); every other plant holds its current link. So an equal
+        copy laid over its original (paste, duplicate, mirror, an array) takes none of
+        its plants. One scene walk and one area per parent serve the whole reconcile.
         """
-        from open_garden_planner.ui.canvas.footprints import bed_membership_point
-
-        index = scene_parent_index(self._scene)
+        decide = getattr(self._scene, "plant_link_target", None)
+        make_context = getattr(self._scene, "plant_link_context", None)
+        if not callable(decide) or not callable(make_context):
+            return False
+        context = make_context()
+        if self._child_order is None:
+            self._child_order = {
+                parent_id: parent.child_item_ids
+                for parent_id in {p for p in self._before.values() if p is not None}
+                if (parent := context.by_id.get(parent_id)) is not None
+            }
         moved = False
         for plant in self._plants:
             if plant.scene() is not self._scene:
                 continue
             held = self._copied_links.get(plant, plant.parent_bed_id)  # type: ignore[attr-defined]
-            target = decide_plant_link(self._scene, bed_membership_point(plant), held, index)
+            target = decide(plant, held, context)
             if not self._affects(plant, target):
                 continue
             if set_parent_link(self._scene, plant, target, refresh_soil=False):
@@ -692,11 +641,15 @@ class BedMembershipChange:
     def _restore_child_order(self) -> None:
         """Put each parent's children back in their pre-change order: the ids it held
         then come first, in that order; any other id keeps its place after them."""
-        index = scene_parent_index(self._scene)
+        if not self._child_order:
+            return
+        index = {
+            item.item_id: item
+            for item in self._scene.items()
+            if getattr(item, "item_id", None) in self._child_order
+        }
         for parent_id, order in self._child_order.items():
             parent = index.get(parent_id)
-            if parent is not None and parent.scene() is not self._scene:
-                parent = None
             if parent is None:
                 continue
             current = parent.child_item_ids
@@ -1289,7 +1242,7 @@ def _membership_for_added_items(
             # along. A link the copy remapped onto a parent copied in the same
             # step (the mirror tool re-parents a copied bed's plants onto the
             # copy, as paste does) is the copy's own and is kept: it wins a tie
-            # with the original bed (``decide_plant_link``).
+            # with the original bed (``CanvasScene.decide_plant_link``).
             if (
                 clear_inherited
                 and item.parent_bed_id is not None

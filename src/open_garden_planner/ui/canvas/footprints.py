@@ -290,10 +290,18 @@ def plant_parent_area(parent: Any) -> float:
     return float(abs(area))
 
 
-def strictly_smaller_parent(first: Any, second: Any) -> bool:
+def strictly_smaller_parent(
+    first: Any,
+    second: Any,
+    first_area: float | None = None,
+    second_area: float | None = None,
+) -> bool:
     """Whether plant-parent ``first`` is strictly smaller than ``second``
-    (``plant_parent_area``); equal sizes up to float noise are a tie."""
-    return plant_parent_area(first) < plant_parent_area(second) * (1.0 - 1e-9)
+    (``plant_parent_area``, or the areas a caller already holds); equal sizes up to
+    float noise are a tie."""
+    a = plant_parent_area(first) if first_area is None else first_area
+    b = plant_parent_area(second) if second_area is None else second_area
+    return a < b * (1.0 - 1e-9)
 
 
 def centre_is_inside(item: Any, parent: Any) -> bool:
