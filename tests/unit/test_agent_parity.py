@@ -1761,7 +1761,10 @@ def test_the_scan_is_not_blind(real_scan: g7.Scan) -> None:
     assert real_scan.python_files > 400
     assert real_scan.qml_files >= 3
     assert sum(v for k, v in counts.items() if k.startswith("connect:")) > 300
-    assert counts["qaction"] > 50
+    # Undeclared QAction sites shrink as entries move to bind_action (#815, #824); the scan
+    # is blind only if it sees few QAction constructions in total.
+    declared_actions = sum(1 for d in real_scan.declarations if d.helper == "bind_action")
+    assert counts["qaction"] + declared_actions > 50
     assert sum(1 for k in counts if k.startswith("key:")) > 30
 
 

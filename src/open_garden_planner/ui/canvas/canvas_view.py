@@ -1630,22 +1630,37 @@ class CanvasView(QGraphicsView):
 
     def fit_in_view(self) -> None:
         """Fit the plan into the viewport area below and right of its rulers."""
-        canvas_rect = self._canvas_scene.canvas_rect
+        self._fit_scene_rect(self._canvas_scene.canvas_rect, clamp=False)
+
+    def fit_rect_in_view(self, rect: QRectF) -> bool:
+        """Fit a scene rectangle (centimetres, y north) into the viewport, as
+        ``fit_in_view`` fits the plan (#824).
+
+        The zoom is clamped to ``min_zoom``..``max_zoom``, so a tiny rectangle shows
+        centred at the largest zoom instead of leaving ``zoom_factor`` out of range.
+
+        Returns:
+            True when the view changed; False for an empty rectangle or viewport.
+        """
+        return self._fit_scene_rect(rect, clamp=True)
+
+    def _fit_scene_rect(self, rect: QRectF, *, clamp: bool) -> bool:
         viewport = self.viewport()
         if viewport is None:
-            return
+            return False
         # The 8 px margin keeps edge strokes clear of chrome and scroll rounding.
         ruler = self.RULER_SIZE if self._guides_visible else 0
         available = QRectF(viewport.rect()).adjusted(ruler + 8, ruler + 8, -8, -8)
-        if available.isEmpty() or canvas_rect.isEmpty():
-            return
-        self._zoom_factor = min(available.width() / canvas_rect.width(),
-                                available.height() / canvas_rect.height())
+        if available.isEmpty() or rect.isEmpty():
+            return False
+        factor = min(available.width() / rect.width(), available.height() / rect.height())
+        self._zoom_factor = max(self.min_zoom, min(self.max_zoom, factor)) if clamp else factor
         self._apply_transform()
         delta = (self.mapToScene(viewport.rect().center())
                  - self.mapToScene(available.center().toPoint()))
-        self.centerOn(canvas_rect.center() + delta)
+        self.centerOn(rect.center() + delta)
         self.zoom_changed.emit(self.zoom_percent)
+        return True
 
     # Soil health overlay (US-12.10b)
 

@@ -42,6 +42,12 @@ class ToolManager(QObject):
         """
         self._tools[tool.tool_type] = tool
 
+    @property
+    def registered_types(self) -> frozenset[ToolType]:
+        """The tool types that have a tool (``set_active_tool`` with any other type
+        leaves NO tool active)."""
+        return frozenset(self._tools)
+
     def set_active_tool(self, tool_type: ToolType) -> None:
         """Switch to the specified tool.
 
