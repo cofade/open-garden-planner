@@ -81,9 +81,11 @@ def _require_frost_order(key: str, new: Any) -> None:
     so it is refused. Equal is allowed: one level, every frost day red."""
     if key not in (_FROST_ORANGE, _FROST_RED):
         return
+    from open_garden_planner.core.app_settings import frost_order_ok
+
     orange = float(new) if key == _FROST_ORANGE else float(_stored(_FROST_ORANGE))
     red = float(new) if key == _FROST_RED else float(_stored(_FROST_RED))
-    if red > orange:
+    if not frost_order_ok(orange, red):
         raise OperationRefused(
             "frost_order",
             f"The red frost alert is the colder level: frost_warning_red_c ({red:g} C) "

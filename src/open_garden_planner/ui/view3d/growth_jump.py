@@ -55,6 +55,9 @@ class GrowthJump(QObject):
         self._clock = clock
         self._host = host
         self._origin: date | None = None
+        #: The date the last jump went to: the only date the plan may show while "Back"
+        #: still has somewhere to go (``_on_date``).
+        self._target: date | None = None
         #: ``(before, from_day, to_day)`` while a jump's after-picture is owed.
         self._pending: tuple[QImage, date, date] | None = None
         #: Frames taken (an instrument: two per jump with a comparison, never more).
@@ -64,9 +67,18 @@ class GrowthJump(QObject):
     def _on_date(self, day: date) -> None:
         """The date moved off a jump's target before its after-picture was taken (the
         user moved it): that comparison is no longer owed — returning to the target
-        later must not bring a stale before/after up (senior review of #386)."""
+        later must not bring a stale before/after up (senior review of #386).
+
+        The same move ends the jump itself (#824/#835 review r5): a date set anywhere else
+        (the sun toolbar, ``set_sun_clock``, the year animation, a tour's date range)
+        leaves "Back" nothing to return to, so a later Back / ``set_3d_years_ahead(0)``
+        never snaps the plan to an old date. ONE rule, here, for every writer of the clock."""
         if self._pending is not None and day != self._pending[2]:
             self._pending = None
+        if self._origin is not None and day != self._target:
+            self._origin = None
+            self._target = None
+            self.changed.emit()
 
     @property
     def origin(self) -> date | None:
@@ -90,6 +102,7 @@ class GrowthJump(QObject):
             return None
         if self._origin is None:
             self._origin = current
+        self._target = target   # before the date moves: ``_on_date`` sees its own jump
         if before is None or before.isNull():
             before = self._grab()
         self._pending = (before, current, target) if before is not None else None
@@ -100,6 +113,7 @@ class GrowthJump(QObject):
     def back(self) -> None:
         """Back to the plan date before the first jump."""
         origin, self._origin = self._origin, None
+        self._target = None
         self._pending = None
         if origin is not None:
             self._clock.set_date(origin)
@@ -108,6 +122,7 @@ class GrowthJump(QObject):
     def forget(self) -> None:
         """A new document (or the engine went): nothing owed, nothing to go back to."""
         self._pending = None
+        self._target = None
         if self._origin is not None:
             self._origin = None
             self.changed.emit()

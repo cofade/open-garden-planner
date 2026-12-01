@@ -275,3 +275,40 @@ class TestAgentApiTokenField:
         # would always read False here; isHidden() reflects setVisible()
         # directly regardless of ancestor state.
         assert dialog._agent_api_token_pending_note.isHidden() is True
+
+
+def test_a_red_frost_threshold_warmer_than_the_orange_one_is_not_saved(qtbot, monkeypatch) -> None:
+    """The dialog keeps the rule set_app_setting keeps (``frost_order_ok``, #824 review
+    r5): red is the colder alert, so a red threshold above the orange one is refused and
+    nothing of the dialog is saved; equal is one level and saved."""
+    from PyQt6.QtWidgets import QMessageBox
+
+    from open_garden_planner.app.settings import get_settings
+
+    warnings: list[str] = []
+    monkeypatch.setattr(QMessageBox, "warning",
+                        lambda _parent, _title, text, *_a, **_k: warnings.append(text))
+    settings = get_settings()
+    before = (settings.frost_warning_orange_c, settings.frost_warning_red_c,
+              settings.google_maps_api_key)
+    dialog = PreferencesDialog()
+    qtbot.addWidget(dialog)
+    dialog._frost_orange_spin.setValue(2.0)
+    dialog._frost_red_spin.setValue(4.0)
+    dialog._google_maps_key.setText("not-saved")
+    dialog._save_and_accept()
+    assert warnings and "colder" in warnings[0]
+    assert (settings.frost_warning_orange_c, settings.frost_warning_red_c,
+            settings.google_maps_api_key) == before
+    assert dialog.result() != dialog.DialogCode.Accepted
+    dialog._frost_red_spin.setValue(2.0)
+    dialog._google_maps_key.setText("")
+    dialog._save_and_accept()
+    assert (settings.frost_warning_orange_c, settings.frost_warning_red_c) == (2.0, 2.0)
+
+
+def test_the_frost_order_rule_is_one_function() -> None:
+    from open_garden_planner.core.app_settings import frost_order_ok
+
+    assert frost_order_ok(5.0, 2.0) and frost_order_ok(2.0, 2.0)
+    assert not frost_order_ok(2.0, 4.0)

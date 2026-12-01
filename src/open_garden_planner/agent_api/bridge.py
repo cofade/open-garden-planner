@@ -90,7 +90,7 @@ class MainThreadBridge(QObject):
             try:
                 return future.result(timeout=timeout)
             except TimeoutError:
-                if future.done():
+                if future.done() and isinstance(future.exception(), TimeoutError):
                     raise   # ``fn`` itself raised a TimeoutError: its own message stands
                 # the same exception type as before, with a sentence instead of an empty
                 # text (an agent saw "Error executing tool get_3d_state: ")

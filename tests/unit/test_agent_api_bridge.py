@@ -116,6 +116,35 @@ class TestMainThreadBridge:
         qtbot.waitUntil(lambda: not thread.is_alive(), timeout=5000)
         assert str(captured["error"]) == "the callable's own timeout"
 
+    def test_a_call_that_finishes_in_the_race_window_still_says_busy(
+            self, qtbot: Any, monkeypatch: Any) -> None:
+        """The wait timed out, and the main thread completed the call a moment later: the
+        error is still the sentence, not the empty text (#835 review r5)."""
+        from concurrent.futures import Future
+
+        bridge = MainThreadBridge()
+        real_result = Future.result
+
+        def late(self: Any, timeout: float | None = None) -> Any:
+            if timeout is not None:
+                self.set_result(1)   # done just after the wait gave up
+                raise FutureTimeoutError()
+            return real_result(self, timeout)
+
+        monkeypatch.setattr(Future, "result", late)
+        captured: dict[str, Any] = {}
+
+        def worker() -> None:
+            try:
+                bridge.run_on_main(lambda: 1, timeout=0.1)
+            except FutureTimeoutError as exc:
+                captured["timeout"] = exc
+
+        thread = threading.Thread(target=worker)
+        thread.start()
+        thread.join(timeout=5.0)
+        assert str(captured["timeout"]) == busy_message(0.1)
+
     def test_abort_pending_unblocks_in_flight_call(self, qtbot: Any) -> None:
         bridge = MainThreadBridge()
         captured: dict[str, Any] = {}

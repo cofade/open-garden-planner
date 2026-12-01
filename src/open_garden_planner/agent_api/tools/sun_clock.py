@@ -65,8 +65,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             None of this is an undo step or part of the plan file. The result is the clock
             afterwards (as get_sun_clock).
 
-            A date of your own also ends a years-ahead jump of the 3D view: after it,
-            set_3d_years_ahead(years=0) has nothing to go back to.
+            A new date also ends a years-ahead jump of the 3D view (as any change of the
+            date does): after it, set_3d_years_ahead(years=0) has nothing to go back to.
 
             Fails (nothing changes) when nothing is given, the date is not an ISO
             'YYYY-MM-DD' date in range, the time is not HH:MM, a switch is not true or

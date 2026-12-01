@@ -1490,23 +1490,36 @@ Eleven tools (one read, ten writes; toolset `view`) over eleven operations in
   - *Refuse up front.* `record_3d_tour` writes and removes a probe file in the target folder
     (`not_writable`) and refuses an empty `file_path` (as `save_3d_photo` does); a failed run
     reports `last_recording.reason` (`write_failed`, `frame_failed`; a code, never the
-    writer's message). `set_3d_years_ahead` refuses a jump past 2999-12-31 instead of cutting
-    it short. `set_sun_clock` takes only `YYYY-MM-DD`, and a date it writes ends the 3D
-    years-ahead jump (`GrowthJump.forget`). The P4 tools' switches are `StrictBool`, as
+    writer's message). `set_sun_clock` takes only `YYYY-MM-DD`. The P4 tools' switches are `StrictBool`, as
     `set_app_setting` refuses `"true"` for a switch. A red frost threshold warmer than the
     orange one is refused (`frost_order`): `get_frost_alerts` skips every day warmer than the
-    orange threshold, so such a red level could never show; the Preferences dialog does not
-    check the pair (unchanged).
+    orange threshold, so such a red level could never show.
   - *Non-finite numbers.* Every P4 float is checked with `math.isfinite`. A JSON client
     cannot send NaN: the MCP clients serialise it as `null`, which is "not given", so the
     dogfood's `duration_s=NaN` arrived as the default; the operations refuse a real NaN.
   - *A busy main thread says so.* `MainThreadBridge.run_on_main` raises the same
-    `TimeoutError` with `busy_message` instead of an empty text; `get_3d_state`, which an
-    agent polls while the engine starts, waits up to 30 s.
+    `TimeoutError` with `busy_message` instead of an empty text, also when the call
+    completes in the moment after the wait gave up. `get_3d_state`, which an agent polls
+    while the engine starts, waits up to 30 s: that wait holds one server worker thread,
+    and reads queued behind a busy main thread run when the GUI is free.
   - *Kept as the GUI does it.* Leaving the hours-of-sun overlay or a sweep keeps the shared
     Hours of Sun map on (the Analyze menu ran the same code before #835); the description says
     so and names `set_sun_clock(hours_of_sun_map=false)`. A cancelled MP4 leaves no file, a
     cancelled PNG sequence keeps its frames; the texts now say that.
+- **Review r5: each rule in the shared object (one action, one outcome).**
+  - *The years-ahead origin* is forgotten by `GrowthJump._on_date` whenever the plan date
+    moves to anything but the jump's own target (`_target`): the owner's sun-toolbar edit,
+    `set_sun_clock`, the year animation and a tour's date range alike. The special case
+    in the `set_sun_clock` operation is gone. Known cost: a time-lapse tour run after a
+    jump ends the jump, although it puts the date back.
+  - *A jump past 2999* stops in 2999 for the agent as for the +1/+3/+10 entries
+    (`add_years(..., highest=MAX_PLAN_DATE)`); the result says `clamped`. A jump that
+    cannot move at all is refused `unchanged` (no `date_limit` any more).
+  - *The frost order* is `core/app_settings.frost_order_ok`, asked by `set_app_setting`
+    and by the Preferences dialog, which refuses to save the pair with a translated
+    message.
+  - *The write probe* runs after `capture_blocker()` (a warming-up retry writes no file),
+    probes an existing PNG folder itself, and reports a missing folder as `bad_path`.
 - **G7.** Every 3D control entry declares its operation, so the G7 counts went down; the
   merged numbers are in `quality/agent-parity-baseline.json`, the record (per-branch
   receipts from before the package was integrated contradicted them and were removed).
