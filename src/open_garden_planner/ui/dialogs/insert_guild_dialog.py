@@ -48,6 +48,8 @@ class InsertGuildDialog(QDialog):
         self.library = library or GuildLibrary()
         self.catalog = offline_catalog()
         self.command: InsertGuildCommand | None = None
+        #: What ``insert_guild`` takes, set when the dialog is accepted (the app runs it).
+        self.request: dict[str, Any] | None = None
         self._preview: list[QGraphicsEllipseItem] = []
         self.role_choices: dict[str, QComboBox] = {}
         self.setWindowTitle(self.tr("Insert guild…"))
@@ -190,6 +192,19 @@ class InsertGuildDialog(QDialog):
                              QPointF(self.x_spin.value(), self.y_spin.value()), selections=choices,
                              existing_centre=existing, auto_assign=self.auto_assign)
 
+    def request_params(self) -> dict[str, Any]:
+        """The dialog's answers as the parameters of the ``insert_guild`` operation."""
+        return {
+            "template_id": self.template_combo.currentData(),
+            "name": self.name_edit.text(),
+            "x": self.x_spin.value(),
+            "y": self.y_spin.value(),
+            "centre_species": self.centre_combo.currentData(),
+            "existing_centre_id": self.existing_combo.currentData(),
+            "selections": {function: combo.currentData()
+                           for function, combo in self.role_choices.items()},
+        }
+
     def preview(self) -> None:
         self.clear_preview()
         try:
@@ -217,7 +232,10 @@ class InsertGuildDialog(QDialog):
 
     def insert(self) -> None:
         try:
+            # The dialog checks the answers first, so its inline error stays; the
+            # operation checks them again when the app runs it.
             self.command = self.prepare()
+            self.request = self.request_params()
         except Exception as error:
             self.error_label.setText(self.tr("Guild cannot be placed: {error}").format(error=guild_error_message(error)))
             return

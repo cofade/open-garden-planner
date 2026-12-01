@@ -30,8 +30,10 @@ from open_garden_planner.ui.operations import constraints as _constraint_operati
 from open_garden_planner.ui.operations import editing as _editing_operations  # noqa: F401
 from open_garden_planner.ui.operations import files as _file_operations  # noqa: F401
 from open_garden_planner.ui.operations import garden, geometry, objects, resolve
+from open_garden_planner.ui.operations import guilds as _guild_operations  # noqa: F401
 from open_garden_planner.ui.operations import history as _history_operations  # noqa: F401
 from open_garden_planner.ui.operations import layers as _layer_operations  # noqa: F401
+from open_garden_planner.ui.operations import libraries as _library_operations  # noqa: F401
 from open_garden_planner.ui.operations import plan as _plan_operations  # noqa: F401
 from open_garden_planner.ui.operations import plan_data as _plan_data_operations  # noqa: F401
 from open_garden_planner.ui.operations import plan_setup as _plan_setup_operations  # noqa: F401

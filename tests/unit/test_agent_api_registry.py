@@ -306,6 +306,8 @@ ADDITIVE = frozenset({
     "add_pest_log", "add_harvest_record", "add_journal_note",
     # #833: an image is only added; the food-forest layers are only added
     "import_background_image", "create_food_forest_layers",
+    # #822: a new list, an imported list (always a new one) and a new guild only add
+    "create_plant_list", "import_plant_list", "insert_guild",
 })
 
 #: The changing tools whose repeat with the same arguments changes nothing more
@@ -386,6 +388,21 @@ IDEMPOTENT_WRITES = frozenset(
         "remove_background_image",
         "create_season",
         "set_permaculture_auto_assign",
+        # #822: a repeat is refused (the entry or list is gone, already listed or already in
+        # that state, or the note and the species data are unchanged), the stores untouched
+        # (run against the real app in tests/integration/test_agent_libraries.py and
+        # test_agent_guilds.py)
+        "rename_plant_list",
+        "delete_plant_list",
+        "add_plant_list_entry",
+        "update_plant_list_entry",
+        "remove_plant_list_entry",
+        "set_favorite",
+        "delete_seed_packet",
+        "delete_custom_plant",
+        "save_guild_template",
+        "add_to_guild",
+        "remove_from_guild",
     }
 )
 
@@ -397,7 +414,7 @@ def surface() -> Any:
 
 def test_every_tool_states_effect_gate_and_toolset(surface: Any) -> None:
     tools = [x for x in surface.registrations if x.kind == "tool"]
-    assert len(tools) == 151  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools, seven #819 tools, fifteen #820 tools, nine #821 tools, fifteen #833 tools
+    assert len(tools) == 173  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools, seven #819 tools, fifteen #820 tools, nine #821 tools, fifteen #833 tools, twenty-two #822 tools
     for x in tools:
         assert x.effect in EFFECTS, x
         assert x.gate in GATES, x

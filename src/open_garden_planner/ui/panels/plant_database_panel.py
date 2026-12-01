@@ -1,9 +1,11 @@
 """Plant database panel for displaying plant species metadata."""
 
 import contextlib
+import logging
 from collections.abc import Callable
 from copy import deepcopy
 from datetime import date
+from types import SimpleNamespace
 from typing import Any, cast
 
 from PyQt6.QtCore import QDate, QObject, QSignalBlocker, Qt, QThread, pyqtSignal
@@ -35,6 +37,7 @@ from PyQt6.QtWidgets import (
 
 from open_garden_planner.core.measurement_display import temperature_text
 from open_garden_planner.core.object_types import ObjectType
+from open_garden_planner.core.operations import OperationRefused
 from open_garden_planner.core.plant_cycle_label import plant_cycle_label
 from open_garden_planner.core.sim_clock import MAX_PLAN_DATE, MIN_PLAN_DATE, plan_day_of
 from open_garden_planner.core.unit_preference import UnitProfile
@@ -55,6 +58,9 @@ from open_garden_planner.services.bundled_species_db import merge_calendar_data
 from open_garden_planner.ui.canvas.items.garden_item import note_plan_changed
 from open_garden_planner.ui.date_fields import as_date_field
 from open_garden_planner.ui.edible_parts import display_edible_parts, parse_edible_parts
+from open_garden_planner.ui.library_actions import toggle_favorite
+from open_garden_planner.ui.operations.context import OpContext
+from open_garden_planner.ui.operations.libraries import save_custom_plant
 from open_garden_planner.ui.plant_species_assignment import (
     apply_species_to_item,
     confirm_apply_database_values,
@@ -63,6 +69,8 @@ from open_garden_planner.ui.plant_species_assignment import (
 from open_garden_planner.ui.theme import set_text_role, theme_color
 from open_garden_planner.ui.units_notifier import units_notifier
 from open_garden_planner.ui.widgets.unit_spin_box import LengthSpinBox
+
+logger = logging.getLogger(__name__)
 
 
 def _qt_date(day: date) -> QDate:
@@ -1098,18 +1106,28 @@ class PlantDatabasePanel(QWidget):
         if hasattr(self._current_plant_item, "metadata"):
             from open_garden_planner.core.commands import PlantSpeciesEditCommand
 
-            library = get_plant_library()
-
-            if self._current_plant_data.data_source == "custom":
-                # Already a custom plant - update it in the library
-                plant_id = self._current_plant_data.source_id
-                if plant_id:
-                    library.update_plant(plant_id, self._current_plant_data)
-            else:
-                # API-sourced plant being modified - convert to custom
-                self._current_plant_data.data_source = "custom"
-                plant_id = library.add_plant(self._current_plant_data)
-                self._current_plant_data.source_id = plant_id
+            # The library write is the ``save_custom_plant`` operation (#822), with this
+            # panel's whole record: the widgets bound it already.
+            library_context = OpContext(SimpleNamespace())
+            try:
+                if self._current_plant_data.data_source == "custom":
+                    # Already a custom plant - update it in the library
+                    plant_id = self._current_plant_data.source_id
+                    if plant_id:
+                        save_custom_plant(
+                            library_context, plant_id=plant_id,
+                            fields=self._current_plant_data.to_dict(), trusted=True,
+                        )
+                else:
+                    # API-sourced plant being modified - convert to custom
+                    self._current_plant_data.data_source = "custom"
+                    plant_id = save_custom_plant(
+                        library_context, fields=self._current_plant_data.to_dict(),
+                        trusted=True,
+                    )["plant_id"]
+                    self._current_plant_data.source_id = plant_id
+            except OperationRefused as refused:
+                logger.warning("Custom plant not saved: %s", refused)
             # Library writes above are shared-library side effects and are
             # explicitly NOT part of undo (#559): undo restores the item's
             # metadata + footprint, never the library entry.
@@ -2354,7 +2372,7 @@ class PlantDatabasePanel(QWidget):
     def _on_toggle_favorite(self) -> None:
         """Toggle favorite status for currently displayed plant."""
         if self._current_plant_data:
-            self._list_store.toggle_favorite(self._current_plant_data)
+            toggle_favorite(self._list_store, self._current_plant_data)
             self._update_favorite_button()
 
     def _update_favorite_button(self) -> None:
@@ -2457,8 +2475,14 @@ class PlantDatabasePanel(QWidget):
 
         # Build the species record, register it in the library, stamp source_id.
         species_dict = merge_calendar_data(custom_plant.to_dict())
-        library = get_plant_library()
-        plant_id = library.add_plant(custom_plant)
+        try:
+            plant_id = save_custom_plant(
+                OpContext(SimpleNamespace()), fields=custom_plant.to_dict(), trusted=True
+            )["plant_id"]
+        except OperationRefused as refused:
+            logger.warning("Custom plant not created: %s", refused)
+            return
+        custom_plant.source_id = plant_id
         species_dict["source_id"] = plant_id
 
         # Assign to the selected plant item (undoable + repaints canvas)

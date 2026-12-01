@@ -155,7 +155,7 @@ SURFACES: tuple[Surface, ...] = (
         accessors=("get_plant_library",),
         receivers=(),
         mutators=("add_plant", "update_plant", "remove_plant", "import_from_dict"),
-        readers=("get_plant", "get_all_plants", "search_plants", "to_dict"),
+        readers=("get_plant", "get_all_plants", "search_plants", "to_dict", "stored_record"),
     ),
     Surface(
         name="GuildLibrary",

@@ -764,7 +764,15 @@ def test_a_repeated_auto_assign_switch_changes_nothing_more(
 
 
 #: Idempotent tools with a test of their own above (their effect is not plan state).
-_OWN_TESTS: set[str] = {"copy_objects", "create_season", "set_permaculture_auto_assign"}
+_OWN_TESTS: set[str] = {
+    "copy_objects", "create_season", "set_permaculture_auto_assign",
+    # #822: the library and guild tools change no plan state; their repeats are run (and
+    # compared against the libraries) in tests/integration/test_agent_libraries.py and
+    # tests/integration/test_agent_guilds.py.
+    "add_plant_list_entry", "update_plant_list_entry", "remove_plant_list_entry",
+    "rename_plant_list", "delete_plant_list", "set_favorite", "delete_seed_packet",
+    "delete_custom_plant", "save_guild_template", "add_to_guild", "remove_from_guild",
+}
 
 
 def test_the_parametrised_cases_cover_every_remaining_idempotent_tool() -> None:

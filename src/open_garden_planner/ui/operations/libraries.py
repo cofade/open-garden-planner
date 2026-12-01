@@ -1,0 +1,1035 @@
+"""The operations on the libraries the app keeps outside the plan (#822, ADR-084).
+
+Plant lists and the favourites, the seed inventory and the custom plants live in the
+app's data folder, are shared by every plan and are NOT on the undo stack. Each action a
+user can take on them is one operation here, which the panel, the tab or the dialog and
+the MCP tool both call, so the stores are written from this module only (gate G2).
+
+Every write is declared ``effect="app_data"`` and ``undo="not_undoable"``: it pushes no
+command, and a refusal leaves the store (and the file behind it) as it was. The stores
+come from the context (``ctx.plant_list_store``, ``ctx.seed_inventory``,
+``ctx.plant_library``), never from a ``get_...()`` accessor, so a test injects one.
+
+The helpers that a GUI handler needs to build an operation's argument
+(:func:`plant_species_of_item`, :func:`species_record`) are public, so the panel and the
+operation answer "which species does this plant have" the same way.
+
+Nothing here opens a window or reads the selection.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import dataclasses
+import datetime
+import json
+import uuid
+from typing import TYPE_CHECKING, Any
+
+from open_garden_planner.core.operations import OperationRefused, operation
+from open_garden_planner.core.plant_renderer import is_plant_type
+from open_garden_planner.models.plant_data import (
+    FlowerType,
+    GrowthRate,
+    PermacultureLayer,
+    PlantCycle,
+    PlantFunction,
+    PlantSpeciesData,
+    PollinationType,
+    SunRequirement,
+    WaterNeeds,
+)
+from open_garden_planner.models.seed_inventory import SeedPacket, get_viability_db
+from open_garden_planner.ui.operations.resolve import resolve_read_item
+
+if TYPE_CHECKING:
+    from open_garden_planner.models.plant_lists import PlantList, PlantListEntry
+    from open_garden_planner.ui.operations.context import OpContext
+
+#: Why every write here pushes no undo step.
+APP_DATA_REASON = (
+    "An app-wide library, not part of the plan: it lives in the app's data folder, is shared "
+    "by every plan and is not on the undo stack. Reverse a call with the matching tool."
+)
+
+#: The most characters of free text one field takes. A guard against a runaway agent, far
+#: above anything a person types.
+MAX_NAME = 2000
+MAX_TEXT = 100_000
+#: The longest plant list JSON ``import_plant_list`` reads (characters).
+MAX_IMPORT_CHARS = 5_000_000
+
+# -- shared pieces --------------------------------------------------------------------
+
+
+def _text(value: object, field: str, *, limit: int = MAX_TEXT) -> str:
+    """A stripped string of at most ``limit`` characters, or a refusal naming the field."""
+    if not isinstance(value, str):
+        raise OperationRefused("not_text", f"{field} must be text, not {type(value).__name__}.")
+    text = value.strip()
+    if len(text) > limit:
+        raise OperationRefused("too_long", f"{field} is {len(text)} characters; the limit is {limit}.")
+    return text
+
+
+def _number(
+    value: object, field: str, low: float, high: float, *, integer: bool = False
+) -> float | int:
+    """A finite number in ``[low, high]`` (an integer when asked), or a refusal."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise OperationRefused("not_a_number", f"{field} must be a number, not {value!r}.")
+    number = float(value)
+    if number != number or number in (float("inf"), float("-inf")):
+        raise OperationRefused("not_a_number", f"{field} must be a finite number.")
+    if integer and number != int(number):
+        raise OperationRefused("not_an_integer", f"{field} must be a whole number, not {value!r}.")
+    if not low <= number <= high:
+        raise OperationRefused(
+            "out_of_range", f"{field} must be between {low:g} and {high:g}, not {number:g}."
+        )
+    return int(number) if integer else number
+
+
+def _bool(value: object, field: str) -> bool:
+    if not isinstance(value, bool):
+        raise OperationRefused("not_a_boolean", f"{field} must be true or false, not {value!r}.")
+    return value
+
+
+# -- plant lists -----------------------------------------------------------------------
+
+
+def _list_view(plant_list: PlantList, favorites_id: str) -> dict[str, Any]:
+    return {
+        "list_id": plant_list.id,
+        "name": plant_list.name,
+        "description": plant_list.description,
+        "is_favorites": plant_list.id == favorites_id,
+        "entries": [
+            {
+                "entry_id": entry.id,
+                "species_key": entry.species_key,
+                "common_name": entry.species.common_name if entry.species else "",
+                "scientific_name": entry.species.scientific_name if entry.species else "",
+                "note": entry.note,
+                "added_at": entry.added_at,
+            }
+            for entry in plant_list.entries
+        ],
+    }
+
+
+def species_record(ctx: OpContext, key: str) -> PlantSpeciesData | None:
+    """The species a key, a name or an alias names, or ``None``.
+
+    The catalogue is the bundled database plus the custom plants of ``ctx``, looked up
+    by canonical key first and then by common name or alias (an agent says "Tomato")."""
+    from open_garden_planner.services.bundled_species_db import lookup_species
+    from open_garden_planner.services.species_catalog import offline_catalog
+
+    wanted = key.strip().lower()
+    if not wanted:
+        return None
+    catalog = offline_catalog(ctx.plant_library)
+    record = catalog.get(wanted)
+    if record is None:
+        for candidate in catalog.values():
+            if wanted in (
+                str(candidate.get("source_id", "")).strip().lower(),
+                str(candidate.get("common_name", "")).strip().lower(),
+            ):
+                record = candidate
+                break
+    if record is None:
+        record = lookup_species(key.strip())
+    return PlantSpeciesData.from_dict(record) if record else None
+
+
+def plant_species_of_item(item: Any) -> PlantSpeciesData | None:
+    """The species snapshot a placed plant carries, as the Plant Lists panel reads it.
+
+    The plant's own ``metadata["plant_species"]`` first; failing that the name the item
+    was dropped with, looked up in the bundled database. ``None`` when it has neither."""
+    from open_garden_planner.services.bundled_species_db import lookup_species
+
+    meta = getattr(item, "metadata", None)
+    if isinstance(meta, dict) and isinstance(meta.get("plant_species"), dict):
+        with contextlib.suppress(Exception):
+            return PlantSpeciesData.from_dict(meta["plant_species"])
+    name = getattr(item, "plant_species", None)
+    if name:
+        record = lookup_species(name)
+        if record:
+            return PlantSpeciesData.from_dict(record)
+        return PlantSpeciesData(scientific_name=name, common_name=name)
+    return None
+
+
+def _require_list(ctx: OpContext, list_id: object) -> PlantList:
+    if not isinstance(list_id, str) or not list_id.strip():
+        raise OperationRefused(
+            "unknown_list", "list_id must be the id of a plant list (see list_plant_lists)."
+        )
+    found = ctx.plant_list_store.get_list(list_id)
+    if found is None:
+        raise OperationRefused(
+            "unknown_list", f"No plant list has the id {list_id!r}. See list_plant_lists."
+        )
+    return found
+
+
+def _require_entry(plant_list: PlantList, entry_id: object) -> PlantListEntry:
+    for entry in plant_list.entries:
+        if entry.id == entry_id:
+            return entry
+    raise OperationRefused(
+        "unknown_entry",
+        f"The list {plant_list.name!r} has no entry {entry_id!r}. See list_plant_lists "
+        "for its entries.",
+    )
+
+
+def _species_from_argument(species: object) -> PlantSpeciesData:
+    """A species record handed in by the GUI (a search result, a plant's snapshot)."""
+    if not isinstance(species, dict):
+        raise OperationRefused("invalid_species", "species must be a species record (a dict).")
+    try:
+        return PlantSpeciesData.from_dict(species)
+    except Exception as exc:  # the record is foreign data: any defect is a refusal
+        raise OperationRefused(
+            "invalid_species", f"The species record is not valid: {exc}"
+        ) from None
+
+
+def _species_of_plant(ctx: OpContext, item_id: str, tool: str) -> PlantSpeciesData:
+    item = resolve_read_item(ctx, item_id)
+    if not is_plant_type(getattr(item, "object_type", None)):
+        from open_garden_planner.ui.operations.resolve import object_type_name
+
+        raise OperationRefused(
+            "not_a_plant",
+            f"{item_id} is a {object_type_name(item)}, not a plant, so {tool} does not apply "
+            "to it. Plants are TREE, SHRUB and PERENNIAL objects.",
+        )
+    found = plant_species_of_item(item)
+    if found is None:
+        raise OperationRefused(
+            "no_species",
+            f"The plant {item_id} has no species assigned, so there is nothing to list. "
+            "Assign one with set_species first.",
+        )
+    return found
+
+
+@operation(domain="libraries", effect="read", gate="open")
+def list_plant_lists(ctx: OpContext) -> dict[str, Any]:
+    """Every plant list with its entries, the favourites list first."""
+    store = ctx.plant_list_store
+    return {"lists": [_list_view(pl, store.FAVORITES_ID) for pl in store.all_lists()]}
+
+
+@operation(domain="libraries", effect="read", gate="open")
+def export_plant_list(ctx: OpContext, *, list_id: str) -> dict[str, Any]:
+    """The JSON text the Plant Lists panel's Export saves for one list."""
+    found = _require_list(ctx, list_id)
+    return {
+        "list_id": found.id,
+        "name": found.name,
+        "json_text": ctx.plant_list_store.export_list_to_json(found.id),
+    }
+
+
+@operation(domain="libraries", effect="app_data", gate="write_token", undo="not_undoable",
+           reason=APP_DATA_REASON)
+def create_plant_list(ctx: OpContext, *, name: str, description: str = "") -> dict[str, Any]:
+    """Create an empty plant list."""
+    clean = _text(name, "name", limit=MAX_NAME)
+    if not clean:
+        raise OperationRefused(
+            "empty_name", "A plant list needs a name; pass a non-empty name."
+        )
+    created = ctx.plant_list_store.create_list(clean, _text(description, "description"))
+    return {"action": "create_plant_list", "list_id": created.id, "detail": ""}
+
+
+@operation(domain="libraries", effect="app_data", gate="write_token", undo="not_undoable",
+           reason=APP_DATA_REASON)
+def rename_plant_list(ctx: OpContext, *, list_id: str, name: str) -> dict[str, Any]:
+    """Rename a plant list; the favourites list is reserved."""
+    store = ctx.plant_list_store
+    found = _require_list(ctx, list_id)
+    if found.id == store.FAVORITES_ID:
+        raise OperationRefused(
+            "favorites_reserved",
+            "The favourites list cannot be renamed. Rename a list you created instead "
+            "(see list_plant_lists).",
+        )
+    clean = _text(name, "name", limit=MAX_NAME)
+    if not clean:
+        raise OperationRefused("empty_name", "A plant list needs a name; pass a non-empty name.")
+    if clean == found.name:
+        raise OperationRefused("unchanged", f"The list is already called {clean!r}; nothing to change.")
+    store.rename_list(found.id, clean)
+    return {"action": "rename_plant_list", "list_id": found.id, "detail": ""}
+
+
+@operation(domain="libraries", effect="app_data", gate="write_token", undo="not_undoable",
+           reason=APP_DATA_REASON)
+def delete_plant_list(ctx: OpContext, *, list_id: str) -> dict[str, Any]:
+    """Delete a plant list with all its entries; the favourites list is reserved."""
+    store = ctx.plant_list_store
+    found = _require_list(ctx, list_id)
+    if found.id == store.FAVORITES_ID:
+        raise OperationRefused(
+            "favorites_reserved",
+            "The favourites list cannot be deleted. To empty it, remove its entries with "
+            "remove_plant_list_entry or set_favorite(favorite=False).",
+        )
+    store.delete_list(found.id)
+    return {"action": "delete_plant_list", "list_id": found.id, "detail": ""}
+
+
+@operation(domain="libraries", effect="app_data", gate="write_token", undo="not_undoable",
+           reason=APP_DATA_REASON)
+def add_plant_list_entry(
+    ctx: OpContext,
+    *,
+    list_id: str,
+    species_key: str | None = None,
+    item_id: str | None = None,
+    species: dict[str, Any] | None = None,
+    note: str = "",
+) -> dict[str, Any]:
+    """Add a species to a plant list.
+
+    Exactly one source names the species: ``species_key`` (the catalogue: the bundled
+    species and the custom plants), ``item_id`` (a plant in the plan) or ``species`` (a
+    finished species record, which the GUI passes from a search result or a plant's
+    snapshot; the agent tool never does)."""
+    found = _require_list(ctx, list_id)
+    given = [x for x in (species_key, item_id, species) if x is not None]
+    if len(given) != 1:
+        raise OperationRefused(
+            "one_source",
+            "Pass exactly one of species_key (a species from the catalogue) or item_id "
+            "(a plant in the plan).",
+        )
+    clean_note = _text(note, "note")
+    if species_key is not None:
+        record = species_record(ctx, _text(species_key, "species_key", limit=MAX_NAME))
+        if record is None:
+            raise OperationRefused(
+                "unknown_species",
+                f"No species in the catalogue matches {species_key!r}. Use a key from the "
+                "garden://species resource or list_custom_plants.",
+            )
+    elif item_id is not None:
+        record = _species_of_plant(ctx, item_id, "add_plant_list_entry")
+    else:
+        record = _species_from_argument(species)
+    from open_garden_planner.models.plant_lists import _get_species_key
+
+    key = _get_species_key(record)
+    for existing in found.entries:
+        if existing.species_key == key and existing.species.to_dict() == record.to_dict() and (
+            not clean_note or clean_note == existing.note
+        ):
+            raise OperationRefused(
+                "already_listed",
+                f"The list {found.name!r} already holds this species with the same data. To "
+                "change the entry's note use update_plant_list_entry.",
+            )
+    entry = ctx.plant_list_store.add_entry(found.id, record, note=clean_note)
+    if entry is None:  # pragma: no cover - the list was checked above
+        raise OperationRefused("unknown_list", f"No plant list has the id {list_id!r}.")
+    return {"action": "add_plant_list_entry", "list_id": found.id, "entry_id": entry.id, "detail": ""}
+
+
+@operation(domain="libraries", effect="app_data", gate="write_token", undo="not_undoable",
+           reason=APP_DATA_REASON)
+def update_plant_list_entry(
+    ctx: OpContext,
+    *,
+    list_id: str,
+    entry_id: str,
+    note: str | None = None,
+    move_to_list_id: str | None = None,
+    refresh_from_item_id: str | None = None,
+    refresh_species: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Change an entry's note, refresh its species snapshot, and/or move it to another list.
+
+    ``refresh_species`` is the GUI's way (the species record of the selected plant); the
+    agent tool passes ``refresh_from_item_id``. Everything is checked before anything
+    changes; then the note, the snapshot and the move are applied in that order."""
+    store = ctx.plant_list_store
+    found = _require_list(ctx, list_id)
+    entry = _require_entry(found, entry_id)
+    if note is None and move_to_list_id is None and refresh_from_item_id is None and (
+        refresh_species is None
+    ):
+        raise OperationRefused(
+            "nothing_to_change",
+            "Pass at least one of note, move_to_list_id or refresh_from_item_id.",
+        )
+    if refresh_from_item_id is not None and refresh_species is not None:
+        raise OperationRefused(
+            "one_source", "Pass either refresh_from_item_id or a species record, not both."
+        )
+    new_note = _text(note, "note") if note is not None else None
+    new_species: PlantSpeciesData | None = None
+    if refresh_from_item_id is not None:
+        new_species = _species_of_plant(ctx, refresh_from_item_id, "update_plant_list_entry")
+    elif refresh_species is not None:
+        new_species = _species_from_argument(refresh_species)
+    target = None
+    if move_to_list_id is not None:
+        target = _require_list(ctx, move_to_list_id)
+        if target.id == found.id:
+            raise OperationRefused(
+                "same_list", "The entry is already in that list; pass another move_to_list_id."
+            )
+    changes = []
+    if new_note is not None and new_note != entry.note:
+        changes.append("note")
+    if new_species is not None and new_species.to_dict() != entry.species.to_dict():
+        changes.append("species")
+    if target is not None:
+        changes.append("moved")
+    if not changes:
+        raise OperationRefused(
+            "unchanged", "The entry already has that note and species data; nothing to change."
+        )
+    # Everything was checked: apply, the note and the snapshot while the entry is still in
+    # the list the caller named, the move last (it changes the entry's list).
+    if "note" in changes and new_note is not None:
+        store.update_entry_note(found.id, entry.id, new_note)
+    if "species" in changes and new_species is not None:
+        store.update_entry_species(found.id, entry.id, new_species)
+    final_list = found.id
+    if target is not None:
+        store.move_entry(found.id, target.id, entry.id)
+        final_list = target.id
+    return {
+        "action": "update_plant_list_entry",
+        "list_id": final_list,
+        "entry_id": entry.id,
+        "detail": ", ".join(changes),
+    }
+
+
+@operation(domain="libraries", effect="app_data", gate="write_token", undo="not_undoable",
+           reason=APP_DATA_REASON)
+def remove_plant_list_entry(ctx: OpContext, *, list_id: str, entry_id: str) -> dict[str, Any]:
+    """Remove one entry from a plant list."""
+    found = _require_list(ctx, list_id)
+    entry = _require_entry(found, entry_id)
+    ctx.plant_list_store.remove_entry(found.id, entry.id)
+    return {"action": "remove_plant_list_entry", "list_id": found.id, "entry_id": entry.id,
+            "detail": ""}
+
+
+@operation(domain="libraries", effect="app_data", gate="write_token", undo="not_undoable",
+           reason=APP_DATA_REASON)
+def set_favorite(
+    ctx: OpContext,
+    *,
+    favorite: bool,
+    species_key: str | None = None,
+    species: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Put a species on the favourites list, or take it off.
+
+    ``species_key`` names it in the catalogue (or, to unfavourite, by an entry that is
+    already a favourite); ``species`` is the finished record the GUI passes (a search
+    result, the Plant Details panel's plant)."""
+    from open_garden_planner.models.plant_lists import _get_species_key
+
+    store = ctx.plant_list_store
+    if not isinstance(favorite, bool):
+        raise OperationRefused("not_a_boolean", "favorite must be true or false.")
+    if (species_key is None) == (species is None):
+        raise OperationRefused(
+            "one_source", "Pass exactly one of species_key or a species record."
+        )
+    record: PlantSpeciesData | None
+    if species is not None:
+        record = _species_from_argument(species)
+    else:
+        record = species_record(ctx, _text(species_key, "species_key", limit=MAX_NAME))
+        if record is None and not favorite:
+            # A favourite that is no longer in the catalogue (an online plant): its own
+            # snapshot names it.
+            wanted = _get_species_key(_text(species_key, "species_key", limit=MAX_NAME))
+            fav = store.get_list(store.FAVORITES_ID)
+            for entry in fav.entries if fav else []:
+                if entry.species_key == wanted:
+                    record = entry.species
+                    break
+        if record is None:
+            raise OperationRefused(
+                "unknown_species",
+                f"No species in the catalogue or the favourites matches {species_key!r}. Use a "
+                "key from the garden://species resource, list_custom_plants or list_plant_lists.",
+            )
+    now = store.is_favorite(record)
+    if now == favorite:
+        raise OperationRefused(
+            "already_in_state",
+            "The species is already a favourite; nothing to change."
+            if favorite
+            else "The species is not a favourite; nothing to change.",
+        )
+    result = store.toggle_favorite(record)
+    return {"action": "set_favorite", "list_id": store.FAVORITES_ID,
+            "detail": "favourite" if result else "not a favourite"}
+
+
+@operation(domain="libraries", effect="app_data", gate="write_token", undo="not_undoable",
+           reason=APP_DATA_REASON)
+def import_plant_list(ctx: OpContext, *, json_text: str) -> dict[str, Any]:
+    """Import a plant list from the JSON text ``export_plant_list`` returns."""
+    store = ctx.plant_list_store
+    if not isinstance(json_text, str) or not json_text.strip():
+        raise OperationRefused(
+            "invalid_import", "json_text must be the JSON text of an exported plant list."
+        )
+    if len(json_text) > MAX_IMPORT_CHARS:
+        raise OperationRefused(
+            "too_large", f"json_text is over {MAX_IMPORT_CHARS} characters; import a smaller list."
+        )
+    before = {pl.id for pl in store.all_lists()}
+    try:
+        imported = store.import_list_from_json(json_text)
+    except Exception as exc:  # untrusted input (invariant 14): any failure is a refusal
+        # A failure after the list was inserted (the file could not be written) must not
+        # leave it behind in memory.
+        for added in [pl for pl in store.all_lists() if pl.id not in before]:
+            with contextlib.suppress(Exception):
+                store.delete_list(added.id)
+        # An OSError carries a path on disk in its text; any other failure is the text's own.
+        reason = type(exc).__name__ if isinstance(exc, OSError) else (
+            f"{type(exc).__name__}: {str(exc)[:160]}"
+        )
+        raise OperationRefused(
+            "invalid_import",
+            f"The text is not a plant list the app can import ({reason}). Pass the "
+            "json_text that export_plant_list returned.",
+        ) from None
+    return {
+        "action": "import_plant_list",
+        "list_id": imported.id,
+        "detail": f"{imported.name!r} with {len(imported.entries)} entries",
+    }
+
+
+# -- the seed inventory ----------------------------------------------------------------
+
+#: The packet fields a save may set, with how each is checked. ``photo_path`` and
+#: ``created_date`` are not here: a photo is attached in the app, and the date is a record's.
+SEED_TEXT_FIELDS = {
+    "species_name": MAX_NAME,
+    "variety": MAX_NAME,
+    "manufacturer": MAX_NAME,
+    "batch_number": MAX_NAME,
+    "pre_treatment": MAX_NAME,
+    "notes": MAX_TEXT,
+}
+SEED_NULLABLE = (
+    "species_id",
+    "germination_temp_min_c",
+    "germination_temp_opt_c",
+    "germination_temp_max_c",
+    "germination_days_min",
+    "germination_days_max",
+    "light_germinator",
+    "stratification_days",
+    "viability_shelf_life_override",
+)
+SEED_FIELDS = (
+    *SEED_TEXT_FIELDS,
+    "purchase_year",
+    "quantity",
+    "quantity_unit",
+    "cold_stratification",
+    *SEED_NULLABLE,
+)
+#: What the Seed Inventory tab's editor allows, so the tool refuses what the dialog cannot make.
+SEED_PURCHASE_YEARS = (1950, 2100)
+SEED_MAX_QUANTITY = 9_999_999
+
+
+def _packet_view(packet: SeedPacket, year: int) -> dict[str, Any]:
+    status = packet.viability_status(year, get_viability_db())
+    return {
+        "packet_id": packet.id,
+        "species_id": packet.species_id,
+        "species_name": packet.species_name,
+        "variety": packet.variety,
+        "purchase_year": packet.purchase_year,
+        "manufacturer": packet.manufacturer,
+        "batch_number": packet.batch_number,
+        "quantity": packet.quantity,
+        "quantity_unit": packet.quantity_unit,
+        "germination_temp_min_c": packet.germination_temp_min_c,
+        "germination_temp_opt_c": packet.germination_temp_opt_c,
+        "germination_temp_max_c": packet.germination_temp_max_c,
+        "germination_days_min": packet.germination_days_min,
+        "germination_days_max": packet.germination_days_max,
+        "light_germinator": packet.light_germinator,
+        "cold_stratification": packet.cold_stratification,
+        "stratification_days": packet.stratification_days,
+        "pre_treatment": packet.pre_treatment,
+        "notes": packet.notes,
+        "has_photo": bool(packet.photo_path),
+        "created_date": packet.created_date,
+        "viability_shelf_life_override": packet.viability_shelf_life_override,
+        "viability": status.value,
+    }
+
+
+def _clean_seed_value(name: str, value: object) -> Any:
+    if name in SEED_TEXT_FIELDS:
+        return _text(value, name, limit=SEED_TEXT_FIELDS[name])
+    if name == "species_id":
+        return _text(value, name, limit=MAX_NAME) or None
+    if name == "purchase_year":
+        return _number(value, name, *SEED_PURCHASE_YEARS, integer=True)
+    if name == "quantity":
+        return float(_number(value, name, 0, SEED_MAX_QUANTITY))
+    if name == "quantity_unit":
+        if value not in ("seeds", "grams"):
+            raise OperationRefused(
+                "invalid_unit", f"quantity_unit must be 'seeds' or 'grams', not {value!r}."
+            )
+        return value
+    if name in ("germination_temp_min_c", "germination_temp_opt_c", "germination_temp_max_c"):
+        return float(_number(value, name, -20, 60))
+    if name in ("germination_days_min", "germination_days_max"):
+        return _number(value, name, 0, 365, integer=True)
+    if name in ("cold_stratification", "light_germinator"):
+        return _bool(value, name)
+    if name == "stratification_days":
+        return _number(value, name, 1, 365, integer=True)
+    if name == "viability_shelf_life_override":
+        return _number(value, name, 1, 50, integer=True)
+    raise OperationRefused(  # pragma: no cover - SEED_FIELDS and the branches agree
+        "unknown_field", f"{name} is not a seed packet field."
+    )
+
+
+def _seed_changes(
+    fields: Any, clear_fields: Any
+) -> tuple[dict[str, Any], list[str]]:
+    """The checked values to set and the nullable fields to clear."""
+    if not isinstance(fields, dict):
+        raise OperationRefused("invalid_fields", "fields must be a dict of packet fields.")
+    unknown = sorted(set(fields) - set(SEED_FIELDS))
+    if unknown:
+        raise OperationRefused(
+            "unknown_field",
+            f"Not a seed packet field: {unknown[0]!r}. The fields are: {', '.join(SEED_FIELDS)}.",
+        )
+    clears = list(clear_fields) if clear_fields is not None else []
+    if not all(isinstance(name, str) for name in clears):
+        raise OperationRefused("invalid_fields", "clear_fields must be a list of field names.")
+    bad = [name for name in clears if name not in SEED_NULLABLE]
+    if bad:
+        raise OperationRefused(
+            "not_clearable",
+            f"{bad[0]!r} cannot be cleared. Clearable fields: {', '.join(SEED_NULLABLE)}.",
+        )
+    both = sorted(set(clears) & set(fields))
+    if both:
+        raise OperationRefused(
+            "conflicting_fields", f"{both[0]!r} is both set and cleared; pass it once."
+        )
+    values = {name: _clean_seed_value(name, value) for name, value in fields.items()
+              if value is not None}
+    nulled = [name for name, value in fields.items() if value is None]
+    bad_null = [name for name in nulled if name not in SEED_NULLABLE]
+    if bad_null:
+        raise OperationRefused(
+            "invalid_value", f"{bad_null[0]} cannot be empty; pass a value for it."
+        )
+    return values, [*clears, *nulled]
+
+
+@operation(domain="libraries", effect="read", gate="open")
+def list_seed_packets(ctx: OpContext) -> dict[str, Any]:
+    """Every seed packet with all its fields, sorted by species name."""
+    year = datetime.date.today().year
+    return {"packets": [_packet_view(p, year) for p in ctx.seed_inventory.all()]}
+
+
+@operation(domain="libraries", effect="app_data", gate="write_token", undo="not_undoable",
+           reason=APP_DATA_REASON)
+def save_seed_packet(
+    ctx: OpContext,
+    *,
+    packet_id: str | None = None,
+    fields: dict[str, Any],
+    clear_fields: list[str] | None = None,
+) -> dict[str, Any]:
+    """Add a seed packet, or change fields of one.
+
+    Without ``packet_id`` a packet is added (``species_name`` is required); with one only
+    the named ``fields`` change, and ``clear_fields`` empties the nullable ones. "Mark as
+    used" is ``quantity=0``. The packet's photo and creation date are never touched."""
+    store = ctx.seed_inventory
+    values, nulled = _seed_changes(fields, clear_fields)
+    existing = store.get(packet_id) if packet_id is not None else None
+    if packet_id is not None and existing is None:
+        raise OperationRefused(
+            "unknown_packet", f"No seed packet has the id {packet_id!r}. See list_seed_packets."
+        )
+    if existing is None:
+        if not values.get("species_name"):
+            raise OperationRefused(
+                "species_name_required",
+                "A new seed packet needs a species_name (for example 'Tomato').",
+            )
+        values.setdefault("purchase_year", datetime.date.today().year)
+        packet = SeedPacket(**{**values, **dict.fromkeys(nulled)})
+    else:
+        if not values and not nulled:
+            raise OperationRefused(
+                "nothing_to_change", "Pass at least one field to change in fields or clear_fields."
+            )
+        if "species_name" in values and not values["species_name"]:
+            raise OperationRefused("species_name_required", "species_name cannot be empty.")
+        packet = dataclasses.replace(existing, **{**values, **dict.fromkeys(nulled)})
+    store.add(packet)
+    try:
+        store.save()
+    except OSError as exc:
+        # Put the memory back as it was: a refusal leaves the store untouched.
+        if existing is None:
+            store.remove(packet.id)
+        else:
+            store.add(existing)
+        raise OperationRefused(
+            "save_failed",
+            f"The seed inventory could not be written to disk ({exc.__class__.__name__}); "
+            "nothing was changed.",
+        ) from None
+    ctx.refresh_seed_inventory()
+    return {"action": "save_seed_packet", "packet_id": packet.id,
+            "detail": "added" if existing is None else "changed"}
+
+
+@operation(domain="libraries", effect="app_data", gate="write_token", undo="not_undoable",
+           reason=APP_DATA_REASON)
+def delete_seed_packet(ctx: OpContext, *, packet_id: str) -> dict[str, Any]:
+    """Delete a seed packet; plants that were linked to it keep the stale link."""
+    store = ctx.seed_inventory
+    existing = store.get(packet_id) if isinstance(packet_id, str) else None
+    if existing is None:
+        raise OperationRefused(
+            "unknown_packet", f"No seed packet has the id {packet_id!r}. See list_seed_packets."
+        )
+    linked = 0
+    with contextlib.suppress(AttributeError):  # a detached context has no plan
+        for item in ctx.scene.items():
+            meta = getattr(item, "metadata", None)
+            instance = meta.get("plant_instance") if isinstance(meta, dict) else None
+            if isinstance(instance, dict) and instance.get("seed_packet_id") == existing.id:
+                linked += 1
+    store.remove(existing.id)
+    try:
+        store.save()
+    except OSError as exc:
+        store.add(existing)
+        raise OperationRefused(
+            "save_failed",
+            f"The seed inventory could not be written to disk ({exc.__class__.__name__}); "
+            "nothing was changed.",
+        ) from None
+    ctx.refresh_seed_inventory()
+    return {"action": "delete_seed_packet", "packet_id": existing.id,
+            "detail": f"{linked} plant(s) in the open plan still name this packet"}
+
+
+# -- the custom plants -----------------------------------------------------------------
+
+#: Species fields that hold a number, with their ranges.
+_PLANT_NUMBERS: dict[str, tuple[float, float, bool]] = {
+    "min_height_cm": (0, 100_000, False),
+    "max_height_cm": (0, 100_000, False),
+    "min_spread_cm": (0, 100_000, False),
+    "max_spread_cm": (0, 100_000, False),
+    "hardiness_zone_min": (1, 13, True),
+    "hardiness_zone_max": (1, 13, True),
+    "ph_min": (0, 14, False),
+    "ph_max": (0, 14, False),
+    "indoor_sow_start": (-60, 60, True),
+    "indoor_sow_end": (-60, 60, True),
+    "direct_sow_start": (-60, 60, True),
+    "direct_sow_end": (-60, 60, True),
+    "transplant_start": (-60, 60, True),
+    "transplant_end": (-60, 60, True),
+    "harvest_start": (-60, 60, True),
+    "harvest_end": (-60, 60, True),
+    "days_to_germination_min": (0, 1000, True),
+    "days_to_germination_max": (0, 1000, True),
+    "days_to_maturity_min": (0, 5000, True),
+    "days_to_maturity_max": (0, 5000, True),
+    "min_germination_temp_c": (-20, 60, False),
+    "seed_depth_cm": (0, 100, False),
+    "prick_out_after_days": (0, 365, True),
+    "harden_off_days": (0, 60, True),
+}
+#: Species fields that hold one of an enum's values.
+_PLANT_ENUMS: dict[str, type] = {
+    "cycle": PlantCycle,
+    "growth_rate": GrowthRate,
+    "permaculture_layer": PermacultureLayer,
+    "flower_type": FlowerType,
+    "pollination_type": PollinationType,
+    "sun_requirement": SunRequirement,
+    "water_needs": WaterNeeds,
+}
+_PLANT_TEXT = (
+    "scientific_name", "common_name", "family", "genus", "soil_type", "flower_color",
+    "foliage_color", "foliage_texture", "description",
+)
+_PLANT_BOOLS = ("edible", "flowering")
+_PLANT_LISTS = ("functions", "edible_parts")
+_PLANT_CHOICES: dict[str, tuple[str, ...]] = {
+    "frost_tolerance": ("hardy", "half-hardy", "tender"),
+    "nutrient_demand": ("heavy", "medium", "light", "fixer"),
+    "n_demand": ("high", "medium", "low", "fixer"),
+    "p_demand": ("high", "medium", "low", "fixer"),
+    "k_demand": ("high", "medium", "low", "fixer"),
+}
+#: The fields only the app sets (the provider a plant came from, its picture, the raw
+#: provider payload): an agent cannot, and a GUI save that carries them passes
+#: ``trusted=True``.
+_PLANT_MANAGED = ("data_source", "source_id", "slug", "image_url", "thumbnail_url", "raw_data")
+#: Every editable species field (what ``save_custom_plant`` takes).
+PLANT_FIELDS = (
+    *_PLANT_TEXT, *_PLANT_ENUMS, *_PLANT_BOOLS, *_PLANT_LISTS, *_PLANT_NUMBERS, *_PLANT_CHOICES,
+)
+#: The nullable species fields (``clear_fields`` may empty them).
+PLANT_NULLABLE = (*_PLANT_NUMBERS, *_PLANT_CHOICES)
+_PLANT_PAIRS = (
+    ("min_height_cm", "max_height_cm"),
+    ("min_spread_cm", "max_spread_cm"),
+    ("hardiness_zone_min", "hardiness_zone_max"),
+    ("ph_min", "ph_max"),
+    ("days_to_germination_min", "days_to_germination_max"),
+    ("days_to_maturity_min", "days_to_maturity_max"),
+)
+
+
+def _clean_plant_value(name: str, value: object) -> Any:
+    if name in _PLANT_TEXT:
+        return _text(value, name, limit=MAX_NAME if name != "description" else MAX_TEXT)
+    if name in _PLANT_ENUMS:
+        enum = _PLANT_ENUMS[name]
+        allowed = [member.value for member in enum]  # type: ignore[attr-defined]
+        if value not in allowed:
+            raise OperationRefused(
+                "invalid_value", f"{name} must be one of {', '.join(allowed)}, not {value!r}."
+            )
+        return value
+    if name in _PLANT_BOOLS:
+        return _bool(value, name)
+    if name == "functions":
+        allowed_fn = [member.value for member in PlantFunction]
+        if not isinstance(value, list) or any(v not in allowed_fn for v in value):
+            raise OperationRefused(
+                "invalid_value", f"functions must be a list of: {', '.join(allowed_fn)}."
+            )
+        return list(dict.fromkeys(value))
+    if name == "edible_parts":
+        if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+            raise OperationRefused("invalid_value", "edible_parts must be a list of text.")
+        return [v.strip() for v in value if v.strip()]
+    if name in _PLANT_NUMBERS:
+        low, high, integer = _PLANT_NUMBERS[name]
+        return _number(value, name, low, high, integer=integer)
+    if name in _PLANT_CHOICES:
+        allowed_c = _PLANT_CHOICES[name]
+        if value not in allowed_c:
+            raise OperationRefused(
+                "invalid_value", f"{name} must be one of {', '.join(allowed_c)}, not {value!r}."
+            )
+        return value
+    raise OperationRefused(  # pragma: no cover - PLANT_FIELDS and the branches agree
+        "unknown_field", f"{name} is not a species field."
+    )
+
+
+def _custom_plant_view(plant_id: str, plant: PlantSpeciesData) -> dict[str, Any]:
+    return {"plant_id": plant_id, "species": plant.to_dict()}
+
+
+@operation(domain="libraries", effect="read", gate="open")
+def list_custom_plants(ctx: OpContext) -> dict[str, Any]:
+    """Every custom plant with its id and fields."""
+    return {
+        "plants": [_custom_plant_view(pid, plant) for pid, plant in ctx.plant_library.get_all_plants()]
+    }
+
+
+def _plant_changes(
+    fields: Any, clear_fields: Any, *, trusted: bool
+) -> tuple[dict[str, Any], list[str]]:
+    if not isinstance(fields, dict):
+        raise OperationRefused("invalid_fields", "fields must be a dict of species fields.")
+    allowed = set(PLANT_FIELDS) | (set(_PLANT_MANAGED) if trusted else set())
+    unknown = sorted(set(fields) - allowed)
+    if unknown:
+        raise OperationRefused(
+            "unknown_field",
+            f"Not an editable species field: {unknown[0]!r}. The fields are: "
+            f"{', '.join(PLANT_FIELDS)}.",
+        )
+    clears = list(clear_fields) if clear_fields is not None else []
+    if not all(isinstance(name, str) for name in clears):
+        raise OperationRefused("invalid_fields", "clear_fields must be a list of field names.")
+    bad = [name for name in clears if name not in PLANT_NULLABLE]
+    if bad:
+        raise OperationRefused(
+            "not_clearable",
+            f"{bad[0]!r} cannot be cleared. Clearable fields: {', '.join(PLANT_NULLABLE)}.",
+        )
+    both = sorted(set(clears) & set(fields))
+    if both:
+        raise OperationRefused(
+            "conflicting_fields", f"{both[0]!r} is both set and cleared; pass it once."
+        )
+    values: dict[str, Any] = {}
+    nulled: list[str] = []
+    for name, value in fields.items():
+        if name in _PLANT_MANAGED:
+            values[name] = value
+        elif value is None and name in PLANT_NULLABLE:
+            nulled.append(name)
+        elif value is None:
+            raise OperationRefused(
+                "invalid_value", f"{name} cannot be empty; pass a value for it."
+            )
+        elif trusted:
+            # The GUI's own record: the panel's widgets bound it already, and a value a
+            # user could save yesterday must still save; ``from_dict`` checks the enums.
+            values[name] = value
+        else:
+            values[name] = _clean_plant_value(name, value)
+    return values, [*clears, *nulled]
+
+
+def _check_pairs(merged: dict[str, Any]) -> None:
+    for low, high in _PLANT_PAIRS:
+        if merged.get(low) is not None and merged.get(high) is not None and merged[low] > merged[high]:
+            raise OperationRefused(
+                "range_inverted",
+                f"{low} ({merged[low]}) is greater than {high} ({merged[high]}); swap them.",
+            )
+
+
+@operation(domain="libraries", effect="app_data", gate="write_token", undo="not_undoable",
+           reason=APP_DATA_REASON)
+def save_custom_plant(
+    ctx: OpContext,
+    *,
+    plant_id: str | None = None,
+    fields: dict[str, Any],
+    clear_fields: list[str] | None = None,
+    trusted: bool = False,
+) -> dict[str, Any]:
+    """Add a custom plant to the library, or change fields of one.
+
+    Without ``plant_id`` a plant is added (a scientific or a common name is required);
+    with one only the named ``fields`` change and ``clear_fields`` empties the nullable
+    ones. The library hides a failed disk write, so the plant is read back from the file
+    and a mismatch is refused and rolled back. Plants already placed in a plan keep their
+    own copy of the species data (the app does not rewrite them).
+
+    ``trusted`` is for the GUI: the Plant Details panel saves the whole record it holds,
+    including the provider fields only the app sets. The agent tool never passes it."""
+    library = ctx.plant_library
+    values, nulled = _plant_changes(fields, clear_fields, trusted=trusted)
+    existing = library.get_plant(plant_id) if plant_id is not None else None
+    if plant_id is not None and existing is None:
+        raise OperationRefused(
+            "unknown_plant", f"No custom plant has the id {plant_id!r}. See list_custom_plants."
+        )
+    base = existing.to_dict() if existing is not None else PlantSpeciesData(
+        scientific_name="", common_name=""
+    ).to_dict()
+    merged = {**base, **values, **dict.fromkeys(nulled)}
+    if not trusted:
+        if not (merged["scientific_name"] or merged["common_name"]):
+            raise OperationRefused(
+                "name_required",
+                "A custom plant needs a scientific_name or a common_name.",
+            )
+        _check_pairs(merged)
+    try:
+        plant = PlantSpeciesData.from_dict(merged)
+    except Exception as exc:  # defensive: every field was checked above
+        raise OperationRefused("invalid_value", f"The species data is not valid: {exc}") from None
+    try:
+        json.dumps(plant.to_dict())
+    except (TypeError, ValueError):
+        # Checked before the library is touched: its writer opens the file for writing first,
+        # so a record that fails halfway would leave a truncated file behind.
+        raise OperationRefused(
+            "invalid_value", "The species data cannot be stored as JSON; check raw_data."
+        ) from None
+    if existing is None and not plant.source_id:
+        plant.source_id = str(uuid.uuid4())  # the id add_plant would give it, known up front
+    # A trusted save may carry a provider id that is already a custom plant: that entry is
+    # what a rollback must put back, not delete.
+    prior = existing or (library.get_plant(plant.source_id) if plant.source_id else None)
+    new_id = plant_id or plant.source_id
+    try:
+        if existing is None:
+            new_id = library.add_plant(plant)
+        else:
+            assert plant_id is not None
+            library.update_plant(plant_id, plant)
+        stored = library.get_plant(new_id)
+        # What the file holds is compared as JSON: a tuple or an int-valued float in the
+        # record must not make an honest write look lost.
+        wanted = json.loads(json.dumps(stored.to_dict())) if stored is not None else None
+        lost = stored is None or library.stored_record(new_id) != wanted
+    except Exception:
+        # An OSError the library swallowed shows as ``lost`` above; a record that cannot be
+        # written as JSON raises here, and is just as unsaved.
+        lost = True
+    if lost:
+        if prior is not None:
+            library.add_plant(prior)
+        elif new_id:
+            library.remove_plant(new_id)
+        raise OperationRefused(
+            "save_failed",
+            "The custom plant could not be written to disk; nothing was changed.",
+        )
+    ctx.refresh_custom_plants()
+    return {"action": "save_custom_plant", "plant_id": new_id,
+            "detail": "added" if existing is None else "changed"}
+
+
+@operation(domain="libraries", effect="app_data", gate="write_token", undo="not_undoable",
+           reason=APP_DATA_REASON)
+def delete_custom_plant(ctx: OpContext, *, plant_id: str) -> dict[str, Any]:
+    """Delete a custom plant from the library; plants placed in a plan keep their data."""
+    library = ctx.plant_library
+    existing = library.get_plant(plant_id) if isinstance(plant_id, str) else None
+    if existing is None:
+        raise OperationRefused(
+            "unknown_plant", f"No custom plant has the id {plant_id!r}. See list_custom_plants."
+        )
+    library.remove_plant(plant_id)
+    if library.stored_record(plant_id) is not None:
+        library.add_plant(existing)
+        raise OperationRefused(
+            "save_failed",
+            "The custom plant could not be removed from the file; nothing was changed.",
+        )
+    ctx.refresh_custom_plants()
+    return {"action": "delete_custom_plant", "plant_id": plant_id, "detail": ""}

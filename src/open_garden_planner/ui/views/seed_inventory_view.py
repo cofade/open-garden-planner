@@ -7,6 +7,8 @@ Shares SeedTableModel and SeedPacketEditDialog with the seed inventory dialog.
 from __future__ import annotations
 
 import datetime
+import logging
+from types import SimpleNamespace
 
 from PyQt6.QtCore import QSortFilterProxyModel, Qt
 from PyQt6.QtWidgets import (
@@ -24,6 +26,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from open_garden_planner.core.operations import OperationRefused
 from open_garden_planner.models.seed_inventory import (
     SeedPacket,
     ViabilityStatus,
@@ -41,7 +44,12 @@ from open_garden_planner.ui.dialogs.seed_inventory_dialog import (
     SeedPacketEditDialog,
     SeedTableModel,
 )
+from open_garden_planner.ui.operations import libraries as library_operations
+from open_garden_planner.ui.operations.binding import bind_signal
+from open_garden_planner.ui.operations.context import OpContext
 from open_garden_planner.ui.theme import set_text_role
+
+logger = logging.getLogger(__name__)
 
 
 def _needs_reorder(packet: SeedPacket) -> bool:
@@ -66,6 +74,32 @@ class SeedInventoryView(QWidget):
     def set_canvas_scene(self, scene) -> None:
         """Set the canvas scene for bidirectional plant linking (US-9.6)."""
         self._canvas_scene = scene
+
+    def _context(self) -> OpContext:
+        """What the operations run against: THIS tab's store (the app's own one in the
+        running app). The tab reloads itself after each action, so the context's hook for
+        the tab is the no-op of a detached source."""
+        return OpContext(
+            SimpleNamespace(seed_inventory=self._store, canvas_scene=self._canvas_scene)
+        )
+
+    def _save(self, packet: SeedPacket, *, new: bool) -> None:
+        """Store what the edit dialog built, through ``save_seed_packet``.
+
+        The dialog edits the fields it shows; a field it never shows (the photo, the
+        creation date, the species link) stays as it is. A field the dialog left empty
+        is cleared."""
+        fields = {
+            name: getattr(packet, name)
+            for name in library_operations.SEED_FIELDS
+            if name != "species_id"  # the dialog has no such field
+        }
+        try:
+            library_operations.save_seed_packet(
+                self._context(), packet_id=None if new else packet.id, fields=fields
+            )
+        except OperationRefused as refused:
+            logger.warning("Seed packet not saved: %s", refused)
 
     # ── Public API ────────────────────────────────────────────────────────────
 
@@ -121,7 +155,7 @@ class SeedInventoryView(QWidget):
         filter_row.addStretch()
 
         self._add_btn = QPushButton(self.tr("+ Add Packet"))
-        self._add_btn.clicked.connect(self._on_add)
+        bind_signal(self._add_btn.clicked, self._on_add, op="save_seed_packet")
         filter_row.addWidget(self._add_btn)
 
         layout.addLayout(filter_row)
@@ -139,7 +173,7 @@ class SeedInventoryView(QWidget):
         self._table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self._table.setAlternatingRowColors(False)
         self._table.setSortingEnabled(True)
-        self._table.doubleClicked.connect(self._on_edit)
+        bind_signal(self._table.doubleClicked, self._on_edit, op="save_seed_packet")
         self._table.selectionModel().selectionChanged.connect(self._on_selection_changed)
 
         hdr = self._table.horizontalHeader()
@@ -172,19 +206,19 @@ class SeedInventoryView(QWidget):
         self._edit_btn = QPushButton(self.tr("Edit"))
         self._edit_btn.setEnabled(False)
         self._edit_btn.setToolTip(self.tr("Edit the selected seed packet"))
-        self._edit_btn.clicked.connect(self._on_edit)
+        bind_signal(self._edit_btn.clicked, self._on_edit, op="save_seed_packet")
         btn_row.addWidget(self._edit_btn)
 
         self._mark_used_btn = QPushButton(self.tr("Mark as Used"))
         self._mark_used_btn.setEnabled(False)
         self._mark_used_btn.setToolTip(self.tr("Set quantity to 0 for selected packets"))
-        self._mark_used_btn.clicked.connect(self._on_mark_used)
+        bind_signal(self._mark_used_btn.clicked, self._on_mark_used, op="save_seed_packet")
         btn_row.addWidget(self._mark_used_btn)
 
         self._delete_btn = QPushButton(self.tr("Delete Selected"))
         self._delete_btn.setEnabled(False)
         self._delete_btn.setToolTip(self.tr("Delete all selected seed packets"))
-        self._delete_btn.clicked.connect(self._on_delete)
+        bind_signal(self._delete_btn.clicked, self._on_delete, op="delete_seed_packet")
         btn_row.addWidget(self._delete_btn)
 
         btn_row.addStretch()
@@ -316,9 +350,7 @@ class SeedInventoryView(QWidget):
     def _on_add(self) -> None:
         dlg = SeedPacketEditDialog(parent=self)
         if dlg.exec() == QDialog.DialogCode.Accepted:
-            packet = dlg.get_packet()
-            self._store.add(packet)
-            self._store.save()
+            self._save(dlg.get_packet(), new=True)
             self._reload()
 
     def _on_edit(self) -> None:
@@ -327,9 +359,7 @@ class SeedInventoryView(QWidget):
             return
         dlg = SeedPacketEditDialog(packet=packets[0], parent=self)
         if dlg.exec() == QDialog.DialogCode.Accepted:
-            updated = dlg.get_packet()
-            self._store.add(updated)
-            self._store.save()
+            self._save(dlg.get_packet(), new=False)
             self._reload()
 
     def _on_mark_used(self) -> None:
@@ -350,11 +380,13 @@ class SeedInventoryView(QWidget):
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
-        import dataclasses
         for packet in packets:
-            updated = dataclasses.replace(packet, quantity=0.0)
-            self._store.add(updated)
-        self._store.save()
+            try:
+                library_operations.save_seed_packet(
+                    self._context(), packet_id=packet.id, fields={"quantity": 0.0}
+                )
+            except OperationRefused as refused:
+                logger.warning("Seed packet not marked as used: %s", refused)
         self._reload()
 
     def _on_delete(self) -> None:
@@ -378,8 +410,10 @@ class SeedInventoryView(QWidget):
         if answer != QMessageBox.StandardButton.Yes:
             return
         for packet in packets:
-            self._store.remove(packet.id)
-        self._store.save()
+            try:
+                library_operations.delete_seed_packet(self._context(), packet_id=packet.id)
+            except OperationRefused as refused:
+                logger.warning("Seed packet not deleted: %s", refused)
         self._reload()
 
     def _reload(self) -> None:

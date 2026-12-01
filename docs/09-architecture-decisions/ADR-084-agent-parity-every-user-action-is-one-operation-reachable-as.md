@@ -1027,6 +1027,101 @@ Nine tools and five commands for data the GUI wrote straight into `ProjectManage
   the existing tools but `delete_manual_task`, whose sentence on completing and dismissing now points to
   `set_task_status`; the refusal text of `refuse_generated_task` still says the Tasks tab (a follow-up).
 
+## ADR-084 addendum: the libraries outside the plan and the guilds (#822)
+
+Twenty-two tools (FR-AGENT-64 to 68): plant lists, the favourites, the seed inventory, the
+custom plants, the guild templates and the guilds in the plan. Decisions:
+
+- **Two domains.** `libraries` (`ui/operations/libraries.py`, `agent_api/tools/libraries.py`,
+  toolset `library`) holds the four stores that live in the app's data folder; `guilds`
+  (`ui/operations/guilds.py`, `agent_api/tools/guilds.py`) holds the templates and the guilds in
+  the plan. Reads of the guilds (`list_guild_templates`, `list_guilds`) and the three plan writes
+  are in the `garden` toolset, `save_guild_template` in `library`.
+- **The stores come from the context.** `OpContext` gained `plant_list_store`, `seed_inventory`,
+  `plant_library` and `guild_library()` (a fresh `GuildLibrary`, because it reads its folders when
+  built), each from the source's own attribute when it has one and from the app-wide accessor
+  otherwise, and two refresh hooks (`refresh_seed_inventory`, `refresh_custom_plants`). No body
+  calls a `get_...()` accessor, so a test injects a temporary store, and a panel hands the
+  operations ITS store (the Plant Lists panel, the Seed Inventory tab and the Manage Custom Plants
+  dialog build a small context over the store they hold).
+- **`app_data` and not undoable.** Every library write is `effect="app_data"`,
+  `undo="not_undoable"` with one shared reason, and its description says "NOT an undo step" and
+  names the call that reverses it. This is the first use of the effect. The guild plan writes are
+  ordinary `plan_write` one-step operations.
+- **The question #816 deferred (option (c)) is answered.** `save_custom_plant` writes the
+  app-wide library only. No tool edits a placed plant's species fields, `set_plant_details` and
+  `set_object_properties` stay as they were, and `save_custom_plant` never touches the plan: a
+  placed plant keeps its own copy of the species data, as the Manage Custom Plants dialog has
+  always told the user. The GUI's own path is unchanged in effect: the Plant Details panel still
+  writes the library and pushes its plan command (one undo step for the plan, none for the
+  library, #559), but the library half is now the same operation, run with `trusted=True` because
+  the panel holds a whole record including the provider fields (`source_id`, `data_source`, the
+  raw payload) that the agent tool cannot set.
+- **A GUI-only parameter an agent never passes.** `add_plant_list_entry`, `update_plant_list_entry`
+  and `set_favorite` also take a finished species record (`species`, `refresh_species`) because a
+  search result or a plant's snapshot has no catalogue key, and `save_custom_plant` takes
+  `trusted`. G4 only requires the REQUIRED parameters, so the tools do not pass them; the
+  descriptions do not mention them. One shared helper (`plant_species_of_item`) answers "which
+  species has this plant" for both the panel and `item_id`.
+- **Save semantics.** `save_seed_packet` and `save_custom_plant` take only the fields to change and
+  a `clear_fields` list for the nullable ones (a null in a tool call cannot tell "keep" from
+  "empty"). They do not refuse a request that changes nothing: there is no undo step to keep
+  clean, and the Plant Details panel's save would otherwise be refused after the widgets had
+  already changed the record it shares with the library. Every other change that would do nothing
+  is refused, as the issue says for `set_favorite`. A value the dialogs cannot produce is refused
+  (the seed dialog's year, quantity, temperature and day ranges; a species minimum above its
+  maximum; an unknown enum key). The photo of a seed packet is never writable by a tool: it is a
+  file the app attaches.
+- **A write the store hides.** `PlantLibrary._save` swallows an `OSError`, so `save_custom_plant`
+  and `delete_custom_plant` read the file back (`PlantLibrary.stored_record`, a reader), compare
+  it as JSON (a tuple in the record must not look like a lost write) and refuse and roll the
+  memory back when it differs. A record that cannot be written as JSON is refused before the
+  library is touched, because its writer opens the file for writing first and would leave it
+  truncated. `SeedInventoryStore.save` raises, so the seed
+  operations catch it, restore the packet and refuse; `import_plant_list` removes a list the store
+  inserted before its write failed.
+- **`list_plant_lists` is its own operation.** `get_plant_lists` stays what it was (the resource's
+  body, and the test that pins it as reachable only through the resource); the tool's operation is
+  richer (the favourites flag, every entry id).
+- **Idempotence.** Declared idempotent, with the repeat refused as "no change": rename, delete,
+  `add_plant_list_entry`, `update_plant_list_entry`, remove, `set_favorite`, both deletes,
+  `save_guild_template`, `add_to_guild`, `remove_from_guild`. Not idempotent: `create_plant_list`,
+  `import_plant_list`, `save_seed_packet` and `save_custom_plant` (a call without an id adds one
+  each time), `insert_guild`. The shared hint test compares plan state, which the library tools do
+  not touch, so their repeats are run in `tests/integration/test_agent_libraries.py` and
+  `test_agent_guilds.py` and named in that test's own-test set.
+- **Guilds.** `insert_guild` runs the dialog's `prepare_guild` again from its parameters; the
+  dialog keeps its preview and its inline error, then hands its answers (`request`) to the
+  operation, which reads `auto_assign` from the project as the app did. `add_to_guild` and
+  `remove_from_guild` keep what the menu did: they work on a plant inside a group and on a locked
+  layer, a centre that joins another guild or leaves its own dissolves the old guild in the same
+  command, and a centre cannot join its own guild. `save_guild_template` moved the editor's checks
+  into the operation and takes `replace_existing` (the editor's "edit" versus "new or
+  duplicate"); a bundled id is refused because `GuildLibrary.save` would otherwise write a
+  shadowing user file. There is no delete tool (the app has no delete).
+- **Gate numbers.** G2 for `PlantListStore`, `SeedInventoryStore` and `GuildLibrary` fell to zero,
+  and for `PlantLibrary` to zero except `import_from_dict`, which is the plan load's sync of a
+  plan's custom plants into the library (`ProjectManager._sync_custom_plants`, in `core`): a side
+  effect of opening a file, not an action in the issue's table. G1: `GuildMembershipCommand` 4 to
+  3, `execute` 57 to 54. G7: the plant-list menu, the seed tab's buttons and the custom-plants
+  dialog's buttons are declared.
+- **Tests never touch the user's data.** `tests/library_helpers.py` builds the four stores under
+  `tmp_path` and swaps the singletons (`isolate_app_libraries`); the parity harness does so before
+  it builds its app. The data folder redirect of `tests/conftest.py` still stands underneath.
+- **No disk path in a result.** A refusal or a read never carries a folder: the import names only
+  the exception class of an `OSError`, and a template file that failed to load has the template
+  folders replaced by `<templates>`. Tests plant an error that contains a path.
+- **Limits.** Text fields take up to 2000 characters (100000 for notes and descriptions), a guard
+  against a runaway agent that no field a person types in reaches; the GUI logs a refusal, so the
+  limits are far above what a dialog can produce.
+- **A custom plant as a species key.** Its id works for `add_plant_list_entry`, `set_favorite` and
+  `insert_guild` (as a template's suggested species, a `selections` value or the centre);
+  `set_species` assigns bundled species only and refuses it. The app's "Load Custom Plant" button
+  therefore has no agent route, and the tool descriptions say so (a test pins each claim).
+- **Not done, on purpose.** `ProjectManager.seed_inventory` (a plan copy nothing writes, which
+  `ShoppingListService` reads) is untouched, as the issue asks; the operations use the app-wide
+  store the tab shows. The oddity is for the owner to decide.
+
 ## ADR-084 addendum: the plan's own settings (#833)
 
 Location, canvas size, ruler guides, background images, seasons and the two permaculture

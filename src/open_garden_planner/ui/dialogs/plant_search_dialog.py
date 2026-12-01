@@ -33,6 +33,7 @@ from open_garden_planner.services.plant_api import (
     PlantDetailUnavailableError,
 )
 from open_garden_planner.ui.edible_parts import display_edible_parts
+from open_garden_planner.ui.library_actions import toggle_favorite
 from open_garden_planner.ui.plant_species_assignment import plant_source_label
 from open_garden_planner.ui.theme import set_text_role, theme_color
 
@@ -330,7 +331,7 @@ class PlantSearchDialog(QDialog):
     def _on_toggle_favorite(self) -> None:
         """Toggle favorite status for currently selected plant."""
         if self._selected_plant:
-            self._list_store.toggle_favorite(self._selected_plant)
+            toggle_favorite(self._list_store, self._selected_plant)
             self._update_favorite_button()
 
     def _update_favorite_button(self) -> None:

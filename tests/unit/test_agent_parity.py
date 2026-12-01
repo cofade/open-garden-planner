@@ -213,10 +213,14 @@ def test_the_scan_actually_covers_the_package() -> None:
     assert ("G3_constructions", "ChangePropertyCommand") not in report.counts.sites
     assert sections["G3_constructions"] == {}
     owners = {key.split(".")[0] for key in sections["G2_writes"]}
-    assert {
-        "ProjectManager", "AppSettings", "SeedInventoryStore", "PlantListStore",
-        "PlantLibrary", "UiStateStore", "GuildLibrary",
-    } <= owners
+    # Lowered deliberately with the counts (#822): the plant-list store, the seed inventory
+    # and the guild library are written from ui/operations/ only, so the scan counts nothing
+    # outside it for them (their surfaces are still listed in SURFACES and STORE_MODULES,
+    # which G2's partition check enforces). PlantLibrary keeps the plan load's
+    # import_from_dict, so the scan still has to find it.
+    assert {"ProjectManager", "AppSettings", "PlantLibrary", "UiStateStore"} <= owners
+    assert owners.isdisjoint({"SeedInventoryStore", "PlantListStore", "GuildLibrary"})
+    assert "PlantLibrary.import_from_dict" in sections["G2_writes"]
     assert "ProjectManager.mark_dirty" in sections["G2_writes"]
     assert any(key.endswith("=") for key in sections["G2_writes"]), "no settings setter seen"
 

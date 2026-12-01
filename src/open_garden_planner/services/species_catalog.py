@@ -8,10 +8,15 @@ from open_garden_planner.services.bundled_species_db import get_species_db
 from open_garden_planner.services.permaculture import matches_traits
 
 
-def offline_catalog() -> dict[str, dict[str, Any]]:
-    """Return bundled and custom snapshots; custom keys remain provider identities."""
+def offline_catalog(
+    library: plant_library.PlantLibrary | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Return bundled and custom snapshots; custom keys remain provider identities.
+
+    ``library`` is the custom plants to merge in; the app-wide library when omitted. An
+    operation passes the one its context holds, so a test can inject a temporary one."""
     records = dict(get_species_db())
-    for _, species in plant_library.get_plant_library().get_all_plants():
+    for _, species in (library or plant_library.get_plant_library()).get_all_plants():
         records[species_key(species.to_dict())] = species.to_dict()
     return records
 

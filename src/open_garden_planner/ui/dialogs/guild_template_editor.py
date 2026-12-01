@@ -1,5 +1,6 @@
 """User-file guild authoring; no plan mutation or history entry."""
 
+from types import SimpleNamespace
 from typing import Any, cast
 from uuid import uuid4
 
@@ -20,6 +21,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from open_garden_planner.core.operations import OperationRefused
 from open_garden_planner.core.unit_preference import active_unit_system
 from open_garden_planner.core.units import UnitSystem
 from open_garden_planner.models.guild import GuildTemplate
@@ -27,6 +29,8 @@ from open_garden_planner.models.plant_data import PlantFunction
 from open_garden_planner.services.guild_library import GuildLibrary
 from open_garden_planner.services.species_catalog import offline_catalog
 from open_garden_planner.ui.guild_errors import guild_error_message
+from open_garden_planner.ui.operations import guilds as guild_operations
+from open_garden_planner.ui.operations.context import OpContext
 from open_garden_planner.ui.plant_traits import species_display_name
 from open_garden_planner.ui.widgets.trait_filters import trait_label
 from open_garden_planner.ui.widgets.unit_spin_box import LengthSpinBox
@@ -182,19 +186,31 @@ class GuildTemplateEditor(QDialog):
             "centre": self.centre_combo.currentData(), "roles": roles, "license": self.license_edit.text(),
             "attribution": self.attribution_edit.text(), "sources": self.sources_edit.toPlainText().splitlines()})
 
+    def _refusal_text(self, refused: OperationRefused) -> str:
+        """The dialog's own words for what ``save_guild_template`` refused."""
+        if refused.code == "template_exists":
+            return self.tr("Choose a new ID; this template already exists.")
+        if refused.code == "unresolved_centre":
+            return self.tr("Centre species is unresolved")
+        if refused.code in ("unresolved", "member_function"):
+            return self.tr("Replace unresolved or function-ineligible suggested species")
+        return str(refused)
+
     def save(self) -> None:
         if self.readonly:
             return
         try:
             template = self.definition()
-            if (self.original is None or self.duplicate) and template.id in self.library.templates:
-                raise ValueError(self.tr("Choose a new ID; this template already exists."))
-            if not template.centre.startswith("function:") and template.centre not in self.catalog:
-                raise ValueError(self.tr("Centre species is unresolved"))
-            for role in template.roles:
-                if not role.suggested_species or any(s not in self.catalog or role.function not in self.catalog[s].get("functions", []) for s in role.suggested_species):
-                    raise ValueError(self.tr("Replace unresolved or function-ineligible suggested species"))
-            self.library.save(template)
+            # The checks (a new id, a resolved centre, eligible species) are the
+            # operation's; its refusal comes back as this dialog's translated text.
+            try:
+                guild_operations.save_guild_template(
+                    OpContext(SimpleNamespace(guild_library=self.library)),
+                    template=template.to_dict(),
+                    replace_existing=self.original is not None and not self.duplicate,
+                )
+            except OperationRefused as refused:
+                raise ValueError(self._refusal_text(refused)) from None
             self.saved_template = template
         except Exception as error:
             self.validation_label.setText(self.tr("Template could not be saved: {error}").format(error=guild_error_message(error)))
