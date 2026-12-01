@@ -4143,6 +4143,20 @@ An unexpected optional-tagging exception has a separate fallback for an intact p
 (ADR-072 addendum). The regressions are in `tests/unit/test_mp4_stream.py` and
 `tests/integration/test_tour_video_reliability.py`.
 
+### 8.11.7 A request URL can carry an API key (#834)
+
+Trefle (`token=`) and Perenual (`key=`) take the key in the query string, so a
+`requests` exception names it, and before #834 `PlantAPIManager.search` logged that text
+and the search dialog showed it. The clients now redact it
+(`services/plant_api/base.redact_secrets`: the known secret and any `token=`/`key=` value)
+and raise `from None`, so a logged traceback does not print the chained original either;
+`google_maps_service._scrub_key` does the same for the Static Maps key. Above the clients,
+a network action never passes a lower layer's exception text on: `network_fetch` raises its
+own sentence and logs only the exception's type. The request objects that carry a key hide
+it from `repr`. `tests/unit/test_network_fetch.py` fakes the failure at the `requests` layer
+with a recognisable key and asserts it is in no result, error text or log line (it fails
+without the redaction). No Agent API tool reads or writes a key or an Agent API setting.
+
 ## 8.12 Constraint Solver Architecture
 
 The constraint solver lives in [`core/constraints.py`](../../src/open_garden_planner/core/constraints.py) and [`core/constraint_solver_newton.py`](../../src/open_garden_planner/core/constraint_solver_newton.py). It supports 17 constraint types and runs in two phases.
@@ -4785,6 +4799,20 @@ mismatch borders, badges, calendar, Tasks tab); the other kinds refresh through 
 `ProjectManager` signals. A journal pin moves with `move_object` and `set_object_position`
 (`resolve_item(..., allow_journal_pin=True)`): its anchor is its tip, `pos()`, not its
 screen-pixel bounding rect.
+
+**Actions that use the network (#834, ADR-084 addendum, FR-AGENT-59 to 62).** A tool that
+fetches from the internet works in three phases: a `prepare_*` operation on the main thread
+(it validates and reads the keys from the settings, returning a request object of
+`services/network_fetch.py` that carries them), the fetch OFF the main thread under one
+deadline (`agent_api/network.fetch_off_main`: `anyio.fail_after` around
+`to_thread.run_sync(..., abandon_on_cancel=True)` and a cancel flag a multi-request fetch
+polls), then an apply operation on the main thread that checks the plan again and makes the
+one undo step. Never lengthen `MainThreadBridge`'s timeout to fit a request, and never read
+settings on the worker thread. The GUI runs the same three phases (the companion panel on a
+daemon thread polled by a `QTimer`, so the window stays usable). Every fetch failure is the
+module's own sentence; a lower layer's exception text may name the request URL and the key
+(§8.11.7). Tests run against `tests/network_fakes.py`: fakes at the client methods and at
+the tile download, and a socket guard that fails any test reaching beyond loopback.
 
 **Lifecycle.** `AgentApiServer` builds a `FastMCP`, takes its
 `streamable_http_app()` ASGI app, and runs a `uvicorn.Server` we own on a

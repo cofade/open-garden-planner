@@ -26,7 +26,7 @@ ADR-083 addendum; `--check` runs in the test suite.
 | [3d/tour.md](3d/tour.md) | Camera tours | FR-3D-TOUR | 5 |
 | [3d/walk.md](3d/walk.md) | Walkthrough | FR-3D-WALK | 3 |
 | [3d/workspace.md](3d/workspace.md) | 3D workspace | FR-3D-WS | 14 |
-| [agent-api.md](agent-api.md) | Agent API | FR-AGENT | 59 |
+| [agent-api.md](agent-api.md) | Agent API | FR-AGENT | 63 |
 | [canvas.md](canvas.md) | Canvas | FR-CANVAS, FR-GRID, FR-IMG | 22 |
 | [distribution.md](distribution.md) | Distribution | FR-STATS | 4 |
 | [editing.md](editing.md) | Drawing and editing | FR-DRAW, FR-EDIT, FR-SPLIT, FR-DRILL, FR-GROUP, FR-TOOL-ESC | 47 |
@@ -55,7 +55,7 @@ ADR-083 addendum; `--check` runs in the test suite.
 | FR-3D-TOUR | [3d/tour.md](3d/tour.md) | 5 | FR-3D-TOUR-06 |
 | FR-3D-WALK | [3d/walk.md](3d/walk.md) | 3 | FR-3D-WALK-04 |
 | FR-3D-WS | [3d/workspace.md](3d/workspace.md) | 14 | FR-3D-WS-15 |
-| FR-AGENT | [agent-api.md](agent-api.md) | 59 | FR-AGENT-59 |
+| FR-AGENT | [agent-api.md](agent-api.md) | 63 | FR-AGENT-63 |
 | FR-BED | [objects-layers.md](objects-layers.md) | 5 | FR-BED-06 |
 | FR-CANVAS | [canvas.md](canvas.md) | 4 | FR-CANVAS-05 |
 | FR-CONTAINER | [objects-layers.md](objects-layers.md) | 9 | FR-CONTAINER-10 |

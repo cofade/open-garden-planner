@@ -29,6 +29,7 @@ from scripts.translations_l4 import DE as _L4_TRANSLATIONS
 from scripts.translations_l5 import DE as _L5_TRANSLATIONS
 from scripts.translations_l6 import DE as _L6_TRANSLATIONS
 from scripts.translations_l7 import DE as _L7_TRANSLATIONS
+from scripts.translations_network import DE as _NETWORK_TRANSLATIONS
 from scripts.translations_records import DE as _RECORDS_TRANSLATIONS
 from scripts.translations_showcase import DE as _SHOWCASE_TRANSLATIONS
 from scripts.translations_sun_map import DE as _SUN_MAP_TRANSLATIONS
@@ -3640,6 +3641,10 @@ for _ctx, _strings in _EXAMPLES_TRANSLATIONS.items():
 
 # ── The gravel colour row (#1046) ──
 for _ctx, _strings in _GRAVEL_TRANSLATIONS.items():
+    TRANSLATIONS.setdefault(_ctx, {}).update(_strings)
+
+# ── The network actions (#834) ──
+for _ctx, _strings in _NETWORK_TRANSLATIONS.items():
     TRANSLATIONS.setdefault(_ctx, {}).update(_strings)
 
 # ── The journal refusals of the main window (#820) ──

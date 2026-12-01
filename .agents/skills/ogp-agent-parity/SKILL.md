@@ -328,6 +328,89 @@ Then update the tests that pin the tool count and the hand-written write-tool li
 
 ---
 
+## Actions that use the network or take long
+
+An operation runs on the Qt main thread with a 5-second wait (`MainThreadBridge.run_on_main`).
+A request to an online service must NEVER run there, and you never lengthen that wait to
+make one fit. Such an action works in three phases (ADR-084 addendum on network actions,
+FR-AGENT-59 to FR-AGENT-62, sections 8.19 and 8.11.7 of `docs/08-crosscutting-concepts/README.md`):
+
+1. **Prepare, on the main thread:** a `prepare_<name>` operation validates the request
+   (every refusal the apply would make about the plan too, so no quota is spent on a
+   request that will be refused) and reads the keys from the settings. It returns a request
+   object from `services/network_fetch.py` that carries them; the key never appears as a bare
+   string in a result. Declare it `effect="network", gate="write_token",
+   undo="not_undoable", reason=PREPARE_REASON`.
+2. **Fetch, off the main thread:** a function of `services/network_fetch.py` (Qt-free, and no
+   `import requests`: it calls the existing clients, which are the modules
+   `tests/unit/test_privacy_inventory.py` lists). The tool runs it with
+   `agent_api/network.fetch_off_main`: one overall deadline and a cancel flag the fetch polls
+   between requests. Every failure becomes the module's own `NetworkFetchError` sentence,
+   never the text of a lower layer's exception (it can hold the request URL, and the URL the
+   key). Nothing from Qt and no settings are touched here.
+3. **Apply, on the main thread:** a second operation takes the answer as a value, checks
+   AGAIN what it is about to change (the user may have deleted the plant meanwhile) and makes
+   the one undo step, or declares why it pushes none.
+
+The real code of `load_satellite_background` (`agent_api/tools/network.py`):
+
+```python
+        @r.tool(effect="network", gate="write_token", toolset="core",
+                additive=False, idempotent=False)
+        async def load_satellite_background(
+            north: float, west: float, south: float, east: float
+        ) -> SatelliteBackgroundResult:
+            """... It REPLACES every existing background image, and it RESIZES THE CANVAS
+            ... MAY BE BILLED to the user's Google account ..."""
+            prepared = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "prepare_satellite_background",
+                    north=north, west=west, south=south, east=east,
+                )
+            )
+            request = prepared["request"]
+            image = await _network.fetch_off_main(
+                lambda cancelled: network_fetch.fetch_satellite_image(request, cancelled),
+                timeout_s=_network.SATELLITE_FETCH_TIMEOUT_S,
+                what="The satellite fetch",
+            )
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call("apply_satellite_background", image=image)
+            )
+            return SatelliteBackgroundResult(**result)
+```
+
+Rules that come with it:
+
+- **Both operation names are literal `providers.call` names in the handler**, so gate G4 sees
+  them. The parity harness allows exactly one `one_step` operation per tool: the prepare is
+  `not_undoable`.
+- **The GUI runs the same three phases.** A dialog keeps its window; its answer is the apply
+  operation's parameter (the search dialog's OK runs `apply_species_record`). A panel that
+  fetches runs the prepare, then the fetch on a daemon thread polled by a parented `QTimer`
+  (`CompanionPanel._fetch_permapeople_companions`), then the apply: the window stays usable,
+  and closing the app never waits for a slow provider.
+- **Keys.** No tool reads or writes a key or an Agent API setting. A request object hides the
+  key from `repr` (`field(repr=False)`, or a client object). A refusal names the settings page
+  ("Preferences > Online services"), never a key. Log the exception's type, not its text.
+- **Gate the tool.** A network tool is `gate="write_token"` even when it changes nothing: each
+  call spends the user's quota or money. Such a search is `additive=True` and
+  `idempotent=False` (a repeat is another billed request). It carries `openWorldHint`
+  automatically (`effect="network"`).
+- **Tests never reach the network.** Use `tests/network_fakes.py`: `block_internet` (fails a
+  test that connects beyond loopback; the MCP client and server stay on 127.0.0.1),
+  `install_fake_services` (fakes at the client methods and the tile download, so the app's own
+  logic above them still runs) and `configure_keys` (recognisable fake keys). Fake one failure
+  at the `requests` layer with the key in the URL and assert the key is in no result, error
+  text or log line (`tests/unit/test_network_fetch.py`). Test a timeout with a held fake and a
+  short deadline, and the "plan changed between phase 1 and phase 3" case by deleting the
+  object while the fake holds the fetch (`tests/integration/test_agent_network_actions.py`).
+  The parity scenarios get the fakes from `tests/parity/conftest.py`.
+- **Privacy.** A new caller of an existing client is not caught by the privacy inventory test:
+  update the "When" column of `PRIVACY.md` yourself.
+
+---
+
 ## How to write a tool description
 
 The description is the docstring; it is published byte for byte. Model it on

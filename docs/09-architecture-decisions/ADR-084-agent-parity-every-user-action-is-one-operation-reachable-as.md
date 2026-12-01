@@ -969,3 +969,59 @@ The decisions they changed:
 - **The vertex ceiling** `MAX_POLYGON_VERTICES` moved Qt-free to `core/polygon_limits.py`;
   the split and boolean refusals and tool descriptions are generated from it
   (`registry.doc_values`), so no text can name another limit.
+
+## ADR-084 addendum: actions that use the network (#834)
+
+Five tools for the three things the app fetches on a user's request: the online plant
+search and the species it applies, Permapeople companion data and the satellite background,
+plus the offline catalog search the same dialog starts with (FR-AGENT-59 to 62). Decisions:
+
+- **Three phases.** A network action is a `prepare_*` operation on the main thread (it
+  validates, reads the keys from the settings and returns a request object of
+  `services/network_fetch.py`), the fetch in a worker thread, and an apply operation on the
+  main thread. The tool handler calls both operations through `providers.call` (G4 sees both
+  names) and runs the fetch with `agent_api/network.fetch_off_main`: one overall deadline
+  (60 s for the plant databases, 120 s for a satellite mosaic of up to nine requests), and a
+  cancel flag set on a timeout or a cancelled call (the server stopping) that the satellite
+  fetch polls between tiles (`fetch_bbox`'s `cancel_check`). The abandoned worker's answer is
+  dropped; nothing is applied after a call has ended. `MainThreadBridge`'s timeout is not
+  lengthened: no request ever runs on the main thread. The apply operation checks again what
+  it changes (the plant may be gone), so a plan edited during the fetch is refused cleanly.
+- **The prepare operations are `effect="network"`, `not_undoable`.** The harness requires one
+  `one_step` operation per tool, and phase 1 changes nothing. `store_companion_data` is
+  `app_data`, `not_undoable` (it fills the app-wide cache, not the plan).
+- **The keys stay in the request objects.** A prepare operation returns
+  `PlantAPIManager` / `PermapeopleClient` instances (built from the settings on the main
+  thread) or a `SatelliteRequest` whose key field has `repr=False`; no tool result model has a
+  field that could hold one. Every fetch failure becomes `network_fetch`'s own sentence, never
+  an HTTP library's text (a `requests` error names the URL, and Trefle and Perenual put the key
+  in the URL). That leak was real below the tools too: `PlantAPIManager.search` logged the
+  client's error text, URL and token included. The Trefle and Perenual clients now redact the
+  credential (`plant_api/base.redact_secrets`) and no longer chain the original exception (a
+  logged traceback would print it). A test fakes the failure at the `requests` layer and finds
+  the key in no result, error text or log line.
+- **Searches are token-gated (the issue's recommendation, taken).** Both searches change no
+  plan, but each call spends the user's API quota; only a client the user allowed to edit may
+  spend it. `search_plant_catalog` is offline and open. `search_plants_online` is declared
+  `additive` (it changes nothing) and NOT `idempotent`: a repeat changes no state, but every
+  repeat is another billed request, so it is not offered as retry-safe (the registrar's
+  "additive tools are not idempotent" invariant holds as well).
+- **The GUI runs the same operations.** The search dialog's OK calls `apply_species_record`
+  (the spacing-override question is asked first, `species_override_conflicts`, and its answer
+  is `apply_database_size`); the map picker's result goes through
+  `apply_satellite_background`; the companion panel runs `prepare_companion_fetch`, then the
+  fetch on a daemon thread polled by a timer, then `store_companion_data`, so the window no
+  longer freezes during the request. The dialogs themselves stay.
+- **One self-contained command for the satellite import.** #833 (background-image and canvas
+  commands) was not merged when #834 was built, so `LoadSatelliteBackgroundCommand`
+  (`core/background_commands.py`) removes the old images, adds the new one and resizes the
+  canvas, and puts the same image objects and the old size back on undo, instead of a
+  `CompoundCommand` of #833's commands. A background image is not a garden object, so the
+  bed-membership bookkeeping of `CreateItemCommand`/`DeleteItemsCommand` does not apply.
+- **Area limits.** `MapPickerDialog` enforces only a degenerate-rectangle limit (each side above
+  1e-6 degrees). The tool adds what a request needs: Web Mercator's latitudes, no antimeridian
+  crossing, and an area whose picture gives a canvas `validate_canvas_size` accepts (0.5 m to
+  1000 m a side), all checked in phase 1 before a billed request. Phase 3 keeps the GUI's
+  behaviour and does not re-check the size (the picker can still pick a larger area).
+- **No key, no setting through a tool.** Refusals name the Preferences tab ("Online services")
+  and never a key; no tool reads or writes a key or any Agent API setting.
