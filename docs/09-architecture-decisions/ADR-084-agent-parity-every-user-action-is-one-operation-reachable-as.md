@@ -1515,9 +1515,14 @@ Eleven tools (one read, ten writes; toolset `view`) over eleven operations in
   - *A jump past 2999* stops in 2999 for the agent as for the +1/+3/+10 entries
     (`add_years(..., highest=MAX_PLAN_DATE)`); the result says `clamped`. A jump that
     cannot move at all is refused `unchanged` (no `date_limit` any more).
-  - *The frost order* is `core/app_settings.frost_order_ok`, asked by `set_app_setting`
-    and by the Preferences dialog, which refuses to save the pair with a translated
-    message.
+  - *The frost order* is `core/app_settings.frost_order_ok`, asked by `set_app_setting`.
+    The Preferences dialog's refusal of the same pair (review r5) was taken out again in
+    review r6: the master test
+    `test_preferences_save_commits_uncommitted_frost_edit_before_unit_switch` saves
+    orange 35 F (1.67 C) beside the default red 2.0 C, an inverted pair, and the modal
+    warning hung the headless run. The dialog saves as on master; whether the GUI too
+    refuses (which changes that test's set-up), neither refuses, or only the agent
+    refuses (as now) waits for the owner.
   - *The write probe* runs after `capture_blocker()` (a warming-up retry writes no file),
     probes an existing PNG folder itself, and reports a missing folder as `bad_path`.
 - **G7.** Every 3D control entry declares its operation, so the G7 counts went down; the
