@@ -1222,6 +1222,11 @@ def test_ungrouping_a_loaded_nested_group_survives_save_and_reload(
     assert nested_inner.transform().isIdentity() is False
     before_outer_ungroup = centres(loaded_scene)
     UngroupCommand(loaded_scene, outer).execute()
+    # #1071 / #1095: force GC after dropping the transient command so any
+    # sipTransferBack ownership regression removes released members deterministically.
+    import gc
+
+    gc.collect()
     assert centres(loaded_scene) == before_outer_ungroup
 
     imported_inner = next(

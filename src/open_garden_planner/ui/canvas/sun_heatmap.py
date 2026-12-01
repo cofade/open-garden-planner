@@ -475,6 +475,10 @@ class SunHeatmapOverlayItem(QGraphicsPixmapItem):
         # (rebuilding the image when the map changes is separate); contour and
         # label repaint overhead stays tracked on #852.
         self.setTransformationMode(Qt.TransformationMode.SmoothTransformation)
+        # #1123: cache the smooth-scaled heatmap at device coordinates so
+        # repaints at constant zoom blit 1:1 instead of re-running software
+        # bilinear resampling across the whole viewport every frame.
+        self.setCacheMode(QGraphicsItem.CacheMode.DeviceCoordinateCache)
 
     def paint_on_ground(self, painter: QPainter, _item: QGraphicsItem) -> None:
         """Paint the map on a ground surface drawn above the overlay (#1031).
@@ -784,12 +788,27 @@ class SunHeatmapController(QObject):
             self._worker.cancel()
 
     def shutdown(self, timeout_ms: int = 3000) -> None:
-        """Cancel + join the worker — call before teardown (a QThread
-        destroyed while running aborts the process, the #230 class)."""
+        """Cancel + join the worker; detach & retain if still running on timeout
+        so deferred-delete teardown never destroys a live QThread (#230, #1072)."""
         worker = self._worker
+        self._worker = None
         if worker is not None:
+            import contextlib
+
+            from open_garden_planner.core.worker_lifecycle import retain_worker_until_finished
+
             worker.cancel()
-            worker.wait(timeout_ms)
+            with contextlib.suppress(AttributeError, TypeError, RuntimeError):
+                worker.progress.disconnect()
+            with contextlib.suppress(AttributeError, TypeError, RuntimeError):
+                worker.success.disconnect()
+            with contextlib.suppress(AttributeError, TypeError, RuntimeError):
+                worker.finished.disconnect()
+            worker.setParent(None)
+            if worker.isRunning():
+                worker.wait(timeout_ms)
+                if worker.isRunning():
+                    retain_worker_until_finished(worker)
 
     # ── internals ──────────────────────────────────────────────
 

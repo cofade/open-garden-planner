@@ -923,21 +923,30 @@ def scenario_pan(window: Any, args: dict[str, Any]) -> Iterator[Any]:
         canvas.zoom_in()      # so that the plan is wider than the view: there is something to pan
     yield 300
     pane_width = workspace.pane.width() + workspace.splitter.handleWidth()
+    orig_w, orig_h = window.width(), window.height()
     split: list[float] = []
     plan: list[float] = []
     sizes: set[tuple[str, int, int]] = set()
     per_round: list[float] = []
     for _round in range(rounds):
-        sizes.add(("split", canvas.width(), canvas.height()))
+        split_w, split_h = canvas.width(), canvas.height()
+        sizes.add(("split", split_w, split_h))
         _pan_steps(window, 15)     # warm
         in_split = _pan_steps(window, steps)
         hook._enter(window, "plan")
-        window.resize(window.width() - pane_width, window.height())   # the canvas keeps its size
+        window.resize(orig_w - pane_width, orig_h)   # the canvas keeps its size
         yield 350
+        # Narrowing the window can wrap a toolbar row (+40 px, #1068): adjust
+        # the window height/width so the 2D canvas matches the Split size.
+        dw = split_w - canvas.width()
+        dh = split_h - canvas.height()
+        if dw or dh:
+            window.resize(window.width() + dw, window.height() + dh)
+            yield 200
         sizes.add(("plan", canvas.width(), canvas.height()))
         _pan_steps(window, 15)
         in_plan = _pan_steps(window, steps)
-        window.resize(window.width() + pane_width, window.height())
+        window.resize(orig_w, orig_h)
         hook._enter(window, "split")
         yield 350
         _live(window)

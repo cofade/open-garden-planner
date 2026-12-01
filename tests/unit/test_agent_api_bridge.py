@@ -77,6 +77,31 @@ class TestMainThreadBridge:
         thread.join(timeout=5.0)
 
         assert "timeout" in captured
+        assert "0.1 s" in str(captured["timeout"]), (
+            "timeout error must carry a non-empty message so MCP does not show a blank error (#1139)"
+        )
+
+    def test_callable_raising_own_timeout_preserves_original_message(self, qtbot: Any) -> None:
+        """A TimeoutError raised by fn itself must not be overwritten by the bridge timeout."""
+        bridge = MainThreadBridge()
+        captured: dict[str, Any] = {}
+
+        def _inner_timeout() -> None:
+            raise TimeoutError("upstream socket timed out")
+
+        def worker() -> None:
+            try:
+                bridge.run_on_main(_inner_timeout, timeout=5.0)
+            except TimeoutError as exc:
+                captured["error"] = exc
+
+        thread = threading.Thread(target=worker)
+        thread.start()
+        qtbot.waitUntil(lambda: not thread.is_alive(), timeout=5000)
+        thread.join(timeout=1.0)
+
+        assert "error" in captured
+        assert str(captured["error"]) == "upstream socket timed out"
 
     def test_abort_pending_unblocks_in_flight_call(self, qtbot: Any) -> None:
         bridge = MainThreadBridge()

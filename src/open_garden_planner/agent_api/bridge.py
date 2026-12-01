@@ -31,6 +31,7 @@ import contextlib
 import threading
 from collections.abc import Callable
 from concurrent.futures import Future, InvalidStateError
+from concurrent.futures import wait as _wait_futures
 from typing import Any, TypeVar
 
 from PyQt6.QtCore import QObject, Qt, QThread, pyqtSignal
@@ -79,7 +80,15 @@ class MainThreadBridge(QObject):
             self._pending.add(future)
         try:
             self._invoke.emit(fn, future)
-            return future.result(timeout=timeout)
+            done, _ = _wait_futures((future,), timeout=timeout)
+            if future not in done:
+                # concurrent.futures.TimeoutError() has an empty str(), which
+                # surfaced as "Error executing tool ...: " over MCP (#1139).
+                # Waiting separately preserves any TimeoutError raised by fn itself.
+                raise TimeoutError(
+                    f"Main-thread call timed out after {timeout:.1f} s."
+                )
+            return future.result()
         finally:
             with self._lock:
                 self._pending.discard(future)

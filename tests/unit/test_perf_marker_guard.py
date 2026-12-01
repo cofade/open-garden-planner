@@ -100,6 +100,27 @@ Function = ast.FunctionDef | ast.AsyncFunctionDef
 Scope = tuple[str, ...]
 
 
+def _iter_statements(node: ast.AST) -> Iterator[ast.stmt]:
+    """Yield every statement in ``node`` without descending into expressions.
+
+    ``ClassDef``, ``FunctionDef``, ``AsyncFunctionDef`` and ``ImportFrom`` are
+    all statements, so walking only statement containers (``body``, ``orelse``,
+    ``finalbody``, ``handlers``, ``cases``) visits every definition and import
+    while skipping millions of expression nodes (#1139).
+    """
+    stack: list[ast.AST] = [node]
+    while stack:
+        current = stack.pop()
+        for attr in ("body", "orelse", "finalbody", "handlers", "cases"):
+            children = getattr(current, attr, None)
+            if not children:
+                continue
+            for child in reversed(children):
+                if isinstance(child, ast.stmt):
+                    yield child
+                stack.append(child)
+
+
 def _body_nodes(func: ast.AST) -> Iterator[ast.AST]:
     """Walk a function body without attributing nested definitions to its caller."""
     pending = list(reversed(list(ast.iter_child_nodes(func))))
@@ -128,18 +149,22 @@ class _FunctionIndex:
     clock_readers: set[Scope] = field(default_factory=set)
 
     def collect(self, node: ast.AST, scope: Scope = (), owner: Scope = ()) -> None:
-        for child in ast.iter_child_nodes(node):
-            if isinstance(child, ast.ClassDef):
-                key = (*scope, child.name)
-                self.classes[key] = child
-                self.collect(child, key, key)
-            elif isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                key = (*scope, child.name)
-                self.functions[key] = child
-                self.owners[key] = owner
-                self.collect(child, key, owner)
-            else:
-                self.collect(child, scope, owner)
+        for attr in ("body", "orelse", "finalbody", "handlers", "cases"):
+            children = getattr(node, attr, None)
+            if not children:
+                continue
+            for child in children:
+                if isinstance(child, ast.ClassDef):
+                    key = (*scope, child.name)
+                    self.classes[key] = child
+                    self.collect(child, key, key)
+                elif isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    key = (*scope, child.name)
+                    self.functions[key] = child
+                    self.owners[key] = owner
+                    self.collect(child, key, owner)
+                else:
+                    self.collect(child, scope, owner)
 
     def resolve(self, name: str, caller: Scope) -> Scope | None:
         """Python lexical lookup skips the class namespace inside a method."""
@@ -247,7 +272,7 @@ def _support_modules(path: Path) -> dict[str, ast.Module]:
     """
     tree = _parsed(path)
     found: dict[str, ast.Module] = {}
-    for node in ast.walk(tree):
+    for node in _iter_statements(tree):
         if not isinstance(node, ast.ImportFrom) or not node.module:
             continue
         support_path = _module_path(node.module)
@@ -564,6 +589,12 @@ def collect_duration_asserts(
 
 def _python_files() -> list[Path]:
     return list(source_index.files("tests", "test_*.py"))
+
+
+def warm_shared_caches() -> None:
+    """Pre-parse the test-file ASTs scanned by this module's guard (#1139, #1059)."""
+    for path in _python_files():
+        source_index.tree(path)
 
 
 @pytest.mark.guard

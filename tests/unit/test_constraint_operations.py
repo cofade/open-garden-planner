@@ -321,11 +321,10 @@ def test_replace_conflicting_replaces_them_in_one_step(ctx: OpContext, name: str
     assert _state(ctx) == before, "one undo restores the replaced constraints"
 
 
-def test_a_failed_conflict_scan_refuses_the_agent_but_not_the_gui(
+def test_a_failed_conflict_scan_refuses_both_agent_and_gui(
     ctx: OpContext, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The agent has no dialog to fall back on: a scan that raises refuses
-    (``conflict_scan_failed``), nothing changes. The GUI keeps its fail-open scan."""
+    """A conflict scan that raises fails closed for both agent and GUI (#1127)."""
     a = _rect(ctx, 500.0, 500.0)
     b = _rect(ctx, 900.0, 500.0)
     c = _rect(ctx, 500.0, 900.0)
@@ -341,8 +340,6 @@ def test_a_failed_conflict_scan_refuses_the_agent_but_not_the_gui(
         ops.add_constraint(ctx, **args)
     assert refused.value.code == "conflict_scan_failed"
     assert _state(ctx) == before and ctx.command_manager.undo_depth == depth
-    # Both ways of locking a position fail closed for the agent (add_constraint FIXED and
-    # lock_object_position run one gate), while the GUI menu's lock_item stays fail-open.
     for call in (lambda: ops.add_constraint(ctx, constraint_type="FIXED", a_item_id=a),
                  lambda: ops.lock_object_position(ctx, item_id=a)):
         with pytest.raises(OperationRefused) as refused:
@@ -355,8 +352,15 @@ def test_a_failed_conflict_scan_refuses_the_agent_but_not_the_gui(
     anchor_a = resolve_anchor(ctx, a, "CENTER", 0, "a")
     anchor_c = resolve_anchor(ctx, c, "CENTER", 0, "b")
     assert isinstance(anchor_a, AnchorPoint)
-    ops.apply_constraint(ctx, constraint_type=ConstraintType.VERTICAL, a=anchor_a, b=anchor_c)
-    assert ctx.command_manager.undo_depth == depth + 1
+    with pytest.raises(OperationRefused) as refused:
+        ops.apply_constraint(ctx, constraint_type=ConstraintType.VERTICAL, a=anchor_a, b=anchor_c)
+    assert refused.value.code == "conflict_scan_failed"
+    assert _state(ctx) == before and ctx.command_manager.undo_depth == depth
+    item_a = ctx.scene.find_item_by_id(uuid.UUID(a))
+    with pytest.raises(OperationRefused) as refused:
+        ops.lock_item(ctx, item=item_a)
+    assert refused.value.code == "conflict_scan_failed"
+    assert _state(ctx) == before and ctx.command_manager.undo_depth == depth
 
 
 # --------------------------------------------------------------------------- refusals
@@ -415,7 +419,7 @@ def _refusal_cases(ctx: OpContext, case: str) -> tuple[Any, dict[str, Any], str]
             "not_a_circle"
     if case == "equal_same_edge":
         return add, {"constraint_type": "EQUAL", "a_item_id": a, "a_anchor_type": "EDGE_TOP",
-                     "b_item_id": a, "b_anchor_type": "EDGE_LEFT"}, "same_edge"
+                     "b_item_id": a, "b_anchor_type": "EDGE_TOP"}, "same_edge"
     if case == "parallel_adjacent":
         poly = _polygon(ctx, [(100, 1000), (400, 1000), (350, 1250), (100, 1250)])
         return add, {"constraint_type": "PARALLEL", "a_item_id": poly,
@@ -648,13 +652,192 @@ def test_list_constraints_reports_the_panels_satisfied_flag(ctx: OpContext) -> N
         constraint = graph.constraints[uuid.UUID(row["constraint_id"])]
         assert row["satisfied"] is panel._is_satisfied(constraint)
     assert listed[0]["satisfied"] is True
-    # Known debt (ADR-084 addendum, #819): the shared test has no symmetry branch and
-    # compares the anchors' distance with the AXIS coordinate, so a symmetry that holds
-    # is reported unsatisfied, in the panel and to the agent alike. Pinned, not fixed.
+    # #1126: SYMMETRY_VERTICAL now has its own satisfaction branch matching dimension_lines.py.
     assert listed[1]["constraint_type"] == "SYMMETRY_VERTICAL"
-    assert listed[1]["satisfied"] is False
+    assert listed[1]["satisfied"] is True
     only_c = ops.list_constraints(ctx, item_id=c)["constraints"]
     assert [x["constraint_type"] for x in only_c] == ["SYMMETRY_VERTICAL"]
+
+
+def test_symmetry_satisfaction_reports_true_when_symmetric_and_false_when_broken(
+    ctx: OpContext,
+) -> None:
+    """#1126: both SYMMETRY_HORIZONTAL and SYMMETRY_VERTICAL reflect real geometry."""
+    from open_garden_planner.ui.constraint_presentation import constraint_satisfied
+
+    a = _rect(ctx, 200.0, 400.0)
+    b = _rect(ctx, 600.0, 400.0)
+    res_v = ops.add_constraint(ctx, constraint_type="SYMMETRY_VERTICAL", a_item_id=a, b_item_id=b)
+    cid_v = uuid.UUID(res_v["constraint_id"])
+    assert constraint_satisfied(ctx.scene, ctx.scene.constraint_graph.constraints[cid_v]) is True
+
+    # Move item b off-symmetry (y shifted by 50 cm) -> must become unsatisfied.
+    item_b = ctx.scene.find_item_by_id(uuid.UUID(b))
+    item_b.moveBy(0.0, 50.0)
+    assert constraint_satisfied(ctx.scene, ctx.scene.constraint_graph.constraints[cid_v]) is False
+
+    c = _rect(ctx, 300.0, 200.0)
+    d = _rect(ctx, 300.0, 600.0)
+    res_h = ops.add_constraint(ctx, constraint_type="SYMMETRY_HORIZONTAL", a_item_id=c, b_item_id=d)
+    cid_h = uuid.UUID(res_h["constraint_id"])
+    assert constraint_satisfied(ctx.scene, ctx.scene.constraint_graph.constraints[cid_h]) is True
+    item_d = ctx.scene.find_item_by_id(uuid.UUID(d))
+    item_d.moveBy(50.0, 0.0)
+    assert constraint_satisfied(ctx.scene, ctx.scene.constraint_graph.constraints[cid_h]) is False
+
+
+def test_angle_with_three_locked_objects_and_with_horizontal_reports_conflict(
+    ctx: OpContext,
+) -> None:
+    """#1127: ANGLE runs feasibility against locked objects and HORIZONTAL conflicts."""
+    a = _rect(ctx, 200.0, 500.0)
+    b = _rect(ctx, 500.0, 500.0)
+    c = _rect(ctx, 800.0, 500.0)
+    lock_a = ops.lock_object_position(ctx, item_id=a)["constraint_id"]
+    lock_b = ops.lock_object_position(ctx, item_id=b)["constraint_id"]
+    lock_c = ops.lock_object_position(ctx, item_id=c)["constraint_id"]
+    before = _state(ctx)
+    with pytest.raises(ops.ConstraintConflict) as conflict:
+        ops.add_constraint(
+            ctx, constraint_type="ANGLE", a_item_id=a, b_item_id=b, c_item_id=c, value=90.0
+        )
+    assert {str(cid) for cid in conflict.value.conflict_ids} <= {lock_a, lock_b, lock_c}
+    assert conflict.value.conflict_ids
+    assert _state(ctx) == before
+
+    # Replace the three locks with HORIZONTAL(a, b) + HORIZONTAL(b, c): ANGLE(90) must conflict.
+    ops.remove_constraints(ctx, constraint_ids=[lock_a, lock_b, lock_c])
+    h1 = ops.add_constraint(ctx, constraint_type="HORIZONTAL", a_item_id=a, b_item_id=b)["constraint_id"]
+    h2 = ops.add_constraint(ctx, constraint_type="HORIZONTAL", a_item_id=b, b_item_id=c)["constraint_id"]
+    before_h = _state(ctx)
+    with pytest.raises(ops.ConstraintConflict) as h_conflict:
+        ops.add_constraint(
+            ctx, constraint_type="ANGLE", a_item_id=a, b_item_id=b, c_item_id=c, value=90.0
+        )
+    assert {str(cid) for cid in h_conflict.value.conflict_ids} <= {h1, h2}
+    assert h_conflict.value.conflict_ids
+    assert _state(ctx) == before_h
+
+
+def test_equal_allows_distinct_edges_of_same_rectangle(ctx: OpContext) -> None:
+    """#1127: EQUAL compares full anchors, so EDGE_TOP and EDGE_LEFT of one rectangle are distinct."""
+    a = _rect(ctx, 400.0, 400.0, w=160.0, h=80.0)
+    res = ops.add_constraint(
+        ctx, constraint_type="EQUAL",
+        a_item_id=a, a_anchor_type="EDGE_TOP",
+        b_item_id=a, b_anchor_type="EDGE_LEFT",
+    )
+    assert res["constraint_type"] == "EQUAL"
+    item = ctx.scene.find_item_by_id(uuid.UUID(a))
+    assert item.rect().width() == pytest.approx(item.rect().height(), abs=0.1)
+
+
+def test_lock_context_menu_disabled_on_locked_layer(ctx: OpContext) -> None:
+    """#1128: build_lock_context_menu uses CanvasScene.is_layer_locked and disables on locked layer."""
+    from PyQt6.QtWidgets import QMenu
+
+    a = _rect(ctx, 400.0, 400.0)
+    item = ctx.scene.find_item_by_id(uuid.UUID(a))
+    active_layer = ctx.scene.active_layer
+    assert active_layer is not None
+    item.layer_id = active_layer.id
+    layer_id = item.layer_id
+    assert ctx.scene.is_layer_locked(layer_id) is False
+    assert ctx.scene.is_layer_locked(None) is False
+
+    menu_unlocked = QMenu()
+    act_unlocked = item.build_lock_context_menu(menu_unlocked)
+    assert act_unlocked is not None and act_unlocked.isEnabled() is True
+
+    ctx.scene.update_layer_lock(layer_id, True)
+    assert ctx.scene.is_layer_locked(layer_id) is True
+
+    menu_locked = QMenu()
+    act_locked = item.build_lock_context_menu(menu_locked)
+    assert act_locked is not None and act_locked.isEnabled() is False
+
+    # Even programmatic dispatch refuses while the layer is locked.
+    depth = ctx.command_manager.undo_depth
+    assert item.dispatch_lock_action(act_locked, act_locked) is True
+    assert item.is_position_locked() is False
+    assert ctx.command_manager.undo_depth == depth
+
+
+def test_angle_rejects_duplicate_anchors_and_solves_two_corners_with_movable_third(
+    ctx: OpContext,
+) -> None:
+    """#1127 review: duplicate anchors are refused; A & B on one rigid rectangle with movable C solves."""
+    from open_garden_planner.core.constraints import AnchorRef
+    from open_garden_planner.core.measure_snapper import AnchorType
+
+    r1 = _rect(ctx, 400.0, 400.0, w=200.0, h=100.0)
+    r2 = _rect(ctx, 800.0, 350.0, w=100.0, h=100.0)
+
+    # Duplicate full anchor (a == b) must be refused by plan_constraint.
+    with pytest.raises(OperationRefused) as refused:
+        ops.add_constraint(
+            ctx, constraint_type="ANGLE", a_item_id=r1, b_item_id=r1, c_item_id=r2, value=90.0
+        )
+    assert refused.value.code == "same_anchor"
+
+    # Direct solver check: collapsed rigid angle (a == b) must NOT pass validate_constraint.
+    uid1, uid2 = uuid.UUID(r1), uuid.UUID(r2)
+    ref_a = AnchorRef(uid1, AnchorType.CENTER, 0)
+    ref_c = AnchorRef(uid2, AnchorType.CENTER, 0)
+    assert (
+        ctx.view.is_constraint_feasible(ref_a, ref_a, 90.0, ConstraintType.ANGLE, anchor_c=ref_c)
+        is False
+    )
+
+    # A & B are two distinct corners on r1 (top edge), C is on movable r2 initially extending AB:
+    # must solve by moving r2, not be skipped by the rigid self-constraint shortcut.
+    res = ops.add_constraint(
+        ctx,
+        constraint_type="ANGLE",
+        a_item_id=r1, a_anchor_type="CORNER", a_anchor_index=0,
+        b_item_id=r1, b_anchor_type="CORNER", b_anchor_index=1,
+        c_item_id=r2, c_anchor_type="CENTER", c_anchor_index=0,
+        value=90.0,
+    )
+    assert res["constraint_type"] == "ANGLE"
+    assert r2 in res["moved_item_ids"]
+
+
+def test_equal_size_gui_tool_accepts_top_and_left_edges_of_same_rectangle(ctx: OpContext) -> None:
+    """#1127 review: EqualConstraintTool two-click workflow accepts EDGE_TOP + EDGE_LEFT on one rect."""
+    from PyQt6.QtCore import QPointF, Qt
+    from PyQt6.QtGui import QMouseEvent
+
+    from open_garden_planner.core.tools.constraint_tool import EqualConstraintTool
+
+    r = _rect(ctx, 500.0, 500.0, w=200.0, h=100.0)
+    item = ctx.scene.find_item_by_id(uuid.UUID(r))
+    tool = EqualConstraintTool(ctx.view)
+    rect = item.sceneBoundingRect()
+    top_mid = QPointF(rect.center().x(), rect.top())
+    left_mid = QPointF(rect.left(), rect.center().y())
+
+    ev = QMouseEvent(
+        QMouseEvent.Type.MouseButtonPress,
+        QPointF(0.0, 0.0),
+        Qt.MouseButton.LeftButton,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    assert tool.mouse_press(ev, top_mid) is True
+    assert tool.mouse_press(ev, left_mid) is True
+    assert item.rect().width() == pytest.approx(item.rect().height(), abs=0.1)
+
+
+def test_conflict_scan_failed_reports_status_message_in_gui(
+    ctx: OpContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#1127 review: GUI refusal handler shows a status message on conflict_scan_failed."""
+    messages: list[str] = []
+    monkeypatch.setattr(ctx.view, "set_status_message", lambda msg: messages.append(msg))
+    refused = OperationRefused("conflict_scan_failed", "scan failed")
+    assert ctx.view._report_constraint_refusal(refused) is None
+    assert messages and "conflicting constraints" in messages[0].lower()
 
 
 # --------------------------------------------------------------------------- curves
@@ -761,3 +944,125 @@ def test_a_locked_curve_reports_its_position_and_is_satisfied(ctx: OpContext, cu
     [rect_record] = ops.list_constraints(ctx, item_id=rect)["constraints"]
     assert (rect_record["target_x"], rect_record["target_y"]) == (1200.0, 800.0)
     assert all(r["satisfied"] for r in ops.list_constraints(ctx)["constraints"])
+
+
+def test_edit_constraint_refuses_move_that_collapses_angle_ray(ctx: OpContext) -> None:
+    """#1127 Round 2: editing a horizontal distance so it collapses a 90° ANGLE ray to 0
+    must not converge or commit the collapsed move."""
+    # Place 3 rectangles so center A=(100.02, 100.0), B=(100.0, 100.0) (0.02 cm ray),
+    # C=(100.0, 200.0) -> exact 90° angle at B, and horizontal distance(A, B) = 0.02?
+    # Use a 4th anchor D=(0.0, 100.0) locked with B=(100.0, 100.0) locked, A=(100.02, 100.0),
+    # C=(100.0, 200.0) locked: H-dist(D, A) = 100.02 edited to 100.00 collapses BA to 0!
+    d = _rect(ctx, 0.0, 100.0, w=20.0, h=20.0)
+    b = _rect(ctx, 100.0, 100.0, w=20.0, h=20.0)
+    a = _rect(ctx, 100.02, 100.0, w=20.0, h=20.0)
+    c = _rect(ctx, 100.0, 200.0, w=20.0, h=20.0)
+    ops.lock_object_position(ctx, item_id=d)
+    ops.lock_object_position(ctx, item_id=b)
+    ops.lock_object_position(ctx, item_id=c)
+    ops.add_constraint(
+        ctx, constraint_type="ANGLE",
+        a_item_id=a, b_item_id=b, c_item_id=c, value=90.0,
+    )
+    hdist_id = ops.add_constraint(
+        ctx, constraint_type="HORIZONTAL_DISTANCE",
+        a_item_id=d, b_item_id=a, value=100.02,
+    )["constraint_id"]
+    before = _state(ctx)
+    depth_before = ctx.command_manager.undo_depth
+
+    # Edit H-dist from 100.02 to 100.00 -> solver must NOT report convergence on a
+    # collapsed 0-length ANGLE ray, and edit_constraint_value must refuse cleanly,
+    # leaving target distance, geometry, and undo depth all unchanged.
+    with pytest.raises(OperationRefused) as exc:
+        ops.edit_constraint_value(ctx, constraint_id=hdist_id, value=100.0)
+    assert exc.value.code == "not_feasible"
+    assert ctx.scene.constraint_graph.constraints[uuid.UUID(hdist_id)].target_distance == pytest.approx(100.02)
+    assert _state(ctx) == before
+    assert ctx.command_manager.undo_depth == depth_before
+
+
+def test_canvas_edit_constraint_distance_warns_on_infeasible(
+    ctx: OpContext, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#1127 Round 4: CanvasView._edit_constraint_distance surfaces QMessageBox.warning
+    when edit_constraint_value refuses with not_feasible."""
+    from PyQt6.QtWidgets import QMessageBox
+
+    from open_garden_planner.core.tools.constraint_tool import DistanceInputDialog
+
+    d = _rect(ctx, 0.0, 100.0, w=20.0, h=20.0)
+    b = _rect(ctx, 100.0, 100.0, w=20.0, h=20.0)
+    a = _rect(ctx, 100.02, 100.0, w=20.0, h=20.0)
+    c = _rect(ctx, 100.0, 200.0, w=20.0, h=20.0)
+    ops.lock_object_position(ctx, item_id=d)
+    ops.lock_object_position(ctx, item_id=b)
+    ops.lock_object_position(ctx, item_id=c)
+    ops.add_constraint(
+        ctx, constraint_type="ANGLE",
+        a_item_id=a, b_item_id=b, c_item_id=c, value=90.0,
+    )
+    hdist_id = ops.add_constraint(
+        ctx, constraint_type="HORIZONTAL_DISTANCE",
+        a_item_id=d, b_item_id=a, value=100.02,
+    )["constraint_id"]
+
+    monkeypatch.setattr(DistanceInputDialog, "exec", lambda _self: 1)
+    monkeypatch.setattr(DistanceInputDialog, "distance_cm", lambda _self: 100.0)
+    warnings: list[str] = []
+    monkeypatch.setattr(
+        QMessageBox, "warning", lambda _p, title, text: warnings.append(f"{title}: {text}")
+    )
+
+    ctx.view._edit_constraint_distance(uuid.UUID(hdist_id))
+    assert len(warnings) == 1
+    assert ctx.scene.constraint_graph.constraints[uuid.UUID(hdist_id)].target_distance == pytest.approx(100.02)
+
+
+def test_angle_tool_accepts_distinct_anchor_types_and_warns_on_infeasible(
+    ctx: OpContext, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#1127 Round 2: AngleConstraintTool distinguishes (item_id, anchor_type, anchor_index)
+    and surfaces a QMessageBox.warning when the shared planner returns not_feasible."""
+    from PyQt6.QtCore import QPointF, Qt
+    from PyQt6.QtWidgets import QDialog, QMessageBox
+
+    from open_garden_planner.core.measure_snapper import AnchorPoint, AnchorType
+    from open_garden_planner.core.tools.constraint_tool import (
+        AngleConstraintTool,
+        AngleInputDialog,
+    )
+
+    rect_id = _rect(ctx, 100.0, 100.0, w=200.0, h=100.0)
+    rect = ctx.scene.find_item_by_id(uuid.UUID(rect_id))
+    assert rect is not None
+
+    # Center (index 0) and Corner 0 (index 0) share item_id and anchor_index but differ in type.
+    anchor_center = AnchorPoint(QPointF(200.0, 150.0), AnchorType.CENTER, rect, 0)
+    anchor_corner0 = AnchorPoint(QPointF(100.0, 100.0), AnchorType.CORNER, rect, 0)
+    anchor_corner1 = AnchorPoint(QPointF(300.0, 100.0), AnchorType.CORNER, rect, 1)
+
+    tool = AngleConstraintTool(ctx.view)
+    picks = iter([anchor_center, anchor_corner0, anchor_corner1])
+    monkeypatch.setattr(tool, "_find_nearest_anchor", lambda _pos: next(picks))
+    monkeypatch.setattr(AngleInputDialog, "exec", lambda _self: QDialog.DialogCode.Accepted)
+    monkeypatch.setattr(AngleInputDialog, "angle_degrees", lambda _self: 60.0)
+
+    warnings: list[str] = []
+    monkeypatch.setattr(
+        QMessageBox, "warning", lambda _p, title, text: warnings.append(f"{title}: {text}")
+    )
+
+    class _FakeLeftClick:
+        def button(self) -> Qt.MouseButton:
+            return Qt.MouseButton.LeftButton
+
+    # Three clicks: center -> corner 0 (must NOT be rejected as duplicate!) -> corner 1
+    tool.mouse_press(_FakeLeftClick(), anchor_center.point)  # type: ignore[arg-type]
+    assert tool._anchor_a is anchor_center
+    tool.mouse_press(_FakeLeftClick(), anchor_corner0.point)  # type: ignore[arg-type]
+    assert tool._anchor_b is anchor_corner0
+    tool.mouse_press(_FakeLeftClick(), anchor_corner1.point)  # type: ignore[arg-type]
+    # Rigid rectangle cannot satisfy 60° on its own anchors -> user-facing warning shown.
+    assert len(warnings) == 1
+    assert ctx.scene.constraint_graph.constraints == {}

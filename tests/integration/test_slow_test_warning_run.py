@@ -308,3 +308,68 @@ def test_a_budget_that_is_not_a_finite_positive_number_is_refused(tmp_path: Path
         run = _inner_run(tmp_path, BUDGET_TESTS, "-n", "0", f"--duration-budget={value}")
         output = run.stdout + run.stderr
         assert run.returncode == 4 and "--duration-budget" in output, (value, output)
+
+
+def test_slow_ok_ceiling_fails_over_ceiling_and_passes_under(tmp_path: Path) -> None:
+    """#1092: slow_ok(reason=..., ceiling=N) allows > budget up to N, and fails above N."""
+    source = """\
+import time
+import pytest
+
+
+@pytest.mark.slow_ok(reason="sleeps briefly to exercise slow_ok ceiling", ceiling=3.0)
+def test_under_ceiling():
+    time.sleep(0.4)
+
+
+@pytest.mark.slow_ok(reason="sleeps past ceiling to prove ceiling fails", ceiling=0.5)
+def test_over_ceiling():
+    time.sleep(0.8)
+"""
+    run = _inner_run(tmp_path, source, "-n", "0", "--duration-budget=0.2")
+    output = run.stdout + run.stderr
+    assert run.returncode == 1, output
+    assert _over_budget(output) == {"test_inner.py::test_over_ceiling"}, output
+
+
+def test_repository_conftest_warms_a_budgeted_run_behaviourally(tmp_path: Path) -> None:
+    """#1092: behavioural pin that the repository's real tests/conftest.py invokes
+    warm_shared_caches() before the test's timed phases on a budgeted run."""
+    import os
+    import subprocess
+    import sys
+
+    planted = tmp_path / "test_planted_warm.py"
+    planted.write_text(
+        "import time\n"
+        "WARM_REASON = 'sleeps to prove repository conftest warms before timed phases'\n"
+        "_WARMED = []\n"
+        "def warm_shared_caches():\n"
+        "    time.sleep(0.6)\n"
+        "    _WARMED.append(True)\n"
+        "def test_sees_warmed_cache():\n"
+        "    assert _WARMED == [True]\n",
+        encoding="utf-8",
+    )
+    # Delegate pytest_runtest_protocol/pytest_addoption/pytest_configure directly
+    # to the repository's tests/conftest.py so the real wiring is executed.
+    conftest = tmp_path / "conftest.py"
+    conftest.write_text(
+        "from tests.conftest import pytest_addoption, pytest_configure, pytest_runtest_protocol\n",
+        encoding="utf-8",
+    )
+    env = dict(os.environ)
+    repo_root = Path(__file__).resolve().parents[2]
+    env["PYTHONPATH"] = str(repo_root) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+    run = subprocess.run(
+        [sys.executable, "-m", "pytest", str(planted), "-o", "addopts=", "-n", "0", "--duration-budget=0.4"],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    output = run.stdout + run.stderr
+    assert run.returncode == 0, output
+    assert "1 passed" in output and BUDGET_HEADING not in output, output
+    assert _warm_lines(output).get("warm::test_planted_warm", 0.0) >= 0.5, output

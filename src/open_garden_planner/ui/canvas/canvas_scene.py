@@ -2270,6 +2270,13 @@ class CanvasScene(QGraphicsScene):
                 return layer
         return None
 
+    def is_layer_locked(self, layer_id: UUID | None) -> bool:
+        """Return whether ``layer_id`` refers to a locked layer (#1128)."""
+        if layer_id is None:
+            return False
+        layer = self.get_layer_by_id(layer_id)
+        return bool(layer is not None and layer.locked)
+
     @property
     def active_layer(self) -> Layer | None:
         """Get the active layer."""

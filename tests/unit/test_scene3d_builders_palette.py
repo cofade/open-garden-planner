@@ -203,3 +203,8 @@ def test_the_nominal_height_is_the_resolver_s_answer() -> None:
     literals = {node.value for node in ast.walk(code)
                 if isinstance(node, ast.Constant) and isinstance(node.value, str)}
     assert literals.isdisjoint({member.name for member in ObjectType})  # no kind is named there
+
+
+def warm_shared_caches() -> None:
+    """Fill this module's cached sprite lookup before the first test of a budgeted run (#1092)."""
+    _object_sprites()

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
 import pytest
@@ -369,3 +370,287 @@ def test_a_warm_up_is_reported_as_a_duration_line_without_a_budget() -> None:
 def test_the_over_budget_line_of_a_warm_up_names_its_own_allowance() -> None:
     line = over_budget_line("warm::source index", 31.0, 20.0, github=False)
     assert "WARM_REASON" in line and "slow_ok" not in line
+
+
+def test_slow_ok_ceiling_enforces_upper_bound_and_rejects_bad_values() -> None:
+    """#1092: slow_ok(reason=..., ceiling=N) still fails when a test exceeds N seconds."""
+    from tests.slow_test_warning import CEILING_PROPERTY, OK_PROPERTY, ceiling_problem
+
+    assert ceiling_problem(None) is not None
+    assert ceiling_problem(60) is None
+    assert ceiling_problem(12.5) is None
+    for bad in (0, -5, float("nan"), float("inf"), True, "60", 10**400):
+        assert ceiling_problem(bad) is not None
+
+    plugin = SlowTestWarning(180.0, budget=20.0)
+    # Under ceiling -> allowed
+    plugin.pytest_runtest_logreport(
+        _report("a.py::within", 35.0, when="call",
+                properties=[(OK_PROPERTY, "renders many real views"), (CEILING_PROPERTY, 45.0)])
+    )
+    plugin.pytest_runtest_logreport(_report("a.py::within", 0.1, when="teardown"))
+    # Over ceiling -> flagged as over budget with ceiling as the reported limit
+    plugin.pytest_runtest_logreport(
+        _report("a.py::tripled", 50.0, when="call",
+                properties=[(OK_PROPERTY, "renders many real views"), (CEILING_PROPERTY, 45.0)])
+    )
+    plugin.pytest_runtest_logreport(_report("a.py::tripled", 0.1, when="teardown"))
+    assert plugin.over_budget == [("a.py::tripled", 50.1)]
+    terminal = _Terminal()
+    plugin.pytest_terminal_summary(terminal)
+    assert any("45 s" in line and "a.py::tripled" in line for line in terminal.lines)
+
+
+def _module_function_graph(tree: object) -> tuple[dict[str, object], dict[str, set[str]]]:
+    """Return ``(top_level_funcs, direct_local_calls)`` for a parsed module."""
+    import ast
+
+    assert isinstance(tree, ast.Module)
+    funcs: dict[str, object] = {}
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            funcs[node.name] = node
+    calls: dict[str, set[str]] = {}
+    for name, fn in funcs.items():
+        assert isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef))
+        called = {
+            n.func.id
+            for n in ast.walk(fn)
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in funcs
+        }
+        calls[name] = called
+    return funcs, calls
+
+
+def _reachable_local_functions(roots: set[str], calls: dict[str, set[str]]) -> set[str]:
+    seen = set(roots)
+    stack = list(roots)
+    while stack:
+        cur = stack.pop()
+        for nxt in calls.get(cur, ()):
+            if nxt not in seen:
+                seen.add(nxt)
+                stack.append(nxt)
+    return seen
+
+
+def _undeclared_shared_caches_in_tree(tree: object, rel: str) -> list[str]:
+    import ast
+
+    assert isinstance(tree, ast.Module)
+    funcs, local_calls = _module_function_graph(tree)
+    cached_zero_arg: set[str] = set()
+    has_warm_hook = "warm_shared_caches" in funcs
+    tests_by_node: list[ast.FunctionDef | ast.AsyncFunctionDef] = []
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            if node.name.startswith("test_"):
+                tests_by_node.append(node)
+            args = node.args
+            is_zero_arg = (
+                not args.args and not args.posonlyargs and not args.kwonlyargs
+                and args.vararg is None and args.kwarg is None
+            )
+            if is_zero_arg and any(_is_cache_decorator(d) for d in node.decorator_list):
+                cached_zero_arg.add(node.name)
+        elif isinstance(node, ast.ClassDef):
+            for item in node.body:
+                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name.startswith("test_"):
+                    tests_by_node.append(item)
+    if not cached_zero_arg or has_warm_hook:
+        return []
+    missing: list[str] = []
+    for cache_fn in sorted(cached_zero_arg):
+        callers = 0
+        for fn in tests_by_node:
+            direct = {
+                n.func.id
+                for n in ast.walk(fn)
+                if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in funcs
+            }
+            if cache_fn in _reachable_local_functions(direct, local_calls):
+                callers += 1
+        if callers >= 2:
+            missing.append(f"{rel}: {cache_fn}() called by {callers} tests without warm_shared_caches()")
+    return missing
+
+
+@pytest.mark.guard
+def test_zero_arg_shared_caches_declare_warm_shared_caches() -> None:
+    """#1092: a test module with a zero-arg @functools.cache/@lru_cache used by >=2 tests
+    (directly or through local helpers) must define warm_shared_caches()."""
+    from tests import source_index
+
+    repo_root = Path(__file__).resolve().parents[2]
+    missing: list[str] = []
+    for path in source_index.files("tests", "test_*.py"):
+        rel = path.relative_to(repo_root).as_posix()
+        missing.extend(_undeclared_shared_caches_in_tree(source_index.tree(path), rel))
+    assert not missing, "Undeclared shared caches:\n  " + "\n  ".join(missing)
+
+
+def _is_cache_decorator(decorator: object) -> bool:
+    import ast
+
+    node = decorator.func if isinstance(decorator, ast.Call) else decorator
+    if isinstance(node, ast.Name):
+        return node.id in {"cache", "lru_cache"}
+    if isinstance(node, ast.Attribute):
+        return node.attr in {"cache", "lru_cache"}
+    return False
+
+
+def _impure_warm_hooks_in_tree(tree: object, rel: str) -> list[str]:
+    import ast
+
+    assert isinstance(tree, ast.Module)
+    funcs, local_calls = _module_function_graph(tree)
+    if "warm_shared_caches" not in funcs:
+        return []
+    forbidden_imports = (
+        "PyQt6",
+        "open_garden_planner.config.settings",
+        "open_garden_planner.app.settings",
+    )
+    forbidden_call_modules = (
+        *forbidden_imports,
+        "requests",
+        "httpx",
+        "aiohttp",
+        "urllib.request",
+        "urllib3",
+        "http.client",
+        "socket",
+    )
+    forbidden_calls = frozenset({
+        "QApplication", "QWidget", "QMainWindow", "QGraphicsScene", "QGraphicsView",
+        "QPushButton", "QDialog", "QSettings", "get_settings", "AppSettings",
+        "urlopen", "create_connection",
+    })
+
+    # Resolve module-level import aliases so aliased imports like
+    # `from PyQt6.QtWidgets import QPushButton as Button` or `import requests as req`
+    # are caught when called inside warm_shared_caches() or its local helpers.
+    module_aliases: dict[str, str] = {}
+    for stmt in tree.body:
+        if isinstance(stmt, ast.Import):
+            for alias in stmt.names:
+                local = alias.asname or alias.name.split(".")[0]
+                module_aliases[local] = alias.name
+        elif isinstance(stmt, ast.ImportFrom) and stmt.module:
+            for alias in stmt.names:
+                local = alias.asname or alias.name
+                module_aliases[local] = f"{stmt.module}.{alias.name}"
+
+    def _matches_prefix(dotted: str, prefixes: tuple[str, ...]) -> bool:
+        return any(dotted == f or dotted.startswith(f + ".") for f in prefixes)
+
+    def _resolve_target(node: ast.expr, aliases: dict[str, str]) -> str:
+        parts: list[str] = []
+        cur: ast.expr = node
+        while isinstance(cur, ast.Attribute):
+            parts.append(cur.attr)
+            cur = cur.value
+        if isinstance(cur, ast.Name):
+            parts.append(aliases.get(cur.id, cur.id))
+            parts.reverse()
+            return ".".join(parts)
+        return ""
+
+    offenders: list[str] = []
+    for fn_name in sorted(_reachable_local_functions({"warm_shared_caches"}, local_calls)):
+        fn = funcs[fn_name]
+        assert isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef))
+        local_aliases = dict(module_aliases)
+        for sub in ast.walk(fn):
+            if isinstance(sub, ast.Import):
+                for alias in sub.names:
+                    local = alias.asname or alias.name.split(".")[0]
+                    local_aliases[local] = alias.name
+            elif isinstance(sub, ast.ImportFrom) and sub.module:
+                for alias in sub.names:
+                    local = alias.asname or alias.name
+                    local_aliases[local] = f"{sub.module}.{alias.name}"
+        for sub in ast.walk(fn):
+            if isinstance(sub, ast.Import):
+                for alias in sub.names:
+                    if _matches_prefix(alias.name, forbidden_imports):
+                        offenders.append(f"{rel}:{sub.lineno}: forbidden import {alias.name!r}")
+            elif isinstance(sub, ast.ImportFrom) and sub.module:
+                if _matches_prefix(sub.module, forbidden_imports):
+                    offenders.append(f"{rel}:{sub.lineno}: forbidden import from {sub.module!r}")
+            elif isinstance(sub, ast.Call):
+                resolved = _resolve_target(sub.func, local_aliases)
+                leaf = resolved.rsplit(".", 1)[-1] if resolved else ""
+                if leaf in forbidden_calls or _matches_prefix(resolved, forbidden_call_modules):
+                    offenders.append(f"{rel}:{sub.lineno}: forbidden call {resolved or leaf}()")
+    return offenders
+
+
+@pytest.mark.guard
+def test_warm_shared_caches_hooks_are_pure() -> None:
+    """#1092: warm_shared_caches() (and local helpers it calls) runs outside every
+    fixture and must not touch Qt, settings, or perform network calls."""
+    from tests import source_index
+
+    repo_root = Path(__file__).resolve().parents[2]
+    offenders: list[str] = []
+    for path in source_index.files("tests", "test_*.py"):
+        rel = path.relative_to(repo_root).as_posix()
+        offenders.extend(_impure_warm_hooks_in_tree(source_index.tree(path), rel))
+    assert not offenders, "Impure warm_shared_caches() hook(s):\n  " + "\n  ".join(offenders)
+
+
+def test_shared_cache_and_purity_guards_follow_local_helpers() -> None:
+    """#1092 review: both guards detect indirect calls through local helpers."""
+    import ast
+
+    cache_tree = ast.parse(
+        "import functools\n"
+        "@functools.cache\n"
+        "def _heavy(): return 1\n"
+        "def _helper(): return _heavy()\n"
+        "def test_a(): assert _helper() == 1\n"
+        "def test_b(): assert _helper() == 1\n"
+    )
+    assert _undeclared_shared_caches_in_tree(cache_tree, "tests/test_x.py") == [
+        "tests/test_x.py: _heavy() called by 2 tests without warm_shared_caches()"
+    ]
+
+    impure_tree = ast.parse(
+        "def _build_button():\n"
+        "    return QPushButton('x')\n"
+        "def warm_shared_caches():\n"
+        "    _build_button()\n"
+    )
+    impure = _impure_warm_hooks_in_tree(impure_tree, "tests/test_y.py")
+    assert len(impure) == 1 and "QPushButton()" in impure[0]
+
+    aliased_tree = ast.parse(
+        "from PyQt6.QtWidgets import QPushButton as Button\n"
+        "import requests as req\n"
+        "def warm_shared_caches():\n"
+        "    Button('x')\n"
+        "    req.get('https://example.invalid')\n"
+    )
+    aliased = _impure_warm_hooks_in_tree(aliased_tree, "tests/test_z.py")
+    assert len(aliased) == 2
+    assert any("QPushButton" in msg for msg in aliased)
+    assert any("requests.get" in msg for msg in aliased)
+
+    local_alias_tree = ast.parse(
+        "def warm_shared_caches():\n"
+        "    import requests as req\n"
+        "    req.get('https://example.invalid')\n"
+    )
+    local_aliased = _impure_warm_hooks_in_tree(local_alias_tree, "tests/test_local.py")
+    assert len(local_aliased) == 1 and "requests.get" in local_aliased[0]
+
+
+def test_slow_ok_ceiling_handles_none_and_huge_int_without_raising() -> None:
+    """#1092 Round 2: ceiling=None and oversized integers are rejected cleanly."""
+    from tests.slow_test_warning import ceiling_problem
+
+    assert ceiling_problem(None) is not None
+    assert ceiling_problem(10**400) is not None
+    assert ceiling_problem(30) is None

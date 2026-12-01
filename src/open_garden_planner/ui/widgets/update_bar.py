@@ -255,6 +255,27 @@ class UpdateBar(QFrame):
         progress.canceled.connect(worker.cancel)
         worker.start()
 
+    def shutdown(self, timeout_ms: int = 100) -> None:
+        """Cancel and detach/retire any in-flight download worker on teardown."""
+        worker = self._worker
+        self._worker = None
+        if worker is None:
+            return
+        from open_garden_planner.core.worker_lifecycle import retain_worker_until_finished
+
+        worker.cancel()
+        with contextlib.suppress(TypeError, RuntimeError):
+            worker.progress.disconnect()
+        with contextlib.suppress(TypeError, RuntimeError):
+            worker.verified_ready.disconnect()
+        with contextlib.suppress(TypeError, RuntimeError):
+            worker.failed.disconnect()
+        worker.setParent(None)
+        if worker.isRunning():
+            worker.wait(timeout_ms)
+            if worker.isRunning():
+                retain_worker_until_finished(worker)
+
     def _verification_message(self, category: str) -> str:
         return {
             "origin": self.tr("The download origin is not permitted."),
