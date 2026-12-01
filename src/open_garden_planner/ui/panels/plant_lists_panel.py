@@ -34,6 +34,7 @@ from PyQt6.QtWidgets import (
 from open_garden_planner.core.object_types import ObjectType
 from open_garden_planner.core.operations import OperationRefused
 from open_garden_planner.core.plant_renderer import render_plant_pixmap
+from open_garden_planner.core.tools.refusal_messages import message_for
 from open_garden_planner.models.plant_data import PlantSpeciesData
 from open_garden_planner.models.plant_lists import (
     PlantListEntry,
@@ -457,6 +458,17 @@ class PlantListsPanel(QWidget):
                     self.tr("Could not export list: {error}").format(error=str(e)),
                 )
 
+    @staticmethod
+    def import_refusal_messages() -> dict[str, str]:
+        """The panel's text for each refusal of ``import_plant_list``
+        (``libraries.IMPORT_LIST_CODES``)."""
+        from PyQt6.QtCore import QCoreApplication
+
+        return {
+            "invalid_import": QCoreApplication.translate("PlantListsPanel", "The file is not a plant list exported by this app."),
+            "too_large": QCoreApplication.translate("PlantListsPanel", "The file is too large to be a plant list."),
+        }
+
     def _on_import_list(self) -> None:
         file_path, _ = QFileDialog.getOpenFileName(
             self,
@@ -484,7 +496,15 @@ class PlantListsPanel(QWidget):
                         name=imported.name, count=len(imported.entries)
                     ),
                 )
-            except Exception as e:
+            except OperationRefused as refused:
+                QMessageBox.warning(
+                    self,
+                    self.tr("Import Failed"),
+                    self.tr("Could not import list: {error}").format(
+                        error=message_for(self.import_refusal_messages(), refused)
+                    ),
+                )
+            except Exception as e:  # reading the file: the OS's own (localised) text
                 QMessageBox.warning(
                     self,
                     self.tr("Import Failed"),

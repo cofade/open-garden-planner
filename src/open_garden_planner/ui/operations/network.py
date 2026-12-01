@@ -135,11 +135,13 @@ def prepare_plant_search(
     return {"request": PlantSearchRequest(manager, text, count, configured)}
 
 
-def _require_species_target(ctx: OpContext, item_id: str) -> Any:
+def require_species_target(ctx: OpContext, item_id: str) -> Any:
     """The plant a species is applied to: a plant, editable, without a constraint.
 
     A species assignment resizes the plant's footprint, so it clears the same
-    constraint gate ``set_species`` and ``resize_object`` do.
+    constraint gate ``set_species`` and ``resize_object`` do. The GUI asks it before its
+    "apply the database values?" question, so a plant that cannot take the species is
+    refused before the user is asked anything (r1 review).
     """
     item = resolve_plant(ctx, item_id, "apply_online_species")
     require_unconstrained(ctx, item, item_id, "apply_online_species")
@@ -164,7 +166,7 @@ def prepare_online_species(
     )
     from open_garden_planner.services.plant_api.manager import PlantAPIManager
 
-    _require_species_target(ctx, item_id)
+    require_species_target(ctx, item_id)
     name = source.strip().lower() if isinstance(source, str) else ""
     if name not in ONLINE_PLANT_SOURCES:
         raise OperationRefused(
@@ -219,7 +221,7 @@ def apply_species_record(
         )
     if not isinstance(apply_database_size, bool):
         raise OperationRefused("not_a_bool", "apply_database_size must be true or false.")
-    item = _require_species_target(ctx, item_id)
+    item = require_species_target(ctx, item_id)
     merged = merge_calendar_data(dict(species))
     if item.metadata.get("plant_species") == merged:
         raise OperationRefused(

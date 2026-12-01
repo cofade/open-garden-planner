@@ -252,7 +252,7 @@ def resolve_image(ctx: OpContext, image_id: str) -> Any:
     )
 
 
-@operation(domain="plan_setup", effect="read", gate="open")
+@operation(domain="plan_setup", effect="read", gate="write_token")
 def list_background_images(ctx: OpContext) -> dict[str, Any]:
     """Every background image with its position, size, opacity, lock and scale."""
     return {"images": [_image_view(i) for i in _images(ctx)]}
@@ -371,6 +371,13 @@ def remove_background_image(ctx: OpContext, *, image_id: str) -> dict[str, Any]:
 # --------------------------------------------------------------------------- seasons
 
 
+def _same_path(a: Path, b: Path) -> bool:
+    """Whether two paths name the same file (case and ``..`` as the system resolves them)."""
+    if a.exists() and b.exists():
+        return a.samefile(b)
+    return a.resolve() == b.resolve()
+
+
 def _season_overview(ctx: OpContext) -> dict[str, Any]:
     pm = ctx.project_manager
     current = pm.current_file
@@ -381,7 +388,7 @@ def _season_overview(ctx: OpContext) -> dict[str, Any]:
     }
 
 
-@operation(domain="plan_setup", effect="read", gate="open")
+@operation(domain="plan_setup", effect="read", gate="write_token")
 def list_seasons(ctx: OpContext) -> dict[str, Any]:
     """This plan's season year and its linked seasons with their file paths."""
     return _season_overview(ctx)
@@ -411,16 +418,10 @@ def create_season(
         )
     if not isinstance(keep_plants, bool):
         raise OperationRefused("invalid_keep_plants", "keep_plants must be true or false.")
-    taken = {pm.season_year} | {
-        season.get("year") for season in pm.linked_seasons if isinstance(season, dict)
-    }
-    if year in taken:
-        # The link is keyed by year: a second file for a year the plan already is, or
-        # already links, would be written and never reachable (r1 review).
+    if year == pm.season_year:
         raise OperationRefused(
             "year_exists",
-            f"The plan already is, or already links, the {year} season (list_seasons shows "
-            "them). Pick another year, or open that season's file with open_plan.",
+            f"The open plan is the {year} season itself. Pick another year.",
         )
     current = pm.current_file
     if current is None:
@@ -444,6 +445,21 @@ def create_season(
         )
     if not target.parent.is_dir():
         raise OperationRefused("no_folder", f"The folder does not exist: {target.parent}")
+    linked = [
+        entry["file_path"]
+        for entry in season_entries(pm.season_year, pm.linked_seasons, current)
+        if entry["year"] == year and entry["file_path"]
+    ]
+    if linked and not any(_same_path(Path(path), target) for path in linked):
+        # The link is keyed by year: a second file for a year the plan already links
+        # would be written and never reachable (r1 review). Writing that season's own
+        # file again (the GUI's confirmed overwrite) is allowed.
+        raise OperationRefused(
+            "year_exists",
+            f"The plan already links a {year} season in another file ({Path(linked[0]).name}; "
+            "list_seasons shows it). Pick another year, or pass that file as file_path to "
+            "write it again.",
+        )
     if target.exists() and current.exists() and target.samefile(current):
         raise OperationRefused(
             "current_file",
@@ -546,6 +562,6 @@ def refusal_messages() -> dict[str, str]:
             "PlanSetup", "The season year must be between {low} and {high}"
         ).format(low=SEASON_YEAR_MIN, high=SEASON_YEAR_MAX),
         "year_exists": QCoreApplication.translate(
-            "PlanSetup", "This plan already is or already links a season of that year"
+            "PlanSetup", "This plan is, or already links, a season of that year in another file"
         ),
     }

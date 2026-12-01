@@ -462,6 +462,56 @@ def test_the_search_dialog_applies_through_the_same_operation(
     assert (plant.radius, dict(plant.metadata)) == before
 
 
+@pytest.mark.parametrize("state", ["constrained", "locked", "grouped"])
+def test_a_plant_that_cannot_take_the_species_is_refused_in_the_users_language(
+    window: GardenPlannerApp, monkeypatch: pytest.MonkeyPatch, state: str
+) -> None:
+    """r1 review: a constrained plant raised a plain ValueError past the handler's
+    ``except OperationRefused`` (the crash dialog), and the "apply database values?"
+    question came before the plant was checked. Now every such plant is refused first,
+    with translated text, and nothing changes."""
+    from open_garden_planner.models.plant_data import PlantSpeciesData
+    from open_garden_planner.ui import plant_species_assignment
+    from open_garden_planner.ui.operations.constraints import lock_object_position
+    from open_garden_planner.ui.operations.selection import group_items
+
+    plant = _plant(window)
+    plant.spacing_radius_cm = 40.0  # a conflicting override: the question would be asked
+    context = window._agent_host.op_context
+    if state == "constrained":
+        lock_object_position(context, item_id=str(plant.item_id))
+    elif state == "grouped":
+        other = CircleItem(center_x=600.0, center_y=600.0, radius=20.0,
+                           object_type=ObjectType.TREE)
+        window.canvas_scene.addItem(other)
+        group_items(context, [plant, other])
+    else:
+        layer = window.canvas_scene.active_layer
+        plant.layer_id = layer.id
+        layer.locked = True
+    depth = window.canvas_view.command_manager.undo_depth
+    asked: list[bool] = []
+    monkeypatch.setattr(plant_species_assignment, "confirm_apply_database_values",
+                        lambda _parent: asked.append(True) or True)
+    shown: list[str] = []
+    monkeypatch.setattr(window.statusBar(), "showMessage", lambda text, *_a: shown.append(text))
+    record = PlantSpeciesData(scientific_name="Malus domestica", common_name="Apple",
+                              max_spread_cm=500.0, data_source="trefle", source_id="101")
+
+    window._apply_searched_species(plant, record)
+
+    assert asked == []
+    assert window.canvas_view.command_manager.undo_depth == depth
+    assert "plant_species" not in plant.metadata
+    expected = {
+        "constrained": "geometric constraints",
+        "locked": "locked layer",
+        "grouped": "inside a group",
+    }[state]
+    assert shown and expected in shown[-1]
+    assert "_" not in shown[-1], "an agent's text (it names tools) reached the user"
+
+
 def test_the_dialog_asks_about_a_conflicting_override_before_the_operation(
     window: GardenPlannerApp, monkeypatch: pytest.MonkeyPatch
 ) -> None:

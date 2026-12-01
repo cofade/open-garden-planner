@@ -129,3 +129,137 @@ def test_an_unmapped_code_falls_back_without_raising(qtbot: Any) -> None:
     text = message_for({}, OperationRefused("brand_new", "x"))
     assert text and "brand_new" not in text
     assert refusal_code(ValueError("no code")) == NO_CODE
+
+
+# ------------------------------------------------ package 3 (r1 review): the same convention
+
+
+def _species_map() -> dict[str, str]:
+    from open_garden_planner.app.application import GardenPlannerApp
+
+    return GardenPlannerApp.species_refusal_messages()
+
+
+def _satellite_map() -> dict[str, str]:
+    from open_garden_planner.app.application import GardenPlannerApp
+
+    return GardenPlannerApp.satellite_refusal_messages()
+
+
+def _guild_template_map() -> dict[str, str]:
+    from open_garden_planner.ui.dialogs.guild_template_editor import GuildTemplateEditor
+
+    return GuildTemplateEditor.refusal_messages()
+
+
+def _plant_list_import_map() -> dict[str, str]:
+    from open_garden_planner.ui.panels.plant_lists_panel import PlantListsPanel
+
+    return PlantListsPanel.import_refusal_messages()
+
+
+def _p3_cases() -> list[tuple[str, frozenset[str], tuple[Callable[..., Any], ...],
+                              Callable[[], dict[str, str]]]]:
+    from open_garden_planner.ui.operations import guilds, libraries, network
+
+    return [
+        ("apply_species", network.APPLY_SPECIES_CODES,
+         (network.apply_species_record, network.require_species_target, resolve.resolve_plant,
+          resolve.resolve_item, resolve.require_unconstrained),
+         _species_map),
+        ("satellite", network.SATELLITE_CODES, (network.apply_satellite_background,),
+         _satellite_map),
+        ("guild_template", guilds.SAVE_TEMPLATE_CODES, (guilds.save_guild_template,),
+         _guild_template_map),
+        ("plant_list_import", libraries.IMPORT_LIST_CODES, (libraries.import_plant_list,),
+         _plant_list_import_map),
+    ]
+
+
+P3_IDS = ["apply_species", "satellite", "guild_template", "plant_list_import"]
+
+
+@pytest.mark.parametrize("index", range(len(P3_IDS)), ids=P3_IDS)
+def test_package_3_declarations_are_complete_and_mapped(index: int, qtbot: Any) -> None:
+    name, declared, functions, build = _p3_cases()[index]
+    assert literal_codes(*functions) - declared == set(), f"{name}: raised but not declared"
+    messages = build()
+    assert declared - set(messages) == set(), f"{name}: no GUI text"
+    assert all(isinstance(text, str) and text for text in messages.values())
+
+
+def test_the_file_menus_codes_have_a_text(qtbot: Any) -> None:
+    from open_garden_planner.ui.operations import files
+
+    messages = files.refusal_messages()
+    assert files.GUI_CODES - set(messages) == set()
+    assert NO_CODE in messages
+
+
+# The convention, enforced: inside ``except OperationRefused as x`` a GUI module may read
+# ``x.code`` / ``x.__cause__`` and pass ``x`` to ``message_for``, a ``*refusal*`` mapping
+# helper or a logger, nothing else.
+# ``str(x)``, an f-string or ``.format(error=x)`` would show the agent's English text,
+# which names tools, in a dialog (r1 review).
+_ALLOWED_ATTRS = {"code", "__cause__"}
+_ALLOWED_CALLS = {"message_for", "warning", "info", "debug", "error", "exception"}
+
+
+def _gui_modules() -> list[Any]:
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2] / "src" / "open_garden_planner"
+    paths = [*sorted((root / "app").glob("*.py")), *sorted((root / "ui").rglob("*.py"))]
+    return [p for p in paths if (root / "ui" / "operations") not in p.parents]
+
+
+def _leaks(source: str) -> list[int]:
+    tree = ast.parse(source)
+    parents: dict[ast.AST, ast.AST] = {}
+    for node in ast.walk(tree):
+        for child in ast.iter_child_nodes(node):
+            parents[child] = node
+    bad: list[int] = []
+    for handler in ast.walk(tree):
+        if not isinstance(handler, ast.ExceptHandler) or handler.name is None:
+            continue
+        caught = ast.unparse(handler.type) if handler.type is not None else ""
+        if "OperationRefused" not in caught:
+            continue
+        for statement in handler.body:
+            for node in ast.walk(statement):
+                if not (isinstance(node, ast.Name) and node.id == handler.name):
+                    continue
+                parent = parents.get(node)
+                if isinstance(parent, ast.Attribute) and parent.attr in _ALLOWED_ATTRS:
+                    continue
+                if isinstance(parent, ast.Call) and node in parent.args:
+                    func = parent.func
+                    called = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
+                    # ... or a mapping helper named for it (``_file_refusal_text``,
+                    # ``_report_constraint_refusal``), which reads ``.code`` itself.
+                    if called in _ALLOWED_CALLS or "refusal" in called:
+                        continue
+                bad.append(node.lineno)
+    return bad
+
+
+def test_no_gui_handler_shows_a_refusals_agent_text() -> None:
+    offenders = [
+        f"{path.name}:{line}"
+        for path in _gui_modules()
+        for line in _leaks(path.read_text(encoding="utf-8"))
+    ]
+    assert offenders == [], "GUI code shows str(refused); map refused.code with message_for"
+
+
+def test_the_guard_catches_a_leak() -> None:
+    leak = "try:\n    run()\nexcept OperationRefused as refused:\n    box.show(str(refused))\n"
+    fine = (
+        "try:\n    run()\nexcept OperationRefused as refused:\n"
+        "    logger.warning('x %s', refused)\n"
+        "    if refused.code == 'a':\n"
+        "        box.show(message_for(messages, refused))\n"
+    )
+    assert _leaks(leak) == [4]
+    assert _leaks(fine) == []

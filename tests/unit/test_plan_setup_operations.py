@@ -93,12 +93,12 @@ def _one_undo_restores(ctx: OpContext, call: Any, **params: Any) -> dict[str, An
         ("set_canvas_size", "plan_write", "write_token", "one_step"),
         ("list_guides", "read", "open", "not_undoable"),
         ("set_guides", "plan_write", "write_token", "one_step"),
-        ("list_background_images", "read", "open", "not_undoable"),
+        ("list_background_images", "read", "write_token", "not_undoable"),
         ("import_background_image", "plan_write", "write_token", "one_step"),
         ("set_background_image", "plan_write", "write_token", "one_step"),
         ("calibrate_background_image", "plan_write", "write_token", "one_step"),
         ("remove_background_image", "plan_write", "write_token", "one_step"),
-        ("list_seasons", "read", "open", "not_undoable"),
+        ("list_seasons", "read", "write_token", "not_undoable"),
         ("create_season", "file", "write_token", "not_undoable"),
         ("create_food_forest_layers", "plan_write", "write_token", "one_step"),
         ("set_permaculture_auto_assign", "plan_write", "write_token", "one_step"),
@@ -573,6 +573,9 @@ def test_create_season_refuses_the_plans_own_or_a_linked_year(
              file_path=str(tmp_path / "other_2026.ogp"))
     assert not (tmp_path / "again_2025.ogp").exists()
     assert not (tmp_path / "other_2026.ogp").exists()
+    # The linked season's own file may be written again (the GUI's confirmed overwrite).
+    ops.create_season(ctx, year=2026, file_path=str(tmp_path / "Garden_2026.ogp"),
+                      overwrite=True)
 
 
 def test_relative_paths_are_taken_from_the_plans_folder_not_the_working_folder(

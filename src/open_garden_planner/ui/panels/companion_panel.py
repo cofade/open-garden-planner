@@ -384,7 +384,7 @@ class CompanionPanel(QWidget):
             if refused.code == "not_configured":
                 self._provider_credit.setText(
                     self.tr("Permapeople credentials not configured — "
-                        "set them in Preferences → Plant APIs")
+                        "set them in Preferences → Online services")
                 )
                 self._provider_credit.setVisible(True)
             return

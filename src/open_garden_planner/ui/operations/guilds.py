@@ -70,7 +70,7 @@ def _without_paths(text: str, library: Any) -> str:
 # -- templates -------------------------------------------------------------------------
 
 
-@operation(domain="guilds", effect="read", gate="open")
+@operation(domain="guilds", effect="read", gate="write_token")
 def list_guild_templates(ctx: OpContext) -> dict[str, Any]:
     """Every guild template, bundled and the user's own, and the user files that failed."""
     library = ctx.guild_library()
@@ -91,6 +91,16 @@ def list_guild_templates(ctx: OpContext) -> dict[str, Any]:
             for name, reason in library.errors
         ],
     }
+
+
+#: The refusal codes ``save_guild_template`` raises literally; the template editor maps
+#: each to its own text (``tests/unit/test_gui_refusal_messages.py``). A
+#: ``GuildValidationError`` code cannot reach the editor: it validates the template
+#: itself before it saves.
+SAVE_TEMPLATE_CODES = frozenset({
+    "invalid_template", "bundled_template", "template_exists", "unresolved_centre",
+    "unresolved", "member_function", "save_failed",
+})
 
 
 @operation(domain="guilds", effect="app_data", gate="write_token", undo="not_undoable",
@@ -147,6 +157,8 @@ def save_guild_template(
                     f"{key!r} is not a catalogue species that records the function "
                     f"{role.function!r}; choose another suggested species for that role.",
                 )
+    # Asked BEFORE the save: afterwards a new template is in user_paths too (r1 review).
+    existed = checked.id in library.user_paths
     try:
         library.save(checked)
     except OSError as exc:
@@ -157,7 +169,7 @@ def save_guild_template(
     return {
         "action": "save_guild_template",
         "template_id": checked.id,
-        "detail": "replaced" if replace_existing and checked.id in library.user_paths else "saved",
+        "detail": "replaced" if existed else "saved",
     }
 
 

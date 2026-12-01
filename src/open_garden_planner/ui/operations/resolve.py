@@ -61,21 +61,23 @@ def resolve_read_item(ctx: OpContext, item_id: str, *, include_curves: bool = Fa
     """
     from uuid import UUID
 
+    from open_garden_planner.core.operations import OperationRefused
     from open_garden_planner.ui.canvas.items.group_item import GroupItem
 
     try:
         uuid = UUID(item_id)
     except (ValueError, TypeError) as exc:
-        raise ValueError(f"Not a valid object id: {item_id!r}") from exc
+        raise OperationRefused("invalid_id", f"Not a valid object id: {item_id!r}") from exc
     item = ctx.scene.find_item_by_id(uuid)
     if item is None and include_curves:
         item = find_curve_or_construction(ctx, uuid)
     if item is None:
-        raise ValueError(f"No object with id {item_id}")
+        raise OperationRefused("unknown_object", f"No object with id {item_id}")
     if isinstance(item.parentItem(), GroupItem):
-        raise ValueError(
+        raise OperationRefused(
+            "group_member",
             f"{item_id} is a member of a group; address the group itself "
-            "rather than an individual member."
+            "rather than an individual member.",
         )
     return item
 
@@ -198,9 +200,11 @@ def require_unique_items(
     """Refuse an operation if any target UUID occurs more than once live."""
     from collections import Counter
 
+    from open_garden_planner.core.operations import OperationRefused
+
     target_ids = {item_uuid(item) for item in items}
     if None in target_ids:
-        raise ValueError(f"{action} requires every target to have a UUID.")
+        raise OperationRefused("invalid_id", f"{action} requires every target to have a UUID.")
 
     counts: Counter[Any] = Counter()
     for candidate in document_items(ctx):
@@ -214,7 +218,8 @@ def require_unique_items(
         if count > 1
     ]
     if duplicates:
-        raise ValueError(
+        raise OperationRefused(
+            "duplicate_uuid",
             f"Cannot {action} because the document contains duplicate live "
             f"UUIDs: {', '.join(duplicates)}. Resolve the duplicate records "
             f"before continuing; {action} will not choose one arbitrarily."
@@ -334,7 +339,12 @@ def require_unconstrained(ctx: OpContext, item: Any, item_id: str, tool_name: st
     This one helper is the perimeter for every geometry-changing tool:
     move/set-position, resize/rotate, species assignment when it resizes,
     and vertex writes.
+
+    Raises ``OperationRefused`` with the code ``constrained`` (a ``ValueError``), so a
+    GUI caller maps it to its own text like every other refusal (r1 review).
     """
+    from open_garden_planner.core.operations import OperationRefused
+
     constraints = sorted(
         item_constraints(ctx, item),
         key=lambda constraint: (
@@ -353,7 +363,8 @@ def require_unconstrained(ctx: OpContext, item: Any, item_id: str, tool_name: st
         f" Its position is locked: unlock_object_position(item_id={subject!r}) frees it."
         if locked else ""
     )
-    raise ValueError(
+    raise OperationRefused(
+        "constrained",
         f"{subject} participates in geometric constraint "
         f"{first.constraint_type.name}/{first.constraint_id}{extra}; "
         f"{tool_name} does not support constrained objects. list_constraints "
@@ -371,13 +382,16 @@ def resolve_layer(ctx: OpContext, layer_id: str) -> Any:
     """
     from uuid import UUID
 
+    from open_garden_planner.core.operations import OperationRefused
+
     try:
         uuid = UUID(layer_id)
     except (ValueError, TypeError) as exc:
-        raise ValueError(f"Not a valid layer id: {layer_id!r}") from exc
+        raise OperationRefused("invalid_layer_id", f"Not a valid layer id: {layer_id!r}") from exc
     layer = ctx.scene.get_layer_by_id(uuid)
     if layer is None:
-        raise ValueError(
+        raise OperationRefused(
+            "unknown_layer",
             f"No layer with id {layer_id}. Use list_layers to see the "
             "plan's layer ids."
         )
@@ -391,9 +405,11 @@ def require_layer_name(name: str) -> str:
     them (``_on_layer_renamed``), and ids are the canonical address; this
     must not invent a stricter policy than the surface it mirrors.
     """
+    from open_garden_planner.core.operations import OperationRefused
+
     clean = name.strip() if isinstance(name, str) else ""
     if not clean:
-        raise ValueError("A layer name must contain at least one character.")
+        raise OperationRefused("empty_name", "A layer name must contain at least one character.")
     return clean
 
 
@@ -501,7 +517,10 @@ def creation_target_layer(ctx: OpContext) -> Any:
     if active_layer.locked:
         # The GUI enforces layer-lock by clearing the item interaction
         # flags, so nothing can be drawn onto a locked layer there either.
-        raise ValueError(
+        from open_garden_planner.core.operations import OperationRefused
+
+        raise OperationRefused(
+            "locked_layer",
             f"The active layer {active_layer.name!r} is locked; unlock it "
             "with set_layer_property(layer_id, locked=False) (or make "
             "another layer active) before creating objects."

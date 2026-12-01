@@ -31,24 +31,6 @@ def register(r: Registrar, providers: AgentProviders) -> None:
     """Register the guild tools on ``r``."""
 
     @r.tool(effect="read", gate="open", toolset="garden")
-    async def list_guild_templates() -> GuildTemplateListView:
-        """List every guild template, bundled and the user's own (#822).
-
-        A guild is a centre plant with member plants in rings around it, one ring per
-        role; a template is its recipe. Each template has an `id` (the `template_id`
-        insert_guild takes), a `centre` (a species key, or 'function:<function>' when any
-        species with that recorded function may be the centre), its `roles` (the function
-        each member fills, how many plants at least, the ring radius in centimetres or
-        'canopy_edge', and the suggested species keys, the first being the default) and
-        `bundled` (true for a template shipped with the app, which cannot be changed).
-        `errors` lists user template files the app could not load, with the reason.
-
-        Read-only; no token required.
-        """
-        result = await anyio.to_thread.run_sync(lambda: providers.call("list_guild_templates"))
-        return GuildTemplateListView(**result)
-
-    @r.tool(effect="read", gate="open", toolset="garden")
     async def list_guilds() -> GuildListView:
         """List every guild in the open plan (#822).
 
@@ -67,6 +49,24 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         return GuildListView(**result)
 
     if r.writes_active:
+
+        @r.tool(effect="read", gate="write_token", toolset="garden")
+        async def list_guild_templates() -> GuildTemplateListView:
+            """List every guild template, bundled and the user's own (#822).
+
+            A guild is a centre plant with member plants in rings around it, one ring per
+            role; a template is its recipe. Each template has an `id` (the `template_id`
+            insert_guild takes), a `centre` (a species key, or 'function:<function>' when any
+            species with that recorded function may be the centre), its `roles` (the function
+            each member fills, how many plants at least, the ring radius in centimetres or
+            'canopy_edge', and the suggested species keys, the first being the default) and
+            `bundled` (true for a template shipped with the app, which cannot be changed).
+            `errors` lists user template files the app could not load, with the reason.
+
+            Read-only. Needs the write token: `errors` names files on this computer.
+            """
+            result = await anyio.to_thread.run_sync(lambda: providers.call("list_guild_templates"))
+            return GuildTemplateListView(**result)
 
         @r.tool(effect="plan_write", gate="write_token", toolset="garden",
                 additive=True, idempotent=False)

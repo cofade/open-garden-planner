@@ -82,7 +82,7 @@ def test_declarations() -> None:
         "list_guild_templates", "save_guild_template", "list_guilds", "insert_guild",
         "add_to_guild", "remove_from_guild")}
     assert {n: (s.domain, s.effect, s.gate, s.undo) for n, s in specs.items()} == {
-        "list_guild_templates": ("guilds", "read", "open", "not_undoable"),
+        "list_guild_templates": ("guilds", "read", "write_token", "not_undoable"),
         "save_guild_template": ("guilds", "app_data", "write_token", "not_undoable"),
         "list_guilds": ("guilds", "read", "open", "not_undoable"),
         "insert_guild": ("guilds", "plan_write", "write_token", "one_step"),

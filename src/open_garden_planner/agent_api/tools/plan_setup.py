@@ -55,32 +55,36 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         result = await anyio.to_thread.run_sync(lambda: providers.call("list_guides"))
         return GuideList(**result)
 
-    @r.tool(effect="read", gate="open", toolset="core")
-    async def list_background_images() -> BackgroundImageList:
-        """List the plan's background images (a site photo or a scanned plan under the drawing).
-
-        Each image has its image_id (the id the background-image tools take; the object
-        tools do not see these images), its south-west corner x_cm/y_cm and size
-        width_cm/height_cm in scene centimetres (y north), opacity (0 to 1), whether it
-        is locked against dragging, and scale_factor (image pixels per cm; 1.0 until
-        calibrated). Images are listed bottom first.
-        """
-        result = await anyio.to_thread.run_sync(lambda: providers.call("list_background_images"))
-        return BackgroundImageList(**result)
-
-    @r.tool(effect="read", gate="open", toolset="garden")
-    async def list_seasons() -> SeasonList:
-        """List this plan's season year and the seasons linked to it.
-
-        A season is a separate plan file for another year, linked from the saved plan
-        (File > Manage Seasons). Each linked season has its year, the stored link, the
-        resolved file path and whether that file exists. To work in another season, open
-        its file with open_plan; create_season makes a new one.
-        """
-        result = await anyio.to_thread.run_sync(lambda: providers.call("list_seasons"))
-        return SeasonList(**result)
-
     if r.writes_active:
+
+        @r.tool(effect="read", gate="write_token", toolset="garden")
+        async def list_seasons() -> SeasonList:
+            """List this plan's season year and the seasons linked to it.
+
+            A season is a separate plan file for another year, linked from the saved plan
+            (File > Manage Seasons). Each linked season has its year, the stored link, the
+            resolved file path and whether that file exists. To work in another season, open
+            its file with open_plan; create_season makes a new one.
+
+            Needs the write token: the result holds file paths on this computer.
+            """
+            result = await anyio.to_thread.run_sync(lambda: providers.call("list_seasons"))
+            return SeasonList(**result)
+
+        @r.tool(effect="read", gate="write_token", toolset="core")
+        async def list_background_images() -> BackgroundImageList:
+            """List the plan's background images (a site photo or a scanned plan under the drawing).
+
+            Each image has its image_id (the id the background-image tools take; the object
+            tools do not see these images), its south-west corner x_cm/y_cm and size
+            width_cm/height_cm in scene centimetres (y north), opacity (0 to 1), whether it
+            is locked against dragging, and scale_factor (image pixels per cm; 1.0 until
+            calibrated). Images are listed bottom first.
+
+            Needs the write token: file_name names a file on this computer.
+            """
+            result = await anyio.to_thread.run_sync(lambda: providers.call("list_background_images"))
+            return BackgroundImageList(**result)
 
         @r.tool(effect="plan_write", gate="write_token", toolset="garden",
                 additive=False, idempotent=True)
@@ -319,8 +323,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             file_path defaults to '<plan name>_<year>.ogp' next to the saved plan.
 
             Fails if the plan has never been saved (save_plan first), if year is not a whole
-            number from 2000 to 2100, if the plan already is or already links a season of
-            that year, if file_path does not end in .ogp, its folder does not exist, it is
+            number from 2000 to 2100, if the plan is that year's season or already links
+            that year in another file, if file_path does not end in .ogp, its folder does not exist, it is
             the plan's own file, or it already exists.
 
             Args:

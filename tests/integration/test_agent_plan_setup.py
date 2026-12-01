@@ -700,9 +700,10 @@ def test_the_write_tools_are_absent_without_the_token_and_the_reads_stay(
         _run(server, body, qtbot)
     finally:
         server.stop()
-    assert {"get_garden_location", "list_guides", "list_background_images",
-            "list_seasons"} <= names["tools"]
+    assert {"get_garden_location", "list_guides"} <= names["tools"]
+    # A read that names files on this computer needs the token (r1 review, §8.19).
     assert not names["tools"] & {
+        "list_background_images", "list_seasons",
         "set_garden_location", "clear_garden_location", "set_canvas_size", "set_guides",
         "import_background_image", "set_background_image", "calibrate_background_image",
         "remove_background_image", "create_season", "create_food_forest_layers",

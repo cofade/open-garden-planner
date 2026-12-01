@@ -22,6 +22,7 @@ from PyQt6.QtWidgets import (
 )
 
 from open_garden_planner.core.operations import OperationRefused
+from open_garden_planner.core.tools.refusal_messages import message_for
 from open_garden_planner.core.unit_preference import active_unit_system
 from open_garden_planner.core.units import UnitSystem
 from open_garden_planner.models.guild import GuildTemplate
@@ -186,15 +187,26 @@ class GuildTemplateEditor(QDialog):
             "centre": self.centre_combo.currentData(), "roles": roles, "license": self.license_edit.text(),
             "attribution": self.attribution_edit.text(), "sources": self.sources_edit.toPlainText().splitlines()})
 
-    def _refusal_text(self, refused: OperationRefused) -> str:
-        """The dialog's own words for what ``save_guild_template`` refused."""
-        if refused.code == "template_exists":
-            return self.tr("Choose a new ID; this template already exists.")
-        if refused.code == "unresolved_centre":
-            return self.tr("Centre species is unresolved")
-        if refused.code in ("unresolved", "member_function"):
-            return self.tr("Replace unresolved or function-ineligible suggested species")
-        return str(refused)
+    @staticmethod
+    def refusal_messages() -> dict[str, str]:
+        """The dialog's own words for each code ``save_guild_template`` refuses with
+        (``guilds.SAVE_TEMPLATE_CODES``); an unknown code gets ``message_for``'s generic
+        sentence, never the agent's English text (r1 review)."""
+        from PyQt6.QtCore import QCoreApplication
+
+        ineligible = QCoreApplication.translate("GuildTemplateEditor", "Replace unresolved or function-ineligible suggested species")
+        return {
+            "template_exists": QCoreApplication.translate("GuildTemplateEditor", "Choose a new ID; this template already exists."),
+            "unresolved_centre": QCoreApplication.translate("GuildTemplateEditor", "Centre species is unresolved"),
+            "unresolved": ineligible,
+            "member_function": ineligible,
+            "bundled_template": QCoreApplication.translate(
+                "GuildTemplateEditor",
+                "A bundled template cannot be changed; save it under a new ID."
+            ),
+            "invalid_template": QCoreApplication.translate("GuildTemplateEditor", "The template is not valid."),
+            "save_failed": QCoreApplication.translate("GuildTemplateEditor", "The template file could not be written."),
+        }
 
     def save(self) -> None:
         if self.readonly:
@@ -210,7 +222,12 @@ class GuildTemplateEditor(QDialog):
                     replace_existing=self.original is not None and not self.duplicate,
                 )
             except OperationRefused as refused:
-                raise ValueError(self._refusal_text(refused)) from None
+                self.validation_label.setText(
+                    self.tr("Template could not be saved: {error}").format(
+                        error=message_for(self.refusal_messages(), refused)
+                    )
+                )
+                return
             self.saved_template = template
         except Exception as error:
             self.validation_label.setText(self.tr("Template could not be saved: {error}").format(error=guild_error_message(error)))

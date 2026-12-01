@@ -485,6 +485,11 @@ def set_favorite(
             "detail": "favourite" if result else "not a favourite"}
 
 
+#: The refusal codes ``import_plant_list`` raises; the Plant Lists panel maps each to its
+#: own text (``tests/unit/test_gui_refusal_messages.py``).
+IMPORT_LIST_CODES = frozenset({"invalid_import", "too_large"})
+
+
 @operation(domain="libraries", effect="app_data", gate="write_token", undo="not_undoable",
            reason=APP_DATA_REASON)
 def import_plant_list(ctx: OpContext, *, json_text: str) -> dict[str, Any]:

@@ -47,6 +47,7 @@ from open_garden_planner.core import (
     calculate_area_and_perimeter,
 )
 from open_garden_planner.core.i18n import format_decimal, format_trimmed, list_separator
+from open_garden_planner.core.operations import OperationRefused
 from open_garden_planner.core.measurement_display import area_text, length_text
 from open_garden_planner.core.plan_time import plan_now, plan_timezone
 from open_garden_planner.core.plant_renderer import is_plant_type
@@ -3438,8 +3439,13 @@ class GardenPlannerApp(QMainWindow):
                     force=True,
                     garden_year=dialog.garden_year,
                 )
-            except ValueError as error:
-                QMessageBox.critical(self, self.tr("Error"), str(error))
+            except ValueError as error:  # an OperationRefused, or a plain check's ValueError
+                from open_garden_planner.core.tools.refusal_messages import message_for
+                from open_garden_planner.ui.operations.files import refusal_messages
+
+                QMessageBox.critical(
+                    self, self.tr("Error"), message_for(refusal_messages(), error)
+                )
 
     def _new_project_document(
         self,
@@ -3567,6 +3573,15 @@ class GardenPlannerApp(QMainWindow):
                         width=length_text(width_m * 100), height=length_text(height_m * 100)
                     )
                 )
+
+    @staticmethod
+    def _file_refusal_text(refused: OperationRefused) -> str:
+        """The translated text of a File-menu operation's refusal (never the agent's
+        English sentence, which names tools; r1 review)."""
+        from open_garden_planner.core.tools.refusal_messages import message_for
+        from open_garden_planner.ui.operations.files import refusal_messages
+
+        return message_for(refusal_messages(), refused)
 
     def _run_plan_setup(self, operation: Any, **params: Any) -> bool:
         """Run a plan-setup operation for a dialog's answer (#833); ``True`` when it ran.
@@ -3862,16 +3877,29 @@ class GardenPlannerApp(QMainWindow):
             return
         from open_garden_planner.ui.operations.files import new_plan_from_template
 
+        from open_garden_planner.core.operations import OperationRefused
+
         try:
             # The question was asked above; its answer is force (the same operation as
             # the agent's new_plan_from_template).
             new_plan_from_template(self._agent_host.op_context, file_path=file_path, force=True)
-        except Exception as error:
+        except OperationRefused as refused:
+            from open_garden_planner.core.tools.refusal_messages import message_for
+            from open_garden_planner.ui.operations.files import refusal_messages
+
             # A plan that could not be read keeps its own translated explanation.
-            cause = error.__cause__ if isinstance(error.__cause__, Exception) else error
+            cause = refused.__cause__
+            shown = (
+                self._plan_error_message(cause)
+                if refused.code == "not_a_plan" and isinstance(cause, Exception)
+                else message_for(refusal_messages(), refused)
+            )
+            QMessageBox.critical(self, self.tr("Error"),
+                                 self.tr("Failed to open file:\n{error}").format(error=shown))
+        except Exception as error:
             QMessageBox.critical(self, self.tr("Error"),
                                  self.tr("Failed to open file:\n{error}").format(
-                                     error=self._plan_error_message(cause)))
+                                     error=self._plan_error_message(error)))
 
     def _on_new_from_example(self) -> None:
         from PyQt6.QtWidgets import QDialog, QVBoxLayout
@@ -3922,16 +3950,20 @@ class GardenPlannerApp(QMainWindow):
         if path:
             from open_garden_planner.ui.operations.files import save_plan_as_template
 
+            from open_garden_planner.core.operations import OperationRefused
+            from open_garden_planner.core.tools.refusal_messages import message_for
+            from open_garden_planner.ui.operations.files import refusal_messages
+
             try:
                 save_plan_as_template(self._agent_host.op_context, file_path=path)
-            except Exception as error:
-                if getattr(error, "code", None) == "template_target":
-                    shown = QCoreApplication.translate(
-                        "ProjectManager",
-                        "Choose a template filename outside the current project and bundled examples.",
-                    )
-                else:
-                    shown = self._plan_error_message(error)
+            except OperationRefused as refused:
+                # A failed write keeps the plan error's own translated explanation.
+                cause = refused.__cause__
+                shown = (
+                    self._plan_error_message(cause)
+                    if refused.code == "write_failed" and isinstance(cause, Exception)
+                    else message_for(refusal_messages(), refused)
+                )
                 QMessageBox.critical(self, self.tr("Error"),
                                      self.tr("Failed to save file:\n{error}").format(error=shown))
 
@@ -4032,6 +4064,12 @@ class GardenPlannerApp(QMainWindow):
             )
         except ExportCanceled:
             return
+        except OperationRefused as refused:
+            QMessageBox.critical(
+                self, self.tr("Export Error"), self.tr("Failed to export PNG:\n{error}").format(
+                    error=self._file_refusal_text(refused)
+                )
+            )
         except Exception as e:
             QMessageBox.critical(self, self.tr("Export Error"), self.tr("Failed to export PNG:\n{error}").format(error=e))
 
@@ -4067,6 +4105,12 @@ class GardenPlannerApp(QMainWindow):
             )
         except ExportCanceled:
             return
+        except OperationRefused as refused:
+            QMessageBox.critical(
+                self, self.tr("Export Error"), self.tr("Failed to export SVG:\n{error}").format(
+                    error=self._file_refusal_text(refused)
+                )
+            )
         except Exception as e:
             QMessageBox.critical(self, self.tr("Export Error"), self.tr("Failed to export SVG:\n{error}").format(error=e))
 
@@ -4105,6 +4149,14 @@ class GardenPlannerApp(QMainWindow):
                 )
             self.statusBar().showMessage(
                 self.tr("Exported {count} plant(s) to: {path}").format(count=count, path=written_path)
+            )
+        except OperationRefused as refused:
+            QMessageBox.critical(
+                self,
+                self.tr("Export Error"),
+                self.tr("Failed to export plant list:\n{error}").format(
+                    error=self._file_refusal_text(refused)
+                ),
             )
         except Exception as e:
             QMessageBox.critical(
@@ -4151,8 +4203,10 @@ class GardenPlannerApp(QMainWindow):
 
     def _on_import_dxf(self) -> None:
         """Handle Import DXF action."""
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.core.tools.refusal_messages import message_for
         from open_garden_planner.ui.dialogs.dxf_import_dialog import DxfImportDialog
-        from open_garden_planner.ui.operations.files import import_dxf
+        from open_garden_planner.ui.operations.files import import_dxf, refusal_messages
 
         file_path, _ = QFileDialog.getOpenFileName(
             self,
@@ -4174,8 +4228,8 @@ class GardenPlannerApp(QMainWindow):
                 scale_factor=dialog.scale_factor,
                 layers=dialog.selected_layers,
             )
-        except ValueError as error:
-            if getattr(error, "code", None) in ("nothing_importable", "no_layers_selected"):
+        except OperationRefused as refused:
+            if refused.code in ("nothing_importable", "no_layers_selected"):
                 QMessageBox.information(
                     self,
                     self.tr("Nothing Imported"),
@@ -4183,7 +4237,9 @@ class GardenPlannerApp(QMainWindow):
                 )
                 return
             QMessageBox.critical(
-                self, self.tr("Import Error"), self.tr("Failed to import DXF:\n{error}").format(error=error)
+                self, self.tr("Import Error"), self.tr("Failed to import DXF:\n{error}").format(
+                    error=message_for(refusal_messages(), refused)
+                )
             )
             return
 
@@ -4217,6 +4273,14 @@ class GardenPlannerApp(QMainWindow):
             written = export_dxf(self._agent_host.op_context, file_path=str(file_path_obj))
             self.statusBar().showMessage(
                 self.tr("Exported: {path}").format(path=written["file_path"])
+            )
+        except OperationRefused as refused:
+            QMessageBox.critical(
+                self,
+                self.tr("Export Error"),
+                self.tr("Failed to export DXF:\n{error}").format(
+                    error=self._file_refusal_text(refused)
+                ),
             )
         except Exception as e:
             QMessageBox.critical(
@@ -4294,6 +4358,14 @@ class GardenPlannerApp(QMainWindow):
             )
         except ExportCanceled:
             return
+        except OperationRefused as refused:
+            QMessageBox.critical(
+                self,
+                self.tr("Export Error"),
+                self.tr("Failed to export PDF report:\n{error}").format(
+                    error=self._file_refusal_text(refused)
+                ),
+            )
         except Exception as e:
             QMessageBox.critical(
                 self,
@@ -6092,8 +6164,11 @@ class GardenPlannerApp(QMainWindow):
                 insert_guild(self._agent_host.op_context, **dialog.request)
             except OperationRefused as refused:
                 # The dialog checked the same answers a moment ago: a refusal means the
-                # plan changed under it. Never raise inside a Qt slot.
+                # plan changed under it (an agent's edit). Said, never raised in a slot.
                 logger.warning("Guild not inserted: %s", refused)
+                self._show_status_message(
+                    self.tr("The guild was not inserted; the plan changed meanwhile"), 5000
+                )
                 return
             self._update_companion_panel()
 
@@ -6134,6 +6209,25 @@ class GardenPlannerApp(QMainWindow):
                         5000,
                     )
 
+    @staticmethod
+    def species_refusal_messages() -> dict[str, str]:
+        """The status text Search Plant Database shows for each refusal of its apply
+        (``network.APPLY_SPECIES_CODES``)."""
+        from PyQt6.QtCore import QCoreApplication
+
+        from open_garden_planner.core.tools.refusal_messages import common_messages
+
+        return {
+            **common_messages(),
+            "not_a_plant": QCoreApplication.translate(
+                "GardenPlannerApp",
+                "Select a plant object (tree, shrub, or perennial) to assign species data"
+            ),
+            "unchanged": QCoreApplication.translate("GardenPlannerApp", "The plant already has this species data"),
+            "invalid_species": QCoreApplication.translate("GardenPlannerApp", "The species record is incomplete"),
+            "not_a_bool": QCoreApplication.translate("GardenPlannerApp", "The species record is incomplete"),
+        }
+
     def _apply_searched_species(self, plant_item: Any, plant_data: Any) -> None:
         """Give the selected plant the species the search dialog returned (#834).
 
@@ -6143,42 +6237,37 @@ class GardenPlannerApp(QMainWindow):
         The question about a conflicting manual spacing override is asked here, before
         the operation, and its answer is the operation's ``apply_database_size``.
         """
-        from open_garden_planner.core.operations import OperationRefused
-        from open_garden_planner.core.tools.refusal_messages import (
-            common_messages,
-            message_for,
-        )
+        from open_garden_planner.core.tools.refusal_messages import message_for
         from open_garden_planner.services.bundled_species_db import merge_calendar_data
-        from open_garden_planner.ui.operations.network import apply_species_record
+        from open_garden_planner.ui.operations.network import (
+            apply_species_record,
+            require_species_target,
+        )
         from open_garden_planner.ui.plant_species_assignment import (
             confirm_apply_database_values,
             species_override_conflicts,
         )
 
+        context = self._agent_host.op_context
+        item_id = str(plant_item.item_id)
         record = plant_data.to_dict()
-        apply_database_size = True
-        if species_override_conflicts(plant_item, merge_calendar_data(dict(record))):
-            apply_database_size = confirm_apply_database_values(self)
         try:
+            # A locked, grouped or constrained plant is refused BEFORE the question
+            # below: asking first and refusing after would waste the user's answer.
+            require_species_target(context, item_id)
+            apply_database_size = True
+            if species_override_conflicts(plant_item, merge_calendar_data(dict(record))):
+                apply_database_size = confirm_apply_database_values(self)
             apply_species_record(
-                self._agent_host.op_context,
-                item_id=str(plant_item.item_id),
+                context,
+                item_id=item_id,
                 species=record,
                 apply_database_size=apply_database_size,
             )
         except OperationRefused as refused:
-            messages = {
-                **common_messages(),
-                "not_a_plant": self.tr(
-                    "Select a plant object (tree, shrub, or perennial) to assign species data"
-                ),
-                "unchanged": self.tr("The plant already has this species data"),
-                "invalid_species": self.tr("The species record is incomplete"),
-                "not_a_bool": self.tr("The species record is incomplete"),
-            }
             status = self.statusBar()
             if status is not None:
-                status.showMessage(message_for(messages, refused), 5000)
+                status.showMessage(message_for(self.species_refusal_messages(), refused), 5000)
             return
         self._update_plant_database_panel()
         self.statusBar().showMessage(
@@ -6500,18 +6589,24 @@ class GardenPlannerApp(QMainWindow):
                 return
             self.statusBar().showMessage(self.tr("Imported: {path}").format(path=file_path))
 
-    def satellite_refusal_messages(self) -> dict[str, str]:
+    @staticmethod
+    def satellite_refusal_messages() -> dict[str, str]:
         """The text File > Load Satellite Background shows for each refusal of its apply
         (``network.SATELLITE_CODES``)."""
+        from PyQt6.QtCore import QCoreApplication
+
         return {
-            "invalid_image": self.tr(
+            "invalid_image": QCoreApplication.translate(
+                "GardenPlannerApp",
                 "The fetched satellite picture could not be loaded; nothing changed."
             ),
-            "invalid_area_size": self.tr(
+            "invalid_area_size": QCoreApplication.translate(
+                "GardenPlannerApp",
                 "The fetched picture is larger than a plan's canvas can be; nothing "
                 "changed. Choose a smaller area."
             ),
-            "plan_changed": self.tr(
+            "plan_changed": QCoreApplication.translate(
+                "GardenPlannerApp",
                 "Another plan was opened while the picture was fetched; nothing changed."
             ),
         }

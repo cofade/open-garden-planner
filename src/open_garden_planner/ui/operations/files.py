@@ -35,6 +35,7 @@ from open_garden_planner.services.agent.exports import (
     export_svg_file,
     resolve_export_path,
     resolve_input_path,
+    resolve_plan_relative,
     save_plan_file,
     validate_open_plan,
 )
@@ -634,10 +635,14 @@ def new_plan_from_template(ctx: OpContext, *, file_path: str, force: bool = Fals
     """
     ctx.flush_pending_panel_edits()
     try:
-        # The input resolver's base folder (the plan's, never the working folder),
-        # then the plan checks (.ogp, a file) open_plan makes too.
-        located = resolve_input_path(file_path, project_manager=ctx.project_manager)
-        resolved = validate_open_plan(str(located))
+        # The input resolver's base folder (the plan's, never the working folder), then
+        # the plan checks (exists, .ogp, a file) and their text that open_plan has too.
+        located = (
+            resolve_plan_relative(file_path.strip(), project_manager=ctx.project_manager)
+            if isinstance(file_path, str) and file_path.strip()
+            else file_path
+        )
+        resolved = validate_open_plan(str(located) if located else "")
     except ValueError as error:
         raise OperationRefused("bad_template_path", str(error)) from None
     if ctx.project_manager.is_dirty and not force:
@@ -696,3 +701,64 @@ def clear_recent_plans(ctx: OpContext) -> dict[str, Any]:  # noqa: ARG001  (app-
         raise OperationRefused("already_empty", "The recent list is already empty.")
     settings.clear_recent_files()
     return {"cleared_count": count}
+
+
+# ---------------------------------------------------------------------------
+# The GUI's text for a refusal (r1 review): the File menu never shows an agent's text
+# ---------------------------------------------------------------------------
+
+#: The refusal codes a File-menu handler can meet (the dialogs check the rest first).
+GUI_CODES = frozenset({
+    "garden_year_out_of_range", "bad_path", "width_out_of_range", "dpi_out_of_range",
+    "too_many_pixels", "path_required", "no_such_file", "unreadable_dxf",
+    "nothing_importable", "no_layers_selected", "unknown_layer", "scale_out_of_range",
+    "template_target", "write_failed", "bad_template_path", "not_a_plan",
+    "unsaved_changes",
+})
+
+
+def refusal_messages() -> dict[str, str]:
+    """The translated text for each refusal code a File-menu handler meets, plus the
+    shared codes (a plain ``ValueError`` from a check is ``NO_CODE``)."""
+    from PyQt6.QtCore import QCoreApplication
+
+    from open_garden_planner.core.tools.refusal_messages import common_messages
+
+    translate = QCoreApplication.translate
+    nothing = translate("FileActions", "No supported entities found in the selected layers.")
+    return {
+        **common_messages(),
+        "garden_year_out_of_range": translate(
+            "FileActions", "The garden year must be between {low} and {high}"
+        ).format(low=GARDEN_YEAR_RANGE[0], high=GARDEN_YEAR_RANGE[1]),
+        "bad_path": translate("FileActions", "The folder does not exist"),
+        "width_out_of_range": translate(
+            "FileActions", "The output width is outside the range the export allows"
+        ),
+        "dpi_out_of_range": translate(
+            "FileActions", "The resolution is outside the range the export allows"
+        ),
+        "too_many_pixels": translate(
+            "FileActions",
+            "The picture would be too large to draw; lower the resolution or the width",
+        ),
+        "path_required": translate("FileActions", "No file was chosen"),
+        "no_such_file": translate("FileActions", "The file no longer exists"),
+        "unreadable_dxf": translate("FileActions", "The file could not be read as a DXF drawing"),
+        "nothing_importable": nothing,
+        "no_layers_selected": nothing,
+        "unknown_layer": translate("FileActions", "A selected layer is not in the file"),
+        "scale_out_of_range": translate(
+            "FileActions", "The scale factor is outside the range the import allows"
+        ),
+        "template_target": translate(
+            "ProjectManager",
+            "Choose a template filename outside the current project and bundled examples.",
+        ),
+        "write_failed": translate("FileActions", "The file could not be written"),
+        "bad_template_path": translate(
+            "FileActions", "The file is not a garden plan (.ogp) or no longer exists"
+        ),
+        "not_a_plan": translate("FileActions", "The file could not be opened as a plan"),
+        "unsaved_changes": translate("FileActions", "The open plan has unsaved changes"),
+    }
