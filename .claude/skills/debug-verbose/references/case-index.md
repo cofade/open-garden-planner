@@ -299,3 +299,4 @@
 | Case study: an ungrouped member was freed with the dropped command (#1095) | [Read](300-case-study-ungrouped-member-freed-with-the-dropped-command-1095.md) |
 | Case study: a plant that could not touch the fence — spacing ring in the canvas clamp (#1044, 2026-11-29) | [Read](301-case-study-plant-keepout-canvas-clamp-1044.md) |
 | Case study: a collection deleted the test's view inside pytest-qt's teardown processEvents (package 2 of #810, 2026-12-01) | [Read](302-case-study-gc-deleted-the-view-inside-teardown-processevents.md) |
+| Case study: a render driver died reading its own photo — a temporary QImage freed under `asstring` (#835, 2026-12-01) | [Read](303-case-study-a-temporary-qimage-freed-under-asstring-835.md) |

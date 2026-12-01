@@ -41,6 +41,10 @@ from open_garden_planner.ui.operations import plan_setup as _plan_setup_operatio
 from open_garden_planner.ui.operations import properties as _property_operations  # noqa: F401
 from open_garden_planner.ui.operations import render as _render_operations  # noqa: F401
 from open_garden_planner.ui.operations import selection as _selection_operations  # noqa: F401
+from open_garden_planner.ui.operations import settings as _settings_operations  # noqa: F401
+from open_garden_planner.ui.operations import sun_clock as _sun_clock_operations  # noqa: F401
+from open_garden_planner.ui.operations import view3d as _view3d_operations  # noqa: F401
+from open_garden_planner.ui.operations import view_state as _view_state_operations  # noqa: F401
 from open_garden_planner.ui.operations.context import OpContext
 
 # Re-exported for GardenPlannerApp's imports (moved to ui/operations/garden.py).
@@ -281,7 +285,7 @@ class AgentHost:
         item_deltas: list[tuple[Any, Any]],
         item_id: str,
         tool_name: str,
-    ) -> None:
+    ) -> set[Any]:
         return objects.preflight_object_move(self.op_context, item_deltas, item_id, tool_name)
 
 
@@ -707,15 +711,6 @@ class AgentHost:
 
     def _agent_linked_roof_ridge(self, item: Any) -> list[Any]:
         return resolve.linked_roof_ridge(item)
-
-
-    def _agent_require_unconstrained(
-        self,
-        item: Any,
-        item_id: str,
-        tool_name: str,
-    ) -> None:
-        return resolve.require_unconstrained(self.op_context, item, item_id, tool_name)
 
 
     def _agent_resize_object(

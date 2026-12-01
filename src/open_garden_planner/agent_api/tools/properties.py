@@ -87,12 +87,15 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             (path_fence_style) also sets the line's colour and width; stroke
             values in the same call are applied on top of the preset.
 
+            A member of a group (its id is in get_object(group, raw=True)'s
+            children) takes its own properties, as in the app's drill-down; its
+            layer stays its group's.
+
             The whole call is refused, and nothing changes, if any object lacks
             any of the keys, any value is invalid or out of range, nothing would
             change, or an object is on a locked layer (unlock it with
-            set_layer_property(layer_id, locked=False)), is a journal pin or is
-            a member of a group (address the group). One Ctrl+Z (or the undo
-            tool) undoes the whole call, for every object.
+            set_layer_property(layer_id, locked=False)) or is a journal pin.
+            One Ctrl+Z (or the undo tool) undoes the whole call, for every object.
 
             Args:
                 item_ids: The objects' stable UUIDs (from list_objects/get_object).

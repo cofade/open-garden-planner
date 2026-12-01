@@ -534,16 +534,19 @@ def _resize_geometry(
     circle_bookkeeping = is_round_like(item)
     rotation = float(item.rotation())
 
+    # The anchor is solved in the item's PARENT frame, the frame ``pos()`` lives in: the
+    # scene for a top-level item, its group's frame for a group member. Solving a
+    # member in scene coordinates displaced it by its group's offset and turn (#825).
     if keep_center:
-        # Pin the item's CURRENT scene centre; the new rect's centre goes there.
-        scene_anchor = item.mapToScene(item.rect().center())  # type: ignore[attr-defined]
+        # Pin the item's CURRENT centre; the new rect's centre goes there.
+        scene_anchor = item.mapToParent(item.rect().center())  # type: ignore[attr-defined]
         local_anchor = new_rect.center()
     else:
-        # Pin the item's current top-left in scene space to the new rect's
-        # top-left, which leaves pos untouched at rotation 0 and keeps the
-        # rotated case coherent instead of accidentally correct.
+        # Pin the item's current top-left to the new rect's top-left, which
+        # leaves pos untouched at rotation 0 and keeps the rotated case
+        # coherent instead of accidentally correct.
         old_rect: QRectF = item.rect()  # type: ignore[attr-defined]
-        scene_anchor = item.mapToScene(old_rect.topLeft())
+        scene_anchor = item.mapToParent(old_rect.topLeft())
         local_anchor = new_rect.topLeft()
 
     pos = anchored_position(new_rect, rotation, scene_anchor, local_anchor)

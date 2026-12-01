@@ -13,6 +13,7 @@ from PyQt6.QtWidgets import QMenu, QToolButton, QWidget
 from open_garden_planner.core.measurements import format_length
 from open_garden_planner.core.scene3d.drape import DRAPE_LIFT_CM
 from open_garden_planner.core.scene3d.pick_oracle import perspective_ray
+from open_garden_planner.ui.operations.binding import bind_action, bind_signal
 from open_garden_planner.ui.sun_exposure_text import sun_requirement_label
 
 from .analysis_modes import JUMP_YEARS, DrapeMode
@@ -51,7 +52,17 @@ class WorkspaceAnalysisCoordinator:
         say_notice: Callable[[str, str], None],
         parent_widget: QWidget,
         get_north: Callable[[], float] | None = None,
+        operate: Callable[..., Any] | None = None,
+        date_wanted: Callable[[], None] | None = None,
     ) -> None:
+        #: A growth jump is about to move the plan date: whatever else plays the date (the
+        #: sun toolbar's year animation) must stop, or its next tick ends the jump
+        #: (``GrowthJump._on_date``, #824/#835 review r6). None: nothing else plays it.
+        self._date_wanted = date_wanted or (lambda: None)
+        #: The workspace's way to an operation (``Workspace._run_operation``, #835): every
+        #: action of the Analyze menu runs the operation the agent's tool runs. None: a
+        #: coordinator built on its own, whose actions do nothing.
+        self._operate = operate or (lambda _name, **_params: None)
         self._get_host = get_host
         self._get_controller = get_controller
         self._get_clock = get_clock
@@ -92,50 +103,75 @@ class WorkspaceAnalysisCoordinator:
             (DrapeMode.SUN_HOURS, QCoreApplication.translate("Workspace", "Hours of Sun on the Ground"),
              QCoreApplication.translate("Workspace", "Lay the hours-of-sun map on the 3D ground; click the ground to read it")),
         ):
-            action = QAction(text, self._parent)
+            action = bind_action(
+                text, op="set_3d_analysis", parent=self._parent,
+                triggered=lambda _checked=False, m=mode: self._on_analysis_action(
+                    ground_overlay=m.value))
             action.setCheckable(True)
             action.setStatusTip(tip)
-            action.triggered.connect(lambda _checked=False, m=mode: self.set_drape_mode(m))
             self._drape_group.addAction(action)
             self._drape_actions[mode] = action
         self._drape_actions[DrapeMode.NONE].setChecked(True)
 
-        self._sun_path_action = QAction(QCoreApplication.translate("Workspace", "Sun Path and Compass"), self._parent)
+        self._sun_path_action = bind_action(
+            QCoreApplication.translate("Workspace", "Sun Path and Compass"),
+            op="set_3d_analysis", parent=self._parent)
         self._sun_path_action.setCheckable(True)
         self._sun_path_action.setStatusTip(
             QCoreApplication.translate("Workspace", "Show where the sun goes today, at both solstices and at the equinox, and a compass")
         )
-        self._sun_path_action.triggered.connect(
-            lambda checked=False: self.set_sun_path_visible(bool(checked))
+        bind_signal(
+            self._sun_path_action.triggered,
+            lambda checked=False: self._on_analysis_action(sun_path=bool(checked)),
+            op="set_3d_analysis",
         )
 
-        self._sweep_action = QAction(QCoreApplication.translate("Workspace", "Sweep the Day"), self._parent)
+        self._sweep_action = bind_action(
+            QCoreApplication.translate("Workspace", "Sweep the Day"),
+            op="set_3d_analysis", parent=self._parent)
         self._sweep_action.setCheckable(True)
         self._sweep_action.setStatusTip(
             QCoreApplication.translate("Workspace", "Play the plan date from sunrise to sunset and watch the hours of sun add up")
         )
-        self._sweep_action.triggered.connect(lambda checked=False: self.set_sweeping(bool(checked)))
+        bind_signal(
+            self._sweep_action.triggered,
+            lambda checked=False: self._on_analysis_action(sweep_day=bool(checked)),
+            op="set_3d_analysis")
 
-        self._cutaway_action = QAction(QCoreApplication.translate("Workspace", "Cutaway"), self._parent)
+        self._cutaway_action = bind_action(
+            QCoreApplication.translate("Workspace", "Cutaway"),
+            op="set_3d_analysis", parent=self._parent)
         self._cutaway_action.setCheckable(True)
         self._cutaway_action.setStatusTip(
             QCoreApplication.translate("Workspace", "Take the roofs off and let what stands in front of the selection fade")
         )
-        self._cutaway_action.triggered.connect(lambda checked=False: self.set_cutaway(bool(checked)))
+        bind_signal(
+            self._cutaway_action.triggered,
+            lambda checked=False: self._on_analysis_action(cutaway=bool(checked)),
+            op="set_3d_analysis")
 
         texts = {1: QCoreApplication.translate("Workspace", "+1 Year"), 3: QCoreApplication.translate("Workspace", "+3 Years"), 10: QCoreApplication.translate("Workspace", "+10 Years")}
         self._jump_actions: dict[int, QAction] = {}
         for years in JUMP_YEARS:
-            action = QAction(texts[years], self._parent)
+            action = bind_action(
+                texts[years], op="set_3d_years_ahead", parent=self._parent,
+                triggered=lambda _checked=False, y=years: self._operate(
+                    "set_3d_years_ahead", years=y))
             action.setStatusTip(QCoreApplication.translate("Workspace", "Move the plan date forward and compare before and after"))
-            action.triggered.connect(lambda _checked=False, y=years: self.jump_years(y))
             self._jump_actions[years] = action
 
-        self._back_action = QAction(QCoreApplication.translate("Workspace", "Back to the Starting Date"), self._parent)
-        self._back_action.triggered.connect(lambda _checked=False: self.growth_back())
+        self._back_action = bind_action(
+            QCoreApplication.translate("Workspace", "Back to the Starting Date"),
+            op="set_3d_years_ahead", parent=self._parent,
+            triggered=lambda _checked=False: self._operate("set_3d_years_ahead", years=0))
 
         for action in self.analysis_actions():
             action.setEnabled(False)
+
+    def _on_analysis_action(self, **params: Any) -> None:
+        """A switch of the Analyze menu: the operation, then the actions say what is."""
+        self._operate("set_3d_analysis", **params)
+        self.sync_actions()   # a refusal leaves every switch as it was
 
     def analysis_actions(self) -> list[QAction]:
         return [
@@ -347,6 +383,7 @@ class WorkspaceAnalysisCoordinator:
             return
         if self._analysis is not None:
             self._analysis.stop_sweep()
+        self._date_wanted()   # the toolbar's year animation too, as the sweep
         before = self._wipe.wipe.after_image() if self._wipe.is_shown() and self._wipe.wipe is not None else None
         self._wipe.close_wipe()
         self._jump.jump(years, before)

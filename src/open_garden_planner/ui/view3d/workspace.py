@@ -110,6 +110,7 @@ from open_garden_planner.core.measurement_display import length_text
 from open_garden_planner.core.phenology import plan_latitude, seasonal_ground_tint
 from open_garden_planner.core.plain_text import clip_text, log_text
 from open_garden_planner.core.scene3d.camera import FOV_DEG, OrbitCamera
+from open_garden_planner.ui.operations.binding import bind_action, bind_signal
 from open_garden_planner.ui.sim_clock_subscription import connect_qobject
 from open_garden_planner.ui.units_notifier import units_notifier
 
@@ -129,6 +130,7 @@ from .workspace_protocols import (
     ShadowsSource,
     SunHoursSource,
 )
+from .workspace_recording import RecordingNotice
 from .workspace_selection import WorkspaceSelectionCoordinator
 from .workspace_walk import WorkspaceWalkCoordinator
 from .workspace_wipe import WorkspaceWipeCoordinator
@@ -451,6 +453,13 @@ class Workspace(QWidget):
     #: the 2D window may be held meanwhile - and "" once it is ready (the window shows
     #: it in its status bar, painted before the work starts).
     agent_notice = pyqtSignal(str)
+    #: #835 review: what the owner is told in the window's status bar about a camera tour
+    #: that records a file - it waits while the 3D view is hidden, or a control was
+    #: refused because of it - and "" once that is over (the window clears its own line).
+    recording_status = pyqtSignal(str)
+    #: A growth jump is about to move the plan date (#824/#835 review r6): the window stops
+    #: the sun toolbar's year animation, whose next tick would otherwise end the jump.
+    date_wanted = pyqtSignal()
 
     def __init__(self, canvas_view: QWidget, *, engine_factory: EngineFactory | None = None,
                  guard: Init3DGuard | None = None, parent: QWidget | None = None) -> None:
@@ -508,6 +517,10 @@ class Workspace(QWidget):
         #: What the status line has to say, by kind (``_NOTICE_ORDER``); the first kind
         #: that has a text is shown. A notice stays until what it says is over.
         self._notices: dict[str, str] = {}
+        #: #835 review: the status bar was told a recording waits for the hidden view
+        self._recording_paused_said: bool = False
+        #: ... and anything the status bar was told about a recording (cleared at its end)
+        self._recording_status_said: bool = False
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -598,22 +611,23 @@ class Workspace(QWidget):
         )
         self._mode_actions: dict[WorkspaceMode, QAction] = {}
         for mode, text, shortcut, tip in specs:
-            action = QAction(text, self)
+            action = bind_action(
+                text, op="set_workspace_mode", shortcut=shortcut, parent=self,
+                triggered=lambda _checked=False, m=mode: self._on_mode_action(m))
             action.setCheckable(True)
-            action.setShortcut(QKeySequence(shortcut))
             action.setStatusTip(tip)
             action.setToolTip(self.tr("{tip} ({shortcut})").format(tip=tip, shortcut=shortcut))
-            action.triggered.connect(lambda _checked=False, m=mode: self.set_mode(m))
             self._mode_group.addAction(action)
             self._mode_actions[mode] = action
         self._mode_actions[WorkspaceMode.PLAN].setChecked(True)
-        self._reset_action = QAction(self.tr("&Reset 3D View"), self)
+        self._reset_action = bind_action(
+            self.tr("&Reset 3D View"), op="reset_3d_view", parent=self,
+            triggered=lambda _checked=False: self._run_operation("reset_3d_view"))
         self._reset_action.setStatusTip(self.tr("Show the whole garden in the 3D view again"))
         _home = QKeySequence(Qt.Key.Key_Home).toString(
             QKeySequence.SequenceFormat.NativeText)
         self._reset_action.setToolTip(
             self.tr("Show the whole garden again ({key})").format(key=_home))
-        self._reset_action.triggered.connect(lambda _checked=False: self.reset_view())
         self._reset_action.setEnabled(False)
 
     def mode_actions(self) -> list[QAction]:
@@ -635,6 +649,85 @@ class Workspace(QWidget):
         menu.addAction(self._capture.photo_action)
         menu.addAction(self._capture.tour_action)
         return menu
+
+    def _run_operation(self, name: str, *, on_refused: Callable[[str], None] | None = None,
+                       **params: Any) -> dict[str, Any] | None:
+        """A control of the 3D pane runs its operation (#835): the same body the agent's
+        tool runs, with the app's own context (the workspace's own when it stands alone).
+
+        A refusal is not shown: the control keeps what it showed (the caller re-syncs it),
+        and the operation's sentence is for the agent. None then (``on_refused`` is told the
+        refusal's code, for a control that explains it in the user's language)."""
+        from open_garden_planner.core.operations import OPERATIONS, OperationRefused
+        from open_garden_planner.ui.operations import view3d as _view3d_operations  # noqa: F401
+        from open_garden_planner.ui.operations.context import workspace_context
+
+        try:
+            result: dict[str, Any] = OPERATIONS[name].fn(
+                workspace_context(self, clock=self._clock), **params)
+        except OperationRefused as refused:
+            _LOG.debug("3D control %s refused: %s", name, refused.code)
+            if refused.code == "recording" and self._capture.recording_file:
+                self.point_at_recording()
+            if on_refused is not None:
+                on_refused(refused.code)
+            return None
+        return result
+
+    # ── a recording that writes a file (#835 review) ─────────────────────────
+
+    def _on_tour_state_changed(self) -> None:
+        """The capture's run changed: the recording notice says what is, and the status
+        bar says when the run waits for a hidden view (and stops saying it after)."""
+        capture = self._capture
+        notice = getattr(self, "_recording_notice", None)
+        if notice is not None:
+            notice.refresh(capture)
+            self._refresh_notices()
+        waiting = bool(capture.recording_file and capture.tour_paused
+                       and not capture.view_showing())
+        if waiting and not self._recording_paused_said:
+            self._recording_paused_said = True
+            self._recording_status_said = True
+            self.recording_status.emit(self.tr(
+                "The camera tour recording is paused while the 3D view is hidden. Show the "
+                "Garden Plan tab again to go on, or cancel it in the 3D view."))
+        elif not waiting and self._recording_paused_said:
+            self._recording_paused_said = False
+            self._recording_status_said = False
+            self.recording_status.emit("")
+        if not capture.recording_file and self._recording_status_said:
+            self._recording_status_said = False   # the recording is over: so is its word
+            self.recording_status.emit("")
+
+    def point_at_recording(self) -> None:
+        """A control was refused because a tour records a file: say so in the status bar
+        and highlight the pane's recording notice, where it can be cancelled."""
+        notice = getattr(self, "_recording_notice", None)
+        if notice is not None:
+            notice.refresh(self._capture)
+            self._refresh_notices()
+            notice.flash()
+        self._recording_status_said = True
+        self.recording_status.emit(self.tr(
+            "A camera tour is being recorded, so the 3D view's controls wait until it has "
+            "finished. Cancel it in the 3D view's recording notice to use them now."))
+
+    def _on_cancel_recording(self) -> None:
+        """The recording notice's Cancel: the agent's ``cancel_3d_recording``."""
+        refused: list[str] = []
+        self._run_operation("cancel_3d_recording", on_refused=refused.append)
+        if refused and getattr(self, "_recording_notice", None) is not None:
+            self._recording_notice.say_refused(refused[0])
+
+    @property
+    def recording_notice(self) -> RecordingNotice | None:
+        """The pane's recording notice (None before the pane is built) - the tests' read."""
+        return getattr(self, "_recording_notice", None)
+
+    def _on_mode_action(self, mode: WorkspaceMode) -> None:
+        self._run_operation("set_workspace_mode", mode=mode.value)
+        self._mode_actions[self._mode].setChecked(True)   # a refusal leaves the mode as it was
 
     # ── reads ────────────────────────────────────────────────────────────────
 
@@ -920,6 +1013,10 @@ class Workspace(QWidget):
         notices.addWidget(self._compat_button, 0, Qt.AlignmentFlag.AlignLeft)
         self._build_legend(pane)  # L2: the sun path's legend, a line of the notices
         self._capture.build_photo_row(pane.notices, notices)  # L6.1: photo mode's controls
+        # #835 review: a recording that writes a file, with its Cancel, whoever started it
+        self._recording_notice = RecordingNotice(pane.notices)
+        self._recording_notice.cancel_requested.connect(self._on_cancel_recording)
+        notices.addWidget(self._recording_notice)
         pane.message_button.clicked.connect(self._on_message_button)
         pane.showing_changed.connect(self._on_pane_showing)
         pane.strip.setVisible(self._chrome_visible)
@@ -1193,7 +1290,8 @@ class Workspace(QWidget):
         label.setVisible(bool(text))
         pane.notices.setVisible(bool(text) or self._capture.photo_row_open or not (
             self._problems_row.isHidden() and self._compat_label.isHidden()
-            and self._compat_button.isHidden() and self._legend.isHidden()))
+            and self._compat_button.isHidden() and self._legend.isHidden()
+            and self._recording_notice.isHidden()))
 
     def _watch_window(self) -> None:
         window = self.window()
@@ -1906,6 +2004,7 @@ class Workspace(QWidget):
             get_records=lambda: self._controller.sync.records if self._controller else {},
             get_location=lambda: self._location(),
             parent=self,
+            operate=self._run_operation,
         )
         self._living.forecast_wanted.connect(self.forecast_wanted)
         self._capture = WorkspaceCaptureCoordinator(
@@ -1928,8 +2027,10 @@ class Workspace(QWidget):
             default_path=lambda name: self.default_save_path(name),
             parent=self,
             aim_lamps=self._living.aim_lamps,   # a picture's own lamps (#687)
+            operate=self._run_operation,
         )
         self._capture.photo_mode_changed.connect(lambda _on: self._refresh_notices())
+        self._capture.tour_state_changed.connect(self._on_tour_state_changed)
         self._selection_coordinator.take_click = self._capture.take_click
         self._analysis_coordinator = WorkspaceAnalysisCoordinator(
             get_host=lambda: self._host,
@@ -1945,18 +2046,20 @@ class Workspace(QWidget):
             refresh_card=self._refresh_card,
             say_notice=self._say,
             parent_widget=self,
+            operate=self._run_operation,
+            date_wanted=self.date_wanted.emit,
         )
         self._analysis_coordinator.take_ground_click = self._capture.take_ground_click
 
     def _init_selection_and_walk(self) -> None:
         self._eye_height: float | None = None
-        self._walk_action = QAction(self.tr("&Walk"), self)
+        self._walk_action = bind_action(self.tr("&Walk"), op="set_3d_walk", parent=self)
         self._walk_action.setCheckable(True)
         self._walk_action.setStatusTip(self.tr("Walk through the garden at eye height"))
         self._walk_action.setToolTip(self.tr(
             "Walk through the garden at eye height (W A S D or the arrow keys walk, "
             "drag to look around, Shift runs, Esc leaves)"))
-        self._walk_action.triggered.connect(lambda checked=False: self.set_walking(bool(checked)))
+        bind_signal(self._walk_action.triggered, self._on_walk_action, op="set_3d_walk")
         self._walk_action.setEnabled(False)
 
     @property
@@ -2139,6 +2242,10 @@ class Workspace(QWidget):
     #: caller replaces it); a bare file name in the working folder until then.
     default_save_path: Callable[[str], str] = staticmethod(lambda name: name)
 
+    def _on_walk_action(self, checked: bool = False) -> None:
+        self._run_operation("set_3d_walk", on=bool(checked))
+        self._walk_action.setChecked(self.walking)   # a refusal leaves walking as it was
+
     @property
     def walk_action(self) -> QAction:
         """The checkable "Walk" action (the 3D pane's strip shows it)."""
@@ -2287,11 +2394,12 @@ class Workspace(QWidget):
         people = (self.tr("Adult"), self.tr("Smaller adult"), self.tr("Child"))
         self._eye_actions: list[QAction] = []
         for who, height in zip(people, EYE_HEIGHTS_CM, strict=True):
-            action = QAction(self.tr("{who} – {height}").format(
-                who=who, height=format_length(height)), menu)
+            action = bind_action(
+                self.tr("{who} – {height}").format(who=who, height=format_length(height)),
+                op="set_3d_walk", parent=menu,
+                triggered=lambda _checked=False, cm=height: self._on_eye_height_action(cm))
             action.setCheckable(True)
             action.setData(height)
-            action.triggered.connect(lambda _checked=False, cm=height: self.set_eye_height(cm))
             group.addAction(action)
             menu.addAction(action)
             self._eye_actions.append(action)
@@ -2303,6 +2411,18 @@ class Workspace(QWidget):
     @property
     def eye_height_actions(self) -> list[QAction]:
         return list(getattr(self, "_eye_actions", ()))
+
+    @property
+    def eye_height_cm(self) -> float:
+        """The walking eye height, cm: the one chosen, or the adult's until one is."""
+        from open_garden_planner.core.scene3d.walk import EYE_HEIGHTS_CM
+
+        return float(self._eye_height or EYE_HEIGHTS_CM[0])
+
+    def _on_eye_height_action(self, height_cm: float) -> None:
+        self._run_operation("set_3d_walk", on=self.walking, eye_height_cm=float(height_cm))
+        for action in self.eye_height_actions:   # a refusal leaves the height as it was
+            action.setChecked(action.data() == self.eye_height_cm)
 
     def set_eye_height(self, height_cm: float) -> None:
         from open_garden_planner.core.scene3d.walk import EYE_HEIGHTS_CM

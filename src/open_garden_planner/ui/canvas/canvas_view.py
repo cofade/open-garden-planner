@@ -154,6 +154,7 @@ from open_garden_planner.core.units import (
     nudge_fine_cm,
     parse_length,
 )
+from open_garden_planner.core.view_state import MAX_ZOOM, MIN_ZOOM
 from open_garden_planner.services.soil_service import (
     ALL_PARAMS,
     PARAM_OVERALL,
@@ -315,8 +316,9 @@ class CanvasView(QGraphicsView):
     op_context: OpContext | None = None
 
     # Zoom limits
-    min_zoom: float = 0.01  # 1% - very zoomed out
-    max_zoom: float = 50.0  # 5000% - very zoomed in
+    # the one source of the limits, shared with set_view_state (core/view_state.py)
+    min_zoom: float = MIN_ZOOM  # 1% - very zoomed out
+    max_zoom: float = MAX_ZOOM  # 5000% - very zoomed in
 
     def __init__(self, scene: CanvasScene, parent: object = None) -> None:
         """Initialize the canvas view.
@@ -1269,18 +1271,19 @@ class CanvasView(QGraphicsView):
         """The currently active drawing tool."""
         return self._tool_manager.active_tool
 
-    def set_active_tool(self, tool_type: ToolType) -> None:
+    def set_active_tool(self, tool_type: ToolType, *, prompts: bool = True) -> None:
         """Set the active drawing tool.
 
         A toolbar click or ``Shift+S`` arms Split for the current selection.
-        An empty selection arms it for the whole scene.
+        An empty selection arms it for the whole scene. ``prompts`` False: the
+        activation opens no window (an agent's ``set_active_tool``, #824).
         """
         if tool_type is ToolType.SPLIT:
             selected = self.effective_selection()
-            self._activate_tool_direct(ToolType.SPLIT)
+            self._activate_tool_direct(ToolType.SPLIT, prompts=prompts)
             self._split_tool.prepare(selected or None)
             return
-        self._activate_tool_direct(tool_type)
+        self._activate_tool_direct(tool_type, prompts=prompts)
 
     def _escape_inner_mode(self) -> bool:
         """Leave ONE of Esc's narrower modes; False when none is active.
@@ -1325,9 +1328,9 @@ class CanvasView(QGraphicsView):
         self.set_active_tool(ToolType.SELECT)
         return True
 
-    def _activate_tool_direct(self, tool_type: ToolType) -> None:
+    def _activate_tool_direct(self, tool_type: ToolType, *, prompts: bool = True) -> None:
         """Switch tools without any extra policy around the target tool."""
-        self._tool_manager.set_active_tool(tool_type)
+        self._tool_manager.set_active_tool(tool_type, prompts=prompts)
         # Refresh the typed-input anchor (Package A US-A1/A2): previous
         # tool's last_point is stale when switching tools.
         self.refresh_input_anchor()
@@ -1630,22 +1633,37 @@ class CanvasView(QGraphicsView):
 
     def fit_in_view(self) -> None:
         """Fit the plan into the viewport area below and right of its rulers."""
-        canvas_rect = self._canvas_scene.canvas_rect
+        self._fit_scene_rect(self._canvas_scene.canvas_rect, clamp=False)
+
+    def fit_rect_in_view(self, rect: QRectF) -> bool:
+        """Fit a scene rectangle (centimetres, y north) into the viewport, as
+        ``fit_in_view`` fits the plan (#824).
+
+        The zoom is clamped to ``min_zoom``..``max_zoom``, so a tiny rectangle shows
+        centred at the largest zoom instead of leaving ``zoom_factor`` out of range.
+
+        Returns:
+            True when the view changed; False for an empty rectangle or viewport.
+        """
+        return self._fit_scene_rect(rect, clamp=True)
+
+    def _fit_scene_rect(self, rect: QRectF, *, clamp: bool) -> bool:
         viewport = self.viewport()
         if viewport is None:
-            return
+            return False
         # The 8 px margin keeps edge strokes clear of chrome and scroll rounding.
         ruler = self.RULER_SIZE if self._guides_visible else 0
         available = QRectF(viewport.rect()).adjusted(ruler + 8, ruler + 8, -8, -8)
-        if available.isEmpty() or canvas_rect.isEmpty():
-            return
-        self._zoom_factor = min(available.width() / canvas_rect.width(),
-                                available.height() / canvas_rect.height())
+        if available.isEmpty() or rect.isEmpty():
+            return False
+        factor = min(available.width() / rect.width(), available.height() / rect.height())
+        self._zoom_factor = max(self.min_zoom, min(self.max_zoom, factor)) if clamp else factor
         self._apply_transform()
         delta = (self.mapToScene(viewport.rect().center())
                  - self.mapToScene(available.center().toPoint()))
-        self.centerOn(canvas_rect.center() + delta)
+        self.centerOn(rect.center() + delta)
         self.zoom_changed.emit(self.zoom_percent)
+        return True
 
     # Soil health overlay (US-12.10b)
 
@@ -3560,6 +3578,14 @@ class CanvasView(QGraphicsView):
     def _reenforce_parallel_after_vertex_move(self, item: object, vertex_index: int) -> None:
         return self._drag_constraints._reenforce_parallel_after_vertex_move(item, vertex_index)
 
+    def apply_vertex_release_corrections(
+        self, item: object, vertex_index: int, drop_below: float = 0.01
+    ) -> list[tuple[Any, int, QPointF, QPointF]]:
+        """The corrections a vertex drag's release applies, applied; see DragConstraints."""
+        return self._drag_constraints.apply_vertex_release_corrections(
+            item, vertex_index, drop_below=drop_below
+        )
+
     def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
         """Handle mouse double click for tool operations and constraint editing."""
         scene_pos = self.mapToScene(event.position().toPoint())
@@ -3903,6 +3929,24 @@ class CanvasView(QGraphicsView):
     ) -> tuple[list[tuple[QGraphicsItem, QPointF, QPointF]], list[tuple[QGraphicsItem, int, QPointF, QPointF]]]:
         return self._drag_constraints._compute_constraint_solve_moves(
             extra_pinned, scope_ids=scope_ids, require_converged=require_converged
+        )
+
+    def constraint_solve(
+        self,
+        extra_pinned: set | None = None,
+        scope_ids: set | None = None,
+        drop_below: float = 0.01,
+    ) -> tuple[
+        list[tuple[QGraphicsItem, QPointF, QPointF]],
+        list[tuple[QGraphicsItem, int, QPointF, QPointF]],
+        bool,
+    ]:
+        """The committed solve with its verdict: moves, vertex moves, converged (#825).
+
+        ``drop_below``: moves no longer than this (cm, per axis) are left out; the GUI's
+        0.01, the agent's 0."""
+        return self._drag_constraints.solve_with_convergence(
+            extra_pinned, scope_ids=scope_ids, drop_below=drop_below
         )
 
     def _delete_selected_items(self) -> None:
@@ -5498,25 +5542,16 @@ class CanvasView(QGraphicsView):
         ancestor is owned by the group frame. Refusing the movement is safer
         than silently bypassing it; clear the drill-down to move the group.
         """
+        from open_garden_planner.ui.canvas.items.group_item import constrained_frame_chain
+
         target = item if item is not None else self._drill_down_item
         if target is None:
             return None
-        item_ids = []
-        item_id = getattr(target, "item_id", None)
-        if item_id is not None:
-            item_ids.append(item_id)
-        node = target.parentItem()
-        while node is not None:
-            parent_id = getattr(node, "item_id", None)
-            if parent_id is not None:
-                item_ids.append(parent_id)
-            node = node.parentItem()
-        graph = self._canvas_scene.constraint_graph
-        for candidate in item_ids:
-            if graph.get_item_constraints(candidate):
-                return self.tr(
-                    "A constrained member or group cannot be moved while drilled down"
-                )
+        # The one rule the agent's moves of a member share (#825).
+        if constrained_frame_chain(self._canvas_scene.constraint_graph, target):
+            return self.tr(
+                "A constrained member or group cannot be moved while drilled down"
+            )
         return None
 
     def begin_drill_down_drag(

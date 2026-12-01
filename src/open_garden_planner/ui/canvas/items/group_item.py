@@ -85,6 +85,42 @@ def selection_tree(items: list[QGraphicsItem]) -> list[QGraphicsItem]:
     return result
 
 
+def constrained_in_group_frame(graph: Any, item: QGraphicsItem) -> bool:
+    """Whether a group member may not move because a constraint owns its frame (#771).
+
+    The drill-down rule, shared by ``CanvasView.drill_down_movement_reason`` and the
+    agent's moves (#825): a member whose own id, or the id of its group or of any
+    grouped ancestor, takes part in a constraint is refused. ``False`` for an object
+    that is not a group member.
+    """
+    return isinstance(item.parentItem(), GroupItem) and constrained_frame_chain(graph, item)
+
+
+def group_frame_turn(item: QGraphicsItem) -> float:
+    """The turn, in degrees, of the frame ``item`` lives in: the sum of the rotations
+    of every group around it (0 for a top-level object). A member's angle in the scene
+    is its own ``rotation_angle`` plus this (#825: ``rotate_object``, ``get_geometry``
+    and ``get_object`` all speak in the scene frame). A group's base transform carries
+    only its nesting offset; a turn or scale there is refused by every member edit."""
+    turn = 0.0
+    node = item.parentItem()
+    while isinstance(node, GroupItem):
+        turn += float(node.rotation())
+        node = node.parentItem()
+    return turn
+
+
+def constrained_frame_chain(graph: Any, item: QGraphicsItem) -> bool:
+    """Whether ``item`` or any of its Qt ancestors takes part in a constraint."""
+    node: QGraphicsItem | None = item
+    while node is not None:
+        node_id = getattr(node, "item_id", None)
+        if node_id is not None and graph.get_item_constraints(node_id):
+            return True
+        node = node.parentItem()
+    return False
+
+
 def repaint_group_member(item: QGraphicsItem) -> None:
     """Drop one group member's cached picture after the group's selection moved (#1031).
 

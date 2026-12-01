@@ -46,6 +46,13 @@ class BridgeClosedError(RuntimeError):
     """Raised in a worker when its queued main-thread call is aborted (shutdown)."""
 
 
+def busy_message(timeout: float) -> str:
+    """What a call that timed out waiting for the main thread says (an agent reads it)."""
+    return (f"The app was busy for {timeout:g} s and did not answer (it may be starting "
+            "the 3D view, loading a plan or showing a dialog). The call may still run "
+            "once the app is free: read the state before you try a change again.")
+
+
 class MainThreadBridge(QObject):
     """Run callables on the Qt main thread from any thread, synchronously."""
 
@@ -70,7 +77,8 @@ class MainThreadBridge(QObject):
         Otherwise the call is queued to the main thread and this method blocks
         (up to ``timeout`` seconds) for the result. Exceptions raised by ``fn``
         propagate to the caller; a timeout raises
-        ``concurrent.futures.TimeoutError``; an :meth:`abort_pending` during the
+        ``concurrent.futures.TimeoutError`` (the builtin ``TimeoutError``) whose text says
+        the app was busy (:func:`busy_message`); an :meth:`abort_pending` during the
         wait raises :class:`BridgeClosedError`.
         """
         if QThread.currentThread() is self.thread():
@@ -80,14 +88,13 @@ class MainThreadBridge(QObject):
             self._pending.add(future)
         try:
             self._invoke.emit(fn, future)
+            # Waiting apart from reading the result (#1139): a TimeoutError raised by
+            # ``fn`` itself keeps its own text, even when ``fn`` finishes just after the
+            # wait gave up; the bridge's own timeout carries a sentence instead of the
+            # empty text an agent saw ("Error executing tool get_3d_state: ").
             done, _ = _wait_futures((future,), timeout=timeout)
             if future not in done:
-                # concurrent.futures.TimeoutError() has an empty str(), which
-                # surfaced as "Error executing tool ...: " over MCP (#1139).
-                # Waiting separately preserves any TimeoutError raised by fn itself.
-                raise TimeoutError(
-                    f"Main-thread call timed out after {timeout:.1f} s."
-                )
+                raise TimeoutError(busy_message(timeout))
             return future.result()
         finally:
             with self._lock:

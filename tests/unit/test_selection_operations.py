@@ -420,11 +420,10 @@ def _constrain(ctx: OpContext, a: Any, b: Any) -> None:
 
 
 @pytest.mark.parametrize("name, kwargs", [
-    ("move_objects", {"dx": 10.0, "dy": 0.0}),
     ("align_objects", {"mode": "LEFT"}),
     ("distribute_objects", {"mode": "HORIZONTAL"}),
 ])
-def test_geometry_tools_refuse_a_constrained_object_until_825(
+def test_align_and_distribute_still_refuse_a_constrained_object(
     ctx: OpContext, name: str, kwargs: dict[str, Any]
 ) -> None:
     a, b, c = rect(ctx, 0, 50), rect(ctx, 400, 0), rect(ctx, 900, 200)
@@ -432,6 +431,18 @@ def test_geometry_tools_refuse_a_constrained_object_until_825(
     error = refuses(ctx, "constrained",
                     lambda: OPERATIONS[name].fn(ctx, item_ids=[sid(a), sid(b), sid(c)], **kwargs))
     assert "constraint" in str(error)
+
+
+def test_move_objects_moves_a_constrained_object_as_the_nudge_does(ctx: OpContext) -> None:
+    """#825: the listed objects move, their constraint partner follows, ONE step."""
+    a, b, c = rect(ctx, 0, 50), rect(ctx, 300, 50), rect(ctx, 900, 200)
+    _constrain(ctx, a, b)
+    before, start = plan(ctx), depth(ctx)
+    b_before = QPointF(b.pos())
+    result = move_objects(ctx, item_ids=[sid(a), sid(c)], dx=10.0, dy=0.0)
+    assert b.pos() - b_before == QPointF(10, 0), "the partner followed"
+    assert {row["item_id"] for row in result["moved_objects"]} == {sid(a), sid(b), sid(c)}
+    one_undo_restores(ctx, before, start)
 
 
 # --------------------------------------------------------------------------- move
@@ -500,11 +511,14 @@ def test_move_refusals(ctx: OpContext, window: GardenPlannerApp) -> None:
     # at the edge: push everything west until clamped, then ask for more
     move_objects(ctx, item_ids=ids, dx=-10_000, dy=0)
     refuses(ctx, "at_edge", lambda: move_objects(ctx, item_ids=ids, dx=-50, dy=0))
-    # a plant a bed carries has a constraint of its own
+    # a plant a bed carries has a constraint of its own: since #825 the bed moves and
+    # the plant stays where its constraint holds it, as the arrow-key nudge leaves it
     bed, plant = _planted_bed(ctx)
     _link(window, bed, plant)
     _constrain(ctx, plant, rect(ctx, 700, 700))
-    refuses(ctx, "constrained", lambda: move_objects(ctx, item_ids=[sid(bed)], dx=10, dy=0))
+    plant_before = QPointF(plant.pos())
+    result = move_objects(ctx, item_ids=[sid(bed)], dx=10, dy=0)
+    assert result["children_moved"] == 0 and plant.pos() == plant_before
 
 
 # -------------------------------------------------------------------------- delete
@@ -630,17 +644,23 @@ def test_a_redone_ungroup_restores_the_first_stacking_order(ctx: OpContext) -> N
 @pytest.mark.parametrize("locked", [False, True])
 def test_a_constrained_refusal_names_the_tools_that_free_it(ctx: OpContext, locked: bool) -> None:
     """Dogfood I: the refusal said "remove them or edit the object in the app"; an agent
-    can do it itself: remove_constraints, or unlock_object_position for a position lock."""
+    can do it itself: unlock_object_position for a position lock, remove_constraints for
+    a constraint the move cannot keep (a DISTANCE to a locked partner, #825)."""
     from open_garden_planner.ui.operations.constraints import lock_object_position
 
     a, b = rect(ctx, 0, 0), rect(ctx, 300, 0)
     if locked:
         lock_object_position(ctx, item_id=sid(a))
     else:
-        _constrain(ctx, a, b)
-    error = refuses(ctx, "constrained",
+        ctx.scene.constraint_graph.add_constraint(
+            AnchorRef(item_id=a.item_id, anchor_type=AnchorType.CENTER),
+            AnchorRef(item_id=b.item_id, anchor_type=AnchorType.CENTER),
+            # held as drawn: the centres' distance (the items' pos() are both 0, 0)
+            b.sceneBoundingRect().center().x() - a.sceneBoundingRect().center().x())
+        lock_object_position(ctx, item_id=sid(b))
+    error = refuses(ctx, "fixed" if locked else "constraints_unsatisfiable",
                     lambda: move_objects(ctx, item_ids=[sid(a)], dx=10.0, dy=0.0))
     text = str(error)
     assert "in the app" not in text
-    assert "remove_constraints" in text
     assert ("unlock_object_position" in text) is locked
+    assert ("remove_constraints" in text) is not locked

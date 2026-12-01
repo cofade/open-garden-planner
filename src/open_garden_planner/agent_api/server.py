@@ -68,6 +68,10 @@ from open_garden_planner.agent_api.tools import properties as properties_tools
 from open_garden_planner.agent_api.tools import render as render_tools
 from open_garden_planner.agent_api.tools import resources as resources_tools
 from open_garden_planner.agent_api.tools import selection as selection_tools
+from open_garden_planner.agent_api.tools import settings as settings_tools
+from open_garden_planner.agent_api.tools import sun_clock as sun_clock_tools
+from open_garden_planner.agent_api.tools import view3d as view3d_tools
+from open_garden_planner.agent_api.tools import view_state as view_state_tools
 
 if TYPE_CHECKING:
     import uvicorn
@@ -420,6 +424,10 @@ def build_server(
     editing_tools.register(r, providers)
     plan_setup_tools.register(r, providers)
     network_tools.register(r, providers)
+    settings_tools.register(r, providers)
+    view_state_tools.register(r, providers)
+    sun_clock_tools.register(r, providers)
+    view3d_tools.register(r, providers)
     resources_tools.register(r, providers)
     prompts_tools.register(r, providers)
     mcp.registrations = r.registrations

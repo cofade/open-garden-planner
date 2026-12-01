@@ -73,7 +73,7 @@ from open_garden_planner.services.soil_service import (
 from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
 from open_garden_planner.ui.canvas.canvas_view import CanvasView
 from open_garden_planner.ui.icons import get_icon, get_pixmap
-from open_garden_planner.ui.operations.binding import bind_action, bind_signal
+from open_garden_planner.ui.operations.binding import bind_action, bind_signal, declare_key
 from open_garden_planner.ui.panels import (
     CompanionPanel,
     ConstraintsPanel,
@@ -89,7 +89,6 @@ from open_garden_planner.ui.panels import (
 from open_garden_planner.ui.sun_export_gate import ExportCanceled
 from open_garden_planner.ui.theme import (
     ThemeMode,
-    apply_theme,
     set_text_role,
     theme_color,
 )
@@ -225,6 +224,12 @@ class GardenPlannerApp(QMainWindow):
         self._project_manager.location_changed.connect(self._on_location_changed)
         self._project_manager.crop_rotation_changed.connect(self._on_crop_rotation_changed)
         self._project_manager.season_changed.connect(self._on_season_changed)
+
+        # The view controls (#824): toggles, tabs and menu ticks in one place; it holds
+        # only this window and reads each widget when it is used.
+        from open_garden_planner.app.view_controls import ViewControls
+
+        self._view_controls = ViewControls(self)
 
         # Set up UI components
         self._setup_menu_bar()
@@ -407,7 +412,7 @@ class GardenPlannerApp(QMainWindow):
         item_deltas: list[tuple[Any, Any]],
         item_id: str,
         tool_name: str,
-    ) -> None:
+    ) -> set[Any]:
         return self._agent_host._agent_preflight_object_move(item_deltas, item_id, tool_name)
 
     def _agent_apply_object_move(
@@ -789,14 +794,6 @@ class GardenPlannerApp(QMainWindow):
         return self._agent_host._agent_linked_roof_ridge(item)
 
     # --- US-D2.2: resize / rotate ------------------------------------------
-
-    def _agent_require_unconstrained(
-        self,
-        item: Any,
-        item_id: str,
-        tool_name: str,
-    ) -> None:
-        return self._agent_host._agent_require_unconstrained(item, item_id, tool_name)
 
     def _agent_resize_object(
         self,
@@ -1567,10 +1564,14 @@ class GardenPlannerApp(QMainWindow):
         self._set_action_icon(autosave_menu.menuAction(), "autosave")
 
         # Toggle auto-save
-        self._autosave_action = QAction(self.tr("&Enable Auto-Save"), self)
+        self._autosave_action = bind_action(
+            self.tr("&Enable Auto-Save"),
+            op="set_app_setting",
+            parent=self,
+            triggered=self._on_toggle_autosave,
+        )
         self._autosave_action.setCheckable(True)
         self._autosave_action.setStatusTip(self.tr("Enable or disable automatic saving"))
-        self._autosave_action.triggered.connect(self._on_toggle_autosave)
         self._set_action_icon(self._autosave_action, "autosave")
         autosave_menu.addAction(self._autosave_action)
 
@@ -1578,13 +1579,18 @@ class GardenPlannerApp(QMainWindow):
 
         # Auto-save interval options
         self._autosave_interval_actions: list[QAction] = []
-        intervals = [1, 2, 5, 10, 15, 30]
-        for minutes in intervals:
+        from open_garden_planner.core.app_settings import AUTOSAVE_INTERVALS
+
+        for minutes in AUTOSAVE_INTERVALS:  # the values an agent may set too (#824)
             label = self.tr("{n} minute(s)").format(n=minutes)
-            action = QAction(label, self)
+            action = bind_action(
+                label,
+                op="set_app_setting",
+                parent=self,
+                triggered=lambda _checked, m=minutes: self._on_set_autosave_interval(m),
+            )
             action.setCheckable(True)
             action.setData(minutes)
-            action.triggered.connect(lambda _checked, m=minutes: self._on_set_autosave_interval(m))
             autosave_menu.addAction(action)
             self._autosave_interval_actions.append(action)
 
@@ -1604,26 +1610,30 @@ class GardenPlannerApp(QMainWindow):
         """Set up the View menu actions."""
         self._view_menu = menu  # the 3D workspace adds its submenu later (L1.3)
         # Zoom In
-        zoom_in_action = QAction(self.tr("Zoom &In"), self)
+        zoom_in_action = bind_action(
+            self.tr("Zoom &In"), op="set_view_state", parent=self, triggered=self._on_zoom_in
+        )
         zoom_in_action.setShortcut(QKeySequence("Ctrl++"))
         zoom_in_action.setStatusTip(self.tr("Zoom in on the canvas"))
-        zoom_in_action.triggered.connect(self._on_zoom_in)
         self._set_action_icon(zoom_in_action, "zoom_in")
         menu.addAction(zoom_in_action)
 
         # Zoom Out
-        zoom_out_action = QAction(self.tr("Zoom &Out"), self)
+        zoom_out_action = bind_action(
+            self.tr("Zoom &Out"), op="set_view_state", parent=self, triggered=self._on_zoom_out
+        )
         zoom_out_action.setShortcut(QKeySequence("Ctrl+-"))
         zoom_out_action.setStatusTip(self.tr("Zoom out on the canvas"))
-        zoom_out_action.triggered.connect(self._on_zoom_out)
         self._set_action_icon(zoom_out_action, "zoom_out")
         menu.addAction(zoom_out_action)
 
         # Fit to Window
-        fit_action = QAction(self.tr("&Fit to Window"), self)
+        fit_action = bind_action(
+            self.tr("&Fit to Window"), op="set_view_state", parent=self,
+            triggered=self._on_fit_to_window,
+        )
         fit_action.setShortcut(QKeySequence("Ctrl+0"))
         fit_action.setStatusTip(self.tr("Fit the entire canvas in the window"))
-        fit_action.triggered.connect(self._on_fit_to_window)
         self._set_action_icon(fit_action, "zoom_fit")
         menu.addAction(fit_action)
 
@@ -1639,7 +1649,12 @@ class GardenPlannerApp(QMainWindow):
         self._set_action_icon(overlays_menu.menuAction(), "overlays")
 
         # Toggle Grid
-        self.grid_action = QAction(self.tr("Show &Grid"), self)
+        self.grid_action = bind_action(
+            self.tr("Show &Grid"),
+            op="set_view_state",
+            parent=self,
+            triggered=self._on_toggle_grid,
+        )
         self.grid_action.setShortcut(QKeySequence("G"))
         self.grid_action.setCheckable(True)
         self.grid_action.setChecked(False)
@@ -1648,7 +1663,12 @@ class GardenPlannerApp(QMainWindow):
         snap_menu.addAction(self.grid_action)
 
         # Toggle Snap
-        self.snap_action = QAction(self.tr("&Snap to Grid"), self)
+        self.snap_action = bind_action(
+            self.tr("&Snap to Grid"),
+            op="set_view_state",
+            parent=self,
+            triggered=self._on_toggle_snap,
+        )
         self.snap_action.setShortcut(QKeySequence("S"))
         self.snap_action.setCheckable(True)
         self.snap_action.setChecked(True)
@@ -1657,57 +1677,72 @@ class GardenPlannerApp(QMainWindow):
         snap_menu.addAction(self.snap_action)
 
         # Toggle Object Snap
-        self._object_snap_action = QAction(self.tr("Snap to &Objects"), self)
+        self._object_snap_action = bind_action(
+            self.tr("Snap to &Objects"),
+            op="set_app_setting",
+            parent=self,
+            triggered=self._on_toggle_object_snap,
+        )
         self._object_snap_action.setCheckable(True)
         self._object_snap_action.setChecked(True)
         self._object_snap_action.setStatusTip(self.tr("Toggle snap to object edges and centers"))
-        self._object_snap_action.triggered.connect(self._on_toggle_object_snap)
         self._set_action_icon(self._object_snap_action, "snap_objects")
         snap_menu.addAction(self._object_snap_action)
 
         # Toggle Midpoint Snap (Package A - US-A3)
-        self._midpoint_snap_action = QAction(self.tr("Snap to &Midpoints"), self)
+        self._midpoint_snap_action = bind_action(
+            self.tr("Snap to &Midpoints"),
+            op="set_app_setting",
+            parent=self,
+            triggered=self._on_toggle_midpoint_snap,
+        )
         self._midpoint_snap_action.setCheckable(True)
         self._midpoint_snap_action.setChecked(True)
         self._midpoint_snap_action.setStatusTip(
             self.tr("Toggle snap to the midpoint of any straight edge")
         )
-        self._midpoint_snap_action.triggered.connect(self._on_toggle_midpoint_snap)
         self._set_action_icon(self._midpoint_snap_action, "snap_midpoints")
         snap_menu.addAction(self._midpoint_snap_action)
 
         # Toggle Intersection Snap (Package A - US-A3)
-        self._intersection_snap_action = QAction(
-            self.tr("Snap to &Intersections"), self
+        self._intersection_snap_action = bind_action(
+            self.tr("Snap to &Intersections"),
+            op="set_app_setting",
+            parent=self,
+            triggered=self._on_toggle_intersection_snap,
         )
         self._intersection_snap_action.setCheckable(True)
         self._intersection_snap_action.setChecked(True)
         self._intersection_snap_action.setStatusTip(
             self.tr("Toggle snap to intersections of straight edges")
         )
-        self._intersection_snap_action.triggered.connect(
-            self._on_toggle_intersection_snap
-        )
         self._set_action_icon(self._intersection_snap_action, "snap_intersections")
         snap_menu.addAction(self._intersection_snap_action)
 
         # Toggle Nearest Snap (Package B — US-B4). Fallback below the
         # other snap kinds; off by default so it doesn't surprise users.
-        self._nearest_snap_action = QAction(self.tr("Snap to &Nearest Point"), self)
+        self._nearest_snap_action = bind_action(
+            self.tr("Snap to &Nearest Point"),
+            op="set_app_setting",
+            parent=self,
+            triggered=self._on_toggle_nearest_snap,
+        )
         self._nearest_snap_action.setCheckable(True)
         self._nearest_snap_action.setChecked(False)
         self._nearest_snap_action.setStatusTip(
             self.tr("Toggle snap to the closest point on any visible edge or curve")
         )
-        self._nearest_snap_action.triggered.connect(self._on_toggle_nearest_snap)
         self._set_action_icon(self._nearest_snap_action, "snap_nearest")
         snap_menu.addAction(self._nearest_snap_action)
 
         # Toggle Perpendicular Snap (Package B — US-B5). Drops the
         # perpendicular foot from the active tool's anchor onto a
         # hovered edge; off by default.
-        self._perpendicular_snap_action = QAction(
-            self.tr("Snap &Perpendicular"), self
+        self._perpendicular_snap_action = bind_action(
+            self.tr("Snap &Perpendicular"),
+            op="set_app_setting",
+            parent=self,
+            triggered=self._on_toggle_perpendicular_snap,
         )
         self._perpendicular_snap_action.setCheckable(True)
         self._perpendicular_snap_action.setChecked(False)
@@ -1717,15 +1752,17 @@ class GardenPlannerApp(QMainWindow):
                 "drawn point onto the nearest edge"
             )
         )
-        self._perpendicular_snap_action.triggered.connect(
-            self._on_toggle_perpendicular_snap
-        )
         self._set_action_icon(self._perpendicular_snap_action, "constraint_perpendicular")
         snap_menu.addAction(self._perpendicular_snap_action)
 
         # Toggle Tangent Snap (Package B — US-B6). Snaps to the tangent
         # point on a circle / arc from the active tool's anchor.
-        self._tangent_snap_action = QAction(self.tr("Snap &Tangent"), self)
+        self._tangent_snap_action = bind_action(
+            self.tr("Snap &Tangent"),
+            op="set_app_setting",
+            parent=self,
+            triggered=self._on_toggle_tangent_snap,
+        )
         self._tangent_snap_action.setCheckable(True)
         self._tangent_snap_action.setChecked(False)
         self._tangent_snap_action.setStatusTip(
@@ -1734,12 +1771,16 @@ class GardenPlannerApp(QMainWindow):
                 "the last drawn point"
             )
         )
-        self._tangent_snap_action.triggered.connect(self._on_toggle_tangent_snap)
         self._set_action_icon(self._tangent_snap_action, "snap_tangent")
         snap_menu.addAction(self._tangent_snap_action)
 
         # Toggle Dynamic Input (Package A - US-A4)
-        self._dynamic_input_action = QAction(self.tr("Enable &Dynamic Input"), self)
+        self._dynamic_input_action = bind_action(
+            self.tr("Enable &Dynamic Input"),
+            op="set_app_setting",
+            parent=self,
+            triggered=self._on_toggle_dynamic_input,
+        )
         self._dynamic_input_action.setCheckable(True)
         self._dynamic_input_action.setChecked(True)
         self._dynamic_input_action.setStatusTip(
@@ -1748,133 +1789,177 @@ class GardenPlannerApp(QMainWindow):
                 "the status bar"
             )
         )
-        self._dynamic_input_action.triggered.connect(self._on_toggle_dynamic_input)
         self._set_action_icon(self._dynamic_input_action, "dynamic_input")
         snap_menu.addAction(self._dynamic_input_action)
 
 
         # 3D view (US-E6; since Phase 17 L1.9 the workspace's 3D pane, ADR-060): it
         # opens no window any more — it shows the 3D view beside the plan (Split).
-        self._view3d_action = QAction(self.tr("&3D View"), self)
+        self._view3d_action = bind_action(
+            self.tr("&3D View"), op="set_workspace_mode", parent=self,
+            triggered=self._on_show_3d_view)
         self._view3d_action.setStatusTip(
             self.tr("Show the garden in 3D beside the plan, lit by the simulated sun")
         )
-        self._view3d_action.triggered.connect(self._on_show_3d_view)
         self._set_action_icon(self._view3d_action, "view3d")
         menu.addAction(self._view3d_action)
 
         # Toggle Scale Bar
-        self._scale_bar_action = QAction(self.tr("Show Scale &Bar"), self)
+        self._scale_bar_action = bind_action(
+            self.tr("Show Scale &Bar"),
+            op="set_app_setting",
+            parent=self,
+            triggered=self._on_toggle_scale_bar,
+        )
         self._scale_bar_action.setCheckable(True)
         self._scale_bar_action.setChecked(True)  # Updated from settings in _setup_central_widget
         self._scale_bar_action.setStatusTip(self.tr("Toggle the scale bar overlay on the canvas"))
-        self._scale_bar_action.triggered.connect(self._on_toggle_scale_bar)
         self._set_action_icon(self._scale_bar_action, "scale_bar")
         overlays_menu.addAction(self._scale_bar_action)
 
         # Toggle Labels
-        self._labels_action = QAction(self.tr("Show &Labels"), self)
+        self._labels_action = bind_action(
+            self.tr("Show &Labels"),
+            op="set_app_setting",
+            parent=self,
+            triggered=self._on_toggle_labels,
+        )
         self._labels_action.setCheckable(True)
         self._labels_action.setChecked(True)  # Updated from settings in _setup_central_widget
         self._labels_action.setStatusTip(self.tr("Toggle object labels on the canvas"))
-        self._labels_action.triggered.connect(self._on_toggle_labels)
         self._set_action_icon(self._labels_action, "labels")
         overlays_menu.addAction(self._labels_action)
 
         # Toggle Constraints
-        self._constraints_action = QAction(self.tr("Show &Constraints"), self)
+        self._constraints_action = bind_action(
+            self.tr("Show &Constraints"),
+            op="set_app_setting",
+            parent=self,
+            triggered=self._on_toggle_constraints,
+        )
         self._constraints_action.setCheckable(True)
         self._constraints_action.setChecked(True)  # Updated from settings in _setup_central_widget
         self._constraints_action.setStatusTip(self.tr("Toggle constraint dimension lines on the canvas"))
-        self._constraints_action.triggered.connect(self._on_toggle_constraints)
         self._set_action_icon(self._constraints_action, "constraints_overlay")
         overlays_menu.addAction(self._constraints_action)
 
         # Toggle Construction Geometry
-        self._construction_action = QAction(self.tr("Show C&onstruction Geometry"), self)
+        self._construction_action = bind_action(
+            self.tr("Show C&onstruction Geometry"),
+            op="set_view_state",
+            parent=self,
+            triggered=self._on_toggle_construction,
+        )
         self._construction_action.setCheckable(True)
         self._construction_action.setChecked(True)
         self._construction_action.setStatusTip(self.tr("Toggle construction geometry visibility (excluded from exports)"))
-        self._construction_action.triggered.connect(self._on_toggle_construction)
         self._set_action_icon(self._construction_action, "construction_line")
         overlays_menu.addAction(self._construction_action)
 
         # Toggle Guide Lines
-        self._guides_action = QAction(self.tr("Show &Guide Lines"), self)
+        self._guides_action = bind_action(
+            self.tr("Show &Guide Lines"),
+            op="set_view_state",
+            parent=self,
+            triggered=self._on_toggle_guides,
+        )
         self._guides_action.setShortcut(QKeySequence(";"))
         self._guides_action.setCheckable(True)
         self._guides_action.setChecked(True)
         self._guides_action.setStatusTip(self.tr("Toggle ruler and guide lines (drag from ruler to create)"))
-        self._guides_action.triggered.connect(self._on_toggle_guides)
         self._set_action_icon(self._guides_action, "guides")
         overlays_menu.addAction(self._guides_action)
 
         # Toggle Companion Planting Warnings
-        self._companion_warnings_action = QAction(self.tr("Show Companion &Warnings"), self)
+        self._companion_warnings_action = bind_action(
+            self.tr("Show Companion &Warnings"),
+            op="set_view_state",
+            parent=self,
+            triggered=self._on_toggle_companion_warnings,
+        )
         self._companion_warnings_action.setCheckable(True)
         self._companion_warnings_action.setChecked(True)
         self._companion_warnings_action.setStatusTip(
             self.tr("Highlight compatible and incompatible plants near the selected plant")
         )
-        self._companion_warnings_action.triggered.connect(self._on_toggle_companion_warnings)
         self._set_action_icon(self._companion_warnings_action, "companion_warnings")
         overlays_menu.addAction(self._companion_warnings_action)
 
         # Toggle Spacing Circles (US-11.2)
-        self._spacing_circles_action = QAction(self.tr("Show S&pacing Circles"), self)
+        self._spacing_circles_action = bind_action(
+            self.tr("Show S&pacing Circles"),
+            op="set_app_setting",
+            parent=self,
+            triggered=self._on_toggle_spacing_circles,
+        )
         self._spacing_circles_action.setCheckable(True)
         self._spacing_circles_action.setChecked(True)
         self._spacing_circles_action.setStatusTip(
             self.tr("Show recommended spacing zones around plants")
         )
-        self._spacing_circles_action.triggered.connect(self._on_toggle_spacing_circles)
         self._set_action_icon(self._spacing_circles_action, "spacing_circles")
         overlays_menu.addAction(self._spacing_circles_action)
 
         # Toggle Soil Health Overlay (US-12.10b)
-        self._soil_overlay_action = QAction(self.tr("Soil &Health Overlay"), self)
+        self._soil_overlay_action = bind_action(
+            self.tr("Soil &Health Overlay"),
+            op="set_view_state",
+            parent=self,
+            triggered=self._on_toggle_soil_overlay,
+        )
         self._soil_overlay_action.setShortcut(QKeySequence("Ctrl+Shift+H"))
         self._soil_overlay_action.setCheckable(True)
         self._soil_overlay_action.setChecked(False)
         self._soil_overlay_action.setStatusTip(
             self.tr("Tint beds by soil-health rating (excluded from exports)")
         )
-        self._soil_overlay_action.triggered.connect(self._on_toggle_soil_overlay)
         self._set_action_icon(self._soil_overlay_action, "soil_overlay")
         overlays_menu.addAction(self._soil_overlay_action)
 
         # Toggle Minimap (US-11.7)
-        self._minimap_action = QAction(self.tr("Show &Minimap"), self)
+        self._minimap_action = bind_action(
+            self.tr("Show &Minimap"),
+            op="set_view_state",
+            parent=self,
+            triggered=self._on_toggle_minimap,
+        )
         self._minimap_action.setCheckable(True)
         self._minimap_action.setChecked(True)
         self._minimap_action.setStatusTip(
             self.tr("Show a minimap overview for quick navigation")
         )
-        self._minimap_action.triggered.connect(self._on_toggle_minimap)
         self._set_action_icon(self._minimap_action, "minimap")
         overlays_menu.addAction(self._minimap_action)
 
         # Toggle previous-season compare overlay (US-10.7)
-        self._compare_overlay_action = QAction(self.tr("Show P&revious Season Overlay"), self)
+        self._compare_overlay_action = bind_action(
+            self.tr("Show P&revious Season Overlay"),
+            op="set_view_state",
+            parent=self,
+            triggered=self._on_toggle_compare_overlay,
+        )
         self._compare_overlay_action.setCheckable(True)
         self._compare_overlay_action.setChecked(False)
         self._compare_overlay_action.setEnabled(False)  # Enabled when overlay data is loaded
         self._compare_overlay_action.setStatusTip(
             self.tr("Overlay ghosted plant positions from the previous season")
         )
-        self._compare_overlay_action.triggered.connect(self._on_toggle_compare_overlay)
         self._set_action_icon(self._compare_overlay_action, "compare_overlay")
         overlays_menu.addAction(self._compare_overlay_action)
 
         menu.addSeparator()
 
         # Fullscreen Preview
-        self._preview_action = QAction(self.tr("Fullscreen &Preview"), self)
+        self._preview_action = bind_action(
+            self.tr("Fullscreen &Preview"),
+            op="set_view_state",
+            parent=self,
+            triggered=self._on_toggle_preview_mode,
+        )
         self._preview_action.setShortcut(QKeySequence("F11"))
         self._preview_action.setCheckable(True)
         self._preview_action.setChecked(False)
         self._preview_action.setStatusTip(self.tr("Toggle fullscreen preview mode (hides all UI)"))
-        self._preview_action.triggered.connect(self._on_toggle_preview_mode)
         self._set_action_icon(self._preview_action, "fullscreen")
         menu.addAction(self._preview_action)
 
@@ -1886,24 +1971,36 @@ class GardenPlannerApp(QMainWindow):
         self._set_action_icon(theme_menu.menuAction(), "theme")
 
         # Light theme
-        self._light_theme_action = QAction(self.tr("&Light"), self)
+        self._light_theme_action = bind_action(
+            self.tr("&Light"),
+            op="set_app_setting",
+            parent=self,
+            triggered=lambda: self._on_theme_changed(ThemeMode.LIGHT),
+        )
         self._light_theme_action.setCheckable(True)
         self._light_theme_action.setStatusTip(self.tr("Use light color scheme"))
-        self._light_theme_action.triggered.connect(lambda: self._on_theme_changed(ThemeMode.LIGHT))
         theme_menu.addAction(self._light_theme_action)
 
         # Dark theme
-        self._dark_theme_action = QAction(self.tr("&Dark"), self)
+        self._dark_theme_action = bind_action(
+            self.tr("&Dark"),
+            op="set_app_setting",
+            parent=self,
+            triggered=lambda: self._on_theme_changed(ThemeMode.DARK),
+        )
         self._dark_theme_action.setCheckable(True)
         self._dark_theme_action.setStatusTip(self.tr("Use dark color scheme"))
-        self._dark_theme_action.triggered.connect(lambda: self._on_theme_changed(ThemeMode.DARK))
         theme_menu.addAction(self._dark_theme_action)
 
         # System theme
-        self._system_theme_action = QAction(self.tr("&System"), self)
+        self._system_theme_action = bind_action(
+            self.tr("&System"),
+            op="set_app_setting",
+            parent=self,
+            triggered=lambda: self._on_theme_changed(ThemeMode.SYSTEM),
+        )
         self._system_theme_action.setCheckable(True)
         self._system_theme_action.setStatusTip(self.tr("Follow system color scheme preference"))
-        self._system_theme_action.triggered.connect(lambda: self._on_theme_changed(ThemeMode.SYSTEM))
         theme_menu.addAction(self._system_theme_action)
 
         # Initialize menu state from settings
@@ -1917,11 +2014,13 @@ class GardenPlannerApp(QMainWindow):
         from open_garden_planner.core.i18n import SUPPORTED_LANGUAGES
 
         for lang_code, native_name in SUPPORTED_LANGUAGES.items():
-            action = QAction(native_name, self)
-            action.setCheckable(True)
-            action.triggered.connect(
-                lambda _checked, lc=lang_code: self._on_language_changed(lc)
+            action = bind_action(
+                native_name,
+                op="set_app_setting",
+                parent=self,
+                triggered=lambda _checked, lc=lang_code: self._on_language_changed(lc),
             )
+            action.setCheckable(True)
             language_menu.addAction(action)
             self._language_actions[lang_code] = action
 
@@ -2272,8 +2371,6 @@ class GardenPlannerApp(QMainWindow):
         self.canvas_view.zoom_changed.connect(self.update_zoom)
 
         # Connect view menu actions to canvas
-        self.grid_action.triggered.connect(self._on_toggle_grid)
-        self.snap_action.triggered.connect(self._on_toggle_snap)
 
         # Connect toolbars to canvas view: core tools, constraints, and the
         # category dropdowns + global search live on three separate toolbars.
@@ -2485,8 +2582,11 @@ class GardenPlannerApp(QMainWindow):
         self._workspace.mode_changed.connect(self._on_workspace_mode_changed)
         # #736: an agent's unseen 3D engine may hold the window while it starts: say so
         self._workspace.agent_notice.connect(self._show_agent_notice)
+        self._workspace.recording_status.connect(self._show_recording_status)
         # the director's cut (L6): a tour plays the clock itself, and saves like everything else
         self._workspace.capture.clock_wanted.connect(self._sun_toolbar.stop_animation)
+        # a growth jump moves the date: the year animation would move it on at once
+        self._workspace.date_wanted.connect(self._stop_year_animation)
         self._workspace.default_save_path = self._default_save_path
         # #737: named tours live in the plan, and every edit of them is one undo step
         self._workspace.capture.connect_tours(
@@ -2504,15 +2604,10 @@ class GardenPlannerApp(QMainWindow):
         self._set_action_icon(self._workspace.capture.tour_action, "path")
         self._view_menu.insertMenu(self._preview_action, workspace_menu)
         # The workspace lives inside the Garden Plan tab, but the View menu is
-        # global (#539): its mode actions select the plan tab, so Alt+1/2/3 show
-        # the 3D view instead of switching a hidden workspace. This slot runs
-        # after the workspace's own set_mode connection (safe either way: the end
-        # state is tab 0 in the requested mode, and a first engine build that
-        # starts while hidden pauses and catches up on show by design). The
-        # lambda intentionally captures nothing — the tab switch is unconditional.
-        for _mode_action in self._workspace.mode_actions():
-            _mode_action.triggered.connect(
-                lambda _checked=False: self._tab_widget.setCurrentIndex(0))
+        # global (#539): a mode action selects the plan tab, so Alt+1/2/3 show the 3D
+        # view instead of switching a hidden workspace. Since #835 that is the
+        # operation's job (``set_workspace_mode`` switches the mode and the tab, for the
+        # menu and for the agent alike), through ``OpContext.show_plan_tab``.
 
         # ── Find & Replace panel (US-11.24) ──────────────────────────────────
         from open_garden_planner.ui.panels.find_replace_panel import FindReplacePanel
@@ -2618,17 +2713,23 @@ class GardenPlannerApp(QMainWindow):
         # (The "Layout / Paper Space" tab was dropped — `pdf_report_service`
         # already produces multi-page PDFs at chosen paper sizes, so a
         # second-space CAD-style print workflow added no value on top.)
-        tab0_shortcut = QAction(self)
+        tab0_shortcut = bind_action(
+            "", op="set_view_state", parent=self,
+            triggered=lambda: self._run_set_view_state(tab="plan", hide_recording=True),
+        )
         tab0_shortcut.setShortcut(QKeySequence("Ctrl+1"))
-        tab0_shortcut.triggered.connect(lambda: self._tab_widget.setCurrentIndex(0))
         self.addAction(tab0_shortcut)
-        tab1_shortcut = QAction(self)
+        tab1_shortcut = bind_action(
+            "", op="set_view_state", parent=self,
+            triggered=lambda: self._run_set_view_state(tab="calendar", hide_recording=True),
+        )
         tab1_shortcut.setShortcut(QKeySequence("Ctrl+2"))
-        tab1_shortcut.triggered.connect(lambda: self._tab_widget.setCurrentIndex(1))
         self.addAction(tab1_shortcut)
-        tab2_shortcut = QAction(self)
+        tab2_shortcut = bind_action(
+            "", op="set_view_state", parent=self,
+            triggered=lambda: self._run_set_view_state(tab="seeds", hide_recording=True),
+        )
         tab2_shortcut.setShortcut(QKeySequence("Ctrl+3"))
-        tab2_shortcut.triggered.connect(lambda: self._tab_widget.setCurrentIndex(2))
         self.addAction(tab2_shortcut)
 
         # Refresh calendar on tab switch and on canvas/location/status changes.
@@ -2805,6 +2906,32 @@ class GardenPlannerApp(QMainWindow):
         if shown and status_bar.currentMessage() == shown:
             status_bar.clearMessage()
         self._agent_notice_text = ""
+
+    def _stop_year_animation(self) -> None:
+        """A growth jump moves the plan date (#824/#835 review r6): the sun toolbar's YEAR
+        animation would move it on at its next tick and so end the jump; it stops, as a
+        day sweep does. A day animation moves only the time and keeps playing."""
+        from open_garden_planner.core.playback import PlaybackMode
+
+        toolbar = self._sun_toolbar
+        if toolbar.animation_active and toolbar.playback_mode is PlaybackMode.YEAR:
+            toolbar.stop_animation()
+
+    def _show_recording_status(self, text: str) -> None:
+        """#835 review: the status bar's word on a camera tour that records a file (it
+        waits while the 3D view is hidden, or a 3D control waited for it); cleared after,
+        unless a newer message replaced it meanwhile."""
+        status_bar = self.statusBar()
+        if status_bar is None:
+            return
+        if text:
+            self._recording_status_text = text
+            status_bar.showMessage(text)
+            return
+        shown = getattr(self, "_recording_status_text", "")
+        if shown and status_bar.currentMessage() == shown:
+            status_bar.clearMessage()
+        self._recording_status_text = ""
 
     def _setup_sidebar(self) -> None:
         """Set up the right sidebar with collapsible panels."""
@@ -4619,16 +4746,10 @@ class GardenPlannerApp(QMainWindow):
         Args:
             enabled: Whether auto-save should be enabled
         """
-        from open_garden_planner.app.settings import get_settings
-
-        settings = get_settings()
-        settings.autosave_enabled = enabled
-
+        self._run_set_app_setting("autosave_enabled", bool(enabled))
         if enabled:
-            self._autosave_manager.start()
             self.statusBar().showMessage(self.tr("Auto-save enabled"), 2000)
         else:
-            self._autosave_manager.stop()
             self.statusBar().showMessage(self.tr("Auto-save disabled"), 2000)
 
     def _on_set_autosave_interval(self, minutes: int) -> None:
@@ -4637,17 +4758,8 @@ class GardenPlannerApp(QMainWindow):
         Args:
             minutes: Interval in minutes
         """
-        from open_garden_planner.app.settings import get_settings
-
-        settings = get_settings()
-        settings.autosave_interval_minutes = minutes
-
-        # Update menu checkmarks
-        for action in self._autosave_interval_actions:
-            action.setChecked(action.data() == minutes)
-
-        # Restart timer with new interval
-        self._autosave_manager.restart()
+        # The operation stores the interval, restarts the timer and re-ticks the menu.
+        self._run_set_app_setting("autosave_interval_minutes", int(minutes))
 
         self.statusBar().showMessage(
             self.tr("Auto-save interval set to {n} minute(s)").format(n=minutes),
@@ -4794,11 +4906,18 @@ class GardenPlannerApp(QMainWindow):
         entry shows the 3D view from any dashboard tab instead of switching a
         hidden workspace.
         """
+        from open_garden_planner.core.operations import OperationRefused
         from open_garden_planner.ui.view3d.workspace import WorkspaceMode
 
-        self._tab_widget.setCurrentIndex(0)
-        if self._workspace.mode is WorkspaceMode.PLAN:
-            self._workspace.set_mode(WorkspaceMode.SPLIT)
+        mode = self._workspace.mode
+        target = WorkspaceMode.SPLIT if mode is WorkspaceMode.PLAN else mode
+        # the operation also brings the Garden Plan tab to the front (the agent's
+        # set_workspace_mode runs the same body, #835); a refusal: already showing
+        try:
+            self._agent_host.run_operation("set_workspace_mode", mode=target.value)
+        except OperationRefused as refused:
+            if refused.code == "recording":   # a tour records: point at its notice
+                self._workspace.point_at_recording()
 
     def _init_scale_bar_from_settings(self) -> None:
         """Initialize scale bar state from persisted settings."""
@@ -4818,10 +4937,7 @@ class GardenPlannerApp(QMainWindow):
 
     def _on_toggle_scale_bar(self, checked: bool) -> None:
         """Handle toggle scale bar action."""
-        from open_garden_planner.app.settings import get_settings
-
-        self.canvas_view.set_scale_bar_visible(checked)
-        get_settings().show_scale_bar = checked
+        self._run_set_app_setting("show_scale_bar", bool(checked))
 
     def _init_labels_from_settings(self) -> None:
         """Initialize labels state from persisted settings."""
@@ -4833,10 +4949,7 @@ class GardenPlannerApp(QMainWindow):
 
     def _on_toggle_labels(self, checked: bool) -> None:
         """Handle toggle labels action."""
-        from open_garden_planner.app.settings import get_settings
-
-        self.canvas_scene.set_labels_visible(checked)
-        get_settings().show_labels = checked
+        self._run_set_app_setting("show_labels", bool(checked))
 
     def _init_constraints_from_settings(self) -> None:
         """Initialize constraints visibility from persisted settings."""
@@ -4848,26 +4961,58 @@ class GardenPlannerApp(QMainWindow):
 
     def _on_toggle_constraints(self, checked: bool) -> None:
         """Handle toggle constraints action."""
-        from open_garden_planner.app.settings import get_settings
+        self._run_set_app_setting("show_constraints", bool(checked))
 
-        self.canvas_view.set_constraints_visible(checked)
-        get_settings().show_constraints = checked
+    def _run_set_app_setting(self, key: str, value: object) -> bool:
+        """Run the ``set_app_setting`` operation for a menu entry (#824).
+
+        The operation stores the setting and makes it take effect; the menu ticks are
+        brought in line either way. A request that changes nothing (the entry's tick
+        was the only thing that moved) is silent; any other refusal is logged and never
+        raised, because an exception escaping a Qt slot aborts the app.
+
+        Returns:
+            True when the setting changed.
+        """
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.settings import set_app_setting
+
+        try:
+            set_app_setting(self._agent_host.op_context, key=key, value=value)
+        except OperationRefused as refused:
+            if refused.code != "unchanged":
+                logger.warning("Setting %s not changed: %s", key, refused)
+            self._view_controls.sync_menu_ticks()
+            return False
+        return True
+
+    def _run_set_view_state(self, **changes: Any) -> bool:
+        """Run the ``set_view_state`` operation for a menu entry (#824); True when it ran.
+
+        A refusal is logged and the ticks are put back in line with the live state.
+        """
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.view_state import set_view_state
+
+        try:
+            set_view_state(self._agent_host.op_context, **changes)
+        except OperationRefused as refused:
+            logger.warning("View state %s not changed: %s", sorted(changes), refused)
+            self._view_controls.sync_menu_ticks()
+            return False
+        return True
 
     def _on_toggle_construction(self, checked: bool) -> None:
         """Handle toggle construction geometry visibility action."""
-        self.canvas_scene.set_construction_visible(checked)
+        self._run_set_view_state(construction=bool(checked))
 
     def _on_toggle_guides(self, checked: bool) -> None:
         """Handle toggle guide lines and rulers visibility action."""
-        self.canvas_view.set_guides_visible(checked)
+        self._run_set_view_state(guides=bool(checked))
 
     def _on_toggle_companion_warnings(self, checked: bool) -> None:
         """Handle toggle companion planting warnings."""
-        self._companion_warnings_enabled = checked
-        if not checked:
-            self._clear_companion_highlights()
-        else:
-            self._update_companion_highlights()
+        self._run_set_view_state(companion_warnings=bool(checked))
 
     def _init_spacing_circles_from_settings(self) -> None:
         """Initialize spacing circles state from persisted settings."""
@@ -4882,19 +5027,11 @@ class GardenPlannerApp(QMainWindow):
 
     def _on_toggle_spacing_circles(self, checked: bool) -> None:
         """Handle toggle spacing circles action."""
-        from open_garden_planner.app.settings import get_settings
-
-        self._spacing_circles_enabled = checked
-        self.canvas_scene.set_spacing_circles_visible(checked)
-        get_settings().show_spacing_circles = checked
-        if checked:
-            self._update_spacing_overlaps()
-        else:
-            self._clear_spacing_overlaps()
+        self._run_set_app_setting("show_spacing_circles", bool(checked))
 
     def _on_toggle_minimap(self, checked: bool) -> None:
         """Handle toggle minimap action."""
-        self._minimap.set_visible(checked)
+        self._run_set_view_state(minimap=bool(checked))
 
     def _setup_soil_overlay_toolbar(self) -> None:
         """Build the parameter-picker toolbar for the soil overlay (US-12.10b).
@@ -4917,8 +5054,10 @@ class GardenPlannerApp(QMainWindow):
             (PARAM_K, self.tr("Potassium (K)")),
         ):
             self._soil_param_combo.addItem(label, key)
-        self._soil_param_combo.currentIndexChanged.connect(
-            self._on_soil_overlay_param_changed
+        bind_signal(
+            self._soil_param_combo.currentIndexChanged,
+            self._on_soil_overlay_param_changed,
+            op="set_view_state",
         )
         self.soil_overlay_toolbar.addWidget(self._soil_param_combo)
         # The key to the tints, beside the picker: there while the overlay is (#796).
@@ -4931,14 +5070,13 @@ class GardenPlannerApp(QMainWindow):
 
     def _on_toggle_soil_overlay(self, checked: bool) -> None:
         """Show/hide the soil-health overlay and its parameter toolbar."""
-        self.canvas_view.set_soil_overlay_visible(checked)
-        self.soil_overlay_toolbar.setVisible(checked)
+        self._run_set_view_state(soil_overlay=bool(checked))
 
     def _on_soil_overlay_param_changed(self, index: int) -> None:
         """Forward combo changes to the canvas view."""
         key = self._soil_param_combo.itemData(index)
         if isinstance(key, str) and key in ALL_PARAMS:
-            self.canvas_view.set_soil_overlay_param(key)
+            self._run_set_view_state(soil_parameter=key)
 
     def _on_toggle_find_replace(self) -> None:
         """Toggle Find & Replace panel visibility."""
@@ -5437,10 +5575,7 @@ class GardenPlannerApp(QMainWindow):
 
     def _on_toggle_preview_mode(self, checked: bool) -> None:
         """Handle toggle preview mode action."""
-        if checked:
-            self._enter_preview_mode()
-        else:
-            self._exit_preview_mode()
+        self._run_set_view_state(fullscreen_preview=bool(checked), hide_recording=True)
 
     def _enter_preview_mode(self) -> None:
         """Enter fullscreen preview mode, hiding all UI chrome."""
@@ -5536,11 +5671,11 @@ class GardenPlannerApp(QMainWindow):
 
     def keyPressEvent(self, event) -> None:
         """Handle preview-mode keys and an Esc nothing else consumed."""
-        if event.key() == Qt.Key.Key_F11:
-            if self._preview_mode:
-                self._exit_preview_mode()
-            else:
-                self._enter_preview_mode()
+        if event.key() == declare_key(
+            "GardenPlannerApp.keyPressEvent", Qt.Key.Key_F11, op="set_view_state"
+        ):
+            self._run_set_view_state(fullscreen_preview=not self._preview_mode,
+                                     hide_recording=True)
             event.accept()
             return
         if self._preview_mode and event.key() == Qt.Key.Key_Escape:
@@ -5564,60 +5699,39 @@ class GardenPlannerApp(QMainWindow):
 
     def _on_toggle_grid(self, checked: bool) -> None:
         """Handle toggle grid action."""
-        self.canvas_view.set_grid_visible(checked)
+        self._run_set_view_state(grid=bool(checked))
 
     def _on_toggle_snap(self, checked: bool) -> None:
         """Handle toggle snap action."""
-        self.canvas_view.set_snap_enabled(checked)
+        self._run_set_view_state(snap_to_grid=bool(checked))
 
     def _on_toggle_object_snap(self, checked: bool) -> None:
         """Handle toggle object snap action."""
-        from open_garden_planner.app.settings import get_settings
-
-        self.canvas_view.set_object_snap_enabled(checked)
-        get_settings().object_snap_enabled = checked
+        self._run_set_app_setting("object_snap_enabled", bool(checked))
 
     def _on_toggle_midpoint_snap(self, checked: bool) -> None:
         """Handle toggle midpoint snap action (Package A US-A3)."""
-        from open_garden_planner.app.settings import get_settings
-
-        self.canvas_view.set_midpoint_snap_enabled(checked)
-        get_settings().midpoint_snap_enabled = checked
+        self._run_set_app_setting("midpoint_snap_enabled", bool(checked))
 
     def _on_toggle_intersection_snap(self, checked: bool) -> None:
         """Handle toggle intersection snap action (Package A US-A3)."""
-        from open_garden_planner.app.settings import get_settings
-
-        self.canvas_view.set_intersection_snap_enabled(checked)
-        get_settings().intersection_snap_enabled = checked
+        self._run_set_app_setting("intersection_snap_enabled", bool(checked))
 
     def _on_toggle_nearest_snap(self, checked: bool) -> None:
         """Handle toggle nearest-point fallback snap (Package B US-B4)."""
-        from open_garden_planner.app.settings import get_settings
-
-        self.canvas_view.set_nearest_snap_enabled(checked)
-        get_settings().nearest_snap_enabled = checked
+        self._run_set_app_setting("nearest_snap_enabled", bool(checked))
 
     def _on_toggle_perpendicular_snap(self, checked: bool) -> None:
         """Handle toggle perpendicular snap (Package B US-B5)."""
-        from open_garden_planner.app.settings import get_settings
-
-        self.canvas_view.set_perpendicular_snap_enabled(checked)
-        get_settings().perpendicular_snap_enabled = checked
+        self._run_set_app_setting("perpendicular_snap_enabled", bool(checked))
 
     def _on_toggle_tangent_snap(self, checked: bool) -> None:
         """Handle toggle tangent snap (Package B US-B6)."""
-        from open_garden_planner.app.settings import get_settings
-
-        self.canvas_view.set_tangent_snap_enabled(checked)
-        get_settings().tangent_snap_enabled = checked
+        self._run_set_app_setting("tangent_snap_enabled", bool(checked))
 
     def _on_toggle_dynamic_input(self, checked: bool) -> None:
         """Handle toggle dynamic input action (Package A US-A4)."""
-        from open_garden_planner.app.settings import get_settings
-
-        self.canvas_view.set_dynamic_input_enabled(checked)
-        get_settings().dynamic_input_enabled = checked
+        self._run_set_app_setting("dynamic_input_enabled", bool(checked))
 
     def _on_align_left(self) -> None:
         """Align selected objects to the left edge."""
@@ -5681,15 +5795,22 @@ class GardenPlannerApp(QMainWindow):
 
     def _on_zoom_in(self) -> None:
         """Handle zoom in action."""
-        self.canvas_view.zoom_in()
+        self._zoom_by(1.1)
 
     def _on_zoom_out(self) -> None:
         """Handle zoom out action."""
-        self.canvas_view.zoom_out()
+        self._zoom_by(1 / 1.1)
+
+    def _zoom_by(self, factor: float) -> None:
+        """Zoom the plan by ``factor`` through ``set_view_state``: the limits and the anchor
+        (the point under the cursor, when it is on the canvas) as ``zoom_in`` keeps them."""
+        view = self.canvas_view
+        target = max(view.min_zoom, min(view.max_zoom, view.zoom_factor * factor))
+        self._run_set_view_state(zoom=target, zoom_at_cursor=True)
 
     def _on_fit_to_window(self) -> None:
         """Handle fit to window action."""
-        self.canvas_view.fit_in_view()
+        self._run_set_view_state(fit="plan")
 
     def _update_theme_menu_state(self) -> None:
         """Update theme menu state from settings."""
@@ -5709,18 +5830,11 @@ class GardenPlannerApp(QMainWindow):
         Args:
             mode: New theme mode to apply
         """
-        from open_garden_planner.app.settings import get_settings
-
-        settings = get_settings()
-        settings.theme_mode = mode
-
-        # Update menu checkmarks
-        self._light_theme_action.setChecked(mode == ThemeMode.LIGHT)
-        self._dark_theme_action.setChecked(mode == ThemeMode.DARK)
-        self._system_theme_action.setChecked(mode == ThemeMode.SYSTEM)
-
-        # Apply theme to application
-        apply_theme(QApplication.instance(), mode)
+        # The operation stores the mode, applies the theme and ticks the three entries. The
+        # entry that is already ticked still re-applies the theme (System re-reads the
+        # operating system's scheme), as it always did.
+        if not self._run_set_app_setting("theme_mode", mode.value):
+            self._view_controls.apply_setting("theme_mode")
 
         # Show feedback
         # The menu entry's own (translated) name, without its mnemonic marker —
@@ -5746,19 +5860,9 @@ class GardenPlannerApp(QMainWindow):
         Args:
             lang_code: New language code (e.g. 'en', 'de')
         """
-        from open_garden_planner.app.settings import get_settings
-
-        settings = get_settings()
-
-        # No change needed
-        if settings.language == lang_code:
+        # No change needed, or refused: the entry is ticked as the setting says.
+        if not self._run_set_app_setting("language", lang_code):
             return
-
-        settings.language = lang_code
-
-        # Update menu checkmarks
-        for lc, action in self._language_actions.items():
-            action.setChecked(lc == lang_code)
 
         # Show restart-required message
         from open_garden_planner.core.i18n import SUPPORTED_LANGUAGES
@@ -7407,7 +7511,7 @@ class GardenPlannerApp(QMainWindow):
 
     def _on_toggle_compare_overlay(self, checked: bool) -> None:
         """Show or hide the previous-season compare overlay (US-10.7)."""
-        self.canvas_scene.set_compare_overlay_visible(checked)
+        self._run_set_view_state(previous_season=bool(checked))
 
     def _load_compare_overlay_from_previous_season(self) -> None:
         """Load the most recent linked season as a compare overlay (US-10.7).

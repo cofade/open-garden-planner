@@ -112,10 +112,19 @@ def _object_type(item: QGraphicsItem) -> str | None:
 
 
 def _rotation_deg(item: QGraphicsItem) -> float:
+    """The object's turn in the SCENE frame: a group member's own angle plus its
+    groups' turns, in [0, 360) (#825), as ``get_object`` reports it; a top-level
+    object's own angle, as before."""
+    from open_garden_planner.ui.canvas.items.group_item import group_frame_turn
+
     explicit = getattr(item, "rotation_angle", None)
-    if explicit is not None:
-        return float(explicit)
-    return float(item.rotation())
+    own = float(explicit) if explicit is not None else float(item.rotation())
+    turn = group_frame_turn(item)
+    if not turn:
+        return own
+    from open_garden_planner.core.angles import normalize_angle_deg
+
+    return float(normalize_angle_deg(own + turn))
 
 
 def describe_geometry(

@@ -173,3 +173,204 @@ The agent can now create, edit and remove constraints and lock positions
 `unlock_object_position`), behind the same double gate and each one undo step, through the
 bodies the GUI's constraint tools run (ADR-084 addendum for #819). The geometry tools still
 refuse a constrained object (`require_unconstrained`) until #825 lands.
+
+## ADR-036 addendum: constrained objects and group members follow the GUI's rules (#825)
+
+**Step 1, the hypothesis, written before building.** *Hypothesis:* the arrow-key nudge's
+semantics give a correct one-step constrained move: move the named objects, hold them
+still, solve the constraint graph's affected component and move whatever the solver
+moves, all in one undo step. The same shape (change the object, hold it still, solve,
+commit everything as one step) carries over to resize, rotation and the vertex writes,
+because the rotation handle (#485) and the constraint tools (#819) already commit that way.
+*Prediction for the GUI matrix:* the nudge and the Properties position fields move a
+DISTANCE, VERTICAL or COINCIDENT partner by the same delta and leave every constraint
+satisfied in one undo step; FIXED is skipped or refused; the rotation handle refuses
+FIXED and an inter-object PARALLEL and carries a COINCIDENT partner; the Properties size
+fields leave the solver's partner moves off the undo stack (the defect the issue names).
+*Abandon criterion:* a path whose committed result leaves a constraint violated that held
+before, or whose one undo does not restore the plan exactly, cannot be offered to an
+agent; that tool keeps its refusal and the reason is recorded here.
+
+**Step 2, the evidence.** `tests/integration/test_constrained_gui_matrix.py` drives the
+unchanged GUI (8 constraint types x 4 paths, plus a 1 cm Shift-nudge) and pins what it did.
+The predictions held, and the matrix found three more GUI defects the agent must not copy:
+the nudge's propagation drops a deformable partner's vertex corrections (a polygon with two
+constrained corners stays put and the constraint breaks); the nudge's solver treats a group
+member's group-local `pos()` as a scene position, so a partner inside a turned group lands
+off its constraint; and moving a group does not propagate its members' constraints. The
+Properties size fields leave an EQUAL partner unresized (violated) and do not refuse a
+FIXED object.
+
+**Decision: the permanent refusal is reversed.** The D2.6 rule ("every geometry tool
+refuses a constrained object", `_agent_require_unconstrained`) is withdrawn for the tools
+whose operation now handles constraints: `move_object`, `set_object_position`,
+`move_objects`, `resize_object`, `rotate_object`, `set_vertex`, `add_vertex`,
+`delete_vertex` and `set_species` with a size change. The shim is removed;
+`resolve.require_unconstrained` stays for the tools #825 does not name
+(`set_curve_geometry`, `apply_online_species`, mirror, align, distribute,
+`replace_species`, a group's own constraint on a turn). The shared body is
+`ui/operations/constrained.py`:
+
+- *What the GUI refuses, the tool refuses* (code, sentence naming the constraint and the
+  way out): a FIXED object (`fixed`; `unlock_object_position`), a resize the handle's
+  `_has_blocking_constraints` forbids (`blocked_by_constraint`; anything but HORIZONTAL,
+  VERTICAL, PARALLEL, PERPENDICULAR, EQUAL), a turn of an object with an inter-object
+  PARALLEL or PERPENDICULAR (`blocked_by_constraint`).
+- *What the GUI allows is made as the GUI makes it, as ONE step.* The edited objects
+  are changed and held still; the constraint component they belong to is solved with the
+  committed solve (`CanvasView.constraint_solve`, `APPLY_TOLERANCE_CM` = 0.05 cm and 20
+  iterations, the values `_compute_constraint_solve_moves` already used, not the live
+  drag's 1.0 cm); the solver's moves, vertex moves included, ride in a
+  `ConstraintFollowCommand` in the edit's own `CompoundCommand`. A resize carries its
+  EQUAL partners as the handle does (`ResizeItemCommand(partner_resizes=...)`). Each
+  result lists every object it changed with its old and new centre (`moved_objects`;
+  `EditWriteResult`, `ObjectsMoveResult`, so other write tools' schemas are unchanged).
+- *An edit that would leave a held constraint out of tolerance is refused with nothing
+  changed* (`constraints_unsatisfiable` after the component solve, `constraint_broken`
+  after a vertex write, which solves no partner, or when the edit rebuilds a linked roof
+  ridge whose own constraint would break). One per-constraint measure,
+  `constraint_presentation.constraint_residual`, covers every type: the solver's own
+  residual for the positional types and SYMMETRY_*, the edge angles for
+  PARALLEL/PERPENDICULAR, the compared dimensions for EQUAL, the stored target for FIXED;
+  angles weigh 100 per unit (an ANGLE through the solver's residual, radians x 100
+  since #1127; PARALLEL/PERPENDICULAR degrees x 100). It is taken before and after the trial,
+  on the solve path and the three vertex paths alike, over the edit's constraint
+  component and the constraints of every ridge linked to an object the edit changes. A
+  constraint that held before (within `APPLY_TOLERANCE_CM`, or satisfied by the panel's
+  test, so a relation a live drag left a fraction of a centimetre off still counts; the
+  panel's test judges SYMMETRY too since #1126) must
+  afterwards be within the larger of `APPLY_TOLERANCE_CM` and its residual before: a
+  held relation may not get worse. The only allowance on top is the solver's noise floor
+  (`SOLVER_NOISE_FLOOR_CM`, 1e-6 cm, the one correction the solve does not report),
+  scaled by the angle measure to 1e-4. Nothing else is dropped: the solve-move
+  computation takes its drop threshold as a parameter (`drop_below`); the GUI keeps
+  0.01 cm, the agent's trial and commit pass 0. Why no wider margin: a per-axis drop of
+  0.01 cm leaves a move up to about 0.014 cm out, and any margin in cm means a
+  different, far stricter thing for the angle types. The global convergence of the
+  solve is not a criterion either: it also counts pre-existing violations and pairs the
+  edit holds still. A constraint already broken, or removed by the edit itself (a
+  deleted vertex's), is not judged; the strict reading would refuse every edit of a
+  plan with one red row, which the GUI does not.
+- *A solve that did not converge: a known divergence from the GUI.* The GUI's solve
+  commits no partner move from a solve that did not converge (#1127); the agent judges
+  the component solve's moves by the residuals of the constraints that held instead, and
+  applies them when every one still holds. Scenario: a plan already has one broken
+  constraint in the component (a red row), so the global solve cannot converge. Dragging
+  object A moves A alone, and its partner B, which a DISTANCE ties to A, stays where it
+  was. `move_object(A)` moves A and B, since the DISTANCE that held still holds and the
+  broken row is not judged. The vertex release corrections the agent's vertex writes
+  share follow the GUI's rule (none from a non-converged solve).
+- *The trial puts the plan back exactly.* The change and the solve are applied
+  directly, measured, and undone; each undo runs on its own, so a failing one cannot
+  skip the other. Then EVERY item's captured state (position, rect, polygon, polyline
+  points, angle) and the constraint list (`ConstraintGraph.replace_from_list`) are
+  written back, compared to 1e-9 cm. A ridge linked to an object the edit changes is
+  written back last and its difference is not reported: rebuilding its owner re-derives
+  it (ADR-046) on the edit and on the undo, so a hand-dragged end does not survive
+  either. Any other difference means an undo did not restore what its execute changed:
+  after the write-back, `RuntimeError` is raised (chained to an undo's own error, with
+  every undo failure as a note). An error already leaving the trial propagates as
+  itself, with the drift, or a restore that failed, added as a note. Only then does the
+  one command run through the stack, so a refusal leaves the plan and BOTH stacks
+  untouched (an `execute` and a roll-back would clear the redo stack). A vertex write's
+  topology undo re-adds a dropped constraint at its place in the saved order
+  (`capture_topology_state` records it), so the saved list is unchanged, for the GUI's
+  undo of Delete Vertex too.
+- *A species' resize undoes exactly.* `ApplySpeciesCommand` resizes a plant with
+  `set_radius_centered`, which stores the circle in its centred form (rect at the
+  origin, the centre in `pos()`); its undo used to leave that form behind, so a plant
+  drawn with its rect away from its origin (as the circle tool draws one) looked the
+  same after an undo but was stored differently. The trial's exact restore found that
+  and failed `set_species` on every fresh constrained plant. The builder
+  (`build_species_command`) now hands the command the footprint's exact geometry and
+  the canonical apply function, and undo writes it back. This is a GUI fix too: the
+  Plant Details panel's species assignment undoes to the exact stored pose.
+- *What the trial cannot see is refused.* A constraint whose anchor names an object the
+  solver does not place (a missing object; an arc or a bezier curve takes only a lock,
+  alone in its component) is refused up front (`constraint_unverifiable`): neither the
+  solve nor the panel's test could keep or read it. An object locked in place that the
+  edit would change (an EQUAL partner a resize carries) is refused (`fixed`): a FIXED
+  always reads as satisfied, so the pose of every locked object is compared instead.
+  SYMMETRY_HORIZONTAL/VERTICAL are measured by `constraint_residual` like every other
+  type.
+- *The vertex writes follow the GUI's vertex editing, not the component solve*
+  (equivalence tests, `test_constrained_vertex_equivalence.py`, added after the first
+  review). The GUI's vertex drag projects the cursor onto what the constraints allow
+  with every other object held still (`CanvasScene.project_vertex_drag`), and its
+  release applies the solver's vertex corrections only
+  (`apply_vertex_release_corrections`, now shared); inserting and deleting a vertex
+  renumber the anchors (a deleted anchor's constraint is dropped) and solve nothing.
+  So a constraint partner never follows a vertex in the GUI. `set_vertex` therefore
+  refuses a point the projection would move (`vertex_not_feasible`, naming the
+  nearest allowed point) instead of bending it, applies and records the release
+  corrections, and the three vertex writes refuse a result that would break a
+  constraint that held. The first implementation, which held the shape and let
+  partners follow, was a real difference and was replaced.
+- *A plant with its own constraints is not carried by its bed*, as the nudge and the drag
+  leave it (`bed_child_has_constraints`); before #825 the agent refused the whole move.
+- *A constraint that reaches into a group is refused* (`constrained_group_member`): the
+  solver places objects by `pos()`, which for a member is in its group's frame.
+
+**Evidence and equivalence.** `tests/integration/test_constrained_agent_tools.py` runs each
+tool over the matrix's cases and compares it with the GUI row: the moves end where the
+nudge ends (to 0.05 cm), the rotation where the handle's ends (the handle's drag is a
+mouse gesture of about 30.3 degrees, so its partner is compared to 2 cm), a resize sizes
+the EQUAL partner as the handle does (the tool keeps the centre, the handle its opposite
+edge, so sizes are compared, not positions); every refusal is parametrised over the tools
+and asserts the plan, the constraints and both stack depths, with a turned start where a
+frame defect would scale. The deformable partner the nudge drops follows the agent's move.
+
+**GUI fixes the investigation confirmed** (each its own commit and test): the Properties
+size fields' solve now joins the resize's undo step (`register_live_edit_with_solve`,
+#825 step 4; the matrix row flips); an ANGLE's third anchor blocks a resize
+(`blocking_scale_constraints`); a resize of a group member, and a species' footprint
+resize of a member plant (`CircleItem.set_radius_centered`), are anchored in the
+group's frame (both mapped the anchor to the scene while `pos()` is parent-local,
+PF-CAN-81).
+
+**Remaining limits** (GUI behaviour unchanged, documented, not copied by the agent): the
+nudge and the Properties position fields still solve at the live 1.0 cm tolerance and drop
+a deformable partner's vertex corrections; the nudge moves a partner inside a turned group
+in the wrong frame and does not propagate a moved group's member constraints; the
+Properties size fields do not resize an EQUAL partner and do not refuse a FIXED object.
+`set_species` refuses a plant with an EQUAL constraint when the species resizes it (the
+species command carries no partner resize; `resize_object` does). The GUI's own species
+assignment (`PlantDatabasePanel._apply_species_to_item`) ignores constraints: it resizes
+the plant and leaves an EQUAL partner as it was, breaking the EQUAL, a GUI defect pinned
+by `test_set_species_with_an_equal_partner`. A vertex drag's release applies a deformable
+PARTNER's vertex corrections but records only the dragged shape's (read in
+`_enforce_after_vertex_drag`, not reproduced by a test); the agent records all of them. `set_curve_geometry`
+keeps its refusal (#825 does not name it). No exemption was needed: every tool the issue
+names could be made correct.
+
+**Group members (part 2).** The drill-down's list (ADR-075, FR-DRILL-02) is the rule per
+operation, through `resolve_item(..., allow_group_member=True)` where it applies:
+`move_object`, `set_object_position`, `resize_object`, `rotate_object`, `set_species`,
+`set_object_properties` and `set_plant_details` accept a member, which stays in its
+group, as one undo step; `get_object` (the member's record found in its group, its
+centre and turn mapped to the scene in Qt's order; its bounding box and
+`outside_canvas` still come from the group-local record), `get_geometry`,
+`list_object_properties` and `get_plant_details` read one. The vertex writes still refuse
+a member: the drill-down offers no vertex editing (a group child's double-click and
+context menu go to its group). Refused, as
+in the GUI: a member whose own id or any grouped ancestor's takes part in a constraint
+(`constrained_in_group_frame`, the rule `drill_down_movement_reason` now shares), a member
+of a scaled or sheared group (a pose the plan cannot save), and every other write
+(`delete_object`, `set_object_layer`, `change_object_type`, the vertex writes, ...).
+
+**Review round 1 of #825 (corrections).** Besides the residual rule above: a group
+member's angle is the PLAN's angle in `rotate_object` (absolute and relative, and its
+`rotation_deg`), `get_geometry` and `get_object` (the member's own angle plus its groups'
+turns, `group_frame_turn`); the stored angle stays the member's own. `get_object` decides a
+member's `outside_canvas` on its scene-frame box. The release corrections of a vertex
+edit record every vertex that changed at all (a PARALLEL re-alignment can be smaller than
+the former 0.01 cm threshold and survived an undo) and restore every vertex if they raise
+(both also for the GUI's drag). `moved_objects` reports a moved object's new centre from
+its scene displacement instead of serializing it twice.
+
+**Review round 2 of #825.** The trial's write-back and its error handling as described
+above; member angles are reported in [0, 360) by `get_geometry` and `get_object`, and a
+member's stored (group-local) angle follows the #1022 rule (a sub-tolerance turn is
+stored as 0). Pinned by `test_a_constrained_house_with_a_hand_moved_ridge_turns_as_in_the_gui`
+(which raised before the fix), `test_a_trial_that_does_not_restore_fails_loudly` (the plan
+left behind is the snapshot) and `test_an_error_in_the_trial_is_not_masked_by_the_restore_check`.

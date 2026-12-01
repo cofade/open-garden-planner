@@ -1,0 +1,199 @@
+"""Data shapes of the 3D workspace tools (#835).
+
+Kept beside ``schema.py`` rather than in it: they are the 3D tools' own, and every one is a
+model of its own so no existing tool's published output schema changes. English on
+purpose, like the rest of the agent surface.
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+
+class LastRecording(BaseModel):
+    """How the last camera tour ended (``get_3d_state``)."""
+
+    outcome: Literal["finished", "cancelled", "failed"] = Field(
+        description="'finished': the file is complete. 'cancelled': it was stopped; an "
+        "MP4 is removed, a PNG folder keeps the frames done so far. 'failed': the "
+        "recording stopped on an error (reason says which kind; the details are in the "
+        "app's log); try format 'png' or another path."
+    )
+    frames_written: int = Field(description="Frames rendered before it ended.")
+    unsettled_frames: int = Field(
+        description="Frames rendered before the 3D view had caught up with their date "
+        "(0 is the clean case)."
+    )
+    reason: Literal["write_failed", "frame_failed"] | None = Field(
+        default=None,
+        description="Why a 'failed' recording failed: 'write_failed' (the file or folder "
+        "could not be written, or the video encoder stopped; try another path or format "
+        "'png') or 'frame_failed' (a frame could not be rendered; try again). Null unless "
+        "outcome is 'failed'."
+    )
+
+
+class ThreeDState(BaseModel):
+    """What ``get_3d_state`` reports: the 3D workspace's whole remote-controllable state.
+
+    A value that needs the 3D engine is null while it is not running.
+    """
+
+    mode: Literal["plan", "3d", "split"] = Field(description="The workspace mode.")
+    garden_plan_tab_showing: bool = Field(
+        description="False when another tab (Tasks, Calendar, ...) is in front of the "
+        "Garden Plan tab: the 3D view is then not visible and pictures are refused."
+    )
+    engine_state: Literal["not_started", "starting", "running", "unavailable", "failed"] = Field(
+        description="The 3D view's life: 'not_started' until the first switch to 3D or "
+        "split, 'starting' while it builds, 'running' when it can be controlled."
+    )
+    picture_ready: bool = Field(
+        description="True when a picture can be taken now (save_3d_photo, "
+        "record_3d_tour, render_3d_view)."
+    )
+    blocker: str | None = Field(
+        description="Why no picture can be taken now: 'not_open', 'warming_up', "
+        "'recording' or 'unavailable'; null when picture_ready."
+    )
+    blocker_sentence: str | None = Field(description="The sentence for that blocker.")
+    walking: bool = Field(description="Walk mode is on.")
+    eye_height_cm: float = Field(description="Walking eye height: 165, 150 or 110.")
+    ground_overlay: Literal["none", "shadows", "sun_hours"] | None = Field(
+        description="What lies on the 3D ground."
+    )
+    sun_path: bool | None = Field(description="The sun path and compass are shown.")
+    sweeping_day: bool | None = Field(description="A day sweep is playing.")
+    cutaway: bool | None = Field(description="Roofs are hidden (cutaway).")
+    plan_date: str = Field(description="The plan date (the sun clock's), ISO.")
+    start_date: str | None = Field(
+        description="The plan date before the first years-ahead jump since the last "
+        "return; null when not ahead."
+    )
+    years_ahead: int = Field(description="Whole years the plan date is ahead of start_date.")
+    weather: str = Field(
+        description="'clear', 'partly_cloudy', 'overcast', 'rain', 'snow' or 'today'."
+    )
+    wildlife: bool = Field(description="Butterflies, fireflies and falling leaves show.")
+    photo_mode: bool = Field(description="Photo mode is on.")
+    exposure_ev: float = Field(description="Photo mode's exposure, stops (-2 to 1.5).")
+    vignette: float = Field(description="Photo mode's vignette, 0 to 1.")
+    grade: str = Field(description="Photo mode's colour grade; 'none' is no grade.")
+    blur: float = Field(description="Photo mode's background blur, 0 to 1.")
+    recording: bool = Field(description="A camera tour is running (recording or previewing).")
+    recording_to_file: bool = Field(description="The running tour writes a file.")
+    frames_done: int | None = Field(description="Frames rendered so far; null when idle.")
+    frames_total: int | None = Field(description="Frames the tour has in all; null when idle.")
+    paused: bool = Field(
+        description="The running tour waits for a frame: the 3D view is hidden (another tab "
+        "in front, a minimised window) or gives no frame yet. It goes on by itself once the "
+        "view shows again. False when no tour runs.")
+    paused_reason: Literal["view_hidden", "no_frame"] | None = Field(
+        default=None,
+        description="Why the tour waits: 'view_hidden' (the user put another tab in front "
+        "or minimised the window; set_view_state(tab='plan') brings the Garden Plan tab "
+        "back) or 'no_frame' (the view is shown and has no frame yet; wait). Null when not "
+        "paused.")
+    last_recording: LastRecording | None = Field(
+        description="How the last recording ended; null before one. Poll this after "
+        "record_3d_tour: recording false and a last_recording means it is over."
+    )
+
+
+class ThreeDChange(BaseModel):
+    """Result of the 3D control tools (everything but the photo and the tour).
+
+    Each tool fills what it reports and leaves the rest null; ``get_3d_state`` reports
+    everything.
+    """
+
+    action: Literal[
+        "set_workspace_mode", "reset_3d_view", "set_3d_walk", "set_3d_analysis",
+        "set_3d_years_ahead", "set_3d_weather", "set_3d_photo_mode", "cancel_3d_recording",
+    ] = Field(description="The tool that ran.")
+    mode: str | None = Field(default=None, description="The workspace mode now.")
+    mode_changed: bool | None = Field(default=None, description="The mode was changed.")
+    garden_plan_tab_switched: bool | None = Field(
+        default=None, description="Another tab was in front and the Garden Plan tab was brought up."
+    )
+    engine_state: str | None = Field(
+        default=None,
+        description="The 3D view's state right after: poll get_3d_state until it is "
+        "'running' and picture_ready is true before using the other 3D tools.",
+    )
+    picture_ready: bool | None = Field(default=None, description="A picture can be taken now.")
+    walking: bool | None = Field(default=None, description="Walk mode is on.")
+    eye_height_cm: float | None = Field(default=None, description="Walking eye height now.")
+    ground_overlay: str | None = Field(default=None, description="The ground overlay now.")
+    sun_path: bool | None = Field(default=None, description="The sun path is shown.")
+    sweeping_day: bool | None = Field(default=None, description="A day sweep is playing.")
+    cutaway: bool | None = Field(default=None, description="Roofs are hidden.")
+    plan_date: str | None = Field(default=None, description="The plan date now, ISO.")
+    start_date: str | None = Field(default=None, description="The date before the jump, or null.")
+    years_ahead: int | None = Field(default=None, description="Whole years ahead of the start date.")
+    clamped: bool | None = Field(
+        default=None,
+        description="set_3d_years_ahead: true when the jump stopped in 2999, the clock's "
+        "latest year, instead of going the full number of years (plan_date is where it "
+        "stopped), as the pane's +1/+3/+10 entries do; false otherwise; null for other "
+        "tools.")
+    weather: str | None = Field(default=None, description="The weather now.")
+    wildlife: bool | None = Field(default=None, description="Wildlife shows.")
+    photo_mode: bool | None = Field(default=None, description="Photo mode is on.")
+    exposure_ev: float | None = Field(default=None, description="Photo exposure, stops.")
+    vignette: float | None = Field(default=None, description="Photo vignette, 0 to 1.")
+    grade: str | None = Field(default=None, description="Photo colour grade.")
+    blur: float | None = Field(default=None, description="Photo blur, 0 to 1.")
+    focus_set: bool | None = Field(default=None, description="Photo mode has a focused point.")
+    cancelling: bool | None = Field(
+        default=None, description="The recording is stopping; get_3d_state says when it has."
+    )
+
+
+class PhotoSaved(BaseModel):
+    """Result of ``save_3d_photo``."""
+
+    action: Literal["save_3d_photo"] = Field(description="The tool that ran.")
+    file_path: str = Field(description="Where the picture was written (absolute).")
+    width_px: int = Field(description="The saved picture's width in pixels.")
+    height_px: int = Field(description="Its height in pixels.")
+    size_asked: str = Field(description="The size key asked for.")
+    size_saved: str = Field(
+        description="The size key written. A smaller one than asked means the graphics "
+        "memory could not hold the asked size."
+    )
+    photo_mode: bool = Field(description="The picture was developed with photo mode's settings.")
+
+
+class TourStarted(BaseModel):
+    """Result of ``record_3d_tour``: the recording has STARTED, it is not finished."""
+
+    action: Literal["record_3d_tour"] = Field(description="The tool that ran.")
+    started: bool = Field(description="Always true: the recording runs in the background.")
+    format: Literal["mp4", "png"] = Field(description="The output format.")
+    file_path: str = Field(description="The video file, or the folder of the PNG frames.")
+    motion: str = Field(description="The camera motion.")
+    frames: int = Field(description="Frames the recording will render.")
+    duration_s: float = Field(description="The tour's length in seconds.")
+    fps: int = Field(description="Frames per second.")
+    size: str = Field(description="Picture size in pixels, like '1920x1080'.")
+
+
+class TourCameraKey(BaseModel):
+    """One camera placement of a tour (``record_3d_tour``'s ``keys``)."""
+
+    eye: list[float] = Field(
+        description="Where the camera stands: [east, north, height] in scene centimetres "
+        "(north is +y, height is above the ground).",
+        min_length=3, max_length=3,
+    )
+    target: list[float] = Field(
+        description="The point looked at: [east, north, height], scene centimetres. For "
+        "motion 'orbit' the height must be 0 (the orbit circles a point on the ground).",
+        min_length=3, max_length=3,
+    )
+    fov_deg: float = Field(
+        default=40.0, description="Vertical field of view in degrees, 5 to 120."
+    )

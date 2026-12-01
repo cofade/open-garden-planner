@@ -172,6 +172,22 @@ class OpContext:
             refresh()
 
     # -- app hooks (the same methods the menus run) -----------------------------
+    def plan_tab_showing(self) -> bool:
+        """Whether the Garden Plan tab (tab 0, which holds the 3D workspace) is in front.
+
+        True for a source without tabs (a workspace built on its own, a test)."""
+        tabs = getattr(self._source, "_tab_widget", None)
+        return tabs is None or bool(tabs.currentIndex() == 0)
+
+    def show_plan_tab(self) -> bool:
+        """Bring the Garden Plan tab to the front, as the View menu's workspace entries
+        do (#835). Returns whether the tab was changed; False for a source without tabs."""
+        tabs = getattr(self._source, "_tab_widget", None)
+        if tabs is None or tabs.currentIndex() == 0:
+            return False
+        tabs.setCurrentIndex(0)
+        return True
+
     def flush_pending_panel_edits(self) -> None:
         """Commit a half-typed edit in a side panel before the document changes."""
         self._source._flush_pending_panel_edits()
@@ -216,6 +232,26 @@ class OpContext:
         panel = getattr(self._source, "companion_panel", None)
         if panel is not None:
             panel.refresh()
+
+    # -- the window's view and sun controls (#824) -------------------------------
+    @property
+    def view_controls(self) -> Any:
+        """The window's ``app.view_controls.ViewControls``: tabs, toggles, menu ticks.
+
+        ``None`` for a source without one (a context built in a test over a bare scene);
+        the operations of ``view_state`` and ``settings`` then refuse nothing silently:
+        they raise, because a source without the window cannot show a view state."""
+        return getattr(self._source, "_view_controls", None)
+
+    @property
+    def sun_toolbar(self) -> Any:
+        """The sun toolbar (animation, playback mode and speed), or ``None``."""
+        return getattr(self._source, "_sun_toolbar", None)
+
+    @property
+    def live_sun_map(self) -> Any:
+        """The shared Hours of Sun map (``enabled``, ``set_enabled``), or ``None``."""
+        return getattr(self._source, "_live_sun_map", None)
 
     def plan_date(self) -> datetime.date:
         """The plan date an agent writes and reads must see.
@@ -295,3 +331,21 @@ def library_context(widget: Any, **stores: Any) -> OpContext:
     """
     app = app_operation_context(widget) if widget is not None else None
     return OpContext(_Overlay(app._source if app is not None else None, stores))
+
+
+def workspace_context(workspace: Any, **overrides: Any) -> OpContext:
+    """The context a 3D workspace's own control runs its operation with (#835).
+
+    The app's own context when the workspace is in the app's window, so the mode switch
+    brings the Garden Plan tab to the front and an operation reads the app's clock; a
+    workspace built on its own gets a context over the workspace and ``overrides`` alone
+    (``clock=`` becomes the sim clock), whose tab hooks do nothing.
+    """
+    app = app_operation_context(workspace)
+    if app is not None:
+        return app
+    attributes: dict[str, Any] = {"_workspace": workspace}
+    if "clock" in overrides:
+        attributes["_sim_clock"] = overrides.pop("clock")
+    attributes.update(overrides)
+    return OpContext(_Overlay(None, attributes))

@@ -69,7 +69,7 @@ class FilletTool(CornerEditTool):
         # modal synchronously inside `activate()` was leaving the view
         # unable to receive mouse_move events afterwards (PR #191
         # manual-test feedback). Skipped under offscreen Qt (CI / tests).
-        if _is_interactive_platform():
+        if _is_interactive_platform() and self.prompts_allowed:
             QTimer.singleShot(0, self._prompt_for_radius_and_refocus)
 
     def _prompt_for_radius_and_refocus(self) -> None:

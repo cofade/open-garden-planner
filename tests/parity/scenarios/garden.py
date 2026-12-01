@@ -4,7 +4,13 @@ from __future__ import annotations
 
 from tests.parity.harness import Harness, Result
 from tests.parity.scenario import Bag, Refusal, Scenario, Variant
-from tests.parity.scenarios._common import bed, plant, rectangle
+from tests.parity.scenarios._common import (
+    bed,
+    grouped_pair,
+    hold_distance,
+    plant,
+    rectangle,
+)
 
 UNKNOWN = "00000000-0000-0000-0000-000000000000"
 NO_TASK = f"No manual task has id '{UNKNOWN}'"
@@ -135,6 +141,12 @@ def _check_record_result(h: Harness, bag: Bag, result: Result) -> None:
     assert value["action"] == result.tool
 
 
+def _held_plant(h: Harness, bag: Bag) -> None:
+    """A plant held at its distance from a rectangle (#825)."""
+    _plant_and_rect(h, bag)
+    hold_distance(h, bag["plant"], bag["rect"])
+
+
 SCENARIOS: dict[str, Scenario] = {
     # -- reads -----------------------------------------------------------------
     "suggest_companions": Scenario(call={"species_key": "Tomato"}, check=_check_value),
@@ -218,10 +230,16 @@ SCENARIOS: dict[str, Scenario] = {
             Variant(lambda bag: {"item_id": bag["plant"], "species": "Basil",
                                  "apply_database_size": True}),
             Variant(lambda bag: {"item_id": bag["plant"], "species": None}),
+            # #825: a plant that is a member of a turned group takes a species
+            Variant(lambda bag: {"item_id": bag["bench"], "species": "Basil"},
+                    setup=grouped_pair),
         ),
         refusals=(
             Refusal(lambda bag: {"item_id": bag["rect"], "species": "Basil"},
                     "is a GENERIC_RECTANGLE, not a plant, so set_species does not apply"),
+            # #825: a species resizes the plant; a DISTANCE blocks a resize
+            Refusal(lambda bag: {"item_id": bag["plant"], "species": "Zucchini"},
+                    "which a resize would break", setup=_held_plant),
         ),
     ),
     "set_parent_bed": Scenario(

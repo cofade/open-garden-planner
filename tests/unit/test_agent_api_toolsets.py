@@ -96,7 +96,7 @@ def _of(mcp: Any, *toolsets: str) -> set[str]:
 
 def test_filter_keeps_only_the_requested_toolsets(mcp: Any) -> None:
     every = _listed(mcp, None)
-    assert len(every) == 189  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools, seven #819 tools, fifteen #820 tools, nine #821 tools, fifteen #833 tools, twenty-two #822 tools, eleven #823 tools, five #834 tools
+    assert len(every) == 209  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools, seven #819 tools, fifteen #820 tools, nine #821 tools, fifteen #833 tools, twenty-two #822 tools, eleven #823 tools, five #834 tools, nine #824 tools, eleven #835 tools
     assert _listed(mcp, frozenset({"core"})) == _of(mcp, "core")
     assert _listed(mcp, frozenset({"garden", "view"})) == _of(mcp, "garden", "view")
     assert _listed(mcp, frozenset({"core", "bogus"})) == _of(mcp, "core")
@@ -108,6 +108,21 @@ def test_no_known_name_lists_every_tool(mcp: Any) -> None:
     assert _listed(mcp, frozenset()) == every
 
 
-def test_a_known_but_empty_toolset_lists_nothing(mcp: Any) -> None:
-    """``settings`` has no tool yet: asking for it alone is a valid, empty answer."""
-    assert _listed(mcp, frozenset({"settings"})) == set()
+def test_a_known_but_empty_toolset_lists_nothing() -> None:
+    """With writes off every ``files`` tool is gone: asking for that toolset alone is a
+    valid, empty answer (it was ``settings`` until #824 gave that toolset its tools)."""
+    read_only = build_server(_inert(), writes_enabled=False)
+
+    def registered(*toolsets: str) -> set[str]:
+        return {x.name for x in read_only.registrations
+                if x.kind == "tool" and x.registered and x.toolset in toolsets}
+
+    assert registered("files") == set()  # every file tool needs the write token
+    assert _listed(read_only, frozenset({"files"})) == set()
+    assert _listed(read_only, frozenset({"files", "settings"})) == registered("settings")
+
+
+def test_the_settings_toolset_is_the_two_settings_tools(mcp: Any) -> None:
+    """``settings`` was empty until #824; asking for it alone lists exactly its tools."""
+    assert _listed(mcp, frozenset({"settings"})) == {"get_app_settings", "set_app_setting"}
+    assert _listed(mcp, frozenset({"settings"})) == _of(mcp, "settings")

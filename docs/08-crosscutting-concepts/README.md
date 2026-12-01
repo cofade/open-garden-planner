@@ -3728,6 +3728,18 @@ audit evidence for the command, machine and measured limitations.
   its own files with `Qt.resolvedUrl`.
 - **A pick after a capture needs a frame of the view first**: the engine picks in the frame it drew
   last, and that was the capture view's resting frame (the click landed metres away).
+- **The owner's control and the agent's tool on one body (#835 review).** Pin the owner's path in
+  the state that tells the two apart, and assert that state first, or the test passes vacuously:
+  Save Photo is clicked while `capture_blocker() == "warming_up"` (a forge pending, the date
+  animating) and must render, while the agent's `save_3d_photo` is refused. A recording's pause is
+  asynchronous (the recorder notices a hidden pane on its next step): wait for
+  `get_3d_state.paused`, never assert it right after the tab switch.
+- **A zoom anchored under the mouse needs the cursor the offscreen platform knows.** Qt's
+  `AnchorUnderMouse` keeps the scene point under `QCursor.pos()` only while the view is
+  `underMouse()`: set `WA_UnderMouse`, `QCursor.setPos(viewport.mapToGlobal(pixel))` (the offscreen
+  cursor; no real pointer moves) and `QTest.mouseMove`, and start from a zoom whose scroll range
+  leaves the anchor room. Compare the menu path with the canvas's own `zoom_in` from the same
+  state (`test_zoom_in_and_out_from_the_menu_zoom_as_the_canvas_always_did`).
 
 ### 8.10.16 Patterns from the living garden (Phase 17 L5, #389)
 
@@ -4156,6 +4168,20 @@ own sentence and logs only the exception's type. The request objects that carry 
 it from `repr`. `tests/unit/test_network_fetch.py` fakes the failure at the `requests` layer
 with a recognisable key and asserts it is in no result, error text or log line (it fails
 without the redaction). No Agent API tool reads or writes a key or an Agent API setting.
+
+### 8.11.8 Settings no tool may reach (#824)
+
+`core/app_settings.NEVER_EXPOSED` is the list: `agent_api_enabled`, `agent_api_port`,
+`agent_api_writes_enabled`, `agent_api_token` (and `regenerate_agent_api_token`),
+`google_maps_api_key`, `trefle_api_token`, `perenual_api_key`, `permapeople_key_id` and
+`permapeople_key_secret`. No tool lists, reads or writes them, whatever the name it is given;
+`set_app_setting` answers a Group B key with the sentence it gives an unknown key, so the answer
+does not say a secret exists, and the code never calls their getters (reading
+`agent_api_token` creates and stores a token). `tests/unit/test_app_settings_operations.py`
+plants a recognisable fake in each, calls `get_app_settings` and `set_app_setting` with every
+Group B key, and asserts no fake appears in a result or an error text and none changed;
+`tests/integration/test_agent_view_and_settings.py` repeats it over a real MCP client. A
+property added to `AppSettings` without a decision fails the partition test.
 
 ## 8.12 Constraint Solver Architecture
 
@@ -5447,13 +5473,20 @@ that unchanged request as a no-op with no command, history entry, or dirty state
 the epsilon is noise detection, not a user snap mode. A moved-then-restored
 vertex leaves the serialized object byte-identical.
 
-**Constrained geometry remains permanently refused.** `_agent_require_unconstrained`
-is the one perimeter for absolute positioning, move, resize, rotate, species
-assignment when it resizes, and all vertex writes. The error names the first
-constraint type/UUID; `get_geometry` exposes the complete blocking set so the
-agent can explain why. This is final, not “solver deferred”: silently skipping
-`CanvasView`'s live multi-item solver would violate user intent. Solver-backed
-agent writes require a separate proof/design. Arrays, booleans,
+**Constrained geometry follows the GUI's rules (#825).** D2.6 refused it at
+`_agent_require_unconstrained`; #825 removed that perimeter for absolute positioning,
+move, resize, rotate, species assignment when it resizes, and the vertex writes. They
+run `ui/operations/constrained.plan_constrained`: the edit, then the committed solve of
+the affected component with the edited objects held still, checked on a trial and
+committed as one step. The check is one residual per constraint
+(`constraint_presentation.constraint_residual`, every type including SYMMETRY) measured
+before and after: a constraint that held may not end farther off than the larger of
+`APPLY_TOLERANCE_CM` and its residual before, plus the solver's noise floor: the
+agent's solve drops nothing beyond that floor (`drop_below=0`, `SOLVER_NOISE_FLOOR_CM`),
+so no other margin is needed; the GUI's solve keeps its 0.01 cm drop.
+A FIXED object, a blocking constraint and an edit that would leave a held constraint out
+of tolerance are refused with nothing changed (ADR-036 addendum of #825,
+`tests/integration/test_constrained_gui_matrix.py` for the GUI's own behaviour). Arrays, booleans,
 trim/extend/fillet/chamfer, align, mirror, and group/ungroup remain a named
 follow-up backlog. `delete_object` is the one policy exception and removes
 referencing constraints as part of its existing GUI-equivalent delete contract.
@@ -5712,6 +5745,27 @@ frost dates; the calendar-month fallback that handles that lived in
 `resolve_season_segments(year, location) -> (segments, are_fallback)` as the single
 entry point both the dialog and the agent call. Copying it would have let an agent
 and the GUI disagree about what "summer" means for the same bed.
+
+**Settings, the view state, the selection and the sun clock (#824, ADR-084 addendum).** Nine
+tools (`get_app_settings`, `set_app_setting`, `get_view_state`, `set_view_state`,
+`get_selection`, `set_selection`, `set_active_tool`, `get_sun_clock`, `set_sun_clock`) that no
+undo step records. Rules: (1) the only settings an assistant reaches are the rows of
+`core/app_settings.ADJUSTABLE`; the partition test requires every `AppSettings` property in
+exactly one of adjustable, never-exposed (§8.11.8) or not-a-choice; (2) a View-menu entry is
+the view, its tick and (for a saved setting) the setting, changed together by
+`app/view_controls.ViewControls`, which both the menu handlers and the operations reach through
+`OpContext.view_controls`; a handler maps a refusal to nothing or to its own translated text and
+re-ticks the menu from the live state; (3) positions are scene centimetres with y north, and a
+fit rectangle is shown by `CanvasView.fit_rect_in_view`, after which `zoom_factor` is the
+transform's real scale; (4) the selection is read and written only in
+`ui/canvas/selection_controls.py` (the operation contract bars `ui/operations` otherwise), built from
+the `select_by_id` pieces; (5) the sun clock is written as one naive wall reading in the plan's zone and is
+refused while a camera tour holds it. To test such a tool: assert the view, the menu tick and the
+saved setting after the tool AND after `action.trigger()`, centre on a known object and check the
+visible rectangle contains it (and that the y-mirrored point is outside), and run every registered
+tool type through `set_active_tool`.
+
+**The 3D workspace by remote control (#835, ADR-084 addendum, FR-AGENT-87 to 92).** The 3D tools (`agent_api/tools/view3d.py`) run the operations the pane's own controls run (`ui/operations/view3d.py`; the controls reach them through `Workspace._run_operation`). One guard, `_engine`, asks `capture_blocker()` (without `for_agent`) and refuses with the blocker's code and the ready-made sentence of `workspace_capture.BLOCKERS`, never by calling a setter that silently does nothing without an engine; a view that is only `warming_up` still takes controls, a picture waits. While a tour writes a file (`capture.recording_file`) every other 3D tool refuses `recording`. A write of the shared sun clock (`set_sun_clock`, `set_3d_years_ahead`, starting a day sweep) is refused, as `tour_recording`, by one predicate (`view3d.tour_holds_clock`): while a recording writes a file or a tour holds the clock (`capture.held_reading()`), a preview that moves the date or time included, because the tour puts the owner's reading back when it ends, over the change (#824 with #835); a preview of a plain flight holds nothing. The owner sees a file recording whoever started it: the pane's `RecordingNotice` shows its progress and a Cancel that runs `cancel_3d_recording`, a refused pane control points at it, and an agent may not hide it behind another tab. A GUI-only parameter keeps an owner's path where the agent's must differ: Save Photo's `while_busy`, Ctrl+2/3's `hide_recording`, Zoom In/Out's `zoom_at_cursor`. `set_workspace_mode` also brings the Garden Plan tab forward (`OpContext.show_plan_tab`): `set_mode` alone leaves every picture refused as `not_open`. A tour is NOT moved off the main thread (`agent_api/network.fetch_off_main` is for blocking requests): the recorder is an event-loop-paced `QObject`, `record_3d_tour` starts it and returns, and `get_3d_state` reports its progress and how it ended (counts and an outcome, never the writer's message, which names the file). Testing: the default tier runs the real workspace on the stand-in engine (the `Rig` of `test_directors_cut.py`, and the parity scenarios swap `Workspace.engine_factory`); the real engine's pictures are the render tier (`test_agent_3d_control_render.py`, §8.10.8). The 3D engine does not run under the offscreen platform: a test there proves the refusals, not a picture.
 
 ## 8.20 Solar Coordinate Discipline (Phase 14 sun/shade)
 
@@ -9697,7 +9751,10 @@ SimClock ──instant_changed / date_changed───────────�
 - *Growth jump*: the before-picture in `jump`, the after-picture in the first
   `applied` pass whose `Scene3DController.pass_date` is the new date — two frames per
   jump, the only frames besides the click's pick (the frame-taker scan in
-  `test_view3d_workspace_widget.py` names both).
+  `test_view3d_workspace_widget.py` names both). Any change of the plan date that is not
+  the jump's own (the toolbar, the year animation, a tour's date range, `set_sun_clock`)
+  ends the way back in `GrowthJump._on_date`, and "Back to <date>" is disabled; a jump
+  stops the toolbar's year animation (`Workspace.date_wanted`), as it stops a sweep.
 - *The strip's control row wraps* (`workspace._WrapRow`): it asks for its widest
   control, not the sum, so the Analyze button fits beside "Reset 3D View" and "Walk"
   in a 455 px Split pane in every language.

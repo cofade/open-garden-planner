@@ -719,34 +719,48 @@ def _add_distance_constraint(win: GardenPlannerApp, item: Any, other_id: Any) ->
     )
 
 
-def test_move_object_refuses_when_item_has_constraint(qtbot: Any, monkeypatch: Any) -> None:
-    """Replicating CanvasView's live constraint solver for a one-shot agent
-    move is out of scope for this tool — a constrained item must be refused,
-    not silently moved while its constraint goes unsatisfied."""
-    from uuid import uuid4
+def test_move_object_carries_a_constraint_partner(qtbot: Any, monkeypatch: Any) -> None:
+    """Before #825 a constrained item was refused; now it moves as the arrow keys move
+    it: the partner follows in the same undo step and the constraint still holds."""
+    from open_garden_planner.ui.constraint_presentation import constraint_satisfied
 
     _discard_on_close(monkeypatch)
     win = GardenPlannerApp()
     qtbot.addWidget(win)
     try:
+        from open_garden_planner.core.constraints import AnchorRef
+        from open_garden_planner.core.measure_snapper import AnchorType
+
         item = _add_tree(win)
-        _add_distance_constraint(win, item, uuid4())
-        start = item.pos()
+        partner = _add_tree(win)
+        partner.setPos(item.pos() + QPointF(100.0, 0.0))
+        win.canvas_scene.constraint_graph.add_constraint(  # satisfied as drawn
+            AnchorRef(item.item_id, AnchorType.CENTER),
+            AnchorRef(partner.item_id, AnchorType.CENTER), 100.0)
+        start, partner_start = QPointF(item.pos()), QPointF(partner.pos())
 
-        with pytest.raises(ValueError, match="constraint"):
-            win._do_agent_move_object(str(item.item_id), 40.0, 10.0)
+        result = win._do_agent_move_object(str(item.item_id), 40.0, 10.0)
 
-        assert item.pos() == start
+        assert item.pos() == start + QPointF(40.0, 10.0)
+        assert partner.pos() != partner_start, "the partner followed"
+        assert {row["item_id"] for row in result["moved_objects"]} == {
+            str(item.item_id), str(partner.item_id)}
+        graph = win.canvas_scene.constraint_graph
+        assert all(constraint_satisfied(win.canvas_scene, c)
+                   for c in graph.constraints.values())
+        win.canvas_view.command_manager.undo()
+        assert item.pos() == start and partner.pos() == partner_start
         assert win.canvas_view.command_manager.can_undo is False
     finally:
         win._stop_agent_api()
 
 
-def test_move_object_refuses_when_bed_child_has_constraint(
+def test_move_object_leaves_a_constrained_bed_child_where_it_is(
     qtbot: Any, monkeypatch: Any
 ) -> None:
-    """The constraint check must cover propagated bed children too, not just
-    the primary item being moved."""
+    """A bed's plant with constraints of its own is not carried (#825): the arrow-key
+    nudge leaves it where its constraint holds it, and so does the agent's move (before
+    #825 the agent refused the whole move)."""
     from uuid import uuid4
 
     from open_garden_planner.core.object_types import ObjectType
@@ -763,12 +777,14 @@ def test_move_object_refuses_when_bed_child_has_constraint(
         bed.add_child_id(plant.item_id)
         plant.parent_bed_id = bed.item_id
         _add_distance_constraint(win, plant, uuid4())
+        plant_start, bed_start = QPointF(plant.pos()), QPointF(bed.pos())
 
-        with pytest.raises(ValueError, match="constraint") as exc:
-            win._do_agent_move_object(str(bed.item_id), 50.0, 30.0)
-        assert str(plant.item_id) in str(exc.value)
+        result = win._do_agent_move_object(str(bed.item_id), 50.0, 30.0)
 
-        assert win.canvas_view.command_manager.can_undo is False
+        assert result["children_moved"] == 0
+        assert bed.pos() == bed_start + QPointF(50.0, 30.0)
+        assert plant.pos() == plant_start
+        assert win.canvas_view.command_manager.undo_depth == 1
     finally:
         win._stop_agent_api()
 
@@ -1007,11 +1023,10 @@ def test_move_and_delete_refuse_locked_layer_item(qtbot: Any, monkeypatch: Any) 
         win._stop_agent_api()
 
 
-def test_move_and_delete_refuse_group_member(qtbot: Any, monkeypatch: Any) -> None:
-    """A group member isn't a top-level object (only a raw snapshot exposes its
-    id, nested in the group). The GUI never lets you move/delete a lone member —
-    you address the group. moveBy on a QGraphicsItemGroup child would displace it
-    within the group, so the agent must refuse and point at the group id."""
+def test_a_group_member_moves_but_is_not_deleted(qtbot: Any, monkeypatch: Any) -> None:
+    """A group member is moved as the drill-down moves it (#825, FR-DRILL-02): inside
+    its group, one undo step. Delete is still refused, as the GUI refuses it while a
+    member is focused, and the refusal points at the group id."""
     from open_garden_planner.core.commands import GroupCommand
     from open_garden_planner.core.object_types import ObjectType
     from open_garden_planner.ui.canvas.items import CircleItem
@@ -1029,9 +1044,13 @@ def test_move_and_delete_refuse_group_member(qtbot: Any, monkeypatch: Any) -> No
         group = a.parentItem()
         assert isinstance(group, GroupItem)
 
-        # A lone member is refused, pointing at the group.
-        with pytest.raises(ValueError, match="member of a group"):
-            win._do_agent_move_object(str(a.item_id), 40.0, 10.0)
+        # A lone member moves inside its group; delete is refused, pointing at the group.
+        member_start = QPointF(a.scenePos())
+        win._do_agent_move_object(str(a.item_id), 40.0, 10.0)
+        assert a.parentItem() is group
+        assert a.scenePos() == member_start + QPointF(40.0, 10.0)
+        win.canvas_view.command_manager.undo()
+        assert a.scenePos() == member_start
         with pytest.raises(ValueError, match="member of a group"):
             win._do_agent_delete_object(str(a.item_id))
 
@@ -1293,12 +1312,12 @@ def test_resize_object_refuses_a_vertex_backed_object(
         win._stop_agent_api()
 
 
-def test_resize_and_rotate_refuse_a_constrained_object(
+def test_resize_and_rotate_follow_the_handles_on_a_constrained_object(
     qtbot: Any, monkeypatch: Any
 ) -> None:
-    """Same rule move_object already enforces: the live constraint solver has no
-    one-shot equivalent, so editing a constrained object would silently violate
-    the constraint. Refusing is the honest answer until US-D2.6."""
+    """#825: the resize handle refuses an object with a DISTANCE constraint, and so does
+    resize_object; the rotation handle turns it (centre to centre holds), and so does
+    rotate_object, as one undo step."""
     _discard_on_close(monkeypatch)
     win = GardenPlannerApp()
     qtbot.addWidget(win)
@@ -1308,13 +1327,14 @@ def test_resize_and_rotate_refuse_a_constrained_object(
         _add_distance_constraint(win, bed, other.item_id)
         before_rect = bed.rect()
 
-        with pytest.raises(ValueError, match="geometric constraint"):
+        with pytest.raises(ValueError, match="DISTANCE"):
             win._do_agent_resize_object(str(bed.item_id), 600.0, 450.0, None)
-        with pytest.raises(ValueError, match="geometric constraint"):
-            win._do_agent_rotate_object(str(bed.item_id), 90.0, False)
-
         assert bed.rect() == before_rect
         assert win.canvas_view.command_manager.can_undo is False
+
+        result = win._do_agent_rotate_object(str(bed.item_id), 90.0, False)
+        assert result["rotation_deg"] == pytest.approx(90.0)
+        assert win.canvas_view.command_manager.undo_depth == 1
     finally:
         win._stop_agent_api()
 
@@ -1931,7 +1951,8 @@ def test_set_species_refuses_a_constrained_plant(
         _add_distance_constraint(win, plant, other.item_id)
         radius_before = plant.radius
 
-        with pytest.raises(ValueError, match="geometric constraint"):
+        # Since #825 the resize handle's rule: a DISTANCE blocks a resize.
+        with pytest.raises(ValueError, match="DISTANCE"):
             win._do_agent_set_species(str(plant.item_id), "Tomato", True)
 
         assert plant.radius == pytest.approx(radius_before)
@@ -2933,7 +2954,8 @@ def test_set_object_position_reaches_read_center_for_rotated_polygon(
 def test_d26_group_journal_and_lock_protection_is_read_write_asymmetric(
     qtbot: Any, monkeypatch: Any
 ) -> None:
-    """Group members stay hidden; journal/locked objects stay inspectable."""
+    """Group members are readable (#825) but get no vertex writes; journal/locked
+    objects stay inspectable."""
     from open_garden_planner.core.object_types import ObjectType
     from open_garden_planner.models.layer import Layer
     from open_garden_planner.ui.canvas.items import (
@@ -2958,10 +2980,11 @@ def test_d26_group_journal_and_lock_protection_is_read_write_asymmetric(
         scene.addItem(member)
         scene.addItem(group)
         group.addToGroup(member)
-        with pytest.raises(ValueError, match="member of a group"):
-            win._do_agent_get_geometry(str(member.item_id))
-        with pytest.raises(ValueError, match="member of a group"):
-            win._do_agent_set_object_position(str(member.item_id), 400.0, 400.0)
+        # A member can be read (#825); the drill-down offers no vertex editing, so the
+        # vertex writes still refuse it (a member's move is tested in
+        # test_group_member_agent_tools).
+        assert win._do_agent_get_geometry(str(member.item_id))["item_id"] == str(
+            member.item_id)
         with pytest.raises(ValueError, match="member of a group"):
             win._do_agent_set_vertex(str(member.item_id), 0, 120.0, 120.0)
 

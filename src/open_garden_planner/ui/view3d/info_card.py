@@ -95,6 +95,7 @@ from open_garden_planner.core.scene3d import (
 )
 from open_garden_planner.services.sun_mismatch_service import band_of
 from open_garden_planner.services.task_generator import calendar_windows
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.sun_exposure_text import sun_requirement_label
 from open_garden_planner.ui.units_notifier import units_notifier
 
@@ -245,7 +246,8 @@ class View3DInfoCard(QFrame):
         self._button.setToolTip(self.tr("Centre the plan on this object"))
         self._button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self._button.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-        self._button.clicked.connect(self._on_show)
+        bind_signal(self._button.clicked, self._on_show,
+                    view_only="centres the plan on the object (and shows the plan beside the 3D view); it selects and changes nothing")
         head.addWidget(self._button)
         outer.addLayout(head)
         self._body = self._label(wrap=True)

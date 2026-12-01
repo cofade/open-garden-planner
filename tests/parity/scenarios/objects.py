@@ -4,7 +4,18 @@ from __future__ import annotations
 
 from tests.parity.harness import Harness, Result
 from tests.parity.scenario import Bag, Refusal, Scenario, Variant
-from tests.parity.scenarios._common import bed, constrained_pair, make, plant, polygon, rectangle
+from tests.parity.scenarios._common import (
+    bed,
+    constrained_pair,
+    grouped_pair,
+    locked_group,
+    locked_partner,
+    locked_rect,
+    make,
+    plant,
+    polygon,
+    rectangle,
+)
 
 UNKNOWN = "00000000-0000-0000-0000-000000000000"
 NO_OBJECT = f"No object with id {UNKNOWN}"
@@ -52,6 +63,22 @@ def _ids(result: Result) -> set[str]:
 
 def _check_lists_both(h: Harness, bag: Bag, result: Result) -> None:
     assert {bag["bed"], bag["plant"]} <= _ids(result)
+
+
+def _check_partner_moved(h: Harness, bag: Bag, result: Result) -> None:
+    """#825: the constraint partner followed and is listed with its old and new centre."""
+    rows = {row["item_id"]: row for row in result.value()["moved_objects"]}
+    partner = rows[bag["b"]]
+    assert (partner["old_x"], partner["old_y"]) != (partner["new_x"], partner["new_y"]), rows
+    assert bag["a"] in rows, rows
+
+
+def _check_member_got(h: Harness, bag: Bag, result: Result) -> None:
+    geometry = h.setup("get_geometry", {"item_id": bag["a"]})
+    value = result.value()
+    assert value["item_id"] == bag["a"], value
+    assert abs(value["center_x_cm"] - geometry["center_x_cm"]) < 1e-6, (value, geometry)
+    assert abs(value["center_y_cm"] - geometry["center_y_cm"]) < 1e-6, (value, geometry)
 
 
 def _check_plant_listed(h: Harness, bag: Bag, result: Result) -> None:
@@ -150,6 +177,9 @@ SCENARIOS: dict[str, Scenario] = {
         setup=_bed_with_plant,
         call=lambda bag: {"item_id": bag["plant"]},
         check=_check_got,
+        # #825: a member of a group is read too, its centre in the scene frame
+        variants=(Variant(lambda bag: {"item_id": bag["a"]}, setup=grouped_pair,
+                          check=_check_member_got),),
     ),
     "objects_in_region": Scenario(
         setup=_bed_with_plant,
@@ -205,12 +235,21 @@ SCENARIOS: dict[str, Scenario] = {
             # a journal pin moves like any object (#820): one step, and one undo restores it
             Variant(lambda bag: {"item_id": bag["pin"], "dx": 60.0, "dy": -40.0},
                     setup=_journal_pin),
+            # #825: the partner follows in the same step, as the arrow keys move it
+            Variant(lambda bag: {"item_id": bag["a"], "dx": 10.0, "dy": 30.0},
+                    setup=constrained_pair, check=_check_partner_moved),
+            # #825: a member of a turned group moves inside it (the drill-down)
+            Variant(lambda bag: {"item_id": bag["a"], "dx": 25.0, "dy": -15.0},
+                    setup=grouped_pair),
         ),
         refusals=(
             Refusal({"item_id": UNKNOWN, "dx": 1.0, "dy": 1.0}, NO_OBJECT),
+            Refusal(lambda bag: {"item_id": bag["rect"], "dx": 10.0, "dy": 0.0},
+                    "is locked in place (FIXED constraint", setup=locked_rect),
+            Refusal(lambda bag: {"item_id": bag["a"], "dx": 10.0, "dy": 30.0},
+                    "the solver could not restore constraint", setup=locked_partner),
             Refusal(lambda bag: {"item_id": bag["a"], "dx": 10.0, "dy": 0.0},
-                    "move_object does not support constrained objects",
-                    setup=constrained_pair),
+                    "or a group around it takes part in", setup=locked_group),
         ),
     ),
     "set_object_position": Scenario(
@@ -221,8 +260,16 @@ SCENARIOS: dict[str, Scenario] = {
                     setup=_bed_with_plant),
             Variant(lambda bag: {"item_id": bag["pin"], "x": 1234.5, "y": 678.25},
                     setup=_journal_pin, check=_check_pin_at_target),
+            Variant(lambda bag: {"item_id": bag["a"], "x": 350.0, "y": 600.0},
+                    setup=constrained_pair, check=_check_partner_moved),
+            Variant(lambda bag: {"item_id": bag["a"], "x": 380.0, "y": 280.0},
+                    setup=grouped_pair),
         ),
-        refusals=(Refusal({"item_id": UNKNOWN, "x": 1.0, "y": 1.0}, NO_OBJECT),),
+        refusals=(
+            Refusal({"item_id": UNKNOWN, "x": 1.0, "y": 1.0}, NO_OBJECT),
+            Refusal(lambda bag: {"item_id": bag["rect"], "x": 900.0, "y": 900.0},
+                    "is locked in place (FIXED constraint", setup=locked_rect),
+        ),
     ),
     "delete_object": Scenario(
         setup=_bed_with_plant,

@@ -23,7 +23,6 @@ from open_garden_planner.ui.operations.resolve import (
     item_constraints,
     item_uuid,
     linked_roof_ridge,
-    require_unconstrained,
     require_unique_items,
     resolve_item,
 )
@@ -203,7 +202,7 @@ def move_object(ctx: OpContext, *, item_id: str, dx: float, dy: float) -> dict[s
     """Main-thread body of ``move_object`` (US-D2.0)."""
     from PyQt6.QtCore import QPointF
 
-    item = resolve_item(ctx, item_id, allow_journal_pin=True)
+    item = resolve_item(ctx, item_id, allow_journal_pin=True, allow_group_member=True)
     return apply_object_move(
         ctx,
         item,
@@ -231,7 +230,7 @@ def set_object_position(ctx: OpContext, *, item_id: str, x: float, y: float) -> 
         canvas_width_cm=canvas.width(),
         canvas_height_cm=canvas.height(),
     )
-    item = resolve_item(ctx, item_id, allow_journal_pin=True)
+    item = resolve_item(ctx, item_id, allow_journal_pin=True, allow_group_member=True)
     require_unique_items(ctx, [item], action="set_object_position")
     current_x, current_y = item_center(ctx, item)
     delta = QPointF(target_x - current_x, target_y - current_y)
@@ -259,17 +258,38 @@ def preflight_object_move(
     item_deltas: list[tuple[Any, Any]],
     item_id: str,
     tool_name: str,
-) -> None:
-    """Refuse the complete move graph before any command can be executed."""
-    for constrained_item, _ in item_deltas:
-        constrained_id = getattr(constrained_item, "item_id", None)
-        subject_id = str(constrained_id) if constrained_id is not None else item_id
-        require_unconstrained(
-            ctx,
-            constrained_item,
-            subject_id,
-            tool_name,
+) -> set[Any]:
+    """Refuse a move the GUI would not make, before any command runs (#825).
+
+    Returns the constraint component the move must solve (empty when nothing moved is
+    constrained). A constrained object moves as the arrow-key nudge moves it: held
+    still while its partners follow (``constrained.plan_constrained``). Refused: a
+    FIXED object (the nudge skips it, the Properties panel refuses it), a constraint
+    that reaches into a group, and a group member when the member or any group around
+    it is constrained (``drill_down_movement_reason``, FR-DRILL-02).
+    """
+    from open_garden_planner.ui.canvas.items.group_item import constrained_in_group_frame
+    from open_garden_planner.ui.operations.constrained import (
+        component_ids,
+        require_not_fixed,
+        require_outside_groups,
+    )
+
+    items = [moved for moved, _ in item_deltas]
+    graph = ctx.scene.constraint_graph
+    if any(constrained_in_group_frame(graph, moved) for moved in items):
+        raise OperationRefused(
+            "constrained_group_member",
+            f"{item_id} is a member of a group, and it or a group around it takes part in "
+            f"a geometric constraint, so {tool_name} cannot move it, as the app cannot "
+            "move a focused member then. Remove the constraint with remove_constraints, "
+            "or move the whole group instead.",
         )
+    require_not_fixed(ctx, items, tool_name)
+    scope = component_ids(ctx, items)
+    if scope:
+        require_outside_groups(ctx, scope, tool_name)
+    return scope
 
 
 def apply_object_move(
@@ -289,15 +309,10 @@ def apply_object_move(
     crossing a bed boundary runs as one CompoundCommand (move + link);
     every move is one undo step (issue #635).
     """
+    tool_name = "set_object_position" if action == "set_position" else "move_object"
     if item_deltas is None:
         item_deltas = move_item_deltas(ctx, item, delta)
-        constraint_tool_name = (
-            "set_object_position" if action == "set_position" else "move_object"
-        )
-        preflight_object_move(
-            ctx,
-            item_deltas, item_id, constraint_tool_name
-        )
+    scope = preflight_object_move(ctx, item_deltas, item_id, tool_name)
 
     # Clamp the move so the whole group stays on the canvas (issue #380) —
     # the GUI clamps drags and nudges; the agent path did not, so it could
@@ -363,6 +378,13 @@ def apply_object_move(
 
     from PyQt6.QtCore import QCoreApplication
 
+    from open_garden_planner.ui.operations.constrained import (
+        centres,
+        moved_objects,
+        plan_constrained,
+        unique,
+    )
+
     final_cmd = move_command(
         item_deltas,
         delta_frame="scene",
@@ -370,8 +392,20 @@ def apply_object_move(
         description=QCoreApplication.translate("Commands", "Move item"),
         links=[link_cmd] if link_cmd is not None else [],
     )
+    moved_items = [moved for moved, _ in item_deltas]
+    followers: list[Any] = []
+    if scope:
+        # The arrow-key nudge's rule: the moved objects are held still, their partners
+        # follow, and the move and the partners' moves are one undo step (#825).
+        pinned = {uid for moved in moved_items if (uid := item_uuid(moved)) is not None}
+        final_cmd, followers = plan_constrained(
+            ctx, final_cmd, pinned=pinned, scope=scope, tool=tool_name
+        )
+    before = centres(ctx, unique([*moved_items, *followers]))
     ctx.command_manager.execute(final_cmd)
-    cx, cy = item_center(ctx, item)
+    rows = moved_objects(ctx, before, translated=moved_items)
+    # The moved object's row is the first; its new centre is the result's x/y.
+    cx, cy = rows[0]["new_x"], rows[0]["new_y"]
     return {
         "item_id": item_id,
         "action": action,
@@ -381,6 +415,7 @@ def apply_object_move(
         "children_moved": len(item_deltas) - 1,
         "bed_membership_changed": reparented,
         "new_parent_bed_id": new_parent_bed_id,
+        "moved_objects": rows,
     }
 
 
@@ -403,16 +438,17 @@ def move_item_deltas(ctx: OpContext, item: Any, delta: Any) -> list[tuple[Any, A
     ``CanvasView._propagate_bed_children_during_drag``. A plain plant/shape
     with no children returns just itself.
 
-    Keep constrained children in this proposed payload: preflight must
-    refuse the whole agent operation if any child has a constraint.
-    Filtering before preflight would silently relax that safety contract.
+    A plant with constraints of its own is left out, as the arrow-key nudge and
+    the drag leave it (``bed_child_has_constraints``): the solver places it, when
+    it is in the moved objects' component (#825; before #825 it was kept so that
+    the agent's preflight refused the whole move).
     """
     from open_garden_planner.core.object_types import is_plant_parent_type
     from open_garden_planner.ui.canvas.items import GardenItemMixin
 
     item_deltas: list[tuple[Any, Any]] = [(item, delta)]
     if isinstance(item, GardenItemMixin) and is_plant_parent_type(item.object_type):
-        for child in contained_plants(ctx.scene, item, moved={item}, skip_constrained=False):
+        for child in contained_plants(ctx.scene, item, moved={item}, skip_constrained=True):
             item_deltas.append((child, delta))
     return item_deltas
 

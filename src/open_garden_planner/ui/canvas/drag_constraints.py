@@ -526,7 +526,6 @@ class DragConstraints:
         a single MultiVertexMoveCommand so Ctrl+Z reverts in one step.
         """
         host = self._host
-        from PyQt6.QtCore import QPointF
 
         from open_garden_planner.core.commands import MultiVertexMoveCommand
 
@@ -537,45 +536,15 @@ class DragConstraints:
 
         item, vertex_index, old_pos, new_pos = deferred
 
-        # Snapshot ALL current vertex positions (post-drag, pre-correction).
-        # Works for both PolygonItem (polygon().at(i)) and PolylineItem (._points).
-        snapshots: dict[int, QPointF] = {
-            i: QPointF(p) for i, p in enumerate(host._iter_item_vertices(item))
-        }
-
-        # Run the solver. We deliberately do NOT pin the moving item: for a
-        # deformable item the solver only varies its per-vertex DOFs (no
-        # item-translation DOF), and vertex_corrections is the channel that
-        # rebalances neighbour vertices to satisfy the constraint the drag
-        # just disturbed. _item_moves is intentionally discarded for the
-        # moving item below.  Scoped to the dragged item's component: a vertex
-        # drag must not re-solve an unrelated component (#670 round-3 P1).
-        item_id = getattr(item, "item_id", None)
-        scope_ids = None
-        if item_id is not None:
-            scope_ids = host._canvas_scene.constraint_graph.get_connected_component(
-                item_id
-            )
-        _item_moves, vertex_corrections = host._compute_constraint_solve_moves(
-            scope_ids=scope_ids
-        )
-        for gitem, idx, _old_local, new_local in vertex_corrections:
-            if hasattr(gitem, '_move_vertex_to'):
-                gitem._move_vertex_to(idx, new_local)
-
-        # Re-enforce intra-object PARALLEL constraints.
-        host._reenforce_parallel_after_vertex_move(item, vertex_index)
-
-        # Collect ALL vertex changes (original drag + solver + PARALLEL re-alignment).
+        corrections = self.apply_vertex_release_corrections(item, vertex_index)
+        # Collect the dragged item's vertex changes (original drag + solver +
+        # PARALLEL re-alignment). A deformable PARTNER's corrections are applied by
+        # the solve but not recorded here: a known undo gap pinned by #825
+        # (test_constrained_vertex_equivalence; the agent's vertex writes record them).
         all_moves: list[Any] = [(item, vertex_index, old_pos, new_pos)]
-        for i, new_v in enumerate(host._iter_item_vertices(item)):
-            if i == vertex_index:
-                continue
-            old_v = snapshots.get(i)
-            if old_v is not None and (
-                abs(new_v.x() - old_v.x()) > 0.01 or abs(new_v.y() - old_v.y()) > 0.01
-            ):
-                all_moves.append((item, i, old_v, QPointF(new_v)))
+        all_moves.extend(
+            move for move in corrections if move[0] is item and move[1] != vertex_index
+        )
 
         cmd = MultiVertexMoveCommand(all_moves)
         from open_garden_planner.core.commands import register_applied_with_membership
@@ -588,6 +557,83 @@ class DragConstraints:
 
         host._canvas_scene.update_dimension_lines()
 
+
+    def apply_vertex_release_corrections(
+        self, item: Any, vertex_index: int, drop_below: float = 0.01
+    ) -> list[tuple[Any, int, QPointF, QPointF]]:
+        """The constraint corrections that follow a vertex edit, applied (#825).
+
+        What the release of a vertex drag does after the vertex is placed, shared by
+        the drag (``_enforce_after_vertex_drag``) and the agent's ``set_vertex``: the
+        dragged item's component is solved WITHOUT pinning it (for a deformable item
+        the solver only varies per-vertex DOFs, and the vertex corrections rebalance
+        neighbour vertices; whole-item moves are discarded), then intra-object PARALLEL
+        constraints are re-aligned. Returns every vertex change of the component's
+        polygons and polylines as ``(item, index, local_before, local_after)``, the
+        dragged item's first. Scoped to the dragged item's component: a vertex drag
+        must not re-solve an unrelated component (#670 round-3 P1).
+        """
+        host = self._host
+        from PyQt6.QtCore import QPointF
+
+        from open_garden_planner.ui.canvas.items import PolygonItem, PolylineItem
+
+        item_id = getattr(item, "item_id", None)
+        scope_ids = None
+        if item_id is not None:
+            scope_ids = host._canvas_scene.constraint_graph.get_connected_component(
+                item_id
+            )
+        shapes: list[Any] = [item]
+        if scope_ids:
+            for scene_item in cast("CanvasScene", host.scene()).items():
+                if (
+                    scene_item is not item
+                    and isinstance(scene_item, (PolygonItem, PolylineItem))
+                    and getattr(scene_item, "item_id", None) in scope_ids
+                ):
+                    shapes.append(scene_item)
+        # Snapshot ALL current vertex positions (post-edit, pre-correction).
+        snapshots = [
+            (shape, i, QPointF(p))
+            for shape in shapes
+            for i, p in enumerate(host._iter_item_vertices(shape))
+        ]
+        try:
+            _item_moves, vertex_corrections, converged = self.solve_with_convergence(
+                scope_ids=scope_ids, drop_below=drop_below
+            )
+            if not converged:
+                # The GUI rule (#1127): a solve that did not converge corrects nothing;
+                # the PARALLEL re-alignment below still runs, as on the release before.
+                vertex_corrections = []
+            for gitem, idx, _old_local, new_local in vertex_corrections:
+                if hasattr(gitem, '_move_vertex_to'):
+                    gitem._move_vertex_to(idx, new_local)
+
+            # Re-enforce intra-object PARALLEL constraints.
+            host._reenforce_parallel_after_vertex_move(item, vertex_index)
+        except Exception:
+            # Leave nothing half-corrected behind an error (#825).
+            for shape, i, old_v in snapshots:
+                if hasattr(shape, '_move_vertex_to'):
+                    shape._move_vertex_to(i, old_v)
+            raise
+
+        # Every vertex that changed AT ALL is recorded: a PARALLEL re-alignment can be
+        # smaller than any threshold and would otherwise survive an undo (#825).
+        changes: list[tuple[Any, int, QPointF, QPointF]] = []
+        current = {
+            id(shape): host._iter_item_vertices(shape) for shape in shapes
+        }
+        for shape, i, old_v in snapshots:
+            vertices = current[id(shape)]
+            if i >= len(vertices):
+                continue
+            new_v = vertices[i]
+            if new_v.x() != old_v.x() or new_v.y() != old_v.y():
+                changes.append((shape, i, old_v, QPointF(new_v)))
+        return changes
 
     def _reenforce_parallel_after_vertex_move(self, item: Any, vertex_index: int) -> None:  # noqa: ARG002
         """Re-align the target edge of every intra-object PARALLEL constraint on *item*."""
@@ -842,9 +888,50 @@ class DragConstraints:
     ) -> tuple[list[tuple[QGraphicsItem, QPointF, QPointF]], list[tuple[QGraphicsItem, int, QPointF, QPointF]]]:
         """Run the constraint solver and return position changes.
 
+        :meth:`solve_with_convergence` with the GUI's rule for its verdict: moves of
+        a solve that did not converge are never committed (e.g. an edit that conflicts
+        with or collapses an ANGLE constraint, #1127), so it returns none, or, with
+        ``require_converged``, refuses (``not_feasible``).
+        """
+        moves, vertex_moves, converged = self.solve_with_convergence(
+            extra_pinned, scope_ids=scope_ids
+        )
+        if not converged:
+            if require_converged:
+                from open_garden_planner.core.operations import OperationRefused
+
+                raise OperationRefused(
+                    "not_feasible",
+                    "This constraint value cannot be satisfied with the existing "
+                    "constraints or locked items.",
+                )
+            return [], []
+        return moves, vertex_moves
+
+    def solve_with_convergence(
+        self,
+        extra_pinned: set[Any] | None = None,
+        scope_ids: set[Any] | None = None,
+        drop_below: float = 0.01,
+    ) -> tuple[
+        list[tuple[QGraphicsItem, QPointF, QPointF]],
+        list[tuple[QGraphicsItem, int, QPointF, QPointF]],
+        bool,
+    ]:
+        """Run the committed constraint solve; return its moves and whether it converged.
+
         Should be called while the constraint graph already has the desired
         target distances set.  Returns a list of (item, old_pos, new_pos) for
-        every item that would move by more than 0.01 cm.
+        every item that would move by more than ``drop_below`` cm on an axis (the
+        GUI's 0.01 cm; the agent's constrained edits pass 0, so the solve's every
+        correction is applied and the after-check needs no margin, #825), the
+        deformable items'
+        vertex moves, and whether the solve converged to ``APPLY_TOLERANCE_CM``.
+        The moves are returned whatever the verdict: the GUI's
+        :meth:`_compute_constraint_solve_moves` discards them when the solve did not
+        converge (#1127); an agent's constrained edit judges every constraint that held
+        before instead, by its residual (#825), since convergence also counts
+        pre-existing violations.
 
         Args:
             extra_pinned: Additional item IDs to treat as pinned (immovable)
@@ -867,7 +954,7 @@ class DragConstraints:
 
         graph = host._canvas_scene.constraint_graph
         if not graph.constraints:
-            return [], []
+            return [], [], True
 
         constrained_ids: set[Any] = set()
         for c in graph.constraints.values():
@@ -903,7 +990,7 @@ class DragConstraints:
                     construction_ids.add(uid)
 
         if not item_positions:
-            return [], []
+            return [], [], True
 
         deformable_items, deformable_vertices = host._gather_deformable_info(item_map)
 
@@ -921,25 +1008,14 @@ class DragConstraints:
             deformable_items=deformable_items,
             deformable_vertices=deformable_vertices,
         )
-        if not result.converged:
-            if require_converged:
-                from open_garden_planner.core.operations import OperationRefused
-
-                raise OperationRefused(
-                    "not_feasible",
-                    "This constraint value cannot be satisfied with the existing "
-                    "constraints or locked items.",
-                )
-            # Never commit moves from a non-converged solve (e.g. an edit that
-            # conflicts with or collapses an ANGLE constraint, #1127).
-            return [], []
-
         moves: list[Any] = []
         for uid, (pdx, pdy) in result.item_deltas.items():
             if uid in construction_ids:
                 continue
             gitem = item_map.get(uid)
-            if gitem is not None and (abs(pdx) > 0.01 or abs(pdy) > 0.01):
+            # master's test as it was for the GUI's 0.01; the agent's 0 keeps every
+            # nonzero correction (review r7)
+            if gitem is not None and (abs(pdx) > drop_below or abs(pdy) > drop_below):
                 old_pos = gitem.pos()
                 moves.append(
                     (gitem, old_pos, QPointF(old_pos.x() + pdx, old_pos.y() + pdy))
@@ -952,7 +1028,12 @@ class DragConstraints:
             gitem = item_map.get(uid)
             if gitem is None:
                 continue
-            if abs(vdx) < 0.01 and abs(vdy) < 0.01:
+            # master's strict test for the GUI's 0.01; with the agent's 0 only a zero
+            # delta is dropped, so every nonzero correction stays (review r7)
+            if drop_below > 0:
+                if abs(vdx) < drop_below and abs(vdy) < drop_below:
+                    continue
+            elif vdx == 0 and vdy == 0:
                 continue
             # Get current vertex in item-local coords
             old_local = host._get_vertex_local(gitem, vi)
@@ -964,6 +1045,6 @@ class DragConstraints:
             new_local = gitem.mapFromScene(new_scene)
             vertex_moves.append((gitem, vi, QPointF(old_local), new_local))
 
-        return moves, vertex_moves
+        return moves, vertex_moves, result.converged
 
 

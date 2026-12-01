@@ -42,18 +42,31 @@ class ToolManager(QObject):
         """
         self._tools[tool.tool_type] = tool
 
-    def set_active_tool(self, tool_type: ToolType) -> None:
+    @property
+    def registered_types(self) -> frozenset[ToolType]:
+        """The tool types that have a tool (``set_active_tool`` with any other type
+        leaves NO tool active)."""
+        return frozenset(self._tools)
+
+    def set_active_tool(self, tool_type: ToolType, *, prompts: bool = True) -> None:
         """Switch to the specified tool.
 
         Args:
             tool_type: The type of tool to activate.
+            prompts: False when the activation must not open a window (an agent's
+                ``set_active_tool``, #824): Fillet and Chamfer then keep their stored
+                radius / distance instead of asking for one.
         """
         if self._active_tool:
             self._active_tool.deactivate()
 
         self._active_tool = self._tools.get(tool_type)
         if self._active_tool:
-            self._active_tool.activate()
+            self._active_tool.prompts_allowed = prompts
+            try:
+                self._active_tool.activate()
+            finally:
+                self._active_tool.prompts_allowed = True
             self.tool_changed.emit(self._active_tool.localized_name())
             self.tool_type_changed.emit(self._active_tool.tool_type)
 

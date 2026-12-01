@@ -1356,3 +1356,222 @@ Package 3 has the same few shapes in several places. One rule each:
 - **Not done.** The Insert Guild dialog builds the guild command once for its own checks and the
   operation builds it again (a cost only, no behaviour). The GUI refusal maps stay beside their
   handlers rather than in each operation module (the texts keep their translation contexts).
+
+## ADR-084 addendum: settings, the view state, the selection and the sun clock (#824)
+
+Nine tools in three domains (`settings`, `view_state`, `sun_clock`): `get_app_settings`, `set_app_setting`, `get_view_state`, `set_view_state`, `get_selection`, `set_selection`, `set_active_tool`, `get_sun_clock`, `set_sun_clock` (FR-AGENT-83 to 86). None is an undo step; each write is declared `not_undoable` with its reason. Decisions:
+
+- **The settings table is data, and decided by name.** `core/app_settings.py` lists Group A (adjustable), Group B (the Agent API's switches, its token and every API key) and Group C (not a choice). A test walks the `AppSettings` CLASS (never an instance: reading `agent_api_token` mints and stores a token) and requires every property in exactly one group, so a setting added later fails until someone decides. A Group B or C key and an unknown key get the same refusal sentence, so an answer never confirms a secret exists. Group C also holds `plant_grid_dimensions`, `unit_system` and `unit_profile`, which the issue did not list: the first is a tool's memory, the units are chosen as a whole profile (ADR-078/081) and wait for their own surface. `language` takes the five supported languages (the issue listed four).
+- **View, tick and setting change together, in one place.** `app/view_controls.py` (`ViewControls`) owns every View-menu toggle, the tabs and `sync_menu_ticks`; `OpContext.view_controls` reaches it. The operations validate, store the setting through the `AppSettings` property and call it; the menu handlers call the operations (`_run_set_app_setting`, `_run_set_view_state`) and re-tick on a refusal, so a click on an entry that is already on cannot leave it unticked. Menu entries are declared with `bind_action(op="set_app_setting" | "set_view_state")`; the G7 and G2 baselines are lowered.
+- **Fullscreen preview.** Entering it forces the grid, scale bar, labels and constraints off and remembers them. While it is on, a change to one of those four (a tool call, not a click: the menu is hidden) updates the remembered value, never the screen, and `get_view_state` reports the value the preview will restore. `fullscreen_preview=true` with a zoom or position is refused: the preview fits the plan itself 50 ms after it starts.
+- **`unchanged` for a setting is judged against the stored value.** `set_app_setting` refuses a value the setting already has. `set_view_state` has no `unchanged` refusal (its toggles read the live view, which a user changes freely), so a repeat is harmless and the tool is idempotent.
+- **Fit to a rectangle.** `CanvasView.fit_rect_in_view` and `fit_in_view` share one private body; the rectangle's zoom is clamped to the view's limits, the plan's fit is not (as before). The issue says `fit_in_view` re-reads its zoom from the view's transform; the code computes it from the viewport and the rectangle. `zoom_factor` therefore equals the transform's scale by construction, and a test compares them.
+- **The selection is read and written in one module.** The operation contract bars `ui/operations` from reading the selection (`tests/unit/test_ui_operations_contract.py`); the two selection tools are the exception by purpose, so their accessors are in `ui/canvas/selection_controls.py`, imported only by `ui/operations/view_state.py` (a test pins it). `set_selection` is built from `select_by_id`'s `click_target`, `is_selectable` and `replace_selection` (its own `select_by_ids` rescans the scene for every id, which is quadratic for a long list, so ids are resolved from one pass); a request that selects nothing clears the old selection, so the answer is the whole selection. An id is parsed as a UUID and compared in canonical form.
+- **Tools and ids.** `ToolManager.registered_types` lets `set_active_tool` refuse a `ToolType` that has no tool (activating one leaves no tool at all). The tool takes a lower-case name; every registered type is tested.
+- **The sun clock.** `date` and `time` are ONE `set_datetime` of a naive wall reading, never two writes; the plan date is read through `OpContext.plan_date()` and the time from the tour's held reading while a tour holds the clock. One rule, `view3d.tour_holds_clock`, refuses the write (`tour_recording`) while a recording writes a file or any tour holds the owner's reading (`held_reading()`); a preview of a plain flight never holds the clock and refuses nothing. `get_sun_clock.tour_recording` reports the same predicate (review r1). `set_sun_clock` is declared not idempotent: a running animation moves the clock between two identical calls.
+- **Smaller.** `get_view_state` and `set_view_state` report `toggles` as one map (view toggles and saved settings) so a write is always readable back. Entering a tab goes through the window's own `_on_tab_changed`. The Ctrl+1 to Ctrl+3 tab actions, the soil parameter box and the F11 key run `set_view_state` and are declared (`bind_action`, `bind_signal`, `declare_key`); Esc in the preview keeps its own branch (#829). Re-clicking the theme in use still re-applies it (System re-reads the operating system's scheme). Zoom In and Out pass the GUI-only `zoom_at_cursor`, so the view's own anchor decides (the point under the cursor stays, as master's `zoom_in` kept it); an agent's zoom keeps the screen's middle. `CanvasView.min_zoom` / `max_zoom` are `core/view_state`'s `MIN_ZOOM` / `MAX_ZOOM`, the one source. A zoom, centre or fit stops the preview's pending 50 ms fit (`ViewControls.cancel_preview_fit`). The auto-save interval takes only the menu's minutes (`SettingSpec.values`, `AUTOSAVE_INTERVALS`), refused `not_allowed` with the list, so the menu always ticks the stored value (review r1). The Preferences dialog keeps its single Save (a dialog is its own surface; its take-effect code is unchanged); the G2 sites left are its writes, the welcome checkbox, the update bar's skip, the tools' own memories and the plan-load settings. Skipped: nothing of the nine.
+
+## ADR-084 addendum: the 3D workspace, photos and camera tours (#835)
+
+Eleven tools (one read, ten writes; toolset `view`) over eleven operations in
+`ui/operations/view3d.py`. Nothing here is on the undo stack, and nothing here changes what the
+3D view draws.
+
+- **One guard.** Every operation that needs the 3D view asks `_engine` first: it refuses with
+  `CaptureRefused`'s own code and sentence (`workspace_capture.BLOCKERS`) instead of calling a
+  setter that silently does nothing without an engine. The question is `capture_blocker()`
+  WITHOUT `for_agent`, so the unseen engine `render_3d_view` may have started (#736) is never
+  driven by a control. Controls pass while the view is `warming_up` or a tour is only
+  previewed (the pane's own controls are enabled then and always worked); only a picture
+  (`save_3d_photo`, `record_3d_tour`) waits for an idle pipeline, and those two ask the
+  dispatcher to try `warming_up` again for a bounded time, as `render_3d` does (`timeout_s`
+  30). `get_3d_state`, `set_3d_weather` (a stored choice) and `cancel_3d_recording` need no
+  running engine.
+- **A recording refuses everything else.** While a recording WRITES A FILE
+  (`capture.recording_file`) every operation but the read and the cancel refuses `recording`:
+  the run drives the sim clock and the camera. A preview in the Camera Tour dialog is not such
+  a recording, so the pane's own controls keep working during one (no GUI behaviour changed);
+  it still blocks a picture and a second tour. Since the merge with #824, the exception: a
+  preview that moves the date or time refuses the Years Ahead entries and Sweep Day too (see
+  "On the merge with #824" below).
+- **`set_workspace_mode` and the tab.** The operation switches the mode and brings the Garden
+  Plan tab to the front (`OpContext.show_plan_tab`), which the app used to do in a second
+  connection on the three mode actions (removed: the operation is the one path, for Alt+1/2/3,
+  the switch, View > 3D View and the tool). It is refused only when NOTHING changes: the issue
+  said "already in that mode", but with another tab in front that refusal would leave an agent
+  unable to bring the 3D view back, so that case switches the tab and says so
+  (`garden_plan_tab_switched`). The engine starts on the main thread inside the call; the
+  result reports `engine_state` and the description tells the agent to poll `get_3d_state`.
+- **No `fetch_off_main`.** A camera tour is a main-thread `QObject` paced by the event loop one
+  frame at a time (`TourRecorder`), so there is no blocking work to move to a daemon thread and
+  nothing for a deadline to cut off. `record_3d_tour` starts the recorder and returns; the
+  coordinator keeps the recorder (and the writer, parented to the coordinator and deleted when
+  the run ends), the progress and how the last run ended (`WorkspaceCaptureCoordinator.tour_progress`,
+  `last_tour`: counts only, never the writer's message, which names the file). The same-plan
+  rule is the coordinator's own: a replaced document cancels the recording
+  (`document_changed`). A photo is one frame on the main thread like `render_3d` (30 s hop).
+- **Camera keys.** `keys` are `{eye, target, fov_deg}` in scene centimetres, the convention of
+  `render_3d_view`, and become `CameraKey`s. `path` flies a `CameraPath`; `held` a `HeldCamera`;
+  `orbit` a `DroneOrbit`, whose pose is a ground target, a distance and two angles, derived
+  from the key (the eye is recovered exactly): the target must be ON THE GROUND (height 0) and
+  the camera must look down within `orbit_pitch_range`, both refused with the fix. An orbit
+  eases in and out, as the dialog's default does. With no keys an orbit or a held shot starts
+  from the owner's own view (the dialog's defaults). Not offered: a time-lapse (date or time
+  ranges), the video quality, and the plan's saved tours (#737); the dialog keeps them.
+- **The weather is plan data.** `living.weather_chosen` stores a concrete weather with the plan
+  (`set_plan_weather`, which marks it changed), and never as an undo step. `set_3d_weather` is
+  therefore declared `plan_write` and `not_undoable` with that reason, not `view`: the issue's
+  "nothing here changes the plan" is true of every other tool here.
+- **The years ahead are the sun clock.** `set_3d_years_ahead` moves the one `SimClock` (the
+  plan date of every view); each call adds to the current date, and 0 returns to the date before
+  the first jump. `get_sun_clock` belongs to #824, which this package does not contain, so the
+  test reads the clock itself.
+- **Reads that cannot say.** `get_3d_state` is open and carries no file name or path; how the
+  last tour ended is a count and an outcome (`finished`, `cancelled`, `failed`), the reason
+  stays in the log. The tools that take or return a path (`save_3d_photo`, `record_3d_tour`)
+  are behind the token and resolve against the plan's folder (`resolve_export_path`, and
+  `resolve_plan_relative` for the PNG folder); a photo keeps .png, .jpg or .jpeg and a video is
+  .mp4.
+- **The pane's controls run the operations.** `Workspace._run_operation` runs one with the app's
+  context (`workspace_context`: the app's own, or a context over the workspace and its clock when
+  it stands alone), drops a refusal (the operation's sentence is the agent's) and the caller
+  re-syncs the control, so a switch refused during a recording shows what is. Save Photo keeps its
+  file dialog and maps the refusal code to its own translated text. The photo row's sliders and
+  grade now follow the settings when the agent sets them, so a later slider move cannot undo them.
+  The coordinators take the workspace's `operate` callable; one built without it does nothing.
+- **Show in Plan** is declared view-only: it centres the plan (switching 3D to Split) and selects
+  nothing, and #824's `set_selection` is not in this package. The Camera Tour entry is view-only
+  (it opens the dialog, whose buttons keep their own wiring).
+- **On the merge with #824.** Show in Plan stays view-only: it selects nothing, so
+  `set_selection` is not its operation; an agent gets the same view with
+  `set_workspace_mode("split")` and then `set_view_state(center_x, center_y)` (or
+  `set_selection(item_ids, center=true)`, which also selects). Every write of the shared sun
+  clock follows ONE predicate, `view3d.tour_holds_clock` (review r1 collapsed the two):
+  `set_sun_clock`, `set_3d_years_ahead` and starting a day sweep are refused
+  `tour_recording` while a recording writes a file or a tour holds the clock
+  (`capture.held_reading()`), a preview that moves the date or time included, because the
+  tour puts the owner's reading back when it ends. A preview of a plain flight holds
+  nothing and refuses no clock write. The 3D tools meet a file recording first, as
+  `recording` (`_engine`); `get_sun_clock.tour_recording` is the same predicate. Pinned by
+  `test_an_agent_recording_refuses_the_sun_clock_and_years_ahead_until_it_ends` and
+  `test_a_preview_that_moves_the_clock_refuses_years_ahead_and_a_sweep`.
+- **Review r1: the owner's side of a recording and of a photo.**
+  - *Save Photo* passes the GUI-only `while_busy`: the owner's photo renders whenever
+    the view is shown, as `write_photo` always did, while the pipeline is busy
+    (`warming_up`: an animation, a forge) or a tour is previewed. An agent's photo still
+    waits for an idle pipeline. Every refusal code has its own translated text
+    (`photo_refusal_messages`, `SAVE_PHOTO_CODES`).
+  - *An agent's recording is the owner's to see and stop.* While `recording_file` is set
+    the pane shows `RecordingNotice` (`ui/view3d/workspace_recording.py`): progress,
+    whether it waits, and Cancel, which runs `cancel_3d_recording` (its codes:
+    `CANCEL_RECORDING_CODES`). A pane control refused with `recording`
+    (`Workspace._run_operation`, View > 3D View) highlights the notice and says so in
+    the status bar (`Workspace.recording_status`).
+  - *A hidden view pauses a recording.* `get_3d_state` reports `paused` and
+    `paused_reason` (`view_hidden`, `no_frame`; the recorder's `paused_changed`). An
+    agent's `set_view_state(tab=...)` that would hide the pane, or its fullscreen
+    preview (which hides the strip with the notice and Cancel), is refused `recording`;
+    the owner's Ctrl+2/Ctrl+3 and F11 pass the GUI-only `hide_recording` and a tab-bar click
+    is not an operation, so the owner can still switch: the status bar says the
+    recording waits, and clears when it goes on.
+  - The photo row re-syncs its sliders and grade after a refused change.
+  - Review r2: `record_3d_tour` is refused `fullscreen_preview` while the preview is on (it
+    would start a recording whose notice is hidden); the notice says "moves the plan's
+    date" only for a tour that holds the clock (`held_reading`), and a refused Cancel's
+    reason shows above the run's own text until the next frame.
+- **The exe dogfood at 5c6976c4 (#824, #835).**
+  - *An operation never opens a window, also through a tool's activation.* Fillet and
+    Chamfer asked for their radius / distance in a modal dialog when activated, which held
+    the main thread and every later agent call. `ToolManager.set_active_tool` and
+    `CanvasView.set_active_tool` take `prompts`; `set_active_tool` passes `prompts=False`
+    (`BaseTool.prompts_allowed`), so the tool keeps the stored value; the owner's own pick
+    still asks. A test activates every registered tool with every modal entry point recorded.
+  - *Names in sentences are tools.* A test reads the P4 refusals, tool descriptions and field
+    descriptions for tool-shaped names and requires each to be registered
+    (`tests/unit/test_p4_tool_names_in_text.py`; the sweep's refusal named a tool that does
+    not exist).
+  - *Refuse up front.* `record_3d_tour` writes and removes a probe file in the target folder
+    (`not_writable`) and refuses an empty `file_path` (as `save_3d_photo` does); a failed run
+    reports `last_recording.reason` (`write_failed`, `frame_failed`; a code, never the
+    writer's message). `set_sun_clock` takes only `YYYY-MM-DD`. The P4 tools' switches are `StrictBool`, as
+    `set_app_setting` refuses `"true"` for a switch.
+  - *Non-finite numbers.* Every P4 float is checked with `math.isfinite`. A JSON client
+    cannot send NaN: the MCP clients serialise it as `null`, which is "not given", so the
+    dogfood's `duration_s=NaN` arrived as the default; the operations refuse a real NaN.
+  - *A busy main thread says so.* `MainThreadBridge.run_on_main` raises the same
+    `TimeoutError` with `busy_message` instead of an empty text, also when the call
+    completes in the moment after the wait gave up. `get_3d_state`, which an agent polls
+    while the engine starts, waits up to 30 s: that wait holds one server worker thread,
+    and reads queued behind a busy main thread run when the GUI is free.
+  - *Kept as the GUI does it.* Leaving the hours-of-sun overlay or a sweep keeps the shared
+    Hours of Sun map on (the Analyze menu ran the same code before #835); the description says
+    so and names `set_sun_clock(hours_of_sun_map=false)`. A cancelled MP4 leaves no file, a
+    cancelled PNG sequence keeps its frames; the texts now say that.
+- **Review r5: each rule in the shared object (one action, one outcome).**
+  - *The years-ahead origin* is forgotten by `GrowthJump._on_date` whenever the plan date
+    moves to anything but the jump's own target (`_target`): the owner's sun-toolbar edit,
+    `set_sun_clock`, the year animation and a tour's date range alike. The special case
+    in the `set_sun_clock` operation is gone. Known cost: a time-lapse tour run after a
+    jump ends the jump, although it puts the date back.
+  - *A jump past 2999* stops in 2999 for the agent as for the +1/+3/+10 entries
+    (`add_years(..., highest=MAX_PLAN_DATE)`); the result says `clamped`. A jump that
+    cannot move at all is refused `unchanged` (no `date_limit` any more).
+  - *No frost order (coordinator decision after review r6).* A red threshold warmer
+    than the orange one was refused for a while (`frost_order`, round 5), first by both
+    paths, then only by the agent. It is gone from both: the product on master stores
+    the pair as given, the master test
+    `test_preferences_save_commits_uncommitted_frost_edit_before_unit_switch` saves such
+    a pair (orange 35 F = 1.67 C beside the default red 2.0 C), and GUI/agent parity
+    outranks a validation the issue did not ask for. `set_app_setting` stores each
+    threshold as given, as Preferences does.
+  - *The write probe* runs after `capture_blocker()` (a warming-up retry writes no file),
+    probes an existing PNG folder itself, and reports a missing folder as `bad_path`.
+    It is ONE exclusive create of a uuid-named file, never `tempfile`: on Windows
+    `tempfile` takes a `PermissionError` in a folder `os.access` calls writable for a name
+    clash and retries up to `os.TMP_MAX` (2**31 - 1) names (CPython #66305), which hung the
+    exe's main thread on `C:/Windows/System32` (pinned by a real deny-ACL folder test).
+- **G7.** Every 3D control entry declares its operation, so the G7 counts went down; the
+  merged numbers are in `quality/agent-parity-baseline.json`, the record (per-branch
+  receipts from before the package was integrated contradicted them and were removed).
+- **Evidence.** The default tier runs the real workspace on the stand-in engine
+  (`tests/integration/test_agent_3d_control.py`, the parity scenarios, the real app over MCP in
+  `test_agent_3d_control_app.py`). The real engine's mode switch, overlay, 1080p photo and a
+  three-second MP4 are in `test_agent_3d_control_render.py` (render tier).
+
+## ADR-084 addendum: constrained objects and group members (#825)
+
+Issue #825 replaces two agent-only refusals with the GUI's own rules; the decision, the
+evidence and the limits are in the ADR-036 addendum of #825. What it means for the
+operations layer:
+
+- **One body for a constrained edit.** `ui/operations/constrained.py` holds the shared
+  preflight (`require_not_fixed`, `require_outside_groups`, `component_ids`) and
+  `plan_constrained(ctx, primary, pinned=, scope=, tool=, follow_up=)`, which tries the
+  edit and the committed solve (or, for the vertex writes, what the GUI's vertex editing
+  does), measures every constraint of the component with one per-constraint residual
+  (`constraint_presentation.constraint_residual`, every type) before and after, puts the
+  plan back and verifies that it did, and returns ONE command (the edit, plus a
+  `ConstraintFollowCommand` when the solver moved anything) for the caller to execute.
+  The moves, the resize, the rotation, the vertex writes and `set_species` all go through
+  it; a refusal leaves the plan and both stacks untouched.
+- **The GUI keeps its paths.** The arrow keys, the Properties position fields and the
+  drag still run `CanvasView._compute_constraint_propagation` (the live 1.0 cm solve);
+  their remaining defects are pinned in `tests/integration/test_constrained_gui_matrix.py`
+  and listed in the ADR-036 addendum, not copied. The Properties size fields now register
+  their solve through `register_live_edit_with_solve`, the same `ConstraintFollowCommand`.
+  `CanvasView.constraint_solve` exposes the committed solve's moves (its global
+  convergence verdict is not a refusal criterion: it also counts pre-existing violations).
+- **Results.** The nine tools return their own models, `EditWriteResult` and
+  `ObjectsMoveResult` (subclasses of `WriteResult` / `ObjectsWriteResult` with
+  `moved_objects`), so no other tool's published output schema changed. A known
+  consequence: the shared `WriteResult.constraints_removed` field description still says
+  every geometry write except delete refuses a constrained object; it is a shared schema
+  text and is left for the integrator's decision (changing it changes every write tool).
+- **Group members per operation.** `resolve_item`, `resolve_read_item` and `resolve_plant`
+  take `allow_group_member` (default off), as `allow_journal_pin` did for #820; only the
+  operations on the drill-down's list pass it. `resolve.group_pose_is_saved` refuses a
+  member of a scaled or sheared group. `group_item.constrained_in_group_frame` is the one
+  rule the drill-down and the agent share for a member that may not move.
+- **Hypothesis on record.** The step-1 statement the issue asks for (hypothesis,
+  prediction, abandon criterion) is the first paragraph of the ADR-036 addendum, written
+  and committed before the matrix.

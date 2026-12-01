@@ -73,6 +73,12 @@ DISPLAY_TOLERANCE_CM = 0.1
 #: a sub-millimetre chase is invisible while the cursor is moving.
 APPLY_TOLERANCE_CM = 0.05
 
+#: The solver's noise floor, in cm: a solved item or vertex delta not larger than this
+#: on either axis is not reported (``solve`` / ``solve_anchored``). It is the only
+#: correction an agent's constrained edit does not apply (#825: its solve-move list
+#: drops nothing above it, the GUI's drops what is under 0.01 cm).
+SOLVER_NOISE_FLOOR_CM = 1e-6
+
 #: Incidence constraints are those whose residual is a distance from a line,
 #: a circle, or a tangency condition rather than a plain anchor-to-anchor gap.
 INCIDENCE_TYPES = frozenset(
@@ -574,16 +580,19 @@ class ConstraintGraph:
 
     def capture_topology_state(
         self, item_id: UUID
-    ) -> tuple[UUID, dict[UUID, tuple[Constraint, dict[str, int]]]]:
-        """Snapshot every constraint touching *item_id* and its anchor indices.
+    ) -> tuple[UUID, dict[UUID, tuple[Constraint, dict[str, int], int]]]:
+        """Snapshot every constraint touching *item_id*, its anchor indices and its
+        position in the graph's order.
 
         The vertex commands store this before their first application and write
-        it back on undo, so a dropped edge constraint is restored and shifted
-        indices return to their previous values (round-4 review P1).
+        it back on undo, so a dropped edge constraint is restored AT ITS PLACE in
+        the graph's (saved) order and shifted indices return to their previous
+        values (round-4 review P1; the place since #825's review).
         """
         import copy
 
-        state: dict[UUID, tuple[Constraint, dict[str, int]]] = {}
+        order = {cid: position for position, cid in enumerate(self._constraints)}
+        state: dict[UUID, tuple[Constraint, dict[str, int], int]] = {}
         for cid in self._adjacency.get(item_id, set()):
             constraint = self._constraints.get(cid)
             if constraint is None:
@@ -596,20 +605,24 @@ class ConstraintGraph:
             ):
                 if anchor is not None and anchor.item_id == item_id:
                     indices[slot] = anchor.anchor_index
-            state[cid] = (copy.deepcopy(constraint), indices)
+            state[cid] = (copy.deepcopy(constraint), indices, order[cid])
         return item_id, state
 
     def restore_topology_state(
         self,
-        snapshot: tuple[UUID, dict[UUID, tuple[Constraint, dict[str, int]]]],
+        snapshot: tuple[UUID, dict[UUID, tuple[Constraint, dict[str, int], int]]],
     ) -> None:
         """Write a :py:meth:`capture_topology_state` snapshot back.
 
         Constraints that still exist get the stored indices; constraints that
-        were dropped by a topology edit are re-added from the stored copy.
+        were dropped by a topology edit are re-added from the stored copy at
+        their stored position, lowest first, so the graph's order (what
+        ``to_list`` saves) is the order before the edit.
         """
         item_id, state = snapshot
-        for cid, (constraint, indices) in state.items():
+        for cid, (constraint, indices, position) in sorted(
+            state.items(), key=lambda entry: entry[1][2]
+        ):
             current = self._constraints.get(cid)
             if current is None:
                 import copy
@@ -630,6 +643,7 @@ class ConstraintGraph:
                     ),
                     target_x=constraint.target_x,
                     target_y=constraint.target_y,
+                    index=position,
                 )
                 continue
             for slot, index in indices.items():
@@ -946,7 +960,7 @@ class ConstraintGraph:
             orig = original_positions[uid]
             delta_x = pos[0] - orig[0]
             delta_y = pos[1] - orig[1]
-            if abs(delta_x) > 1e-6 or abs(delta_y) > 1e-6:
+            if abs(delta_x) > SOLVER_NOISE_FLOOR_CM or abs(delta_y) > SOLVER_NOISE_FLOOR_CM:
                 item_deltas[uid] = (delta_x, delta_y)
 
         return SolverResult(
@@ -1754,7 +1768,7 @@ class ConstraintGraph:
             orig = original_positions[uid]
             delta_x = pos[0] - orig[0]
             delta_y = pos[1] - orig[1]
-            if abs(delta_x) > 1e-6 or abs(delta_y) > 1e-6:
+            if abs(delta_x) > SOLVER_NOISE_FLOOR_CM or abs(delta_y) > SOLVER_NOISE_FLOOR_CM:
                 item_deltas[uid] = (delta_x, delta_y)
 
         # Compute vertex deltas for deformable items
@@ -1768,7 +1782,7 @@ class ConstraintGraph:
             item_dx, item_dy = item_deltas.get(uid, (0.0, 0.0))
             vdx = vp[0] - orig_v[0] - item_dx
             vdy = vp[1] - orig_v[1] - item_dy
-            if abs(vdx) > 1e-6 or abs(vdy) > 1e-6:
+            if abs(vdx) > SOLVER_NOISE_FLOOR_CM or abs(vdy) > SOLVER_NOISE_FLOOR_CM:
                 v_deltas[vk] = (vdx, vdy)
 
         return SolverResult(
@@ -2385,3 +2399,15 @@ class ConstraintGraph:
         """Remove all constraints."""
         self._constraints.clear()
         self._adjacency.clear()
+
+    def replace_from_list(self, data: list[dict[str, Any]]) -> None:
+        """Make THIS graph equal to :py:meth:`from_list` of ``data``, in place.
+
+        Callers hold the scene's graph object (and its ``constraints`` dict), so a
+        restore must not swap the object; an agent's trial writes the saved list back
+        through this (#825).
+        """
+        fresh = ConstraintGraph.from_list(data)
+        self.clear()
+        self._constraints.update(fresh._constraints)
+        self._adjacency.update(fresh._adjacency)

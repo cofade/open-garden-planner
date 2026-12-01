@@ -1473,10 +1473,15 @@ def test_geometry_frames_and_vertex_commands_have_exact_undo_semantics(
     assert view.command_manager.can_undo is False
 
 
-def test_constrained_geometry_read_succeeds_but_every_d26_write_refuses(
+def test_constrained_geometry_read_and_every_d26_write_keep_the_constraint(
     canvas: Any, qtbot: Any
 ) -> None:
-    """US-D2.6 adopts permanent refusal with a legible constraint receipt."""
+    """US-D2.6 refused these writes on a constrained shape; #825 follows the GUI's rules.
+    A move places the shape and its DISTANCE partner follows in the same step (listed).
+    The vertex writes do what the GUI's vertex editing does, which never moves another
+    object: each would move the shape's centre off its DISTANCE, so each is refused with
+    nothing changed: the shape's saved geometry, the constraint, the undo stack and the
+    document's clean state are exactly as before."""
     import copy
 
     from open_garden_planner.core.constraints import AnchorRef
@@ -1497,13 +1502,10 @@ def test_constrained_geometry_read_succeeds_but_every_d26_write_refuses(
         AnchorRef(other.item_id, AnchorType.CENTER),
         300.0,
     )
-    baseline = copy.deepcopy(manager._serialize_item(polygon))
-    graph_before = copy.deepcopy(scene.constraint_graph.to_list())
-
-    server, _ = start_server(_providers(view), write_token=TOKEN, writes_enabled=True)
-
-    requests = [
-        ("set_object_position", {"item_id": str(polygon.item_id), "x": 500.0, "y": 500.0}),
+    graph_before = scene.constraint_graph.to_list()
+    undo_before = view.command_manager.undo_depth
+    headers = {"Authorization": f"Bearer {TOKEN}"}
+    vertex_requests = [
         (
             "set_vertex",
             {"item_id": str(polygon.item_id), "index": 0, "x": 120.0, "y": 130.0},
@@ -1515,42 +1517,70 @@ def test_constrained_geometry_read_succeeds_but_every_d26_write_refuses(
         ("delete_vertex", {"item_id": str(polygon.item_id), "index": 0}),
     ]
 
-    async def body(ctx: Any) -> None:
+    server, _ = start_server(_providers(view), write_token=TOKEN, writes_enabled=True)
+
+    async def move(ctx: Any) -> None:
         http_client, ClientSession, url = ctx
         async with http_client(url) as (r, w, _), ClientSession(r, w) as session:
             await session.initialize()
             read = await session.call_tool(
                 "get_geometry", {"item_id": str(polygon.item_id)}
             )
-            body.geometry = read.structuredContent  # type: ignore[attr-defined]
-            body.read_error = read.isError  # type: ignore[attr-defined]
-
-        headers = {"Authorization": f"Bearer {TOKEN}"}
+            move.geometry = read.structuredContent  # type: ignore[attr-defined]
+            move.read_error = read.isError  # type: ignore[attr-defined]
         async with (
             http_client(url, headers=headers) as (r, w, _),
             ClientSession(r, w) as session,
         ):
             await session.initialize()
-            calls = [await session.call_tool(name, args) for name, args in requests]
-            body.errors = [call.isError for call in calls]
-            body.text = [str(call.content) for call in calls]
+            call = await session.call_tool(
+                "set_object_position",
+                {"item_id": str(polygon.item_id), "x": 500.0, "y": 500.0},
+            )
+            move.error = call.isError  # type: ignore[attr-defined]
+            move.moved = {  # type: ignore[attr-defined]
+                row["item_id"] for row in call.structuredContent["moved_objects"]
+            }
+
+    async def vertex_writes(ctx: Any) -> None:
+        http_client, ClientSession, url = ctx
+        async with (
+            http_client(url, headers=headers) as (r, w, _),
+            ClientSession(r, w) as session,
+        ):
+            await session.initialize()
+            vertex_writes.errors, vertex_writes.held = [], []  # type: ignore[attr-defined]
+            for name, args in vertex_requests:
+                call = await session.call_tool(name, args)
+                vertex_writes.errors.append(call.isError)  # type: ignore[attr-defined]
+                listed = await session.call_tool("list_constraints", {})
+                vertex_writes.held.append(  # type: ignore[attr-defined]
+                    [row["satisfied"] for row in listed.structuredContent["constraints"]])
 
     try:
-        _run(server, body, qtbot)
+        _run(server, move, qtbot)
+        assert move.read_error is False  # type: ignore[attr-defined]
+        assert move.error is False  # type: ignore[attr-defined]
+        # The solve places the partner (the pair starts farther apart than its
+        # DISTANCE), so it is listed with the shape.
+        assert {str(polygon.item_id), str(other.item_id)} <= move.moved  # type: ignore[attr-defined]
+        assert view.command_manager.undo_depth == undo_before + 1
+        manager.mark_clean()
+        baseline = copy.deepcopy(manager._serialize_item(polygon))
+        assert baseline is not None
+        _run(server, vertex_writes, qtbot)
     finally:
         server.stop()
 
-    assert body.read_error is False  # type: ignore[attr-defined]
-    assert body.errors == [True, True, True, True]  # type: ignore[attr-defined]
-    assert all(str(constraint.constraint_id) in text for text in body.text)  # type: ignore[attr-defined]
-    assert all("DISTANCE" in text for text in body.text)  # type: ignore[attr-defined]
-    assert body.geometry["is_constrained"] is True  # type: ignore[attr-defined]
-    assert body.geometry["constraints"][0]["constraint_id"] == str(  # type: ignore[attr-defined]
+    assert vertex_writes.errors == [True, True, True]  # type: ignore[attr-defined]
+    assert vertex_writes.held == [[True]] * 3  # type: ignore[attr-defined]
+    assert move.geometry["is_constrained"] is True  # type: ignore[attr-defined]
+    assert move.geometry["constraints"][0]["constraint_id"] == str(  # type: ignore[attr-defined]
         constraint.constraint_id
     )
     assert manager._serialize_item(polygon) == baseline
     assert scene.constraint_graph.to_list() == graph_before
-    assert view.command_manager.can_undo is False
+    assert view.command_manager.undo_depth == undo_before + 1
     assert manager.is_dirty is False
 
 

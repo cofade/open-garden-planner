@@ -54,7 +54,7 @@ class ChamferTool(CornerEditTool):
             self._view.set_status_message(msg)
         # Defer the modal dialog onto the next event-loop tick — see the
         # matching note in `FilletTool.activate()`.
-        if _is_interactive_platform():
+        if _is_interactive_platform() and self.prompts_allowed:
             QTimer.singleShot(0, self._prompt_for_distance_and_refocus)
 
     def _prompt_for_distance_and_refocus(self) -> None:

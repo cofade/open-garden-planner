@@ -41,6 +41,7 @@
   "calibrate_background_image": [
     "SetBackgroundImageStateCommand"
   ],
+  "cancel_3d_recording": [],
   "chamfer_corner": [
     "ChamferCornerCommand",
     "CompoundCommand",
@@ -176,7 +177,9 @@
   "find_objects": [],
   "find_sets_for_bed": [],
   "find_succession_gaps": [],
+  "get_3d_state": [],
   "get_amendment_preferences": [],
+  "get_app_settings": [],
   "get_diagnostics": [],
   "get_garden_location": [],
   "get_geometry": [],
@@ -185,12 +188,15 @@
   "get_object_height": [],
   "get_plan_summary": [],
   "get_plant_details": [],
+  "get_selection": [],
   "get_shopping_list": [],
   "get_soil_mismatches": [],
   "get_soil_status": [],
   "get_succession_plan": [],
+  "get_sun_clock": [],
   "get_task_calendar": [],
   "get_tasks": [],
+  "get_view_state": [],
   "group_objects": [
     "GroupCommand"
   ],
@@ -252,10 +258,13 @@
   "move_object": [
     "AlignItemsCommand",
     "CompoundCommand",
+    "ConstraintFollowCommand",
     "MoveItemsCommand",
     "SetParentBedCommand"
   ],
   "move_objects": [
+    "CompoundCommand",
+    "ConstraintFollowCommand",
     "MoveItemsCommand"
   ],
   "nearest_objects": [],
@@ -273,6 +282,7 @@
   "plants_in_bed": [],
   "print_plan": [],
   "recommend_amendments": [],
+  "record_3d_tour": [],
   "record_soil_test": [
     "AddSoilTestCommand"
   ],
@@ -301,6 +311,7 @@
     "ApplySpeciesCommand",
     "CompoundCommand"
   ],
+  "reset_3d_view": [],
   "reset_propagation_dates": [
     "SetPropagationOverrideCommand"
   ],
@@ -308,8 +319,11 @@
     "ResizeItemCommand"
   ],
   "rotate_object": [
+    "CompoundCommand",
+    "ConstraintFollowCommand",
     "RotateItemCommand"
   ],
+  "save_3d_photo": [],
   "save_custom_plant": [],
   "save_guild_template": [],
   "save_plan": [],
@@ -317,10 +331,17 @@
   "save_seed_packet": [],
   "search_plant_catalog": [],
   "search_plants_online": [],
+  "set_3d_analysis": [],
+  "set_3d_photo_mode": [],
+  "set_3d_walk": [],
+  "set_3d_weather": [],
+  "set_3d_years_ahead": [],
   "set_active_layer": [],
+  "set_active_tool": [],
   "set_amendment_preferences": [
     "SetAmendmentPreferencesCommand"
   ],
+  "set_app_setting": [],
   "set_background_image": [
     "SetBackgroundImageStateCommand"
   ],
@@ -348,6 +369,8 @@
   ],
   "set_object_position": [
     "AlignItemsCommand",
+    "CompoundCommand",
+    "ConstraintFollowCommand",
     "MoveItemsCommand"
   ],
   "set_object_properties": [
@@ -371,6 +394,7 @@
   "set_propagation_dates": [
     "SetPropagationOverrideCommand"
   ],
+  "set_selection": [],
   "set_shopping_item": [
     "SetShoppingItemCommand"
   ],
@@ -380,12 +404,15 @@
   "set_succession_plan": [
     "SetSuccessionPlanCommand"
   ],
+  "set_sun_clock": [],
   "set_task_status": [
     "SetTaskStatusCommand"
   ],
   "set_vertex": [
     "MoveVertexCommand"
   ],
+  "set_view_state": [],
+  "set_workspace_mode": [],
   "site_extents": [],
   "split_objects": [
     "CompoundCommand",

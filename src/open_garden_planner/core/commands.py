@@ -2118,8 +2118,15 @@ class ApplySpeciesCommand(Command):
         *,
         old_species_name: str,
         new_species_name: str,
+        old_geometry: dict[str, Any] | None = None,
+        apply_geometry: Callable[[QGraphicsItem, dict[str, Any]], None] | None = None,
     ) -> None:
         """Initialize the apply-species command.
+
+        ``old_geometry`` / ``apply_geometry``: the footprint's exact geometry before the
+        command and the function that writes such a geometry back (the canonical
+        ``capture_rect_like_geometry`` / ``apply_rect_like_geometry``); with both, undo of
+        a resizing assignment restores the footprint exactly (#825).
 
         Args:
             item: The plant item to modify (must expose ``metadata`` and
@@ -2150,14 +2157,28 @@ class ApplySpeciesCommand(Command):
         self._new_radius = new_radius
         self._old_species_name = old_species_name
         self._new_species_name = new_species_name
+        # The footprint's exact geometry before the command (rect AND pos) and how to
+        # write it back, from the builder (``build_species_command``): undo restores it,
+        # so a plant drawn with its rect away from its origin (the circle tool draws it
+        # that way) is not left in the centred form ``set_radius_centered`` produces.
+        # The plant looked the same either way, but its stored pose differed after an
+        # undo (#825: an agent's trial must restore the plan exactly).
+        self._old_geometry = old_geometry if self.resizes_footprint else None
+        self._apply_geometry = apply_geometry
+
+    @property
+    def resizes_footprint(self) -> bool:
+        """Whether running the command changes the plant's drawn footprint radius (a
+        geometry change: the agent's set_species then follows the resize rules, #825)."""
+        return self._new_radius is not None and (
+            self._old_radius is None or abs(self._new_radius - self._old_radius) > 1e-9
+        )
 
     def changes_anything(self) -> bool:
         """Whether running the command would change the plant: its species record, its
         spacing override, its footprint or its species name (re-applying
         the same record still resets a resized footprint)."""
-        radius_changes = self._new_radius is not None and (
-            self._old_radius is None or abs(self._new_radius - self._old_radius) > 1e-9
-        )
+        radius_changes = self.resizes_footprint
         return bool(
             self._old_species != self._new_species
             or self._old_spacing_override != self._new_spacing_override
@@ -2208,9 +2229,11 @@ class ApplySpeciesCommand(Command):
                     self._new_species_name)
 
     def undo(self) -> None:
-        """Restore the previous species + spacing override + footprint radius."""
+        """Restore the previous species + spacing override + footprint, exactly."""
         self._apply(self._old_species, self._old_spacing_override, self._old_radius,
                     self._old_species_name)
+        if self._old_geometry is not None and self._apply_geometry is not None:
+            self._apply_geometry(self._item, self._old_geometry)
 
 
 class ResizeItemCommand(Command):
@@ -2959,6 +2982,87 @@ def _apply_captured_position(item: QGraphicsItem, position: QPointF) -> None:
         exact(position)
     else:
         item.setPos(position)
+
+
+class ConstraintFollowCommand(Command):
+    """The moves a committed constraint solve made after an edit, as one undoable part (#825).
+
+    An edit of a constrained object (a move, a resize, a rotation, a vertex write, a
+    Properties-panel size) changes the object and then solves its component of the
+    constraint graph; this command carries what that solve moved, so it rides in the
+    edit's own ``CompoundCommand`` and one Ctrl+Z restores the partners with the object.
+    It is ``CanvasView.apply_constraint_solver`` made undoable: ``moves`` and
+    ``vertex_moves`` are the solver's absolute positions (``(item, before, after)``,
+    ``(item, index, local_before, local_after)``); a moved bed carries its plants and a
+    moved object its attached reference points (``_capture_bed_child_moves``). Absolute
+    positions make undo exact, and the bed links follow as for every move.
+    """
+
+    def __init__(
+        self,
+        moves: list[tuple[QGraphicsItem, QPointF, QPointF]],
+        vertex_moves: "list[tuple[QGraphicsItem, int, QPointF, QPointF]] | None" = None,
+    ) -> None:
+        self._moves = [(item, QPointF(old), QPointF(new)) for item, old, new in moves]
+        self._vertex_moves = [
+            (item, index, QPointF(old), QPointF(new))
+            for item, index, old, new in (vertex_moves or [])
+        ]
+        self._child_moves: list[tuple[QGraphicsItem, QPointF, QPointF]] = []
+        self._children_captured = False
+        self._membership: BedMembershipChange | None = None
+
+    @property
+    def description(self) -> str:
+        return QCoreApplication.translate("Commands", "Move items (constrained)")
+
+    @property
+    def moved_items(self) -> list[QGraphicsItem]:
+        """Every item this command moves or reshapes, the carried children included."""
+        items: list[QGraphicsItem] = []
+        seen: set[int] = set()
+        for item in (
+            [item for item, _old, _new in self._moves]
+            + [item for item, _index, _old, _new in self._vertex_moves]
+            + [child for child, _old, _new in self._child_moves]
+        ):
+            if id(item) not in seen:
+                seen.add(id(item))
+                items.append(item)
+        return items
+
+    def execute(self) -> None:
+        moved = [item for item, _old, _new in self._moves] + [
+            item for item, _index, _old, _new in self._vertex_moves
+        ]
+        scene = moved[0].scene() if moved else None
+        self._membership = _membership_change_for_move(scene, moved)
+        if not self._children_captured:
+            # Captured where the edit before this one left the children, so the
+            # carried delta is the solver's, applied once (AddConstraintCommand's rule).
+            self._children_captured = True
+            self._child_moves = _capture_bed_child_moves(self._moves)
+        for item, _old, new in self._moves:
+            item.setPos(new)
+        for item, index, _old, new in self._vertex_moves:
+            if hasattr(item, "_move_vertex_to"):
+                item._move_vertex_to(index, new)
+        for child, _old, new in self._child_moves:
+            _apply_captured_position(child, new)
+        if self._membership is not None:
+            self._membership.reconcile()
+
+    def undo(self) -> None:
+        if self._membership is not None:
+            self._membership.restore()
+        for child, old, _new in reversed(self._child_moves):
+            _apply_captured_position(child, old)
+        for item, index, old, _new in reversed(self._vertex_moves):
+            if hasattr(item, "_move_vertex_to"):
+                item._move_vertex_to(index, old)
+        for item, old, _new in reversed(self._moves):
+            item.setPos(old)
+        self._membership = None
 
 
 class AddConstraintCommand(Command):

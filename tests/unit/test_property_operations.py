@@ -283,14 +283,21 @@ def test_an_unknown_id_is_refused_before_anything_changes(ctx: OpContext, item_i
     assert bed.name == "" and ctx.command_manager.undo_depth == 0
 
 
-def test_a_group_member_is_refused(ctx: OpContext) -> None:
+def test_a_group_member_takes_its_own_properties(ctx: OpContext) -> None:
+    """#825: the Properties panel edits a drilled-down member's own properties, and so
+    does set_object_properties (one undo step); the member stays in its group. The
+    table has no layer key, so a member's layer cannot change here."""
     group = _add(ctx, GroupItem())
     bed = MAKERS["bed"]()
     group.addToGroup(bed)
-    with pytest.raises(ValueError, match="member of a group"):
-        ops.set_object_properties(ctx, item_ids=[_id(bed)], properties={"name": "X"})
-    with pytest.raises(ValueError, match="member of a group"):
-        ops.list_object_properties(ctx, item_id=_id(bed))
+    keys = {row["key"] for row in ops.list_object_properties(
+        ctx, item_id=_id(bed))["properties"]}
+    assert "name" in keys and "layer" not in keys and "layer_id" not in keys
+    ops.set_object_properties(ctx, item_ids=[_id(bed)], properties={"name": "X"})
+    assert bed.name == "X" and bed.parentItem() is group
+    assert ctx.command_manager.undo_depth == 1
+    ctx.command_manager.undo()
+    assert bed.name == ""
 
 
 @pytest.mark.parametrize("properties", [

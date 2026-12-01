@@ -14,7 +14,7 @@ from typing import Any
 
 from PyQt6.QtCore import QThread
 
-from open_garden_planner.agent_api.bridge import BridgeClosedError, MainThreadBridge
+from open_garden_planner.agent_api.bridge import BridgeClosedError, MainThreadBridge, busy_message
 
 
 class TestMainThreadBridge:
@@ -77,9 +77,10 @@ class TestMainThreadBridge:
         thread.join(timeout=5.0)
 
         assert "timeout" in captured
-        assert "0.1 s" in str(captured["timeout"]), (
-            "timeout error must carry a non-empty message so MCP does not show a blank error (#1139)"
-        )
+        assert isinstance(captured["timeout"], TimeoutError)
+        # the busy sentence, never the empty text an agent saw (#1139, #835 dogfood)
+        assert str(captured["timeout"]) == busy_message(0.1)
+        assert "busy for 0.1 s" in str(captured["timeout"])
 
     def test_callable_raising_own_timeout_preserves_original_message(self, qtbot: Any) -> None:
         """A TimeoutError raised by fn itself must not be overwritten by the bridge timeout."""
