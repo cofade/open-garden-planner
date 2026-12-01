@@ -72,14 +72,28 @@ committed):
   carries no duration, growth habit or native status**, so the import fills only
   `usda_symbol`. A record matches only the accepted name that is exactly its own: a variety
   or subspecies has its own symbol and never stands in for its species, and a synonym marked
-  `non`/`auct.` or shared by two accepted rows is left unmatched. Names that match nothing
-  (cultivar and hybrid names such as `Fragaria ananassa`) are listed by the importer's dry
-  run; `--check` fails when the file is not what the import produces. A record whose symbol
-  could not be verified against the checklist carries none.
+  `non`/`auct.` or shared by two accepted rows is left unmatched. A hybrid sign
+  (`×` or a plain `x`) before the epithet is ignored on both sides, so `Fragaria ananassa`
+  matches the checklist's `Fragaria ×ananassa ... (pro sp.)`. Names that match nothing
+  (cultivar names) are listed by the importer's dry run; `--check` fails when the file is
+  not what the import produces. A record that matches nothing carries no import-owned key:
+  the importer removes it and `--check` reports it, so a symbol the checklist cannot back
+  never stays.
+  **`[excluded]` rows are accepted.** USDA marks a taxon outside the database's geographic
+  scope (not native or naturalized in the US) with `[excluded]`; it does not mean an invalid
+  name. For `Capsicum chinense` (`CACH30`) and `Rubus fruticosus` (`RUFR80`) the `[excluded]`
+  row is the only accepted row and the right symbol.
+  **One hand-set symbol, by a named override** (`OVERRIDES` in the importer): `Malus
+  domestica` takes `MAPU`. USDA files the cultivated apple under `Malus pumila` (`MAPU`);
+  `Malus domestica` appears only as the synonym row `MAPU`/`MADO4` "Malus domestica auct.
+  non Borkh.", which the general `non`/`auct.` rule skips because such rows can point at a
+  different plant (`Ziziphus jujuba`). The importer applies the override only after it finds
+  the symbol `MAPU` and that synonym row in the checklist it reads, and exits with an error
+  otherwise (`--check` and `--write` alike). No other hand-set symbol is allowed.
   Observed on 2026-11-30: 117 of 123 records matched, 6 unmatched; the import added 29
   symbols and changed none (the five already corrected stay as they were). `Pastinaca sativa`
-  takes `PASA2`, the species' own symbol; the checklist's `PASAS2` is an excluded subspecies
-  row and is never used.
+  takes `PASA2`, the species' own symbol; the checklist's `PASAS2` (a subspecies row) is not
+  used because the species row itself matches.
   Family, genus and cycle were already present, so nothing else changed.
 - **State checklist**: the Downloads page offers per-state lists only to "NRCS personnel and
   cooperators", and `DocumentLibrary/Txt/AZ_NRCS_csv.txt` is not served publicly (the host
@@ -95,10 +109,10 @@ Terms read at the primary source on 2026-11-20: the PLANTS Downloads and Usage p
 no terms for the data files; the Usage page's "not copyrighted" sentence is about images,
 and the live site no longer serves the older Citations/Help PDFs. The data licence therefore
 still rests on the data.gov CC0 entry and the earlier "uncopyrighted, please cite" wording
-above. The GRIN site states no data-use terms at all. Credit to add with the first real data
-import: USDA, NRCS. The PLANTS Database, https://plants.usda.gov. The only value bundled so
-far is the PLANTS symbol (a database identifier); the in-app credit is due when taxonomy
-or native-status values are imported.
+above. The GRIN site states no data-use terms at all. Credit: USDA, NRCS. The
+PLANTS Database, https://plants.usda.gov. It is given in the app's Data Sources & Licenses
+dialog ("USDA PLANTS symbols", under Bundled data), because the PLANTS symbol is bundled
+data that travels into users' plan files.
 
 ## Rule
 

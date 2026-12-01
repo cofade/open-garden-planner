@@ -46,6 +46,7 @@ from scripts.translations_records import ES as T_RECORDS
 from scripts.translations_showcase import ES as T_SHOWCASE
 from scripts.translations_sun_map import ES as T_SUN_MAP
 from scripts.translations_units_prefs import ES as T_UNITS_PREFS
+from scripts.translations_usda_symbols import ES as T_USDA_SYMBOLS
 
 if sys.stdout is not None and hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -65,7 +66,7 @@ def get_spanish_translations() -> dict[str, dict[str, str]]:
     assembled: dict[str, dict[str, str]] = {}
     for module_trans in (T_CS, T_OG, T_CT, T_PANELS, T_DIALOGS, T_APP, T_VIEW3D, T_REFERENCE,
                          T_F4, T_L2, T_L4, T_L5, T_L6, T_L7, T_EXPORTS, T_EXAMPLES,
-                         T_SUN_MAP, T_UNITS_PREFS, T_SHOWCASE, T_BACKLOG_3D, T_GRAVEL, T_RECORDS, T_PLAN_SETUP, T_NETWORK, T_P3_REVIEW):
+                         T_SUN_MAP, T_UNITS_PREFS, T_SHOWCASE, T_BACKLOG_3D, T_GRAVEL, T_USDA_SYMBOLS, T_RECORDS, T_PLAN_SETUP, T_NETWORK, T_P3_REVIEW):
         for ctx, mapping in module_trans.items():
             assembled.setdefault(ctx, {}).update(mapping)
     return assembled

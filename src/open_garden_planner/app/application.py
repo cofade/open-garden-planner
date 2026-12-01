@@ -6583,6 +6583,11 @@ class GardenPlannerApp(QMainWindow):
             self.tr(
                 "<li><b>Soil amendments</b> — Rodale, RHS, USDA Extension</li>"
             ),
+            self.tr(
+                "<li><b>USDA PLANTS symbols</b> — USDA, NRCS. The PLANTS Database, "
+                "<a href='https://plants.usda.gov'>plants.usda.gov</a>. "
+                "Public domain.</li>"
+            ),
             "</ul>",
             self.tr("<h4>Icons</h4>"),
             "<ul>",

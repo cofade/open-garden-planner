@@ -60,3 +60,15 @@ class TestDataSourcesDialog:
         assert "Trefle" in html
         assert "Perenual" in html
         assert "RHS" in html
+
+    def test_data_sources_credit_the_usda_plants_symbols(self, qtbot) -> None:
+        """The bundled PLANTS symbols are credited in the Bundled data list (#1042)."""
+        from open_garden_planner.app.application import GardenPlannerApp
+
+        app = GardenPlannerApp.__new__(GardenPlannerApp)
+        html = app._get_data_sources_html()
+        bundled = html.split("Bundled data", 1)[1].split("<h4>", 1)[0]
+        assert "<b>USDA PLANTS symbols</b>" in bundled
+        assert "USDA, NRCS. The PLANTS Database" in bundled
+        assert "<a href='https://plants.usda.gov'>plants.usda.gov</a>" in bundled
+        assert "Public domain." in bundled
