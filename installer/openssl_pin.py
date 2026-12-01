@@ -48,9 +48,11 @@ def pe_imported_dlls(path: Path) -> list[str]:
     if magic == 0x10B:  # PE32
         num_rva_off = opt_off + 92
         dd_off = opt_off + 96
+        thunk_size = 4
     elif magic == 0x20B:  # PE32+
         num_rva_off = opt_off + 108
         dd_off = opt_off + 112
+        thunk_size = 8
     else:
         raise ValueError(f"{path} has unsupported PE magic 0x{magic:x}")
 
@@ -136,7 +138,8 @@ def pe_imported_dlls(path: Path) -> list[str]:
         if not (orig_first or time_stamp or fwd_chain or name_rva or first_thunk):
             terminated = True
             break
-        if first_thunk == 0 or rva_to_slice(first_thunk) is None:
+        iat_loc = rva_to_slice(first_thunk) if first_thunk else None
+        if iat_loc is None or iat_loc[1] < thunk_size:
             raise ValueError(f"{path} has invalid import FirstThunk RVA 0x{first_thunk:x}")
         name_loc = rva_to_slice(name_rva)
         if name_loc is None:
@@ -221,6 +224,16 @@ def _resolve_openssl_pair(
     return pair
 
 
+def _apply_openssl_pair(
+    entries: list[tuple[str, str, str]],
+    pair: dict[str, Path],
+) -> list[tuple[str, str, str]]:
+    kept = [b for b in entries if not (_is_top_level(b[0]) and b[0].lower() in pair)]
+    for path in pair.values():
+        kept.append((path.name, str(path), "BINARY"))
+    return kept
+
+
 def pin_openssl_pair(
     binaries: Iterable[tuple[str, str, str]],
 ) -> list[tuple[str, str, str]]:
@@ -239,10 +252,7 @@ def pin_openssl_pair(
     pair = _resolve_openssl_pair(entries)
     if pair is None:
         return entries
-    kept = [b for b in entries if not (_is_top_level(b[0]) and b[0].lower() in pair)]
-    for path in pair.values():
-        kept.append((path.name, str(path), "BINARY"))
-    return kept
+    return _apply_openssl_pair(entries, pair)
 
 
 def pin_openssl_tocs(
@@ -255,9 +265,7 @@ def pin_openssl_tocs(
     pair = _resolve_openssl_pair(bin_entries)
     if pair is None:
         return bin_entries, data_entries
-    kept_bins = [b for b in bin_entries if not (_is_top_level(b[0]) and b[0].lower() in pair)]
-    for path in pair.values():
-        kept_bins.append((path.name, str(path), "BINARY"))
+    kept_bins = _apply_openssl_pair(bin_entries, pair)
     kept_datas = [
         d
         for d in data_entries

@@ -23,7 +23,7 @@ from types import ModuleType, SimpleNamespace
 from unittest.mock import patch
 
 import pytest
-from installer.openssl_pin import pe_imported_dlls, pin_openssl_pair
+from installer.openssl_pin import pe_imported_dlls, pin_openssl_pair, pin_openssl_tocs
 
 import open_garden_planner
 
@@ -216,7 +216,9 @@ def check_openssl_pin_call_site(source: str, tmp_path: Path) -> None:
     unrelated = ("unrelated.dll", str(tmp_path / "unrelated.dll"), "BINARY")
     stray_toc.append(unrelated)
     stray_symlink = ("libssl-3.dll", str(stray / "libssl-3.dll"), "SYMLINK")
+    sample_data = ("resources/sample.qm", str(tmp_path / "sample.qm"), "DATA")
     collected_entries: dict[str, tuple[str, str, str]] = {}
+    collected_datas: list[tuple[str, str, str]] = []
     collect_calls = 0
     # PyInstaller 6.22.3 TOC normalization priority: SYMLINK outranks BINARY/EXTENSION.
     toc_priority = {"SYMLINK": 2, "BINARY": 1, "EXTENSION": 1}
@@ -226,7 +228,7 @@ def check_openssl_pin_call_site(source: str, tmp_path: Path) -> None:
             binaries=list(stray_toc),
             pure=[],
             zipped_data=[],
-            datas=[stray_symlink],
+            datas=[stray_symlink, sample_data],
             zipfiles=[],
             scripts=[],
         )
@@ -238,15 +240,14 @@ def check_openssl_pin_call_site(source: str, tmp_path: Path) -> None:
             if isinstance(arg, (str, bytes)) or not isinstance(arg, Iterable):
                 continue
             for entry in arg:
-                if (
-                    isinstance(entry, tuple)
-                    and len(entry) == 3
-                    and entry[2] in toc_priority
-                ):
-                    key = entry[0].lower()
-                    prev = collected_entries.get(key)
-                    if prev is None or toc_priority[entry[2]] > toc_priority[prev[2]]:
-                        collected_entries[key] = entry
+                if isinstance(entry, tuple) and len(entry) == 3:
+                    if entry[2] in toc_priority:
+                        key = entry[0].lower()
+                        prev = collected_entries.get(key)
+                        if prev is None or toc_priority[entry[2]] > toc_priority[prev[2]]:
+                            collected_entries[key] = entry
+                    elif entry[2] == "DATA":
+                        collected_datas.append(entry)
         return SimpleNamespace()
 
     hooks_mod = ModuleType("PyInstaller.utils.hooks")
@@ -296,6 +297,9 @@ def check_openssl_pin_call_site(source: str, tmp_path: Path) -> None:
     assert sorted(collected_entries.values()) == sorted(expected_rows), (
         f"COLLECT received unexpected entries: {list(collected_entries.values())}"
     )
+    assert sample_data in collected_datas, (
+        f"COLLECT lost ordinary DATA entry {sample_data}: got {collected_datas}"
+    )
 
 
 @pytest.mark.guard
@@ -312,6 +316,7 @@ def test_the_spec_pins_the_openssl_pair_at_the_right_place(tmp_path: Path) -> No
         "result_discarded",
         "wrong_input",
         "sliced_input",
+        "empty_datas_input",
         "symlink_not_stripped",
         "restored_before_collect",
         "setattr_restored_before_collect",
@@ -341,6 +346,10 @@ def test_the_call_site_check_fails_for_a_broken_spec(mutant: str, tmp_path: Path
     elif mutant == "sliced_input":
         broken = source.replace(
             PIN_LINE, "a.binaries, a.datas = pin_openssl_tocs(list(a.binaries)[:1], list(a.datas))\n"
+        )
+    elif mutant == "empty_datas_input":
+        broken = source.replace(
+            PIN_LINE, "a.binaries, a.datas = pin_openssl_tocs(list(a.binaries), [])\n"
         )
     elif mutant == "symlink_not_stripped":
         broken = source.replace(
@@ -536,6 +545,16 @@ def test_pe_imported_dlls_rejects_zero_first_thunk(tmp_path: Path) -> None:
         pe_imported_dlls(pe_path)
 
 
+def test_pe_imported_dlls_rejects_truncated_first_thunk_slot(tmp_path: Path) -> None:
+    pe_bytes = bytearray(_minimal_pe_with_imports(("libssl-3.dll", "libcrypto-3.dll")))
+    # Point FirstThunk 1 byte before the end of the .idata section (0x1000 + 0x200 - 1).
+    struct.pack_into("<I", pe_bytes, 0x200 + 16, 0x11FF)
+    pe_path = tmp_path / "_ssl.pyd"
+    pe_path.write_bytes(pe_bytes)
+    with pytest.raises(ValueError, match="invalid import FirstThunk"):
+        pe_imported_dlls(pe_path)
+
+
 def test_pe_imported_dlls_rejects_data_directories_overflowing_optional_header(
     tmp_path: Path,
 ) -> None:
@@ -581,9 +600,11 @@ def test_the_pin_ignores_extra_unimported_openssl_dlls_beside_ssl(tmp_path: Path
 def test_the_pin_keeps_a_vendored_copy_in_a_subfolder(tmp_path: Path) -> None:
     toc, _dlls, _stray = _openssl_toc(tmp_path, ("libssl-3.dll", "libcrypto-3.dll"))
     vendored = ("somepkg/libcrypto-3.dll", str(tmp_path / "vendor.dll"), "BINARY")
-    result = pin_openssl_pair([*toc, vendored])
-    assert vendored in result
-    assert [d for d, *_ in result].count("libcrypto-3.dll") == 1
+    vendored_symlink = ("somepkg/libssl-3.dll", str(tmp_path / "vendor_ssl.dll"), "SYMLINK")
+    bins, datas = pin_openssl_tocs([*toc, vendored], [vendored_symlink])
+    assert vendored in bins
+    assert vendored_symlink in datas
+    assert [d for d, *_ in bins].count("libcrypto-3.dll") == 1
 
 
 def test_the_pin_keeps_the_original_case_of_the_file_name(tmp_path: Path) -> None:
