@@ -72,7 +72,7 @@ from open_garden_planner.services.soil_service import (
 from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
 from open_garden_planner.ui.canvas.canvas_view import CanvasView
 from open_garden_planner.ui.icons import get_icon, get_pixmap
-from open_garden_planner.ui.operations.binding import bind_action
+from open_garden_planner.ui.operations.binding import bind_action, bind_signal
 from open_garden_planner.ui.panels import (
     CompanionPanel,
     ConstraintsPanel,
@@ -1185,8 +1185,12 @@ class GardenPlannerApp(QMainWindow):
         menu.addAction(import_image_action)
 
         # Load Satellite Background (via embedded Google Maps picker)
-        load_satellite_action = QAction(self.tr("Load Sa&tellite Background..."), self)
-        load_satellite_action.triggered.connect(self._on_load_satellite_background)
+        load_satellite_action = bind_action(
+            self.tr("Load Sa&tellite Background..."),
+            op="apply_satellite_background",
+            parent=self,
+            triggered=self._on_load_satellite_background,
+        )
         self._load_satellite_action = load_satellite_action
         # QMenu does not show action tooltips by default; enable them so the
         # missing-key guidance is visible without opening the Preferences.
@@ -1889,10 +1893,14 @@ class GardenPlannerApp(QMainWindow):
         self._set_action_icon(insert_guild_action, "companion")
         menu.addAction(insert_guild_action)
         # Search Plant Database
-        search_action = QAction(self.tr("&Search Plant Database"), self)
-        search_action.setShortcut(QKeySequence("Ctrl+K"))
+        search_action = bind_action(
+            self.tr("&Search Plant Database"),
+            op="apply_species_record",
+            shortcut=QKeySequence("Ctrl+K"),
+            parent=self,
+            triggered=self._on_search_plant_database,
+        )
         search_action.setStatusTip(self.tr("Search for plant species in online databases"))
-        search_action.triggered.connect(self._on_search_plant_database)
         self._set_action_icon(search_action, "plant_search")
         menu.addAction(search_action)
 
@@ -2861,7 +2869,11 @@ class GardenPlannerApp(QMainWindow):
             self.plant_database_panel.set_command_manager(
                 self.canvas_view.command_manager
             )
-        self.plant_database_panel.search_button.clicked.connect(self._on_search_plant_database)
+        bind_signal(
+            self.plant_database_panel.search_button.clicked,
+            self._on_search_plant_database,
+            op="apply_species_record",
+        )
         self.plant_details_collapsible = CollapsiblePanel(self.tr("Plant Details"), self.plant_database_panel, expanded=True)
         sidebar_layout.addWidget(self.plant_details_collapsible)
 
@@ -5886,14 +5898,10 @@ class GardenPlannerApp(QMainWindow):
 
     def _resolved_google_maps_api_key(self) -> str:
         """Resolve the Google Maps key without copying environment secrets."""
-        import os
+        from open_garden_planner.services.google_maps_service import resolve_api_key
 
-        from open_garden_planner.app.settings import get_settings
-
-        return (
-            get_settings().google_maps_api_key.strip()
-            or os.environ.get("OGP_GOOGLE_MAPS_KEY", "").strip()
-        )
+        # The one resolution the agent's load_satellite_background uses too (#834).
+        return resolve_api_key()
 
     def _update_satellite_menu_state(self) -> None:
         """Refresh satellite action availability after settings changes."""
@@ -5995,38 +6003,63 @@ class GardenPlannerApp(QMainWindow):
                         break
 
                 if plant_item:
-                    # Update existing plant with species data (merge local calendar
-                    # DB). Routed through the shared assignment helper so the spacing
-                    # circle refreshes, a manual override is reconciled, and the
-                    # change is a single undoable step (issue #213).
-                    from open_garden_planner.services.bundled_species_db import (
-                        merge_calendar_data,
-                    )
-                    from open_garden_planner.ui.plant_species_assignment import (
-                        apply_species_to_item,
-                        confirm_apply_database_values,
-                    )
-                    apply_species_to_item(
-                        plant_item,
-                        merge_calendar_data(plant_data.to_dict()),
-                        confirm=lambda: confirm_apply_database_values(self),
-                    )
-
-                    # Update the panel display
-                    self._update_plant_database_panel()
-
-                    self.statusBar().showMessage(
-                        self.tr("Updated plant with species: {name}").format(
-                            name=plant_data.common_name
-                        ),
-                        3000,
-                    )
+                    self._apply_searched_species(plant_item, plant_data)
                 else:
                     # No plant selected - show message
                     self.statusBar().showMessage(
                         self.tr("Select a plant object (tree, shrub, or perennial) to assign species data"),
                         5000,
                     )
+
+    def _apply_searched_species(self, plant_item: Any, plant_data: Any) -> None:
+        """Give the selected plant the species the search dialog returned (#834).
+
+        Through ``apply_species_record``, the operation the agent's
+        ``apply_online_species`` applies with: one undo step that sets the species data
+        (merged with the bundled calendar), the plant's species name and its footprint.
+        The question about a conflicting manual spacing override is asked here, before
+        the operation, and its answer is the operation's ``apply_database_size``.
+        """
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.core.tools.refusal_messages import (
+            common_messages,
+            message_for,
+        )
+        from open_garden_planner.services.bundled_species_db import merge_calendar_data
+        from open_garden_planner.ui.operations.network import apply_species_record
+        from open_garden_planner.ui.plant_species_assignment import (
+            confirm_apply_database_values,
+            species_override_conflicts,
+        )
+
+        record = plant_data.to_dict()
+        apply_database_size = True
+        if species_override_conflicts(plant_item, merge_calendar_data(dict(record))):
+            apply_database_size = confirm_apply_database_values(self)
+        try:
+            apply_species_record(
+                self._agent_host.op_context,
+                item_id=str(plant_item.item_id),
+                species=record,
+                apply_database_size=apply_database_size,
+            )
+        except OperationRefused as refused:
+            messages = {
+                **common_messages(),
+                "not_a_plant": self.tr(
+                    "Select a plant object (tree, shrub, or perennial) to assign species data"
+                ),
+                "unchanged": self.tr("The plant already has this species data"),
+                "invalid_species": self.tr("The species record is incomplete"),
+                "not_a_bool": self.tr("The species record is incomplete"),
+            }
+            self.statusBar().showMessage(message_for(messages, refused), 5000)
+            return
+        self._update_plant_database_panel()
+        self.statusBar().showMessage(
+            self.tr("Updated plant with species: {name}").format(name=plant_data.common_name),
+            3000,
+        )
 
     def _on_keyboard_shortcuts(self) -> None:
         """Handle Keyboard Shortcuts action."""
@@ -6341,10 +6374,6 @@ class GardenPlannerApp(QMainWindow):
 
     def _on_load_satellite_background(self) -> None:
         """Open the embedded Google Maps picker and import the chosen area."""
-        import io
-        from datetime import UTC, datetime
-
-        from open_garden_planner.ui.canvas.items import BackgroundImageItem
         from open_garden_planner.ui.dialogs.map_picker_dialog import (
             MapPickerDialog,
         )
@@ -6376,54 +6405,30 @@ class GardenPlannerApp(QMainWindow):
             if self._app_close_pending:
                 QTimer.singleShot(0, self.close)
 
-        # PIL image → PNG bytes.
-        buf = io.BytesIO()
-        result.image.save(buf, format="PNG")
-        png_bytes = buf.getvalue()
+        # Phase 3 of the satellite import, the operation the agent's
+        # load_satellite_background applies with: the old background images go, the
+        # picture comes in centred and the canvas takes its size, as ONE undo step (#834).
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.services.network_fetch import encode_satellite_image
+        from open_garden_planner.ui.operations.network import apply_satellite_background
 
-        # Replace any existing background image (a project has at most one
-        # logical 'satellite layer'; stacking would only confuse the user).
-        scene = self.canvas_scene
-        for item in list(scene.items()):
-            if isinstance(item, BackgroundImageItem):
-                scene.removeItem(item)
-
-        image_item = BackgroundImageItem.from_fetch_result(
-            image_path=f"google_satellite_z{result.zoom}.png",
-            png_bytes=png_bytes,
-            meters_per_pixel=result.meters_per_pixel,
-            bbox_nw=(result.bbox.nw_lat, result.bbox.nw_lng),
-            bbox_se=(result.bbox.se_lat, result.bbox.se_lng),
-            zoom=result.zoom,
-            source=result.source,
-            attribution=result.attribution,
-            fetched_at=datetime.now(UTC).isoformat(timespec="seconds"),
-        )
-        scene.addItem(image_item)
-
-        # Resize the canvas to match the selected area so the satellite image
-        # IS the canvas. Image scene-size in cm = image_local_size_px / scale_factor
-        # (px/cm). Using the item's own dimensions keeps us in sync with the
-        # cropped image, no matter what the service returned.
-        image_rect = image_item.boundingRect()
-        canvas_w_cm = image_rect.width() / image_item.scale_factor
-        canvas_h_cm = image_rect.height() / image_item.scale_factor
-        scene.resize_canvas(canvas_w_cm, canvas_h_cm)
-
-        # Centre on the new canvas. ``boundingRect()`` is in local (pre-scale)
-        # coords; because ``transformOriginPoint`` is at the local centre, the
-        # scene centre after ``setPos(pos)`` is ``pos + (w/2, h/2)`` regardless
-        # of the scale factor — so we must NOT multiply by ``scale`` here.
-        canvas_center = scene.canvas_rect.center()
-        image_item.setPos(
-            canvas_center.x() - image_rect.width() / 2,
-            canvas_center.y() - image_rect.height() / 2,
-        )
+        try:
+            applied = apply_satellite_background(
+                self._agent_host.op_context, image=encode_satellite_image(result)
+            )
+        except OperationRefused:
+            QMessageBox.warning(
+                self,
+                self.tr("Satellite background"),
+                self.tr("The fetched satellite picture could not be loaded; nothing changed."),
+            )
+            return
+        canvas_w_cm = applied["canvas_width_cm"]
+        canvas_h_cm = applied["canvas_height_cm"]
 
         # Zoom the view to the new canvas so the user sees the whole import.
         self.canvas_view.fit_in_view()
 
-        self._project_manager.mark_dirty()
         if result.source == "google_js_view_capture":
             self.statusBar().showMessage(
                 self.tr(

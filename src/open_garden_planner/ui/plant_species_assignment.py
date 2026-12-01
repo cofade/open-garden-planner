@@ -137,6 +137,23 @@ def confirm_apply_database_values(parent: QWidget | None) -> bool:
     return msg.clickedButton() is apply_btn
 
 
+def species_override_conflicts(plant_item: QGraphicsItem, species_dict: dict[str, Any]) -> bool:
+    """Whether assigning ``species_dict`` raises the "apply the database values?" question.
+
+    True when the plant has a manual ``spacing_radius_cm`` override that disagrees with
+    the spacing the database gives. A GUI asks its question BEFORE it runs an operation
+    and passes the answer as ``apply_database_size`` (#834); this is the same test
+    :func:`build_species_command` makes.
+    """
+    db_radius = db_spacing_radius_cm(species_dict)
+    old_override = getattr(plant_item, "spacing_radius_cm", None)
+    return (
+        db_radius is not None
+        and old_override is not None
+        and abs(old_override - db_radius) > _SPACING_EPSILON_CM
+    )
+
+
 def build_species_command(
     plant_item: QGraphicsItem,
     species_dict: dict[str, Any],
@@ -200,11 +217,7 @@ def build_species_command(
 
     # A manual spacing override that disagrees with the database is the only
     # "custom value" we ask about (the footprint resize itself is silent).
-    override_conflicts = (
-        db_radius is not None
-        and old_override is not None
-        and abs(old_override - db_radius) > _SPACING_EPSILON_CM
-    )
+    override_conflicts = species_override_conflicts(plant_item, species_dict)
 
     if db_radius is not None:
         if override_conflicts:

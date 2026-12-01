@@ -1,8 +1,25 @@
 """Base interface for plant API clients."""
 
+import re
 from abc import ABC, abstractmethod
 
 from open_garden_planner.models.plant_data import PlantSpeciesData
+
+#: A credential in a query string (Trefle sends ``token=``, Perenual ``key=``).
+_CREDENTIAL_PARAM = re.compile(r"\b(token|key)=[^&\s\"']+")
+
+
+def redact_secrets(text: str, *secrets: str | None) -> str:
+    """``text`` with every given secret and any ``token=`` / ``key=`` query value removed.
+
+    A ``requests`` exception names the request URL, and Trefle and Perenual put the
+    credential in the URL, so an error text built from one would carry the key into a
+    log line, a dialog or an agent's tool error (#834).
+    """
+    for secret in secrets:
+        if secret:
+            text = text.replace(secret, "[REDACTED]")
+    return _CREDENTIAL_PARAM.sub(r"\1=[REDACTED]", text)
 
 
 class PlantAPIError(Exception):

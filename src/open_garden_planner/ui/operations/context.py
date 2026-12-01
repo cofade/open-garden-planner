@@ -131,6 +131,14 @@ class OpContext:
         """The species name the companion panels use for a plant item."""
         return cast(str, self._source._companion_species_name(item))
 
+    def refresh_companion_panel(self) -> None:
+        """Redraw the Companion Planting panel after its data changed (#834).
+
+        A no-op for a source without the panel (a context built in a test)."""
+        panel = getattr(self._source, "companion_panel", None)
+        if panel is not None:
+            panel.refresh()
+
     def plan_date(self) -> datetime.date:
         """The plan date an agent writes and reads must see.
 
