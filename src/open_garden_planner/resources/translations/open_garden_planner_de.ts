@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE TS>
-<TS version="2.1" language="de" sourcelanguage="en">
+<TS version="2.1" language="de_DE" sourcelanguage="en">
     <context>
         <name>AddPlantingRecordDialog</name>
         <message>
@@ -14076,22 +14076,27 @@ angehakt = immer schützen, nicht angehakt = nie schützen, unbestimmt = Standar
     <context>
         <name>RecordingNotice</name>
         <message>
-            <location filename="../../ui/view3d/workspace_recording.py" line="76" />
+            <location filename="../../ui/view3d/workspace_recording.py" line="81" />
             <source>3D is not available on this computer.</source>
             <translation>3D ist auf diesem Computer nicht verfügbar.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_recording.py" line="105" />
+            <location filename="../../ui/view3d/workspace_recording.py" line="121" />
             <source>A camera tour is being recorded and is paused: it waits until the 3D view is shown again. Meanwhile the 3D view's controls wait; cancel the recording to use them now.</source>
             <translation>Eine Kamerafahrt wird aufgenommen und ist angehalten: Sie wartet, bis die 3D-Ansicht wieder angezeigt wird. Bis dahin warten die Steuerelemente der 3D-Ansicht; brechen Sie die Aufnahme ab, um sie jetzt zu verwenden.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_recording.py" line="109" />
+            <location filename="../../ui/view3d/workspace_recording.py" line="129" />
+            <source>A camera tour is being recorded: it moves the camera, so the 3D view's controls wait until it has finished. Cancel it to use them now.</source>
+            <translation>Eine Kamerafahrt wird aufgenommen: Sie bewegt die Kamera, daher warten die Steuerelemente der 3D-Ansicht, bis sie fertig ist. Brechen Sie sie ab, um sie jetzt zu verwenden.</translation>
+        </message>
+        <message>
+            <location filename="../../ui/view3d/workspace_recording.py" line="125" />
             <source>A camera tour is being recorded: it moves the plan's date and the camera, so the 3D view's controls wait until it has finished. Cancel it to use them now.</source>
             <translation>Eine Kamerafahrt wird aufgenommen: Sie bewegt das Datum des Plans und die Kamera, daher warten die Steuerelemente der 3D-Ansicht, bis sie fertig ist. Brechen Sie sie ab, um sie jetzt zu verwenden.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_recording.py" line="102" />
+            <location filename="../../ui/view3d/workspace_recording.py" line="118" />
             <source>A camera tour is being recorded: the last frame is out and the file is being closed.</source>
             <translation>Eine Kamerafahrt wird aufgenommen: Das letzte Bild ist fertig, und die Datei wird geschlossen.</translation>
         </message>
@@ -14101,7 +14106,7 @@ angehakt = immer schützen, nicht angehakt = nie schützen, unbestimmt = Standar
             <translation>Aufnahme abbrechen</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_recording.py" line="74" />
+            <location filename="../../ui/view3d/workspace_recording.py" line="79" />
             <source>No camera tour is being recorded any more.</source>
             <translation>Es wird keine Kamerafahrt mehr aufgenommen.</translation>
         </message>
@@ -14111,12 +14116,12 @@ angehakt = immer schützen, nicht angehakt = nie schützen, unbestimmt = Standar
             <translation>Die laufende Aufnahme der Kamerafahrt beenden; die bisher geschriebenen Bilder bleiben auf dem Datenträger</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_recording.py" line="71" />
+            <location filename="../../ui/view3d/workspace_recording.py" line="76" />
             <source>The last frame is already out and the file is being closed, so the recording can no longer be cancelled.</source>
             <translation>Das letzte Bild ist bereits fertig und die Datei wird geschlossen, daher kann die Aufnahme nicht mehr abgebrochen werden.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_recording.py" line="98" />
+            <location filename="../../ui/view3d/workspace_recording.py" line="114" />
             <source>{done} of {total} frames</source>
             <translation>{done} von {total} Bildern</translation>
         </message>

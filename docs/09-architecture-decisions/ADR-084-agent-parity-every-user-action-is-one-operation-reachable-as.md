@@ -1472,6 +1472,10 @@ Eleven tools (one read, ten writes; toolset `view`) over eleven operations in
     is not an operation, so the owner can still switch: the status bar says the
     recording waits, and clears when it goes on.
   - The photo row re-syncs its sliders and grade after a refused change.
+  - Review r2: `record_3d_tour` is refused `fullscreen_preview` while the preview is on (it
+    would start a recording whose notice is hidden); the notice says "moves the plan's
+    date" only for a tour that holds the clock (`held_reading`), and a refused Cancel's
+    reason shows above the run's own text until the next frame.
 - **G7.** `qaction` 64 to 49, `connect:triggered` 79 to 63, `connect:clicked` 113 to 111,
   `connect:currentIndexChanged` 48 to 47 and `connect:valueChanged` 45 to 44.
 - **Evidence.** The default tier runs the real workspace on the stand-in engine

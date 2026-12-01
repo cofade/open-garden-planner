@@ -58,6 +58,11 @@ class RecordingNotice(QWidget):
         self._flash_timer.setSingleShot(True)
         self._flash_timer.timeout.connect(lambda: self._label.setStyleSheet(""))
         self._problem = ""
+        #: frames done when the problem was said: the next frame ends it (it no longer
+        #: hides how the run goes on, #835 review r2)
+        self._problem_at: int | None = None
+        self._done = 0
+        self._last_text = ""
         self.hide()
 
     def _on_cancel(self, _checked: bool = False) -> None:
@@ -81,18 +86,29 @@ class RecordingNotice(QWidget):
         """A Cancel the operation refused: its reason, in the user's language."""
         messages = self.refusal_messages()
         self._problem = messages.get(code, messages["not_recording"])
-        self._label.setText(self._problem)
+        self._problem_at = self._done
+        self._show_text()
+
+    def _show_text(self) -> None:
+        """The refused Cancel's reason (until the next frame) above what the run is doing."""
+        text = self._last_text
+        self._label.setText(f"{self._problem}\n{text}" if self._problem and text
+                            else self._problem or text)
 
     def refresh(self, capture: Any) -> None:
         """Show what ``capture`` (the pane's capture coordinator) says of its run: shown
         while a recording writes a file, hidden otherwise."""
         if not capture.recording_file:
             self._problem = ""
+            self._problem_at = None
             self._flash_timer.stop()
             self._label.setStyleSheet("")
             self.hide()
             return
         done, total = capture.tour_progress or (0, 0)
+        self._done = int(done)
+        if self._problem and self._problem_at is not None and self._done != self._problem_at:
+            self._problem, self._problem_at = "", None   # the run went on: the reason is old
         self._progress.setRange(0, max(1, int(total)))
         self._progress.setValue(min(int(done), max(1, int(total))))
         self._progress.setFormat(self.tr("{done} of {total} frames").format(
@@ -105,12 +121,17 @@ class RecordingNotice(QWidget):
             text = self.tr("A camera tour is being recorded and is paused: it waits until "
                            "the 3D view is shown again. Meanwhile the 3D view's controls "
                            "wait; cancel the recording to use them now.")
-        else:
+        elif capture.held_reading() is not None:
             text = self.tr("A camera tour is being recorded: it moves the plan's date and "
                            "the camera, so the 3D view's controls wait until it has "
                            "finished. Cancel it to use them now.")
+        else:
+            text = self.tr("A camera tour is being recorded: it moves the camera, so the 3D "
+                           "view's controls wait until it has finished. Cancel it to use "
+                           "them now.")
         self._cancel.setEnabled(not finishing)
-        self._label.setText(self._problem or text)
+        self._last_text = text
+        self._show_text()
         self.show()
 
     def flash(self) -> None:

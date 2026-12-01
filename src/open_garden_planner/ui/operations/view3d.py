@@ -822,6 +822,14 @@ def record_3d_tour(
             f"size must be one of {', '.join(repr(s) for s in shown)}, not {size!r}. Nothing "
             "was changed.")
     workspace = _workspace(ctx)
+    controls = ctx.view_controls
+    if controls is not None and controls.preview_active:
+        raise OperationRefused(
+            "fullscreen_preview",
+            "The fullscreen preview is on: it hides the 3D view's strip, where the user sees "
+            "a recording and can cancel it. Leave it first with "
+            "set_view_state(fullscreen_preview=false), then call this again. Nothing was "
+            "changed.")
     if workspace.capture.recording:
         raise OperationRefused(
             "recording",

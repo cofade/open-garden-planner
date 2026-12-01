@@ -304,7 +304,9 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             when the 3D view cannot render now, if a recording already runs, if a value is
             outside its limits (duration_s 1 to 600, turns 0.25 to 4, fps and size as
             listed), if the keys do not fit the motion, if an orbit's target is not on the
-            ground, or if the file or folder cannot be written (no MP4 encoder: use 'png').
+            ground, if the file or folder cannot be written (no MP4 encoder: use 'png'), or
+            while the fullscreen preview is on (it hides the recording's notice and Cancel
+            from the user; leave it with set_view_state(fullscreen_preview=false) first).
 
             Args:
                 file_path: Optional output path or folder; omit for a default name next to

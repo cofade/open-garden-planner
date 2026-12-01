@@ -13645,22 +13645,27 @@ marcado = proteger siempre, desmarcado = no proteger nunca, indeterminado = usar
     <context>
         <name>RecordingNotice</name>
         <message>
-            <location filename="../../ui/view3d/workspace_recording.py" line="76" />
+            <location filename="../../ui/view3d/workspace_recording.py" line="81" />
             <source>3D is not available on this computer.</source>
             <translation>El 3D no está disponible en este ordenador.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_recording.py" line="105" />
+            <location filename="../../ui/view3d/workspace_recording.py" line="121" />
             <source>A camera tour is being recorded and is paused: it waits until the 3D view is shown again. Meanwhile the 3D view's controls wait; cancel the recording to use them now.</source>
             <translation>Se está grabando un recorrido de cámara y está en pausa: espera hasta que la vista 3D vuelva a mostrarse. Mientras tanto, los controles de la vista 3D esperan; cancela la grabación para usarlos ahora.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_recording.py" line="109" />
+            <location filename="../../ui/view3d/workspace_recording.py" line="129" />
+            <source>A camera tour is being recorded: it moves the camera, so the 3D view's controls wait until it has finished. Cancel it to use them now.</source>
+            <translation>Se está grabando un recorrido de cámara: mueve la cámara, así que los controles de la vista 3D esperan hasta que termine. Cancélalo para usarlos ahora.</translation>
+        </message>
+        <message>
+            <location filename="../../ui/view3d/workspace_recording.py" line="125" />
             <source>A camera tour is being recorded: it moves the plan's date and the camera, so the 3D view's controls wait until it has finished. Cancel it to use them now.</source>
             <translation>Se está grabando un recorrido de cámara: mueve la fecha del plano y la cámara, así que los controles de la vista 3D esperan hasta que termine. Cancélalo para usarlos ahora.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_recording.py" line="102" />
+            <location filename="../../ui/view3d/workspace_recording.py" line="118" />
             <source>A camera tour is being recorded: the last frame is out and the file is being closed.</source>
             <translation>Se está grabando un recorrido de cámara: el último fotograma ya está listo y el archivo se está cerrando.</translation>
         </message>
@@ -13670,7 +13675,7 @@ marcado = proteger siempre, desmarcado = no proteger nunca, indeterminado = usar
             <translation>Cancelar grabación</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_recording.py" line="74" />
+            <location filename="../../ui/view3d/workspace_recording.py" line="79" />
             <source>No camera tour is being recorded any more.</source>
             <translation>Ya no se está grabando ningún recorrido de cámara.</translation>
         </message>
@@ -13680,12 +13685,12 @@ marcado = proteger siempre, desmarcado = no proteger nunca, indeterminado = usar
             <translation>Detener el recorrido de cámara que se está grabando; los fotogramas escritos hasta ahora se quedan en el disco</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_recording.py" line="71" />
+            <location filename="../../ui/view3d/workspace_recording.py" line="76" />
             <source>The last frame is already out and the file is being closed, so the recording can no longer be cancelled.</source>
             <translation>El último fotograma ya está listo y el archivo se está cerrando, así que la grabación ya no se puede cancelar.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_recording.py" line="98" />
+            <location filename="../../ui/view3d/workspace_recording.py" line="114" />
             <source>{done} of {total} frames</source>
             <translation>{done} de {total} fotogramas</translation>
         </message>
