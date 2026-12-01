@@ -258,7 +258,7 @@ def list_background_images(ctx: OpContext) -> dict[str, Any]:
     return {"images": [_image_view(i) for i in _images(ctx)]}
 
 
-@operation(domain="plan_setup", effect="plan_write", gate="write_token")
+@operation(domain="plan_setup", effect="plan_write", gate="write_token", timeout_s=30.0)
 def import_background_image(ctx: OpContext, *, file_path: str) -> dict[str, Any]:
     """Add an image file as a background, centred on the canvas: ONE ``CreateItemCommand``.
 
@@ -384,7 +384,7 @@ def list_seasons(ctx: OpContext) -> dict[str, Any]:
 
 
 @operation(domain="plan_setup", effect="file", gate="write_token",
-           undo="not_undoable", reason=SEASON_REASON)
+           undo="not_undoable", reason=SEASON_REASON, timeout_s=30.0)
 def create_season(
     ctx: OpContext,
     *,

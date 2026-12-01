@@ -521,12 +521,13 @@ def test_the_food_forest_button_and_the_switch_are_one_undo_step_each(
     layers = len(window.canvas_scene.layers)
     depth = _depth(window)
 
-    window.layers_panel.food_forest_requested.emit()
+    panel = window.layers_panel
+    panel.food_forest_button.click()  # the real widget, through its declared connection
     assert len(window.canvas_scene.layers) > layers and _depth(window) == depth + 1
-    window.layers_panel.food_forest_requested.emit()  # nothing new: silent, no step
+    panel.food_forest_button.click()  # nothing new: silent, no step
     assert _depth(window) == depth + 1
 
-    window.layers_panel.auto_assignment_requested.emit(True)
+    panel.auto_assignment.setChecked(True)
     assert window._project_manager.auto_assign_permaculture_layers is True
     assert _depth(window) == depth + 2
     window.layers_panel.auto_assignment_requested.emit(True)  # already on

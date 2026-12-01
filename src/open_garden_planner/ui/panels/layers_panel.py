@@ -306,14 +306,14 @@ class LayersPanel(QWidget):
         self.food_forest_button = QPushButton(self.tr("Create food-forest layer set"))
         bind_signal(
             self.food_forest_button.clicked,
-            self.food_forest_requested,
+            lambda _checked=False: self.food_forest_requested.emit(),
             op="create_food_forest_layers",
         )
         layout.addWidget(self.food_forest_button)
         self.auto_assignment = QCheckBox(self.tr("Auto-assign plants to food-forest layers"))
         bind_signal(
             self.auto_assignment.toggled,
-            self.auto_assignment_requested,
+            self.auto_assignment_requested.emit,
             op="set_permaculture_auto_assign",
         )
         layout.addWidget(self.auto_assignment)
