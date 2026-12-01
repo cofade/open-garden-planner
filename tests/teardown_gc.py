@@ -13,11 +13,18 @@ collection happened to land.
 
 The product holds its view strongly (``GardenPlannerApp.canvas_view``), so this is the
 harness's gap. The conftest pauses AUTOMATIC collection for the teardown: pytest-qt
-closes and ``deleteLater()``s the widgets, ``_reclaim_widgets`` flushes the deferred
-deletions, and the garbage left is collected afterwards, outside any event delivery.
-An explicit ``gc.collect()`` still runs. Holding the widgets strongly instead was
-tried and refused: pytest-qt then finds the wrapper of a dialog that Qt already
-deleted with its parent and its ``close()`` raises.
+closes and ``deleteLater()``s the widgets, and ``_reclaim_widgets`` flushes the deferred
+deletions, so Qt has deleted the C++ widgets before the pause ends. What is left are
+Python wrappers in cycles; the next automatic run frees them wherever it starts, which
+no longer touches a widget Qt is delivering to. An explicit ``gc.collect()`` inside the
+block (a test's finaliser) still runs. Holding the widgets strongly instead was tried
+and refused: pytest-qt then finds the wrapper of a dialog that Qt already deleted with
+its parent and its ``close()`` raises.
+
+The block does not end with its own ``gc.collect()``: a full collection after every
+teardown made ``pytest tests/unit -n 2 -k "canvas or editing or command or bed"``
+(1 255 tests) take 152.6 s and 152.8 s against 37.7 s and 39.3 s without it
+(2026-12-01, two runs each, interleaved).
 """
 
 from __future__ import annotations
@@ -30,7 +37,8 @@ from contextlib import contextmanager
 @contextmanager
 def no_automatic_collection() -> Iterator[None]:
     """Pause the cyclic collector's automatic runs for the block; restore the previous
-    state after it (a test may have turned the collector off itself)."""
+    state after it (a test may have turned the collector off itself). The garbage the
+    block leaves is freed by the next automatic run (see the module docstring)."""
     enabled = gc.isenabled()
     gc.disable()
     try:

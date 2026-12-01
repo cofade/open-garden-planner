@@ -3897,6 +3897,26 @@ on the shared dev box: the sun-stepping file went from 24.4 s to 9.3 s (-62 %,
 from 42.0 s to 31.6 s (-25 %, 57 windows to 33), because its other tests read
 the window's clock, sun controller, diagnostics or 3D pane.
 
+### 8.10.20 No automatic collection during a test's teardown (PF-TST-44)
+
+`qtbot.addWidget` keeps only a weak reference, so once a test returns, its
+`CanvasView` (a cycle through its tools, scene and slots) is cycle-only garbage. If
+an automatic collection starts inside pytest-qt's teardown `processEvents()`, sip
+deletes the view while Qt is delivering an event to it, and the xdist worker dies
+with an access violation under `_process_events`, at whichever test the
+collector's allocation count happens to land (debug-verbose case study 302). The
+`pytest_runtest_teardown` wrapper in `tests/conftest.py` (`wrapper=True,
+tryfirst=True`, outside pytest-qt's) runs the whole teardown inside
+`tests/teardown_gc.no_automatic_collection()`. By the time the pause ends,
+pytest-qt has closed the widgets and `_reclaim_widgets` has flushed their deferred
+deletions. A full `gc.collect()` at the end of every teardown was measured and
+left out: it made 1 255 unit tests at `-n 2` take about 4 times as long (152.6 s
+against 37.7 s). Do not hold the widgets strongly instead: pytest-qt then closes a
+dialog that Qt already deleted with its parent. `tests/unit/test_teardown_gc.py`
+pins the hazard, the pause, the order of the hook implementations and the probe:
+an allocation-triggered collection inside a delivery to a cycle-only view's
+viewport leaves the view alive.
+
 ## 8.11 Security Scanning (SAST)
 
 **Tool:** [Bandit](https://bandit.readthedocs.io/) — a Python SAST tool that detects common security anti-patterns (subprocess injection, unsafe deserialization, weak cryptography, hardcoded secrets, etc.).
