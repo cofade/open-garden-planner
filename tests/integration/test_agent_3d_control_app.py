@@ -1,0 +1,97 @@
+"""The 3D workspace tools on the real app over real MCP (#835), and the app's own menu.
+
+Under the offscreen platform the real engine cannot render, so the one thing proven here
+without a stand-in is the refusal an agent gets while 3D is not open: the tools refuse at
+once with the blocker's sentence and start nothing. The mode switch, the Garden Plan tab
+and the menu entries run on the workspace's stand-in engine (the seam), exactly as the
+parity scenarios do (``tests/parity/scenarios/view3d.py``).
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from open_garden_planner.ui.view3d.workspace import View3DState, WorkspaceMode
+from tests.parity.harness import Harness, harness
+from tests.parity.scenarios.view3d import _quiet, _ready
+
+
+@pytest.fixture()
+def h(qtbot: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Any:
+    with harness(qtbot, monkeypatch, tmp_path) as built:
+        yield built
+
+
+def _tab_names(h: Harness) -> list[str]:
+    tabs = h.app._tab_widget
+    return [tabs.tabText(i) for i in range(tabs.count())]
+
+
+def test_over_real_mcp_every_engine_tool_refuses_at_once_while_3d_was_never_opened(h: Harness) -> None:
+    workspace = h.app._workspace
+    assert workspace.view3d_state is View3DState.NOT_STARTED
+    state = h.setup("get_3d_state")
+    assert state["engine_state"] == "not_started" and state["blocker"] == "not_open"
+    for tool, arguments in (
+            ("reset_3d_view", {}), ("set_3d_walk", {"on": True}),
+            ("set_3d_analysis", {"sun_path": True}), ("set_3d_years_ahead", {"years": 1}),
+            ("set_3d_photo_mode", {"on": True}), ("save_3d_photo", {"file_path": str(h.files / "a.png")}),
+            ("record_3d_tour", {"file_path": str(h.files / "t"), "format": "png"})):
+        result = h.call(tool, arguments)
+        assert result.is_error and "The 3D view is not open" in result.text, tool
+        assert "set_workspace_mode" in result.text, "it says how to open it"
+        assert result.pushes == 0
+    assert workspace.view3d_state is View3DState.NOT_STARTED, "no refusal started an engine"
+    assert workspace.mode is WorkspaceMode.PLAN
+
+
+def test_the_tool_brings_the_garden_plan_tab_back_and_the_menu_does_the_same(h: Harness) -> None:
+    from open_garden_planner.ui.operations.binding import OP_PROPERTY
+
+    _quiet(h)
+    workspace, tabs = h.app._workspace, h.app._tab_widget
+    assert tabs.count() > 1, _tab_names(h)
+    tabs.setCurrentIndex(tabs.count() - 1)
+    result = h.call("set_workspace_mode", {"mode": "3d"})
+    assert not result.is_error, result.text
+    assert workspace.mode is WorkspaceMode.VIEW3D and tabs.currentIndex() == 0
+    assert result.value()["garden_plan_tab_switched"] is True
+    _ready(h)
+    # View > Workspace > Plan with another tab in front: the pane's own action is the same body
+    tabs.setCurrentIndex(1)
+    plan, _view3d, split = workspace.mode_actions()
+    assert plan.property(OP_PROPERTY) == "set_workspace_mode"
+    split.trigger()
+    assert workspace.mode is WorkspaceMode.SPLIT and tabs.currentIndex() == 0
+    # View > 3D View: from the plan it opens Split; in 3D or Split it only brings the tab back
+    plan.trigger()
+    tabs.setCurrentIndex(1)
+    h.app._view3d_action.trigger()
+    assert workspace.mode is WorkspaceMode.SPLIT and tabs.currentIndex() == 0
+    tabs.setCurrentIndex(1)
+    h.app._view3d_action.trigger()
+    assert workspace.mode is WorkspaceMode.SPLIT and tabs.currentIndex() == 0
+    h.app._view3d_action.trigger()   # nothing left to change: no error, no change
+    assert workspace.mode is WorkspaceMode.SPLIT
+
+
+def test_the_menu_entries_name_the_operation_they_run(h: Harness) -> None:
+    from open_garden_planner.ui.operations.binding import OP_PROPERTY, VIEW_ONLY_PROPERTY
+
+    workspace = h.app._workspace
+    declared = {
+        "set_workspace_mode": [*workspace.mode_actions(), h.app._view3d_action],
+        "reset_3d_view": [workspace.reset_view_action],
+        "set_3d_walk": [workspace.walk_action],
+        "set_3d_analysis": [*workspace.drape_actions.values(), workspace.sun_path_action,
+                            workspace.sweep_action, workspace.cutaway_action],
+        "set_3d_years_ahead": [*workspace.jump_actions.values(), workspace.back_action],
+        "set_3d_weather": [*workspace.living.actions.values(), workspace.living.life_action],
+        "set_3d_photo_mode": [workspace.capture.photo_action],
+    }
+    for operation, actions in declared.items():
+        assert actions and all(a.property(OP_PROPERTY) == operation for a in actions), operation
+    assert workspace.capture.tour_action.property(VIEW_ONLY_PROPERTY)

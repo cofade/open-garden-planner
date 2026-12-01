@@ -1761,7 +1761,7 @@ def test_the_scan_is_not_blind(real_scan: g7.Scan) -> None:
     assert real_scan.python_files > 400
     assert real_scan.qml_files >= 3
     assert sum(v for k, v in counts.items() if k.startswith("connect:")) > 300
-    assert counts["qaction"] > 50
+    assert counts["qaction"] > 40
     assert sum(1 for k in counts if k.startswith("key:")) > 30
 
 

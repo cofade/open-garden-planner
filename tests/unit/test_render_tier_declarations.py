@@ -34,6 +34,7 @@ TIER_NAMES = frozenset({"render_tier", "render_tier_skip_reason"})
 TIMING = re.compile(r"(?:^|_)ms$|_s$|p95|median|fps|mb_per_cycle|slope|stall|wait")
 
 ALONE: dict[str, set[str]] = {
+    "tests/integration/test_agent_3d_control_render.py": set(),
     "tests/integration/test_agent_render_while_planned_render.py": {
         "test_an_agent_gets_pictures_while_the_owner_sees_only_the_plan",
     },
@@ -214,6 +215,9 @@ ALONE: dict[str, set[str]] = {
 }
 
 PARALLEL: dict[str, set[str]] = {
+    "tests/integration/test_agent_3d_control_render.py": {
+        "test_an_agent_opens_3d_switches_an_overlay_saves_a_photo_and_records_a_tour",
+    },
     "tests/integration/test_agent_render_while_planned_render.py": {
         "test_an_agents_close_camera_has_its_own_plant_detail",
     },
@@ -616,7 +620,7 @@ def test_the_lists_say_how_much_runs_alone() -> None:
     assert (alone, parallel) == (ALONE_COUNT, PARALLEL_COUNT), (alone, parallel)
 
 
-ALONE_COUNT, PARALLEL_COUNT = 141, 145
+ALONE_COUNT, PARALLEL_COUNT = 141, 146
 
 
 # ── controls: each check fires on a planted violation ───────────────────────
