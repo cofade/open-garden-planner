@@ -22,7 +22,7 @@ import struct
 from collections.abc import Iterable
 from pathlib import Path
 
-_PAIR = re.compile(r"lib(ssl|crypto)(-3.*\.dll)", re.IGNORECASE)
+_PAIR = re.compile(r"lib(ssl|crypto)(-(?:3|1_1).*\.dll)", re.IGNORECASE)
 
 
 def _is_top_level(dest: str) -> bool:
@@ -115,6 +115,8 @@ def pe_imported_dlls(path: Path) -> list[str]:
         end = data.find(b"\x00", name_off, name_off + name_avail)
         if end == -1:
             raise ValueError(f"{path} has unterminated import name at 0x{name_off:x}")
+        if end == name_off:
+            raise ValueError(f"{path} has empty import name at 0x{name_off:x}")
         dlls.append(data[name_off:end].decode("ascii", errors="strict"))
         desc_off += 20
     if not terminated:

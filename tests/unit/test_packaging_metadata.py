@@ -247,6 +247,15 @@ def _node_mutates_tracked(
         return _targets_tracked(node.target, a_aliases, bin_aliases)
     if isinstance(node, ast.Delete):
         return any(_targets_tracked(t, a_aliases, bin_aliases) for t in node.targets)
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id in {"setattr", "delattr"}
+        and node.args
+        and isinstance(node.args[0], ast.Name)
+        and node.args[0].id in a_aliases
+    ):
+        return True
     return (
         isinstance(node, ast.Call)
         and isinstance(node.func, ast.Attribute)
@@ -385,6 +394,7 @@ def test_the_spec_pins_the_openssl_pair_at_the_right_place() -> None:
         "result_discarded",
         "wrong_input",
         "restored_before_collect",
+        "setattr_restored_before_collect",
         "alias_mutated_before_collect",
         "annotated_alias_mutated_before_collect",
         "nested_alias_mutated_before_collect",
@@ -407,6 +417,11 @@ def test_the_call_site_check_fails_for_a_broken_spec(mutant: str) -> None:
         broken = source.replace(
             PIN_LINE,
             f"_orig_bins = list(a.binaries)\n{PIN_LINE}a.binaries = _orig_bins\n",
+        )
+    elif mutant == "setattr_restored_before_collect":
+        broken = source.replace(
+            PIN_LINE,
+            f'_orig_bins = list(a.binaries)\n{PIN_LINE}setattr(a, "binaries", _orig_bins)\n',
         )
     elif mutant == "alias_mutated_before_collect":
         broken = source.replace(
@@ -512,6 +527,7 @@ def _openssl_toc(
     [
         ("libssl-3-x64.dll", "libcrypto-3-x64.dll"),
         ("libssl-3.dll", "libcrypto-3.dll"),
+        ("libssl-1_1.dll", "libcrypto-1_1.dll"),
     ],
 )
 def test_the_pin_replaces_a_stray_pair_with_the_pair_beside_ssl(
@@ -598,6 +614,13 @@ def test_the_pin_rejects_a_truncated_pe_image(tmp_path: Path) -> None:
     ssl_path.write_bytes(ssl_path.read_bytes()[:-16])
     with pytest.raises(SystemExit, match="truncated section"):
         pin_openssl_pair(toc)
+
+
+def test_pe_imported_dlls_rejects_empty_import_name(tmp_path: Path) -> None:
+    pe_path = tmp_path / "_ssl.pyd"
+    pe_path.write_bytes(_minimal_pe_with_imports(("", "libssl-3.dll", "libcrypto-3.dll")))
+    with pytest.raises(ValueError, match="empty import name"):
+        pe_imported_dlls(pe_path)
 
 
 @pytest.mark.parametrize("pe32", [True, False], ids=["pe32", "pe32plus"])
