@@ -183,5 +183,11 @@ def test_every_plant_parent_shape_has_a_model_area(
     its fallback for a kind without one is the contains path's area, so every bed shape
     must have a model area (round-2 review P1-a, round-3 review P1)."""
     item = factory()
+    from open_garden_planner.ui.canvas.footprints import plant_parent_area
+
     area = item._compute_area_cm2()
     assert area is not None and area > 0
+    # The link ranking reads exactly this (no fallback, no pen, no selection margin).
+    assert plant_parent_area(item) == area
+    item.setSelected(True)
+    assert plant_parent_area(item) == area

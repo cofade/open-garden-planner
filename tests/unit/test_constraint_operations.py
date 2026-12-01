@@ -738,15 +738,26 @@ def test_a_locked_curve_reports_its_position_and_is_satisfied(ctx: OpContext, cu
     """The live re-dogfood: a locked arc or Bezier curve listed ``satisfied: false``, while
     a locked rectangle listed true. The satisfied test resolved the lock's CENTER anchor
     through the dimension lines, which find only garden and construction items. The lock
-    holds, and its target is the curve's pos() (its geometry is local to it, so a curve
-    drawn in place sits at pos (0, 0); here it was moved first)."""
+    holds, and its target is the curve's pos(), as every lock's is: a curve drawn in place
+    keeps its geometry in scene numbers around pos (0, 0), so (0, 0) is its pos()."""
     target = _arc(ctx) if curve == "arc" else _bezier(ctx)
     item = next(i for i in ctx.scene.items() if str(getattr(i, "item_id", "")) == target)
+    # Drawn in place (the live repro).
+    ops.lock_object_position(ctx, item_id=target)
+    [record] = ops.list_constraints(ctx, item_id=target)["constraints"]
+    assert (record["target_x"], record["target_y"]) == (item.pos().x(), item.pos().y())
+    assert (record["target_x"], record["target_y"]) == (0.0, 0.0)
+    assert record["satisfied"] is True
+    # Moved, then locked again: the target follows pos().
+    ops.unlock_object_position(ctx, item_id=target)
     item.setPos(150.0, 80.0)
     ops.lock_object_position(ctx, item_id=target)
     [record] = ops.list_constraints(ctx, item_id=target)["constraints"]
     assert (record["target_x"], record["target_y"]) == (150.0, 80.0)
     assert record["satisfied"] is True
+    # A rectangle's lock reports its pos() too (here its corner at 1200, 800).
     rect = _rect(ctx, 1200.0, 800.0)
     ops.lock_object_position(ctx, item_id=rect)
+    [rect_record] = ops.list_constraints(ctx, item_id=rect)["constraints"]
+    assert (rect_record["target_x"], rect_record["target_y"]) == (1200.0, 800.0)
     assert all(r["satisfied"] for r in ops.list_constraints(ctx)["constraints"])

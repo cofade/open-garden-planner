@@ -453,12 +453,9 @@ def bed_link_change(scene: Any, item: Any, *, delta: Any | None = None) -> tuple
     since #443), so the link agrees with where the sun study and the 3D scene stand
     the plant. ``None`` for a non-plant or when the link would not change.
     """
+    from open_garden_planner.core.commands import decide_plant_link
     from open_garden_planner.core.plant_renderer import is_plant_type
-    from open_garden_planner.ui.canvas.footprints import (
-        bed_membership_point,
-        shape_contains,
-        strictly_smaller_parent,
-    )
+    from open_garden_planner.ui.canvas.footprints import bed_membership_point
     from open_garden_planner.ui.canvas.items import GardenItemMixin
 
     if not isinstance(item, GardenItemMixin) or not is_plant_type(item.object_type):
@@ -469,26 +466,10 @@ def bed_link_change(scene: Any, item: Any, *, delta: Any | None = None) -> tuple
         plant_center = plant_center + delta
 
     current_parent_id = item.parent_bed_id
-    new_bed = scene.find_smallest_bed_containing(plant_center)
-    new_parent_id = (
-        new_bed.item_id
-        if new_bed is not None and isinstance(new_bed, GardenItemMixin)
-        else None
-    )
-    if new_bed is not None and new_parent_id != current_parent_id:
-        # A tie keeps the link (the reconcile rule, ``BedMembershipChange``): a plant
-        # whose bed still holds it goes only to a STRICTLY smaller bed, so an equal bed
-        # lying over it (a mirror or array copy) does not take it on the next nudge.
-        current = (
-            scene.find_item_by_id(current_parent_id) if current_parent_id is not None else None
-        )
-        if (
-            current is not None
-            and current.scene() is scene
-            and shape_contains(current, plant_center)
-            and not strictly_smaller_parent(new_bed, current)
-        ):
-            return None
+    # The one decision every command's reconcile asks too: smallest wins, an exact tie
+    # keeps the current bed, so an equal bed over the plant (a mirror or array copy)
+    # does not take it on the next nudge.
+    new_parent_id = decide_plant_link(scene, plant_center, current_parent_id)
     if new_parent_id == current_parent_id:
         return None
     return current_parent_id, new_parent_id

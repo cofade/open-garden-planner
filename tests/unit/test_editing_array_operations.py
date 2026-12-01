@@ -449,3 +449,42 @@ def test_an_array_copy_over_a_bed_takes_none_of_its_plants(
     assert bed.child_item_ids == before
     ctx.command_manager.redo()
     links_hold()
+
+
+@pytest.mark.parametrize("with_pot", [False, True])
+def test_an_array_of_a_grouped_bed_links_its_copied_plant(ctx: OpContext, with_pot: bool) -> None:
+    """An array copies a GROUP too. Its copied plant was not tracked (only top-level items
+    were), so it stood in the copied bed linked to nothing. It now takes the smallest
+    parent holding its point (#443): the copied bed, or a smaller pot lying there; one
+    undo takes the link back."""
+    from open_garden_planner.ui.canvas.items import GroupItem
+
+    scene, view = ctx.scene, ctx.view
+    bed = RectangleItem(x=500.0, y=500.0, width=300.0, height=300.0,
+                        object_type=ObjectType.RAISED_BED)
+    scene.addItem(bed)
+    plant = CircleItem(710.0, 710.0, 3.0, object_type=ObjectType.PERENNIAL)
+    scene.addItem(plant)
+    bed.add_child_id(plant.item_id)
+    plant.parent_bed_id = bed.item_id
+    pot = None
+    if with_pot:
+        pot = CircleItem(1710.0, 710.0, 20.0, object_type=ObjectType.CONTAINER_ROUND)
+        scene.addItem(pot)
+    scene.clearSelection()
+    bed.setSelected(True)
+    plant.setSelected(True)
+    view.group_selected()
+    group = next(i for i in scene.items() if isinstance(i, GroupItem) and i.parentItem() is None)
+    result = create_linear_array(ctx, item_id=str(group.item_id), count=2, spacing_cm=1000.0)
+    kids = _find(ctx, result["item_ids"][0]).childItems()
+    new_bed = next(c for c in kids if getattr(c, "object_type", None) is ObjectType.RAISED_BED)
+    new_plant = next(c for c in kids if getattr(c, "object_type", None) is ObjectType.PERENNIAL)
+    holder = pot if pot is not None else new_bed
+    assert new_plant.parent_bed_id == holder.item_id
+    assert holder.child_item_ids == [new_plant.item_id]
+    assert plant.parent_bed_id == bed.item_id and bed.child_item_ids == [plant.item_id]
+    ctx.command_manager.undo()
+    if pot is not None:
+        assert pot.child_item_ids == []
+    assert bed.child_item_ids == [plant.item_id]

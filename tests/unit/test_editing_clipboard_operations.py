@@ -579,3 +579,31 @@ def test_a_copied_plant_landing_in_a_strictly_smaller_bed_goes_there(
     assert pot.child_item_ids == []
     ctx.command_manager.redo()
     assert new_plant.parent_bed_id == pot.item_id and pot.child_item_ids == [new_plant.item_id]
+
+
+def test_undo_gives_a_bed_its_children_back_in_their_order(ctx: OpContext) -> None:
+    """A smaller copy that takes three of four plants from a big bed: one undo gives them
+    back, and the big bed's child list is in its old order (a re-link appends, which
+    left the taken plants after the one that stayed)."""
+    big = RectangleItem(x=0.0, y=0.0, width=600.0, height=600.0,
+                        object_type=ObjectType.GARDEN_BED, name="Big")
+    small = RectangleItem(x=1000.0, y=1000.0, width=60.0, height=60.0,
+                          object_type=ObjectType.RAISED_BED, name="Small")
+    ctx.scene.addItem(big)
+    ctx.scene.addItem(small)
+    plants = []
+    for x, y in ((310.0, 310.0), (100.0, 500.0), (330.0, 320.0), (320.0, 340.0)):
+        plant = CircleItem(center_x=x, center_y=y, radius=3.0,
+                           object_type=ObjectType.PERENNIAL, name="Basil")
+        ctx.scene.addItem(plant)
+        big.add_child_id(plant.item_id)
+        plant.parent_bed_id = big.item_id
+        plants.append(plant)
+    before = big.child_item_ids
+    result = duplicate_objects(ctx, item_ids=[_ids(small)], dx=-700.0, dy=-700.0)
+    copy = _find(ctx, result["item_ids"][0])
+    assert big.child_item_ids == [plants[1].item_id]
+    assert set(copy.child_item_ids) == {plants[i].item_id for i in (0, 2, 3)}
+    ctx.command_manager.undo()
+    assert all(p.parent_bed_id == big.item_id for p in plants)
+    assert big.child_item_ids == before
