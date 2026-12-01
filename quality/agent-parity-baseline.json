@@ -178,7 +178,7 @@
     "add_action_text": 63,
     "connect:clicked": 125,
     "connect:triggered": 114,
-    "connect:toggled": 27,
+    "connect:toggled": 26,
     "connect:activated": 2,
     "connect:currentIndexChanged": 48,
     "connect:valueChanged": 45,
