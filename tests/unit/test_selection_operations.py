@@ -655,7 +655,8 @@ def test_a_constrained_refusal_names_the_tools_that_free_it(ctx: OpContext, lock
         ctx.scene.constraint_graph.add_constraint(
             AnchorRef(item_id=a.item_id, anchor_type=AnchorType.CENTER),
             AnchorRef(item_id=b.item_id, anchor_type=AnchorType.CENTER),
-            b.pos().x() - a.pos().x())
+            # held as drawn: the centres' distance (the items' pos() are both 0, 0)
+            b.sceneBoundingRect().center().x() - a.sceneBoundingRect().center().x())
         lock_object_position(ctx, item_id=sid(b))
     error = refuses(ctx, "fixed" if locked else "constraints_unsatisfiable",
                     lambda: move_objects(ctx, item_ids=[sid(a)], dx=10.0, dy=0.0))

@@ -411,3 +411,23 @@ def test_a_member_plant_keeps_its_place_when_it_takes_a_species(ctx: OpContext) 
     garden_ops.set_species(ctx, item_id=str(bench.item_id), species="Zucchini",
                            apply_database_size=True)
     assert item_center(ctx, bench) == pytest.approx(centre)
+
+
+@pytest.mark.parametrize(("angle", "nested"), POSES)
+def test_a_member_turn_speaks_the_scene_angle(
+    ctx: OpContext, angle: float, nested: bool
+) -> None:
+    """Review P1-4: rotate_object's absolute angle, its rotation_deg, get_geometry and
+    get_object all speak the member's angle in the plan's frame (its groups' turns
+    included); the stored angle stays the member's own, in its group's frame."""
+    case = grouped(ctx, angle=angle, nested=nested)
+    member = case["table"]
+    item_id = str(member.item_id)
+    result = geometry_ops.rotate_object(ctx, item_id=item_id, angle=40.0, relative=False)
+    assert result["rotation_deg"] == pytest.approx(40.0)
+    assert member.rotation_angle == pytest.approx(40.0 - angle)
+    assert geometry_ops.get_geometry(ctx, item_id=item_id)["rotation_deg"] == pytest.approx(40.0)
+    detail = queries.get_object(snapshot(ctx), item_id)
+    assert detail is not None and detail.rotation_deg % 360.0 == pytest.approx(40.0)
+    again = geometry_ops.rotate_object(ctx, item_id=item_id, angle=40.0, relative=False)
+    assert again["undo_description"] == "No change"

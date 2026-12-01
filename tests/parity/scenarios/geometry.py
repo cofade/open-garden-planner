@@ -61,6 +61,12 @@ def _check_equal_followed(h: Harness, bag: Bag, result: Result) -> None:
     assert abs(width - 260.0) < 1e-6, width
 
 
+def _check_scene_angle(h: Harness, bag: Bag, result: Result) -> None:
+    assert abs(result.value()["rotation_deg"] - 40.0) < 1e-6, result.value()
+    geometry = h.setup("get_geometry", {"item_id": bag["a"]})
+    assert abs(geometry["rotation_deg"] - 40.0) < 1e-6, geometry
+
+
 def _check_b_followed(h: Harness, bag: Bag, result: Result) -> None:
     assert _changed(_moved(result)[bag["b"]]), _moved(result)
 
@@ -183,6 +189,10 @@ SCENARIOS: dict[str, Scenario] = {
                     check=_check_b_followed),
             Variant(lambda bag: {"item_id": bag["a"], "angle": 10.0, "relative": True},
                     setup=grouped_pair),
+            # #825 review: an absolute angle for a member of a turned group is the
+            # plan's angle, as get_object and get_geometry report it
+            Variant(lambda bag: {"item_id": bag["a"], "angle": 40.0, "relative": False},
+                    setup=grouped_pair, check=_check_scene_angle),
         ),
         refusals=(
             Refusal({"item_id": UNKNOWN, "angle": 30.0}, NO_OBJECT),

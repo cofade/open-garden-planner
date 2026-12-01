@@ -38,7 +38,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         forbids, ...) is refused; the write tools' descriptions say which.
 
         A member of a group (its id is in get_object(group, raw=True)'s
-        children) can be read too; its centre and points are in the scene frame.
+        children) can be read too; its centre, points and rotation_deg are in
+        the scene frame.
 
         Reads remain unauthenticated under the documented loopback model and
         never mutate the plan.
@@ -148,7 +149,9 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             it is held in place while every constraint partner the solver must
             move follows, in the SAME undo step (moved_objects lists every
             object changed, with its old and new centre). A member of a group
-            can be turned on its own, inside its group.
+            can be turned on its own, inside its group; its angle, absolute or
+            relative, is in the plan's frame (the group's turn included), as
+            get_object and get_geometry report it.
 
             Fails if the object is locked in place (unlock_object_position), if
             it has a PARALLEL or PERPENDICULAR constraint with another object

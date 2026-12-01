@@ -403,7 +403,9 @@ def apply_object_move(
         )
     before = centres(ctx, unique([*moved_items, *followers]))
     ctx.command_manager.execute(final_cmd)
-    cx, cy = item_center(ctx, item)
+    rows = moved_objects(ctx, before, translated=moved_items)
+    # The moved object's row is the first; its new centre is the result's x/y.
+    cx, cy = rows[0]["new_x"], rows[0]["new_y"]
     return {
         "item_id": item_id,
         "action": action,
@@ -413,7 +415,7 @@ def apply_object_move(
         "children_moved": len(item_deltas) - 1,
         "bed_membership_changed": reparented,
         "new_parent_bed_id": new_parent_bed_id,
-        "moved_objects": moved_objects(ctx, before),
+        "moved_objects": rows,
     }
 
 

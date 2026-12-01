@@ -121,21 +121,42 @@ def blocking_constraint_sentence(constraint: Constraint) -> str:
     return f"{constraint.constraint_type.name}/{constraint.constraint_id}"
 
 
-def centres(ctx: OpContext, items: Iterable[Any]) -> dict[Any, tuple[float, float]]:
-    """Each item's centre as the read tools report it, keyed by the item."""
-    return {item: item_center(ctx, item) for item in items}
+def centres(
+    ctx: OpContext, items: Iterable[Any]
+) -> dict[Any, tuple[float, float, float, float]]:
+    """Each item's centre as the read tools report it, and its scene position, keyed by
+    the item (``moved_objects`` reads the position to report a pure translation)."""
+    out: dict[Any, tuple[float, float, float, float]] = {}
+    for item in items:
+        x, y = item_center(ctx, item)
+        scene_pos = item.scenePos()
+        out[item] = (x, y, scene_pos.x(), scene_pos.y())
+    return out
 
 
 def moved_objects(
-    ctx: OpContext, before: dict[Any, tuple[float, float]]
+    ctx: OpContext,
+    before: dict[Any, tuple[float, float, float, float]],
+    *,
+    translated: Iterable[Any] = (),
 ) -> list[dict[str, Any]]:
-    """Every object of ``before`` with its old and new centre (scene cm), in order."""
+    """Every object of ``before`` with its old and new centre (scene cm), in order.
+
+    An item of ``translated`` was only moved (a move's own objects): its new centre is
+    its old one plus its scene displacement, with no second serialization (a bed with
+    two thousand plants moves without serializing each plant twice).
+    """
+    moved_only = {id(item) for item in translated}
     out: list[dict[str, Any]] = []
-    for item, (old_x, old_y) in before.items():
+    for item, (old_x, old_y, sx, sy) in before.items():
         uid = item_uuid(item)
         if uid is None:
             continue
-        new_x, new_y = item_center(ctx, item)
+        if id(item) in moved_only:
+            scene_pos = item.scenePos()
+            new_x, new_y = old_x + scene_pos.x() - sx, old_y + scene_pos.y() - sy
+        else:
+            new_x, new_y = item_center(ctx, item)
         out.append({
             "item_id": str(uid),
             "old_x": old_x, "old_y": old_y, "new_x": new_x, "new_y": new_y,
@@ -144,10 +165,12 @@ def moved_objects(
 
 
 def unique(items: Iterable[Any]) -> list[Any]:
-    """``items`` once each, in order."""
+    """``items`` once each, in order (identity, linear time)."""
+    seen: set[int] = set()
     out: list[Any] = []
     for item in items:
-        if not any(item is seen for seen in out):
+        if id(item) not in seen:
+            seen.add(id(item))
             out.append(item)
     return out
 
@@ -195,13 +218,16 @@ def locked_poses(ctx: OpContext) -> dict[Any, tuple[Any, ...]]:
 
 
 def item_pose(item: Any) -> tuple[Any, ...]:
-    """Position, turn and outline of an item: what a lock must keep."""
+    """Position, turn and outline of an item: what a lock must keep and what a trial's
+    restore must give back."""
     rect = item.rect() if callable(getattr(item, "rect", None)) else None
     polygon = item.polygon() if callable(getattr(item, "polygon", None)) else None
+    points = getattr(item, "points", None) if polygon is None else None
     return (
         (item.pos().x(), item.pos().y()), item.rotation(),
         (rect.x(), rect.y(), rect.width(), rect.height()) if rect is not None else None,
         tuple((p.x(), p.y()) for p in polygon) if polygon is not None else None,
+        tuple((p.x(), p.y()) for p in points) if isinstance(points, list) else None,
     )
 
 
@@ -225,96 +251,158 @@ def plan_constrained(
     ``follow_up`` replaces the component solve with what the GUI path itself does after
     the edit (the vertex tools: the release corrections of a vertex drag, or nothing
     for an inserted or deleted vertex). It runs after ``primary`` and returns a command
-    it has ALREADY applied, or ``None``. A constraint the edit itself removed (a vertex
-    deletion drops the constraints of the vanished anchor, as the GUI does) is not
-    required to hold.
+    it has ALREADY applied, or ``None``; it must leave nothing applied when it raises.
+
+    The rule (#825 review): every constraint of the component is measured with
+    :func:`constraint_residual` (all types, SYMMETRY included) before and after the
+    trial. A constraint that HELD before (within ``APPLY_TOLERANCE_CM``, or satisfied
+    by the Constraints panel's own test) must afterwards be within the larger of
+    ``APPLY_TOLERANCE_CM`` and its residual before: a held relation may not get worse.
+    A constraint that was already broken, or that the edit itself removed (a deleted
+    vertex drops the constraints of its anchor, as in the GUI), is not judged. The
+    solver's global convergence is not a criterion: it also counts pre-existing
+    violations and pairs the edit holds still.
 
     Raises ``OperationRefused`` (nothing changed, both stacks untouched):
     ``constraint_unverifiable`` when a constraint of the component holds an object the
-    solver does not place (an arc, a bezier curve, a missing object), whose relation could
-    neither be kept nor checked; ``constraints_unsatisfiable`` when the solver does not
-    converge; ``fixed`` when the edit (an EQUAL partner's resize) would change an object
-    locked in place; and ``constraint_broken`` when a constraint that held before the edit
-    would not hold after it (the Constraints panel's own test, ``constraint_satisfied``).
+    solver does not place; ``fixed`` when the edit (an EQUAL partner's resize) would
+    change an object locked in place; ``constraints_unsatisfiable`` when a held
+    constraint is out of tolerance after the component solve (the solver could not
+    restore it); ``constraint_broken`` when the GUI path of a vertex write (which
+    solves no partner) would leave a held constraint out of tolerance. The trial's
+    restore checks itself against every item's pose and the saved constraint list and
+    raises ``RuntimeError`` rather than leave a drifted plan.
     """
     from open_garden_planner.core.commands import CompoundCommand, ConstraintFollowCommand
-    from open_garden_planner.ui.constraint_presentation import constraint_satisfied
 
     scene = ctx.scene
+    graph = scene.constraint_graph
     constraints = component_constraints(ctx, scope)
     require_solvable(ctx, constraints, tool)
-    held = [c for c in constraints if constraint_satisfied(scene, c)]
+    before = held_residuals(scene, constraints)
     locked = locked_poses(ctx)
+    items = [item for item in scene.items() if item_uuid(item) is not None]
     # Every addressable item's position, so the trial is reverted bit-exactly whatever
-    # the commands' own undo does with floating-point deltas.
-    saved = [(item, item.pos()) for item in scene.items() if item_uuid(item) is not None]
+    # the commands' own undo does with floating-point deltas; the poses and the
+    # constraint list then prove the restore.
+    saved = [(item, item.pos()) for item in items]
+    poses_before = [item_pose(item) for item in items]
+    graph_before = graph.to_list()
     follow: Command | None = None
     refusal: OperationRefused | None = None
-    primary.execute()
+    executed = False
     try:
-        moves: list[Any] = []
-        vertex_moves: list[Any] = []
-        converged = True
+        primary.execute()
+        executed = True
         if follow_up is not None:
-            applied = follow_up()
+            follow = follow_up()
         else:
-            applied = None
-            moves, vertex_moves, converged = ctx.view.constraint_solve(
+            moves, vertex_moves, _converged = ctx.view.constraint_solve(
                 extra_pinned=set(pinned), scope_ids=set(scope)
             )
-        if not converged:
+            if moves or vertex_moves:
+                pending = ConstraintFollowCommand(moves, vertex_moves)
+                pending.execute()
+                follow = pending
+        moved_lock = next(
+            (item for item, pose in locked.items() if item_pose(item) != pose), None
+        )
+        broken = broken_constraints(scene, before)
+        if moved_lock is not None:
+            subject = str(item_uuid(moved_lock))
+            refusal = OperationRefused(
+                "fixed",
+                f"This {tool} would change {subject}, which is locked in place (an "
+                "EQUAL partner is resized along), so nothing changed. "
+                f"unlock_object_position(item_id={subject!r}) frees it (one undo step).",
+            )
+        elif broken and follow_up is None:
             refusal = OperationRefused(
                 "constraints_unsatisfiable",
-                f"The plan's constraints cannot all hold after this {tool} (the solver "
-                "did not converge), so nothing changed. Choose another value, or remove "
-                "the constraint in the way with remove_constraints (list_constraints shows "
-                "them).",
+                f"After this {tool} the solver could not restore constraint "
+                f"{blocking_constraint_sentence(broken[0])}"
+                + (f" (+{len(broken) - 1} more)" if len(broken) > 1 else "")
+                + ", so nothing changed. Choose another value, or remove the constraint "
+                "in the way with remove_constraints(constraint_ids=[...]) "
+                "(list_constraints shows them).",
             )
-        else:
-            if applied is not None:
-                follow = applied
-            elif moves or vertex_moves:
-                follow = ConstraintFollowCommand(moves, vertex_moves)
-                follow.execute()
-            moved_lock = next(
-                (item for item, pose in locked.items() if item_pose(item) != pose), None
+        elif broken:
+            refusal = OperationRefused(
+                "constraint_broken",
+                f"This {tool} would break constraint "
+                f"{blocking_constraint_sentence(broken[0])}"
+                + (f" (+{len(broken) - 1} more)" if len(broken) > 1 else "")
+                + ", which the app's vertex editing does not restore, so nothing changed. "
+                "Choose another value, or remove the constraint with "
+                "remove_constraints(constraint_ids=[...]) first.",
             )
-            graph = scene.constraint_graph
-            broken = [
-                c for c in held
-                if c.constraint_id in graph.constraints and not constraint_satisfied(scene, c)
-            ]
-            if moved_lock is not None:
-                subject = str(item_uuid(moved_lock))
-                refusal = OperationRefused(
-                    "fixed",
-                    f"This {tool} would change {subject}, which is locked in place (an "
-                    "EQUAL partner is resized along), so nothing changed. "
-                    f"unlock_object_position(item_id={subject!r}) frees it (one undo step).",
-                )
-            elif broken:
-                refusal = OperationRefused(
-                    "constraint_broken",
-                    f"This {tool} would break constraint "
-                    f"{blocking_constraint_sentence(broken[0])}"
-                    + (f" (+{len(broken) - 1} more)" if len(broken) > 1 else "")
-                    + ", which the solver cannot restore, so nothing changed. Choose "
-                    "another value, or remove the constraint with "
-                    "remove_constraints(constraint_ids=[...]) first.",
-                )
     finally:
         if follow is not None:
             follow.undo()
-        primary.undo()
+        if executed:
+            primary.undo()
         for item, position in saved:
             if item.pos() != position:
                 item.setPos(position)
+        drifted = [
+            item for item, pose in zip(items, poses_before, strict=True)
+            if item_pose(item) != pose
+        ]
+        if drifted or graph.to_list() != graph_before:
+            # Fail loudly: a plan that silently drifted would be worse than an error.
+            raise RuntimeError(
+                f"the trial of {tool} did not restore the plan exactly "
+                f"({len(drifted)} object(s) drifted, constraints "
+                f"{'changed' if graph.to_list() != graph_before else 'kept'})"
+            )
     if refusal is not None:
         raise refusal
     final = primary if follow is None else CompoundCommand(
         [primary, follow], primary.description
     )
     return final, list(getattr(follow, "moved_items", []))
+
+
+def held_residuals(scene: Any, constraints: list[Constraint]) -> dict[Any, float]:
+    """The residual of every constraint that holds now (#825), keyed by constraint id.
+
+    Held: within ``APPLY_TOLERANCE_CM`` by :func:`constraint_residual`, or satisfied by
+    the Constraints panel's coarser test (a relation the user's own live drag left a
+    fraction of a centimetre off still counts as held and may not get worse).
+    """
+    from open_garden_planner.core.constraints import APPLY_TOLERANCE_CM
+    from open_garden_planner.ui.constraint_presentation import (
+        constraint_residual,
+        constraint_satisfied,
+    )
+
+    held: dict[Any, float] = {}
+    for constraint in constraints:
+        residual = constraint_residual(scene, constraint)
+        if residual is None:
+            continue
+        if residual <= APPLY_TOLERANCE_CM or constraint_satisfied(scene, constraint):
+            held[constraint.constraint_id] = residual
+    return held
+
+
+def broken_constraints(scene: Any, held: dict[Any, float]) -> list[Constraint]:
+    """The held constraints now out of tolerance: farther off than the larger of
+    ``APPLY_TOLERANCE_CM`` and their residual before. A constraint gone from the graph
+    (removed by the edit itself) is not judged; one whose anchors no longer resolve is."""
+    from open_garden_planner.core.constraints import APPLY_TOLERANCE_CM
+    from open_garden_planner.ui.constraint_presentation import constraint_residual
+
+    graph = scene.constraint_graph
+    out: list[Constraint] = []
+    for cid, residual_before in held.items():
+        constraint = graph.constraints.get(cid)
+        if constraint is None:
+            continue
+        after = constraint_residual(scene, constraint)
+        if after is None or after > max(APPLY_TOLERANCE_CM, residual_before) + 1e-9:
+            out.append(constraint)
+    return out
 
 
 def register_live_edit_with_solve(

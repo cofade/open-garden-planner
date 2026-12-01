@@ -1282,7 +1282,7 @@ def set_species(
             command = build_species_command(
                 item, species_dict, confirm=lambda: apply_database_size
             )
-            if command._new_radius is not None and command._new_radius != command._old_radius:
+            if command.resizes_footprint:
                 require_resizable(item, item_id)
                 if any(c.constraint_type.name == "EQUAL" for c in item_constraints(ctx, item)):
                     raise OperationRefused(

@@ -86,7 +86,8 @@ def carried_plants(
     ``align_objects`` / ``distribute_objects`` share (it walks into groups, as the drag does).
     A plant that is listed too, or that a Qt ancestor already carries, moves once and is not
     repeated. ``skip_constrained``: the nudge leaves a plant with a constraint of its own
-    where the solver puts it; an agent keeps it so that its preflight refuses the whole move.
+    where the solver puts it, and since #825 so does the agent's ``move_objects``; align and
+    distribute keep it so that their preflight refuses the whole call.
     """
     from open_garden_planner.core.commands import iter_plant_parents
 
@@ -564,7 +565,7 @@ def move_objects(
         "undo_description": command.description,
         "item_ids": _id_strings(items),
         "children_moved": len(extra),
-        "moved_objects": moved_objects(ctx, before),
+        "moved_objects": moved_objects(ctx, before, translated=moved),
     }
 
 
