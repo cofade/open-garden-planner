@@ -177,6 +177,7 @@
   "find_sets_for_bed": [],
   "find_succession_gaps": [],
   "get_amendment_preferences": [],
+  "get_app_settings": [],
   "get_diagnostics": [],
   "get_garden_location": [],
   "get_geometry": [],
@@ -185,12 +186,15 @@
   "get_object_height": [],
   "get_plan_summary": [],
   "get_plant_details": [],
+  "get_selection": [],
   "get_shopping_list": [],
   "get_soil_mismatches": [],
   "get_soil_status": [],
   "get_succession_plan": [],
+  "get_sun_clock": [],
   "get_task_calendar": [],
   "get_tasks": [],
+  "get_view_state": [],
   "group_objects": [
     "GroupCommand"
   ],
@@ -318,9 +322,11 @@
   "search_plant_catalog": [],
   "search_plants_online": [],
   "set_active_layer": [],
+  "set_active_tool": [],
   "set_amendment_preferences": [
     "SetAmendmentPreferencesCommand"
   ],
+  "set_app_setting": [],
   "set_background_image": [
     "SetBackgroundImageStateCommand"
   ],
@@ -371,6 +377,7 @@
   "set_propagation_dates": [
     "SetPropagationOverrideCommand"
   ],
+  "set_selection": [],
   "set_shopping_item": [
     "SetShoppingItemCommand"
   ],
@@ -380,12 +387,14 @@
   "set_succession_plan": [
     "SetSuccessionPlanCommand"
   ],
+  "set_sun_clock": [],
   "set_task_status": [
     "SetTaskStatusCommand"
   ],
   "set_vertex": [
     "MoveVertexCommand"
   ],
+  "set_view_state": [],
   "site_extents": [],
   "split_objects": [
     "CompoundCommand",

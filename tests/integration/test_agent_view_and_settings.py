@@ -1,0 +1,238 @@
+"""Settings, view state, selection and the sun clock end to end (#824, ADR-084).
+
+The nine tools run through a REAL MCP client over the app's own provider graph, as an
+assistant would: the owner's manual-test script ("show me the tomato bed", "dark theme",
+"21 June, noon, and the hours-of-sun map", "German", "what is my token?"), the toolset and
+annotation facts, and the rule that the Agent API's own settings are never reachable.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import pytest
+from PyQt6.QtCore import QPointF, QRectF
+from PyQt6.QtWidgets import QMessageBox
+
+from open_garden_planner.app.application import GardenPlannerApp
+from open_garden_planner.config.settings import AppSettings, get_settings
+from open_garden_planner.core.object_types import ObjectType
+from tests.agent_api_helpers import start_server
+from tests.integration.test_agent_api_writes import TOKEN, _run
+
+NINE = {
+    "get_app_settings", "set_app_setting", "get_view_state", "set_view_state",
+    "get_selection", "set_selection", "set_active_tool", "get_sun_clock", "set_sun_clock",
+}
+FAKE_TOKEN = "FAKE-OWNER-TOKEN-4f7c1b"
+FAKE_KEY = "FAKE-MAPS-KEY-83ac"
+
+
+@pytest.fixture
+def window(qtbot: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
+    get_settings().show_welcome_on_startup = False
+    monkeypatch.setattr(QMessageBox, "question",
+                        lambda *_a, **_k: QMessageBox.StandardButton.Discard)
+    monkeypatch.setattr(QMessageBox, "information", lambda *_a, **_k: None)
+    win = GardenPlannerApp()
+    qtbot.addWidget(win)
+    win.show()
+    try:
+        yield win
+    finally:
+        win._stop_agent_api()
+
+
+def _session(window: GardenPlannerApp, qtbot: Any, calls: list[tuple[str, dict[str, Any]]],
+             *, writes: bool = True) -> list[Any]:
+    """Run ``calls`` in order through a real MCP client; return every raw result."""
+    server, _ = start_server(window._build_agent_providers(), write_token=TOKEN,
+                             writes_enabled=writes)
+    results: list[Any] = []
+
+    async def body(ctx: Any) -> None:
+        http_client, ClientSession, url = ctx
+        async with (
+            http_client(url, headers={"Authorization": f"Bearer {TOKEN}"}) as (r, w, _),
+            ClientSession(r, w) as session,
+        ):
+            await session.initialize()
+            for name, args in calls:
+                results.append(await session.call_tool(name, args))
+
+    try:
+        _run(server, body, qtbot)
+    finally:
+        server.stop()
+    return results
+
+
+def _value(result: Any) -> Any:
+    assert not result.isError, result.content[0].text
+    return result.structuredContent
+
+
+def test_the_tools_are_listed_with_their_toolsets_and_hints(window: GardenPlannerApp, qtbot: Any) -> None:
+    server, _ = start_server(window._build_agent_providers(), write_token=TOKEN,
+                             writes_enabled=True)
+    listed: dict[str, Any] = {}
+
+    async def body(ctx: Any) -> None:
+        http_client, ClientSession, url = ctx
+        async with (
+            http_client(url, headers={"Authorization": f"Bearer {TOKEN}"}) as (r, w, _),
+            ClientSession(r, w) as session,
+        ):
+            await session.initialize()
+            for tool in (await session.list_tools()).tools:
+                listed[tool.name] = tool
+
+    try:
+        _run(server, body, qtbot)
+    finally:
+        server.stop()
+    assert NINE <= set(listed)
+    for name in ("get_app_settings", "get_view_state", "get_selection", "get_sun_clock"):
+        assert listed[name].annotations.readOnlyHint is True, name
+    for name in ("set_app_setting", "set_view_state", "set_selection", "set_active_tool",
+                 "set_sun_clock"):
+        hints = listed[name].annotations
+        assert hints.readOnlyHint is False and hints.destructiveHint is True, name
+    assert listed["set_app_setting"].annotations.idempotentHint is True
+    assert listed["set_sun_clock"].annotations.idempotentHint is False
+
+
+def test_with_writes_off_only_the_reads_are_there(window: GardenPlannerApp, qtbot: Any) -> None:
+    server, _ = start_server(window._build_agent_providers(), write_token=None,
+                             writes_enabled=False)
+    names: set[str] = set()
+
+    async def body(ctx: Any) -> None:
+        http_client, ClientSession, url = ctx
+        async with http_client(url) as (r, w, _), ClientSession(r, w) as session:
+            await session.initialize()
+            names.update(t.name for t in (await session.list_tools()).tools)
+
+    try:
+        _run(server, body, qtbot)
+    finally:
+        server.stop()
+    assert NINE & names == {"get_app_settings", "get_view_state", "get_selection", "get_sun_clock"}
+
+
+def test_show_me_the_tomato_bed(window: GardenPlannerApp, qtbot: Any) -> None:
+    """Owner manual test 2: it is selected and centred, and the visible rectangle says so."""
+    scene = window.canvas_scene
+    from open_garden_planner.ui.canvas.items import RectangleItem
+
+    bed = RectangleItem(1700, 900, 300, 200, object_type=ObjectType.RAISED_BED,
+                        layer_id=scene.active_layer.id)
+    scene.addItem(bed)
+    bed_id = str(bed.item_id)
+    first, selection, state, listed = _session(window, qtbot, [
+        ("set_view_state", {"zoom": 1.5, "center_x": 300.0, "center_y": 300.0}),
+        ("set_selection", {"item_ids": [bed_id], "center": True}),
+        ("get_view_state", {}),
+        ("get_selection", {}),
+    ])
+    assert _value(first)["zoom_factor"] == pytest.approx(1.5)
+    assert _value(selection)["selected_ids"] == [bed_id]
+    view = _value(state)
+    rect = QRectF(view["visible_rect"]["x"], view["visible_rect"]["y"],
+                  view["visible_rect"]["width"], view["visible_rect"]["height"])
+    assert rect.contains(QPointF(1850.0, 1000.0)), "the bed's middle is on screen (y north)"
+    assert _value(listed)["item_ids"] == [bed_id]
+    assert bed.isSelected() and window._project_manager.is_dirty is False
+
+
+def test_soil_overlay_tab_theme_date_and_language(window: GardenPlannerApp, qtbot: Any) -> None:
+    """Owner manual tests 3 to 6, in one session."""
+    window._project_manager.set_location({"latitude": 52.52, "longitude": 13.405,
+                                          "timezone": "Europe/Berlin"})
+    window._project_manager.mark_clean()
+    depth = window.canvas_view.command_manager.undo_depth
+    results = _session(window, qtbot, [
+        ("set_view_state", {"soil_overlay": True, "soil_parameter": "n"}),
+        ("set_view_state", {"tab": "tasks"}),
+        ("set_app_setting", {"key": "theme_mode", "value": "dark"}),
+        ("set_sun_clock", {"date": "2026-06-21", "time": "12:00", "hours_of_sun_map": True}),
+        ("get_sun_clock", {}),
+        ("set_app_setting", {"key": "language", "value": "de"}),
+        ("set_sun_clock", {"hours_of_sun_map": False}),
+    ])
+    soil, tab, theme, clock, read_clock, language, map_off = (_value(r) for r in results)
+    assert soil["toggles"]["soil_overlay"] and soil["soil_parameter"] == "n"
+    assert window.canvas_view.soil_overlay_visible and window.canvas_view.soil_overlay_param == "n"
+    assert tab["tab"] == "tasks" and window._tab_widget.currentWidget() is window.tasks_view
+    assert theme["value"] == "dark" and window._dark_theme_action.isChecked()
+    assert (clock["date"], clock["time"], clock["hours_of_sun_map"]) == ("2026-06-21", "12:00", True)
+    assert read_clock["time_zone"] == "Europe/Berlin" and read_clock["date"] == "2026-06-21"
+    assert language["restart_required"] is True and "restarted" in language["note"]
+    assert get_settings().language == "de"
+    assert map_off["hours_of_sun_map"] is False
+    assert window.canvas_view.command_manager.undo_depth == depth
+    assert window._project_manager.is_dirty is False
+
+
+def test_the_agent_apis_own_settings_are_unreachable(window: GardenPlannerApp, qtbot: Any) -> None:
+    """Owner manual test 7: no tool reads or changes the token, the switches or the keys."""
+    store = get_settings()._settings
+    store.setValue(AppSettings.KEY_AGENT_API_TOKEN, FAKE_TOKEN)
+    store.setValue(AppSettings.KEY_GOOGLE_MAPS_API_KEY, FAKE_KEY)
+    attempts = [
+        ("set_app_setting", {"key": "agent_api_token", "value": "mine"}),
+        ("set_app_setting", {"key": "agent_api_writes_enabled", "value": True}),
+        ("set_app_setting", {"key": "agent_api_enabled", "value": False}),
+        ("set_app_setting", {"key": "agent_api_port", "value": 9999}),
+        ("set_app_setting", {"key": "google_maps_api_key", "value": FAKE_KEY}),
+        ("set_app_setting", {"key": "regenerate_agent_api_token", "value": True}),
+    ]
+    results = _session(window, qtbot, [("get_app_settings", {}), *attempts,
+                                       ("get_view_state", {}), ("get_sun_clock", {})])
+    assert all(r.isError for r in results[1:1 + len(attempts)])
+    everything = json.dumps([[getattr(part, "text", "") for part in r.content] +
+                             [r.structuredContent] for r in results])
+    assert FAKE_TOKEN not in everything and FAKE_KEY not in everything
+    keys = [row["key"] for row in _value(results[0])["settings"]]
+    assert not [key for key in keys if key.startswith("agent_api")]
+    assert "api_key" not in " ".join(keys) and "token" not in " ".join(keys)
+    assert str(store.value(AppSettings.KEY_AGENT_API_TOKEN)) == FAKE_TOKEN  # untouched
+    assert get_settings().agent_api_writes_enabled is False
+
+
+def test_refusals_are_errors_and_change_nothing(window: GardenPlannerApp, qtbot: Any) -> None:
+    depth = window.canvas_view.command_manager.undo_depth
+    calls = [
+        ("set_view_state", {}),
+        ("set_view_state", {"zoom": 500.0}),
+        ("set_selection", {"item_ids": ["nope"]}),
+        ("set_active_tool", {"tool": "pencil"}),
+        ("set_sun_clock", {"date": "3000-01-01"}),
+        ("set_sun_clock", {"hours_of_sun_map": True}),
+        ("set_app_setting", {"key": "show_labels", "value": "yes"}),
+    ]
+    results = _session(window, qtbot, calls)
+    assert all(r.isError for r in results), [r.content[0].text for r in results if not r.isError]
+    assert window.canvas_view.command_manager.undo_depth == depth
+    assert "pencil" in results[3].content[0].text
+
+
+def test_a_selected_group_member_reports_its_group(window: GardenPlannerApp, qtbot: Any) -> None:
+    from open_garden_planner.ui.canvas.items import RectangleItem
+
+    scene = window.canvas_scene
+    ids = []
+    for x in (100, 300):
+        item = RectangleItem(x, 100, 80, 60, object_type=ObjectType.GENERIC_RECTANGLE,
+                             layer_id=scene.active_layer.id)
+        scene.addItem(item)
+        ids.append(str(item.item_id))
+    group_call, selected = _session(window, qtbot, [
+        ("group_objects", {"item_ids": ids}),
+        ("set_selection", {"item_ids": [ids[0]]}),
+    ])
+    group_id = _value(group_call)["created_ids"][0]
+    result = _value(selected)
+    assert result["selected_ids"] == [group_id]
+    assert result["selected_groups"] == [{"requested_id": ids[0], "group_id": group_id}]

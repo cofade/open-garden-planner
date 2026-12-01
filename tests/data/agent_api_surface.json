@@ -160,7 +160,11 @@
         "find_objects",
         "get_garden_location",
         "list_guides",
-        "search_plant_catalog"
+        "search_plant_catalog",
+        "get_app_settings",
+        "get_view_state",
+        "get_selection",
+        "get_sun_clock"
       ],
       "tools": [
         {
@@ -887,6 +891,135 @@
               "amendments"
             ],
             "title": "AmendmentPreferences",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "List the app settings an AI assistant may change, with their current values.\n\n        Each entry has the key to pass to set_app_setting, its value, its type ('bool',\n        'int', 'float', 'choice' or 'text'), the allowed choices or the numeric range, and\n        whether a change shows only after the app is restarted (the language). These are\n        the user's own choices: the theme, the language, auto-save, the View-menu\n        overlays and snapping aids, touch gestures, the frost-warning limits, the startup\n        flags and the 3D look. Settings of the Agent API itself, its token and stored API\n        keys are never listed and cannot be read or changed.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_app_settingsArguments",
+            "type": "object"
+          },
+          "name": "get_app_settings",
+          "outputSchema": {
+            "$defs": {
+              "SettingEntry": {
+                "description": "One app setting an agent may change.",
+                "properties": {
+                  "choices": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The allowed values of a 'choice' setting, else null.",
+                    "title": "Choices"
+                  },
+                  "description": {
+                    "description": "What the setting controls and where the user sees it.",
+                    "title": "Description",
+                    "type": "string"
+                  },
+                  "key": {
+                    "description": "The key to pass to set_app_setting.",
+                    "title": "Key",
+                    "type": "string"
+                  },
+                  "maximum": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Inclusive upper limit of a number.",
+                    "title": "Maximum"
+                  },
+                  "minimum": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Inclusive lower limit of a number.",
+                    "title": "Minimum"
+                  },
+                  "restart_required": {
+                    "description": "True when a change shows only after the app is restarted.",
+                    "title": "Restart Required",
+                    "type": "boolean"
+                  },
+                  "type": {
+                    "description": "'bool', 'int', 'float', 'choice' (one of choices) or 'text'.",
+                    "title": "Type",
+                    "type": "string"
+                  },
+                  "value": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ],
+                    "description": "The current value.",
+                    "title": "Value"
+                  }
+                },
+                "required": [
+                  "key",
+                  "value",
+                  "type",
+                  "description",
+                  "restart_required"
+                ],
+                "title": "SettingEntry",
+                "type": "object"
+              }
+            },
+            "description": "Every app setting an agent may change.",
+            "properties": {
+              "settings": {
+                "description": "Only the settings an agent may change; the Agent API's own settings, its token and the stored API keys are never listed.",
+                "items": {
+                  "$ref": "#/$defs/SettingEntry"
+                },
+                "title": "Settings",
+                "type": "array"
+              }
+            },
+            "required": [
+              "settings"
+            ],
+            "title": "AppSettingsResult",
             "type": "object"
           }
         },
@@ -2305,6 +2438,45 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
+          "description": "List the ids of the objects the user has selected on the plan right now.\n\n        A selected group is reported by its own id, not its members'. The ids are the ones\n        every object tool takes (get_object, move_object, ...). An empty list means nothing\n        is selected. The selection is the user's: it changes when they click.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_selectionArguments",
+            "type": "object"
+          },
+          "name": "get_selection",
+          "outputSchema": {
+            "description": "The objects selected on the plan.",
+            "properties": {
+              "count": {
+                "description": "How many.",
+                "title": "Count",
+                "type": "integer"
+              },
+              "item_ids": {
+                "description": "Their ids, sorted.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              }
+            },
+            "required": [
+              "item_ids",
+              "count"
+            ],
+            "title": "SelectionState",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
           "description": "Read the shopping list the Shopping List dialog shows.\n\n        One row per plant species placed, per seed packet the project's seed inventory\n        lacks, and per material (soil amendments, soil fill, mulch). Each row has the\n        stable item_id that set_shopping_item takes, the quantity, the unit price the\n        user entered (price_each, null when none) and excluded (true when the user\n        ticked \"Have\": the row stays listed but is left out of grand_total). Names,\n        units and notes are display text in the user's UI language; branch on\n        item_id. Read-only; no token required.\n        ",
           "inputSchema": {
             "properties": {},
@@ -3007,6 +3179,107 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
+          "description": "Read the simulated date and time the sun, shadows and 3D light use.\n\n        date is the plan date and time the time of day (24-hour HH:MM) in the plan's own\n        time zone (time_zone: the IANA name from the garden location, or null when the plan\n        follows the computer). It is the user's simulation, not today: it starts at the\n        current time and is moved with the sun toolbar. animation says whether the sun\n        animation plays, in which mode ('day' or 'year') and at which speed;\n        hours_of_sun_map says whether the Hours of Sun map is on; location_set is false\n        when the plan has no garden location (see set_garden_location), in which case there\n        is no sun. tour_recording is true while a 3D camera tour moves the clock.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_sun_clockArguments",
+            "type": "object"
+          },
+          "name": "get_sun_clock",
+          "outputSchema": {
+            "$defs": {
+              "Animation": {
+                "description": "The sun toolbar's animation.",
+                "properties": {
+                  "mode": {
+                    "description": "'day' (the sun across the day) or 'year' (the date through its year).",
+                    "title": "Mode",
+                    "type": "string"
+                  },
+                  "running": {
+                    "description": "True while the sun animation plays.",
+                    "title": "Running",
+                    "type": "boolean"
+                  },
+                  "speed": {
+                    "description": "'slow', 'normal' or 'fast'.",
+                    "title": "Speed",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "running",
+                  "mode",
+                  "speed"
+                ],
+                "title": "Animation",
+                "type": "object"
+              }
+            },
+            "description": "The shared simulated date and time.",
+            "properties": {
+              "animation": {
+                "$ref": "#/$defs/Animation",
+                "description": "The sun animation."
+              },
+              "date": {
+                "description": "The plan date, ISO 'YYYY-MM-DD'.",
+                "title": "Date",
+                "type": "string"
+              },
+              "hours_of_sun_map": {
+                "description": "True while the Hours of Sun map is on.",
+                "title": "Hours Of Sun Map",
+                "type": "boolean"
+              },
+              "location_set": {
+                "description": "True when the plan has a garden location (the sun needs one).",
+                "title": "Location Set",
+                "type": "boolean"
+              },
+              "time": {
+                "description": "The time of day, 24-hour 'HH:MM', in the plan's time zone.",
+                "title": "Time",
+                "type": "string"
+              },
+              "time_zone": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The plan's IANA time zone name, or null when it follows the computer's zone.",
+                "title": "Time Zone"
+              },
+              "tour_recording": {
+                "description": "True while a 3D camera tour moves the clock; set_sun_clock refuses then.",
+                "title": "Tour Recording",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "date",
+              "time",
+              "time_zone",
+              "animation",
+              "hours_of_sun_map",
+              "location_set",
+              "tour_recording"
+            ],
+            "title": "SunClock",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
           "description": "Month-by-month overview of the task load (US-D3.3).\n\n        Use this first when you want to see how busy the year is before pulling\n        the individual tasks — `get_tasks` for the detail, this for the shape.\n\n        A task is counted in EVERY month its window touches, so a three-week\n        task spanning a month boundary appears in both. `total` therefore counts\n        task-months, not distinct tasks.\n\n        Generates the COMPLETE requested calendar year rather than only today's\n        actionable reminders. A cross-year window is clipped to this year;\n        urgency still uses `today`, not an invented date in the requested year.\n\n        `actionable` counts the tasks whose urgency is not null — the ones worth\n        reading. A task with no urgency is not urgent and is not in that count,\n        but it is still in `total` and in `by_urgency` under 'none'.\n\n        `coverage` carries the same meaning as in `get_tasks`: 'no_frost_dates'\n        means the plan has no location, so no calendar or propagation tasks could\n        be generated. It never means the year is empty.\n\n        As in `get_tasks`, `by_source` and `by_urgency` keys are stable English\n        machine keys.\n\n        Read-only; no token required.\n\n        Args:\n            year: Four-digit year. Defaults to the reference date's year.\n            today: ISO reference date. Defaults to the real current date.\n        ",
           "inputSchema": {
             "properties": {
@@ -3394,6 +3667,141 @@
               "total"
             ],
             "title": "TaskListView",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "Read what the user sees on the plan: zoom, position, tab, tool and every toggle.\n\n        zoom_factor is 1.0 at 100 %. center and visible_rect are in the scene frame:\n        centimetres, origin south-west, x east, y NORTH (visible_rect.x and .y are its\n        south-west corner). tab is 'plan', 'calendar', 'seeds', 'tasks' or 'harvest'.\n        toggles holds every View-menu switch by name: grid, snap_to_grid, construction,\n        guides, companion_warnings, soil_overlay, minimap and previous_season (change them\n        with set_view_state) and the saved settings such as show_scale_bar, show_labels and\n        the snapping aids (change them with set_app_setting). While the fullscreen preview\n        is on, grid, show_scale_bar, show_labels and show_constraints report what they will\n        be when it ends. The view is the user's: it changes when they scroll or click.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_view_stateArguments",
+            "type": "object"
+          },
+          "name": "get_view_state",
+          "outputSchema": {
+            "$defs": {
+              "Point": {
+                "description": "A point in the scene frame, centimetres, y north.",
+                "properties": {
+                  "x": {
+                    "description": "East, in centimetres.",
+                    "title": "X",
+                    "type": "number"
+                  },
+                  "y": {
+                    "description": "North, in centimetres.",
+                    "title": "Y",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x",
+                  "y"
+                ],
+                "title": "Point",
+                "type": "object"
+              },
+              "Rect": {
+                "description": "A rectangle in the scene frame: its south-west corner and its size.",
+                "properties": {
+                  "height": {
+                    "description": "Extent to the north, in centimetres.",
+                    "title": "Height",
+                    "type": "number"
+                  },
+                  "width": {
+                    "description": "Extent to the east, in centimetres.",
+                    "title": "Width",
+                    "type": "number"
+                  },
+                  "x": {
+                    "description": "West edge, in centimetres.",
+                    "title": "X",
+                    "type": "number"
+                  },
+                  "y": {
+                    "description": "South edge, in centimetres.",
+                    "title": "Y",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x",
+                  "y",
+                  "width",
+                  "height"
+                ],
+                "title": "Rect",
+                "type": "object"
+              }
+            },
+            "description": "What the owner sees on the plan right now.",
+            "properties": {
+              "active_tool": {
+                "description": "The active tool's name ('select' for the pointer).",
+                "title": "Active Tool",
+                "type": "string"
+              },
+              "center": {
+                "$ref": "#/$defs/Point",
+                "description": "The middle of the visible part of the plan."
+              },
+              "fullscreen_preview": {
+                "description": "True while the fullscreen preview is on.",
+                "title": "Fullscreen Preview",
+                "type": "boolean"
+              },
+              "previous_season_available": {
+                "description": "True when previous_season can be switched on (a season is linked).",
+                "title": "Previous Season Available",
+                "type": "boolean"
+              },
+              "soil_parameter": {
+                "description": "What the soil overlay colours by: 'overall', 'ph', 'n', 'p' or 'k'.",
+                "title": "Soil Parameter",
+                "type": "string"
+              },
+              "tab": {
+                "description": "'plan', 'calendar', 'seeds', 'tasks' or 'harvest'.",
+                "title": "Tab",
+                "type": "string"
+              },
+              "toggles": {
+                "additionalProperties": {
+                  "type": "boolean"
+                },
+                "description": "Every View-menu toggle by name. grid, snap_to_grid, construction, guides, companion_warnings, soil_overlay, minimap and previous_season are changed with set_view_state; the names that start with show_ or end with _enabled are saved settings, changed with set_app_setting. While the fullscreen preview is on, grid, show_scale_bar, show_labels and show_constraints report what they will be when it ends.",
+                "title": "Toggles",
+                "type": "object"
+              },
+              "visible_rect": {
+                "$ref": "#/$defs/Rect",
+                "description": "The part of the plan that is on screen."
+              },
+              "zoom_factor": {
+                "description": "1.0 is 100 %; the range is 0.01 to 50.",
+                "title": "Zoom Factor",
+                "type": "number"
+              }
+            },
+            "required": [
+              "zoom_factor",
+              "center",
+              "visible_rect",
+              "tab",
+              "active_tool",
+              "fullscreen_preview",
+              "toggles",
+              "soil_parameter",
+              "previous_season_available"
+            ],
+            "title": "ViewState",
             "type": "object"
           }
         },
@@ -8654,7 +9062,16 @@
         "search_plants_online",
         "apply_online_species",
         "fetch_companion_data",
-        "load_satellite_background"
+        "load_satellite_background",
+        "get_app_settings",
+        "set_app_setting",
+        "get_view_state",
+        "get_selection",
+        "set_view_state",
+        "set_selection",
+        "set_active_tool",
+        "get_sun_clock",
+        "set_sun_clock"
       ],
       "tools": [
         {
@@ -18077,6 +18494,135 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
+          "description": "List the app settings an AI assistant may change, with their current values.\n\n        Each entry has the key to pass to set_app_setting, its value, its type ('bool',\n        'int', 'float', 'choice' or 'text'), the allowed choices or the numeric range, and\n        whether a change shows only after the app is restarted (the language). These are\n        the user's own choices: the theme, the language, auto-save, the View-menu\n        overlays and snapping aids, touch gestures, the frost-warning limits, the startup\n        flags and the 3D look. Settings of the Agent API itself, its token and stored API\n        keys are never listed and cannot be read or changed.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_app_settingsArguments",
+            "type": "object"
+          },
+          "name": "get_app_settings",
+          "outputSchema": {
+            "$defs": {
+              "SettingEntry": {
+                "description": "One app setting an agent may change.",
+                "properties": {
+                  "choices": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The allowed values of a 'choice' setting, else null.",
+                    "title": "Choices"
+                  },
+                  "description": {
+                    "description": "What the setting controls and where the user sees it.",
+                    "title": "Description",
+                    "type": "string"
+                  },
+                  "key": {
+                    "description": "The key to pass to set_app_setting.",
+                    "title": "Key",
+                    "type": "string"
+                  },
+                  "maximum": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Inclusive upper limit of a number.",
+                    "title": "Maximum"
+                  },
+                  "minimum": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Inclusive lower limit of a number.",
+                    "title": "Minimum"
+                  },
+                  "restart_required": {
+                    "description": "True when a change shows only after the app is restarted.",
+                    "title": "Restart Required",
+                    "type": "boolean"
+                  },
+                  "type": {
+                    "description": "'bool', 'int', 'float', 'choice' (one of choices) or 'text'.",
+                    "title": "Type",
+                    "type": "string"
+                  },
+                  "value": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ],
+                    "description": "The current value.",
+                    "title": "Value"
+                  }
+                },
+                "required": [
+                  "key",
+                  "value",
+                  "type",
+                  "description",
+                  "restart_required"
+                ],
+                "title": "SettingEntry",
+                "type": "object"
+              }
+            },
+            "description": "Every app setting an agent may change.",
+            "properties": {
+              "settings": {
+                "description": "Only the settings an agent may change; the Agent API's own settings, its token and the stored API keys are never listed.",
+                "items": {
+                  "$ref": "#/$defs/SettingEntry"
+                },
+                "title": "Settings",
+                "type": "array"
+              }
+            },
+            "required": [
+              "settings"
+            ],
+            "title": "AppSettingsResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
           "description": "Report the plan's current warnings (the same ones shown as canvas badges).\n\n        Covers companion conflicts, spacing overlaps, soil/pH mismatches,\n        container capacity overruns, crop-rotation conflicts, and objects lying\n        entirely outside the plan canvas (invisible in the app). Unlike\n        list_objects/objects_in_region/get_object, these are NOT listed in\n        stacking order.\n\n        Args:\n            kind: Optional filter — one of 'companion_conflict', 'spacing_overlap',\n                'soil_mismatch', 'capacity_overrun', 'crop_rotation',\n                'outside_canvas', 'guild_role_missing', 'guild_data_warning',\n                'sun_mismatch', 'sun_evaluation'. Sun records are cached: this\n                read never computes exposure. Ground-level estimates exclude\n                only the receiving plant's own shadow. Unavailable evaluations\n                have info severity and must not be interpreted as a passed check.\n        ",
           "inputSchema": {
             "properties": {
@@ -19485,6 +20031,45 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
+          "description": "List the ids of the objects the user has selected on the plan right now.\n\n        A selected group is reported by its own id, not its members'. The ids are the ones\n        every object tool takes (get_object, move_object, ...). An empty list means nothing\n        is selected. The selection is the user's: it changes when they click.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_selectionArguments",
+            "type": "object"
+          },
+          "name": "get_selection",
+          "outputSchema": {
+            "description": "The objects selected on the plan.",
+            "properties": {
+              "count": {
+                "description": "How many.",
+                "title": "Count",
+                "type": "integer"
+              },
+              "item_ids": {
+                "description": "Their ids, sorted.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              }
+            },
+            "required": [
+              "item_ids",
+              "count"
+            ],
+            "title": "SelectionState",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
           "description": "Read the shopping list the Shopping List dialog shows.\n\n        One row per plant species placed, per seed packet the project's seed inventory\n        lacks, and per material (soil amendments, soil fill, mulch). Each row has the\n        stable item_id that set_shopping_item takes, the quantity, the unit price the\n        user entered (price_each, null when none) and excluded (true when the user\n        ticked \"Have\": the row stays listed but is left out of grand_total). Names,\n        units and notes are display text in the user's UI language; branch on\n        item_id. Read-only; no token required.\n        ",
           "inputSchema": {
             "properties": {},
@@ -20187,6 +20772,107 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
+          "description": "Read the simulated date and time the sun, shadows and 3D light use.\n\n        date is the plan date and time the time of day (24-hour HH:MM) in the plan's own\n        time zone (time_zone: the IANA name from the garden location, or null when the plan\n        follows the computer). It is the user's simulation, not today: it starts at the\n        current time and is moved with the sun toolbar. animation says whether the sun\n        animation plays, in which mode ('day' or 'year') and at which speed;\n        hours_of_sun_map says whether the Hours of Sun map is on; location_set is false\n        when the plan has no garden location (see set_garden_location), in which case there\n        is no sun. tour_recording is true while a 3D camera tour moves the clock.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_sun_clockArguments",
+            "type": "object"
+          },
+          "name": "get_sun_clock",
+          "outputSchema": {
+            "$defs": {
+              "Animation": {
+                "description": "The sun toolbar's animation.",
+                "properties": {
+                  "mode": {
+                    "description": "'day' (the sun across the day) or 'year' (the date through its year).",
+                    "title": "Mode",
+                    "type": "string"
+                  },
+                  "running": {
+                    "description": "True while the sun animation plays.",
+                    "title": "Running",
+                    "type": "boolean"
+                  },
+                  "speed": {
+                    "description": "'slow', 'normal' or 'fast'.",
+                    "title": "Speed",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "running",
+                  "mode",
+                  "speed"
+                ],
+                "title": "Animation",
+                "type": "object"
+              }
+            },
+            "description": "The shared simulated date and time.",
+            "properties": {
+              "animation": {
+                "$ref": "#/$defs/Animation",
+                "description": "The sun animation."
+              },
+              "date": {
+                "description": "The plan date, ISO 'YYYY-MM-DD'.",
+                "title": "Date",
+                "type": "string"
+              },
+              "hours_of_sun_map": {
+                "description": "True while the Hours of Sun map is on.",
+                "title": "Hours Of Sun Map",
+                "type": "boolean"
+              },
+              "location_set": {
+                "description": "True when the plan has a garden location (the sun needs one).",
+                "title": "Location Set",
+                "type": "boolean"
+              },
+              "time": {
+                "description": "The time of day, 24-hour 'HH:MM', in the plan's time zone.",
+                "title": "Time",
+                "type": "string"
+              },
+              "time_zone": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The plan's IANA time zone name, or null when it follows the computer's zone.",
+                "title": "Time Zone"
+              },
+              "tour_recording": {
+                "description": "True while a 3D camera tour moves the clock; set_sun_clock refuses then.",
+                "title": "Tour Recording",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "date",
+              "time",
+              "time_zone",
+              "animation",
+              "hours_of_sun_map",
+              "location_set",
+              "tour_recording"
+            ],
+            "title": "SunClock",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
           "description": "Month-by-month overview of the task load (US-D3.3).\n\n        Use this first when you want to see how busy the year is before pulling\n        the individual tasks — `get_tasks` for the detail, this for the shape.\n\n        A task is counted in EVERY month its window touches, so a three-week\n        task spanning a month boundary appears in both. `total` therefore counts\n        task-months, not distinct tasks.\n\n        Generates the COMPLETE requested calendar year rather than only today's\n        actionable reminders. A cross-year window is clipped to this year;\n        urgency still uses `today`, not an invented date in the requested year.\n\n        `actionable` counts the tasks whose urgency is not null — the ones worth\n        reading. A task with no urgency is not urgent and is not in that count,\n        but it is still in `total` and in `by_urgency` under 'none'.\n\n        `coverage` carries the same meaning as in `get_tasks`: 'no_frost_dates'\n        means the plan has no location, so no calendar or propagation tasks could\n        be generated. It never means the year is empty.\n\n        As in `get_tasks`, `by_source` and `by_urgency` keys are stable English\n        machine keys.\n\n        Read-only; no token required.\n\n        Args:\n            year: Four-digit year. Defaults to the reference date's year.\n            today: ISO reference date. Defaults to the real current date.\n        ",
           "inputSchema": {
             "properties": {
@@ -20574,6 +21260,141 @@
               "total"
             ],
             "title": "TaskListView",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "Read what the user sees on the plan: zoom, position, tab, tool and every toggle.\n\n        zoom_factor is 1.0 at 100 %. center and visible_rect are in the scene frame:\n        centimetres, origin south-west, x east, y NORTH (visible_rect.x and .y are its\n        south-west corner). tab is 'plan', 'calendar', 'seeds', 'tasks' or 'harvest'.\n        toggles holds every View-menu switch by name: grid, snap_to_grid, construction,\n        guides, companion_warnings, soil_overlay, minimap and previous_season (change them\n        with set_view_state) and the saved settings such as show_scale_bar, show_labels and\n        the snapping aids (change them with set_app_setting). While the fullscreen preview\n        is on, grid, show_scale_bar, show_labels and show_constraints report what they will\n        be when it ends. The view is the user's: it changes when they scroll or click.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_view_stateArguments",
+            "type": "object"
+          },
+          "name": "get_view_state",
+          "outputSchema": {
+            "$defs": {
+              "Point": {
+                "description": "A point in the scene frame, centimetres, y north.",
+                "properties": {
+                  "x": {
+                    "description": "East, in centimetres.",
+                    "title": "X",
+                    "type": "number"
+                  },
+                  "y": {
+                    "description": "North, in centimetres.",
+                    "title": "Y",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x",
+                  "y"
+                ],
+                "title": "Point",
+                "type": "object"
+              },
+              "Rect": {
+                "description": "A rectangle in the scene frame: its south-west corner and its size.",
+                "properties": {
+                  "height": {
+                    "description": "Extent to the north, in centimetres.",
+                    "title": "Height",
+                    "type": "number"
+                  },
+                  "width": {
+                    "description": "Extent to the east, in centimetres.",
+                    "title": "Width",
+                    "type": "number"
+                  },
+                  "x": {
+                    "description": "West edge, in centimetres.",
+                    "title": "X",
+                    "type": "number"
+                  },
+                  "y": {
+                    "description": "South edge, in centimetres.",
+                    "title": "Y",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x",
+                  "y",
+                  "width",
+                  "height"
+                ],
+                "title": "Rect",
+                "type": "object"
+              }
+            },
+            "description": "What the owner sees on the plan right now.",
+            "properties": {
+              "active_tool": {
+                "description": "The active tool's name ('select' for the pointer).",
+                "title": "Active Tool",
+                "type": "string"
+              },
+              "center": {
+                "$ref": "#/$defs/Point",
+                "description": "The middle of the visible part of the plan."
+              },
+              "fullscreen_preview": {
+                "description": "True while the fullscreen preview is on.",
+                "title": "Fullscreen Preview",
+                "type": "boolean"
+              },
+              "previous_season_available": {
+                "description": "True when previous_season can be switched on (a season is linked).",
+                "title": "Previous Season Available",
+                "type": "boolean"
+              },
+              "soil_parameter": {
+                "description": "What the soil overlay colours by: 'overall', 'ph', 'n', 'p' or 'k'.",
+                "title": "Soil Parameter",
+                "type": "string"
+              },
+              "tab": {
+                "description": "'plan', 'calendar', 'seeds', 'tasks' or 'harvest'.",
+                "title": "Tab",
+                "type": "string"
+              },
+              "toggles": {
+                "additionalProperties": {
+                  "type": "boolean"
+                },
+                "description": "Every View-menu toggle by name. grid, snap_to_grid, construction, guides, companion_warnings, soil_overlay, minimap and previous_season are changed with set_view_state; the names that start with show_ or end with _enabled are saved settings, changed with set_app_setting. While the fullscreen preview is on, grid, show_scale_bar, show_labels and show_constraints report what they will be when it ends.",
+                "title": "Toggles",
+                "type": "object"
+              },
+              "visible_rect": {
+                "$ref": "#/$defs/Rect",
+                "description": "The part of the plan that is on screen."
+              },
+              "zoom_factor": {
+                "description": "1.0 is 100 %; the range is 0.01 to 50.",
+                "title": "Zoom Factor",
+                "type": "number"
+              }
+            },
+            "required": [
+              "zoom_factor",
+              "center",
+              "visible_rect",
+              "tab",
+              "active_tool",
+              "fullscreen_preview",
+              "toggles",
+              "soil_parameter",
+              "previous_season_available"
+            ],
+            "title": "ViewState",
             "type": "object"
           }
         },
@@ -31750,6 +32571,56 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
+          "description": "Activate a drawing or editing tool for the user, as picking it in the toolbar does.\n\n            tool is the tool's name in lower case, for example 'select' (the pointer, which\n            also cancels a half-drawn shape), 'measure', 'rectangle', 'garden_bed' or\n            'fillet'; get_view_state reports the active one. The user then draws with it on\n            the canvas. This does not create or change anything on the plan, and it is not\n            an undo step; to create objects yourself use create_object.\n\n            Fails (nothing changes) when the name is not a tool; the message lists the names.\n\n            Args:\n                tool: A tool name, case-insensitive.\n            ",
+          "inputSchema": {
+            "properties": {
+              "tool": {
+                "title": "Tool",
+                "type": "string"
+              }
+            },
+            "required": [
+              "tool"
+            ],
+            "title": "set_active_toolArguments",
+            "type": "object"
+          },
+          "name": "set_active_tool",
+          "outputSchema": {
+            "description": "The outcome of set_active_tool.",
+            "properties": {
+              "action": {
+                "description": "Always 'set_active_tool'.",
+                "title": "Action",
+                "type": "string"
+              },
+              "previous_tool": {
+                "description": "The tool that was active before.",
+                "title": "Previous Tool",
+                "type": "string"
+              },
+              "tool": {
+                "description": "The tool that is active now.",
+                "title": "Tool",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "tool",
+              "previous_tool"
+            ],
+            "title": "SetToolResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
           "description": "Choose which soil amendments the plan may use, and the organic preference.\n\n            The Amendment Plan and the shopping list's Materials rows are computed only\n            from the substances allowed here (the \"Available amendments\" checkboxes of\n            the Amendment Plan dialog); prefer_organic makes the calculator pick an\n            organic substance when two fix the same deficiency equally well.\n\n            enabled_amendment_ids is the COMPLETE allowlist (not a change): pass a list\n            to allow exactly those substances, or null to allow every substance (the\n            default). OMIT it to leave the allowlist as it is, and omit prefer_organic\n            to leave the flag as it is: both can change in one call. Read the ids from\n            get_amendment_preferences.\n\n            Fails, leaving the plan and the undo stack untouched, when an id is not in\n            the library, when neither parameter is given, or when nothing would change.\n\n            ONE call is ONE undo step: a single Ctrl+Z restores both values. This is a\n            write tool and requires the Agent API token.\n\n            Args:\n                enabled_amendment_ids: The ids of the allowed substances, or null for\n                    all of them. Omit to keep the current allowlist.\n                prefer_organic: True to prefer organic substances on a tie. Omit to\n                    keep the current setting.\n            ",
           "inputSchema": {
             "properties": {
@@ -31880,6 +32751,125 @@
               "undo_description"
             ],
             "title": "AmendmentPreferencesResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Change one app setting and make it take effect, as the menu or Preferences does.\n\n            The change is saved on this computer for the user (it is not part of the plan)\n            and applies at once: a View-menu toggle changes the plan view and its menu tick,\n            the theme re-colours the app, auto-save starts or stops. The one exception is\n            'language', which is saved and shows after the app is restarted; the result\n            says so in restart_required and note: tell the user. It is NOT an undo step\n            (Ctrl+Z does not reverse it); set the previous value back instead.\n\n            Fails (nothing changes) when the key is not an adjustable setting (use\n            get_app_settings for the list; a key that is not listed is refused the same way\n            whatever it is), when the value has the wrong type (a switch takes true or\n            false, a number takes a number) or lies outside the allowed choices or range, or\n            when the setting already has that value.\n\n            Args:\n                key: A key from get_app_settings, for example 'show_scale_bar'.\n                value: The new value: true or false for a switch, a number, or one of the\n                    listed choices (for example 'dark' for theme_mode, 'de' for language).\n            ",
+          "inputSchema": {
+            "properties": {
+              "key": {
+                "title": "Key",
+                "type": "string"
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "title": "Value"
+              }
+            },
+            "required": [
+              "key",
+              "value"
+            ],
+            "title": "set_app_settingArguments",
+            "type": "object"
+          },
+          "name": "set_app_setting",
+          "outputSchema": {
+            "description": "The outcome of set_app_setting.",
+            "properties": {
+              "action": {
+                "description": "Always 'set_app_setting'.",
+                "title": "Action",
+                "type": "string"
+              },
+              "key": {
+                "description": "The setting that was changed.",
+                "title": "Key",
+                "type": "string"
+              },
+              "note": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "What the user must do, if anything.",
+                "title": "Note"
+              },
+              "previous_value": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "description": "Its value before the call.",
+                "title": "Previous Value"
+              },
+              "restart_required": {
+                "description": "True when the change shows only after the app is restarted.",
+                "title": "Restart Required",
+                "type": "boolean"
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "description": "Its value now.",
+                "title": "Value"
+              }
+            },
+            "required": [
+              "action",
+              "key",
+              "value",
+              "previous_value",
+              "restart_required"
+            ],
+            "title": "SettingChangeResult",
             "type": "object"
           }
         },
@@ -34515,6 +35505,129 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
+          "description": "Select objects on the plan for the user, optionally scrolling to them.\n\n            item_ids is the COMPLETE new selection (an empty list clears it): the objects'\n            ids from list_objects or find_objects. Selecting a member of a group selects the\n            outermost group instead, reported in selected_groups; an object on a locked\n            layer, a hidden one or an unknown id is not selected and is listed in 'skipped'\n            with the reason, never an error. 'selected_ids' is the whole selection\n            afterwards. With center=true the plan scrolls so the selection is in the middle\n            of the screen (the zoom is not changed; use set_view_state fit to frame it).\n            The selection is NOT an undo step and not part of the plan.\n\n            Fails (nothing changes) only when an id is not a valid object id.\n\n            Args:\n                item_ids: Object ids; at most 5000.\n                center: Scroll the plan to the selection.\n            ",
+          "inputSchema": {
+            "properties": {
+              "center": {
+                "default": false,
+                "title": "Center",
+                "type": "boolean"
+              },
+              "item_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              }
+            },
+            "required": [
+              "item_ids"
+            ],
+            "title": "set_selectionArguments",
+            "type": "object"
+          },
+          "name": "set_selection",
+          "outputSchema": {
+            "$defs": {
+              "SelectedGroup": {
+                "description": "An id whose object is a group member: its group was selected instead.",
+                "properties": {
+                  "group_id": {
+                    "description": "The outermost group that was selected.",
+                    "title": "Group Id",
+                    "type": "string"
+                  },
+                  "requested_id": {
+                    "description": "The member's id as it was passed.",
+                    "title": "Requested Id",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "requested_id",
+                  "group_id"
+                ],
+                "title": "SelectedGroup",
+                "type": "object"
+              },
+              "SkippedObject": {
+                "description": "An id that selected nothing.",
+                "properties": {
+                  "hint": {
+                    "description": "What to do about it.",
+                    "title": "Hint",
+                    "type": "string"
+                  },
+                  "item_id": {
+                    "description": "The id as it was passed.",
+                    "title": "Item Id",
+                    "type": "string"
+                  },
+                  "reason": {
+                    "description": "'not_found', 'locked_layer' or 'not_selectable'.",
+                    "title": "Reason",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "reason",
+                  "hint"
+                ],
+                "title": "SkippedObject",
+                "type": "object"
+              }
+            },
+            "description": "The outcome of set_selection.",
+            "properties": {
+              "action": {
+                "description": "Always 'set_selection'.",
+                "title": "Action",
+                "type": "string"
+              },
+              "selected_groups": {
+                "description": "Ids of group members whose group was selected instead.",
+                "items": {
+                  "$ref": "#/$defs/SelectedGroup"
+                },
+                "title": "Selected Groups",
+                "type": "array"
+              },
+              "selected_ids": {
+                "description": "The whole selection now (a group's id, not its members').",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Selected Ids",
+                "type": "array"
+              },
+              "skipped": {
+                "description": "The ids that selected nothing, with why.",
+                "items": {
+                  "$ref": "#/$defs/SkippedObject"
+                },
+                "title": "Skipped",
+                "type": "array"
+              }
+            },
+            "required": [
+              "action",
+              "selected_ids",
+              "skipped",
+              "selected_groups"
+            ],
+            "title": "SetSelectionResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
           "description": "Change one shopping-list row: mark it as already owned, and/or set its price.\n\n            excluded=true is the dialog's \"Have\" tick (the row stays listed but is left\n            out of the grand total and the exports); false unticks it. price is the\n            unit price in the user's currency, 0 or more; clear_price=true removes it\n            (price and clear_price together are refused). Omitted parameters stay as\n            they are. Read the rows and their item_id from get_shopping_list.\n\n            Fails, leaving the plan and the undo stack untouched, when item_id is not a\n            row of the current list, price is negative or not a finite number, nothing\n            is asked for, or the row already is as asked.\n\n            ONE call is ONE undo step: a single Ctrl+Z restores the flag and the price.\n            This is a write tool and requires the Agent API token.\n\n            Args:\n                item_id: The row's id, from get_shopping_list.\n                excluded: True to mark the row as owned, false to unmark it.\n                price: Unit price, 0 or more.\n                clear_price: True to remove the row's price.\n            ",
           "inputSchema": {
             "properties": {
@@ -35275,6 +36388,186 @@
         {
           "annotations": {
             "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Move the simulated date and time, and drive the sun animation and map.\n\n            Pass only what you want to change. date is ISO 'YYYY-MM-DD' (1971 to 2999) and\n            time is 24-hour 'HH:MM', both in the plan's time zone (get_sun_clock names it);\n            giving one keeps the other. It moves the shared clock the sun, shadows, plant\n            growth and the 3D light follow, so it also moves the plan date that plant\n            presence and growth are shown for. animate starts or stops the animation of the sun\n            toolbar; animation_mode is 'day' (the sun across the day) or 'year' (the plan\n            date through its year at this time of day); animation_speed is 'slow',\n            'normal' or 'fast'; hours_of_sun_map switches the Hours of Sun map on or off.\n            While the animation plays it keeps moving the clock: stop it (animate=false)\n            before reading a fixed moment.\n\n            None of this is an undo step or part of the plan file. The result is the clock\n            afterwards (as get_sun_clock).\n\n            Fails (nothing changes) when nothing is given, the date is not a valid date in\n            range, the time is not HH:MM, a mode or speed is unknown, the Hours of Sun map\n            is turned on while the plan has no garden location (set one first with\n            set_garden_location), or a 3D camera tour is recording and moving the clock.\n\n            Args:\n                date: The plan date, 'YYYY-MM-DD'.\n                time: The time of day, 'HH:MM'.\n                animate: Start (true) or stop (false) the sun animation.\n                animation_mode: 'day' or 'year'.\n                animation_speed: 'slow', 'normal' or 'fast'.\n                hours_of_sun_map: Turn the Hours of Sun map on or off.\n            ",
+          "inputSchema": {
+            "properties": {
+              "animate": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Animate"
+              },
+              "animation_mode": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Animation Mode"
+              },
+              "animation_speed": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Animation Speed"
+              },
+              "date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Date"
+              },
+              "hours_of_sun_map": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Hours Of Sun Map"
+              },
+              "time": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Time"
+              }
+            },
+            "title": "set_sun_clockArguments",
+            "type": "object"
+          },
+          "name": "set_sun_clock",
+          "outputSchema": {
+            "$defs": {
+              "Animation": {
+                "description": "The sun toolbar's animation.",
+                "properties": {
+                  "mode": {
+                    "description": "'day' (the sun across the day) or 'year' (the date through its year).",
+                    "title": "Mode",
+                    "type": "string"
+                  },
+                  "running": {
+                    "description": "True while the sun animation plays.",
+                    "title": "Running",
+                    "type": "boolean"
+                  },
+                  "speed": {
+                    "description": "'slow', 'normal' or 'fast'.",
+                    "title": "Speed",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "running",
+                  "mode",
+                  "speed"
+                ],
+                "title": "Animation",
+                "type": "object"
+              }
+            },
+            "description": "The sun clock after set_sun_clock.",
+            "properties": {
+              "action": {
+                "description": "Always 'set_sun_clock'.",
+                "title": "Action",
+                "type": "string"
+              },
+              "animation": {
+                "$ref": "#/$defs/Animation",
+                "description": "The sun animation."
+              },
+              "date": {
+                "description": "The plan date, ISO 'YYYY-MM-DD'.",
+                "title": "Date",
+                "type": "string"
+              },
+              "hours_of_sun_map": {
+                "description": "True while the Hours of Sun map is on.",
+                "title": "Hours Of Sun Map",
+                "type": "boolean"
+              },
+              "location_set": {
+                "description": "True when the plan has a garden location (the sun needs one).",
+                "title": "Location Set",
+                "type": "boolean"
+              },
+              "time": {
+                "description": "The time of day, 24-hour 'HH:MM', in the plan's time zone.",
+                "title": "Time",
+                "type": "string"
+              },
+              "time_zone": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The plan's IANA time zone name, or null when it follows the computer's zone.",
+                "title": "Time Zone"
+              },
+              "tour_recording": {
+                "description": "True while a 3D camera tour moves the clock; set_sun_clock refuses then.",
+                "title": "Tour Recording",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "date",
+              "time",
+              "time_zone",
+              "animation",
+              "hours_of_sun_map",
+              "location_set",
+              "tour_recording",
+              "action"
+            ],
+            "title": "SunClockResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
             "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": false
@@ -35700,6 +36993,375 @@
               "undo_description"
             ],
             "title": "WriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Change what the user sees on the plan: zoom, position, tab and overlays.\n\n            Pass only what you want to change; everything else stays. It is NOT an undo\n            step and not part of the plan file. The result is the whole view afterwards (as\n            get_view_state), plus 'changed'.\n\n            Position: zoom is a factor, 1.0 = 100 %, between 0.01 and 50; center_x and\n            center_y are scene centimetres (origin south-west, y NORTH), the point that\n            should be in the middle of the screen (give one and the other stays). 'fit'\n            shows a rectangle instead: 'plan' fits the whole plan, or pass {x, y, width,\n            height} (south-west corner and size, y north) to fit that area. Do not combine\n            fit with zoom or the centre. To show an object, read its position with\n            get_object and pass fit or center_x/center_y.\n\n            tab: 'plan', 'calendar', 'seeds', 'tasks' or 'harvest'. fullscreen_preview\n            hides the app's chrome and fits the plan to the screen; enter it BEFORE setting\n            a zoom or position. Toggles (true shows or turns on): grid, snap_to_grid,\n            construction, guides, companion_warnings, soil_overlay, minimap,\n            previous_season. soil_parameter is what the soil overlay colours by: 'overall',\n            'ph', 'n', 'p' or 'k'. Toggles that are saved settings (scale bar, labels,\n            constraints, spacing circles, the other snapping aids) are changed with\n            set_app_setting.\n\n            Fails (nothing changes) when nothing is given, a value is out of range or of the\n            wrong type, a name is unknown, fit is combined with zoom or the centre,\n            previous_season is turned on while no previous season is linked, or the\n            fullscreen preview is entered together with a zoom or position.\n\n            Args:\n                zoom: Zoom factor, 0.01 to 50.\n                center_x: Scene x (east) of the screen's middle, in centimetres.\n                center_y: Scene y (north) of the screen's middle, in centimetres.\n                fit: 'plan' or a rectangle {x, y, width, height} in scene centimetres.\n                tab: The dashboard tab to show.\n                fullscreen_preview: Enter (true) or leave (false) the fullscreen preview.\n                grid: Show the grid.\n                snap_to_grid: Snap to the grid.\n                construction: Show construction geometry.\n                guides: Show rulers and guide lines.\n                companion_warnings: Highlight compatible and incompatible plants.\n                soil_overlay: Tint beds by soil health.\n                minimap: Show the minimap.\n                previous_season: Show the previous season's plants as ghosts.\n                soil_parameter: What the soil overlay colours by.\n            ",
+          "inputSchema": {
+            "$defs": {
+              "FitRect": {
+                "description": "A rectangle to show, in the scene frame (centimetres, origin south-west, y north).",
+                "properties": {
+                  "height": {
+                    "description": "Extent to the north, in centimetres; greater than zero.",
+                    "title": "Height",
+                    "type": "number"
+                  },
+                  "width": {
+                    "description": "Extent to the east, in centimetres; greater than zero.",
+                    "title": "Width",
+                    "type": "number"
+                  },
+                  "x": {
+                    "description": "West edge, in centimetres.",
+                    "title": "X",
+                    "type": "number"
+                  },
+                  "y": {
+                    "description": "South edge, in centimetres (north is positive).",
+                    "title": "Y",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x",
+                  "y",
+                  "width",
+                  "height"
+                ],
+                "title": "FitRect",
+                "type": "object"
+              }
+            },
+            "properties": {
+              "center_x": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Center X"
+              },
+              "center_y": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Center Y"
+              },
+              "companion_warnings": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Companion Warnings"
+              },
+              "construction": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Construction"
+              },
+              "fit": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/FitRect"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Fit"
+              },
+              "fullscreen_preview": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Fullscreen Preview"
+              },
+              "grid": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Grid"
+              },
+              "guides": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Guides"
+              },
+              "minimap": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Minimap"
+              },
+              "previous_season": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Previous Season"
+              },
+              "snap_to_grid": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Snap To Grid"
+              },
+              "soil_overlay": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Soil Overlay"
+              },
+              "soil_parameter": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Soil Parameter"
+              },
+              "tab": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Tab"
+              },
+              "zoom": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Zoom"
+              }
+            },
+            "title": "set_view_stateArguments",
+            "type": "object"
+          },
+          "name": "set_view_state",
+          "outputSchema": {
+            "$defs": {
+              "Point": {
+                "description": "A point in the scene frame, centimetres, y north.",
+                "properties": {
+                  "x": {
+                    "description": "East, in centimetres.",
+                    "title": "X",
+                    "type": "number"
+                  },
+                  "y": {
+                    "description": "North, in centimetres.",
+                    "title": "Y",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x",
+                  "y"
+                ],
+                "title": "Point",
+                "type": "object"
+              },
+              "Rect": {
+                "description": "A rectangle in the scene frame: its south-west corner and its size.",
+                "properties": {
+                  "height": {
+                    "description": "Extent to the north, in centimetres.",
+                    "title": "Height",
+                    "type": "number"
+                  },
+                  "width": {
+                    "description": "Extent to the east, in centimetres.",
+                    "title": "Width",
+                    "type": "number"
+                  },
+                  "x": {
+                    "description": "West edge, in centimetres.",
+                    "title": "X",
+                    "type": "number"
+                  },
+                  "y": {
+                    "description": "South edge, in centimetres.",
+                    "title": "Y",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x",
+                  "y",
+                  "width",
+                  "height"
+                ],
+                "title": "Rect",
+                "type": "object"
+              }
+            },
+            "description": "The view after set_view_state.",
+            "properties": {
+              "action": {
+                "description": "Always 'set_view_state'.",
+                "title": "Action",
+                "type": "string"
+              },
+              "active_tool": {
+                "description": "The active tool's name ('select' for the pointer).",
+                "title": "Active Tool",
+                "type": "string"
+              },
+              "center": {
+                "$ref": "#/$defs/Point",
+                "description": "The middle of the visible part of the plan."
+              },
+              "changed": {
+                "description": "The parts of the view the call changed.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Changed",
+                "type": "array"
+              },
+              "fullscreen_preview": {
+                "description": "True while the fullscreen preview is on.",
+                "title": "Fullscreen Preview",
+                "type": "boolean"
+              },
+              "previous_season_available": {
+                "description": "True when previous_season can be switched on (a season is linked).",
+                "title": "Previous Season Available",
+                "type": "boolean"
+              },
+              "soil_parameter": {
+                "description": "What the soil overlay colours by: 'overall', 'ph', 'n', 'p' or 'k'.",
+                "title": "Soil Parameter",
+                "type": "string"
+              },
+              "tab": {
+                "description": "'plan', 'calendar', 'seeds', 'tasks' or 'harvest'.",
+                "title": "Tab",
+                "type": "string"
+              },
+              "toggles": {
+                "additionalProperties": {
+                  "type": "boolean"
+                },
+                "description": "Every View-menu toggle by name. grid, snap_to_grid, construction, guides, companion_warnings, soil_overlay, minimap and previous_season are changed with set_view_state; the names that start with show_ or end with _enabled are saved settings, changed with set_app_setting. While the fullscreen preview is on, grid, show_scale_bar, show_labels and show_constraints report what they will be when it ends.",
+                "title": "Toggles",
+                "type": "object"
+              },
+              "visible_rect": {
+                "$ref": "#/$defs/Rect",
+                "description": "The part of the plan that is on screen."
+              },
+              "zoom_factor": {
+                "description": "1.0 is 100 %; the range is 0.01 to 50.",
+                "title": "Zoom Factor",
+                "type": "number"
+              }
+            },
+            "required": [
+              "zoom_factor",
+              "center",
+              "visible_rect",
+              "tab",
+              "active_tool",
+              "fullscreen_preview",
+              "toggles",
+              "soil_parameter",
+              "previous_season_available",
+              "action",
+              "changed"
+            ],
+            "title": "ViewStateResult",
             "type": "object"
           }
         },
@@ -37165,7 +38827,11 @@
         "find_objects",
         "get_garden_location",
         "list_guides",
-        "search_plant_catalog"
+        "search_plant_catalog",
+        "get_app_settings",
+        "get_view_state",
+        "get_selection",
+        "get_sun_clock"
       ],
       "tools": [
         {
@@ -37892,6 +39558,135 @@
               "amendments"
             ],
             "title": "AmendmentPreferences",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "List the app settings an AI assistant may change, with their current values.\n\n        Each entry has the key to pass to set_app_setting, its value, its type ('bool',\n        'int', 'float', 'choice' or 'text'), the allowed choices or the numeric range, and\n        whether a change shows only after the app is restarted (the language). These are\n        the user's own choices: the theme, the language, auto-save, the View-menu\n        overlays and snapping aids, touch gestures, the frost-warning limits, the startup\n        flags and the 3D look. Settings of the Agent API itself, its token and stored API\n        keys are never listed and cannot be read or changed.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_app_settingsArguments",
+            "type": "object"
+          },
+          "name": "get_app_settings",
+          "outputSchema": {
+            "$defs": {
+              "SettingEntry": {
+                "description": "One app setting an agent may change.",
+                "properties": {
+                  "choices": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The allowed values of a 'choice' setting, else null.",
+                    "title": "Choices"
+                  },
+                  "description": {
+                    "description": "What the setting controls and where the user sees it.",
+                    "title": "Description",
+                    "type": "string"
+                  },
+                  "key": {
+                    "description": "The key to pass to set_app_setting.",
+                    "title": "Key",
+                    "type": "string"
+                  },
+                  "maximum": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Inclusive upper limit of a number.",
+                    "title": "Maximum"
+                  },
+                  "minimum": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Inclusive lower limit of a number.",
+                    "title": "Minimum"
+                  },
+                  "restart_required": {
+                    "description": "True when a change shows only after the app is restarted.",
+                    "title": "Restart Required",
+                    "type": "boolean"
+                  },
+                  "type": {
+                    "description": "'bool', 'int', 'float', 'choice' (one of choices) or 'text'.",
+                    "title": "Type",
+                    "type": "string"
+                  },
+                  "value": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ],
+                    "description": "The current value.",
+                    "title": "Value"
+                  }
+                },
+                "required": [
+                  "key",
+                  "value",
+                  "type",
+                  "description",
+                  "restart_required"
+                ],
+                "title": "SettingEntry",
+                "type": "object"
+              }
+            },
+            "description": "Every app setting an agent may change.",
+            "properties": {
+              "settings": {
+                "description": "Only the settings an agent may change; the Agent API's own settings, its token and the stored API keys are never listed.",
+                "items": {
+                  "$ref": "#/$defs/SettingEntry"
+                },
+                "title": "Settings",
+                "type": "array"
+              }
+            },
+            "required": [
+              "settings"
+            ],
+            "title": "AppSettingsResult",
             "type": "object"
           }
         },
@@ -39310,6 +41105,45 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
+          "description": "List the ids of the objects the user has selected on the plan right now.\n\n        A selected group is reported by its own id, not its members'. The ids are the ones\n        every object tool takes (get_object, move_object, ...). An empty list means nothing\n        is selected. The selection is the user's: it changes when they click.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_selectionArguments",
+            "type": "object"
+          },
+          "name": "get_selection",
+          "outputSchema": {
+            "description": "The objects selected on the plan.",
+            "properties": {
+              "count": {
+                "description": "How many.",
+                "title": "Count",
+                "type": "integer"
+              },
+              "item_ids": {
+                "description": "Their ids, sorted.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Item Ids",
+                "type": "array"
+              }
+            },
+            "required": [
+              "item_ids",
+              "count"
+            ],
+            "title": "SelectionState",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
           "description": "Read the shopping list the Shopping List dialog shows.\n\n        One row per plant species placed, per seed packet the project's seed inventory\n        lacks, and per material (soil amendments, soil fill, mulch). Each row has the\n        stable item_id that set_shopping_item takes, the quantity, the unit price the\n        user entered (price_each, null when none) and excluded (true when the user\n        ticked \"Have\": the row stays listed but is left out of grand_total). Names,\n        units and notes are display text in the user's UI language; branch on\n        item_id. Read-only; no token required.\n        ",
           "inputSchema": {
             "properties": {},
@@ -40012,6 +41846,107 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
+          "description": "Read the simulated date and time the sun, shadows and 3D light use.\n\n        date is the plan date and time the time of day (24-hour HH:MM) in the plan's own\n        time zone (time_zone: the IANA name from the garden location, or null when the plan\n        follows the computer). It is the user's simulation, not today: it starts at the\n        current time and is moved with the sun toolbar. animation says whether the sun\n        animation plays, in which mode ('day' or 'year') and at which speed;\n        hours_of_sun_map says whether the Hours of Sun map is on; location_set is false\n        when the plan has no garden location (see set_garden_location), in which case there\n        is no sun. tour_recording is true while a 3D camera tour moves the clock.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_sun_clockArguments",
+            "type": "object"
+          },
+          "name": "get_sun_clock",
+          "outputSchema": {
+            "$defs": {
+              "Animation": {
+                "description": "The sun toolbar's animation.",
+                "properties": {
+                  "mode": {
+                    "description": "'day' (the sun across the day) or 'year' (the date through its year).",
+                    "title": "Mode",
+                    "type": "string"
+                  },
+                  "running": {
+                    "description": "True while the sun animation plays.",
+                    "title": "Running",
+                    "type": "boolean"
+                  },
+                  "speed": {
+                    "description": "'slow', 'normal' or 'fast'.",
+                    "title": "Speed",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "running",
+                  "mode",
+                  "speed"
+                ],
+                "title": "Animation",
+                "type": "object"
+              }
+            },
+            "description": "The shared simulated date and time.",
+            "properties": {
+              "animation": {
+                "$ref": "#/$defs/Animation",
+                "description": "The sun animation."
+              },
+              "date": {
+                "description": "The plan date, ISO 'YYYY-MM-DD'.",
+                "title": "Date",
+                "type": "string"
+              },
+              "hours_of_sun_map": {
+                "description": "True while the Hours of Sun map is on.",
+                "title": "Hours Of Sun Map",
+                "type": "boolean"
+              },
+              "location_set": {
+                "description": "True when the plan has a garden location (the sun needs one).",
+                "title": "Location Set",
+                "type": "boolean"
+              },
+              "time": {
+                "description": "The time of day, 24-hour 'HH:MM', in the plan's time zone.",
+                "title": "Time",
+                "type": "string"
+              },
+              "time_zone": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The plan's IANA time zone name, or null when it follows the computer's zone.",
+                "title": "Time Zone"
+              },
+              "tour_recording": {
+                "description": "True while a 3D camera tour moves the clock; set_sun_clock refuses then.",
+                "title": "Tour Recording",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "date",
+              "time",
+              "time_zone",
+              "animation",
+              "hours_of_sun_map",
+              "location_set",
+              "tour_recording"
+            ],
+            "title": "SunClock",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
           "description": "Month-by-month overview of the task load (US-D3.3).\n\n        Use this first when you want to see how busy the year is before pulling\n        the individual tasks — `get_tasks` for the detail, this for the shape.\n\n        A task is counted in EVERY month its window touches, so a three-week\n        task spanning a month boundary appears in both. `total` therefore counts\n        task-months, not distinct tasks.\n\n        Generates the COMPLETE requested calendar year rather than only today's\n        actionable reminders. A cross-year window is clipped to this year;\n        urgency still uses `today`, not an invented date in the requested year.\n\n        `actionable` counts the tasks whose urgency is not null — the ones worth\n        reading. A task with no urgency is not urgent and is not in that count,\n        but it is still in `total` and in `by_urgency` under 'none'.\n\n        `coverage` carries the same meaning as in `get_tasks`: 'no_frost_dates'\n        means the plan has no location, so no calendar or propagation tasks could\n        be generated. It never means the year is empty.\n\n        As in `get_tasks`, `by_source` and `by_urgency` keys are stable English\n        machine keys.\n\n        Read-only; no token required.\n\n        Args:\n            year: Four-digit year. Defaults to the reference date's year.\n            today: ISO reference date. Defaults to the real current date.\n        ",
           "inputSchema": {
             "properties": {
@@ -40399,6 +42334,141 @@
               "total"
             ],
             "title": "TaskListView",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "Read what the user sees on the plan: zoom, position, tab, tool and every toggle.\n\n        zoom_factor is 1.0 at 100 %. center and visible_rect are in the scene frame:\n        centimetres, origin south-west, x east, y NORTH (visible_rect.x and .y are its\n        south-west corner). tab is 'plan', 'calendar', 'seeds', 'tasks' or 'harvest'.\n        toggles holds every View-menu switch by name: grid, snap_to_grid, construction,\n        guides, companion_warnings, soil_overlay, minimap and previous_season (change them\n        with set_view_state) and the saved settings such as show_scale_bar, show_labels and\n        the snapping aids (change them with set_app_setting). While the fullscreen preview\n        is on, grid, show_scale_bar, show_labels and show_constraints report what they will\n        be when it ends. The view is the user's: it changes when they scroll or click.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_view_stateArguments",
+            "type": "object"
+          },
+          "name": "get_view_state",
+          "outputSchema": {
+            "$defs": {
+              "Point": {
+                "description": "A point in the scene frame, centimetres, y north.",
+                "properties": {
+                  "x": {
+                    "description": "East, in centimetres.",
+                    "title": "X",
+                    "type": "number"
+                  },
+                  "y": {
+                    "description": "North, in centimetres.",
+                    "title": "Y",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x",
+                  "y"
+                ],
+                "title": "Point",
+                "type": "object"
+              },
+              "Rect": {
+                "description": "A rectangle in the scene frame: its south-west corner and its size.",
+                "properties": {
+                  "height": {
+                    "description": "Extent to the north, in centimetres.",
+                    "title": "Height",
+                    "type": "number"
+                  },
+                  "width": {
+                    "description": "Extent to the east, in centimetres.",
+                    "title": "Width",
+                    "type": "number"
+                  },
+                  "x": {
+                    "description": "West edge, in centimetres.",
+                    "title": "X",
+                    "type": "number"
+                  },
+                  "y": {
+                    "description": "South edge, in centimetres.",
+                    "title": "Y",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x",
+                  "y",
+                  "width",
+                  "height"
+                ],
+                "title": "Rect",
+                "type": "object"
+              }
+            },
+            "description": "What the owner sees on the plan right now.",
+            "properties": {
+              "active_tool": {
+                "description": "The active tool's name ('select' for the pointer).",
+                "title": "Active Tool",
+                "type": "string"
+              },
+              "center": {
+                "$ref": "#/$defs/Point",
+                "description": "The middle of the visible part of the plan."
+              },
+              "fullscreen_preview": {
+                "description": "True while the fullscreen preview is on.",
+                "title": "Fullscreen Preview",
+                "type": "boolean"
+              },
+              "previous_season_available": {
+                "description": "True when previous_season can be switched on (a season is linked).",
+                "title": "Previous Season Available",
+                "type": "boolean"
+              },
+              "soil_parameter": {
+                "description": "What the soil overlay colours by: 'overall', 'ph', 'n', 'p' or 'k'.",
+                "title": "Soil Parameter",
+                "type": "string"
+              },
+              "tab": {
+                "description": "'plan', 'calendar', 'seeds', 'tasks' or 'harvest'.",
+                "title": "Tab",
+                "type": "string"
+              },
+              "toggles": {
+                "additionalProperties": {
+                  "type": "boolean"
+                },
+                "description": "Every View-menu toggle by name. grid, snap_to_grid, construction, guides, companion_warnings, soil_overlay, minimap and previous_season are changed with set_view_state; the names that start with show_ or end with _enabled are saved settings, changed with set_app_setting. While the fullscreen preview is on, grid, show_scale_bar, show_labels and show_constraints report what they will be when it ends.",
+                "title": "Toggles",
+                "type": "object"
+              },
+              "visible_rect": {
+                "$ref": "#/$defs/Rect",
+                "description": "The part of the plan that is on screen."
+              },
+              "zoom_factor": {
+                "description": "1.0 is 100 %; the range is 0.01 to 50.",
+                "title": "Zoom Factor",
+                "type": "number"
+              }
+            },
+            "required": [
+              "zoom_factor",
+              "center",
+              "visible_rect",
+              "tab",
+              "active_tool",
+              "fullscreen_preview",
+              "toggles",
+              "soil_parameter",
+              "previous_season_available"
+            ],
+            "title": "ViewState",
             "type": "object"
           }
         },
