@@ -5016,6 +5016,41 @@ range is refused with the bound named, never clamped. Tests check what was writt
 pixel size, an SVG's title, a CSV's rows, a PDF's page count, imported positions), not that a
 file exists.
 
+**Paths and the token (agent parity P3 review, #821-#834).** One rule for every tool since P3:
+a tool whose result names a file or a path on the owner's computer (a season's file, a
+background image's file name, a user template file that failed to load, a template, a recent
+plan) is behind the write token, even when it only reads (`list_seasons`,
+`list_background_images`, `list_guild_templates`, `list_plan_templates`, `list_recent_plans`,
+`list_dxf_layers`); an open read returns ids and values only. Tools that existed before P3 keep
+the gate they shipped with. A path a tool TAKES is never resolved against the process's working
+folder (the install folder in the frozen build, #199): `resolve_plan_relative` joins a relative
+path to the folder the GUI's dialogs open in (`default_dialog_dir`); `resolve_export_path`
+(an output: suffix applied, folder must exist) and `resolve_input_path` (an input: the name as
+given, since the open dialogs offer All Files, and the file must exist) are built on it. The
+DXF import, the background-image import, the templates and `create_season`'s target use them.
+
+**A refusal in the GUI (P3 review).** A GUI handler never shows a refusal's `str()`: that is the
+agent's English sentence and names tools. It maps `refused.code` with
+`core/tools/refusal_messages.message_for` over an exhaustive `code -> self.tr(...)` map
+(`files.refusal_messages()`, `plan_setup.refusal_messages()`, the species, satellite, guild
+template and plant-list import maps); an unknown code is logged and shown as one generic
+sentence. A resolve helper raises `OperationRefused` with a code at its source
+(`require_unconstrained` -> `constrained`, `resolve_layer` -> `invalid_layer_id`/`unknown_layer`,
+`resolve_read_item`, `creation_target_layer` -> `locked_layer`), so no GUI path ends in the crash
+dialog; the agent's text is unchanged. `tests/unit/test_gui_refusal_messages.py` checks each
+declared code has a text and that no `except OperationRefused as x` in `app/` or `ui/` (outside
+`ui/operations/`) uses `x` other than `.code`, `.__cause__`, `message_for`, a `*refusal*` helper
+or a logger. A handler may log and drop a refusal only where the GUI cannot produce it.
+
+**The context a widget writes with (P3 review).** A view or dialog that writes plan data runs the
+app's ONE `OpContext` (`AgentHost.op_context`, given by `set_operation_context` or the
+`operation_context` argument), so its write lands on the app's undo stack and refreshes the
+other views. A widget without one never builds a private context: `required_context` logs an
+error and the write is dropped (tests give the widget a context, `tests/op_context.py`). A
+library widget (custom plants, plant lists, seed inventory, the guild template editor, the stars
+and Add to List menus) writes through `library_context(widget, store=...)`: the app's context,
+found through the widget's window, with the widget's own store in front.
+
 **Resources & prompts (US-D1.5).** Seven read-only resources today (US-D1.5 shipped
 the first five below; `garden://examples` and `garden://plant-lists` came later) — `garden://plan`
 (curated `PlanSummary`), `garden://plan/raw` (uncurated snapshot dict),

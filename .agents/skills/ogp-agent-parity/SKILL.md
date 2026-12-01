@@ -167,10 +167,17 @@ def _on_layers_reordered(self, new_order) -> None:
 
 Where the handler lives decides how it reaches the context: `app/` code uses
 `self._agent_host.op_context`; `CanvasView` uses its `operation_context` property (the app
-sets `canvas_view.op_context`); code under `core/tools/` already holds the view. A GUI
-message for a refusal goes through `self.tr(...)` keyed on `refused.code`, in the class the
-text lives in today (moving a `tr()` string to another class changes its translation context
-and fails `scripts/check_translations.py`).
+sets `canvas_view.op_context`); code under `core/tools/` already holds the view. A view or
+dialog that writes gets the app's context from the app (`set_operation_context` or an
+`operation_context` argument) and never builds one of its own: without it the write is dropped
+and logged (`ui/operations/context.required_context`); a library widget uses
+`library_context(self, store=...)`. A GUI message for a refusal NEVER shows `str(refused)` (the
+agent's English text, which names tools): map `refused.code` with
+`core/tools/refusal_messages.message_for` over an exhaustive `code -> self.tr(...)` map, kept in
+the class the text lives in today (moving a `tr()` string to another class changes its
+translation context and fails `scripts/check_translations.py`); declare the codes the operation
+raises and add the pair to `tests/unit/test_gui_refusal_messages.py`. Log and drop a refusal
+only where the GUI cannot produce it (section 8.19, "A refusal in the GUI").
 
 Wire the GUI through `ui/operations/binding.py`: build menu entries with
 `bind_action(self.tr(...), op="<operation>", parent=..., triggered=...)`, connect input
@@ -505,3 +512,9 @@ apply); stop and ask on the issue instead.
 - **Importing `agent_api` from `ui/operations`, even inside a function.** The Qt-free agent
   helpers are importable from `core/agent/` and `services/agent/`.
 - **Moving a `tr()` string to another class.** Its translation context changes.
+- **An open tool that names the owner's files.** A tool whose result holds a path or a file
+  name of the owner's machine is `gate="write_token"`, reads included (section 8.19, "Paths
+  and the token"). A path a tool takes goes through `resolve_export_path` (output) or
+  `resolve_input_path` (input), never `Path(text).resolve()`, which uses the working folder.
+- **A plain `ValueError` from a check a GUI path reaches.** Raise `OperationRefused` with a
+  code, so the handler's `except OperationRefused` and its text map cover it.
