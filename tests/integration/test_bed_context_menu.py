@@ -179,9 +179,9 @@ def test_context_menu_uses_shared_builder(item_cls) -> None:
 def test_every_plant_parent_shape_has_a_model_area(
     factory, supports_grid, supports_soil, qtbot
 ) -> None:
-    """A copy's relink compares parents by model area (``commands._parent_area``); its
-    ``boundingRect`` fallback carries a pen margin that made a fresh copy look larger
-    (round-2 review P1-a), so no plant-parent shape may fall back to it."""
+    """Every link decision ranks parents by model area (``footprints.plant_parent_area``);
+    its fallback for a kind without one is the contains path's area, so every bed shape
+    must have a model area (round-2 review P1-a, round-3 review P1)."""
     item = factory()
     area = item._compute_area_cm2()
     assert area is not None and area > 0
