@@ -98,3 +98,57 @@ drain_retiring_workers(timeout_ms=5000)
         check=False,
     )
     assert proc.returncode == 0, f"exit={proc.returncode}\nstderr:\n{proc.stderr}"
+
+
+def test_closing_main_window_with_timed_out_heatmap_worker_exits_cleanly() -> None:
+    """#1072 Round 3: SunHeatmapController.shutdown() must detach and retain a timed-out
+    worker before DeferredDelete destroys the main window."""
+    import os
+    import subprocess
+    import sys
+
+    script = """
+import contextlib, time
+from scripts.script_isolation import isolate
+isolate()
+from PyQt6.QtCore import QEvent, QThread
+from PyQt6.QtWidgets import QApplication
+from open_garden_planner.app.application import GardenPlannerApp
+from open_garden_planner.core.worker_lifecycle import drain_retiring_workers
+
+class _SlowWorker(QThread):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.cancelled = False
+    def cancel(self):
+        self.cancelled = True
+    def run(self):
+        time.sleep(0.35)
+
+app = QApplication([])
+win = GardenPlannerApp()
+w = _SlowWorker(win._sun_heatmap)
+win._sun_heatmap._worker = w
+w.start()
+# Force a short timeout so wait() returns False while the thread is still running.
+win._sun_heatmap.shutdown(timeout_ms=5)
+assert w.parent() is None
+win.close()
+with contextlib.suppress(RuntimeError):
+    win.deleteLater()
+    app.sendPostedEvents(win, QEvent.Type.DeferredDelete)
+app.processEvents()
+del win
+drain_retiring_workers(timeout_ms=5000)
+"""
+    env = dict(os.environ)
+    env["QT_QPA_PLATFORM"] = "offscreen"
+    proc = subprocess.run(
+        [sys.executable, "-c", script],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert proc.returncode == 0, f"exit={proc.returncode}\nstderr:\n{proc.stderr}"

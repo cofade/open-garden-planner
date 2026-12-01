@@ -837,6 +837,8 @@ class DragConstraints:
         self,
         extra_pinned: set[Any] | None = None,
         scope_ids: set[Any] | None = None,
+        *,
+        require_converged: bool = False,
     ) -> tuple[list[tuple[QGraphicsItem, QPointF, QPointF]], list[tuple[QGraphicsItem, int, QPointF, QPointF]]]:
         """Run the constraint solver and return position changes.
 
@@ -920,6 +922,14 @@ class DragConstraints:
             deformable_vertices=deformable_vertices,
         )
         if not result.converged:
+            if require_converged:
+                from open_garden_planner.core.operations import OperationRefused
+
+                raise OperationRefused(
+                    "not_feasible",
+                    "This constraint value cannot be satisfied with the existing "
+                    "constraints or locked items.",
+                )
             # Never commit moves from a non-converged solve (e.g. an edit that
             # conflicts with or collapses an ANGLE constraint, #1127).
             return [], []

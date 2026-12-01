@@ -3885,9 +3885,11 @@ class CanvasView(QGraphicsView):
         self,
         extra_pinned: set | None = None,
         scope_ids: set | None = None,
+        *,
+        require_converged: bool = False,
     ) -> tuple[list[tuple[QGraphicsItem, QPointF, QPointF]], list[tuple[QGraphicsItem, int, QPointF, QPointF]]]:
         return self._drag_constraints._compute_constraint_solve_moves(
-            extra_pinned, scope_ids=scope_ids
+            extra_pinned, scope_ids=scope_ids, require_converged=require_converged
         )
 
     def _delete_selected_items(self) -> None:

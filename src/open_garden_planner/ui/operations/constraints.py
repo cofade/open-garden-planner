@@ -1312,7 +1312,7 @@ def edit_constraint_value(ctx: OpContext, *, constraint_id: str, value: float) -
     constraint.target_distance = new_value
     try:
         item_moves, vertex_moves = view._compute_constraint_solve_moves(
-            extra_pinned=extra_pinned, scope_ids=scope_ids
+            extra_pinned=extra_pinned, scope_ids=scope_ids, require_converged=True
         )
     finally:
         constraint.target_distance = old_value  # the command sets it

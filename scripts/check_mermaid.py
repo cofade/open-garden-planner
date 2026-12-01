@@ -32,6 +32,17 @@ _SEQ_BLOCK_OPEN = re.compile(
     r"^(?:alt|opt|loop|par|rect|critical|break|box)\b"
 )
 _SEQ_BLOCK_MID = re.compile(r"^(?:else|and|option)\b")
+_SEQ_KEYWORD_STMT = re.compile(
+    r"^(?:participant\s+\S|actor\s+\S|create\s+(?:participant|actor)\s+\S"
+    r"|destroy\s+\S|activate\s+\S|deactivate\s+\S|autonumber\b"
+    r"|title(?:\s*:|\s+\S)|accTitle\s*:|accDescr\s*:|accDescr\s*\{"
+    r"|link\s+\S|links\s+\S|properties\s+\S|details\s+\S)",
+    re.IGNORECASE,
+)
+_SEQ_NOTE_STMT = re.compile(r"^Note\s+(?:right of|left of|over)\s+.+?:", re.IGNORECASE)
+_SEQ_MSG_STMT = re.compile(
+    r"^[^:\s][^:]*?(?:<<-->>|<<->>|-->>|->>|-->|->|--x|-x|--\)|-\))[+-]?\s*[^:\s][^:]*?:"
+)
 _HTML_ENTITY = re.compile(r"&[A-Za-z]+;|#\d+;|#x[0-9A-Fa-f]+;")
 # Flowchart node shapes with unquoted labels (first char inside delimiter is not '"')
 _UNQUOTED_STADIUM = re.compile(r"\b[A-Za-z_][\w-]*\(\[([^\"\]][^\]]*)\]\)")
@@ -118,6 +129,14 @@ def check_block(path: Path, start_line: int, body: list[tuple[int, str]]) -> lis
                     depth -= 1
             elif stripped.startswith("Note ") and ":" not in stripped:
                 errors.append(MermaidError(path, ln, "Note statement missing ':'"))
+            elif not (
+                _SEQ_KEYWORD_STMT.match(stripped)
+                or _SEQ_NOTE_STMT.match(stripped)
+                or _SEQ_MSG_STMT.match(stripped)
+            ):
+                errors.append(
+                    MermaidError(path, ln, f"unrecognized sequenceDiagram statement: {stripped!r}")
+                )
         elif is_flowchart:
             if stripped.startswith("subgraph ") or stripped == "subgraph":
                 depth += 1
@@ -130,10 +149,11 @@ def check_block(path: Path, start_line: int, body: list[tuple[int, str]]) -> lis
             delim_err = _check_flowchart_delimiters(stripped)
             if delim_err is not None:
                 errors.append(MermaidError(path, ln, delim_err))
-            # Check for dangling edge arrows with missing source or target node.
-            edge_err = _check_flowchart_edges(stripped)
-            if edge_err is not None:
-                errors.append(MermaidError(path, ln, edge_err))
+            # Check each ';'-separated statement for dangling edge arrows.
+            for stmt in _split_flowchart_statements(stripped):
+                edge_err = _check_flowchart_edges(stmt)
+                if edge_err is not None:
+                    errors.append(MermaidError(path, ln, edge_err))
             # Check unquoted node labels containing parser-significant characters
             for pattern, kind in (
                 (_UNQUOTED_STADIUM, "stadium ([...])"),
@@ -189,6 +209,28 @@ def _check_flowchart_delimiters(line: str) -> str | None:
     if stack:
         return f"unterminated delimiter {stack[-1]!r} in flowchart statement"
     return None
+
+
+def _split_flowchart_statements(line: str) -> list[str]:
+    """Split a flowchart line on ';' outside double quotes."""
+    parts: list[str] = []
+    buf: list[str] = []
+    in_quote = False
+    for ch in line:
+        if ch == '"':
+            in_quote = not in_quote
+            buf.append(ch)
+        elif ch == ";" and not in_quote:
+            part = "".join(buf).strip()
+            if part:
+                parts.append(part)
+            buf = []
+        else:
+            buf.append(ch)
+    tail = "".join(buf).strip()
+    if tail:
+        parts.append(tail)
+    return parts
 
 
 def _check_flowchart_edges(line: str) -> str | None:

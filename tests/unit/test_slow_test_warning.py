@@ -545,14 +545,14 @@ def _impure_warm_hooks_in_tree(tree: object, rel: str) -> list[str]:
     def _matches_prefix(dotted: str, prefixes: tuple[str, ...]) -> bool:
         return any(dotted == f or dotted.startswith(f + ".") for f in prefixes)
 
-    def _resolve_target(node: ast.expr) -> str:
+    def _resolve_target(node: ast.expr, aliases: dict[str, str]) -> str:
         parts: list[str] = []
         cur: ast.expr = node
         while isinstance(cur, ast.Attribute):
             parts.append(cur.attr)
             cur = cur.value
         if isinstance(cur, ast.Name):
-            parts.append(module_aliases.get(cur.id, cur.id))
+            parts.append(aliases.get(cur.id, cur.id))
             parts.reverse()
             return ".".join(parts)
         return ""
@@ -561,6 +561,16 @@ def _impure_warm_hooks_in_tree(tree: object, rel: str) -> list[str]:
     for fn_name in sorted(_reachable_local_functions({"warm_shared_caches"}, local_calls)):
         fn = funcs[fn_name]
         assert isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef))
+        local_aliases = dict(module_aliases)
+        for sub in ast.walk(fn):
+            if isinstance(sub, ast.Import):
+                for alias in sub.names:
+                    local = alias.asname or alias.name.split(".")[0]
+                    local_aliases[local] = alias.name
+            elif isinstance(sub, ast.ImportFrom) and sub.module:
+                for alias in sub.names:
+                    local = alias.asname or alias.name
+                    local_aliases[local] = f"{sub.module}.{alias.name}"
         for sub in ast.walk(fn):
             if isinstance(sub, ast.Import):
                 for alias in sub.names:
@@ -570,7 +580,7 @@ def _impure_warm_hooks_in_tree(tree: object, rel: str) -> list[str]:
                 if _matches_prefix(sub.module, forbidden_imports):
                     offenders.append(f"{rel}:{sub.lineno}: forbidden import from {sub.module!r}")
             elif isinstance(sub, ast.Call):
-                resolved = _resolve_target(sub.func)
+                resolved = _resolve_target(sub.func, local_aliases)
                 leaf = resolved.rsplit(".", 1)[-1] if resolved else ""
                 if leaf in forbidden_calls or _matches_prefix(resolved, forbidden_call_modules):
                     offenders.append(f"{rel}:{sub.lineno}: forbidden call {resolved or leaf}()")
@@ -627,6 +637,14 @@ def test_shared_cache_and_purity_guards_follow_local_helpers() -> None:
     assert len(aliased) == 2
     assert any("QPushButton" in msg for msg in aliased)
     assert any("requests.get" in msg for msg in aliased)
+
+    local_alias_tree = ast.parse(
+        "def warm_shared_caches():\n"
+        "    import requests as req\n"
+        "    req.get('https://example.invalid')\n"
+    )
+    local_aliased = _impure_warm_hooks_in_tree(local_alias_tree, "tests/test_local.py")
+    assert len(local_aliased) == 1 and "requests.get" in local_aliased[0]
 
 
 def test_slow_ok_ceiling_handles_none_and_huge_int_without_raising() -> None:

@@ -968,16 +968,18 @@ def test_edit_constraint_refuses_move_that_collapses_angle_ray(ctx: OpContext) -
         ctx, constraint_type="HORIZONTAL_DISTANCE",
         a_item_id=d, b_item_id=a, value=100.02,
     )["constraint_id"]
-    a_item = ctx.scene.find_item_by_id(uuid.UUID(a))
-    assert a_item is not None
-    a_pos_before = (a_item.pos().x(), a_item.pos().y())
+    before = _state(ctx)
+    depth_before = ctx.command_manager.undo_depth
 
     # Edit H-dist from 100.02 to 100.00 -> solver must NOT report convergence on a
-    # collapsed 0-length ANGLE ray, and edit_constraint_value must NOT commit a move
-    # that collapses A onto B.
-    res = ops.edit_constraint_value(ctx, constraint_id=hdist_id, value=100.0)
-    assert res["moved_item_ids"] == []
-    assert (a_item.pos().x(), a_item.pos().y()) == a_pos_before
+    # collapsed 0-length ANGLE ray, and edit_constraint_value must refuse cleanly,
+    # leaving target distance, geometry, and undo depth all unchanged.
+    with pytest.raises(OperationRefused) as exc:
+        ops.edit_constraint_value(ctx, constraint_id=hdist_id, value=100.0)
+    assert exc.value.code == "not_feasible"
+    assert ctx.scene.constraint_graph.constraints[uuid.UUID(hdist_id)].target_distance == pytest.approx(100.02)
+    assert _state(ctx) == before
+    assert ctx.command_manager.undo_depth == depth_before
 
 
 def test_angle_tool_accepts_distinct_anchor_types_and_warns_on_infeasible(
