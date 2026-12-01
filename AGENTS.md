@@ -279,8 +279,9 @@ Full how-to (step-by-step, `.ts` format, recompile command): see `docs/08-crossc
   - 3D Model reuse (#531, ADR-069 addendum): a regrown part loads new buffers into the
     geometry object its live Model already has (`BufferGeometry.reload`); never a new
     geometry object on a live Model. Cache releases count `Quick3DSink.items_retired`.
-    Plant seasons and the lawn colour hold: ADR-069 addendum 2 (`host.season_payload`, #598);
-    a recorded tour sets `hold_season = False`.
+    Plant seasons cross as ids + one float64 buffer (`host.season_payload`, #598, ADR-064,
+    §8.29). A lawn's colour holds while the date changes (ADR-069 addendum 2); a recorded
+    tour sets `hold_season = False`.
   - 3D rest/release/move frames (#1014/#1015/#1020, ADR-060 L6a, ADR-069 add. 3): one
     `Workspace.at_rest()` rule, one `EngineSink.items_retired` release counter
     (`RecordingSink` uses `core.scene3d.model_reuse_key`), scene residuals mapped into
