@@ -36,6 +36,9 @@ PLANTS_CSV = (
     '"BBBB","","Bbb bbb L.","","","","",""\n'
     '"AAAA","SYNO","Syn onym L.","","","","",""\n'
     '"BBBB","SYNO","Syn onym Mill.","","","","",""\n'
+    # the rows the importer's apple override is verified against
+    '"MAPU","","Malus pumila Mill.","paradise apple","Rosaceae","Perennial","Tree","L48 (I)"\n'
+    '"MAPU","MADO4","Malus domestica auct. non Borkh.","","","","",""\n'
     # two accepted rows with the same name but different symbols: a homonym
     '"HOM1","","Hom onym Scop.","","","","",""\n'
     '"HOM2","","Hom onym L.","","","","",""\n'
@@ -58,11 +61,11 @@ def imp() -> ModuleType:
     return mod
 
 
-def test_normalize_name_strips_authors_and_keeps_rank_and_hybrid(imp: ModuleType) -> None:
+def test_normalize_name_strips_authors_and_the_hybrid_sign_and_keeps_rank(imp: ModuleType) -> None:
     n = imp.normalize_name
     assert n("Olea europaea L.") == "olea europaea"
-    assert n("Citrus × paradisi Macfad.") == "citrus x paradisi"
-    assert n("Citrus x paradisi") == "citrus x paradisi"
+    assert n("Citrus × paradisi Macfad.") == "citrus paradisi"
+    assert n("Citrus x paradisi") == "citrus paradisi"
     assert n("Brassica oleracea L. var. capitata L.") == "brassica oleracea var. capitata"
     assert n("Solanum lycopersicum L. var. cerasiforme (Dunal) A. Gray") == (
         "solanum lycopersicum var. cerasiforme")
@@ -184,8 +187,6 @@ def test_a_variety_never_collapses_onto_its_species(imp: ModuleType) -> None:
     assert plants["solanum lycopersicum"]["symbol"] == "SOLY2"
     assert plants["solanum lycopersicum var. cerasiforme"]["symbol"] == "SOLYL"
     assert plants["brassica oleracea var. capitata"]["symbol"] == "BRCAC"
-    # the bare species of a record that only has a variety in the file stays unmatched
-    assert "brassica oleracea" not in plants
 
 
 def test_a_misapplied_synonym_does_not_steal_the_species(imp: ModuleType) -> None:
@@ -214,6 +215,12 @@ def test_check_mode_fails_on_drift_and_never_writes(imp: ModuleType, tmp_path: P
     assert imp.main([*base, "--check"]) == 0  # in step now
 
 
+def test_a_fixture_with_only_a_variety_row_has_no_bare_species_row(imp: ModuleType) -> None:
+    # fixture-only: this checklist lists Brassica oleracea only as a variety, so the bare
+    # species has no row here (the real checklist has its own; nothing is asserted about it)
+    assert "brassica oleracea" not in imp.parse_plants(PLANTS_CSV)
+
+
 def test_the_species_takes_its_own_symbol_not_an_excluded_subspecies(imp: ModuleType) -> None:
     csv = (
         '"Symbol","Synonym Symbol","Scientific Name with Author","Common Name","Family"\n'
@@ -229,3 +236,145 @@ def test_the_shipped_parsnip_carries_the_species_symbol(imp: ModuleType) -> None
     records = json.loads(imp.SPECIES_JSON.read_text(encoding="utf-8"))["plants"]
     parsnip = next(r for r in records if r["scientific_name"] == "Pastinaca sativa")
     assert parsnip["usda_symbol"] == "PASA2"
+
+
+HYBRID_CSV = (
+    '"Symbol","Synonym Symbol","Scientific Name with Author","Common Name","Family"\n'
+    '"FRAN","","Fragaria ×ananassa Duchesne ex Rozier (pro sp.)","strawberry","Rosaceae"\n'
+    '"CIPA","","Citrus × paradisi Macfad.","grapefruit","Rutaceae"\n'
+    '"MEPI","","Mentha x piperita L.","peppermint","Lamiaceae"\n'
+    '"FRVE","","Fragaria vesca L.","woodland strawberry","Rosaceae"\n'
+)
+
+
+@pytest.mark.parametrize("name", [
+    "Fragaria ananassa", "Fragaria ×ananassa", "Fragaria × ananassa",
+    "Fragaria x ananassa", "Fragaria ×ananassa Duchesne ex Rozier (pro sp.)",
+])
+def test_a_hybrid_name_matches_with_and_without_its_sign(imp: ModuleType, name: str) -> None:
+    plants = imp.parse_plants(HYBRID_CSV)
+    assert plants[imp.normalize_name(name)]["symbol"] == "FRAN"
+
+
+def test_hybrid_sign_forms_match_for_the_other_hybrids(imp: ModuleType) -> None:
+    plants = imp.parse_plants(HYBRID_CSV)
+    for name in ("Citrus paradisi", "Citrus x paradisi", "Citrus ×paradisi"):
+        assert plants[imp.normalize_name(name)]["symbol"] == "CIPA"
+    for name in ("Mentha piperita", "Mentha × piperita", "Mentha ×piperita"):
+        assert plants[imp.normalize_name(name)]["symbol"] == "MEPI"
+
+
+def test_dropping_the_hybrid_sign_never_merges_two_different_species(imp: ModuleType) -> None:
+    plants = imp.parse_plants(HYBRID_CSV)
+    assert imp.normalize_name("Fragaria ×ananassa") != imp.normalize_name("Fragaria vesca")
+    assert plants[imp.normalize_name("Fragaria vesca")]["symbol"] == "FRVE"
+    assert imp.normalize_name("Fragaria chiloensis") not in plants
+    # a different genus with the same epithet is a different taxon
+    assert imp.normalize_name("Duchesnea ananassa") not in plants
+    # the sign never swallows the rank rules
+    assert imp.normalize_name("Rosa ×alba L. var. suaveolens") == "rosa alba var. suaveolens"
+
+
+def test_an_excluded_row_is_an_accepted_row(imp: ModuleType) -> None:
+    # USDA's [excluded] marks a taxon outside the database's geographic scope, not an
+    # invalid name: where it is the only accepted row, its symbol is the right one
+    csv = (
+        '"Symbol","Synonym Symbol","Scientific Name with Author","Common Name","Family"\n'
+        '"CACH30","","Capsicum chinense Jacq. [excluded]","habanero","Solanaceae"\n'
+        '"RUFR80","","Rubus fruticosus L. [excluded]","blackberry","Rosaceae"\n'
+    )
+    plants = imp.parse_plants(csv)
+    assert plants["capsicum chinense"]["symbol"] == "CACH30"
+    assert plants["rubus fruticosus"]["symbol"] == "RUFR80"
+
+
+def _species_file(imp: ModuleType, tmp_path: Path, records: list[dict]) -> Path:
+    species = tmp_path / "species.json"
+    species.write_bytes(imp.dumps({"plants": records}).encode("utf-8"))
+    return species
+
+
+def test_an_unmatched_record_loses_its_import_owned_keys(imp: ModuleType, tmp_path: Path) -> None:
+    stale = {"scientific_name": "Unlisted plant", "common_name": "X", "usda_symbol": "HAND",
+             "usda_native_status": "L48 (N)", "family": "Kept"}
+    species = _species_file(imp, tmp_path, [
+        {"scientific_name": "Olea europaea", "common_name": "Olive", "usda_symbol": "OLEU"},
+        stale,
+    ])
+    csv_path = tmp_path / "plants.csv"
+    csv_path.write_text(PLANTS_CSV, encoding="utf-8")
+    base = ["--plants-csv", str(csv_path), "--species-json", str(species)]
+    before = species.read_bytes()
+    assert imp.main([*base, "--check"]) == 1  # a hand-set symbol is drift
+    assert species.read_bytes() == before
+    assert imp.main([*base, "--write"]) == 0
+    records = json.loads(species.read_text(encoding="utf-8"))["plants"]
+    assert records[0]["usda_symbol"] == "OLEU"  # the matched record is untouched
+    assert "usda_symbol" not in records[1]
+    assert "usda_native_status" not in records[1]
+    assert records[1]["family"] == "Kept"  # only import-owned keys go
+    assert imp.main([*base, "--check"]) == 0
+
+
+MALUS_CSV = (
+    '"Symbol","Synonym Symbol","Scientific Name with Author","Common Name","Family"\n'
+    '"MAPU","","Malus pumila Mill.","paradise apple","Rosaceae"\n'
+    '"MAPU","MADO4","Malus domestica auct. non Borkh.","",""\n'
+    '"ZIZI","","Ziziphus jujuba Mill.","jujube","Rhamnaceae"\n'
+    '"ZIMA","","Ziziphus mauritiana Lam.","Indian jujube","Rhamnaceae"\n'
+    '"ZIMA","ZIJU","Ziziphus jujuba (L.) Lam., non Mill.","",""\n'
+)
+
+
+def test_overrides_hold_exactly_the_documented_apple(imp: ModuleType) -> None:
+    assert set(imp.OVERRIDES) == {"malus domestica"}
+    assert imp.OVERRIDES["malus domestica"][0] == "MAPU"
+    assert "Malus pumila" in imp.OVERRIDES["malus domestica"][1]
+    assert set(imp.OVERRIDE_EVIDENCE) == set(imp.OVERRIDES)
+
+
+def test_the_apple_override_is_applied(imp: ModuleType) -> None:
+    plants = imp.parse_plants(MALUS_CSV, overrides=imp.OVERRIDES)
+    assert plants["malus domestica"]["symbol"] == "MAPU"
+    assert plants["malus pumila"]["symbol"] == "MAPU"
+    # without the table the misapplied synonym stays unmatched
+    assert "malus domestica" not in imp.parse_plants(MALUS_CSV)
+
+
+def test_the_override_does_not_loosen_the_general_auct_rule(imp: ModuleType) -> None:
+    plants = imp.parse_plants(MALUS_CSV, overrides=imp.OVERRIDES)
+    assert plants["ziziphus jujuba"]["symbol"] == "ZIZI"
+    assert plants["ziziphus mauritiana"]["symbol"] == "ZIMA"
+
+
+@pytest.mark.parametrize("csv_text", [
+    # the synonym row is missing
+    MALUS_CSV.replace('"MAPU","MADO4","Malus domestica auct. non Borkh.","",""\n', ""),
+    # the symbol is missing
+    MALUS_CSV.replace('"MAPU","","Malus pumila Mill.","paradise apple","Rosaceae"\n', "")
+        .replace('"MAPU","MADO4"', '"MAPX","MADO4"'),
+    # the synonym row names another symbol
+    MALUS_CSV.replace('"MAPU","MADO4"', '"MAPU","MADO9"'),
+])
+def test_override_verification_fails_without_its_rows(imp: ModuleType, csv_text: str) -> None:
+    with pytest.raises(imp.OverrideError, match="MAPU"):
+        imp.parse_plants(csv_text, overrides=imp.OVERRIDES)
+
+
+def test_main_refuses_when_the_override_cannot_be_verified(
+        imp: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    species = _species_file(imp, tmp_path, [{"scientific_name": "Malus domestica"}])
+    good, bad = tmp_path / "good.csv", tmp_path / "bad.csv"
+    good.write_text(MALUS_CSV, encoding="utf-8")
+    bad.write_text(MALUS_CSV.replace('"MAPU","MADO4","Malus domestica auct. non Borkh.","",""\n', ""),
+                   encoding="utf-8")
+    base = ["--species-json", str(species)]
+    before = species.read_bytes()
+    for flag in ("--check", "--write"):
+        assert imp.main([*base, "--plants-csv", str(bad), flag]) == 2
+        assert "MADO4" in capsys.readouterr().err
+        assert species.read_bytes() == before
+    assert imp.main([*base, "--plants-csv", str(good), "--check"]) == 1  # symbol to add
+    assert imp.main([*base, "--plants-csv", str(good), "--write"]) == 0
+    assert json.loads(species.read_text(encoding="utf-8"))["plants"][0]["usda_symbol"] == "MAPU"
+    assert imp.main([*base, "--plants-csv", str(good), "--check"]) == 0
