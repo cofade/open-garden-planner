@@ -266,7 +266,7 @@ Full how-to (step-by-step, `.ts` format, recompile command): see `docs/08-crossc
 
 - The issue tracker is the only work list. Read the issue and the roadmap's
   "Current work" section, then `git status` and `git log --oneline -20`.
-- Current release: **v1.46.0** (2026-12-01). No roadmap phase is active.
+- Current release: **v1.47.0** (2026-12-01). No roadmap phase is active.
   See the roadmap's Current work table and the open issues.
 - Open follow-ups: #1061 (3D backlog smells, `priority: high`), #804 (a year lapse;
   a recorded tour costs ~11-17 MB a date), #855 (open-frame path cost at a grazing
@@ -274,7 +274,11 @@ Full how-to (step-by-step, `.ts` format, recompile command): see `docs/08-crossc
   wait on #806 (eye-level night), #809, #831 (pane AO) and #1012 (`aoBias` swim).
 - Live decisions that constrain the next change:
   - Agent parity (epic #810, ADR-084): P1 #812-#816 shipped in v1.45.0, P2
-    #817/#832/#818-#820 in v1.46.0; next P3 #821, #833, #822, #834, #823.
+    #817/#832/#818-#820 in v1.46.0, P3 #821/#833/#822/#834/#823 in v1.47.0; next P4
+    (#824, #835, #825), then P5 (#826). P3 rules: the GUI never shows `str(refused)`
+    (guard `tests/unit/test_gui_refusal_messages.py`, §8.19); a new path-revealing tool sits
+    behind the token; a path a tool takes resolves against the plan folder
+    (`resolve_plan_relative`); no private fallback contexts.
   - 3D Model reuse (#531, ADR-069 addendum): a regrown part loads new buffers into the
     geometry object its live Model already has (`BufferGeometry.reload`); never a new
     geometry object on a live Model. Cache releases count `Quick3DSink.items_retired`.
