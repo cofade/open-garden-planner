@@ -40,3 +40,18 @@ def retain_worker_until_finished(worker: QThread) -> None:
     if not worker.isRunning():
         _RETIRING_WORKERS.discard(worker)
 
+
+def drain_retiring_workers(timeout_ms: int = 3000) -> None:
+    """Wait for retained background QThreads before QApplication teardown (#1116, #1072).
+
+    Prevents a still-running QThread from outliving QApplication and hitting a
+    native SIGSEGV / 0xC0000005 during process exit.
+    """
+    for worker in list(_RETIRING_WORKERS):
+        try:
+            if worker.isRunning():
+                worker.wait(timeout_ms)
+        except RuntimeError:
+            pass
+        _RETIRING_WORKERS.discard(worker)
+

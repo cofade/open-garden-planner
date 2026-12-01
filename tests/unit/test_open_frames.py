@@ -922,3 +922,9 @@ def test_the_module_keeps_its_names_by_enum_name_and_qt_free() -> None:
     assert all(isinstance(name, str) for name in OPEN_FRAME_TYPE_NAMES)
     source = Path(object_height.__file__).read_text(encoding="utf-8")
     assert "import PyQt6" not in source and "from PyQt6" not in source
+
+
+def warm_shared_caches() -> None:
+    """Fill this module's shared caches before the first test of a budgeted run (#1092)."""
+    _script()
+    _prism_shares()

@@ -321,11 +321,10 @@ def test_replace_conflicting_replaces_them_in_one_step(ctx: OpContext, name: str
     assert _state(ctx) == before, "one undo restores the replaced constraints"
 
 
-def test_a_failed_conflict_scan_refuses_the_agent_but_not_the_gui(
+def test_a_failed_conflict_scan_refuses_both_agent_and_gui(
     ctx: OpContext, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The agent has no dialog to fall back on: a scan that raises refuses
-    (``conflict_scan_failed``), nothing changes. The GUI keeps its fail-open scan."""
+    """A conflict scan that raises fails closed for both agent and GUI (#1127)."""
     a = _rect(ctx, 500.0, 500.0)
     b = _rect(ctx, 900.0, 500.0)
     c = _rect(ctx, 500.0, 900.0)
@@ -341,8 +340,6 @@ def test_a_failed_conflict_scan_refuses_the_agent_but_not_the_gui(
         ops.add_constraint(ctx, **args)
     assert refused.value.code == "conflict_scan_failed"
     assert _state(ctx) == before and ctx.command_manager.undo_depth == depth
-    # Both ways of locking a position fail closed for the agent (add_constraint FIXED and
-    # lock_object_position run one gate), while the GUI menu's lock_item stays fail-open.
     for call in (lambda: ops.add_constraint(ctx, constraint_type="FIXED", a_item_id=a),
                  lambda: ops.lock_object_position(ctx, item_id=a)):
         with pytest.raises(OperationRefused) as refused:
@@ -355,8 +352,15 @@ def test_a_failed_conflict_scan_refuses_the_agent_but_not_the_gui(
     anchor_a = resolve_anchor(ctx, a, "CENTER", 0, "a")
     anchor_c = resolve_anchor(ctx, c, "CENTER", 0, "b")
     assert isinstance(anchor_a, AnchorPoint)
-    ops.apply_constraint(ctx, constraint_type=ConstraintType.VERTICAL, a=anchor_a, b=anchor_c)
-    assert ctx.command_manager.undo_depth == depth + 1
+    with pytest.raises(OperationRefused) as refused:
+        ops.apply_constraint(ctx, constraint_type=ConstraintType.VERTICAL, a=anchor_a, b=anchor_c)
+    assert refused.value.code == "conflict_scan_failed"
+    assert _state(ctx) == before and ctx.command_manager.undo_depth == depth
+    item_a = ctx.scene.find_item_by_id(uuid.UUID(a))
+    with pytest.raises(OperationRefused) as refused:
+        ops.lock_item(ctx, item=item_a)
+    assert refused.value.code == "conflict_scan_failed"
+    assert _state(ctx) == before and ctx.command_manager.undo_depth == depth
 
 
 # --------------------------------------------------------------------------- refusals
@@ -415,7 +419,7 @@ def _refusal_cases(ctx: OpContext, case: str) -> tuple[Any, dict[str, Any], str]
             "not_a_circle"
     if case == "equal_same_edge":
         return add, {"constraint_type": "EQUAL", "a_item_id": a, "a_anchor_type": "EDGE_TOP",
-                     "b_item_id": a, "b_anchor_type": "EDGE_LEFT"}, "same_edge"
+                     "b_item_id": a, "b_anchor_type": "EDGE_TOP"}, "same_edge"
     if case == "parallel_adjacent":
         poly = _polygon(ctx, [(100, 1000), (400, 1000), (350, 1250), (100, 1250)])
         return add, {"constraint_type": "PARALLEL", "a_item_id": poly,
@@ -648,13 +652,115 @@ def test_list_constraints_reports_the_panels_satisfied_flag(ctx: OpContext) -> N
         constraint = graph.constraints[uuid.UUID(row["constraint_id"])]
         assert row["satisfied"] is panel._is_satisfied(constraint)
     assert listed[0]["satisfied"] is True
-    # Known debt (ADR-084 addendum, #819): the shared test has no symmetry branch and
-    # compares the anchors' distance with the AXIS coordinate, so a symmetry that holds
-    # is reported unsatisfied, in the panel and to the agent alike. Pinned, not fixed.
+    # #1126: SYMMETRY_VERTICAL now has its own satisfaction branch matching dimension_lines.py.
     assert listed[1]["constraint_type"] == "SYMMETRY_VERTICAL"
-    assert listed[1]["satisfied"] is False
+    assert listed[1]["satisfied"] is True
     only_c = ops.list_constraints(ctx, item_id=c)["constraints"]
     assert [x["constraint_type"] for x in only_c] == ["SYMMETRY_VERTICAL"]
+
+
+def test_symmetry_satisfaction_reports_true_when_symmetric_and_false_when_broken(
+    ctx: OpContext,
+) -> None:
+    """#1126: both SYMMETRY_HORIZONTAL and SYMMETRY_VERTICAL reflect real geometry."""
+    from open_garden_planner.ui.constraint_presentation import constraint_satisfied
+
+    a = _rect(ctx, 200.0, 400.0)
+    b = _rect(ctx, 600.0, 400.0)
+    res_v = ops.add_constraint(ctx, constraint_type="SYMMETRY_VERTICAL", a_item_id=a, b_item_id=b)
+    cid_v = uuid.UUID(res_v["constraint_id"])
+    assert constraint_satisfied(ctx.scene, ctx.scene.constraint_graph.constraints[cid_v]) is True
+
+    # Move item b off-symmetry (y shifted by 50 cm) -> must become unsatisfied.
+    item_b = ctx.scene.find_item_by_id(uuid.UUID(b))
+    item_b.moveBy(0.0, 50.0)
+    assert constraint_satisfied(ctx.scene, ctx.scene.constraint_graph.constraints[cid_v]) is False
+
+    c = _rect(ctx, 300.0, 200.0)
+    d = _rect(ctx, 300.0, 600.0)
+    res_h = ops.add_constraint(ctx, constraint_type="SYMMETRY_HORIZONTAL", a_item_id=c, b_item_id=d)
+    cid_h = uuid.UUID(res_h["constraint_id"])
+    assert constraint_satisfied(ctx.scene, ctx.scene.constraint_graph.constraints[cid_h]) is True
+    item_d = ctx.scene.find_item_by_id(uuid.UUID(d))
+    item_d.moveBy(50.0, 0.0)
+    assert constraint_satisfied(ctx.scene, ctx.scene.constraint_graph.constraints[cid_h]) is False
+
+
+def test_angle_with_three_locked_objects_and_with_horizontal_reports_conflict(
+    ctx: OpContext,
+) -> None:
+    """#1127: ANGLE runs feasibility against locked objects and HORIZONTAL conflicts."""
+    a = _rect(ctx, 200.0, 500.0)
+    b = _rect(ctx, 500.0, 500.0)
+    c = _rect(ctx, 800.0, 500.0)
+    lock_a = ops.lock_object_position(ctx, item_id=a)["constraint_id"]
+    lock_b = ops.lock_object_position(ctx, item_id=b)["constraint_id"]
+    lock_c = ops.lock_object_position(ctx, item_id=c)["constraint_id"]
+    before = _state(ctx)
+    with pytest.raises(ops.ConstraintConflict) as conflict:
+        ops.add_constraint(
+            ctx, constraint_type="ANGLE", a_item_id=a, b_item_id=b, c_item_id=c, value=90.0
+        )
+    assert {str(cid) for cid in conflict.value.conflict_ids} <= {lock_a, lock_b, lock_c}
+    assert conflict.value.conflict_ids
+    assert _state(ctx) == before
+
+    # Replace the three locks with HORIZONTAL(a, b) + HORIZONTAL(b, c): ANGLE(90) must conflict.
+    ops.remove_constraints(ctx, constraint_ids=[lock_a, lock_b, lock_c])
+    h1 = ops.add_constraint(ctx, constraint_type="HORIZONTAL", a_item_id=a, b_item_id=b)["constraint_id"]
+    h2 = ops.add_constraint(ctx, constraint_type="HORIZONTAL", a_item_id=b, b_item_id=c)["constraint_id"]
+    before_h = _state(ctx)
+    with pytest.raises(ops.ConstraintConflict) as h_conflict:
+        ops.add_constraint(
+            ctx, constraint_type="ANGLE", a_item_id=a, b_item_id=b, c_item_id=c, value=90.0
+        )
+    assert {str(cid) for cid in h_conflict.value.conflict_ids} <= {h1, h2}
+    assert h_conflict.value.conflict_ids
+    assert _state(ctx) == before_h
+
+
+def test_equal_allows_distinct_edges_of_same_rectangle(ctx: OpContext) -> None:
+    """#1127: EQUAL compares full anchors, so EDGE_TOP and EDGE_LEFT of one rectangle are distinct."""
+    a = _rect(ctx, 400.0, 400.0, w=160.0, h=80.0)
+    res = ops.add_constraint(
+        ctx, constraint_type="EQUAL",
+        a_item_id=a, a_anchor_type="EDGE_TOP",
+        b_item_id=a, b_anchor_type="EDGE_LEFT",
+    )
+    assert res["constraint_type"] == "EQUAL"
+    item = ctx.scene.find_item_by_id(uuid.UUID(a))
+    assert item.rect().width() == pytest.approx(item.rect().height(), abs=0.1)
+
+
+def test_lock_context_menu_disabled_on_locked_layer(ctx: OpContext) -> None:
+    """#1128: build_lock_context_menu uses CanvasScene.is_layer_locked and disables on locked layer."""
+    from PyQt6.QtWidgets import QMenu
+
+    a = _rect(ctx, 400.0, 400.0)
+    item = ctx.scene.find_item_by_id(uuid.UUID(a))
+    active_layer = ctx.scene.active_layer
+    assert active_layer is not None
+    item.layer_id = active_layer.id
+    layer_id = item.layer_id
+    assert ctx.scene.is_layer_locked(layer_id) is False
+    assert ctx.scene.is_layer_locked(None) is False
+
+    menu_unlocked = QMenu()
+    act_unlocked = item.build_lock_context_menu(menu_unlocked)
+    assert act_unlocked is not None and act_unlocked.isEnabled() is True
+
+    ctx.scene.update_layer_lock(layer_id, True)
+    assert ctx.scene.is_layer_locked(layer_id) is True
+
+    menu_locked = QMenu()
+    act_locked = item.build_lock_context_menu(menu_locked)
+    assert act_locked is not None and act_locked.isEnabled() is False
+
+    # Even programmatic dispatch refuses while the layer is locked.
+    depth = ctx.command_manager.undo_depth
+    assert item.dispatch_lock_action(act_locked, act_locked) is True
+    assert item.is_position_locked() is False
+    assert ctx.command_manager.undo_depth == depth
 
 
 # --------------------------------------------------------------------------- curves

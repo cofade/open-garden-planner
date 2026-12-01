@@ -67,6 +67,8 @@ OK_MARKER = "slow_ok"
 BUDGET_OPTION = "--duration-budget"
 #: The ``user_properties`` key that tells the controller a test carries ``slow_ok``.
 OK_PROPERTY = "slow_ok_reason"
+#: Optional upper bound (seconds) on ``slow_ok(reason=..., ceiling=N)`` (#1092).
+CEILING_PROPERTY = "slow_ok_ceiling"
 #: A reason shorter than this ("slow") does not say why the test cannot be faster.
 MIN_REASON_WORDS = 4
 #: A test module's function that fills the per-process caches its tests share.
@@ -212,6 +214,32 @@ def ok_reasons(item: pytest.Item) -> list[str]:
     return [_marker_reason(marker) for marker in item.iter_markers(OK_MARKER)]
 
 
+def ceiling_problem(value: object) -> str | None:
+    """Why a ``slow_ok(..., ceiling=...)`` value is invalid, or None when valid (#1092)."""
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return f"has invalid ceiling {value!r} (must be a finite positive number of seconds)"
+    number = float(value)
+    if not math.isfinite(number) or number <= 0:
+        return f"has invalid ceiling {value!r} (must be a finite positive number of seconds)"
+    return None
+
+
+def ok_ceiling(item: pytest.Item) -> float | None:
+    """The ceiling of the test's closest ``slow_ok`` marker, or None if unset (#1092)."""
+    marker = item.get_closest_marker(OK_MARKER)
+    if marker is None or "ceiling" not in marker.kwargs:
+        return None
+    raw = marker.kwargs["ceiling"]
+    return float(raw) if ceiling_problem(raw) is None else None
+
+
+def ok_ceilings(item: pytest.Item) -> list[object]:
+    """Every ``ceiling`` keyword passed to any ``slow_ok`` marker on ``item``."""
+    return [marker.kwargs["ceiling"] for marker in item.iter_markers(OK_MARKER) if "ceiling" in marker.kwargs]
+
+
 def reason_problem(reason: str) -> str | None:
     """Why a ``slow_ok`` reason is not one, or None when it is."""
     if not reason.strip():
@@ -254,9 +282,10 @@ class SlowTestWarning:
         self.budget = budget
         self.slow: list[tuple[str, float, float]] = []
         self.over_budget: list[tuple[str, float]] = []
+        self._ceilings: dict[str, float] = {}
         self.warm_ups: list[tuple[str, float]] = []
         self.bad_warm_reasons: list[str] = []
-        self._running: dict[str, tuple[float, float, bool]] = {}
+        self._running: dict[str, tuple[float, float, bool, float | None]] = {}
 
     @pytest.hookimpl(wrapper=True)
     def pytest_make_collect_report(
@@ -274,6 +303,11 @@ class SlowTestWarning:
                 problem = reason_problem(reason)
                 if problem is not None:
                     bad.append(f"{node.nodeid}: @pytest.mark.{OK_MARKER} {problem}")
+            ceilings = ok_ceilings(node) if isinstance(node, pytest.Item) else []
+            for raw_ceiling in ceilings:
+                c_problem = ceiling_problem(raw_ceiling)
+                if c_problem is not None:
+                    bad.append(f"{node.nodeid}: @pytest.mark.{OK_MARKER} {c_problem}")
         if bad:
             report.outcome = "failed"
             report.longrepr = (
@@ -295,6 +329,9 @@ class SlowTestWarning:
         reason = ok_reason(item)
         if reason is not None:
             report.user_properties.append((OK_PROPERTY, reason))
+        ceiling = ok_ceiling(item)
+        if ceiling is not None:
+            report.user_properties.append((CEILING_PROPERTY, ceiling))
         while _PENDING:  # warm-ups timed before this test's phases ride on its first report
             report.user_properties.append((WARM_PROPERTY, _PENDING.pop(0)))
         return report
@@ -304,12 +341,16 @@ class SlowTestWarning:
         # the summary of the controller covers the whole run. A test's phases
         # are summed; its teardown report, which every test gets, decides. One attempt
         # per node ID is assumed: a rerun plug-in (not a dependency here) would add up.
-        seconds, guard, allowed = self._running.get(report.nodeid, (0.0, self.guard, False))
+        seconds, guard, allowed, ceiling = self._running.get(
+            report.nodeid, (0.0, self.guard, False, None)
+        )
         for key, value in report.user_properties:
             if key == GUARD_PROPERTY:
                 guard = float(value)
             elif key == OK_PROPERTY:
                 allowed = True
+            elif key == CEILING_PROPERTY:
+                ceiling = float(value)
             elif key == WARM_PROPERTY:
                 self._warm_up(*value)
         if SubtestReport is not None and isinstance(report, SubtestReport):
@@ -319,13 +360,17 @@ class SlowTestWarning:
             return
         seconds += report.duration
         if report.when != "teardown":
-            self._running[report.nodeid] = (seconds, guard, allowed)
+            self._running[report.nodeid] = (seconds, guard, allowed, ceiling)
             return
         self._running.pop(report.nodeid, None)
         if is_slow(seconds, guard):
             self.slow.append((report.nodeid, seconds, guard))
-        if self.budget is not None and seconds > self.budget and not allowed:
-            self.over_budget.append((report.nodeid, seconds))
+        if self.budget is not None:
+            if not allowed and seconds > self.budget:
+                self.over_budget.append((report.nodeid, seconds))
+            elif allowed and ceiling is not None and seconds > ceiling:
+                self._ceilings[report.nodeid] = ceiling
+                self.over_budget.append((report.nodeid, seconds))
 
     def _warm_up(self, label: str, seconds: float, reason: str | None) -> None:
         self.warm_ups.append((label, float(seconds)))
@@ -354,8 +399,9 @@ class SlowTestWarning:
         if (self.over_budget or self.bad_warm_reasons) and self.budget is not None:
             terminalreporter.section("Tests over the duration budget")
             for node_id, seconds in sorted(self.over_budget, key=lambda entry: -entry[1]):
+                limit = self._ceilings.get(node_id, self.budget)
                 terminalreporter.write_line(
-                    over_budget_line(node_id, seconds, self.budget, github=github))
+                    over_budget_line(node_id, seconds, limit, github=github))
             for line in self.bad_warm_reasons:
                 text = f"{line} (#1059)"
                 terminalreporter.write_line(

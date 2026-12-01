@@ -289,7 +289,7 @@ class Repository:
                 for base in set(_PY_NAME.findall(text)) & runnable.keys():
                     edges |= runnable[base]
             if is_test_file(rel):
-                if module_marked(tree, "guard"):
+                if module_marked(tree, "guard") or _all_tests_marked(tree, "guard"):
                     repo.guard_files.add(rel)
                 if "mark.perf" in text:
                     repo.perf_files.add(rel)
@@ -523,10 +523,10 @@ def _is_mark(node: ast.expr, marker: str) -> bool:
             and isinstance(node.value, ast.Attribute) and node.value.attr == "mark")
 
 
-def module_marked(tree: ast.Module, marker: str) -> bool:
-    """True when the module's ``pytestmark`` (a mark, or a list/tuple of marks) carries
-    ``pytest.mark.<marker>``."""
-    for node in tree.body:
+def body_marked(body: list[ast.stmt], marker: str) -> bool:
+    """True when ``body``'s ``pytestmark`` (a mark, or a list/tuple of marks) carries
+    ``pytest.mark.<marker>`` — the one canonical definition shared with test_guard_marker (#1080)."""
+    for node in body:
         targets = node.targets if isinstance(node, ast.Assign) else (
             [node.target] if isinstance(node, ast.AnnAssign) else [])
         if any(isinstance(t, ast.Name) and t.id == "pytestmark" for t in targets):
@@ -535,6 +535,11 @@ def module_marked(tree: ast.Module, marker: str) -> bool:
             if any(mark is not None and _is_mark(mark, marker) for mark in marks):
                 return True
     return False
+
+
+def module_marked(tree: ast.Module, marker: str) -> bool:
+    """True when the module's ``pytestmark`` carries ``pytest.mark.<marker>``."""
+    return body_marked(tree.body, marker)
 
 
 @dataclass
@@ -668,7 +673,9 @@ def _commands(repo: Repository, files: list[str]) -> list[str]:
     commands = []
     if own:
         serial = " -n 0" if len(own) <= SERIAL_LIMIT else ""
-        commands.append(f'{PYTHON} -m pytest {" ".join(own)} -m "not perf"{serial}')
+        # Exclude `guard` here so per-function guard tests in a mixed file run
+        # once (in GUARD_COMMAND) rather than in both printed commands (#1080).
+        commands.append(f'{PYTHON} -m pytest {" ".join(own)} -m "not perf and not guard"{serial}')
     commands.append(GUARD_COMMAND)
     perf = [test for test in files if test in repo.perf_files]
     if perf:

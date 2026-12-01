@@ -475,6 +475,10 @@ class SunHeatmapOverlayItem(QGraphicsPixmapItem):
         # (rebuilding the image when the map changes is separate); contour and
         # label repaint overhead stays tracked on #852.
         self.setTransformationMode(Qt.TransformationMode.SmoothTransformation)
+        # #1123: cache the smooth-scaled heatmap at device coordinates so
+        # repaints at constant zoom blit 1:1 instead of re-running software
+        # bilinear resampling across the whole viewport every frame.
+        self.setCacheMode(QGraphicsItem.CacheMode.DeviceCoordinateCache)
 
     def paint_on_ground(self, painter: QPainter, _item: QGraphicsItem) -> None:
         """Paint the map on a ground surface drawn above the overlay (#1031).

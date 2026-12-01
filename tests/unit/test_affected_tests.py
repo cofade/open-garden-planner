@@ -340,7 +340,7 @@ def test_a_small_selection_runs_serially_and_the_guard_set_follows(
         repo: at.Repository) -> None:
     result = selected(repo, "src/open_garden_planner/core/b.py")
     assert result.commands == [
-        f'{at.PYTHON} -m pytest tests/unit/test_a.py tests/unit/test_c.py -m "not perf" -n 0',
+        f'{at.PYTHON} -m pytest tests/unit/test_a.py tests/unit/test_c.py -m "not perf and not guard" -n 0',
         at.GUARD_COMMAND]
 
 
@@ -350,7 +350,7 @@ def test_a_large_selection_runs_on_workers(tmp_path: Path) -> None:
         files[f"tests/unit/test_many_{index}.py"] = "from open_garden_planner.core import b\n"
     repo = at.Repository.scan(make_tree(tmp_path, files))
     command = selected(repo, "src/open_garden_planner/core/b.py").commands[0]
-    assert command.endswith('-m "not perf"')
+    assert command.endswith('-m "not perf and not guard"')
 
 
 def test_selected_perf_tests_get_their_own_serial_command(tmp_path: Path) -> None:
@@ -378,7 +378,17 @@ def test_a_module_marked_guard_runs_only_in_the_guard_command(tmp_path: Path) ->
     result = selected(repo, "src/open_garden_planner/core/a.py")
     assert "tests/unit/test_a.py" in result.selected
     assert result.commands[0] == (
-        f'{at.PYTHON} -m pytest tests/unit/test_c.py -m "not perf" -n 0')
+        f'{at.PYTHON} -m pytest tests/unit/test_c.py -m "not perf and not guard" -n 0')
+
+
+def test_a_file_of_only_function_marked_guards_runs_only_in_the_guard_command(tmp_path: Path) -> None:
+    """#1080: per-function guard-only files skip the non-guard command (avoiding exit 5)."""
+    files = {**TREE, "tests/unit/test_a.py": (
+        "import pytest\nfrom open_garden_planner.core import a\n\n"
+        "@pytest.mark.guard\ndef test_only_guard():\n    pass\n")}
+    repo = at.Repository.scan(make_tree(tmp_path, files))
+    result = selected(repo, "tests/unit/test_a.py")
+    assert result.commands == [at.GUARD_COMMAND]
 
 
 def test_the_cli_prints_json_and_exits_zero_also_for_full(
@@ -389,7 +399,7 @@ def test_the_cli_prints_json_and_exits_zero_also_for_full(
     assert data["full"] is True and data["commands"] == [at.FULL_COMMAND]
     assert at.main(["--root", str(root), "--files", "tests/unit/test_a.py"]) == 0
     out = capsys.readouterr().out
-    assert out.splitlines()[0].endswith('test_a.py -m "not perf" -n 0')
+    assert out.splitlines()[0].endswith('test_a.py -m "not perf and not guard" -n 0')
     assert "| tests/unit/test_a.py | 2 | 1 |" in out
 
 
@@ -485,7 +495,7 @@ def test_a_source_change_whose_closure_reaches_everything_prints_closure_and_a_d
     result = selected(repo, "src/open_garden_planner/core/a.py")
     assert result.level == at.CLOSURE
     assert result.direct == ["tests/unit/test_a.py"]  # `from open_garden_planner.core import a`
-    assert result.commands[0] == f'{at.PYTHON} -m pytest tests/unit/test_a.py -m "not perf" -n 0'
+    assert result.commands[0] == f'{at.PYTHON} -m pytest tests/unit/test_a.py -m "not perf and not guard" -n 0'
     assert result.commands[1] == at.GUARD_COMMAND
     assert at.FULL_COMMAND not in result.commands
 

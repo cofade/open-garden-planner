@@ -1,0 +1,183 @@
+"""Validate fenced Mermaid diagrams under ``docs/`` (#1113).
+
+Pure-Python static syntax checker (no Node dependency) that catches the
+Mermaid 11 parse errors observed in ``docs/06-runtime-view/README.md`` and
+across ``docs/``:
+
+1. Unsupported or missing diagram header on the first non-comment line.
+2. Unescaped semicolons (``;``) in ``sequenceDiagram`` statements (Mermaid
+   reads ``;`` as a statement separator; use ``,`` or ``#59;`` instead).
+3. Unbalanced block keywords (``alt``/``opt``/``loop``/``par``/``rect``/
+   ``critical``/``break``/``box`` vs ``end``) or ``subgraph`` vs ``end``.
+4. Unquoted flowchart/graph node labels containing parser-significant
+   characters (``(``, ``)``, ``[``, ``]``, ``{``, ``}``, ``;``).
+5. Unclosed ````mermaid`` code fences.
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+SUPPORTED_HEADERS = (
+    "flowchart ",
+    "graph ",
+    "sequenceDiagram",
+    "stateDiagram",
+    "stateDiagram-v2",
+    "classDiagram",
+    "erDiagram",
+    "xychart-beta",
+)
+
+_SEQ_BLOCK_OPEN = re.compile(
+    r"^(?:alt|opt|loop|par|rect|critical|break|box)\b"
+)
+_SEQ_BLOCK_MID = re.compile(r"^(?:else|and|option)\b")
+_HTML_ENTITY = re.compile(r"&[A-Za-z]+;|#\d+;|#x[0-9A-Fa-f]+;")
+# Flowchart node shapes with unquoted labels (first char inside delimiter is not '"')
+_UNQUOTED_STADIUM = re.compile(r"\b[A-Za-z_][\w-]*\(\[([^\"\]][^\]]*)\]\)")
+_UNQUOTED_RECT = re.compile(r"\b[A-Za-z_][\w-]*\[([^\"\]\(\[/\\][^\]]*)\]")
+_UNQUOTED_DIAMOND = re.compile(r"\b[A-Za-z_][\w-]*\{([^\"\{\}][^\}]*)\}")
+_SPECIAL_FLOWCHART_CHARS = frozenset("();[]{}")
+
+
+@dataclass(frozen=True)
+class MermaidError:
+    path: Path
+    line: int
+    message: str
+
+
+def extract_blocks(path: Path) -> tuple[list[tuple[int, list[tuple[int, str]]]], list[MermaidError]]:
+    """Return ``(blocks, fence_errors)`` for all ```mermaid blocks in ``path``."""
+    lines = path.read_text(encoding="utf-8").splitlines()
+    blocks: list[tuple[int, list[tuple[int, str]]]] = []
+    errors: list[MermaidError] = []
+    i = 0
+    while i < len(lines):
+        stripped = lines[i].strip()
+        if stripped == "```mermaid" or stripped.startswith("```mermaid "):
+            start_line = i + 1
+            i += 1
+            body: list[tuple[int, str]] = []
+            closed = False
+            while i < len(lines):
+                if lines[i].strip().startswith("```"):
+                    closed = True
+                    break
+                body.append((i + 1, lines[i]))
+                i += 1
+            if not closed:
+                errors.append(MermaidError(path, start_line, "unclosed ```mermaid fence"))
+            else:
+                blocks.append((start_line, body))
+        i += 1
+    return blocks, errors
+
+
+def check_block(path: Path, start_line: int, body: list[tuple[int, str]]) -> list[MermaidError]:
+    """Validate one Mermaid diagram block."""
+    errors: list[MermaidError] = []
+    non_empty = [
+        (ln, line.strip())
+        for ln, line in body
+        if line.strip() and not line.strip().startswith("%%")
+    ]
+    if not non_empty:
+        return [MermaidError(path, start_line, "empty mermaid block")]
+
+    header_line, header = non_empty[0]
+    if not any(header == h or header.startswith(h) for h in SUPPORTED_HEADERS):
+        return [MermaidError(path, header_line, f"unsupported mermaid diagram header: {header!r}")]
+
+    is_sequence = header.startswith("sequenceDiagram")
+    is_flowchart = header.startswith(("flowchart ", "graph "))
+
+    depth = 0
+    for ln, stripped in non_empty[1:]:
+        if is_sequence:
+            cleaned = _HTML_ENTITY.sub("", stripped)
+            if ";" in cleaned:
+                errors.append(
+                    MermaidError(
+                        path,
+                        ln,
+                        "unescaped ';' in sequenceDiagram (Mermaid treats ';' as a statement separator; use ',' or '#59;')",
+                    )
+                )
+            if _SEQ_BLOCK_OPEN.match(stripped):
+                depth += 1
+            elif _SEQ_BLOCK_MID.match(stripped):
+                if depth == 0:
+                    errors.append(
+                        MermaidError(path, ln, f"unexpected {stripped.split()[0]!r} outside block")
+                    )
+            elif stripped == "end":
+                if depth == 0:
+                    errors.append(MermaidError(path, ln, "unexpected 'end' without matching block"))
+                else:
+                    depth -= 1
+            elif stripped.startswith("Note ") and ":" not in stripped:
+                errors.append(MermaidError(path, ln, "Note statement missing ':'"))
+        elif is_flowchart:
+            if stripped.startswith("subgraph ") or stripped == "subgraph":
+                depth += 1
+            elif stripped == "end":
+                if depth == 0:
+                    errors.append(MermaidError(path, ln, "unexpected 'end' without matching subgraph"))
+                else:
+                    depth -= 1
+            # Check unquoted node labels containing parser-significant characters
+            for pattern, kind in (
+                (_UNQUOTED_STADIUM, "stadium ([...])"),
+                (_UNQUOTED_RECT, "rectangle [...]"),
+                (_UNQUOTED_DIAMOND, "diamond {...}"),
+            ):
+                for match in pattern.finditer(stripped):
+                    label = _HTML_ENTITY.sub("", match.group(1))
+                    bad = sorted({ch for ch in label if ch in _SPECIAL_FLOWCHART_CHARS})
+                    if bad:
+                        errors.append(
+                            MermaidError(
+                                path,
+                                ln,
+                                f"unquoted {kind} label contains {''.join(bad)!r}; wrap label in double quotes",
+                            )
+                        )
+
+    if depth > 0:
+        errors.append(MermaidError(path, start_line, f"{depth} unclosed block(s) missing 'end'"))
+
+    return errors
+
+
+def check_docs(docs_root: Path) -> list[MermaidError]:
+    """Validate all Mermaid blocks under ``docs_root``."""
+    errors: list[MermaidError] = []
+    for md in sorted(docs_root.rglob("*.md")):
+        blocks, fence_errors = extract_blocks(md)
+        errors.extend(fence_errors)
+        for start_line, body in blocks:
+            errors.extend(check_block(md, start_line, body))
+    return errors
+
+
+def main(argv: list[str] | None = None) -> int:
+    docs_root = Path(argv[0]) if argv else ROOT / "docs"
+    errors = check_docs(docs_root)
+    if errors:
+        for err in errors:
+            rel = err.path.relative_to(ROOT).as_posix() if err.path.is_relative_to(ROOT) else str(err.path)
+            print(f"{rel}:{err.line}: {err.message}", file=sys.stderr)
+        print(f"Found {len(errors)} Mermaid diagram error(s).", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

@@ -79,7 +79,14 @@ class MainThreadBridge(QObject):
             self._pending.add(future)
         try:
             self._invoke.emit(fn, future)
-            return future.result(timeout=timeout)
+            try:
+                return future.result(timeout=timeout)
+            except TimeoutError:
+                # concurrent.futures.TimeoutError() has an empty str(), which
+                # surfaced as "Error executing tool ...: " over MCP (#1139).
+                raise TimeoutError(
+                    f"Main-thread call timed out after {timeout:.1f} s."
+                ) from None
         finally:
             with self._lock:
                 self._pending.discard(future)

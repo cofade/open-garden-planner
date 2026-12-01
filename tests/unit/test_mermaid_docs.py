@@ -1,0 +1,67 @@
+"""Guard: every fenced Mermaid diagram under ``docs/`` parses cleanly (#1113)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from scripts import check_mermaid
+
+pytestmark = pytest.mark.guard
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_all_docs_mermaid_diagrams_are_valid() -> None:
+    """Every ```mermaid block under docs/ passes scripts/check_mermaid.py."""
+    errors = check_mermaid.check_docs(ROOT / "docs")
+    assert not errors, "\n".join(
+        f"{err.path.relative_to(ROOT).as_posix()}:{err.line}: {err.message}"
+        for err in errors
+    )
+
+
+def test_check_mermaid_catches_semicolon_in_sequence_diagram(tmp_path: Path) -> None:
+    md = tmp_path / "bad.md"
+    md.write_text(
+        "```mermaid\nsequenceDiagram\n    A->>B: first; second\n```\n",
+        encoding="utf-8",
+    )
+    errors = check_mermaid.check_docs(tmp_path)
+    assert len(errors) == 1
+    assert "unescaped ';'" in errors[0].message
+
+
+def test_check_mermaid_allows_html_entity_semicolon(tmp_path: Path) -> None:
+    md = tmp_path / "ok.md"
+    md.write_text(
+        "```mermaid\nsequenceDiagram\n    A->>B: first#59; second &gt; third\n```\n",
+        encoding="utf-8",
+    )
+    assert check_mermaid.check_docs(tmp_path) == []
+
+
+def test_check_mermaid_catches_unquoted_flowchart_parens(tmp_path: Path) -> None:
+    md = tmp_path / "bad_flow.md"
+    md.write_text(
+        "```mermaid\nflowchart TD\n    A([View (Split)])\n```\n",
+        encoding="utf-8",
+    )
+    errors = check_mermaid.check_docs(tmp_path)
+    assert len(errors) == 1
+    assert "unquoted" in errors[0].message
+
+
+def test_check_mermaid_catches_unclosed_block_and_fence(tmp_path: Path) -> None:
+    md = tmp_path / "unbalanced.md"
+    md.write_text(
+        "```mermaid\nsequenceDiagram\n    alt ok\n        A->>B: hi\n```\n",
+        encoding="utf-8",
+    )
+    errors = check_mermaid.check_docs(tmp_path)
+    assert any("unclosed block" in err.message for err in errors)
+
+    unclosed = tmp_path / "unclosed.md"
+    unclosed.write_text("```mermaid\nflowchart TD\n    A --> B\n", encoding="utf-8")
+    errors2 = check_mermaid.check_docs(tmp_path)
+    assert any("unclosed ```mermaid fence" in err.message for err in errors2)

@@ -254,14 +254,18 @@ def newton_refine(
                 bc_x, bc_y = cx - bx, cy - by
                 ba_len = math.sqrt(ba_x * ba_x + ba_y * ba_y)
                 bc_len = math.sqrt(bc_x * bc_x + bc_y * bc_y)
-                if ba_len < 1e-9 or bc_len < 1e-9:
-                    F.append(0.0)
+                if ba_len < 1e-6 or bc_len < 1e-6:
+                    # Collapsed ray -> undefined angle, never feasible (#1127).
+                    F.append(1e6)
                     continue
                 cos_val = (ba_x * bc_x + ba_y * bc_y) / (ba_len * bc_len)
                 cos_val = max(-1.0, min(1.0, cos_val))
                 angle_err = math.acos(cos_val) - math.radians(c.target_distance)
-                # Scale to cm-equivalent so the cm-scale tolerance applies uniformly.
-                F.append(angle_err * min(ba_len, bc_len))
+                # Fixed scale matching ConstraintGraph.solve_anchored (#1127):
+                # scaling by min(ba_len, bc_len) let Newton shrink a ray to
+                # ~0.005 cm so angle_err * ray_len <= tol while the angle was
+                # still 90 degrees off.
+                F.append(angle_err * 100.0)
             # Unhandled types intentionally contribute no residual — the warm-start
             # handled them, and Newton adjusts only position residuals here.
         return np.asarray(F, dtype=float)

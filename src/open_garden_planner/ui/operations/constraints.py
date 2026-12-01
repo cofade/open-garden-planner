@@ -48,11 +48,11 @@ if TYPE_CHECKING:
 
 _CT = ConstraintType
 
-#: The types a feasibility check guarded in the GUI before #819 (the distance,
-#: alignment and coincidence tools called ``CanvasView.is_constraint_feasible``).
+#: The types guarded by ``CanvasView.is_constraint_feasible`` (#1127 adds ANGLE).
 FEASIBILITY_CHECKED_TYPES: frozenset[ConstraintType] = frozenset({
     _CT.DISTANCE, _CT.HORIZONTAL, _CT.VERTICAL, _CT.HORIZONTAL_DISTANCE,
     _CT.VERTICAL_DISTANCE, _CT.COINCIDENT, _CT.POINT_ON_EDGE, _CT.POINT_ON_CIRCLE,
+    _CT.ANGLE,
 })
 #: Executed as built: no conflict scan, no solve (rotation or resize only).
 DIRECT_TYPES: frozenset[ConstraintType] = frozenset({_CT.PARALLEL, _CT.PERPENDICULAR, _CT.EQUAL})
@@ -286,7 +286,9 @@ def plan_constraint(
     if t == _CT.ANGLE:
         assert b is not None and c is not None
         target = _require_number(value, MIN_ANGLE_DEG, MAX_ANGLE_DEG, "degrees", "ANGLE")
-        return ConstraintPlan(t, _ref(a), _ref(b), target, anchor_c=_ref(c))
+        return ConstraintPlan(
+            t, _ref(a), _ref(b), target, anchor_c=_ref(c), check_feasible=True
+        )
     if t in (_CT.SYMMETRY_HORIZONTAL, _CT.SYMMETRY_VERTICAL):
         assert b is not None
         if _same_anchor(a, b):
@@ -443,7 +445,7 @@ def _plan_equal(a: AnchorPoint, b: AnchorPoint, value: float | None) -> Constrai
     _require_edge_anchor(a, "a")
     _require_edge_anchor(b, "b")
     _no_value(value, _CT.EQUAL, "the target is object a's size")
-    if a.item is b.item and a.anchor_index == b.anchor_index:
+    if _same_anchor(a, b):
         raise OperationRefused(
             "same_edge", "Anchors a and b name the same edge; pick edges of two sizes."
         )
@@ -786,7 +788,7 @@ def commit_plan(
     *,
     replace_conflicting: bool = False,
     remove_constraint_ids: Sequence[uuid.UUID] | None = None,
-    fail_closed: bool = False,
+    fail_closed: bool = True,
 ) -> dict[str, Any]:
     """Add ``plan``'s constraint with its solver moves as ONE undo step.
 
@@ -840,6 +842,13 @@ def commit_plan(
         conflicts: list[uuid.UUID] = []
         if plan.mode != "direct" and not scanned:
             found = find_conflicts(ctx, plan)
+            if found is None and fail_closed:
+                raise OperationRefused(
+                    "conflict_scan_failed",
+                    "The check for conflicting constraints failed, so the constraint was not "
+                    "added (nothing changed). Inspect the plan's constraints with "
+                    "list_constraints and retry, or add the constraint in the app.",
+                )
             conflicts = [cid for cid in (found or []) if cid in graph.constraints]
             if not conflicts or not _feasible_without(ctx, plan, conflicts):
                 conflicts = _blocking_constraints(ctx, plan)
@@ -938,7 +947,7 @@ def apply_constraint(
     value: float | None = None,
     replace_conflicting: bool = False,
     remove_constraint_ids: Sequence[uuid.UUID] | None = None,
-    fail_closed: bool = False,
+    fail_closed: bool = True,
 ) -> dict[str, Any]:
     """Plan and commit one constraint from picked anchors: the body every GUI tool
     and the agent's ``add_constraint`` share (the agent passes ``fail_closed``)."""
@@ -1371,7 +1380,7 @@ def lock_item(
     *,
     item: Any,
     remove_constraint_ids: Sequence[uuid.UUID] | None = None,
-    fail_closed: bool = False,
+    fail_closed: bool = True,
 ) -> dict[str, Any]:
     """Pin ``item`` where it is (a FIXED constraint): the menu entry and the agent.
 

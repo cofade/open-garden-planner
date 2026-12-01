@@ -129,9 +129,6 @@ def constraint_satisfied(scene: CanvasScene | None, constraint: Constraint) -> b
     ``list_constraints`` reports it (#819), so the two never disagree. Its tolerances
     are display tolerances, not the solver's: 1.0 cm for most lengths, 0.1 cm
     (``DISPLAY_TOLERANCE_CM``) for coincidence and incidence, 0.5 degrees for angles.
-    Known debt (ADR-084 addendum, #819): SYMMETRY_HORIZONTAL/VERTICAL have no branch
-    and fall to the last line, which compares the anchors' distance with the AXIS
-    coordinate, so a symmetry's flag does not say whether the symmetry holds.
     """
     import math
 
@@ -175,6 +172,20 @@ def constraint_satisfied(scene: CanvasScene | None, constraint: Constraint) -> b
         return bool(abs(pos_b.y() - pos_a.y()) < 1.0)
     if constraint.constraint_type == ConstraintType.VERTICAL:
         return bool(abs(pos_b.x() - pos_a.x()) < 1.0)
+    if constraint.constraint_type in (
+        ConstraintType.SYMMETRY_HORIZONTAL,
+        ConstraintType.SYMMETRY_VERTICAL,
+    ):
+        # Match dimension_lines.py: midpoint lies on the axis, and the
+        # perpendicular coordinates align (#1126).
+        axis_val = constraint.target_distance
+        if constraint.constraint_type == ConstraintType.SYMMETRY_HORIZONTAL:
+            x_err = abs(pos_b.x() - pos_a.x())
+            y_err = abs((pos_a.y() + pos_b.y()) / 2.0 - axis_val)
+        else:
+            y_err = abs(pos_b.y() - pos_a.y())
+            x_err = abs((pos_a.x() + pos_b.x()) / 2.0 - axis_val)
+        return bool(x_err < 1.0 and y_err < 1.0)
     if constraint.constraint_type == ConstraintType.EDGE_LENGTH:
         current_dist = QLineF(pos_a, pos_b).length()
         return abs(current_dist - constraint.target_distance) < 1.0

@@ -416,16 +416,10 @@ def _has_guard(decorators: list[ast.expr]) -> bool:
 
 
 def _pytestmark_guard(body: list[ast.stmt]) -> bool:
-    """``pytestmark = pytest.mark.guard`` or a list/tuple that holds it."""
-    for node in body:
-        targets = node.targets if isinstance(node, ast.Assign) else (
-            [node.target] if isinstance(node, ast.AnnAssign) else [])
-        if any(isinstance(t, ast.Name) and t.id == "pytestmark" for t in targets):
-            value = node.value
-            marks = value.elts if isinstance(value, ast.List | ast.Tuple) else [value]
-            if any(mark is not None and _is_guard_mark(mark) for mark in marks):
-                return True
-    return False
+    """``pytestmark = pytest.mark.guard`` — delegates to ``scripts.affected_tests.body_marked`` (#1080)."""
+    from scripts.affected_tests import body_marked
+
+    return body_marked(body, "guard")
 
 
 def _module_of(rel: str) -> str:
@@ -572,6 +566,19 @@ def _walking(tree: ast.Module, module: str, helpers: dict[str, set[str]],
             source, attribute = names[func.id]
             return attribute in table.get(source, ())
         if isinstance(func, ast.Attribute):
+            # 0) Dynamic `importlib.import_module("scripts.x").f(...)` (#1080).
+            if isinstance(func.value, ast.Call):
+                inner = func.value.func
+                inner_name = inner.attr if isinstance(inner, ast.Attribute) else getattr(inner, "id", "")
+                if (
+                    inner_name == "import_module"
+                    and func.value.args
+                    and isinstance(func.value.args[0], ast.Constant)
+                    and isinstance(func.value.args[0].value, str)
+                ):
+                    target_mod = func.value.args[0].value
+                    if func.attr in table.get(target_mod, ()):
+                        return True
             # Unwind attribute chains: `sc.Repository.scan(ROOT)`,
             # `scripts.scanner.Repository.scan(ROOT)`, `Repository.scan(ROOT)` (#1090).
             parts: list[str] = []
@@ -591,7 +598,8 @@ def _walking(tree: ast.Module, module: str, helpers: dict[str, set[str]],
                     target = ".".join(rest)
                     mod_helpers = table.get(modules[prefix], ())
                     if target in mod_helpers:
-                        return not (len(rest) >= 2 and deep_only_with_root and not _call_passes_repo_root(call, local_roots))
+                        has_args = bool(call.args or call.keywords)
+                        return not (len(rest) >= 2 and deep_only_with_root and has_args and not _call_passes_repo_root(call, local_roots))
                     break
             # 2) Match `from mod import Class; Class.method(...)`.
             if parts[0] in names:
@@ -599,7 +607,8 @@ def _walking(tree: ast.Module, module: str, helpers: dict[str, set[str]],
                 rest = parts[1:]
                 target = f"{attribute}.{'.'.join(rest)}" if rest else attribute
                 if target in table.get(source, ()):
-                    return not (rest and deep_only_with_root and not _call_passes_repo_root(call, local_roots))
+                    has_args = bool(call.args or call.keywords)
+                    return not (rest and deep_only_with_root and has_args and not _call_passes_repo_root(call, local_roots))
         return False
 
     def helper_call(nodes: list[ast.AST], local_roots: set[str]) -> bool:
@@ -1044,6 +1053,37 @@ def test_root_param_helper_stat_exists_loop_var_and_local_root_are_reported(tmp_
             "test_loop_var",
             "test_local_root",
         ]
+    }
+
+
+def test_helper_detection_covers_dotted_import_classmethod_and_import_module(tmp_path: Path) -> None:
+    """#1080: unaliased `import scripts.x`, imported classmethod, and `importlib.import_module`."""
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "scripts" / "walker.py").write_text(
+        "from pathlib import Path\n\n"
+        "def walk_all():\n"
+        "    return list(Path('src').rglob('*.py'))\n\n"
+        "class Scanner:\n"
+        "    @classmethod\n"
+        "    def scan(cls):\n"
+        "        return list(Path('src').rglob('*.py'))\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "tests" / "test_calls.py").write_text(
+        "import importlib\n"
+        "import scripts.walker\n"
+        "from scripts.walker import Scanner\n\n"
+        "def test_dotted():\n"
+        "    assert scripts.walker.walk_all() is not None\n\n"
+        "def test_classmethod():\n"
+        "    assert Scanner.scan() is not None\n\n"
+        "def test_dynamic():\n"
+        "    assert importlib.import_module('scripts.walker').walk_all() is not None\n",
+        encoding="utf-8",
+    )
+    assert unmarked_walkers(tmp_path) == {
+        "tests/test_calls.py": ["test_dotted", "test_classmethod", "test_dynamic"]
     }
 
 

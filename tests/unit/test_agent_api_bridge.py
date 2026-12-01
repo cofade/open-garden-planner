@@ -77,6 +77,9 @@ class TestMainThreadBridge:
         thread.join(timeout=5.0)
 
         assert "timeout" in captured
+        assert "0.1 s" in str(captured["timeout"]), (
+            "timeout error must carry a non-empty message so MCP does not show a blank error (#1139)"
+        )
 
     def test_abort_pending_unblocks_in_flight_call(self, qtbot: Any) -> None:
         bridge = MainThreadBridge()

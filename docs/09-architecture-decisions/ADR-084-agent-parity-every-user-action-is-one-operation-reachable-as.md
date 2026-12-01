@@ -745,15 +745,18 @@ and the "Lock position" menu entry their operations and tools. Decisions taken o
   The trial-solve helpers (`_compute_constraint_solve_moves`, `_constraint_reference_pins`,
   `_gather_deformable_info`, `is_constraint_feasible`) stay on the view and are called, not
   copied: they open no window. A new domain, `constraints`, toolset `cad`.
-- **Each type keeps its present checks (known debt).** Feasibility runs only for DISTANCE,
-  HORIZONTAL, VERTICAL, the two axis distances, COINCIDENT, POINT_ON_EDGE and POINT_ON_CIRCLE
-  (and a polygon's EDGE_LENGTH); ANGLE, SYMMETRY and FIXED are only conflict-scanned;
+- **Each type keeps its present checks (known debt; partially resolved in #1127).** Feasibility runs for DISTANCE,
+  HORIZONTAL, VERTICAL, the two axis distances, COINCIDENT, POINT_ON_EDGE, POINT_ON_CIRCLE,
+  ANGLE (#1127, including a structural collinearity check against HORIZONTAL/VERTICAL chains)
+  and a polygon's EDGE_LENGTH; SYMMETRY and FIXED are conflict-scanned;
   PARALLEL, PERPENDICULAR and EQUAL are executed as built, with neither. The table is
-  `FEASIBILITY_CHECKED_TYPES` / `DIRECT_TYPES`; the inconsistency is recorded, not changed.
-  Also kept: the conflict scan fails OPEN when it raises in the GUI (the interactive path
-  proceeds; the rectangle size probe fails closed; the agent's `add_constraint` fails closed
-  since the package-2 review), and the GUI's "same edge" test for EQUAL compares the
-  item and index only (a rectangle's EDGE_TOP and EDGE_LEFT count as the same edge).
+  `FEASIBILITY_CHECKED_TYPES` / `DIRECT_TYPES`.
+  As of #1127, the conflict scan fails CLOSED by default for both GUI and agent (`conflict_scan_failed`),
+  and EQUAL's "same edge" test compares the full anchor (`item`, `anchor_type`, `anchor_index`)
+  so a rectangle's `EDGE_TOP` and `EDGE_LEFT` are distinct. As of #1126, `constraint_satisfied`
+  evaluates `SYMMETRY_HORIZONTAL` and `SYMMETRY_VERTICAL` against the midpoint axis (matching
+  `dimension_lines.py`). As of #1128, `CanvasScene.is_layer_locked` exists and disables/refuses
+  the Lock-position menu action on locked layers.
 - **Override is one undo step.** `replace_conflicting=true` removes every constraint the scan
   names; the GUI's dialog may pick a subset, so the body also takes the ids
   (`remove_constraint_ids`, which skips the scan as the dialog path did). The removals are

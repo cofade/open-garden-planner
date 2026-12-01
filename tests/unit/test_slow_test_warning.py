@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
 import pytest
@@ -369,3 +370,126 @@ def test_a_warm_up_is_reported_as_a_duration_line_without_a_budget() -> None:
 def test_the_over_budget_line_of_a_warm_up_names_its_own_allowance() -> None:
     line = over_budget_line("warm::source index", 31.0, 20.0, github=False)
     assert "WARM_REASON" in line and "slow_ok" not in line
+
+
+def test_slow_ok_ceiling_enforces_upper_bound_and_rejects_bad_values() -> None:
+    """#1092: slow_ok(reason=..., ceiling=N) still fails when a test exceeds N seconds."""
+    from tests.slow_test_warning import CEILING_PROPERTY, OK_PROPERTY, ceiling_problem
+
+    assert ceiling_problem(None) is None
+    assert ceiling_problem(60) is None
+    assert ceiling_problem(12.5) is None
+    for bad in (0, -5, float("nan"), float("inf"), True, "60"):
+        assert ceiling_problem(bad) is not None
+
+    plugin = SlowTestWarning(180.0, budget=20.0)
+    # Under ceiling -> allowed
+    plugin.pytest_runtest_logreport(
+        _report("a.py::within", 35.0, when="call",
+                properties=[(OK_PROPERTY, "renders many real views"), (CEILING_PROPERTY, 45.0)])
+    )
+    plugin.pytest_runtest_logreport(_report("a.py::within", 0.1, when="teardown"))
+    # Over ceiling -> flagged as over budget with ceiling as the reported limit
+    plugin.pytest_runtest_logreport(
+        _report("a.py::tripled", 50.0, when="call",
+                properties=[(OK_PROPERTY, "renders many real views"), (CEILING_PROPERTY, 45.0)])
+    )
+    plugin.pytest_runtest_logreport(_report("a.py::tripled", 0.1, when="teardown"))
+    assert plugin.over_budget == [("a.py::tripled", 50.1)]
+    terminal = _Terminal()
+    plugin.pytest_terminal_summary(terminal)
+    assert any("45 s" in line and "a.py::tripled" in line for line in terminal.lines)
+
+
+@pytest.mark.guard
+def test_zero_arg_shared_caches_declare_warm_shared_caches() -> None:
+    """#1092: a test module with a zero-arg @functools.cache/@lru_cache used by >=2 tests
+    must define warm_shared_caches() so budgeted runs fill it before the first test."""
+    import ast
+
+    from tests import source_index
+
+    missing: list[str] = []
+    for path in source_index.files("tests", "test_*.py"):
+        tree = source_index.tree(path)
+        cached_zero_arg: set[str] = set()
+        has_warm_hook = False
+        tests_by_name: list[ast.FunctionDef | ast.AsyncFunctionDef] = []
+        for node in tree.body:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if node.name == "warm_shared_caches":
+                    has_warm_hook = True
+                if node.name.startswith("test_"):
+                    tests_by_name.append(node)
+                args = node.args
+                is_zero_arg = (
+                    not args.args and not args.posonlyargs and not args.kwonlyargs
+                    and args.vararg is None and args.kwarg is None
+                )
+                if is_zero_arg and any(_is_cache_decorator(d) for d in node.decorator_list):
+                    cached_zero_arg.add(node.name)
+            elif isinstance(node, ast.ClassDef):
+                for item in node.body:
+                    if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name.startswith("test_"):
+                        tests_by_name.append(item)
+        if not cached_zero_arg or has_warm_hook:
+            continue
+        for cache_fn in sorted(cached_zero_arg):
+            callers = sum(
+                1 for fn in tests_by_name
+                if any(
+                    isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == cache_fn
+                    for n in ast.walk(fn)
+                )
+            )
+            if callers >= 2:
+                rel = path.relative_to(Path(__file__).resolve().parents[2]).as_posix()
+                missing.append(f"{rel}: {cache_fn}() called by {callers} tests without warm_shared_caches()")
+    assert not missing, "Undeclared shared caches:\n  " + "\n  ".join(missing)
+
+
+def _is_cache_decorator(decorator: object) -> bool:
+    import ast
+
+    node = decorator.func if isinstance(decorator, ast.Call) else decorator
+    if isinstance(node, ast.Name):
+        return node.id in {"cache", "lru_cache"}
+    if isinstance(node, ast.Attribute):
+        return node.attr in {"cache", "lru_cache"}
+    return False
+
+
+@pytest.mark.guard
+def test_warm_shared_caches_hooks_are_pure() -> None:
+    """#1092: warm_shared_caches() runs outside every fixture and must not touch Qt,
+    settings, or perform network calls."""
+    import ast
+
+    from tests import source_index
+
+    forbidden_imports = ("PyQt6", "open_garden_planner.config.settings", "open_garden_planner.app.settings")
+    forbidden_calls = frozenset({
+        "QApplication", "QWidget", "QMainWindow", "QGraphicsScene", "QGraphicsView",
+        "QSettings", "get_settings", "AppSettings", "urlopen", "create_connection",
+    })
+    offenders: list[str] = []
+    for path in source_index.files("tests", "test_*.py"):
+        tree = source_index.tree(path)
+        for node in tree.body:
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) or node.name != "warm_shared_caches":
+                continue
+            rel = path.relative_to(Path(__file__).resolve().parents[2]).as_posix()
+            for sub in ast.walk(node):
+                if isinstance(sub, ast.Import):
+                    for alias in sub.names:
+                        if any(alias.name == f or alias.name.startswith(f + ".") for f in forbidden_imports):
+                            offenders.append(f"{rel}:{sub.lineno}: forbidden import {alias.name!r}")
+                elif isinstance(sub, ast.ImportFrom) and sub.module:
+                    if any(sub.module == f or sub.module.startswith(f + ".") for f in forbidden_imports):
+                        offenders.append(f"{rel}:{sub.lineno}: forbidden import from {sub.module!r}")
+                elif isinstance(sub, ast.Call):
+                    target = sub.func
+                    name = target.attr if isinstance(target, ast.Attribute) else getattr(target, "id", "")
+                    if name in forbidden_calls:
+                        offenders.append(f"{rel}:{sub.lineno}: forbidden call {name}()")
+    assert not offenders, "Impure warm_shared_caches() hook(s):\n  " + "\n  ".join(offenders)

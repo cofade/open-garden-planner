@@ -100,3 +100,8 @@ def test_every_test_a_mutant_names_exists() -> None:
                     test_id and test_id.split("[")[0] not in _test_names(relative)):
                 missing.append((mutant.label, target))
     assert missing == []
+
+
+def warm_shared_caches() -> None:
+    """Fill this module's cached script load before the first test of a budgeted run (#1092)."""
+    script()
