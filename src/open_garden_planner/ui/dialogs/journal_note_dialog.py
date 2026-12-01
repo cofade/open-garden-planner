@@ -57,6 +57,9 @@ class JournalNoteDialog(QDialog):
         # edit through this dialog never silently strips them (US-C1).
         self._tags: list[str] = list(note.tags) if note is not None else []
         self._photo_path: str | None = note.photo_path if note is not None else None
+        # The files THIS dialog copied into journal_photos/ (unique names), so a note
+        # that is never stored can take them back (discard_copied_photos).
+        self._copied_photos: list[str] = []
 
         self.setWindowTitle(
             self.tr("Edit Journal Note") if edit_mode else self.tr("New Journal Note")
@@ -179,6 +182,7 @@ class JournalNoteDialog(QDialog):
                 self.tr("Could not copy photo: {err}").format(err=str(exc)),
             )
             return
+        self._copied_photos.append(rel)
         self._photo_path = rel
         self._update_photo_thumbnail()
 
@@ -236,6 +240,32 @@ class JournalNoteDialog(QDialog):
         self._remove_photo_btn.setEnabled(True)
 
     # ── Public API ───────────────────────────────────────────────────────────
+
+    def discard_copied_photos(self) -> list[str]:
+        """Delete the photos this dialog copied into ``journal_photos/``; return them.
+
+        For a caller whose note was refused after the dialog closed: the copies belong to
+        no note. Only this dialog's own copies are touched (each has a fresh random name),
+        never a photo an existing note already links, and only inside the folder.
+        """
+        project_dir = self._project_directory()
+        if project_dir is None:
+            return []
+        jail = (project_dir / "journal_photos").resolve()
+        removed: list[str] = []
+        for rel in self._copied_photos:
+            path = (project_dir / rel).resolve()
+            try:
+                path.relative_to(jail)
+            except ValueError:
+                continue
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                continue
+            removed.append(rel)
+        self._copied_photos = []
+        return removed
 
     def result_note(self) -> JournalNote:
         """Return a populated ``JournalNote`` matching the dialog's state."""

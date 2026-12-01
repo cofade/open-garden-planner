@@ -6801,6 +6801,8 @@ class GardenPlannerApp(QMainWindow):
             # agent's add_journal_note runs). The layer can still be locked meanwhile.
             records.add_journal_note(self._agent_host.op_context, dialog.result_note())
         except OperationRefused as refused:
+            # Nothing changed, so the photos the dialog copied belong to no note.
+            dialog.discard_copied_photos()
             message = (
                 locked
                 if refused.code == "locked_layer"
@@ -6831,9 +6833,12 @@ class GardenPlannerApp(QMainWindow):
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
-        # A note deleted while the dialog was open is refused: nothing to save.
-        with contextlib.suppress(OperationRefused):
+        # A note deleted while the dialog was open is refused: nothing to save, and the
+        # photos this dialog copied belong to no note (the note's earlier photo is kept).
+        try:
             edit_journal_note(self._agent_host.op_context, dialog.result_note())
+        except OperationRefused:
+            dialog.discard_copied_photos()
 
     def _on_journal_note_delete(self, note_id: str) -> None:
         """Confirm + remove the pin and its note."""

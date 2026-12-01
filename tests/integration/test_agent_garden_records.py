@@ -664,6 +664,75 @@ def test_a_refusal_after_the_dialog_is_not_reported_as_a_lock(
     assert message and "locked" not in message
 
 
+@pytest.mark.parametrize("refused", [False, True])
+def test_a_refused_note_takes_back_the_photo_its_dialog_copied(
+    window: GardenPlannerApp, monkeypatch: pytest.MonkeyPatch, tmp_path: Any, refused: bool
+) -> None:
+    """Any refusal after the dialog closed leaves no orphan in journal_photos/: the copy
+    the dialog made is deleted (round-2 review P2). A stored note keeps its copy, and an
+    edited note's EARLIER photo is never touched."""
+    from PyQt6.QtWidgets import QFileDialog
+
+    from open_garden_planner.core.operations import OperationRefused
+    from open_garden_planner.models.journal_note import JournalNote
+    from open_garden_planner.ui.dialogs import journal_note_dialog
+    from open_garden_planner.ui.dialogs.journal_note_dialog import JournalNoteDialog
+    from open_garden_planner.ui.operations import records
+
+    monkeypatch.setattr(window._project_manager, "_current_file", tmp_path / "plan.ogp")
+    source = tmp_path / "leaf.png"
+    source.write_bytes(b"\x89PNG\r\n\x1a\n")
+    monkeypatch.setattr(journal_note_dialog.QFileDialog, "getOpenFileName",
+                        lambda *_a, **_k: (str(source), ""))
+    assert journal_note_dialog.QFileDialog is QFileDialog
+
+    def attach_and_accept(self: JournalNoteDialog) -> QDialog.DialogCode:
+        self.set_values(text="Aphids on the beans")
+        self._on_attach_photo()
+        return QDialog.DialogCode.Accepted
+
+    def refuse(_ctx: Any, _note: Any) -> Any:
+        raise OperationRefused("outside_canvas", "off the plan")
+
+    monkeypatch.setattr(JournalNoteDialog, "exec", attach_and_accept)
+    add_note, edit_note = records.add_journal_note, records.edit_journal_note
+    photos = tmp_path / "journal_photos"
+
+    def stored() -> set[str]:
+        return {p.name for p in photos.iterdir()} if photos.exists() else set()
+
+    # A new note.
+    if refused:
+        monkeypatch.setattr(records, "add_journal_note", refuse)
+    window._on_journal_note_placement(300.0, 200.0)
+    notes = window._project_manager.garden_journal_notes
+    if refused:
+        assert stored() == set() and notes == {}
+    else:
+        [note] = [window._project_manager.get_journal_note(n) for n in notes]
+        assert stored() == {note.photo_path.split("/")[1]}
+
+    # An existing note with its own photo, edited and then refused (deleted meanwhile).
+    photos.mkdir(exist_ok=True)
+    (photos / "old_leaf.png").write_bytes(b"old")
+    existing = JournalNote(text="Old", scene_x=100.0, scene_y=100.0,
+                           photo_path="journal_photos/old_leaf.png")
+    add_note(window._agent_host.op_context, existing)
+    before = stored()
+    monkeypatch.setattr(records, "edit_journal_note", refuse if refused else edit_note)
+    window._on_journal_note_edit(existing.id)
+    after = stored()
+    assert "old_leaf.png" in after
+    if refused:
+        assert after == before
+        assert window._project_manager.get_journal_note(existing.id).photo_path == (
+            "journal_photos/old_leaf.png")
+    else:
+        [new] = after - before
+        assert window._project_manager.get_journal_note(existing.id).photo_path == (
+            f"journal_photos/{new}")
+
+
 def test_the_canvas_group_delete_path_still_gets_its_note_commands(window: GardenPlannerApp) -> None:
     """``_journal_note_commands_for`` feeds the canvas's delete compound (not an operation)."""
     from open_garden_planner.models.journal_note import JournalNote
