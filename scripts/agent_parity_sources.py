@@ -212,7 +212,8 @@ SURFACES: tuple[Surface, ...] = (
 #: unresolved receiver. (``providers`` was listed until #813: the agent tools now
 #: reach the host through ``providers.call(name, ...)``.)
 FOREIGN_RECEIVERS: dict[str, str] = {
-    "image": "the satellite picker's PIL picture (app/application.py): image.save writes "
+    "image": "the satellite picker's PIL picture (services/network_fetch.py since #834, "
+    "app/application.py before): image.save writes "
     "PNG bytes into a buffer, not a store; the module names ProjectManager, so its "
     "non-distinctive save would otherwise fail closed",
 }
@@ -273,9 +274,6 @@ NOT_STORE_MODULES: dict[str, str] = {
     "services/companion_cache.py": "a cache of downloaded companion data",
     "services/plant_api/thumbnail_loader.py": "a cache of downloaded plant thumbnails",
     # Flagged since #814 added home/expanduser/getenv/environ to PERSISTENCE_NAMES:
-    "app/application.py": "reads the OGP_GOOGLE_MAPS_KEY environment fallback; its only "
-    "'writes' by name are a PDF progress dialog's setValue (twice) and str.replace on a menu "
-    "text; its store writes go through the counted surfaces",
     "services/ai_client_onboarding.py": "writes an AI assistant's OWN configuration file in "
     "the home folder (Connect AI assistant); no plan or app data, and handing it to an "
     "agent would let the agent configure its own access (ADR-084, never exposed)",

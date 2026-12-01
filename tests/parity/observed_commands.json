@@ -22,6 +22,9 @@
   "align_objects": [
     "AlignItemsCommand"
   ],
+  "apply_online_species": [
+    "ApplySpeciesCommand"
+  ],
   "arrange_object": [
     "ArrangeItemsCommand"
   ],
@@ -141,6 +144,7 @@
   "extend_object": [
     "ExtendPolylineCommand"
   ],
+  "fetch_companion_data": [],
   "fillet_corner": [
     "CompoundCommand",
     "FilletCornerCommand",
@@ -176,6 +180,9 @@
   "list_objects": [],
   "list_pest_logs": [],
   "list_soil_tests": [],
+  "load_satellite_background": [
+    "LoadSatelliteBackgroundCommand"
+  ],
   "lock_object_position": [
     "AddConstraintCommand"
   ],
@@ -238,6 +245,8 @@
     "RotateItemCommand"
   ],
   "save_plan": [],
+  "search_plant_catalog": [],
+  "search_plants_online": [],
   "set_active_layer": [],
   "set_curve_geometry": [
     "SetCurveGeometryCommand"

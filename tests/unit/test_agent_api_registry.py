@@ -304,6 +304,9 @@ ADDITIVE = frozenset({
     "create_arc", "create_bezier", "offset_object",
     # #820: the three tools that add one record and change nothing that exists
     "add_pest_log", "add_harvest_record", "add_journal_note",
+    # #834: an online search changes nothing at all. Not idempotent on purpose: every
+    # repeat spends the user's API quota, so it is not offered as retry-safe
+    "search_plants_online",
 })
 
 #: The changing tools whose repeat with the same arguments changes nothing more
@@ -363,6 +366,9 @@ IDEMPOTENT_WRITES = frozenset(
         "edit_soil_test",
         "delete_soil_test",
         "delete_journal_note",
+        # #834: the same record again is refused ("already has exactly this species
+        # record"), plan untouched
+        "apply_online_species",
     }
 )
 
@@ -374,7 +380,7 @@ def surface() -> Any:
 
 def test_every_tool_states_effect_gate_and_toolset(surface: Any) -> None:
     tools = [x for x in surface.registrations if x.kind == "tool"]
-    assert len(tools) == 127  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools, seven #819 tools, fifteen #820 tools
+    assert len(tools) == 132  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools, seven #819 tools, fifteen #820 tools, five #834 tools
     for x in tools:
         assert x.effect in EFFECTS, x
         assert x.gate in GATES, x

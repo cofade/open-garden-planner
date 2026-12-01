@@ -128,6 +128,11 @@ WRITE_TOOL_NAMES = frozenset(
         "mirror_objects",
         "boolean_objects",
         "replace_species",
+        # #834: the network tools (the two searches spend the user's API quota)
+        "search_plants_online",
+        "apply_online_species",
+        "fetch_companion_data",
+        "load_satellite_background",
         "move_object",
         "set_object_position",
         "delete_object",
@@ -279,9 +284,9 @@ def test_write_tool_names_count() -> None:
     # 78 scene/document writes (reorder_layers since #813, three property writes since
     # #816, set_object_height since #1043, seven multi-object tools since #817, eleven
     # copy-and-repeat tools since #832, twelve drawing-board tools since #818, five
-    # constraint writes since #819, eleven record writes since #820) plus the four file
-    # tools (#812).
-    assert len(WRITE_TOOL_NAMES) == 82
+    # constraint writes since #819, eleven record writes since #820, four network tools
+    # since #834) plus the four file tools (#812).
+    assert len(WRITE_TOOL_NAMES) == 86
 
 
 @pytest.mark.parametrize("name", FILE_TOOL_NAMES)

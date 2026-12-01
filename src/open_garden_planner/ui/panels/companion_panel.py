@@ -358,7 +358,7 @@ class CompanionPanel(QWidget):
         """The app's operation context, through the canvas view; None without one."""
         scene = self._canvas_scene
         views = scene.views() if scene is not None else []
-        return views[0].operation_context if views else None
+        return getattr(views[0], "operation_context", None) if views else None
 
     def _fetch_permapeople_companions(self, species_name: str, force: bool = False) -> None:
         """Fetch companions from Permapeople for a species, in three phases (#834).

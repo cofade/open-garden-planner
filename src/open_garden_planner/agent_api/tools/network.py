@@ -62,7 +62,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
     if r.writes_active:
 
         @r.tool(effect="network", gate="write_token", toolset="library",
-                additive=True, idempotent=True)
+                additive=True, idempotent=False)
         async def search_plants_online(query: str, limit: int = 10) -> OnlinePlantSearchResult:
             """Search the online plant databases the user has keys for (Trefle, Perenual,
             Permapeople). Changes nothing in the plan.

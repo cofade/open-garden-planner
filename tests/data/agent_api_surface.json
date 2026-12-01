@@ -149,7 +149,8 @@
         "list_journal_notes",
         "render_canvas_image",
         "render_3d_view",
-        "find_objects"
+        "find_objects",
+        "search_plant_catalog"
       ],
       "tools": [
         {
@@ -6578,6 +6579,131 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
+          "description": "Search the app's bundled species and the user's custom plants (offline).\n\n        The first step of Plants > Search Plant Database: no network, no key, no\n        quota. The text is matched against scientific names, common names and\n        aliases. A bundled result is assigned to a plant with set_species by its\n        scientific_name; for plants the catalog does not know, search_plants_online\n        asks the online databases.\n\n        Fails if text is empty or limit is outside 1 to 200.\n\n        Args:\n            text: What to look for (part of a scientific or common name).\n            limit: The most results to return (1 to 200); total reports how many\n                matched.\n        ",
+          "inputSchema": {
+            "properties": {
+              "limit": {
+                "default": 20,
+                "title": "Limit",
+                "type": "integer"
+              },
+              "text": {
+                "title": "Text",
+                "type": "string"
+              }
+            },
+            "required": [
+              "text"
+            ],
+            "title": "search_plant_catalogArguments",
+            "type": "object"
+          },
+          "name": "search_plant_catalog",
+          "outputSchema": {
+            "$defs": {
+              "PlantMatch": {
+                "description": "One plant a search found.",
+                "properties": {
+                  "common_name": {
+                    "description": "The common name, as the source gives it.",
+                    "title": "Common Name",
+                    "type": "string"
+                  },
+                  "family": {
+                    "description": "The botanical family, or empty.",
+                    "title": "Family",
+                    "type": "string"
+                  },
+                  "max_height_cm": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Mature height in cm, if known.",
+                    "title": "Max Height Cm"
+                  },
+                  "max_spread_cm": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Mature spread in cm, if known.",
+                    "title": "Max Spread Cm"
+                  },
+                  "plant_id": {
+                    "description": "The record's id in its source; with an online source, pass it and the source to apply_online_species. Empty for a bundled species (assign that one with set_species by its scientific name).",
+                    "title": "Plant Id",
+                    "type": "string"
+                  },
+                  "scientific_name": {
+                    "description": "The scientific (botanical) name.",
+                    "title": "Scientific Name",
+                    "type": "string"
+                  },
+                  "source": {
+                    "description": "Where the record comes from: 'trefle', 'perenual' or 'permapeople' (an online database), 'custom' (the user's custom plants) or 'bundled' (the app's own species database).",
+                    "title": "Source",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "source",
+                  "plant_id",
+                  "scientific_name",
+                  "common_name",
+                  "family",
+                  "max_height_cm",
+                  "max_spread_cm"
+                ],
+                "title": "PlantMatch",
+                "type": "object"
+              }
+            },
+            "description": "Result of ``search_plant_catalog``: the offline search.",
+            "properties": {
+              "results": {
+                "description": "The matches, bundled species first.",
+                "items": {
+                  "$ref": "#/$defs/PlantMatch"
+                },
+                "title": "Results",
+                "type": "array"
+              },
+              "text": {
+                "description": "The text searched for.",
+                "title": "Text",
+                "type": "string"
+              },
+              "total": {
+                "description": "How many plants matched; results holds at most limit.",
+                "title": "Total",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "text",
+              "total",
+              "results"
+            ],
+            "title": "PlantCatalogResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
           "description": "Bounded whole-plan summary: object bounding box, canvas size, boundary, layers, tallest.\n\n        Bounding box of every object (background image excluded) in cm and m,\n        after rotation; the canvas size; the boundary wall/property line's\n        area and perimeter when the plan has one (an open boundary line is\n        closed implicitly, flagged); object counts per layer name; and the\n        tallest object (vertical height). No per-object lists. Example:\n        site_extents() -> width_m 30.0, boundary.area_m2 900.\n        ",
           "inputSchema": {
             "properties": {},
@@ -7307,7 +7433,12 @@
         "create_array_along_path",
         "mirror_objects",
         "boolean_objects",
-        "replace_species"
+        "replace_species",
+        "search_plant_catalog",
+        "search_plants_online",
+        "apply_online_species",
+        "fetch_companion_data",
+        "load_satellite_background"
       ],
       "tools": [
         {
@@ -8427,6 +8558,102 @@
               "item_ids"
             ],
             "title": "ObjectsWriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": true,
+            "readOnlyHint": false
+          },
+          "description": "Give a plant the species record of an online search result (one undoable\n            step).\n\n            The plant's full record is fetched from the online database (a request that\n            spends the user's quota), merged with the app's planting calendar, and\n            assigned as the Search Plant Database dialog assigns it: the plant's species\n            data, its species name and picture, and its footprint, which adopts the\n            species' mature spread. If the plant has a manual spacing override that\n            disagrees with the database, apply_database_size decides it: true applies\n            the database values, false keeps the user's.\n\n            Because the footprint is resized, this fails on a plant with a geometric\n            constraint, as resize_object does. It also fails if the object is not a\n            plant (TREE, SHRUB, PERENNIAL), is on a locked layer, is a group member, or\n            was removed while the record was fetched; if source is not trefle, perenual\n            or permapeople (a bundled species is assigned with set_species), or that\n            database has no key; if the database has no such record or does not answer\n            within 60 seconds; or if the plant already has exactly this record. A\n            refused call changes nothing.\n\n            One Ctrl+Z (or the undo tool) undoes the whole assignment.\n\n            Args:\n                item_id: The plant's stable UUID (from list_objects or get_object).\n                source: The 'source' of a search_plants_online result.\n                plant_id: The 'plant_id' of that result.\n                apply_database_size: How to settle a conflicting manual spacing\n                    override, as described above.\n            ",
+          "inputSchema": {
+            "properties": {
+              "apply_database_size": {
+                "default": true,
+                "title": "Apply Database Size",
+                "type": "boolean"
+              },
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              },
+              "plant_id": {
+                "title": "Plant Id",
+                "type": "string"
+              },
+              "source": {
+                "title": "Source",
+                "type": "string"
+              }
+            },
+            "required": [
+              "item_id",
+              "source",
+              "plant_id"
+            ],
+            "title": "apply_online_speciesArguments",
+            "type": "object"
+          },
+          "name": "apply_online_species",
+          "outputSchema": {
+            "description": "Result of ``apply_online_species``.",
+            "properties": {
+              "action": {
+                "const": "apply_online_species",
+                "description": "The mutation performed.",
+                "title": "Action",
+                "type": "string"
+              },
+              "common_name": {
+                "description": "Its common name, as the source gives it.",
+                "title": "Common Name",
+                "type": "string"
+              },
+              "item_id": {
+                "description": "The plant that got the species.",
+                "title": "Item Id",
+                "type": "string"
+              },
+              "scientific_name": {
+                "description": "The species now assigned.",
+                "title": "Scientific Name",
+                "type": "string"
+              },
+              "source": {
+                "description": "The database the record came from.",
+                "title": "Source",
+                "type": "string"
+              },
+              "undo_description": {
+                "description": "What one undo (Ctrl+Z, or the undo tool) reverses: the whole assignment.",
+                "title": "Undo Description",
+                "type": "string"
+              },
+              "x": {
+                "description": "The plant's centre x after the change, scene cm.",
+                "title": "X",
+                "type": "number"
+              },
+              "y": {
+                "description": "The plant's centre y after the change, scene cm (y north).",
+                "title": "Y",
+                "type": "number"
+              }
+            },
+            "required": [
+              "action",
+              "item_id",
+              "undo_description",
+              "scientific_name",
+              "common_name",
+              "source",
+              "x",
+              "y"
+            ],
+            "title": "OnlineSpeciesResult",
             "type": "object"
           }
         },
@@ -14473,6 +14700,105 @@
           "annotations": {
             "destructiveHint": true,
             "idempotentHint": false,
+            "openWorldHint": true,
+            "readOnlyHint": false
+          },
+          "description": "Fetch a species' companion plants from Permapeople into the app's companion\n            data, as the Companion Planting panel's Fetch and Refresh buttons do.\n\n            A cached answer is used when there is one (from_cache is then true and no\n            request is made); force=true fetches again and replaces the cached answer.\n            The relationships found join the companion rules the app checks plans with\n            (companion warnings, the Companion Planting panel). Permapeople's data is\n            CC BY-SA 4.0. A fetch spends the user's Permapeople quota.\n\n            Not an undo step: the data goes into the app-wide companion cache, not into\n            the plan.\n\n            Fails if species_name is empty, if Permapeople has no key (the user adds\n            the key id and secret in Preferences > Online services; no tool can read or\n            set them), if Permapeople has no plant of that name, or if it does not\n            answer within 60 seconds.\n\n            Args:\n                species_name: The plant's scientific name (a common name works when\n                    Permapeople knows it).\n                force: True to fetch again even when a cached answer exists.\n            ",
+          "inputSchema": {
+            "properties": {
+              "force": {
+                "default": false,
+                "title": "Force",
+                "type": "boolean"
+              },
+              "species_name": {
+                "title": "Species Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "species_name"
+            ],
+            "title": "fetch_companion_dataArguments",
+            "type": "object"
+          },
+          "name": "fetch_companion_data",
+          "outputSchema": {
+            "$defs": {
+              "CompanionEntry": {
+                "description": "One companion relationship Permapeople lists.",
+                "properties": {
+                  "plant": {
+                    "description": "The other plant's name, as Permapeople gives it.",
+                    "title": "Plant",
+                    "type": "string"
+                  },
+                  "type": {
+                    "description": "'beneficial' or 'antagonistic'.",
+                    "title": "Type",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "plant",
+                  "type"
+                ],
+                "title": "CompanionEntry",
+                "type": "object"
+              }
+            },
+            "description": "Result of ``fetch_companion_data``.",
+            "properties": {
+              "antagonistic": {
+                "description": "How many of them are antagonistic.",
+                "title": "Antagonistic",
+                "type": "integer"
+              },
+              "beneficial": {
+                "description": "How many of them are beneficial.",
+                "title": "Beneficial",
+                "type": "integer"
+              },
+              "companion_count": {
+                "description": "How many relationships were found.",
+                "title": "Companion Count",
+                "type": "integer"
+              },
+              "companions": {
+                "description": "The relationships found.",
+                "items": {
+                  "$ref": "#/$defs/CompanionEntry"
+                },
+                "title": "Companions",
+                "type": "array"
+              },
+              "from_cache": {
+                "description": "True when the answer came from the local cache and no request was made.",
+                "title": "From Cache",
+                "type": "boolean"
+              },
+              "species_name": {
+                "description": "The species the data is for.",
+                "title": "Species Name",
+                "type": "string"
+              }
+            },
+            "required": [
+              "species_name",
+              "from_cache",
+              "companion_count",
+              "beneficial",
+              "antagonistic",
+              "companions"
+            ],
+            "title": "CompanionDataResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
             "openWorldHint": false,
             "readOnlyHint": false
           },
@@ -19061,6 +19387,117 @@
               "records"
             ],
             "title": "SoilTestListView",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": true,
+            "readOnlyHint": false
+          },
+          "description": "Load a Google Maps satellite picture of an area as the plan's background\n            (one undoable step), as File > Load Satellite Background does.\n\n            It REPLACES every existing background image, and it RESIZES THE CANVAS to\n            the picture's true size (objects are not moved; one outside the new canvas\n            stays where it is). Each call fetches from Google Maps with the user's key\n            and MAY BE BILLED to the user's Google account: a large area is stitched\n            from up to nine requests (tile_grid). Ask the user before calling it.\n\n            The area is given in WGS84 degrees: north and south are latitudes (north >\n            south), west and east longitudes (east > west; an area across the 180th\n            meridian is not supported). Each side of the area must be from 0.5 m to\n            1000 m, the canvas limits. The picture keeps its attribution line.\n\n            Fails if no Google Maps key is set (the user adds one in Preferences >\n            Online services; no tool can read or set it), if the area is invalid or of\n            the wrong size, if the fetch fails or takes longer than 120 seconds. A\n            refused or failed call changes nothing.\n\n            One Ctrl+Z (or the undo tool) brings back the previous background images\n            and the previous canvas size.\n\n            Args:\n                north: Latitude of the area's north edge, degrees.\n                west: Longitude of its west edge, degrees.\n                south: Latitude of its south edge, degrees.\n                east: Longitude of its east edge, degrees.\n            ",
+          "inputSchema": {
+            "properties": {
+              "east": {
+                "title": "East",
+                "type": "number"
+              },
+              "north": {
+                "title": "North",
+                "type": "number"
+              },
+              "south": {
+                "title": "South",
+                "type": "number"
+              },
+              "west": {
+                "title": "West",
+                "type": "number"
+              }
+            },
+            "required": [
+              "north",
+              "west",
+              "south",
+              "east"
+            ],
+            "title": "load_satellite_backgroundArguments",
+            "type": "object"
+          },
+          "name": "load_satellite_background",
+          "outputSchema": {
+            "description": "Result of ``load_satellite_background``.",
+            "properties": {
+              "action": {
+                "const": "load_satellite_background",
+                "description": "The mutation performed.",
+                "title": "Action",
+                "type": "string"
+              },
+              "attribution": {
+                "description": "The picture's attribution line, kept on the image.",
+                "title": "Attribution",
+                "type": "string"
+              },
+              "canvas_height_cm": {
+                "description": "The canvas height now, in cm.",
+                "title": "Canvas Height Cm",
+                "type": "number"
+              },
+              "canvas_width_cm": {
+                "description": "The canvas width now, in cm (the picture's).",
+                "title": "Canvas Width Cm",
+                "type": "number"
+              },
+              "meters_per_pixel": {
+                "description": "Ground size of one picture pixel, metres.",
+                "title": "Meters Per Pixel",
+                "type": "number"
+              },
+              "replaced_images": {
+                "description": "How many background images were removed.",
+                "title": "Replaced Images",
+                "type": "integer"
+              },
+              "source": {
+                "description": "How the picture was fetched ('google_static_maps').",
+                "title": "Source",
+                "type": "string"
+              },
+              "tile_grid": {
+                "description": "[columns, rows] of map requests the picture was stitched from; each one is a billed request.",
+                "items": {
+                  "type": "integer"
+                },
+                "title": "Tile Grid",
+                "type": "array"
+              },
+              "undo_description": {
+                "description": "What one undo reverses: the new picture, the removal of the old background images and the canvas resize, together.",
+                "title": "Undo Description",
+                "type": "string"
+              },
+              "zoom": {
+                "description": "The map zoom level of the picture.",
+                "title": "Zoom",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "canvas_width_cm",
+              "canvas_height_cm",
+              "replaced_images",
+              "zoom",
+              "tile_grid",
+              "meters_per_pixel",
+              "source",
+              "attribution"
+            ],
+            "title": "SatelliteBackgroundResult",
             "type": "object"
           }
         },
@@ -23899,6 +24336,281 @@
         },
         {
           "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "Search the app's bundled species and the user's custom plants (offline).\n\n        The first step of Plants > Search Plant Database: no network, no key, no\n        quota. The text is matched against scientific names, common names and\n        aliases. A bundled result is assigned to a plant with set_species by its\n        scientific_name; for plants the catalog does not know, search_plants_online\n        asks the online databases.\n\n        Fails if text is empty or limit is outside 1 to 200.\n\n        Args:\n            text: What to look for (part of a scientific or common name).\n            limit: The most results to return (1 to 200); total reports how many\n                matched.\n        ",
+          "inputSchema": {
+            "properties": {
+              "limit": {
+                "default": 20,
+                "title": "Limit",
+                "type": "integer"
+              },
+              "text": {
+                "title": "Text",
+                "type": "string"
+              }
+            },
+            "required": [
+              "text"
+            ],
+            "title": "search_plant_catalogArguments",
+            "type": "object"
+          },
+          "name": "search_plant_catalog",
+          "outputSchema": {
+            "$defs": {
+              "PlantMatch": {
+                "description": "One plant a search found.",
+                "properties": {
+                  "common_name": {
+                    "description": "The common name, as the source gives it.",
+                    "title": "Common Name",
+                    "type": "string"
+                  },
+                  "family": {
+                    "description": "The botanical family, or empty.",
+                    "title": "Family",
+                    "type": "string"
+                  },
+                  "max_height_cm": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Mature height in cm, if known.",
+                    "title": "Max Height Cm"
+                  },
+                  "max_spread_cm": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Mature spread in cm, if known.",
+                    "title": "Max Spread Cm"
+                  },
+                  "plant_id": {
+                    "description": "The record's id in its source; with an online source, pass it and the source to apply_online_species. Empty for a bundled species (assign that one with set_species by its scientific name).",
+                    "title": "Plant Id",
+                    "type": "string"
+                  },
+                  "scientific_name": {
+                    "description": "The scientific (botanical) name.",
+                    "title": "Scientific Name",
+                    "type": "string"
+                  },
+                  "source": {
+                    "description": "Where the record comes from: 'trefle', 'perenual' or 'permapeople' (an online database), 'custom' (the user's custom plants) or 'bundled' (the app's own species database).",
+                    "title": "Source",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "source",
+                  "plant_id",
+                  "scientific_name",
+                  "common_name",
+                  "family",
+                  "max_height_cm",
+                  "max_spread_cm"
+                ],
+                "title": "PlantMatch",
+                "type": "object"
+              }
+            },
+            "description": "Result of ``search_plant_catalog``: the offline search.",
+            "properties": {
+              "results": {
+                "description": "The matches, bundled species first.",
+                "items": {
+                  "$ref": "#/$defs/PlantMatch"
+                },
+                "title": "Results",
+                "type": "array"
+              },
+              "text": {
+                "description": "The text searched for.",
+                "title": "Text",
+                "type": "string"
+              },
+              "total": {
+                "description": "How many plants matched; results holds at most limit.",
+                "title": "Total",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "text",
+              "total",
+              "results"
+            ],
+            "title": "PlantCatalogResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": true,
+            "readOnlyHint": false
+          },
+          "description": "Search the online plant databases the user has keys for (Trefle, Perenual,\n            Permapeople). Changes nothing in the plan.\n\n            The request leaves this computer and spends the user's API quota, which is\n            why this tool needs the write token. The user's matching custom plants are\n            listed first. Then the configured databases are asked in the order trefle,\n            perenual, permapeople, and the search STOPS at the first one that finds\n            anything: the results are that ONE database's (answered_by), not a merge.\n            failed_sources lists databases that failed while another answered.\n\n            Apply a result to a plant with apply_online_species(item_id, source,\n            plant_id). Try search_plant_catalog first: it is offline and free.\n\n            Fails if the query is empty, if limit is outside 1 to 50, if no online\n            database has a key (the user adds keys in Preferences > Online services;\n            no tool can read or set them), if every configured database fails, or if\n            the search takes longer than 60 seconds.\n\n            Args:\n                query: A common or scientific plant name.\n                limit: The most results to return (1 to 50).\n            ",
+          "inputSchema": {
+            "properties": {
+              "limit": {
+                "default": 10,
+                "title": "Limit",
+                "type": "integer"
+              },
+              "query": {
+                "title": "Query",
+                "type": "string"
+              }
+            },
+            "required": [
+              "query"
+            ],
+            "title": "search_plants_onlineArguments",
+            "type": "object"
+          },
+          "name": "search_plants_online",
+          "outputSchema": {
+            "$defs": {
+              "PlantMatch": {
+                "description": "One plant a search found.",
+                "properties": {
+                  "common_name": {
+                    "description": "The common name, as the source gives it.",
+                    "title": "Common Name",
+                    "type": "string"
+                  },
+                  "family": {
+                    "description": "The botanical family, or empty.",
+                    "title": "Family",
+                    "type": "string"
+                  },
+                  "max_height_cm": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Mature height in cm, if known.",
+                    "title": "Max Height Cm"
+                  },
+                  "max_spread_cm": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Mature spread in cm, if known.",
+                    "title": "Max Spread Cm"
+                  },
+                  "plant_id": {
+                    "description": "The record's id in its source; with an online source, pass it and the source to apply_online_species. Empty for a bundled species (assign that one with set_species by its scientific name).",
+                    "title": "Plant Id",
+                    "type": "string"
+                  },
+                  "scientific_name": {
+                    "description": "The scientific (botanical) name.",
+                    "title": "Scientific Name",
+                    "type": "string"
+                  },
+                  "source": {
+                    "description": "Where the record comes from: 'trefle', 'perenual' or 'permapeople' (an online database), 'custom' (the user's custom plants) or 'bundled' (the app's own species database).",
+                    "title": "Source",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "source",
+                  "plant_id",
+                  "scientific_name",
+                  "common_name",
+                  "family",
+                  "max_height_cm",
+                  "max_spread_cm"
+                ],
+                "title": "PlantMatch",
+                "type": "object"
+              }
+            },
+            "description": "Result of ``search_plants_online``.",
+            "properties": {
+              "answered_by": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The ONE online database whose results are listed: the search asks the configured databases in the order trefle, perenual, permapeople and stops at the first that finds anything. Null when none found anything (results may still hold the user's custom plants).",
+                "title": "Answered By"
+              },
+              "configured_sources": {
+                "description": "The online databases that have a key, in the order they are asked.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Configured Sources",
+                "type": "array"
+              },
+              "failed_sources": {
+                "description": "Configured databases that failed to answer while another answered.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Failed Sources",
+                "type": "array"
+              },
+              "query": {
+                "description": "The text searched for.",
+                "title": "Query",
+                "type": "string"
+              },
+              "results": {
+                "description": "The user's matching custom plants first, then the answering database's results.",
+                "items": {
+                  "$ref": "#/$defs/PlantMatch"
+                },
+                "title": "Results",
+                "type": "array"
+              }
+            },
+            "required": [
+              "query",
+              "answered_by",
+              "configured_sources",
+              "failed_sources",
+              "results"
+            ],
+            "title": "OnlinePlantSearchResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
             "destructiveHint": true,
             "idempotentHint": true,
             "openWorldHint": false,
@@ -28339,7 +29051,8 @@
         "list_journal_notes",
         "render_canvas_image",
         "render_3d_view",
-        "find_objects"
+        "find_objects",
+        "search_plant_catalog"
       ],
       "tools": [
         {
@@ -34760,6 +35473,131 @@
             "type": "object"
           },
           "name": "render_canvas_image"
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "Search the app's bundled species and the user's custom plants (offline).\n\n        The first step of Plants > Search Plant Database: no network, no key, no\n        quota. The text is matched against scientific names, common names and\n        aliases. A bundled result is assigned to a plant with set_species by its\n        scientific_name; for plants the catalog does not know, search_plants_online\n        asks the online databases.\n\n        Fails if text is empty or limit is outside 1 to 200.\n\n        Args:\n            text: What to look for (part of a scientific or common name).\n            limit: The most results to return (1 to 200); total reports how many\n                matched.\n        ",
+          "inputSchema": {
+            "properties": {
+              "limit": {
+                "default": 20,
+                "title": "Limit",
+                "type": "integer"
+              },
+              "text": {
+                "title": "Text",
+                "type": "string"
+              }
+            },
+            "required": [
+              "text"
+            ],
+            "title": "search_plant_catalogArguments",
+            "type": "object"
+          },
+          "name": "search_plant_catalog",
+          "outputSchema": {
+            "$defs": {
+              "PlantMatch": {
+                "description": "One plant a search found.",
+                "properties": {
+                  "common_name": {
+                    "description": "The common name, as the source gives it.",
+                    "title": "Common Name",
+                    "type": "string"
+                  },
+                  "family": {
+                    "description": "The botanical family, or empty.",
+                    "title": "Family",
+                    "type": "string"
+                  },
+                  "max_height_cm": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Mature height in cm, if known.",
+                    "title": "Max Height Cm"
+                  },
+                  "max_spread_cm": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Mature spread in cm, if known.",
+                    "title": "Max Spread Cm"
+                  },
+                  "plant_id": {
+                    "description": "The record's id in its source; with an online source, pass it and the source to apply_online_species. Empty for a bundled species (assign that one with set_species by its scientific name).",
+                    "title": "Plant Id",
+                    "type": "string"
+                  },
+                  "scientific_name": {
+                    "description": "The scientific (botanical) name.",
+                    "title": "Scientific Name",
+                    "type": "string"
+                  },
+                  "source": {
+                    "description": "Where the record comes from: 'trefle', 'perenual' or 'permapeople' (an online database), 'custom' (the user's custom plants) or 'bundled' (the app's own species database).",
+                    "title": "Source",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "source",
+                  "plant_id",
+                  "scientific_name",
+                  "common_name",
+                  "family",
+                  "max_height_cm",
+                  "max_spread_cm"
+                ],
+                "title": "PlantMatch",
+                "type": "object"
+              }
+            },
+            "description": "Result of ``search_plant_catalog``: the offline search.",
+            "properties": {
+              "results": {
+                "description": "The matches, bundled species first.",
+                "items": {
+                  "$ref": "#/$defs/PlantMatch"
+                },
+                "title": "Results",
+                "type": "array"
+              },
+              "text": {
+                "description": "The text searched for.",
+                "title": "Text",
+                "type": "string"
+              },
+              "total": {
+                "description": "How many plants matched; results holds at most limit.",
+                "title": "Total",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "text",
+              "total",
+              "results"
+            ],
+            "title": "PlantCatalogResult",
+            "type": "object"
+          }
         },
         {
           "annotations": {
