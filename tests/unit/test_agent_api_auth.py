@@ -280,6 +280,12 @@ WRITE_TOOL_NAMES = frozenset(
         "list_seasons",
         "list_background_images",
         "list_guild_templates",
+        # #824: the six writes (the three reads of the nine are open).
+        "set_app_setting",
+        "set_view_state",
+        "set_selection",
+        "set_active_tool",
+        "set_sun_clock",
     }
 )
 
@@ -344,8 +350,9 @@ def test_write_tool_names_count() -> None:
     # since #833, sixteen library and guild writes since #822, four network tools since
     # #834), the four file tools (#812), the eleven File-menu tools (#823) and the three
     # reads that name files on the owner's machine (list_seasons, list_background_images,
-    # list_guild_templates).
-    assert len(WRITE_TOOL_NAMES) == 133
+    # list_guild_templates) and the five writes of #824 (settings, view state, selection,
+    # tool and sun clock).
+    assert len(WRITE_TOOL_NAMES) == 138
 
 
 @pytest.mark.parametrize("name", FILE_TOOL_NAMES)

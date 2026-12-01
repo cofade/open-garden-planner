@@ -217,6 +217,26 @@ class OpContext:
         if panel is not None:
             panel.refresh()
 
+    # -- the window's view and sun controls (#824) -------------------------------
+    @property
+    def view_controls(self) -> Any:
+        """The window's ``app.view_controls.ViewControls``: tabs, toggles, menu ticks.
+
+        ``None`` for a source without one (a context built in a test over a bare scene);
+        the operations of ``view_state`` and ``settings`` then refuse nothing silently:
+        they raise, because a source without the window cannot show a view state."""
+        return getattr(self._source, "_view_controls", None)
+
+    @property
+    def sun_toolbar(self) -> Any:
+        """The sun toolbar (animation, playback mode and speed), or ``None``."""
+        return getattr(self._source, "_sun_toolbar", None)
+
+    @property
+    def live_sun_map(self) -> Any:
+        """The shared Hours of Sun map (``enabled``, ``set_enabled``), or ``None``."""
+        return getattr(self._source, "_live_sun_map", None)
+
     def plan_date(self) -> datetime.date:
         """The plan date an agent writes and reads must see.
 
