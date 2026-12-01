@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import anyio
+from pydantic import StrictBool
 
 from open_garden_planner.core.agent.app_state_schema import SunClock, SunClockResult
 
@@ -43,10 +44,10 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         async def set_sun_clock(
             date: str | None = None,
             time: str | None = None,
-            animate: bool | None = None,
+            animate: StrictBool | None = None,
             animation_mode: str | None = None,
             animation_speed: str | None = None,
-            hours_of_sun_map: bool | None = None,
+            hours_of_sun_map: StrictBool | None = None,
         ) -> SunClockResult:
             """Move the simulated date and time, and drive the sun animation and map.
 
@@ -64,8 +65,12 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             None of this is an undo step or part of the plan file. The result is the clock
             afterwards (as get_sun_clock).
 
-            Fails (nothing changes) when nothing is given, the date is not a valid date in
-            range, the time is not HH:MM, a mode or speed is unknown, the Hours of Sun map
+            A date of your own also ends a years-ahead jump of the 3D view: after it,
+            set_3d_years_ahead(years=0) has nothing to go back to.
+
+            Fails (nothing changes) when nothing is given, the date is not an ISO
+            'YYYY-MM-DD' date in range, the time is not HH:MM, a switch is not true or
+            false, a mode or speed is unknown, the Hours of Sun map
             is turned on while the plan has no garden location (set one first with
             set_garden_location), or a 3D camera tour is recording and moving the clock.
 

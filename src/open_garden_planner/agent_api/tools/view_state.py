@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import anyio
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 
 from open_garden_planner.core.agent.app_state_schema import (
     SelectionState,
@@ -75,15 +75,15 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             center_y: float | None = None,
             fit: str | FitRect | None = None,
             tab: str | None = None,
-            fullscreen_preview: bool | None = None,
-            grid: bool | None = None,
-            snap_to_grid: bool | None = None,
-            construction: bool | None = None,
-            guides: bool | None = None,
-            companion_warnings: bool | None = None,
-            soil_overlay: bool | None = None,
-            minimap: bool | None = None,
-            previous_season: bool | None = None,
+            fullscreen_preview: StrictBool | None = None,
+            grid: StrictBool | None = None,
+            snap_to_grid: StrictBool | None = None,
+            construction: StrictBool | None = None,
+            guides: StrictBool | None = None,
+            companion_warnings: StrictBool | None = None,
+            soil_overlay: StrictBool | None = None,
+            minimap: StrictBool | None = None,
+            previous_season: StrictBool | None = None,
             soil_parameter: str | None = None,
         ) -> ViewStateResult:
             """Change what the user sees on the plan: zoom, position, tab and overlays.
@@ -149,7 +149,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
 
         @r.tool(effect="view", gate="write_token", toolset="view",
                 additive=False, idempotent=True)
-        async def set_selection(item_ids: list[str], center: bool = False) -> SetSelectionResult:
+        async def set_selection(item_ids: list[str], center: StrictBool = False) -> SetSelectionResult:
             """Select objects on the plan for the user, optionally scrolling to them.
 
             item_ids is the COMPLETE new selection (an empty list clears it): the objects'
@@ -179,10 +179,13 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             """Activate a drawing or editing tool for the user, as picking it in the toolbar does.
 
             tool is the tool's name in lower case, for example 'select' (the pointer, which
-            also cancels a half-drawn shape), 'measure', 'rectangle', 'garden_bed' or
-            'fillet'; get_view_state reports the active one. The user then draws with it on
-            the canvas. This does not create or change anything on the plan, and it is not
-            an undo step; to create objects yourself use create_object.
+            also cancels a half-drawn shape), 'measure', 'rectangle' or 'garden_bed';
+            get_view_state reports the active one. The user then draws with it on the
+            canvas. Activating opens no window: 'fillet' and 'chamfer' keep the radius or
+            distance last used (the user presses R or D to change it); to round or cut a
+            corner yourself use fillet_corner or chamfer_corner. This does not create or
+            change anything on the plan, and it is not an undo step; to create objects
+            yourself use create_object.
 
             Fails (nothing changes) when the name is not a tool; the message lists the names.
 

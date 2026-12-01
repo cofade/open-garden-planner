@@ -32,6 +32,9 @@ CLOCK_REASON = (
     "previous date and time to restore it."
 )
 _TIME = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
+#: The ISO calendar date the description promises, nothing looser (Python's
+#: ``date.fromisoformat`` also reads the basic form "20270601").
+_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 def _capture(ctx: OpContext) -> Any:
@@ -130,6 +133,12 @@ def set_sun_clock(
         clock = ctx.sim_clock
         wall = clock.wall
         ctx.sim_clock.set_datetime(datetime.combine(day or wall.date(), moment or wall.time()))
+        if day is not None:
+            # a date of the agent's own: the 3D view's years-ahead jump has nothing to go
+            # back to any more (set_3d_years_ahead(years=0) would undo this write)
+            growth = getattr(ctx.workspace, "growth", None)
+            if growth is not None:
+                growth.forget()
     if animate is not None:
         toolbar.set_animation_active(animate)
     if hours_of_sun_map is not None:
@@ -143,6 +152,8 @@ def _parse_date(text: Any) -> date:
     if not isinstance(text, str):
         raise OperationRefused("invalid_date", "date must be an ISO date such as '2026-06-21'.")
     try:
+        if not _DATE.match(text.strip()):
+            raise ValueError(text)
         day = date.fromisoformat(text.strip())
     except ValueError:
         raise OperationRefused(

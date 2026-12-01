@@ -1476,6 +1476,37 @@ Eleven tools (one read, ten writes; toolset `view`) over eleven operations in
     would start a recording whose notice is hidden); the notice says "moves the plan's
     date" only for a tour that holds the clock (`held_reading`), and a refused Cancel's
     reason shows above the run's own text until the next frame.
+- **The exe dogfood at 5c6976c4 (#824, #835).**
+  - *An operation never opens a window, also through a tool's activation.* Fillet and
+    Chamfer asked for their radius / distance in a modal dialog when activated, which held
+    the main thread and every later agent call. `ToolManager.set_active_tool` and
+    `CanvasView.set_active_tool` take `prompts`; `set_active_tool` passes `prompts=False`
+    (`BaseTool.prompts_allowed`), so the tool keeps the stored value; the owner's own pick
+    still asks. A test activates every registered tool with every modal entry point recorded.
+  - *Names in sentences are tools.* A test reads the P4 refusals, tool descriptions and field
+    descriptions for tool-shaped names and requires each to be registered
+    (`tests/unit/test_p4_tool_names_in_text.py`; the sweep's refusal named a tool that does
+    not exist).
+  - *Refuse up front.* `record_3d_tour` writes and removes a probe file in the target folder
+    (`not_writable`) and refuses an empty `file_path` (as `save_3d_photo` does); a failed run
+    reports `last_recording.reason` (`write_failed`, `frame_failed`; a code, never the
+    writer's message). `set_3d_years_ahead` refuses a jump past 2999-12-31 instead of cutting
+    it short. `set_sun_clock` takes only `YYYY-MM-DD`, and a date it writes ends the 3D
+    years-ahead jump (`GrowthJump.forget`). The P4 tools' switches are `StrictBool`, as
+    `set_app_setting` refuses `"true"` for a switch. A red frost threshold warmer than the
+    orange one is refused (`frost_order`): `get_frost_alerts` skips every day warmer than the
+    orange threshold, so such a red level could never show; the Preferences dialog does not
+    check the pair (unchanged).
+  - *Non-finite numbers.* Every P4 float is checked with `math.isfinite`. A JSON client
+    cannot send NaN: the MCP clients serialise it as `null`, which is "not given", so the
+    dogfood's `duration_s=NaN` arrived as the default; the operations refuse a real NaN.
+  - *A busy main thread says so.* `MainThreadBridge.run_on_main` raises the same
+    `TimeoutError` with `busy_message` instead of an empty text; `get_3d_state`, which an
+    agent polls while the engine starts, waits up to 30 s.
+  - *Kept as the GUI does it.* Leaving the hours-of-sun overlay or a sweep keeps the shared
+    Hours of Sun map on (the Analyze menu ran the same code before #835); the description says
+    so and names `set_sun_clock(hours_of_sun_map=false)`. A cancelled MP4 leaves no file, a
+    cancelled PNG sequence keeps its frames; the texts now say that.
 - **G7.** Every 3D control entry declares its operation, so the G7 counts went down; the
   merged numbers are in `quality/agent-parity-baseline.json`, the record (per-branch
   receipts from before the package was integrated contradicted them and were removed).

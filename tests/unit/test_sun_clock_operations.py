@@ -152,6 +152,8 @@ def test_the_map_switches_on_and_off_with_a_location(
         ({}, "nothing_to_change"),
         ({"date": "21.06.2026"}, "invalid_date"),
         ({"date": "2026-02-30"}, "invalid_date"),
+        ({"date": "20270601"}, "invalid_date"),   # the basic ISO form fromisoformat reads
+        ({"date": "2027-6-1"}, "invalid_date"),
         ({"date": 20260621}, "invalid_date"),
         ({"date": "1970-12-31"}, "date_out_of_range"),
         ({"date": "3000-01-01"}, "date_out_of_range"),

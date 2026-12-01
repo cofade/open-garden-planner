@@ -820,7 +820,7 @@
                     "type": "integer"
                   },
                   "outcome": {
-                    "description": "'finished': the file is complete. 'cancelled': it was stopped, and the file holds the frames done so far or was removed. 'failed': the recording stopped on an error (the reason is in the app's log); try format 'png' or another path.",
+                    "description": "'finished': the file is complete. 'cancelled': it was stopped; an MP4 is removed, a PNG folder keeps the frames done so far. 'failed': the recording stopped on an error (reason says which kind; the details are in the app's log); try format 'png' or another path.",
                     "enum": [
                       "finished",
                       "cancelled",
@@ -828,6 +828,23 @@
                     ],
                     "title": "Outcome",
                     "type": "string"
+                  },
+                  "reason": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "write_failed",
+                          "frame_failed"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Why a 'failed' recording failed: 'write_failed' (the file or folder could not be written, or the video encoder stopped; try another path or format 'png') or 'frame_failed' (a frame could not be rendered; try again). Null unless outcome is 'failed'.",
+                    "title": "Reason"
                   },
                   "unsettled_frames": {
                     "description": "Frames rendered before the 3D view had caught up with their date (0 is the clean case).",
@@ -11535,7 +11552,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Stop the camera tour that is being recorded.\n\n            The recording stops at its next frame; get_3d_state reports recording false\n            and last_recording 'cancelled' when it has. Files written so far are not\n            deleted by this call. Not an undo step.\n\n            Fails if no tour is being recorded, or if its last frame is already out and\n            the file is closing (it then finishes; get_3d_state says how it ended).\n            ",
+          "description": "Stop the camera tour that is being recorded.\n\n            The recording stops at its next frame; get_3d_state reports recording false\n            and last_recording 'cancelled' when it has. An MP4 recording leaves no file\n            (the unfinished video is removed); a PNG recording keeps the frames written so\n            far in its folder. Not an undo step.\n\n            Fails if no tour is being recorded, or if its last frame is already out and\n            the file is closing (it then finishes; get_3d_state says how it ended).\n            ",
           "inputSchema": {
             "properties": {},
             "title": "cancel_3d_recordingArguments",
@@ -19206,7 +19223,7 @@
                     "type": "integer"
                   },
                   "outcome": {
-                    "description": "'finished': the file is complete. 'cancelled': it was stopped, and the file holds the frames done so far or was removed. 'failed': the recording stopped on an error (the reason is in the app's log); try format 'png' or another path.",
+                    "description": "'finished': the file is complete. 'cancelled': it was stopped; an MP4 is removed, a PNG folder keeps the frames done so far. 'failed': the recording stopped on an error (reason says which kind; the details are in the app's log); try format 'png' or another path.",
                     "enum": [
                       "finished",
                       "cancelled",
@@ -19214,6 +19231,23 @@
                     ],
                     "title": "Outcome",
                     "type": "string"
+                  },
+                  "reason": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "write_failed",
+                          "frame_failed"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Why a 'failed' recording failed: 'write_failed' (the file or folder could not be written, or the video encoder stopped; try another path or format 'png') or 'frame_failed' (a frame could not be rendered; try again). Null unless outcome is 'failed'.",
+                    "title": "Reason"
                   },
                   "unsettled_frames": {
                     "description": "Frames rendered before the 3D view had caught up with their date (0 is the clean case).",
@@ -29364,7 +29398,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Start recording a camera tour of the 3D view to a video or PNG frames.\n\n            RETURNS AT ONCE with 'started': the recording runs in the background, from\n            seconds to many minutes. Poll get_3d_state: frames_done / frames_total show the\n            progress, and recording false with last_recording says how it ended\n            (cancel_3d_recording stops it). While it runs the plan's date and the camera\n            are driven by the recording and every other 3D tool is refused.\n\n            motion 'orbit' circles a point on the ground: give ONE key whose eye is where\n            the camera starts and whose target is the point circled (its height 0); turns\n            and clockwise shape it. With no keys it orbits what the owner's view looks at.\n            motion 'path' flies a smooth path through two or more keys in order (closed\n            returns to the first). motion 'held' keeps one camera still (one key, or the\n            owner's view). Positions are scene centimetres: east, north (+y), height.\n\n            An mp4 file_path gets the .mp4 suffix and replaces an existing file; for\n            'png' it is a FOLDER (created, and refused when it already holds another\n            tour's frames). A relative path is taken next to the open plan. Not an undo\n            step. The video is rendered at the plan's date, time and weather as they are.\n\n            Fails with the blocker's sentence (not_open, warming_up, unavailable, memory)\n            when the 3D view cannot render now, if a recording already runs, if a value is\n            outside its limits (duration_s 1 to 600, turns 0.25 to 4, fps and size as\n            listed), if the keys do not fit the motion, if an orbit's target is not on the\n            ground, if the file or folder cannot be written (no MP4 encoder: use 'png'), or\n            while the fullscreen preview is on (it hides the recording's notice and Cancel\n            from the user; leave it with set_view_state(fullscreen_preview=false) first).\n\n            Args:\n                file_path: Optional output path or folder; omit for a default name next to\n                    the plan.\n                format: 'mp4' (video) or 'png' (a numbered frame per picture).\n                motion: 'orbit', 'path' or 'held'.\n                keys: Camera keys, each {eye: [e, n, h], target: [e, n, h], fov_deg}.\n                duration_s: Length in seconds, 1 to 600. Default: 30 s per turn for an\n                    orbit, 12 s otherwise.\n                fps: Frames per second.\n                size: Picture size in pixels.\n                turns: Orbit turns, 0.25 to 4 (orbit only).\n                clockwise: Orbit direction (orbit only).\n                closed: A path returns to its first key (path only).\n            ",
+          "description": "Start recording a camera tour of the 3D view to a video or PNG frames.\n\n            RETURNS AT ONCE with 'started': the recording runs in the background, from\n            seconds to many minutes. Poll get_3d_state: frames_done / frames_total show the\n            progress, and recording false with last_recording says how it ended\n            (cancel_3d_recording stops it). While it runs the plan's date and the camera\n            are driven by the recording and every other 3D tool is refused.\n\n            motion 'orbit' circles a point on the ground: give ONE key whose eye is where\n            the camera starts and whose target is the point circled (its height 0); turns\n            and clockwise shape it. With no keys it orbits what the owner's view looks at.\n            motion 'path' flies a smooth path through two or more keys in order (closed\n            returns to the first). motion 'held' keeps one camera still (one key, or the\n            owner's view). Positions are scene centimetres: east, north (+y), height.\n\n            An mp4 file_path gets the .mp4 suffix and replaces an existing file; for\n            'png' it is a FOLDER (created, and refused when it already holds another\n            tour's frames). A relative path is taken next to the open plan. Not an undo\n            step. The video is rendered at the plan's date, time and weather as they are.\n\n            Fails with the blocker's sentence (not_open, warming_up, unavailable, memory)\n            when the 3D view cannot render now, if a recording already runs, if a value is\n            outside its limits (duration_s 1 to 600, turns 0.25 to 4, fps and size as\n            listed), if the keys do not fit the motion, if an orbit's target is not on the\n            ground, if file_path is empty, if no file can be written in the folder\n            (protected or read-only: checked before it starts), if the MP4 encoder cannot\n            start (use 'png'), or\n            while the fullscreen preview is on (it hides the recording's notice and Cancel\n            from the user; leave it with set_view_state(fullscreen_preview=false) first).\n\n            Args:\n                file_path: Optional output path or folder; omit for a default name next to\n                    the plan.\n                format: 'mp4' (video) or 'png' (a numbered frame per picture).\n                motion: 'orbit', 'path' or 'held'.\n                keys: Camera keys, each {eye: [e, n, h], target: [e, n, h], fov_deg}.\n                duration_s: Length in seconds, 1 to 600. Default: 30 s per turn for an\n                    orbit, 12 s otherwise.\n                fps: Frames per second.\n                size: Picture size in pixels.\n                turns: Orbit turns, 0.25 to 4 (orbit only).\n                clockwise: Orbit direction (orbit only).\n                closed: A path returns to its first key (path only).\n            ",
           "inputSchema": {
             "$defs": {
               "TourCameraKey": {
@@ -34245,7 +34279,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Switch the 3D view's analysis layers, as the pane's Analyze menu.\n\n            Give any of the four; the others stay as they are. ground_overlay lays the\n            plan's 2D shadows or its hours-of-sun map on the 3D ground. sun_path shows the\n            sun's paths and a compass. cutaway takes the roofs off. sweep_day plays the\n            plan date from sunrise to sunset: it lays the hours-of-sun map on the ground\n            and MOVES THE PLAN'S TIME OF DAY (the sun clock) while it plays, putting it\n            back when it ends or is switched off. Not an undo step.\n\n            Fails if nothing is given, if a value is unknown, if sweep_day is asked\n            together with ground_overlay 'none' or 'shadows' (a sweep always shows the\n            hours of sun), if there is no daylight to sweep or the garden has no location,\n            if every switch is already as asked, if the 3D view is not running and showing\n            (the blocker's sentence), or while a camera tour is recorded.\n\n            Args:\n                ground_overlay: 'none', 'shadows' or 'sun_hours'.\n                sun_path: True to show the sun path and compass, False to hide them.\n                sweep_day: True to start the day sweep, False to stop it.\n                cutaway: True to hide the roofs, False to show them.\n            ",
+          "description": "Switch the 3D view's analysis layers, as the pane's Analyze menu.\n\n            Give any of the four; the others stay as they are. ground_overlay lays the\n            plan's 2D shadows or its hours-of-sun map on the 3D ground. sun_path shows the\n            sun's paths and a compass. cutaway takes the roofs off. sweep_day plays the\n            plan date from sunrise to sunset: it lays the hours-of-sun map on the ground\n            and MOVES THE PLAN'S TIME OF DAY (the sun clock) while it plays, putting it\n            back when it ends or is switched off. Choosing 'sun_hours' (or a sweep) also\n            switches on the app's shared Hours of Sun map, as the menu does; leaving the\n            overlay or the sweep keeps that map on (the plan's own 2D map): turn it off with\n            set_sun_clock(hours_of_sun_map=false). Not an undo step.\n\n            Fails if nothing is given, if a value is unknown, if sweep_day is asked\n            together with ground_overlay 'none' or 'shadows' (a sweep always shows the\n            hours of sun), if there is no daylight to sweep or the garden has no location,\n            if every switch is already as asked, if the 3D view is not running and showing\n            (the blocker's sentence), or while a camera tour is recorded.\n\n            Args:\n                ground_overlay: 'none', 'shadows' or 'sun_hours'.\n                sun_path: True to show the sun path and compass, False to hide them.\n                sweep_day: True to start the day sweep, False to stop it.\n                cutaway: True to hide the roofs, False to show them.\n            ",
           "inputSchema": {
             "properties": {
               "cutaway": {
@@ -35772,7 +35806,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Look 1, 3 or 10 years ahead in the 3D view, or go back to the start date.\n\n            THIS MOVES THE APP'S SUN CLOCK DATE: the plan date everywhere (the planting\n            calendar, the sun study, other views) becomes the date that many years later,\n            and plants grow to that age. Each call adds to the CURRENT plan date, so\n            years=1 twice is two years ahead; years=0 returns to the date before the first\n            jump. The view may show a before and after comparison. Not an undo step: use\n            years=0, or set the plan date.\n\n            Fails if years is not 0, 1, 3 or 10, if years is 0 and the date has not been\n            moved by a jump, if the date is already at the clock's latest, if the 3D view\n            is not running and showing (the blocker's sentence), or while a camera tour is\n            recorded.\n\n            Args:\n                years: 1, 3 or 10 to jump ahead; 0 to return to the start date.\n            ",
+          "description": "Look 1, 3 or 10 years ahead in the 3D view, or go back to the start date.\n\n            THIS MOVES THE APP'S SUN CLOCK DATE: the plan date everywhere (the planting\n            calendar, the sun study, other views) becomes the date that many years later,\n            and plants grow to that age. Each call adds to the CURRENT plan date, so\n            years=1 twice is two years ahead; years=0 returns to the date before the first\n            jump (a date set with set_sun_clock since ends the jump: nothing to return\n            to). The view may show a before and after comparison. Not an undo step: use\n            years=0, or set the plan date.\n\n            Fails if years is not 0, 1, 3 or 10, if years is 0 and the date has not been\n            moved by a jump, if the jump would pass 2999-12-31, the clock's latest date (it\n            is refused, never cut short), if the 3D view\n            is not running and showing (the blocker's sentence), or while a camera tour is\n            recorded.\n\n            Args:\n                years: 1, 3 or 10 to jump ahead; 0 to return to the start date.\n            ",
           "inputSchema": {
             "properties": {
               "years": {
@@ -36435,7 +36469,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Activate a drawing or editing tool for the user, as picking it in the toolbar does.\n\n            tool is the tool's name in lower case, for example 'select' (the pointer, which\n            also cancels a half-drawn shape), 'measure', 'rectangle', 'garden_bed' or\n            'fillet'; get_view_state reports the active one. The user then draws with it on\n            the canvas. This does not create or change anything on the plan, and it is not\n            an undo step; to create objects yourself use create_object.\n\n            Fails (nothing changes) when the name is not a tool; the message lists the names.\n\n            Args:\n                tool: A tool name, case-insensitive.\n            ",
+          "description": "Activate a drawing or editing tool for the user, as picking it in the toolbar does.\n\n            tool is the tool's name in lower case, for example 'select' (the pointer, which\n            also cancels a half-drawn shape), 'measure', 'rectangle' or 'garden_bed';\n            get_view_state reports the active one. The user then draws with it on the\n            canvas. Activating opens no window: 'fillet' and 'chamfer' keep the radius or\n            distance last used (the user presses R or D to change it); to round or cut a\n            corner yourself use fillet_corner or chamfer_corner. This does not create or\n            change anything on the plan, and it is not an undo step; to create objects\n            yourself use create_object.\n\n            Fails (nothing changes) when the name is not a tool; the message lists the names.\n\n            Args:\n                tool: A tool name, case-insensitive.\n            ",
           "inputSchema": {
             "properties": {
               "tool": {
@@ -36625,7 +36659,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Change one app setting and make it take effect, as the menu or Preferences does.\n\n            The change is saved on this computer for the user (it is not part of the plan)\n            and applies at once: a View-menu toggle changes the plan view and its menu tick,\n            the theme re-colours the app, auto-save starts or stops. The one exception is\n            'language', which is saved and shows after the app is restarted; the result\n            says so in restart_required and note: tell the user. It is NOT an undo step\n            (Ctrl+Z does not reverse it); set the previous value back instead.\n\n            Fails (nothing changes) when the key is not an adjustable setting (use\n            get_app_settings for the list; a key that is not listed is refused the same way\n            whatever it is), when the value has the wrong type (a switch takes true or\n            false, a number takes a number) or lies outside the allowed choices, values or\n            range (the auto-save interval takes only the menu's minutes, listed in values),\n            or when the setting already has that value.\n\n            Args:\n                key: A key from get_app_settings, for example 'show_scale_bar'.\n                value: The new value: true or false for a switch, a number, or one of the\n                    listed choices (for example 'dark' for theme_mode, 'de' for language).\n            ",
+          "description": "Change one app setting and make it take effect, as the menu or Preferences does.\n\n            The change is saved on this computer for the user (it is not part of the plan)\n            and applies at once: a View-menu toggle changes the plan view and its menu tick,\n            the theme re-colours the app, auto-save starts or stops. The one exception is\n            'language', which is saved and shows after the app is restarted; the result\n            says so in restart_required and note: tell the user. It is NOT an undo step\n            (Ctrl+Z does not reverse it); set the previous value back instead.\n\n            Fails (nothing changes) when the key is not an adjustable setting (use\n            get_app_settings for the list; a key that is not listed is refused the same way\n            whatever it is), when the value has the wrong type (a switch takes true or\n            false, a number takes a number) or lies outside the allowed choices, values or\n            range (the auto-save interval takes only the menu's minutes, listed in values),\n            when frost_warning_red_c would be warmer than frost_warning_orange_c (red is the\n            colder alert), or when the setting already has that value.\n\n            Args:\n                key: A key from get_app_settings, for example 'show_scale_bar'.\n                value: The new value: true or false for a switch, a number, or one of the\n                    listed choices (for example 'dark' for theme_mode, 'de' for language).\n            ",
           "inputSchema": {
             "properties": {
               "key": {
@@ -40354,7 +40388,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Move the simulated date and time, and drive the sun animation and map.\n\n            Pass only what you want to change. date is ISO 'YYYY-MM-DD' (1971 to 2999) and\n            time is 24-hour 'HH:MM', both in the plan's time zone (get_sun_clock names it);\n            giving one keeps the other. It moves the shared clock the sun, shadows, plant\n            growth and the 3D light follow, so it also moves the plan date that plant\n            presence and growth are shown for. animate starts or stops the animation of the sun\n            toolbar; animation_mode is 'day' (the sun across the day) or 'year' (the plan\n            date through its year at this time of day); animation_speed is 'slow',\n            'normal' or 'fast'; hours_of_sun_map switches the Hours of Sun map on or off.\n            While the animation plays it keeps moving the clock: stop it (animate=false)\n            before reading a fixed moment.\n\n            None of this is an undo step or part of the plan file. The result is the clock\n            afterwards (as get_sun_clock).\n\n            Fails (nothing changes) when nothing is given, the date is not a valid date in\n            range, the time is not HH:MM, a mode or speed is unknown, the Hours of Sun map\n            is turned on while the plan has no garden location (set one first with\n            set_garden_location), or a 3D camera tour is recording and moving the clock.\n\n            Args:\n                date: The plan date, 'YYYY-MM-DD'.\n                time: The time of day, 'HH:MM'.\n                animate: Start (true) or stop (false) the sun animation.\n                animation_mode: 'day' or 'year'.\n                animation_speed: 'slow', 'normal' or 'fast'.\n                hours_of_sun_map: Turn the Hours of Sun map on or off.\n            ",
+          "description": "Move the simulated date and time, and drive the sun animation and map.\n\n            Pass only what you want to change. date is ISO 'YYYY-MM-DD' (1971 to 2999) and\n            time is 24-hour 'HH:MM', both in the plan's time zone (get_sun_clock names it);\n            giving one keeps the other. It moves the shared clock the sun, shadows, plant\n            growth and the 3D light follow, so it also moves the plan date that plant\n            presence and growth are shown for. animate starts or stops the animation of the sun\n            toolbar; animation_mode is 'day' (the sun across the day) or 'year' (the plan\n            date through its year at this time of day); animation_speed is 'slow',\n            'normal' or 'fast'; hours_of_sun_map switches the Hours of Sun map on or off.\n            While the animation plays it keeps moving the clock: stop it (animate=false)\n            before reading a fixed moment.\n\n            None of this is an undo step or part of the plan file. The result is the clock\n            afterwards (as get_sun_clock).\n\n            A date of your own also ends a years-ahead jump of the 3D view: after it,\n            set_3d_years_ahead(years=0) has nothing to go back to.\n\n            Fails (nothing changes) when nothing is given, the date is not an ISO\n            'YYYY-MM-DD' date in range, the time is not HH:MM, a switch is not true or\n            false, a mode or speed is unknown, the Hours of Sun map\n            is turned on while the plan has no garden location (set one first with\n            set_garden_location), or a 3D camera tour is recording and moving the clock.\n\n            Args:\n                date: The plan date, 'YYYY-MM-DD'.\n                time: The time of day, 'HH:MM'.\n                animate: Start (true) or stop (false) the sun animation.\n                animation_mode: 'day' or 'year'.\n                animation_speed: 'slow', 'normal' or 'fast'.\n                hours_of_sun_map: Turn the Hours of Sun map on or off.\n            ",
           "inputSchema": {
             "properties": {
               "animate": {
@@ -43850,7 +43884,7 @@
                     "type": "integer"
                   },
                   "outcome": {
-                    "description": "'finished': the file is complete. 'cancelled': it was stopped, and the file holds the frames done so far or was removed. 'failed': the recording stopped on an error (the reason is in the app's log); try format 'png' or another path.",
+                    "description": "'finished': the file is complete. 'cancelled': it was stopped; an MP4 is removed, a PNG folder keeps the frames done so far. 'failed': the recording stopped on an error (reason says which kind; the details are in the app's log); try format 'png' or another path.",
                     "enum": [
                       "finished",
                       "cancelled",
@@ -43858,6 +43892,23 @@
                     ],
                     "title": "Outcome",
                     "type": "string"
+                  },
+                  "reason": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "write_failed",
+                          "frame_failed"
+                        ],
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Why a 'failed' recording failed: 'write_failed' (the file or folder could not be written, or the video encoder stopped; try another path or format 'png') or 'frame_failed' (a frame could not be rendered; try again). Null unless outcome is 'failed'.",
+                    "title": "Reason"
                   },
                   "unsettled_frames": {
                     "description": "Frames rendered before the 3D view had caught up with their date (0 is the clean case).",

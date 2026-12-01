@@ -319,3 +319,17 @@ def test_zoom_in_and_out_from_the_menu_zoom_as_the_canvas_always_did(
     action = next(a for a in window.findChildren(QAction) if a.text() == text)
     action.trigger()
     assert _visible(window) == canvas_did
+
+
+
+def test_a_switch_takes_true_or_false_only(window: GardenPlannerApp, qtbot: Any) -> None:
+    """set_app_setting refuses "true" for a switch; the other P4 tools now do too (#824
+    dogfood: set_sun_clock(animate="yes") was taken as true)."""
+    results = _session(window, qtbot, [
+        ("set_sun_clock", {"animate": "yes"}),
+        ("set_view_state", {"grid": "true"}),
+        ("set_selection", {"item_ids": [], "center": 1}),
+        ("get_sun_clock", {}),
+    ])
+    assert all(result.isError for result in results[:3]), [r.content for r in results[:3]]
+    assert results[3].structuredContent["animation"]["running"] is False

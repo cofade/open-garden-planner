@@ -16,15 +16,22 @@ class LastRecording(BaseModel):
     """How the last camera tour ended (``get_3d_state``)."""
 
     outcome: Literal["finished", "cancelled", "failed"] = Field(
-        description="'finished': the file is complete. 'cancelled': it was stopped, "
-        "and the file holds the frames done so far or was removed. 'failed': the "
-        "recording stopped on an error (the reason is in the app's log); try format "
-        "'png' or another path."
+        description="'finished': the file is complete. 'cancelled': it was stopped; an "
+        "MP4 is removed, a PNG folder keeps the frames done so far. 'failed': the "
+        "recording stopped on an error (reason says which kind; the details are in the "
+        "app's log); try format 'png' or another path."
     )
     frames_written: int = Field(description="Frames rendered before it ended.")
     unsettled_frames: int = Field(
         description="Frames rendered before the 3D view had caught up with their date "
         "(0 is the clean case)."
+    )
+    reason: Literal["write_failed", "frame_failed"] | None = Field(
+        default=None,
+        description="Why a 'failed' recording failed: 'write_failed' (the file or folder "
+        "could not be written, or the video encoder stopped; try another path or format "
+        "'png') or 'frame_failed' (a frame could not be rendered; try again). Null unless "
+        "outcome is 'failed'."
     )
 
 

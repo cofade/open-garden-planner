@@ -234,6 +234,61 @@ def test_every_registered_tool_can_be_activated_by_name(
     assert _steady(ctx, window) == steady
 
 
+def _record_modal_windows(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Every modal window a call would open, recorded instead of shown; and every tool's
+    "interactive platform" check made true, so a prompt the offscreen platform hides
+    would be asked (the dialogs of Fillet and Chamfer, #824 dogfood)."""
+    import importlib
+    import pkgutil
+
+    from PyQt6.QtWidgets import QDialog, QFileDialog, QInputDialog
+
+    import open_garden_planner.core.tools as tools_package
+
+    opened: list[str] = []
+    for info in pkgutil.iter_modules(tools_package.__path__):
+        module = importlib.import_module(f"{tools_package.__name__}.{info.name}")
+        if hasattr(module, "_is_interactive_platform"):
+            monkeypatch.setattr(module, "_is_interactive_platform", lambda: True)
+
+    def recorder(name: str, cancelled: Any) -> Any:
+        def opened_instead(*_args: Any, **_kwargs: Any) -> Any:
+            opened.append(name)
+            return cancelled   # as if the user pressed Cancel at once
+        return opened_instead
+
+    monkeypatch.setattr(QDialog, "exec", recorder("QDialog.exec", 0))
+    for name in ("getDouble", "getInt", "getText", "getItem", "getMultiLineText"):
+        monkeypatch.setattr(QInputDialog, name, recorder(f"QInputDialog.{name}", (None, False)))
+    for name in ("question", "warning", "information", "critical"):
+        monkeypatch.setattr(QMessageBox, name, recorder(f"QMessageBox.{name}", QMessageBox.StandardButton.Cancel))
+    for name in ("getOpenFileName", "getSaveFileName", "getExistingDirectory"):
+        monkeypatch.setattr(QFileDialog, name, recorder(f"QFileDialog.{name}", ("", "")))
+    return opened
+
+
+def test_no_tool_set_active_tool_accepts_opens_a_window(
+    window: GardenPlannerApp, ctx: OpContext, qtbot: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An operation never opens a window: a modal dialog would hold the main thread, and
+    every later agent call would wait for the user to close it (#824 dogfood: Fillet and
+    Chamfer asked for their radius on activation)."""
+    from PyQt6.QtWidgets import QApplication
+
+    opened = _record_modal_windows(monkeypatch)
+    for tool_type in _registered(ctx):
+        set_active_tool(ctx, tool=tool_type.name.lower())
+        qtbot.wait(5)   # a prompt deferred to the next event-loop pass would run now
+        assert opened == [], tool_type
+        assert QApplication.activeModalWidget() is None, tool_type
+        set_active_tool(ctx, tool="select")
+    # the instrument sees a prompt: the owner's own pick of Fillet still asks
+    window.canvas_view.set_active_tool(ToolType.FILLET)
+    qtbot.wait(5)
+    assert opened and opened[0] in ("QDialog.exec", "QInputDialog.getDouble"), opened
+    window.canvas_view.set_active_tool(ToolType.SELECT)
+
+
 def test_the_toolbar_highlight_follows(window: GardenPlannerApp, ctx: OpContext) -> None:
     set_active_tool(ctx, tool="measure")
     assert window.main_toolbar._buttons[ToolType.MEASURE].isChecked()
