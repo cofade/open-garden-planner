@@ -149,7 +149,11 @@
         "list_journal_notes",
         "render_canvas_image",
         "render_3d_view",
-        "find_objects"
+        "find_objects",
+        "get_garden_location",
+        "list_guides",
+        "list_background_images",
+        "list_seasons"
       ],
       "tools": [
         {
@@ -811,6 +815,130 @@
               "result"
             ],
             "title": "get_diagnosticsOutput",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "Read the plan's garden location: coordinates, elevation, frost dates, hardiness zone.\n\n        The frost dates ('MM-DD') anchor the planting calendar and the task generator;\n        the coordinates place the sun in the sun study and the 3D view. 'location' is\n        null when the plan has none: set it with set_garden_location.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_garden_locationArguments",
+            "type": "object"
+          },
+          "name": "get_garden_location",
+          "outputSchema": {
+            "$defs": {
+              "GardenLocation": {
+                "description": "The plan's garden location.",
+                "properties": {
+                  "elevation_m": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Metres above sea level, or null when not set.",
+                    "title": "Elevation M"
+                  },
+                  "first_fall_frost": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Average first fall frost as 'MM-DD', or null.",
+                    "title": "First Fall Frost"
+                  },
+                  "hardiness_zone": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Plant hardiness zone label such as '7b', or null.",
+                    "title": "Hardiness Zone"
+                  },
+                  "last_spring_frost": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Average last spring frost as 'MM-DD', or null.",
+                    "title": "Last Spring Frost"
+                  },
+                  "latitude": {
+                    "description": "Degrees, -90 to 90, north positive.",
+                    "title": "Latitude",
+                    "type": "number"
+                  },
+                  "longitude": {
+                    "description": "Degrees, -180 to 180, east positive.",
+                    "title": "Longitude",
+                    "type": "number"
+                  },
+                  "timezone": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "IANA time zone name such as 'Europe/Berlin', or null when the plan follows the computer's zone.",
+                    "title": "Timezone"
+                  }
+                },
+                "required": [
+                  "latitude",
+                  "longitude"
+                ],
+                "title": "GardenLocation",
+                "type": "object"
+              }
+            },
+            "description": "The plan's garden location, or none.",
+            "properties": {
+              "location": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/GardenLocation"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The stored location, or null when the plan has none."
+              }
+            },
+            "required": [
+              "location"
+            ],
+            "title": "GardenLocationResult",
             "type": "object"
           }
         },
@@ -3078,6 +3206,115 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
+          "description": "List the plan's background images (a site photo or a scanned plan under the drawing).\n\n        Each image has its image_id (the id the background-image tools take; the object\n        tools do not see these images), its south-west corner x_cm/y_cm and size\n        width_cm/height_cm in scene centimetres (y north), opacity (0 to 1), whether it\n        is locked against dragging, and scale_factor (image pixels per cm; 1.0 until\n        calibrated). Images are listed bottom first.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "list_background_imagesArguments",
+            "type": "object"
+          },
+          "name": "list_background_images",
+          "outputSchema": {
+            "$defs": {
+              "BackgroundImage": {
+                "description": "One background image.",
+                "properties": {
+                  "file_name": {
+                    "description": "The file the image was imported from (name only), or ''.",
+                    "title": "File Name",
+                    "type": "string"
+                  },
+                  "geo_referenced": {
+                    "description": "True for a satellite image, whose scale came from its map position.",
+                    "title": "Geo Referenced",
+                    "type": "boolean"
+                  },
+                  "height_cm": {
+                    "description": "Image height on the plan, centimetres, after calibration.",
+                    "title": "Height Cm",
+                    "type": "number"
+                  },
+                  "image_id": {
+                    "description": "Stable id of the image; every background-image tool takes it. It is not an object id: the object tools do not see the image.",
+                    "title": "Image Id",
+                    "type": "string"
+                  },
+                  "locked": {
+                    "description": "True when the image cannot be dragged.",
+                    "title": "Locked",
+                    "type": "boolean"
+                  },
+                  "missing_file": {
+                    "description": "True when the plan holds a placeholder because the picture could not be loaded.",
+                    "title": "Missing File",
+                    "type": "boolean"
+                  },
+                  "opacity": {
+                    "description": "0.0 (invisible) to 1.0 (opaque).",
+                    "title": "Opacity",
+                    "type": "number"
+                  },
+                  "scale_factor": {
+                    "description": "Image pixels per centimetre of the plan (1.0 = never calibrated).",
+                    "title": "Scale Factor",
+                    "type": "number"
+                  },
+                  "width_cm": {
+                    "description": "Image width on the plan, centimetres, after calibration.",
+                    "title": "Width Cm",
+                    "type": "number"
+                  },
+                  "x_cm": {
+                    "description": "West edge of the image, scene centimetres.",
+                    "title": "X Cm",
+                    "type": "number"
+                  },
+                  "y_cm": {
+                    "description": "South edge of the image, scene centimetres (y is north).",
+                    "title": "Y Cm",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "image_id",
+                  "file_name",
+                  "x_cm",
+                  "y_cm",
+                  "width_cm",
+                  "height_cm",
+                  "opacity",
+                  "locked",
+                  "scale_factor",
+                  "geo_referenced",
+                  "missing_file"
+                ],
+                "title": "BackgroundImage",
+                "type": "object"
+              }
+            },
+            "description": "Every background image of the plan, bottom first.",
+            "properties": {
+              "images": {
+                "items": {
+                  "$ref": "#/$defs/BackgroundImage"
+                },
+                "title": "Images",
+                "type": "array"
+              }
+            },
+            "required": [
+              "images"
+            ],
+            "title": "BackgroundImageList",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
           "description": "List the plan's geometric constraints, oldest first, with whether each holds.\n\n        Each entry has its constraint_id (for edit_constraint_value and\n        remove_constraints), its constraint_type, its anchors a, b and c (object\n        id, anchor type, anchor index; see list_anchors), its target_distance\n        (centimetres for DISTANCE, EDGE_LENGTH, HORIZONTAL_DISTANCE and\n        VERTICAL_DISTANCE; degrees for ANGLE; the axis coordinate for the\n        SYMMETRY types; the radius for POINT_ON_CIRCLE; 0 for the rest) and\n        'satisfied', the Constraints panel's own test of whether it holds now.\n        A FIXED lock also carries target_x/target_y, the object's internal\n        position anchor, which is NOT its centre.\n\n        Args:\n            item_id: Optional object id: list only the constraints that use one\n                of its anchors.\n        ",
           "inputSchema": {
             "properties": {
@@ -3250,6 +3487,62 @@
               "result"
             ],
             "title": "list_creatable_typesOutput",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "List the plan's ruler guides (the blue lines dragged out of the rulers).\n\n        Each guide has an orientation and a position_cm in the scene frame: a\n        'horizontal' guide is a line of constant y (position_cm is a y value, north\n        positive, 0 at the south edge), a 'vertical' guide a line of constant x (east\n        positive, 0 at the west edge). Whether guides are shown is a view setting and is\n        not part of this list. Replace the whole list with set_guides.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "list_guidesArguments",
+            "type": "object"
+          },
+          "name": "list_guides",
+          "outputSchema": {
+            "$defs": {
+              "Guide": {
+                "description": "One ruler guide, in the scene frame (centimetres, origin south-west, y north).",
+                "properties": {
+                  "orientation": {
+                    "description": "'horizontal' (a line of constant y: position_cm is a y value, north positive) or 'vertical' (constant x: position_cm is an x value, east positive).",
+                    "title": "Orientation",
+                    "type": "string"
+                  },
+                  "position_cm": {
+                    "description": "Where the guide lies on its axis, in centimetres.",
+                    "title": "Position Cm",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "orientation",
+                  "position_cm"
+                ],
+                "title": "Guide",
+                "type": "object"
+              }
+            },
+            "description": "Every ruler guide of the plan.",
+            "properties": {
+              "guides": {
+                "description": "In the order the plan holds them.",
+                "items": {
+                  "$ref": "#/$defs/Guide"
+                },
+                "title": "Guides",
+                "type": "array"
+              }
+            },
+            "required": [
+              "guides"
+            ],
+            "title": "GuideList",
             "type": "object"
           }
         },
@@ -4264,6 +4557,120 @@
               "records"
             ],
             "title": "PestLogListView",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "List this plan's season year and the seasons linked to it.\n\n        A season is a separate plan file for another year, linked from the saved plan\n        (File > Manage Seasons). Each linked season has its year, the stored link, the\n        resolved file path and whether that file exists. To work in another season, open\n        its file with open_plan; create_season makes a new one.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "list_seasonsArguments",
+            "type": "object"
+          },
+          "name": "list_seasons",
+          "outputSchema": {
+            "$defs": {
+              "Season": {
+                "description": "One season linked to this plan.",
+                "properties": {
+                  "exists": {
+                    "description": "True when that file exists now.",
+                    "title": "Exists",
+                    "type": "boolean"
+                  },
+                  "file": {
+                    "description": "The link as stored (relative to the plan's folder when it can be).",
+                    "title": "File",
+                    "type": "string"
+                  },
+                  "file_path": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The link resolved to a path, or null.",
+                    "title": "File Path"
+                  },
+                  "is_current": {
+                    "description": "True for the season this plan itself is.",
+                    "title": "Is Current",
+                    "type": "boolean"
+                  },
+                  "year": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The season's year.",
+                    "title": "Year"
+                  }
+                },
+                "required": [
+                  "year",
+                  "file",
+                  "file_path",
+                  "exists",
+                  "is_current"
+                ],
+                "title": "Season",
+                "type": "object"
+              }
+            },
+            "description": "This plan's season and the seasons linked to it.",
+            "properties": {
+              "file_path": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The open plan's saved file, or null while it has never been saved.",
+                "title": "File Path"
+              },
+              "season_year": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The year of the open plan, or null when not set.",
+                "title": "Season Year"
+              },
+              "seasons": {
+                "description": "Linked seasons, oldest year first.",
+                "items": {
+                  "$ref": "#/$defs/Season"
+                },
+                "title": "Seasons",
+                "type": "array"
+              }
+            },
+            "required": [
+              "season_year",
+              "file_path",
+              "seasons"
+            ],
+            "title": "SeasonList",
             "type": "object"
           }
         },
@@ -7307,7 +7714,22 @@
         "create_array_along_path",
         "mirror_objects",
         "boolean_objects",
-        "replace_species"
+        "replace_species",
+        "get_garden_location",
+        "list_guides",
+        "list_background_images",
+        "list_seasons",
+        "set_garden_location",
+        "clear_garden_location",
+        "set_canvas_size",
+        "set_guides",
+        "import_background_image",
+        "set_background_image",
+        "calibrate_background_image",
+        "remove_background_image",
+        "create_season",
+        "create_food_forest_layers",
+        "set_permaculture_auto_assign"
       ],
       "tools": [
         {
@@ -8953,6 +9375,89 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
+          "description": "Rescale a background image so two points on it are a known distance apart (one undoable step).\n\n            Pick two features whose real distance you know (a fence's length, a house\n            wall). x1/y1 and x2/y2 are those two points where they lie on the plan NOW, in\n            scene centimetres (y north); the image is scaled about its centre so the two\n            points end up real_distance_cm apart. Because the points are measured on the\n            image as it is, calibrating twice with the same points does NOT give the same\n            scale; read the new positions from list_background_images first. One Ctrl+Z\n            restores the previous scale.\n\n            Fails if the id is unknown, if the two points are the same, if the distance is\n            not a finite number above 0, or if the image already has that scale.\n\n            Args:\n                image_id: The image's id (from list_background_images).\n                x1: First point, x in scene centimetres (east positive).\n                y1: First point, y in scene centimetres (north positive).\n                x2: Second point, x.\n                y2: Second point, y.\n                real_distance_cm: The real distance between the two points, centimetres.\n            ",
+          "inputSchema": {
+            "properties": {
+              "image_id": {
+                "title": "Image Id",
+                "type": "string"
+              },
+              "real_distance_cm": {
+                "title": "Real Distance Cm",
+                "type": "number"
+              },
+              "x1": {
+                "title": "X1",
+                "type": "number"
+              },
+              "x2": {
+                "title": "X2",
+                "type": "number"
+              },
+              "y1": {
+                "title": "Y1",
+                "type": "number"
+              },
+              "y2": {
+                "title": "Y2",
+                "type": "number"
+              }
+            },
+            "required": [
+              "image_id",
+              "x1",
+              "y1",
+              "x2",
+              "y2",
+              "real_distance_cm"
+            ],
+            "title": "calibrate_background_imageArguments",
+            "type": "object"
+          },
+          "name": "calibrate_background_image",
+          "outputSchema": {
+            "description": "Outcome of a plan-setup write tool.",
+            "properties": {
+              "action": {
+                "description": "The tool that ran, for example 'set_canvas_size'.",
+                "title": "Action",
+                "type": "string"
+              },
+              "details": {
+                "additionalProperties": true,
+                "description": "What the call did. set_garden_location / clear_garden_location: {'location'}. set_canvas_size: {'width_cm', 'height_cm', 'previous_width_cm', 'previous_height_cm'}. set_guides: {'guides'}. import_background_image, set_background_image, calibrate_background_image: {'image'} (the BackgroundImage fields). remove_background_image: {'image_id'}. create_season: {'year', 'new_file_path', 'keep_plants', 'season_year', 'file_path', 'seasons'}. create_food_forest_layers: {'layer_ids', 'layer_names'}. set_permaculture_auto_assign: {'enabled'}.",
+                "title": "Details",
+                "type": "object"
+              },
+              "undo_description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The label of the ONE undo step the call pushed (in the user's language), or null for create_season, which writes a file and pushes none.",
+                "title": "Undo Description"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "details"
+            ],
+            "title": "SetupWriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
           "description": "Bevel one corner of a polyline, polygon or rectangle (one undoable step).\n\n            The Chamfer tool with a typed distance. The corner is replaced by a straight\n            cut between the points distance_cm (0.01 to 100000) back along each of its\n            two edges; the object KEEPS ITS ID. vertex_index is numbered exactly as in\n            fillet_corner (polygon and polyline: the get_geometry index, a polyline's\n            corners being its inner vertices; rectangle: 0 south-west, 1 south-east,\n            2 north-east, 3 north-west, turning with the rectangle). A rectangle becomes\n            a polygon and the result names its type. The later corners are renumbered\n            (vertex_count is returned). One undo restores the shape exactly.\n\n            Fails under the same conditions as fillet_corner, with \"the distance does not\n            fit\" in place of the radius: it is longer than one of the two edges.\n\n            Args:\n                item_id: The object's UUID (from list_objects).\n                vertex_index: Which corner (see fillet_corner).\n                distance_cm: Cut-back distance in cm along each edge.\n            ",
           "inputSchema": {
             "properties": {
@@ -9336,6 +9841,56 @@
               "overall"
             ],
             "title": "PlacementCheck",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Remove the plan's garden location (one undoable step).\n\n            Without a location the planting calendar has no frost dates and the sun study\n            has no place. One Ctrl+Z brings the location back.\n\n            Fails if the plan has no location.\n            ",
+          "inputSchema": {
+            "properties": {},
+            "title": "clear_garden_locationArguments",
+            "type": "object"
+          },
+          "name": "clear_garden_location",
+          "outputSchema": {
+            "description": "Outcome of a plan-setup write tool.",
+            "properties": {
+              "action": {
+                "description": "The tool that ran, for example 'set_canvas_size'.",
+                "title": "Action",
+                "type": "string"
+              },
+              "details": {
+                "additionalProperties": true,
+                "description": "What the call did. set_garden_location / clear_garden_location: {'location'}. set_canvas_size: {'width_cm', 'height_cm', 'previous_width_cm', 'previous_height_cm'}. set_guides: {'guides'}. import_background_image, set_background_image, calibrate_background_image: {'image'} (the BackgroundImage fields). remove_background_image: {'image_id'}. create_season: {'year', 'new_file_path', 'keep_plants', 'season_year', 'file_path', 'seasons'}. create_food_forest_layers: {'layer_ids', 'layer_names'}. set_permaculture_auto_assign: {'enabled'}.",
+                "title": "Details",
+                "type": "object"
+              },
+              "undo_description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The label of the ONE undo step the call pushed (in the user's language), or null for create_season, which writes a file and pushes none.",
+                "title": "Undo Description"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "details"
+            ],
+            "title": "SetupWriteResult",
             "type": "object"
           }
         },
@@ -10328,6 +10883,56 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
+          "description": "Add the food-forest layer set (canopy, shrubs, herbs, ...) to the plan (one undoable step).\n\n            The same as the Layers panel's food-forest button: only the layers the plan\n            does not have yet are added (named in the user's language); existing layers\n            keep their order. One Ctrl+Z removes the added layers again.\n            details.layer_ids lists them.\n\n            Fails if the plan already has every food-forest layer.\n            ",
+          "inputSchema": {
+            "properties": {},
+            "title": "create_food_forest_layersArguments",
+            "type": "object"
+          },
+          "name": "create_food_forest_layers",
+          "outputSchema": {
+            "description": "Outcome of a plan-setup write tool.",
+            "properties": {
+              "action": {
+                "description": "The tool that ran, for example 'set_canvas_size'.",
+                "title": "Action",
+                "type": "string"
+              },
+              "details": {
+                "additionalProperties": true,
+                "description": "What the call did. set_garden_location / clear_garden_location: {'location'}. set_canvas_size: {'width_cm', 'height_cm', 'previous_width_cm', 'previous_height_cm'}. set_guides: {'guides'}. import_background_image, set_background_image, calibrate_background_image: {'image'} (the BackgroundImage fields). remove_background_image: {'image_id'}. create_season: {'year', 'new_file_path', 'keep_plants', 'season_year', 'file_path', 'seasons'}. create_food_forest_layers: {'layer_ids', 'layer_names'}. set_permaculture_auto_assign: {'enabled'}.",
+                "title": "Details",
+                "type": "object"
+              },
+              "undo_description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The label of the ONE undo step the call pushed (in the user's language), or null for create_season, which writes a file and pushes none.",
+                "title": "Undo Description"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "details"
+            ],
+            "title": "SetupWriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
           "description": "Repeat one object in a rows-by-cols grid (one undoable step).\n\n            The Grid Array dialog. The original is one cell of the grid, the\n            NORTH-WEST one: COLUMNS run EAST (right) from it, col_spacing_cm apart,\n            and ROWS run SOUTH (down the plan) from it, row_spacing_cm apart, so\n            rows * cols - 1 copies are added. A 3 by 4 grid (rows=3, cols=4) adds\n            eleven copies.\n\n            Each copy is kept on the canvas: one that would land outside is pushed\n            back inside, so a grid larger than the room left can bunch up at the\n            edge. With create_constraints every east-west neighbour pair gets a\n            distance constraint of col_spacing_cm and every north-south pair one\n            of row_spacing_cm (centre to centre), added in the same step; that is\n            refused when any copy would be pushed back by the canvas edge.\n\n            Fails (nothing changes) if rows or cols is not 1..100, either spacing is\n            not 1..100000, rows * cols is 1 (no copies), if create_constraints is\n            true and a copy would be pushed back by the canvas edge, if the id is\n            unknown, a group member (address the group), a journal pin, on a locked\n            layer, or of a kind that cannot be repeated. One undo removes every copy and\n            constraint.\n\n            Args:\n                item_id: The object to repeat (from list_objects).\n                rows: Rows, counted south from the original, 1..100.\n                cols: Columns, counted east from the original, 1..100.\n                row_spacing_cm: Distance between rows in cm, 1..100000.\n                col_spacing_cm: Distance between columns in cm, 1..100000.\n                create_constraints: Also add distance constraints between neighbours.\n            ",
           "inputSchema": {
             "properties": {
@@ -11265,6 +11870,81 @@
               "undo_description"
             ],
             "title": "WriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Create next season's plan file from the saved plan (NOT an undo step).\n\n            The same as File > Manage Seasons > Save as New Season. It WRITES A NEW .ogp\n            file holding the plan as it is now (unsaved changes included): structures\n            carry over, annual plants only with keep_plants=true (trees and woody shrubs\n            always stay), journal notes start empty. It also REWRITES THE SAVED PLAN FILE\n            on disk to link the two seasons, which is why there is no undo: nothing in the\n            open plan changes. It does not open the new file; call open_plan for that.\n\n            file_path defaults to '<plan name>_<year>.ogp' next to the saved plan.\n\n            Fails if the plan has never been saved (save_plan first), if year is not a whole\n            number from 2000 to 2100, if file_path does not end in .ogp, its folder does\n            not exist, it is the plan's own file, or it already exists.\n\n            Args:\n                year: The new season's year.\n                file_path: Where to write it; leave out for the default name.\n                keep_plants: True to carry annual plants over as well.\n            ",
+          "inputSchema": {
+            "properties": {
+              "file_path": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "File Path"
+              },
+              "keep_plants": {
+                "default": false,
+                "title": "Keep Plants",
+                "type": "boolean"
+              },
+              "year": {
+                "title": "Year",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "year"
+            ],
+            "title": "create_seasonArguments",
+            "type": "object"
+          },
+          "name": "create_season",
+          "outputSchema": {
+            "description": "Outcome of a plan-setup write tool.",
+            "properties": {
+              "action": {
+                "description": "The tool that ran, for example 'set_canvas_size'.",
+                "title": "Action",
+                "type": "string"
+              },
+              "details": {
+                "additionalProperties": true,
+                "description": "What the call did. set_garden_location / clear_garden_location: {'location'}. set_canvas_size: {'width_cm', 'height_cm', 'previous_width_cm', 'previous_height_cm'}. set_guides: {'guides'}. import_background_image, set_background_image, calibrate_background_image: {'image'} (the BackgroundImage fields). remove_background_image: {'image_id'}. create_season: {'year', 'new_file_path', 'keep_plants', 'season_year', 'file_path', 'seasons'}. create_food_forest_layers: {'layer_ids', 'layer_names'}. set_permaculture_auto_assign: {'enabled'}.",
+                "title": "Details",
+                "type": "object"
+              },
+              "undo_description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The label of the ONE undo step the call pushed (in the user's language), or null for create_season, which writes a file and pushes none.",
+                "title": "Undo Description"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "details"
+            ],
+            "title": "SetupWriteResult",
             "type": "object"
           }
         },
@@ -15232,6 +15912,130 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
+          "description": "Read the plan's garden location: coordinates, elevation, frost dates, hardiness zone.\n\n        The frost dates ('MM-DD') anchor the planting calendar and the task generator;\n        the coordinates place the sun in the sun study and the 3D view. 'location' is\n        null when the plan has none: set it with set_garden_location.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_garden_locationArguments",
+            "type": "object"
+          },
+          "name": "get_garden_location",
+          "outputSchema": {
+            "$defs": {
+              "GardenLocation": {
+                "description": "The plan's garden location.",
+                "properties": {
+                  "elevation_m": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Metres above sea level, or null when not set.",
+                    "title": "Elevation M"
+                  },
+                  "first_fall_frost": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Average first fall frost as 'MM-DD', or null.",
+                    "title": "First Fall Frost"
+                  },
+                  "hardiness_zone": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Plant hardiness zone label such as '7b', or null.",
+                    "title": "Hardiness Zone"
+                  },
+                  "last_spring_frost": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Average last spring frost as 'MM-DD', or null.",
+                    "title": "Last Spring Frost"
+                  },
+                  "latitude": {
+                    "description": "Degrees, -90 to 90, north positive.",
+                    "title": "Latitude",
+                    "type": "number"
+                  },
+                  "longitude": {
+                    "description": "Degrees, -180 to 180, east positive.",
+                    "title": "Longitude",
+                    "type": "number"
+                  },
+                  "timezone": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "IANA time zone name such as 'Europe/Berlin', or null when the plan follows the computer's zone.",
+                    "title": "Timezone"
+                  }
+                },
+                "required": [
+                  "latitude",
+                  "longitude"
+                ],
+                "title": "GardenLocation",
+                "type": "object"
+              }
+            },
+            "description": "The plan's garden location, or none.",
+            "properties": {
+              "location": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/GardenLocation"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The stored location, or null when the plan has none."
+              }
+            },
+            "required": [
+              "location"
+            ],
+            "title": "GardenLocationResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
           "description": "Return live low-level geometry and constraints for one object.\n\n        This is the read side of the D2.6 escape hatches. Coordinates and\n        points use the same centimetre, CAD Y-up scene frame as every other\n        Agent API tool. Polygon/polyline vertices are the vertices' CURRENT\n        scene positions (after item rotation), not the pre-rotation points in\n        the raw ``.ogp`` serializer.\n\n        The result includes the object's centre, native dimensions/radius,\n        curve or leader data when applicable, vertex capabilities, and every\n        referencing constraint in deterministic order. If ``is_constrained`` is\n        true, geometry writes deliberately refuse rather than run the GUI's\n        multi-item live solver: inspect ``constraints`` and ask the user to\n        remove or edit them in the app.\n\n        Reads remain unauthenticated under the documented loopback model and\n        never mutate the plan.\n\n        Args:\n            item_id: Stable UUID of a top-level object.\n        ",
           "inputSchema": {
             "properties": {
@@ -17494,6 +18298,64 @@
         {
           "annotations": {
             "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Add an image file as a background under the drawing (one undoable step).\n\n            The same as File > Import Background Image: the image is placed at its pixel\n            size (1 pixel = 1 cm until calibrated), centred on the canvas, behind every\n            object. Calibrate it with calibrate_background_image to give it a real-world\n            scale. details.image carries its image_id. One Ctrl+Z removes it again; a\n            second call adds a second image.\n\n            Fails if the file does not exist or is not a png, jpg, jpeg, tiff or bmp\n            image, or if it cannot be decoded (too large or damaged).\n\n            Args:\n                file_path: Absolute path of the image file on this computer.\n            ",
+          "inputSchema": {
+            "properties": {
+              "file_path": {
+                "title": "File Path",
+                "type": "string"
+              }
+            },
+            "required": [
+              "file_path"
+            ],
+            "title": "import_background_imageArguments",
+            "type": "object"
+          },
+          "name": "import_background_image",
+          "outputSchema": {
+            "description": "Outcome of a plan-setup write tool.",
+            "properties": {
+              "action": {
+                "description": "The tool that ran, for example 'set_canvas_size'.",
+                "title": "Action",
+                "type": "string"
+              },
+              "details": {
+                "additionalProperties": true,
+                "description": "What the call did. set_garden_location / clear_garden_location: {'location'}. set_canvas_size: {'width_cm', 'height_cm', 'previous_width_cm', 'previous_height_cm'}. set_guides: {'guides'}. import_background_image, set_background_image, calibrate_background_image: {'image'} (the BackgroundImage fields). remove_background_image: {'image_id'}. create_season: {'year', 'new_file_path', 'keep_plants', 'season_year', 'file_path', 'seasons'}. create_food_forest_layers: {'layer_ids', 'layer_names'}. set_permaculture_auto_assign: {'enabled'}.",
+                "title": "Details",
+                "type": "object"
+              },
+              "undo_description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The label of the ONE undo step the call pushed (in the user's language), or null for create_season, which writes a file and pushes none.",
+                "title": "Undo Description"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "details"
+            ],
+            "title": "SetupWriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
             "idempotentHint": true,
             "openWorldHint": false,
             "readOnlyHint": true
@@ -17583,6 +18445,115 @@
               "anchors"
             ],
             "title": "AnchorListResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "List the plan's background images (a site photo or a scanned plan under the drawing).\n\n        Each image has its image_id (the id the background-image tools take; the object\n        tools do not see these images), its south-west corner x_cm/y_cm and size\n        width_cm/height_cm in scene centimetres (y north), opacity (0 to 1), whether it\n        is locked against dragging, and scale_factor (image pixels per cm; 1.0 until\n        calibrated). Images are listed bottom first.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "list_background_imagesArguments",
+            "type": "object"
+          },
+          "name": "list_background_images",
+          "outputSchema": {
+            "$defs": {
+              "BackgroundImage": {
+                "description": "One background image.",
+                "properties": {
+                  "file_name": {
+                    "description": "The file the image was imported from (name only), or ''.",
+                    "title": "File Name",
+                    "type": "string"
+                  },
+                  "geo_referenced": {
+                    "description": "True for a satellite image, whose scale came from its map position.",
+                    "title": "Geo Referenced",
+                    "type": "boolean"
+                  },
+                  "height_cm": {
+                    "description": "Image height on the plan, centimetres, after calibration.",
+                    "title": "Height Cm",
+                    "type": "number"
+                  },
+                  "image_id": {
+                    "description": "Stable id of the image; every background-image tool takes it. It is not an object id: the object tools do not see the image.",
+                    "title": "Image Id",
+                    "type": "string"
+                  },
+                  "locked": {
+                    "description": "True when the image cannot be dragged.",
+                    "title": "Locked",
+                    "type": "boolean"
+                  },
+                  "missing_file": {
+                    "description": "True when the plan holds a placeholder because the picture could not be loaded.",
+                    "title": "Missing File",
+                    "type": "boolean"
+                  },
+                  "opacity": {
+                    "description": "0.0 (invisible) to 1.0 (opaque).",
+                    "title": "Opacity",
+                    "type": "number"
+                  },
+                  "scale_factor": {
+                    "description": "Image pixels per centimetre of the plan (1.0 = never calibrated).",
+                    "title": "Scale Factor",
+                    "type": "number"
+                  },
+                  "width_cm": {
+                    "description": "Image width on the plan, centimetres, after calibration.",
+                    "title": "Width Cm",
+                    "type": "number"
+                  },
+                  "x_cm": {
+                    "description": "West edge of the image, scene centimetres.",
+                    "title": "X Cm",
+                    "type": "number"
+                  },
+                  "y_cm": {
+                    "description": "South edge of the image, scene centimetres (y is north).",
+                    "title": "Y Cm",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "image_id",
+                  "file_name",
+                  "x_cm",
+                  "y_cm",
+                  "width_cm",
+                  "height_cm",
+                  "opacity",
+                  "locked",
+                  "scale_factor",
+                  "geo_referenced",
+                  "missing_file"
+                ],
+                "title": "BackgroundImage",
+                "type": "object"
+              }
+            },
+            "description": "Every background image of the plan, bottom first.",
+            "properties": {
+              "images": {
+                "items": {
+                  "$ref": "#/$defs/BackgroundImage"
+                },
+                "title": "Images",
+                "type": "array"
+              }
+            },
+            "required": [
+              "images"
+            ],
+            "title": "BackgroundImageList",
             "type": "object"
           }
         },
@@ -17765,6 +18736,62 @@
               "result"
             ],
             "title": "list_creatable_typesOutput",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "List the plan's ruler guides (the blue lines dragged out of the rulers).\n\n        Each guide has an orientation and a position_cm in the scene frame: a\n        'horizontal' guide is a line of constant y (position_cm is a y value, north\n        positive, 0 at the south edge), a 'vertical' guide a line of constant x (east\n        positive, 0 at the west edge). Whether guides are shown is a view setting and is\n        not part of this list. Replace the whole list with set_guides.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "list_guidesArguments",
+            "type": "object"
+          },
+          "name": "list_guides",
+          "outputSchema": {
+            "$defs": {
+              "Guide": {
+                "description": "One ruler guide, in the scene frame (centimetres, origin south-west, y north).",
+                "properties": {
+                  "orientation": {
+                    "description": "'horizontal' (a line of constant y: position_cm is a y value, north positive) or 'vertical' (constant x: position_cm is an x value, east positive).",
+                    "title": "Orientation",
+                    "type": "string"
+                  },
+                  "position_cm": {
+                    "description": "Where the guide lies on its axis, in centimetres.",
+                    "title": "Position Cm",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "orientation",
+                  "position_cm"
+                ],
+                "title": "Guide",
+                "type": "object"
+              }
+            },
+            "description": "Every ruler guide of the plan.",
+            "properties": {
+              "guides": {
+                "description": "In the order the plan holds them.",
+                "items": {
+                  "$ref": "#/$defs/Guide"
+                },
+                "title": "Guides",
+                "type": "array"
+              }
+            },
+            "required": [
+              "guides"
+            ],
+            "title": "GuideList",
             "type": "object"
           }
         },
@@ -18779,6 +19806,120 @@
               "records"
             ],
             "title": "PestLogListView",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "List this plan's season year and the seasons linked to it.\n\n        A season is a separate plan file for another year, linked from the saved plan\n        (File > Manage Seasons). Each linked season has its year, the stored link, the\n        resolved file path and whether that file exists. To work in another season, open\n        its file with open_plan; create_season makes a new one.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "list_seasonsArguments",
+            "type": "object"
+          },
+          "name": "list_seasons",
+          "outputSchema": {
+            "$defs": {
+              "Season": {
+                "description": "One season linked to this plan.",
+                "properties": {
+                  "exists": {
+                    "description": "True when that file exists now.",
+                    "title": "Exists",
+                    "type": "boolean"
+                  },
+                  "file": {
+                    "description": "The link as stored (relative to the plan's folder when it can be).",
+                    "title": "File",
+                    "type": "string"
+                  },
+                  "file_path": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The link resolved to a path, or null.",
+                    "title": "File Path"
+                  },
+                  "is_current": {
+                    "description": "True for the season this plan itself is.",
+                    "title": "Is Current",
+                    "type": "boolean"
+                  },
+                  "year": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The season's year.",
+                    "title": "Year"
+                  }
+                },
+                "required": [
+                  "year",
+                  "file",
+                  "file_path",
+                  "exists",
+                  "is_current"
+                ],
+                "title": "Season",
+                "type": "object"
+              }
+            },
+            "description": "This plan's season and the seasons linked to it.",
+            "properties": {
+              "file_path": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The open plan's saved file, or null while it has never been saved.",
+                "title": "File Path"
+              },
+              "season_year": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The year of the open plan, or null when not set.",
+                "title": "Season Year"
+              },
+              "seasons": {
+                "description": "Linked seasons, oldest year first.",
+                "items": {
+                  "$ref": "#/$defs/Season"
+                },
+                "title": "Seasons",
+                "type": "array"
+              }
+            },
+            "required": [
+              "season_year",
+              "file_path",
+              "seasons"
+            ],
+            "title": "SeasonList",
             "type": "object"
           }
         },
@@ -22449,6 +23590,64 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
+          "description": "Remove a background image from the plan (one undoable step).\n\n            One Ctrl+Z brings it back exactly as it was: position, opacity, lock and\n            scale. Fails if the id is unknown.\n\n            Args:\n                image_id: The image's id (from list_background_images).\n            ",
+          "inputSchema": {
+            "properties": {
+              "image_id": {
+                "title": "Image Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "image_id"
+            ],
+            "title": "remove_background_imageArguments",
+            "type": "object"
+          },
+          "name": "remove_background_image",
+          "outputSchema": {
+            "description": "Outcome of a plan-setup write tool.",
+            "properties": {
+              "action": {
+                "description": "The tool that ran, for example 'set_canvas_size'.",
+                "title": "Action",
+                "type": "string"
+              },
+              "details": {
+                "additionalProperties": true,
+                "description": "What the call did. set_garden_location / clear_garden_location: {'location'}. set_canvas_size: {'width_cm', 'height_cm', 'previous_width_cm', 'previous_height_cm'}. set_guides: {'guides'}. import_background_image, set_background_image, calibrate_background_image: {'image'} (the BackgroundImage fields). remove_background_image: {'image_id'}. create_season: {'year', 'new_file_path', 'keep_plants', 'season_year', 'file_path', 'seasons'}. create_food_forest_layers: {'layer_ids', 'layer_names'}. set_permaculture_auto_assign: {'enabled'}.",
+                "title": "Details",
+                "type": "object"
+              },
+              "undo_description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The label of the ONE undo step the call pushed (in the user's language), or null for create_season, which writes a file and pushes none.",
+                "title": "Undo Description"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "details"
+            ],
+            "title": "SetupWriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
           "description": "Remove constraints: the listed ones, or every one (one undoable step).\n\n            Objects stay where they are; only the relations go. Pass either\n            constraint_ids (from list_constraints) or all=true, not both. Fails\n            for an unknown or repeated id, an empty list, or all=true on a plan\n            without constraints. Removing a FIXED constraint unlocks its object.\n\n            One Ctrl+Z (or undo) restores every removed constraint, in its place.\n\n            Args:\n                constraint_ids: The constraints to remove.\n                all: Remove every constraint of the plan.\n            ",
           "inputSchema": {
             "properties": {
@@ -24214,6 +25413,151 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
+          "description": "Change a background image's opacity and/or lock (one undoable step).\n\n            Both properties may be given in one call; they are then ONE undo step.\n            opacity runs from 0.0 (invisible) to 1.0 (opaque). A locked image cannot be\n            dragged on the canvas (it can still be calibrated and removed).\n\n            Fails if the id is unknown, if neither property is given, if opacity is\n            outside 0..1, or if the image already has these values.\n\n            Args:\n                image_id: The image's id (from list_background_images).\n                opacity: New opacity, 0.0 to 1.0.\n                locked: True to lock the image, False to unlock it.\n            ",
+          "inputSchema": {
+            "properties": {
+              "image_id": {
+                "title": "Image Id",
+                "type": "string"
+              },
+              "locked": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Locked"
+              },
+              "opacity": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Opacity"
+              }
+            },
+            "required": [
+              "image_id"
+            ],
+            "title": "set_background_imageArguments",
+            "type": "object"
+          },
+          "name": "set_background_image",
+          "outputSchema": {
+            "description": "Outcome of a plan-setup write tool.",
+            "properties": {
+              "action": {
+                "description": "The tool that ran, for example 'set_canvas_size'.",
+                "title": "Action",
+                "type": "string"
+              },
+              "details": {
+                "additionalProperties": true,
+                "description": "What the call did. set_garden_location / clear_garden_location: {'location'}. set_canvas_size: {'width_cm', 'height_cm', 'previous_width_cm', 'previous_height_cm'}. set_guides: {'guides'}. import_background_image, set_background_image, calibrate_background_image: {'image'} (the BackgroundImage fields). remove_background_image: {'image_id'}. create_season: {'year', 'new_file_path', 'keep_plants', 'season_year', 'file_path', 'seasons'}. create_food_forest_layers: {'layer_ids', 'layer_names'}. set_permaculture_auto_assign: {'enabled'}.",
+                "title": "Details",
+                "type": "object"
+              },
+              "undo_description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The label of the ONE undo step the call pushed (in the user's language), or null for create_season, which writes a file and pushes none.",
+                "title": "Undo Description"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "details"
+            ],
+            "title": "SetupWriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Resize the plan's canvas (one undoable step; the plan counts as changed).\n\n            The same as Edit > Canvas Size. Objects are NOT moved: when the canvas gets\n            smaller, objects can end up outside it (get_diagnostics reports them as\n            'outside_canvas'), exactly as in the app. The scene frame keeps its origin at\n            the south-west corner, so growing the canvas adds room to the east and north.\n            One Ctrl+Z restores the previous size.\n\n            Fails if a side is not a finite number from 50 to 100000 cm, or if the canvas\n            already has that size.\n\n            Args:\n                width_cm: New width (west to east) in centimetres.\n                height_cm: New height (south to north) in centimetres.\n            ",
+          "inputSchema": {
+            "properties": {
+              "height_cm": {
+                "title": "Height Cm",
+                "type": "number"
+              },
+              "width_cm": {
+                "title": "Width Cm",
+                "type": "number"
+              }
+            },
+            "required": [
+              "width_cm",
+              "height_cm"
+            ],
+            "title": "set_canvas_sizeArguments",
+            "type": "object"
+          },
+          "name": "set_canvas_size",
+          "outputSchema": {
+            "description": "Outcome of a plan-setup write tool.",
+            "properties": {
+              "action": {
+                "description": "The tool that ran, for example 'set_canvas_size'.",
+                "title": "Action",
+                "type": "string"
+              },
+              "details": {
+                "additionalProperties": true,
+                "description": "What the call did. set_garden_location / clear_garden_location: {'location'}. set_canvas_size: {'width_cm', 'height_cm', 'previous_width_cm', 'previous_height_cm'}. set_guides: {'guides'}. import_background_image, set_background_image, calibrate_background_image: {'image'} (the BackgroundImage fields). remove_background_image: {'image_id'}. create_season: {'year', 'new_file_path', 'keep_plants', 'season_year', 'file_path', 'seasons'}. create_food_forest_layers: {'layer_ids', 'layer_names'}. set_permaculture_auto_assign: {'enabled'}.",
+                "title": "Details",
+                "type": "object"
+              },
+              "undo_description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The label of the ONE undo step the call pushed (in the user's language), or null for create_season, which writes a file and pushes none.",
+                "title": "Undo Description"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "details"
+            ],
+            "title": "SetupWriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
           "description": "Replace an arc's or a bezier curve's geometry (one undoable step).\n\n            Read the current geometry with get_geometry first. For an ARC pass start,\n            through and end, each an [x, y] point in scene centimetres, CAD Y-up (a\n            positive y is NORTH); the arc is rebuilt through those three points exactly as\n            create_arc does. For a BEZIER curve pass all of anchors, handles_in and\n            handles_out (lists of [x, y], one handle per anchor, absolute points); there\n            is no automatic smoothing here, what you pass is what is stored. The curve\n            keeps its id, layer and look. Passing the other kind's parameters is refused.\n            One undo restores the previous shape.\n\n            Fails if the object is not an arc or a bezier curve (move polygon and\n            polyline vertices with set_vertex), if it participates in a geometric\n            constraint, if it is a group member or on a locked layer, if the arc's three\n            points lie on one line or give a radius under 0.5 cm, if the bezier lists are\n            not one point per anchor, if a coordinate is not finite or lies more than one\n            plan width or height outside the plan, or if the curve already has exactly\n            that geometry.\n\n            Args:\n                item_id: The arc's or bezier curve's UUID (from list_objects).\n                start: Arc start point [x, y], scene cm.\n                through: Arc through point [x, y], scene cm.\n                end: Arc end point [x, y], scene cm.\n                anchors: Bezier anchor points [[x, y], ...], scene cm.\n                handles_in: Bezier incoming handles [[x, y], ...], one per anchor.\n                handles_out: Bezier outgoing handles [[x, y], ...], one per anchor.\n            ",
           "inputSchema": {
             "properties": {
@@ -24452,6 +25796,213 @@
               "kind"
             ],
             "title": "DrawResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Set the plan's garden location (one undoable step).\n\n            The same as File > Set Garden Location: it REPLACES the whole location, so a\n            value left out is not kept from the old one (read get_garden_location first\n            to change one field). The sun, the planting calendar and the tasks follow the\n            change, and one Ctrl+Z restores the previous location.\n\n            Frost dates are 'MM-DD' text (for example '05-10'); '02-29' is accepted.\n            timezone is an IANA name such as 'Europe/Berlin'; leave it out and the plan\n            follows the computer's zone. details.location reports what is stored.\n\n            Fails if latitude is outside -90..90 or longitude outside -180..180, if\n            elevation_m is outside -9998..9000, if a frost date is not a real calendar\n            date, if timezone is unknown, or if the plan already has exactly that\n            location.\n\n            Args:\n                latitude: Degrees, north positive.\n                longitude: Degrees, east positive.\n                elevation_m: Metres above sea level; leave out when not known.\n                last_spring_frost: Average last spring frost, 'MM-DD'.\n                first_fall_frost: Average first fall frost, 'MM-DD'.\n                hardiness_zone: Hardiness zone label such as '7b'.\n                timezone: IANA time zone name.\n            ",
+          "inputSchema": {
+            "properties": {
+              "elevation_m": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Elevation M"
+              },
+              "first_fall_frost": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "First Fall Frost"
+              },
+              "hardiness_zone": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Hardiness Zone"
+              },
+              "last_spring_frost": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Last Spring Frost"
+              },
+              "latitude": {
+                "title": "Latitude",
+                "type": "number"
+              },
+              "longitude": {
+                "title": "Longitude",
+                "type": "number"
+              },
+              "timezone": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Timezone"
+              }
+            },
+            "required": [
+              "latitude",
+              "longitude"
+            ],
+            "title": "set_garden_locationArguments",
+            "type": "object"
+          },
+          "name": "set_garden_location",
+          "outputSchema": {
+            "description": "Outcome of a plan-setup write tool.",
+            "properties": {
+              "action": {
+                "description": "The tool that ran, for example 'set_canvas_size'.",
+                "title": "Action",
+                "type": "string"
+              },
+              "details": {
+                "additionalProperties": true,
+                "description": "What the call did. set_garden_location / clear_garden_location: {'location'}. set_canvas_size: {'width_cm', 'height_cm', 'previous_width_cm', 'previous_height_cm'}. set_guides: {'guides'}. import_background_image, set_background_image, calibrate_background_image: {'image'} (the BackgroundImage fields). remove_background_image: {'image_id'}. create_season: {'year', 'new_file_path', 'keep_plants', 'season_year', 'file_path', 'seasons'}. create_food_forest_layers: {'layer_ids', 'layer_names'}. set_permaculture_auto_assign: {'enabled'}.",
+                "title": "Details",
+                "type": "object"
+              },
+              "undo_description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The label of the ONE undo step the call pushed (in the user's language), or null for create_season, which writes a file and pushes none.",
+                "title": "Undo Description"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "details"
+            ],
+            "title": "SetupWriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "REPLACE all the plan's ruler guides with this list (one undoable step).\n\n            Every existing guide is dropped and these are set instead, so read list_guides\n            first to keep any; an empty list removes every guide. One call is one undo\n            step however many guides change: one Ctrl+Z restores the previous list.\n\n            A 'horizontal' guide's position_cm is a y value (north positive, 0 at the\n            south edge, up to the canvas height); a 'vertical' guide's is an x value (east\n            positive, 0 at the west edge, up to the canvas width). Guides snap objects\n            while they are dragged, while guides are shown (a view setting).\n\n            Fails if a position is not on the canvas (resize it first with\n            set_canvas_size), if an entry is malformed, if there are more than 1000\n            guides, or if the plan already has exactly this list.\n\n            Args:\n                guides: The complete new list of {orientation, position_cm}.\n            ",
+          "inputSchema": {
+            "$defs": {
+              "Guide": {
+                "description": "One ruler guide, in the scene frame (centimetres, origin south-west, y north).",
+                "properties": {
+                  "orientation": {
+                    "description": "'horizontal' (a line of constant y: position_cm is a y value, north positive) or 'vertical' (constant x: position_cm is an x value, east positive).",
+                    "title": "Orientation",
+                    "type": "string"
+                  },
+                  "position_cm": {
+                    "description": "Where the guide lies on its axis, in centimetres.",
+                    "title": "Position Cm",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "orientation",
+                  "position_cm"
+                ],
+                "title": "Guide",
+                "type": "object"
+              }
+            },
+            "properties": {
+              "guides": {
+                "items": {
+                  "$ref": "#/$defs/Guide"
+                },
+                "title": "Guides",
+                "type": "array"
+              }
+            },
+            "required": [
+              "guides"
+            ],
+            "title": "set_guidesArguments",
+            "type": "object"
+          },
+          "name": "set_guides",
+          "outputSchema": {
+            "description": "Outcome of a plan-setup write tool.",
+            "properties": {
+              "action": {
+                "description": "The tool that ran, for example 'set_canvas_size'.",
+                "title": "Action",
+                "type": "string"
+              },
+              "details": {
+                "additionalProperties": true,
+                "description": "What the call did. set_garden_location / clear_garden_location: {'location'}. set_canvas_size: {'width_cm', 'height_cm', 'previous_width_cm', 'previous_height_cm'}. set_guides: {'guides'}. import_background_image, set_background_image, calibrate_background_image: {'image'} (the BackgroundImage fields). remove_background_image: {'image_id'}. create_season: {'year', 'new_file_path', 'keep_plants', 'season_year', 'file_path', 'seasons'}. create_food_forest_layers: {'layer_ids', 'layer_names'}. set_permaculture_auto_assign: {'enabled'}.",
+                "title": "Details",
+                "type": "object"
+              },
+              "undo_description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The label of the ONE undo step the call pushed (in the user's language), or null for create_season, which writes a file and pushes none.",
+                "title": "Undo Description"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "details"
+            ],
+            "title": "SetupWriteResult",
             "type": "object"
           }
         },
@@ -25978,6 +27529,64 @@
               "undo_description"
             ],
             "title": "WriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Switch automatic food-forest layer assignment on or off (one undoable step).\n\n            The same as the Layers panel's switch. While it is on, a new plant whose\n            species has a permaculture layer lands on the matching layer instead of the\n            active one. It changes nothing already placed. One Ctrl+Z restores the\n            previous setting.\n\n            Fails if it is already in that state.\n\n            Args:\n                enabled: True to assign automatically, False to use the active layer.\n            ",
+          "inputSchema": {
+            "properties": {
+              "enabled": {
+                "title": "Enabled",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "enabled"
+            ],
+            "title": "set_permaculture_auto_assignArguments",
+            "type": "object"
+          },
+          "name": "set_permaculture_auto_assign",
+          "outputSchema": {
+            "description": "Outcome of a plan-setup write tool.",
+            "properties": {
+              "action": {
+                "description": "The tool that ran, for example 'set_canvas_size'.",
+                "title": "Action",
+                "type": "string"
+              },
+              "details": {
+                "additionalProperties": true,
+                "description": "What the call did. set_garden_location / clear_garden_location: {'location'}. set_canvas_size: {'width_cm', 'height_cm', 'previous_width_cm', 'previous_height_cm'}. set_guides: {'guides'}. import_background_image, set_background_image, calibrate_background_image: {'image'} (the BackgroundImage fields). remove_background_image: {'image_id'}. create_season: {'year', 'new_file_path', 'keep_plants', 'season_year', 'file_path', 'seasons'}. create_food_forest_layers: {'layer_ids', 'layer_names'}. set_permaculture_auto_assign: {'enabled'}.",
+                "title": "Details",
+                "type": "object"
+              },
+              "undo_description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The label of the ONE undo step the call pushed (in the user's language), or null for create_season, which writes a file and pushes none.",
+                "title": "Undo Description"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "details"
+            ],
+            "title": "SetupWriteResult",
             "type": "object"
           }
         },
@@ -28339,7 +29948,11 @@
         "list_journal_notes",
         "render_canvas_image",
         "render_3d_view",
-        "find_objects"
+        "find_objects",
+        "get_garden_location",
+        "list_guides",
+        "list_background_images",
+        "list_seasons"
       ],
       "tools": [
         {
@@ -29001,6 +30614,130 @@
               "result"
             ],
             "title": "get_diagnosticsOutput",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "Read the plan's garden location: coordinates, elevation, frost dates, hardiness zone.\n\n        The frost dates ('MM-DD') anchor the planting calendar and the task generator;\n        the coordinates place the sun in the sun study and the 3D view. 'location' is\n        null when the plan has none: set it with set_garden_location.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_garden_locationArguments",
+            "type": "object"
+          },
+          "name": "get_garden_location",
+          "outputSchema": {
+            "$defs": {
+              "GardenLocation": {
+                "description": "The plan's garden location.",
+                "properties": {
+                  "elevation_m": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Metres above sea level, or null when not set.",
+                    "title": "Elevation M"
+                  },
+                  "first_fall_frost": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Average first fall frost as 'MM-DD', or null.",
+                    "title": "First Fall Frost"
+                  },
+                  "hardiness_zone": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Plant hardiness zone label such as '7b', or null.",
+                    "title": "Hardiness Zone"
+                  },
+                  "last_spring_frost": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "Average last spring frost as 'MM-DD', or null.",
+                    "title": "Last Spring Frost"
+                  },
+                  "latitude": {
+                    "description": "Degrees, -90 to 90, north positive.",
+                    "title": "Latitude",
+                    "type": "number"
+                  },
+                  "longitude": {
+                    "description": "Degrees, -180 to 180, east positive.",
+                    "title": "Longitude",
+                    "type": "number"
+                  },
+                  "timezone": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "IANA time zone name such as 'Europe/Berlin', or null when the plan follows the computer's zone.",
+                    "title": "Timezone"
+                  }
+                },
+                "required": [
+                  "latitude",
+                  "longitude"
+                ],
+                "title": "GardenLocation",
+                "type": "object"
+              }
+            },
+            "description": "The plan's garden location, or none.",
+            "properties": {
+              "location": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/GardenLocation"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The stored location, or null when the plan has none."
+              }
+            },
+            "required": [
+              "location"
+            ],
+            "title": "GardenLocationResult",
             "type": "object"
           }
         },
@@ -31268,6 +33005,115 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
+          "description": "List the plan's background images (a site photo or a scanned plan under the drawing).\n\n        Each image has its image_id (the id the background-image tools take; the object\n        tools do not see these images), its south-west corner x_cm/y_cm and size\n        width_cm/height_cm in scene centimetres (y north), opacity (0 to 1), whether it\n        is locked against dragging, and scale_factor (image pixels per cm; 1.0 until\n        calibrated). Images are listed bottom first.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "list_background_imagesArguments",
+            "type": "object"
+          },
+          "name": "list_background_images",
+          "outputSchema": {
+            "$defs": {
+              "BackgroundImage": {
+                "description": "One background image.",
+                "properties": {
+                  "file_name": {
+                    "description": "The file the image was imported from (name only), or ''.",
+                    "title": "File Name",
+                    "type": "string"
+                  },
+                  "geo_referenced": {
+                    "description": "True for a satellite image, whose scale came from its map position.",
+                    "title": "Geo Referenced",
+                    "type": "boolean"
+                  },
+                  "height_cm": {
+                    "description": "Image height on the plan, centimetres, after calibration.",
+                    "title": "Height Cm",
+                    "type": "number"
+                  },
+                  "image_id": {
+                    "description": "Stable id of the image; every background-image tool takes it. It is not an object id: the object tools do not see the image.",
+                    "title": "Image Id",
+                    "type": "string"
+                  },
+                  "locked": {
+                    "description": "True when the image cannot be dragged.",
+                    "title": "Locked",
+                    "type": "boolean"
+                  },
+                  "missing_file": {
+                    "description": "True when the plan holds a placeholder because the picture could not be loaded.",
+                    "title": "Missing File",
+                    "type": "boolean"
+                  },
+                  "opacity": {
+                    "description": "0.0 (invisible) to 1.0 (opaque).",
+                    "title": "Opacity",
+                    "type": "number"
+                  },
+                  "scale_factor": {
+                    "description": "Image pixels per centimetre of the plan (1.0 = never calibrated).",
+                    "title": "Scale Factor",
+                    "type": "number"
+                  },
+                  "width_cm": {
+                    "description": "Image width on the plan, centimetres, after calibration.",
+                    "title": "Width Cm",
+                    "type": "number"
+                  },
+                  "x_cm": {
+                    "description": "West edge of the image, scene centimetres.",
+                    "title": "X Cm",
+                    "type": "number"
+                  },
+                  "y_cm": {
+                    "description": "South edge of the image, scene centimetres (y is north).",
+                    "title": "Y Cm",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "image_id",
+                  "file_name",
+                  "x_cm",
+                  "y_cm",
+                  "width_cm",
+                  "height_cm",
+                  "opacity",
+                  "locked",
+                  "scale_factor",
+                  "geo_referenced",
+                  "missing_file"
+                ],
+                "title": "BackgroundImage",
+                "type": "object"
+              }
+            },
+            "description": "Every background image of the plan, bottom first.",
+            "properties": {
+              "images": {
+                "items": {
+                  "$ref": "#/$defs/BackgroundImage"
+                },
+                "title": "Images",
+                "type": "array"
+              }
+            },
+            "required": [
+              "images"
+            ],
+            "title": "BackgroundImageList",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
           "description": "List the plan's geometric constraints, oldest first, with whether each holds.\n\n        Each entry has its constraint_id (for edit_constraint_value and\n        remove_constraints), its constraint_type, its anchors a, b and c (object\n        id, anchor type, anchor index; see list_anchors), its target_distance\n        (centimetres for DISTANCE, EDGE_LENGTH, HORIZONTAL_DISTANCE and\n        VERTICAL_DISTANCE; degrees for ANGLE; the axis coordinate for the\n        SYMMETRY types; the radius for POINT_ON_CIRCLE; 0 for the rest) and\n        'satisfied', the Constraints panel's own test of whether it holds now.\n        A FIXED lock also carries target_x/target_y, the object's internal\n        position anchor, which is NOT its centre.\n\n        Args:\n            item_id: Optional object id: list only the constraints that use one\n                of its anchors.\n        ",
           "inputSchema": {
             "properties": {
@@ -31440,6 +33286,62 @@
               "result"
             ],
             "title": "list_creatable_typesOutput",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "List the plan's ruler guides (the blue lines dragged out of the rulers).\n\n        Each guide has an orientation and a position_cm in the scene frame: a\n        'horizontal' guide is a line of constant y (position_cm is a y value, north\n        positive, 0 at the south edge), a 'vertical' guide a line of constant x (east\n        positive, 0 at the west edge). Whether guides are shown is a view setting and is\n        not part of this list. Replace the whole list with set_guides.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "list_guidesArguments",
+            "type": "object"
+          },
+          "name": "list_guides",
+          "outputSchema": {
+            "$defs": {
+              "Guide": {
+                "description": "One ruler guide, in the scene frame (centimetres, origin south-west, y north).",
+                "properties": {
+                  "orientation": {
+                    "description": "'horizontal' (a line of constant y: position_cm is a y value, north positive) or 'vertical' (constant x: position_cm is an x value, east positive).",
+                    "title": "Orientation",
+                    "type": "string"
+                  },
+                  "position_cm": {
+                    "description": "Where the guide lies on its axis, in centimetres.",
+                    "title": "Position Cm",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "orientation",
+                  "position_cm"
+                ],
+                "title": "Guide",
+                "type": "object"
+              }
+            },
+            "description": "Every ruler guide of the plan.",
+            "properties": {
+              "guides": {
+                "description": "In the order the plan holds them.",
+                "items": {
+                  "$ref": "#/$defs/Guide"
+                },
+                "title": "Guides",
+                "type": "array"
+              }
+            },
+            "required": [
+              "guides"
+            ],
+            "title": "GuideList",
             "type": "object"
           }
         },
@@ -32454,6 +34356,120 @@
               "records"
             ],
             "title": "PestLogListView",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "List this plan's season year and the seasons linked to it.\n\n        A season is a separate plan file for another year, linked from the saved plan\n        (File > Manage Seasons). Each linked season has its year, the stored link, the\n        resolved file path and whether that file exists. To work in another season, open\n        its file with open_plan; create_season makes a new one.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "list_seasonsArguments",
+            "type": "object"
+          },
+          "name": "list_seasons",
+          "outputSchema": {
+            "$defs": {
+              "Season": {
+                "description": "One season linked to this plan.",
+                "properties": {
+                  "exists": {
+                    "description": "True when that file exists now.",
+                    "title": "Exists",
+                    "type": "boolean"
+                  },
+                  "file": {
+                    "description": "The link as stored (relative to the plan's folder when it can be).",
+                    "title": "File",
+                    "type": "string"
+                  },
+                  "file_path": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The link resolved to a path, or null.",
+                    "title": "File Path"
+                  },
+                  "is_current": {
+                    "description": "True for the season this plan itself is.",
+                    "title": "Is Current",
+                    "type": "boolean"
+                  },
+                  "year": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The season's year.",
+                    "title": "Year"
+                  }
+                },
+                "required": [
+                  "year",
+                  "file",
+                  "file_path",
+                  "exists",
+                  "is_current"
+                ],
+                "title": "Season",
+                "type": "object"
+              }
+            },
+            "description": "This plan's season and the seasons linked to it.",
+            "properties": {
+              "file_path": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The open plan's saved file, or null while it has never been saved.",
+                "title": "File Path"
+              },
+              "season_year": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The year of the open plan, or null when not set.",
+                "title": "Season Year"
+              },
+              "seasons": {
+                "description": "Linked seasons, oldest year first.",
+                "items": {
+                  "$ref": "#/$defs/Season"
+                },
+                "title": "Seasons",
+                "type": "array"
+              }
+            },
+            "required": [
+              "season_year",
+              "file_path",
+              "seasons"
+            ],
+            "title": "SeasonList",
             "type": "object"
           }
         },

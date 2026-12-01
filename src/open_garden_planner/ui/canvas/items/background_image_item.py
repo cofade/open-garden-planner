@@ -20,10 +20,13 @@ background costs about 1.2 s of main-thread time per read for unchanged bytes.
 """
 
 import base64
+import contextlib
 import logging
 import math
+import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
+from uuid import UUID
 
 from PyQt6.QtCore import (
     QBuffer,
@@ -52,6 +55,7 @@ from PyQt6.QtWidgets import (
 )
 
 from open_garden_planner.core.i18n import format_decimal
+from open_garden_planner.core.operations import OperationRefused
 from open_garden_planner.core.plan_io import PlanValidationError, finite_number
 
 logger = logging.getLogger(__name__)
@@ -219,6 +223,10 @@ class BackgroundImageItem(QGraphicsPixmapItem):
         super().__init__(parent)
 
         self._image_path = image_path
+        # A stable handle for the Agent API (#833): the image is not a garden object, so
+        # it has no ``item_id`` (which would make every object tool see it). Saved under
+        # ``image_id``; a plan written before #833 gets a fresh one on load.
+        self._image_id: UUID = uuid.uuid4()
         self._opacity = 1.0
         self._locked = False
         self._scale_factor = 1.0  # pixels per cm after calibration
@@ -319,6 +327,11 @@ class BackgroundImageItem(QGraphicsPixmapItem):
         return self._image_path
 
     @property
+    def image_id(self) -> UUID:
+        """The image's own id: what ``list_background_images`` reports (#833)."""
+        return self._image_id
+
+    @property
     def opacity(self) -> float:
         """Image opacity (0.0 to 1.0)."""
         return self._opacity
@@ -345,6 +358,19 @@ class BackgroundImageItem(QGraphicsPixmapItem):
     def scale_factor(self) -> float:
         """Scale factor: pixels per centimeter."""
         return self._scale_factor
+
+    def apply_state(self, opacity: float, locked: bool, scale_factor: float) -> None:
+        """Set the saved state (opacity, lock, scale) in one go: the commands' execute and undo.
+
+        ``scale_factor`` is image pixels per centimetre; the item is drawn at its
+        reciprocal, as ``calibrate`` does.
+        """
+        self.opacity = opacity
+        self.locked = locked
+        if scale_factor != self._scale_factor:
+            self._scale_factor = scale_factor
+            self._apply_checked_scale()
+        self.update()
 
     def calibrate(self, pixels: float, centimeters: float) -> None:
         """Calibrate the image scale based on a known distance.
@@ -403,6 +429,7 @@ class BackgroundImageItem(QGraphicsPixmapItem):
 
         data: dict = {
             "type": "background_image",
+            "image_id": str(self._image_id),
             "image_path": self._image_path,
             "image_data": self._cached_png_base64(),
             "position": {"x": self.pos().x(), "y": self.pos().y()},
@@ -470,6 +497,10 @@ class BackgroundImageItem(QGraphicsPixmapItem):
                 _raw_dict=data,
             )
 
+        saved_id = data.get("image_id")
+        if isinstance(saved_id, str):
+            with contextlib.suppress(ValueError):  # a malformed id keeps the fresh one
+                item._image_id = UUID(saved_id)
         pos = data.get("position", {})
         item.setPos(QPointF(float(pos.get("x", 0.0)), float(pos.get("y", 0.0))))
         item.opacity = data.get("opacity", 1.0)
@@ -569,21 +600,40 @@ class BackgroundImageItem(QGraphicsPixmapItem):
         """Show dialog to set opacity."""
         value, ok = QInputDialog.getInt(
             None,
-            "Set Image Opacity",
-            "Opacity (0-100%):",
+            QCoreApplication.translate("BackgroundImageItem", "Set Image Opacity"),
+            QCoreApplication.translate("BackgroundImageItem", "Opacity (0-100%):"),
             int(self._opacity * 100),
             0,
             100,
             5,
         )
         if ok:
-            self.opacity = value / 100.0
+            self._run_operation("set_background_image", opacity=value / 100.0)
 
     def _toggle_lock(self) -> None:
         """Toggle lock state."""
-        self.locked = not self._locked
+        self._run_operation("set_background_image", locked=not self._locked)
 
     def _remove_self(self) -> None:
         """Remove this image from the scene."""
-        if self.scene():
-            self.scene().removeItem(self)
+        self._run_operation("remove_background_image")
+
+    def _run_operation(self, name: str, **params: object) -> None:
+        """Run the operation ``name`` for this image: the menu and the agent share one body (#833).
+
+        One undo step. A request that changes nothing (the same opacity again) is
+        refused as ``unchanged``; the menu ignores that one silently.
+        """
+        scene = self.scene()
+        views = scene.views() if scene is not None else []
+        if not views:
+            return
+        from open_garden_planner.ui.operations import plan_setup
+
+        try:
+            getattr(plan_setup, name)(
+                views[0].operation_context, image_id=str(self._image_id), **params
+            )
+        except OperationRefused as refused:
+            if refused.code != "unchanged":
+                logger.warning("Background image action %s refused: %s", name, refused)

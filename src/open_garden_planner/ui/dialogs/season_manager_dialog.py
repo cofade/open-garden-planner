@@ -25,6 +25,7 @@ from PyQt6.QtWidgets import (
 )
 
 from open_garden_planner.app.paths import get_projects_dir
+from open_garden_planner.core.plan_setup import suggest_season_path
 from open_garden_planner.ui.icons import get_icon
 from open_garden_planner.ui.theme import theme_color, theme_qcolor
 
@@ -240,11 +241,9 @@ class SeasonManagerDialog(QDialog):
 
         # Suggest a filename next to the current file
         if current_file:
-            stem = current_file.stem
-            # Remove trailing year if present (e.g. MyGarden_2024 → MyGarden)
-            parts = stem.rsplit("_", 1)
-            base = parts[0] if len(parts) == 2 and parts[1].isdigit() else stem
-            suggested = current_file.parent / f"{base}_{year}.ogp"
+            # Next to the plan, a trailing year dropped (MyGarden_2024 -> MyGarden_2025);
+            # the same name the agent's create_season suggests (#833).
+            suggested = suggest_season_path(current_file, year)
         else:
             # No saved project yet — default to the safe projects folder, never
             # the process working dir (the install folder for packaged builds, #199).

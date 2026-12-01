@@ -72,7 +72,7 @@ from open_garden_planner.services.soil_service import (
 from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
 from open_garden_planner.ui.canvas.canvas_view import CanvasView
 from open_garden_planner.ui.icons import get_icon, get_pixmap
-from open_garden_planner.ui.operations.binding import bind_action
+from open_garden_planner.ui.operations.binding import bind_action, bind_signal
 from open_garden_planner.ui.panels import (
     CompanionPanel,
     ConstraintsPanel,
@@ -1169,18 +1169,26 @@ class GardenPlannerApp(QMainWindow):
         menu.addSeparator()
 
         # Manage Seasons (US-10.7)
-        seasons_action = QAction(self.tr("&Manage Seasons..."), self)
+        seasons_action = bind_action(
+            self.tr("&Manage Seasons..."),
+            op="create_season",
+            parent=self,
+            triggered=self._on_manage_seasons,
+        )
         seasons_action.setStatusTip(self.tr("Create a new season or switch between seasons"))
-        seasons_action.triggered.connect(self._on_manage_seasons)
         self._set_action_icon(seasons_action, "seasons")
         menu.addAction(seasons_action)
 
         menu.addSeparator()
 
         # Import Background Image
-        import_image_action = QAction(self.tr("&Import Background Image..."), self)
+        import_image_action = bind_action(
+            self.tr("&Import Background Image..."),
+            op="import_background_image",
+            parent=self,
+            triggered=self._on_import_background_image,
+        )
         import_image_action.setStatusTip(self.tr("Import a background image (satellite photo, etc.)"))
-        import_image_action.triggered.connect(self._on_import_background_image)
         self._set_action_icon(import_image_action, "background_image")
         menu.addAction(import_image_action)
 
@@ -1203,9 +1211,13 @@ class GardenPlannerApp(QMainWindow):
         menu.addAction(import_dxf_action)
 
         # Set Garden Location
-        location_action = QAction(self.tr("Set Garden &Location..."), self)
+        location_action = bind_action(
+            self.tr("Set Garden &Location..."),
+            op="set_garden_location",
+            parent=self,
+            triggered=self._on_set_location,
+        )
         location_action.setStatusTip(self.tr("Set GPS coordinates and frost dates for planting calendar"))
-        location_action.triggered.connect(self._on_set_location)
         self._set_action_icon(location_action, "location")
         menu.addAction(location_action)
 
@@ -1508,9 +1520,13 @@ class GardenPlannerApp(QMainWindow):
         menu.addSeparator()
 
         # Canvas Size
-        canvas_size_action = QAction(self.tr("Canvas Si&ze..."), self)
+        canvas_size_action = bind_action(
+            self.tr("Canvas Si&ze..."),
+            op="set_canvas_size",
+            parent=self,
+            triggered=self._on_canvas_size,
+        )
         canvas_size_action.setStatusTip(self.tr("Resize the canvas dimensions"))
-        canvas_size_action.triggered.connect(self._on_canvas_size)
         self._set_action_icon(canvas_size_action, "canvas_size")
         menu.addAction(canvas_size_action)
 
@@ -2233,8 +2249,10 @@ class GardenPlannerApp(QMainWindow):
         self.category_toolbar.item_selected.connect(self._on_gallery_item_selected)
         self.canvas_view.tool_changed.connect(self.update_tool)
         self.canvas_view.tool_type_changed.connect(self._sync_toolbar_state_by_type)
-        self.canvas_view.import_background_image_requested.connect(
-            self._on_import_background_image
+        bind_signal(
+            self.canvas_view.import_background_image_requested,
+            self._on_import_background_image,
+            op="import_background_image",
         )
         # US-12.10a: bed → "Add soil test…" routes through CanvasView
         self.canvas_view.soil_test_requested.connect(self._on_soil_test_requested)
@@ -2358,7 +2376,9 @@ class GardenPlannerApp(QMainWindow):
         self._sun_toolbar.setVisible(True)
         # Toolbar-to-clock wiring runs via wire_toolbar_to_clock below (after
         # _sun_controller subscribes to instant_changed, #1102).
-        self._sun_toolbar.location_requested.connect(self._on_set_location)
+        bind_signal(
+            self._sun_toolbar.location_requested, self._on_set_location, op="set_garden_location"
+        )
         self._sun_toolbar.animation_toggled.connect(self._on_sun_animation_toggled)
         self._date_diagnostics_deferred = False
         location = self._project_manager.location or {}
@@ -2789,8 +2809,16 @@ class GardenPlannerApp(QMainWindow):
         self.layers_panel.layer_renamed.connect(self._on_layer_renamed)
         self.layers_panel.layer_deleted.connect(self._on_layer_deleted)
         self.layers_panel.layer_add_requested.connect(self._on_layer_add_requested)
-        self.layers_panel.food_forest_requested.connect(self._on_food_forest_requested)
-        self.layers_panel.auto_assignment_requested.connect(self._on_auto_assignment_requested)
+        bind_signal(
+            self.layers_panel.food_forest_requested,
+            self._on_food_forest_requested,
+            op="create_food_forest_layers",
+        )
+        bind_signal(
+            self.layers_panel.auto_assignment_requested,
+            self._on_auto_assignment_requested,
+            op="set_permaculture_auto_assign",
+        )
         self._project_manager.permaculture_assignment_changed.connect(self.layers_panel.set_auto_assignment)
 
         # Connect scene layer changes to panel
@@ -3402,6 +3430,8 @@ class GardenPlannerApp(QMainWindow):
 
         # Resize the canvas
         self.canvas_scene.resize_canvas(width_cm, height_cm)
+        # The old plan's ruler guides belong to the old plan (#833).
+        self.canvas_scene.set_guide_lines([])
 
         # Reset layers to default
         from open_garden_planner.models.layer import create_default_layers
@@ -3470,9 +3500,16 @@ class GardenPlannerApp(QMainWindow):
         )
 
         if dialog.exec():
+            from open_garden_planner.ui.operations.plan_setup import set_canvas_size
+
             width_cm = dialog.width_cm
             height_cm = dialog.height_cm
-            self.canvas_scene.resize_canvas(width_cm, height_cm)
+            # One undo step; the plan counts as changed (#833). The dialog's own
+            # limits stay; the operation checks the shared canvas limits.
+            if not self._run_plan_setup(
+                set_canvas_size, width_cm=width_cm, height_cm=height_cm
+            ):
+                return
             self.canvas_view.fit_in_view()
 
             width_m = width_cm / 100.0
@@ -3484,6 +3521,25 @@ class GardenPlannerApp(QMainWindow):
                         width=length_text(width_m * 100), height=length_text(height_m * 100)
                     )
                 )
+
+    def _run_plan_setup(self, operation: Any, **params: Any) -> bool:
+        """Run a plan-setup operation for a dialog's answer (#833); ``True`` when it ran.
+
+        A request that changes nothing is silent (the dialog was confirmed with the old
+        values). Any other refusal is shown in the status bar, in the user's language;
+        the plan is untouched then.
+        """
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.core.tools.refusal_messages import message_for
+        from open_garden_planner.ui.operations.plan_setup import refusal_messages
+
+        try:
+            operation(self._agent_host.op_context, **params)
+        except OperationRefused as refused:
+            if refused.code != "unchanged":
+                self.statusBar().showMessage(message_for(refusal_messages(), refused), 6000)
+            return False
+        return True
 
     def _default_dialog_dir(self) -> Path:
         """Resolve the directory file dialogs should open in (issue #199).
@@ -5611,19 +5667,15 @@ class GardenPlannerApp(QMainWindow):
             pass
 
     def _on_food_forest_requested(self) -> None:
-        from open_garden_planner.core.permaculture_commands import FoodForestLayersCommand
-        from open_garden_planner.models.plant_data import PermacultureLayer
-        from open_garden_planner.ui.widgets.trait_filters import trait_label
+        from open_garden_planner.ui.operations.plan_setup import create_food_forest_layers
 
-        command = FoodForestLayersCommand(self.canvas_scene, {v.value: trait_label(v.value) for v in PermacultureLayer})
-        if command.added:
-            self.canvas_view.command_manager.execute(command)
+        # Nothing to add is a silent no-op, as the panel button always was (#833).
+        self._run_plan_setup(create_food_forest_layers)
 
     def _on_auto_assignment_requested(self, enabled: bool) -> None:
-        from open_garden_planner.core.permaculture_commands import AutoAssignPermacultureCommand
+        from open_garden_planner.ui.operations.plan_setup import set_permaculture_auto_assign
 
-        if enabled != self._project_manager.auto_assign_permaculture_layers:
-            self.canvas_view.command_manager.execute(AutoAssignPermacultureCommand(self._project_manager, enabled))
+        self._run_plan_setup(set_permaculture_auto_assign, enabled=enabled)
 
     def _on_layer_add_requested(self, name: str) -> None:
         """Create a new layer at the top of the order (undoable).
@@ -6320,24 +6372,27 @@ class GardenPlannerApp(QMainWindow):
             self.tr("Images (*.png *.jpg *.jpeg *.tiff *.bmp);;All Files (*)"),
         )
         if file_path:
+            from open_garden_planner.core.operations import OperationRefused
+            from open_garden_planner.core.tools.refusal_messages import message_for
+            from open_garden_planner.ui.operations.plan_setup import (
+                import_background_image,
+                refusal_messages,
+            )
+
             try:
-                from open_garden_planner.ui.canvas.items import BackgroundImageItem
-
-                image_item = BackgroundImageItem(file_path)
-                self.canvas_scene.addItem(image_item)
-
-                # Center the image on the canvas
-                canvas_center = self.canvas_scene.canvas_rect.center()
-                image_rect = image_item.boundingRect()
-                image_item.setPos(
-                    canvas_center.x() - image_rect.width() / 2,
-                    canvas_center.y() - image_rect.height() / 2,
+                # The same body the agent's import_background_image runs: the image is
+                # centred on the canvas, and the import is one undo step (#833).
+                import_background_image(self._agent_host.op_context, file_path=file_path)
+            except OperationRefused as refused:
+                # An undecodable file carries the image item's own (translated) reason.
+                reason = refused.__cause__ or message_for(refusal_messages(), refused)
+                QMessageBox.critical(
+                    self,
+                    self.tr("Error"),
+                    self.tr("Failed to import image:\n{error}").format(error=reason),
                 )
-
-                self._project_manager.mark_dirty()
-                self.statusBar().showMessage(self.tr("Imported: {path}").format(path=file_path))
-            except Exception as e:
-                QMessageBox.critical(self, self.tr("Error"), self.tr("Failed to import image:\n{error}").format(error=e))
+                return
+            self.statusBar().showMessage(self.tr("Imported: {path}").format(path=file_path))
 
     def _on_load_satellite_background(self) -> None:
         """Open the embedded Google Maps picker and import the chosen area."""
@@ -6457,8 +6512,12 @@ class GardenPlannerApp(QMainWindow):
 
         dialog = LocationDialog(self, location=self._project_manager.location)
         if dialog.exec() == QDialog.DialogCode.Accepted:
-            self._project_manager.set_location(dialog.location_data)
-            self.statusBar().showMessage(self.tr("Garden location updated"), 3000)
+            from open_garden_planner.core.plan_setup import location_params
+            from open_garden_planner.ui.operations.plan_setup import set_garden_location
+
+            # One undo step (#833); the dialog's answer is the operation's parameters.
+            if self._run_plan_setup(set_garden_location, **location_params(dialog.location_data)):
+                self.statusBar().showMessage(self.tr("Garden location updated"), 3000)
 
     def _on_set_north_orientation(self) -> None:
         """Handle Set North Orientation (#663): one undoable plan setting."""
@@ -7078,16 +7137,30 @@ class GardenPlannerApp(QMainWindow):
             keep_plants = dialog.new_season_keep_plants
             if path is None or year is None:
                 return
+            from open_garden_planner.core.operations import OperationRefused
+            from open_garden_planner.core.tools.refusal_messages import message_for
+            from open_garden_planner.ui.operations.plan_setup import (
+                create_season,
+                refusal_messages,
+            )
+
             try:
-                self._project_manager.create_new_season(
-                    self.canvas_scene, year, path, keep_plants
+                # The same body the agent's create_season runs. The dialog's save box
+                # has already asked about overwriting, so overwrite=True (#833).
+                create_season(
+                    self._agent_host.op_context,
+                    year=year,
+                    file_path=str(path.with_suffix(".ogp")),
+                    keep_plants=keep_plants,
+                    overwrite=True,
                 )
-            except Exception as e:
+            except OperationRefused as refused:
                 from PyQt6.QtWidgets import QMessageBox
+                reason = refused.__cause__ or message_for(refusal_messages(), refused)
                 QMessageBox.critical(
                     self,
                     self.tr("Error"),
-                    self.tr("Failed to create season file:\n{error}").format(error=e),
+                    self.tr("Failed to create season file:\n{error}").format(error=reason),
                 )
                 return
 
