@@ -22,7 +22,7 @@ import pytest
 from scripts.agent_parity_tools import scan_surface, tool_operation_map
 
 from tests.parity.harness import OBSERVED_PATH, harness
-from tests.parity.scenario import Scenario, coverage, run_scenario
+from tests.parity.scenario import Scenario, _static_map, coverage, run_scenario
 from tests.parity.scenarios import all_scenarios, domains
 
 REPO = Path(__file__).resolve().parents[2]
@@ -140,12 +140,27 @@ def _collector(request: pytest.FixtureRequest) -> dict[str, list[str]] | None:
 
 
 #: The most tools one case runs. A whole domain in one case outgrew the per-test
-#: duration budget (#1059: ``garden`` took 27.7 s with 34 tools), so a domain is cut
-#: into consecutive parts of at most this many tools, each with its own harness. The
-#: budget also counts each subtest's report beside the call that holds it, so a case
-#: is charged about twice its scenarios' time: four tools keep the slowest domain
-#: (``selection``, about 1 s a tool) near 10 s.
+#: duration budget (#1059: ``garden`` was charged 27.7 s with 34 tools), so a domain
+#: is cut into consecutive parts of at most this many tools, each with its own
+#: harness (about 0.4 s to build). Most of a case is MCP round trips, about 13 ms
+#: each: ``add_constraint``'s scenario alone makes 101 calls, 72 of them set-up.
 TOOLS_PER_CASE = 4
+
+
+def warm_shared_caches() -> None:
+    """The once-per-process cost of the first case, paid before it (#1059).
+
+    The imports of the app, the server and the client, and G4's static tool map (a
+    read of the source). Measured: the first case of a process cost 1.4 s more than
+    the same case after another. Pure: imports and a source read, no Qt object."""
+    import httpx  # noqa: F401
+    import mcp.client.streamable_http  # noqa: F401
+    import uvicorn  # noqa: F401
+
+    import open_garden_planner.agent_api.server
+    import open_garden_planner.app.application  # noqa: F401
+
+    _static_map()
 
 
 def _cases() -> list[Any]:
@@ -182,7 +197,7 @@ def test_domain_scenarios(
     scenarios = {tool: domains()[domain][tool] for tool in tools}
     expected = _observed_file()
     collector = _collector(request)
-    static = tool_operation_map(scan_surface(REPO))
+    static = _static_map()
     with harness(qtbot, monkeypatch, tmp_path) as h:
         listed = h.client.tool_names()
         assert set(scenarios) <= listed, sorted(set(scenarios) - listed)
