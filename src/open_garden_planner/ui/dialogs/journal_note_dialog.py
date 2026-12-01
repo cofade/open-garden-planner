@@ -241,6 +241,19 @@ class JournalNoteDialog(QDialog):
 
     # ── Public API ───────────────────────────────────────────────────────────
 
+    def accept(self) -> None:
+        """Close as saved; the copies this dialog made and then replaced or removed belong
+        to no note, so they are deleted now. The photo the note keeps stays a copy of this
+        dialog's, so a caller whose save is refused can still take it back."""
+        self._discard_copies([rel for rel in self._copied_photos if rel != self._photo_path])
+        super().accept()
+
+    def reject(self) -> None:
+        """Close unsaved (Cancel, Esc, the window's close): every photo this dialog copied
+        belongs to no note and is deleted."""
+        self.discard_copied_photos()
+        super().reject()
+
     def discard_copied_photos(self) -> list[str]:
         """Delete the photos this dialog copied into ``journal_photos/``; return them.
 
@@ -248,12 +261,18 @@ class JournalNoteDialog(QDialog):
         no note. Only this dialog's own copies are touched (each has a fresh random name),
         never a photo an existing note already links, and only inside the folder.
         """
+        return self._discard_copies(list(self._copied_photos))
+
+    def _discard_copies(self, rels: list[str]) -> list[str]:
+        """Delete ``rels`` (copies this dialog made) inside ``journal_photos/``; forget
+        them; return the ones deleted."""
+        self._copied_photos = [rel for rel in self._copied_photos if rel not in rels]
         project_dir = self._project_directory()
         if project_dir is None:
             return []
         jail = (project_dir / "journal_photos").resolve()
         removed: list[str] = []
-        for rel in self._copied_photos:
+        for rel in rels:
             path = (project_dir / rel).resolve()
             try:
                 path.relative_to(jail)
@@ -264,7 +283,6 @@ class JournalNoteDialog(QDialog):
             except OSError:
                 continue
             removed.append(rel)
-        self._copied_photos = []
         return removed
 
     def result_note(self) -> JournalNote:

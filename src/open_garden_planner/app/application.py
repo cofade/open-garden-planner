@@ -6839,6 +6839,10 @@ class GardenPlannerApp(QMainWindow):
             edit_journal_note(self._agent_host.op_context, dialog.result_note())
         except OperationRefused:
             dialog.discard_copied_photos()
+            # Said, as the add path says it: the dialog closed as if saved.
+            self.statusBar().showMessage(
+                self.tr("The journal note could not be saved; nothing changed"), 5000
+            )
 
     def _on_journal_note_delete(self, note_id: str) -> None:
         """Confirm + remove the pin and its note."""

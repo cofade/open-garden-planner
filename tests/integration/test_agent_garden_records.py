@@ -727,10 +727,59 @@ def test_a_refused_note_takes_back_the_photo_its_dialog_copied(
         assert after == before
         assert window._project_manager.get_journal_note(existing.id).photo_path == (
             "journal_photos/old_leaf.png")
+        # Said, as the add path says it (round-3 review P2): the dialog closed as saved.
+        assert window.statusBar().currentMessage() == (
+            "The journal note could not be saved; nothing changed")
     else:
         [new] = after - before
         assert window._project_manager.get_journal_note(existing.id).photo_path == (
             f"journal_photos/{new}")
+
+
+def test_a_cancelled_or_replaced_photo_copy_is_taken_back(
+    qtbot: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    """Round-3 review P2: Cancel left the photo the dialog had copied in journal_photos/,
+    and so did OK for a photo the user replaced by attaching another. Cancel deletes
+    every copy; OK deletes the replaced ones and keeps the note's own (which a refused
+    save can still take back)."""
+    from types import SimpleNamespace
+
+    from open_garden_planner.ui.dialogs import journal_note_dialog
+    from open_garden_planner.ui.dialogs.journal_note_dialog import JournalNoteDialog
+
+    sources = []
+    for name in ("first.png", "second.png"):
+        source = tmp_path / name
+        source.write_bytes(b"png")
+        sources.append(source)
+    picks = iter(sources * 2)
+    monkeypatch.setattr(journal_note_dialog.QFileDialog, "getOpenFileName",
+                        lambda *_a, **_k: (str(next(picks)), ""))
+    manager = SimpleNamespace(current_file=tmp_path / "plan.ogp")
+    photos = tmp_path / "journal_photos"
+
+    def stored() -> set[str]:
+        return {p.name for p in photos.iterdir()} if photos.exists() else set()
+
+    cancelled = JournalNoteDialog(project_manager=manager)
+    qtbot.addWidget(cancelled)
+    cancelled._on_attach_photo()
+    cancelled._on_attach_photo()
+    assert len(stored()) == 2
+    cancelled.reject()
+    assert stored() == set()
+
+    saved = JournalNoteDialog(project_manager=manager)
+    qtbot.addWidget(saved)
+    saved._on_attach_photo()
+    saved._on_attach_photo()
+    saved.accept()
+    kept = saved.result_note().photo_path
+    assert kept is not None and stored() == {kept.split("/")[1]}
+    # The note's own copy is still this dialog's: a refused save takes it back.
+    assert saved.discard_copied_photos() == [kept]
+    assert stored() == set()
 
 
 def test_the_canvas_group_delete_path_still_gets_its_note_commands(window: GardenPlannerApp) -> None:

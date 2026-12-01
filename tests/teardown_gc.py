@@ -13,8 +13,10 @@ collection happened to land.
 
 The product holds its view strongly (``GardenPlannerApp.canvas_view``), so this is the
 harness's gap. The conftest pauses AUTOMATIC collection for the teardown: pytest-qt
-closes and ``deleteLater()``s the widgets, and ``_reclaim_widgets`` flushes the deferred
-deletions, so Qt has deleted the C++ widgets before the pause ends. What is left are
+closes and ``deleteLater()``s the widgets qtbot registered (``qtbot.addWidget``), and
+``_reclaim_widgets`` flushes the deferred deletions, so Qt has deleted those C++ widgets
+(and their Qt children) before the pause ends; a widget no test registered is not covered
+by this claim. What is left are
 Python wrappers in cycles; the next automatic run frees them wherever it starts, which
 no longer touches a widget Qt is delivering to. An explicit ``gc.collect()`` inside the
 block (a test's finaliser) still runs. Holding the widgets strongly instead was tried
