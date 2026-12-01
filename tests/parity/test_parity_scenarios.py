@@ -139,16 +139,47 @@ def _collector(request: pytest.FixtureRequest) -> dict[str, list[str]] | None:
     return None
 
 
-@pytest.mark.parametrize("domain", sorted(domains()))
+#: The most tools one case runs. A whole domain in one case outgrew the per-test
+#: duration budget (#1059: ``garden`` took 27.7 s with 34 tools), so a domain is cut
+#: into consecutive parts of at most this many tools, each with its own harness. The
+#: budget also counts each subtest's report beside the call that holds it, so a case
+#: is charged about twice its scenarios' time: four tools keep the slowest domain
+#: (``selection``, about 1 s a tool) near 10 s.
+TOOLS_PER_CASE = 4
+
+
+def _cases() -> list[Any]:
+    """One ``pytest.param(domain, tools)`` per part; every tool lands in exactly one."""
+    cases = []
+    for domain, scenarios in sorted(domains().items()):
+        tools = list(scenarios)
+        parts = [tools[i:i + TOOLS_PER_CASE] for i in range(0, len(tools), TOOLS_PER_CASE)]
+        for number, part in enumerate(parts, 1):
+            case_id = domain if len(parts) == 1 else f"{domain}-{number}"
+            cases.append(pytest.param(domain, tuple(part), id=case_id))
+    return cases
+
+
+def test_the_cases_run_every_scenario_exactly_once() -> None:
+    ran = [(case.values[0], tool) for case in _cases() for tool in case.values[1]]
+    assert len(ran) == len(set(ran))
+    assert sorted(ran) == sorted(
+        (domain, tool) for domain, scenarios in domains().items() for tool in scenarios
+    )
+    assert all(len(case.values[1]) <= TOOLS_PER_CASE for case in _cases())
+
+
+@pytest.mark.parametrize(("domain", "tools"), _cases())
 def test_domain_scenarios(
     domain: str,
+    tools: tuple[str, ...],
     qtbot: Any,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     subtests: Any,
     request: pytest.FixtureRequest,
 ) -> None:
-    scenarios = domains()[domain]
+    scenarios = {tool: domains()[domain][tool] for tool in tools}
     expected = _observed_file()
     collector = _collector(request)
     static = tool_operation_map(scan_surface(REPO))
