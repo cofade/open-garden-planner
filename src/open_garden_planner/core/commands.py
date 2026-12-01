@@ -635,15 +635,11 @@ class BedMembershipChange:
         self._child_order: dict[UUID, list[UUID]] = {}
         parent_ids = {p for p in self._before.values() if p is not None}
         if parent_ids:
-            try:
-                items = list(scene.items())
-            except TypeError:  # a command/scene double, not a real QGraphicsScene
-                items = []
+            # _garden_index: a duplicate id resolves to the first item, as everywhere
             self._child_order = {
-                item.item_id: item.child_item_ids
-                for item in items
-                if getattr(item, "item_id", None) in parent_ids
-                and hasattr(item, "child_item_ids")
+                parent_id: parent.child_item_ids
+                for parent_id, parent in _garden_index(scene).items()
+                if parent_id in parent_ids
             }
         self.changed = False
 
@@ -729,11 +725,7 @@ class BedMembershipChange:
         then come first, in that order; any other id keeps its place after them."""
         if not self._child_order:
             return
-        index = {
-            item.item_id: item
-            for item in self._scene.items()
-            if getattr(item, "item_id", None) in self._child_order
-        }
+        index = _garden_index(self._scene)
         for parent_id, order in self._child_order.items():
             parent = index.get(parent_id)
             if parent is None:

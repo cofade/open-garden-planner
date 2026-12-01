@@ -1729,6 +1729,8 @@ class ReplaceSpeciesResult(BaseModel):
         description="Plants that already had that species and were left alone."
     )
     undo_description: str = Field(description="What one undo reverses: the whole call.")
+
+
 class ObjectAnchor(BaseModel):
     """One anchor of an object, addressable by constraint tools (#819)."""
 

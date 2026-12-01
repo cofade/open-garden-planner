@@ -1681,7 +1681,6 @@ def test_a_shape_turned_into_a_bed_never_hands_a_plant_to_a_third_bed(
     smaller parent, is taken by it. GUI body and agent operation; undo and redo."""
     from types import SimpleNamespace
 
-    from open_garden_planner.core.commands import CreateItemCommand
     from open_garden_planner.ui.operations.context import OpContext
     from open_garden_planner.ui.operations.properties import (
         change_object_type,
@@ -1723,12 +1722,29 @@ def test_a_shape_turned_into_a_bed_never_hands_a_plant_to_a_third_bed(
     assert outer.child_item_ids == before and shape.child_item_ids == []
     canvas.command_manager.redo()
     changed()
-    canvas.command_manager.undo()
 
-    # the creation path with the same geometry decides the same
+
+def test_a_bed_drawn_where_the_shape_was_decides_the_same(canvas: CanvasView) -> None:
+    """The creation path (``CreateItemCommand``) with the geometry of the third-bed test
+    above, on its own scene: the plant in the small container stays on ``outer``, the
+    plant in no smaller parent goes to the new bed."""
+    from open_garden_planner.core.commands import CreateItemCommand
+
+    scene = canvas.scene()
+    outer = RectangleItem(x=0.0, y=0.0, width=2000.0, height=2000.0,
+                          object_type=ObjectType.GARDEN_BED)
+    small = RectangleItem(x=140.0, y=140.0, width=40.0, height=40.0,
+                          object_type=ObjectType.CONTAINER)
+    scene.addItem(outer)
+    scene.addItem(small)
+    in_small = CircleItem(160.0, 160.0, 3.0, object_type=ObjectType.PERENNIAL)
+    in_new = CircleItem(300.0, 300.0, 3.0, object_type=ObjectType.PERENNIAL)
+    for plant in (in_small, in_new):
+        scene.addItem(plant)
+        outer.add_child_id(plant.item_id)
+        plant.parent_bed_id = outer.item_id
     bed = RectangleItem(x=100.0, y=100.0, width=300.0, height=300.0,
                         object_type=ObjectType.RAISED_BED)
-    scene.removeItem(shape)
     canvas.command_manager.execute(CreateItemCommand(scene, bed, "RAISED_BED"))
     assert in_small.parent_bed_id == outer.item_id
     assert in_new.parent_bed_id == bed.item_id
