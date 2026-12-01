@@ -589,7 +589,8 @@ def broken_constraints(scene: Any, held: dict[Any, float]) -> list[Constraint]:
         if constraint is None:
             continue
         after = constraint_residual(scene, constraint)
-        if after is None or after > max(APPLY_TOLERANCE_CM, residual_before) + FLOAT_EPS:
+        # "not (after <= limit)": a NaN residual is broken too, never a pass (review r7)
+        if after is None or not (after <= max(APPLY_TOLERANCE_CM, residual_before) + FLOAT_EPS):
             out.append(constraint)
     return out
 

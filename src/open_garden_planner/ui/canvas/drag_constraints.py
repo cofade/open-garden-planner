@@ -1013,7 +1013,9 @@ class DragConstraints:
             if uid in construction_ids:
                 continue
             gitem = item_map.get(uid)
-            if gitem is not None and not (abs(pdx) <= drop_below and abs(pdy) <= drop_below):
+            # master's test as it was for the GUI's 0.01; the agent's 0 keeps every
+            # nonzero correction (review r7)
+            if gitem is not None and (abs(pdx) > drop_below or abs(pdy) > drop_below):
                 old_pos = gitem.pos()
                 moves.append(
                     (gitem, old_pos, QPointF(old_pos.x() + pdx, old_pos.y() + pdy))
@@ -1026,7 +1028,12 @@ class DragConstraints:
             gitem = item_map.get(uid)
             if gitem is None:
                 continue
-            if abs(vdx) <= drop_below and abs(vdy) <= drop_below:
+            # master's strict test for the GUI's 0.01; with the agent's 0 only a zero
+            # delta is dropped, so every nonzero correction stays (review r7)
+            if drop_below > 0:
+                if abs(vdx) < drop_below and abs(vdy) < drop_below:
+                    continue
+            elif vdx == 0 and vdy == 0:
                 continue
             # Get current vertex in item-local coords
             old_local = host._get_vertex_local(gitem, vi)

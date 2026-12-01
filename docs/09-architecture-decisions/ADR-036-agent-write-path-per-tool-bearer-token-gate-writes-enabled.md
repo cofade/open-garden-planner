@@ -248,11 +248,18 @@ whose operation now handles constraints: `move_object`, `set_object_position`,
   0.01 cm leaves a move up to about 0.014 cm out, and any margin in cm means a
   different, far stricter thing for the angle types. The global convergence of the
   solve is not a criterion either: it also counts pre-existing violations and pairs the
-  edit holds still. (The GUI's solve commits no move from a solve that did not converge,
-  #1127; the vertex release corrections the agent's vertex writes share follow that rule,
-  while the component solve's moves are judged by the residuals.) A constraint already broken, or removed by the edit itself (a
+  edit holds still. A constraint already broken, or removed by the edit itself (a
   deleted vertex's), is not judged; the strict reading would refuse every edit of a
   plan with one red row, which the GUI does not.
+- *A solve that did not converge: a known divergence from the GUI.* The GUI's solve
+  commits no partner move from a solve that did not converge (#1127); the agent judges
+  the component solve's moves by the residuals of the constraints that held instead, and
+  applies them when every one still holds. Scenario: a plan already has one broken
+  constraint in the component (a red row), so the global solve cannot converge. Dragging
+  object A moves A alone, and its partner B, which a DISTANCE ties to A, stays where it
+  was. `move_object(A)` moves A and B, since the DISTANCE that held still holds and the
+  broken row is not judged. The vertex release corrections the agent's vertex writes
+  share follow the GUI's rule (none from a non-converged solve).
 - *The trial puts the plan back exactly.* The change and the solve are applied
   directly, measured, and undone; each undo runs on its own, so a failing one cannot
   skip the other. Then EVERY item's captured state (position, rect, polygon, polyline
