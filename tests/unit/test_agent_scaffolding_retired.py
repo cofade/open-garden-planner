@@ -23,8 +23,13 @@ import ast
 from collections import Counter
 from pathlib import Path
 
+import pytest
+
 from open_garden_planner.app import agent_host
 from open_garden_planner.core.operations import OPERATIONS
+
+#: It walks the repository (``tests/unit/test_guard_marker.py``).
+pytestmark = pytest.mark.guard
 
 ROOT = Path(__file__).resolve().parents[2]
 
