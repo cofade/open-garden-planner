@@ -120,6 +120,21 @@ def test_a_word():
     pass
 """
 
+SUBTEST_TESTS = """import time
+
+
+def test_subtests_under(subtests):
+    for index in range(3):
+        with subtests.test(index=index):
+            time.sleep(0.5)
+
+
+def test_subtests_over(subtests):
+    for index in range(3):
+        with subtests.test(index=index):
+            time.sleep(0.8)
+"""
+
 BUDGET_HEADING = "Tests over the duration budget"
 ERROR_PREFIX = "::error title=Over the duration budget::"
 
@@ -155,6 +170,18 @@ def test_a_test_over_the_budget_fails_the_run_unless_it_is_marked_slow_ok(tmp_pa
     assert results["0"] == results["2"] == {
         "test_inner.py::test_over", "test_inner.py::test_over_by_its_setup_and_teardown",
     }, results
+
+
+def test_a_test_with_subtests_is_charged_its_wall_time_once(tmp_path: Path) -> None:
+    """A subtest's report is inside its test's call: 1.5 s of subtests stay under a 2 s
+    budget (charged twice, they were 3 s), and 2.4 s still fails, under -n 0 and -n 2."""
+    results = {}
+    for workers in ("0", "2"):
+        run = _inner_run(tmp_path, SUBTEST_TESTS, "-n", workers, "--duration-budget=2")
+        output = run.stdout + run.stderr
+        assert run.returncode == 1, output
+        results[workers] = _over_budget(output)
+    assert results["0"] == results["2"] == {"test_inner.py::test_subtests_over"}, results
 
 
 def test_without_the_option_there_is_no_budget(tmp_path: Path) -> None:
