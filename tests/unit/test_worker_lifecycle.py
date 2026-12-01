@@ -1,44 +1,54 @@
-"""Unit tests for open_garden_planner.core.worker_lifecycle."""
+"""Unit tests for QThread retirement draining and DeferredDelete teardown (#1116, #1072)."""
 
 from __future__ import annotations
 
-import time
+from typing import Any
 
-from PyQt6.QtCore import QThread
+from PyQt6.QtCore import QCoreApplication, QEvent
+from PyQt6.QtWidgets import QMainWindow
 
-from open_garden_planner.core.worker_lifecycle import (
-    _RETIRING_WORKERS,
-    retain_worker_until_finished,
-)
+from open_garden_planner.core import worker_lifecycle
 
 
-class _DummyWorker(QThread):
-    def __init__(self, duration_s: float = 0.1) -> None:
-        super().__init__()
-        self.duration_s = duration_s
+class _FakeWorker:
+    def __init__(self, *, finishes_on_wait: bool) -> None:
+        self._running = True
+        self._finishes_on_wait = finishes_on_wait
+        self.waited_ms: list[int] = []
 
-    def run(self) -> None:
-        time.sleep(self.duration_s)
+    def isRunning(self) -> bool:
+        return self._running
 
-
-def test_retain_worker_holds_until_finished(qtbot) -> None:
-    worker = _DummyWorker(duration_s=0.15)
-    worker.start()
-    assert worker.isRunning()
-
-    retain_worker_until_finished(worker)
-    assert worker in _RETIRING_WORKERS
-
-    worker.wait(1000)
-    assert not worker.isRunning()
-    qtbot.waitUntil(lambda: worker not in _RETIRING_WORKERS, timeout=1000)
+    def wait(self, timeout_ms: int) -> bool:
+        self.waited_ms.append(timeout_ms)
+        if self._finishes_on_wait:
+            self._running = False
+            return True
+        return False
 
 
-def test_retain_worker_discarded_if_already_stopped(qtbot) -> None:
-    worker = _DummyWorker(duration_s=0.01)
-    worker.start()
-    worker.wait(1000)
-    assert not worker.isRunning()
+def test_drain_retiring_workers_discards_finished_and_retains_still_running() -> None:
+    done = _FakeWorker(finishes_on_wait=True)
+    stuck = _FakeWorker(finishes_on_wait=False)
+    worker_lifecycle._RETIRING_WORKERS.add(done)  # type: ignore[arg-type]
+    worker_lifecycle._RETIRING_WORKERS.add(stuck)  # type: ignore[arg-type]
+    try:
+        worker_lifecycle.drain_retiring_workers(timeout_ms=50)
+        assert done.waited_ms == [50]
+        assert stuck.waited_ms == [50]
+        assert done not in worker_lifecycle._RETIRING_WORKERS
+        # Still running -> MUST stay retained so Python GC never invokes ~QThread().
+        assert stuck in worker_lifecycle._RETIRING_WORKERS
+    finally:
+        worker_lifecycle._RETIRING_WORKERS.discard(done)  # type: ignore[arg-type]
+        worker_lifecycle._RETIRING_WORKERS.discard(stuck)  # type: ignore[arg-type]
 
-    retain_worker_until_finished(worker)
-    assert worker not in _RETIRING_WORKERS
+
+def test_deferred_delete_fires_destroyed_before_app_teardown(qtbot: Any) -> None:
+    """Explicitly dispatching QEvent.Type.DeferredDelete destroys a QMainWindow immediately."""
+    destroyed: list[bool] = []
+    win = QMainWindow()
+    win.destroyed.connect(lambda *_a: destroyed.append(True))
+    win.deleteLater()
+    QCoreApplication.sendPostedEvents(win, QEvent.Type.DeferredDelete)
+    assert destroyed == [True]

@@ -190,8 +190,9 @@ def _static_self_residual(
         bc_x, bc_y = cx - bx, cy - by
         ba_len = math.hypot(ba_x, ba_y)
         bc_len = math.hypot(bc_x, bc_y)
-        if ba_len < 1e-9 or bc_len < 1e-9:
-            return None
+        if ba_len < 1e-6 or bc_len < 1e-6:
+            # Collapsed ray -> undefined angle, never feasible (#1127).
+            return 1e6
         cos_val = max(-1.0, min(1.0, (ba_x * bc_x + ba_y * bc_y) / (ba_len * bc_len)))
         return abs(math.degrees(math.acos(cos_val)) - constraint.target_distance) * 100.0
     return None
@@ -1187,13 +1188,18 @@ class ConstraintGraph:
                 # still MEASURED (never moved), so validate_constraint() can
                 # refuse a self-constraint the solver cannot enforce and the
                 # conflict dialog still fires (round-6 review P1).
-                if (
-                    id_a == id_b
-                    and not (
-                        _is_vtx(id_a, constraint.anchor_a)
-                        or _is_vtx(id_b, constraint.anchor_b)
+                same_rigid_item = id_a == id_b and (
+                    constraint.anchor_c is None or constraint.anchor_c.item_id == id_a
+                )
+                any_deformable_anchor = (
+                    _is_vtx(id_a, constraint.anchor_a)
+                    or _is_vtx(id_b, constraint.anchor_b)
+                    or (
+                        constraint.anchor_c is not None
+                        and _is_vtx(constraint.anchor_c.item_id, constraint.anchor_c)
                     )
-                ):
+                )
+                if same_rigid_item and not any_deformable_anchor:
                     skipped_constraint_ids.add(constraint.constraint_id)
                     key_a = (
                         id_a,

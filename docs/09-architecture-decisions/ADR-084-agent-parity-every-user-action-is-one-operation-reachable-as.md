@@ -901,8 +901,8 @@ The decisions they changed:
   DISTANCE, the fewest constraints on the request's own objects whose removal makes it fit)
   as a `ConstraintConflict`; `replace_conflicting` removes them in the same step; the GUI
   offers its override dialog in these cases too. `not_feasible` remains when no removal
-  helps. The agent's `add_constraint` fails CLOSED when the scan raises
-  (`conflict_scan_failed`); the GUI keeps its fail-open scan.
+  helps. Both the agent and the GUI fail CLOSED when the scan raises
+  (`conflict_scan_failed`, #1127; the GUI reports the refusal in the status bar).
 - **GUI refusal texts per code.** Each operation module declares the codes its GUI-reached body
   raises (`cad_edits.FILLET_CODES`, `CHAMFER_CODES`, `OFFSET_CODES`,
   `curve_edits.CONSTRUCTION_*_CODES`, `editing.MIRROR_CODES`, `ARRAY_CODES`), and each tool

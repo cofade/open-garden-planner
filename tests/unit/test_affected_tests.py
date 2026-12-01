@@ -391,6 +391,20 @@ def test_a_file_of_only_function_marked_guards_runs_only_in_the_guard_command(tm
     assert result.commands == [at.GUARD_COMMAND]
 
 
+def test_a_file_with_only_guard_and_perf_tests_omits_ordinary_command(tmp_path: Path) -> None:
+    """#1080: a file with 1 guard + 1 perf test would exit 5 under `not perf and not guard`."""
+    files = {**TREE, "tests/unit/test_a.py": (
+        "import pytest\nfrom open_garden_planner.core import a\n\n"
+        "@pytest.mark.guard\ndef test_g():\n    pass\n\n"
+        "@pytest.mark.perf\ndef test_p():\n    pass\n")}
+    repo = at.Repository.scan(make_tree(tmp_path, files))
+    result = selected(repo, "tests/unit/test_a.py")
+    assert result.commands == [
+        at.GUARD_COMMAND,
+        at.PERF_COMMAND.format(files="tests/unit/test_a.py"),
+    ]
+
+
 def test_the_cli_prints_json_and_exits_zero_also_for_full(
         tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     root = make_tree(tmp_path, TREE)

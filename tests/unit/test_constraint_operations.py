@@ -763,6 +763,83 @@ def test_lock_context_menu_disabled_on_locked_layer(ctx: OpContext) -> None:
     assert ctx.command_manager.undo_depth == depth
 
 
+def test_angle_rejects_duplicate_anchors_and_solves_two_corners_with_movable_third(
+    ctx: OpContext,
+) -> None:
+    """#1127 review: duplicate anchors are refused; A & B on one rigid rectangle with movable C solves."""
+    from open_garden_planner.core.constraints import AnchorRef
+    from open_garden_planner.core.measure_snapper import AnchorType
+
+    r1 = _rect(ctx, 400.0, 400.0, w=200.0, h=100.0)
+    r2 = _rect(ctx, 800.0, 350.0, w=100.0, h=100.0)
+
+    # Duplicate full anchor (a == b) must be refused by plan_constraint.
+    with pytest.raises(OperationRefused) as refused:
+        ops.add_constraint(
+            ctx, constraint_type="ANGLE", a_item_id=r1, b_item_id=r1, c_item_id=r2, value=90.0
+        )
+    assert refused.value.code == "same_anchor"
+
+    # Direct solver check: collapsed rigid angle (a == b) must NOT pass validate_constraint.
+    uid1, uid2 = uuid.UUID(r1), uuid.UUID(r2)
+    ref_a = AnchorRef(uid1, AnchorType.CENTER, 0)
+    ref_c = AnchorRef(uid2, AnchorType.CENTER, 0)
+    assert (
+        ctx.view.is_constraint_feasible(ref_a, ref_a, 90.0, ConstraintType.ANGLE, anchor_c=ref_c)
+        is False
+    )
+
+    # A & B are two distinct corners on r1 (top edge), C is on movable r2 initially extending AB:
+    # must solve by moving r2, not be skipped by the rigid self-constraint shortcut.
+    res = ops.add_constraint(
+        ctx,
+        constraint_type="ANGLE",
+        a_item_id=r1, a_anchor_type="CORNER", a_anchor_index=0,
+        b_item_id=r1, b_anchor_type="CORNER", b_anchor_index=1,
+        c_item_id=r2, c_anchor_type="CENTER", c_anchor_index=0,
+        value=90.0,
+    )
+    assert res["constraint_type"] == "ANGLE"
+    assert r2 in res["moved_item_ids"]
+
+
+def test_equal_size_gui_tool_accepts_top_and_left_edges_of_same_rectangle(ctx: OpContext) -> None:
+    """#1127 review: EqualConstraintTool two-click workflow accepts EDGE_TOP + EDGE_LEFT on one rect."""
+    from PyQt6.QtCore import QPointF, Qt
+    from PyQt6.QtGui import QMouseEvent
+
+    from open_garden_planner.core.tools.constraint_tool import EqualConstraintTool
+
+    r = _rect(ctx, 500.0, 500.0, w=200.0, h=100.0)
+    item = ctx.scene.find_item_by_id(uuid.UUID(r))
+    tool = EqualConstraintTool(ctx.view)
+    rect = item.sceneBoundingRect()
+    top_mid = QPointF(rect.center().x(), rect.top())
+    left_mid = QPointF(rect.left(), rect.center().y())
+
+    ev = QMouseEvent(
+        QMouseEvent.Type.MouseButtonPress,
+        QPointF(0.0, 0.0),
+        Qt.MouseButton.LeftButton,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    assert tool.mouse_press(ev, top_mid) is True
+    assert tool.mouse_press(ev, left_mid) is True
+    assert item.rect().width() == pytest.approx(item.rect().height(), abs=0.1)
+
+
+def test_conflict_scan_failed_reports_status_message_in_gui(
+    ctx: OpContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#1127 review: GUI refusal handler shows a status message on conflict_scan_failed."""
+    messages: list[str] = []
+    monkeypatch.setattr(ctx.view, "set_status_message", lambda msg: messages.append(msg))
+    refused = OperationRefused("conflict_scan_failed", "scan failed")
+    assert ctx.view._report_constraint_refusal(refused) is None
+    assert messages and "conflicting constraints" in messages[0].lower()
+
+
 # --------------------------------------------------------------------------- curves
 
 

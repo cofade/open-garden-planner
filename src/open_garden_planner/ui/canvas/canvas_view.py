@@ -2229,6 +2229,11 @@ class CanvasView(QGraphicsView):
 
             self.set_status_message(attachment_constraint_message())
             return None
+        if refused.code == "conflict_scan_failed":
+            self.set_status_message(
+                self.tr("Could not check for conflicting constraints; no constraint was added.")
+            )
+            return None
         return refused
 
     def _ask_constraint_override(self, conflict_ids: list) -> list | None:

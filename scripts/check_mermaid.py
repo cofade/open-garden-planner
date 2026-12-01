@@ -23,15 +23,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-SUPPORTED_HEADERS = (
-    "flowchart ",
-    "graph ",
-    "sequenceDiagram",
-    "stateDiagram",
-    "stateDiagram-v2",
-    "classDiagram",
-    "erDiagram",
-    "xychart-beta",
+_VALID_HEADER = re.compile(
+    r"^(?:(?:flowchart|graph)\s+(?:TD|TB|BT|RL|LR)"
+    r"|sequenceDiagram|stateDiagram(?:-v2)?|classDiagram|erDiagram|xychart-beta)$"
 )
 
 _SEQ_BLOCK_OPEN = re.compile(
@@ -92,10 +86,10 @@ def check_block(path: Path, start_line: int, body: list[tuple[int, str]]) -> lis
         return [MermaidError(path, start_line, "empty mermaid block")]
 
     header_line, header = non_empty[0]
-    if not any(header == h or header.startswith(h) for h in SUPPORTED_HEADERS):
+    if not _VALID_HEADER.match(header):
         return [MermaidError(path, header_line, f"unsupported mermaid diagram header: {header!r}")]
 
-    is_sequence = header.startswith("sequenceDiagram")
+    is_sequence = header == "sequenceDiagram"
     is_flowchart = header.startswith(("flowchart ", "graph "))
 
     depth = 0
@@ -132,6 +126,10 @@ def check_block(path: Path, start_line: int, body: list[tuple[int, str]]) -> lis
                     errors.append(MermaidError(path, ln, "unexpected 'end' without matching subgraph"))
                 else:
                     depth -= 1
+            # Check for unterminated quotes or bracket/brace delimiters in flowchart lines.
+            delim_err = _check_flowchart_delimiters(stripped)
+            if delim_err is not None:
+                errors.append(MermaidError(path, ln, delim_err))
             # Check unquoted node labels containing parser-significant characters
             for pattern, kind in (
                 (_UNQUOTED_STADIUM, "stadium ([...])"),
@@ -154,6 +152,29 @@ def check_block(path: Path, start_line: int, body: list[tuple[int, str]]) -> lis
         errors.append(MermaidError(path, start_line, f"{depth} unclosed block(s) missing 'end'"))
 
     return errors
+
+
+def _check_flowchart_delimiters(line: str) -> str | None:
+    """Return an error message when quotes or node brackets/braces are unterminated."""
+    in_quote = False
+    stack: list[str] = []
+    pairs = {"[": "]", "{": "}", "(": ")"}
+    closers = {"]": "[", "}": "{", ")": "("}
+    for ch in line:
+        if ch == '"':
+            in_quote = not in_quote
+            continue
+        if in_quote:
+            continue
+        if ch in pairs:
+            stack.append(ch)
+        elif ch in closers and stack and stack[-1] == closers[ch]:
+            stack.pop()
+    if in_quote:
+        return "unterminated double-quoted label"
+    if stack:
+        return f"unterminated delimiter {stack[-1]!r} in flowchart statement"
+    return None
 
 
 def check_docs(docs_root: Path) -> list[MermaidError]:

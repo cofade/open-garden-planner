@@ -41,17 +41,20 @@ def retain_worker_until_finished(worker: QThread) -> None:
         _RETIRING_WORKERS.discard(worker)
 
 
-def drain_retiring_workers(timeout_ms: int = 3000) -> None:
+def drain_retiring_workers(timeout_ms: int = 12_000) -> None:
     """Wait for retained background QThreads before QApplication teardown (#1116, #1072).
 
     Prevents a still-running QThread from outliving QApplication and hitting a
-    native SIGSEGV / 0xC0000005 during process exit.
+    native SIGSEGV / 0xC0000005 during process exit. A worker that has not
+    finished within ``timeout_ms`` stays retained in ``_RETIRING_WORKERS`` so
+    Python GC cannot invoke ``~QThread()`` while it is still running.
     """
     for worker in list(_RETIRING_WORKERS):
         try:
             if worker.isRunning():
                 worker.wait(timeout_ms)
+            if not worker.isRunning():
+                _RETIRING_WORKERS.discard(worker)
         except RuntimeError:
-            pass
-        _RETIRING_WORKERS.discard(worker)
+            _RETIRING_WORKERS.discard(worker)
 

@@ -233,6 +233,8 @@ class Repository:
     #: Test files whose every test is marked ``perf`` / that hold any ``perf`` test.
     perf_only: set[str] = field(default_factory=set)
     perf_files: set[str] = field(default_factory=set)
+    #: Test files whose every test carries either ``guard`` or ``perf`` (#1080).
+    excluded_only: set[str] = field(default_factory=set)
     #: pytest plug-in modules (rule 1).
     plugins: set[str] = field(default_factory=set)
     #: Harness files under ``tests/`` with a computed import no prefix resolves.
@@ -295,6 +297,8 @@ class Repository:
                     repo.perf_files.add(rel)
                     if module_marked(tree, "perf") or _all_tests_marked(tree, "perf"):
                         repo.perf_only.add(rel)
+                if _all_tests_marked_any(tree, ("guard", "perf")):
+                    repo.excluded_only.add(rel)
             edges.discard(rel)
             repo.edges[rel] = edges
         repo.plugins = repo._plugins(trees)
@@ -499,6 +503,28 @@ def conftest_fixture_modules(conftest: Conftest, requested: set[str]) -> set[str
     return modules
 
 
+def _all_tests_marked_any(tree: ast.Module, markers: tuple[str, ...]) -> bool:
+    """Every test function (also in ``Test*`` classes) carries at least one of ``markers``."""
+    if any(module_marked(tree, m) for m in markers):
+        return True
+
+    def marked(node: ast.AST) -> bool:
+        return any(
+            _is_mark(d, m) for d in getattr(node, "decorator_list", []) for m in markers
+        )
+
+    tests = []
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name.startswith("test"):
+            tests.append(marked(node))
+        elif isinstance(node, ast.ClassDef) and node.name.startswith("Test"):
+            whole = marked(node) or any(body_marked(node.body, m) for m in markers)
+            tests += [whole or marked(item) for item in node.body
+                      if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef)
+                      and item.name.startswith("test")]
+    return bool(tests) and all(tests)
+
+
 def _all_tests_marked(tree: ast.Module, marker: str) -> bool:
     """Every test function (also in ``Test*`` classes) carries ``pytest.mark.<marker>``."""
     def marked(node: ast.AST) -> bool:
@@ -669,7 +695,12 @@ def _commands(repo: Repository, files: list[str]) -> list[str]:
     """The selection command, the guard set and the selected perf tests."""
     # A file whose pytestmark is `guard` runs in the guard command; a file whose every
     # test is `perf` would collect nothing under `not perf`.
-    own = [test for test in files if test not in repo.guard_files and test not in repo.perf_only]
+    own = [
+        test for test in files
+        if test not in repo.guard_files
+        and test not in repo.perf_only
+        and test not in repo.excluded_only
+    ]
     commands = []
     if own:
         serial = " -n 0" if len(own) <= SERIAL_LIMIT else ""

@@ -2541,6 +2541,7 @@ class EqualConstraintTool(BaseTool):
                 hasattr(self._anchor_a.item, "item_id")
                 and hasattr(anchor_b.item, "item_id")
                 and self._anchor_a.item.item_id == anchor_b.item.item_id
+                and self._anchor_a.anchor_type == anchor_b.anchor_type
                 and self._anchor_a.anchor_index == anchor_b.anchor_index
             ):
                 return True

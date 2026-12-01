@@ -65,3 +65,15 @@ def test_check_mermaid_catches_unclosed_block_and_fence(tmp_path: Path) -> None:
     unclosed.write_text("```mermaid\nflowchart TD\n    A --> B\n", encoding="utf-8")
     errors2 = check_mermaid.check_docs(tmp_path)
     assert any("unclosed ```mermaid fence" in err.message for err in errors2)
+
+
+def test_check_mermaid_catches_header_typo_and_unterminated_label(tmp_path: Path) -> None:
+    typo = tmp_path / "typo.md"
+    typo.write_text("```mermaid\nsequenceDiagramTypo\n    A->>B: hi\n```\n", encoding="utf-8")
+    errors = check_mermaid.check_docs(tmp_path)
+    assert any("unsupported mermaid diagram header" in err.message for err in errors)
+
+    unterm = tmp_path / "unterm.md"
+    unterm.write_text("```mermaid\nflowchart TD\n    A[Render\n```\n", encoding="utf-8")
+    errors2 = check_mermaid.check_docs(tmp_path)
+    assert any("unterminated delimiter" in err.message for err in errors2)

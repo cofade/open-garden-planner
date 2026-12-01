@@ -665,14 +665,16 @@ def main() -> int:
     # segfault (SIGSEGV / 0xC0000005) during Qt teardown.
     import contextlib
 
+    from PyQt6.QtCore import QEvent
+
     from open_garden_planner.core.worker_lifecycle import drain_retiring_workers
 
     with contextlib.suppress(RuntimeError):
         window.deleteLater()
-    app.sendPostedEvents(None, 0)
+        app.sendPostedEvents(window, QEvent.Type.DeferredDelete)
     app.processEvents()
     del window
-    drain_retiring_workers(timeout_ms=3000)
+    drain_retiring_workers(timeout_ms=12_000)
     return exit_code
 
 

@@ -285,6 +285,11 @@ def plan_constraint(
         return _plan_point_on_circle(a, b, value)
     if t == _CT.ANGLE:
         assert b is not None and c is not None
+        if _same_anchor(a, b) or _same_anchor(b, c) or _same_anchor(a, c):
+            raise OperationRefused(
+                "same_anchor",
+                "Anchors a, b and c of an ANGLE constraint must be three distinct anchors.",
+            )
         target = _require_number(value, MIN_ANGLE_DEG, MAX_ANGLE_DEG, "degrees", "ANGLE")
         return ConstraintPlan(
             t, _ref(a), _ref(b), target, anchor_c=_ref(c), check_feasible=True
@@ -802,8 +807,7 @@ def commit_plan(
         remove_constraint_ids: Remove exactly these, in the same undo step, and skip
             the scan (the dialog's answer: the user may pick a subset).
         fail_closed: A conflict scan that fails refuses (``conflict_scan_failed``)
-            instead of committing. The agent's ``add_constraint`` passes it; the GUI
-            keeps its fail-open scan (known debt, the module docstring).
+            instead of committing. Enabled by default for both GUI and agent (#1127).
 
     An infeasible constraint is not refused outright: the conflict scan names the
     constraints in the way (``ConstraintConflict``), and the request is feasible once

@@ -401,50 +401,91 @@ def test_slow_ok_ceiling_enforces_upper_bound_and_rejects_bad_values() -> None:
     assert any("45 s" in line and "a.py::tripled" in line for line in terminal.lines)
 
 
+def _module_function_graph(tree: object) -> tuple[dict[str, object], dict[str, set[str]]]:
+    """Return ``(top_level_funcs, direct_local_calls)`` for a parsed module."""
+    import ast
+
+    assert isinstance(tree, ast.Module)
+    funcs: dict[str, object] = {}
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            funcs[node.name] = node
+    calls: dict[str, set[str]] = {}
+    for name, fn in funcs.items():
+        assert isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef))
+        called = {
+            n.func.id
+            for n in ast.walk(fn)
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in funcs
+        }
+        calls[name] = called
+    return funcs, calls
+
+
+def _reachable_local_functions(roots: set[str], calls: dict[str, set[str]]) -> set[str]:
+    seen = set(roots)
+    stack = list(roots)
+    while stack:
+        cur = stack.pop()
+        for nxt in calls.get(cur, ()):
+            if nxt not in seen:
+                seen.add(nxt)
+                stack.append(nxt)
+    return seen
+
+
+def _undeclared_shared_caches_in_tree(tree: object, rel: str) -> list[str]:
+    import ast
+
+    assert isinstance(tree, ast.Module)
+    funcs, local_calls = _module_function_graph(tree)
+    cached_zero_arg: set[str] = set()
+    has_warm_hook = "warm_shared_caches" in funcs
+    tests_by_node: list[ast.FunctionDef | ast.AsyncFunctionDef] = []
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            if node.name.startswith("test_"):
+                tests_by_node.append(node)
+            args = node.args
+            is_zero_arg = (
+                not args.args and not args.posonlyargs and not args.kwonlyargs
+                and args.vararg is None and args.kwarg is None
+            )
+            if is_zero_arg and any(_is_cache_decorator(d) for d in node.decorator_list):
+                cached_zero_arg.add(node.name)
+        elif isinstance(node, ast.ClassDef):
+            for item in node.body:
+                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name.startswith("test_"):
+                    tests_by_node.append(item)
+    if not cached_zero_arg or has_warm_hook:
+        return []
+    missing: list[str] = []
+    for cache_fn in sorted(cached_zero_arg):
+        callers = 0
+        for fn in tests_by_node:
+            direct = {
+                n.func.id
+                for n in ast.walk(fn)
+                if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in funcs
+            }
+            if cache_fn in _reachable_local_functions(direct, local_calls):
+                callers += 1
+        if callers >= 2:
+            missing.append(f"{rel}: {cache_fn}() called by {callers} tests without warm_shared_caches()")
+    return missing
+
+
 @pytest.mark.guard
 def test_zero_arg_shared_caches_declare_warm_shared_caches() -> None:
     """#1092: a test module with a zero-arg @functools.cache/@lru_cache used by >=2 tests
-    must define warm_shared_caches() so budgeted runs fill it before the first test."""
-    import ast
-
+    (directly or through local helpers) must define warm_shared_caches()."""
     from tests import source_index
 
+    repo_root = Path(__file__).resolve().parents[2]
     missing: list[str] = []
     for path in source_index.files("tests", "test_*.py"):
-        tree = source_index.tree(path)
-        cached_zero_arg: set[str] = set()
-        has_warm_hook = False
-        tests_by_name: list[ast.FunctionDef | ast.AsyncFunctionDef] = []
-        for node in tree.body:
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                if node.name == "warm_shared_caches":
-                    has_warm_hook = True
-                if node.name.startswith("test_"):
-                    tests_by_name.append(node)
-                args = node.args
-                is_zero_arg = (
-                    not args.args and not args.posonlyargs and not args.kwonlyargs
-                    and args.vararg is None and args.kwarg is None
-                )
-                if is_zero_arg and any(_is_cache_decorator(d) for d in node.decorator_list):
-                    cached_zero_arg.add(node.name)
-            elif isinstance(node, ast.ClassDef):
-                for item in node.body:
-                    if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name.startswith("test_"):
-                        tests_by_name.append(item)
-        if not cached_zero_arg or has_warm_hook:
-            continue
-        for cache_fn in sorted(cached_zero_arg):
-            callers = sum(
-                1 for fn in tests_by_name
-                if any(
-                    isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == cache_fn
-                    for n in ast.walk(fn)
-                )
-            )
-            if callers >= 2:
-                rel = path.relative_to(Path(__file__).resolve().parents[2]).as_posix()
-                missing.append(f"{rel}: {cache_fn}() called by {callers} tests without warm_shared_caches()")
+        rel = path.relative_to(repo_root).as_posix()
+        missing.extend(_undeclared_shared_caches_in_tree(source_index.tree(path), rel))
     assert not missing, "Undeclared shared caches:\n  " + "\n  ".join(missing)
 
 
@@ -459,37 +500,74 @@ def _is_cache_decorator(decorator: object) -> bool:
     return False
 
 
-@pytest.mark.guard
-def test_warm_shared_caches_hooks_are_pure() -> None:
-    """#1092: warm_shared_caches() runs outside every fixture and must not touch Qt,
-    settings, or perform network calls."""
+def _impure_warm_hooks_in_tree(tree: object, rel: str) -> list[str]:
     import ast
 
-    from tests import source_index
-
+    assert isinstance(tree, ast.Module)
+    funcs, local_calls = _module_function_graph(tree)
+    if "warm_shared_caches" not in funcs:
+        return []
     forbidden_imports = ("PyQt6", "open_garden_planner.config.settings", "open_garden_planner.app.settings")
     forbidden_calls = frozenset({
         "QApplication", "QWidget", "QMainWindow", "QGraphicsScene", "QGraphicsView",
-        "QSettings", "get_settings", "AppSettings", "urlopen", "create_connection",
+        "QPushButton", "QDialog", "QSettings", "get_settings", "AppSettings",
+        "urlopen", "create_connection",
     })
     offenders: list[str] = []
+    for fn_name in sorted(_reachable_local_functions({"warm_shared_caches"}, local_calls)):
+        fn = funcs[fn_name]
+        assert isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef))
+        for sub in ast.walk(fn):
+            if isinstance(sub, ast.Import):
+                for alias in sub.names:
+                    if any(alias.name == f or alias.name.startswith(f + ".") for f in forbidden_imports):
+                        offenders.append(f"{rel}:{sub.lineno}: forbidden import {alias.name!r}")
+            elif isinstance(sub, ast.ImportFrom) and sub.module:
+                if any(sub.module == f or sub.module.startswith(f + ".") for f in forbidden_imports):
+                    offenders.append(f"{rel}:{sub.lineno}: forbidden import from {sub.module!r}")
+            elif isinstance(sub, ast.Call):
+                target = sub.func
+                name = target.attr if isinstance(target, ast.Attribute) else getattr(target, "id", "")
+                if name in forbidden_calls:
+                    offenders.append(f"{rel}:{sub.lineno}: forbidden call {name}()")
+    return offenders
+
+
+@pytest.mark.guard
+def test_warm_shared_caches_hooks_are_pure() -> None:
+    """#1092: warm_shared_caches() (and local helpers it calls) runs outside every
+    fixture and must not touch Qt, settings, or perform network calls."""
+    from tests import source_index
+
+    repo_root = Path(__file__).resolve().parents[2]
+    offenders: list[str] = []
     for path in source_index.files("tests", "test_*.py"):
-        tree = source_index.tree(path)
-        for node in tree.body:
-            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) or node.name != "warm_shared_caches":
-                continue
-            rel = path.relative_to(Path(__file__).resolve().parents[2]).as_posix()
-            for sub in ast.walk(node):
-                if isinstance(sub, ast.Import):
-                    for alias in sub.names:
-                        if any(alias.name == f or alias.name.startswith(f + ".") for f in forbidden_imports):
-                            offenders.append(f"{rel}:{sub.lineno}: forbidden import {alias.name!r}")
-                elif isinstance(sub, ast.ImportFrom) and sub.module:
-                    if any(sub.module == f or sub.module.startswith(f + ".") for f in forbidden_imports):
-                        offenders.append(f"{rel}:{sub.lineno}: forbidden import from {sub.module!r}")
-                elif isinstance(sub, ast.Call):
-                    target = sub.func
-                    name = target.attr if isinstance(target, ast.Attribute) else getattr(target, "id", "")
-                    if name in forbidden_calls:
-                        offenders.append(f"{rel}:{sub.lineno}: forbidden call {name}()")
+        rel = path.relative_to(repo_root).as_posix()
+        offenders.extend(_impure_warm_hooks_in_tree(source_index.tree(path), rel))
     assert not offenders, "Impure warm_shared_caches() hook(s):\n  " + "\n  ".join(offenders)
+
+
+def test_shared_cache_and_purity_guards_follow_local_helpers() -> None:
+    """#1092 review: both guards detect indirect calls through local helpers."""
+    import ast
+
+    cache_tree = ast.parse(
+        "import functools\n"
+        "@functools.cache\n"
+        "def _heavy(): return 1\n"
+        "def _helper(): return _heavy()\n"
+        "def test_a(): assert _helper() == 1\n"
+        "def test_b(): assert _helper() == 1\n"
+    )
+    assert _undeclared_shared_caches_in_tree(cache_tree, "tests/test_x.py") == [
+        "tests/test_x.py: _heavy() called by 2 tests without warm_shared_caches()"
+    ]
+
+    impure_tree = ast.parse(
+        "def _build_button():\n"
+        "    return QPushButton('x')\n"
+        "def warm_shared_caches():\n"
+        "    _build_button()\n"
+    )
+    impure = _impure_warm_hooks_in_tree(impure_tree, "tests/test_y.py")
+    assert len(impure) == 1 and "QPushButton()" in impure[0]
