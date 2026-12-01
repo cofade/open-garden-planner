@@ -33,6 +33,7 @@ from open_garden_planner.ui.operations import garden, geometry, objects, resolve
 from open_garden_planner.ui.operations import history as _history_operations  # noqa: F401
 from open_garden_planner.ui.operations import layers as _layer_operations  # noqa: F401
 from open_garden_planner.ui.operations import plan as _plan_operations  # noqa: F401
+from open_garden_planner.ui.operations import plan_data as _plan_data_operations  # noqa: F401
 from open_garden_planner.ui.operations import properties as _property_operations  # noqa: F401
 from open_garden_planner.ui.operations import render as _render_operations  # noqa: F401
 from open_garden_planner.ui.operations import selection as _selection_operations  # noqa: F401

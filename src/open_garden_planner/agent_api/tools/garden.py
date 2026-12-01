@@ -800,10 +800,9 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             every call, so deleting it would achieve nothing and would report a
             success that does not survive the next read.
 
-            Dismissal and completion of a task are also refused, for any task:
-            that is a task-status write, and it is not undoable, so it would be
-            the one agent write a single Ctrl+Z could not reverse. The user does
-            that in the Tasks tab.
+            Dismissal and completion of a task are not done here: use
+            set_task_status (done, snoozed, dismissed or open), which is one
+            undoable step.
 
             This is a write tool and requires the Agent API token.
 
