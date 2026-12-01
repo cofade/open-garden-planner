@@ -112,7 +112,7 @@
             <translation>Amendment Plan</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/amendment_plan_dialog.py" line="382" />
+            <location filename="../../ui/dialogs/amendment_plan_dialog.py" line="375" />
             <source>Amendment plan copied to clipboard.</source>
             <translation>Amendment plan copied to clipboard.</translation>
         </message>
@@ -123,7 +123,7 @@
         </message>
         <message>
             <location filename="../../ui/dialogs/amendment_plan_dialog.py" line="170" />
-            <location filename="../../ui/dialogs/amendment_plan_dialog.py" line="398" />
+            <location filename="../../ui/dialogs/amendment_plan_dialog.py" line="391" />
             <source>Beds</source>
             <translation>Beds</translation>
         </message>
@@ -163,7 +163,7 @@
             <translation>Recommended soil amendments aggregated across all beds with a deficient soil test. Quantities are totals — purchase rounded up and consult local extension advice before bulk application.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/amendment_plan_dialog.py" line="387" />
+            <location filename="../../ui/dialogs/amendment_plan_dialog.py" line="380" />
             <source>Shopping list not available.</source>
             <translation>Shopping list not available.</translation>
         </message>
@@ -174,13 +174,13 @@
         </message>
         <message>
             <location filename="../../ui/dialogs/amendment_plan_dialog.py" line="168" />
-            <location filename="../../ui/dialogs/amendment_plan_dialog.py" line="398" />
+            <location filename="../../ui/dialogs/amendment_plan_dialog.py" line="391" />
             <source>Substance</source>
             <translation>Substance</translation>
         </message>
         <message>
             <location filename="../../ui/dialogs/amendment_plan_dialog.py" line="169" />
-            <location filename="../../ui/dialogs/amendment_plan_dialog.py" line="398" />
+            <location filename="../../ui/dialogs/amendment_plan_dialog.py" line="391" />
             <source>Total</source>
             <translation>Total</translation>
         </message>
@@ -1708,47 +1708,47 @@
     <context>
         <name>Commands</name>
         <message>
-            <location filename="../../core/commands.py" line="3007" />
+            <location filename="../../core/commands.py" line="3021" />
             <source>Add constraint</source>
             <translation>Add constraint</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5302" />
+            <location filename="../../core/commands.py" line="5331" />
             <source>Add garden journal note</source>
             <translation>Add garden journal note</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5071" />
+            <location filename="../../core/commands.py" line="5100" />
             <source>Add harvest entry</source>
             <translation>Add harvest entry</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4193" />
+            <location filename="../../core/commands.py" line="4210" />
             <source>Add imported layers</source>
             <translation>Add imported layers</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4142" />
+            <location filename="../../core/commands.py" line="4156" />
             <source>Add layer '{name}'</source>
             <translation>Add layer '{name}'</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4924" />
+            <location filename="../../core/commands.py" line="4953" />
             <source>Add pest/disease log</source>
             <translation>Add pest/disease log</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4796" />
+            <location filename="../../core/commands.py" line="4825" />
             <source>Add soil test</source>
             <translation>Add soil test</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5409" />
+            <location filename="../../core/commands.py" line="5438" />
             <source>Add task</source>
             <translation>Add task</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="2695" />
+            <location filename="../../core/commands.py" line="2709" />
             <source>Add vertex</source>
             <translation>Add vertex</translation>
         </message>
@@ -1768,7 +1768,7 @@
             <translation>Align center vertically</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="2764" />
+            <location filename="../../core/commands.py" line="2778" />
             <location filename="../../ui/operations/selection.py" line="352" />
             <source>Align items</source>
             <translation>Align items</translation>
@@ -1789,18 +1789,18 @@
             <translation>Align top</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="2157" />
+            <location filename="../../core/commands.py" line="2171" />
             <location filename="../../ui/operations/garden.py" line="1275" />
             <source>Apply species data</source>
             <translation>Apply species data</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3935" />
+            <location filename="../../core/commands.py" line="3949" />
             <source>Array along path ({count} copies)</source>
             <translation>Array along path ({count} copies)</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3581" />
+            <location filename="../../core/commands.py" line="3595" />
             <source>Attach plant to bed</source>
             <translation>Attach plant to bed</translation>
         </message>
@@ -1810,7 +1810,7 @@
             <translation>Bezier curve</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3829" />
+            <location filename="../../core/commands.py" line="3843" />
             <source>Boolean {operation}</source>
             <translation>Boolean {operation}</translation>
         </message>
@@ -1830,12 +1830,12 @@
             <translation>Calibrate background image</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4758" />
+            <location filename="../../core/commands.py" line="4787" />
             <source>Chamfer corner</source>
             <translation>Chamfer corner</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5732" />
+            <location filename="../../core/commands.py" line="5761" />
             <source>Change amendment preferences</source>
             <translation>Change amendment preferences</translation>
         </message>
@@ -1880,12 +1880,12 @@
             <translation>Clear garden location</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5592" />
+            <location filename="../../core/commands.py" line="5621" />
             <source>Complete task</source>
             <translation>Complete task</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3310" />
+            <location filename="../../core/commands.py" line="3324" />
             <source>Create circular array ({count} items)</source>
             <translation>Create circular array ({count} items)</translation>
         </message>
@@ -1895,12 +1895,12 @@
             <translation>Create food-forest layer set</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3231" />
+            <location filename="../../core/commands.py" line="3245" />
             <source>Create grid array ({count} items)</source>
             <translation>Create grid array ({count} items)</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3140" />
+            <location filename="../../core/commands.py" line="3154" />
             <source>Create linear array ({count} items)</source>
             <translation>Create linear array ({count} items)</translation>
         </message>
@@ -1916,17 +1916,17 @@
             <translation>Create {item_type}</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5540" />
+            <location filename="../../core/commands.py" line="5569" />
             <source>Delete camera tour</source>
             <translation>Delete camera tour</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5378" />
+            <location filename="../../core/commands.py" line="5407" />
             <source>Delete garden journal note</source>
             <translation>Delete garden journal note</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5191" />
+            <location filename="../../core/commands.py" line="5220" />
             <source>Delete harvest entry</source>
             <translation>Delete harvest entry</translation>
         </message>
@@ -1936,27 +1936,27 @@
             <translation>Delete item</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4253" />
+            <location filename="../../core/commands.py" line="4282" />
             <source>Delete layer '{name}'</source>
             <translation>Delete layer '{name}'</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5004" />
+            <location filename="../../core/commands.py" line="5033" />
             <source>Delete pest/disease log</source>
             <translation>Delete pest/disease log</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4884" />
+            <location filename="../../core/commands.py" line="4913" />
             <source>Delete soil test</source>
             <translation>Delete soil test</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5453" />
+            <location filename="../../core/commands.py" line="5482" />
             <source>Delete task</source>
             <translation>Delete task</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="2801" />
+            <location filename="../../core/commands.py" line="2815" />
             <source>Delete vertex</source>
             <translation>Delete vertex</translation>
         </message>
@@ -1966,12 +1966,12 @@
             <translation>Delete {count} items</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3580" />
+            <location filename="../../core/commands.py" line="3594" />
             <source>Detach plant from bed</source>
             <translation>Detach plant from bed</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5593" />
+            <location filename="../../core/commands.py" line="5622" />
             <source>Dismiss task</source>
             <translation>Dismiss task</translation>
         </message>
@@ -1991,68 +1991,68 @@
             <translation>Distribute vertically</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3524" />
+            <location filename="../../core/commands.py" line="3538" />
             <source>Edit constraint distance</source>
             <translation>Edit constraint distance</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5697" />
+            <location filename="../../core/commands.py" line="5726" />
             <source>Edit crop rotation records</source>
             <translation>Edit crop rotation records</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5337" />
+            <location filename="../../core/commands.py" line="5366" />
             <source>Edit garden journal note</source>
             <translation>Edit garden journal note</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5125" />
+            <location filename="../../core/commands.py" line="5154" />
             <source>Edit harvest entry</source>
             <translation>Edit harvest entry</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4964" />
+            <location filename="../../core/commands.py" line="4993" />
             <source>Edit pest/disease log</source>
             <translation>Edit pest/disease log</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="2471" />
-            <location filename="../../core/commands.py" line="2549" />
+            <location filename="../../core/commands.py" line="2485" />
+            <location filename="../../core/commands.py" line="2563" />
             <source>Edit plant details</source>
             <translation>Edit plant details</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5776" />
+            <location filename="../../core/commands.py" line="5808" />
             <source>Edit shopping list item</source>
             <translation>Edit shopping list item</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4840" />
+            <location filename="../../core/commands.py" line="4869" />
             <source>Edit soil test</source>
             <translation>Edit soil test</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5431" />
+            <location filename="../../core/commands.py" line="5460" />
             <source>Edit task</source>
             <translation>Edit task</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4635" />
+            <location filename="../../core/commands.py" line="4664" />
             <source>Extend polyline</source>
             <translation>Extend polyline</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4747" />
+            <location filename="../../core/commands.py" line="4776" />
             <source>Fillet corner</source>
             <translation>Fillet corner</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3613" />
+            <location filename="../../core/commands.py" line="3627" />
             <source>Group {count} items</source>
             <translation>Group {count} items</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4485" />
+            <location filename="../../core/commands.py" line="4514" />
             <source>Hide layer '{name}'</source>
             <translation>Hide layer '{name}'</translation>
         </message>
@@ -2062,7 +2062,7 @@
             <translation>Insert guild</translation>
         </message>
         <message>
-            <location filename="../../core/background_commands.py" line="51" />
+            <location filename="../../ui/operations/network.py" line="500" />
             <source>Load satellite background</source>
             <translation>Load satellite background</translation>
         </message>
@@ -2072,22 +2072,27 @@
             <translation>Lock background image</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4490" />
+            <location filename="../../core/commands.py" line="4519" />
             <source>Lock layer '{name}'</source>
             <translation>Lock layer '{name}'</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5775" />
+            <location filename="../../core/commands.py" line="5807" />
+            <source>Mark shopping item as needed</source>
+            <translation>Mark shopping item as needed</translation>
+        </message>
+        <message>
+            <location filename="../../core/commands.py" line="5806" />
             <source>Mark shopping item as owned</source>
             <translation>Mark shopping item as owned</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3393" />
+            <location filename="../../core/commands.py" line="3407" />
             <source>Mirror {count} item(s) (copy)</source>
             <translation>Mirror {count} item(s) (copy)</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3396" />
+            <location filename="../../core/commands.py" line="3410" />
             <source>Mirror {count} item(s) (move)</source>
             <translation>Mirror {count} item(s) (move)</translation>
         </message>
@@ -2110,13 +2115,13 @@
             <translation>Move items (constrained)</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="2615" />
-            <location filename="../../core/commands.py" line="2870" />
+            <location filename="../../core/commands.py" line="2629" />
+            <location filename="../../core/commands.py" line="2884" />
             <source>Move vertex</source>
             <translation>Move vertex</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4048" />
+            <location filename="../../core/commands.py" line="4062" />
             <source>Move {count} item(s) to layer '{name}'</source>
             <translation>Move {count} item(s) to layer '{name}'</translation>
         </message>
@@ -2136,37 +2141,37 @@
             <translation>Reference point</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3074" />
+            <location filename="../../core/commands.py" line="3088" />
             <source>Remove constraint</source>
             <translation>Remove constraint</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5523" />
+            <location filename="../../core/commands.py" line="5552" />
             <source>Rename camera tour</source>
             <translation>Rename camera tour</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4316" />
+            <location filename="../../core/commands.py" line="4345" />
             <source>Rename layer to '{name}'</source>
             <translation>Rename layer to '{name}'</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5588" />
+            <location filename="../../core/commands.py" line="5617" />
             <source>Reopen task</source>
             <translation>Reopen task</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4353" />
+            <location filename="../../core/commands.py" line="4382" />
             <source>Reorder layers</source>
             <translation>Reorder layers</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5661" />
+            <location filename="../../core/commands.py" line="5690" />
             <source>Reset propagation dates</source>
             <translation>Reset propagation dates</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="2649" />
+            <location filename="../../core/commands.py" line="2663" />
             <source>Reshape curve</source>
             <translation>Reshape curve</translation>
         </message>
@@ -2176,17 +2181,17 @@
             <translation>Resize canvas</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="2245" />
+            <location filename="../../core/commands.py" line="2259" />
             <source>Resize item</source>
             <translation>Resize item</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="2378" />
+            <location filename="../../core/commands.py" line="2392" />
             <source>Rotate item</source>
             <translation>Rotate item</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5506" />
+            <location filename="../../core/commands.py" line="5535" />
             <source>Save camera tour</source>
             <translation>Save camera tour</translation>
         </message>
@@ -2211,57 +2216,57 @@
             <translation>Set garden location</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5270" />
+            <location filename="../../core/commands.py" line="5299" />
             <source>Set north orientation</source>
             <translation>Set north orientation</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4496" />
+            <location filename="../../core/commands.py" line="4525" />
             <source>Set opacity of layer '{name}' to {pct}%</source>
             <translation>Set opacity of layer '{name}' to {pct}%</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5662" />
+            <location filename="../../core/commands.py" line="5691" />
             <source>Set propagation dates</source>
             <translation>Set propagation dates</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5238" />
+            <location filename="../../core/commands.py" line="5267" />
             <source>Set succession plan</source>
             <translation>Set succession plan</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4482" />
+            <location filename="../../core/commands.py" line="4511" />
             <source>Show layer '{name}'</source>
             <translation>Show layer '{name}'</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5590" />
+            <location filename="../../core/commands.py" line="5619" />
             <source>Snooze task</source>
             <translation>Snooze task</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3882" />
+            <location filename="../../core/commands.py" line="3896" />
             <source>Split shape</source>
             <translation>Split shape</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4581" />
+            <location filename="../../core/commands.py" line="4610" />
             <source>Trim polygon edge</source>
             <translation>Trim polygon edge</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4535" />
+            <location filename="../../core/commands.py" line="4564" />
             <source>Trim polyline</source>
             <translation>Trim polyline</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4609" />
+            <location filename="../../core/commands.py" line="4638" />
             <source>Trim rectangle edge</source>
             <translation>Trim rectangle edge</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="3752" />
+            <location filename="../../core/commands.py" line="3766" />
             <source>Ungroup</source>
             <translation>Ungroup</translation>
         </message>
@@ -2271,7 +2276,7 @@
             <translation>Unlock background image</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="4493" />
+            <location filename="../../core/commands.py" line="4522" />
             <source>Unlock layer '{name}'</source>
             <translation>Unlock layer '{name}'</translation>
         </message>
@@ -2286,7 +2291,8 @@
             <translation>area label visibility</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="281" />
+            <location filename="../../ui/operations/network.py" line="497" />
+            <location filename="../../ui/operations/plan_setup.py" line="284" />
             <source>background image</source>
             <translation>background image</translation>
         </message>
@@ -2654,8 +2660,12 @@
         </message>
         <message>
             <location filename="../../ui/panels/companion_panel.py" line="386" />
+            <source>Permapeople credentials not configured — set them in Preferences → Online services</source>
+            <translation>Permapeople credentials not configured — set them in Preferences → Online services</translation>
+        </message>
+        <message>
             <source>Permapeople credentials not configured — set them in Preferences → Plant APIs</source>
-            <translation>Permapeople credentials not configured — set them in Preferences → Plant APIs</translation>
+            <translation type="vanished">Permapeople credentials not configured — set them in Preferences → Plant APIs</translation>
         </message>
         <message>
             <location filename="../../ui/panels/companion_panel.py" line="157" />
@@ -3546,57 +3556,57 @@ Use the Constraint tool (K) to add one.</translation>
     <context>
         <name>CropRotationPanel</name>
         <message>
-            <location filename="../../ui/panels/crop_rotation_panel.py" line="589" />
+            <location filename="../../ui/panels/crop_rotation_panel.py" line="588" />
             <source>%1 appears multiple times in the last %2 years.</source>
             <translation>%1 appears multiple times in the last %2 years.</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/crop_rotation_panel.py" line="580" />
+            <location filename="../../ui/panels/crop_rotation_panel.py" line="579" />
             <source>%1 planted in consecutive seasons — rotate to a different family.</source>
             <translation>%1 planted in consecutive seasons — rotate to a different family.</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/crop_rotation_panel.py" line="389" />
+            <location filename="../../ui/panels/crop_rotation_panel.py" line="388" />
             <source>(no records yet)</source>
             <translation>(no records yet)</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/crop_rotation_panel.py" line="459" />
+            <location filename="../../ui/panels/crop_rotation_panel.py" line="458" />
             <source>(plan has no crop slots)</source>
             <translation>(plan has no crop slots)</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/crop_rotation_panel.py" line="273" />
+            <location filename="../../ui/panels/crop_rotation_panel.py" line="272" />
             <source>Add Planting Record...</source>
             <translation>Add Planting Record...</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/crop_rotation_panel.py" line="569" />
+            <location filename="../../ui/panels/crop_rotation_panel.py" line="568" />
             <source>After '%1' feeder, expected '%2' but got '%3'.</source>
             <translation>After '%1' feeder, expected '%2' but got '%3'.</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/crop_rotation_panel.py" line="362" />
+            <location filename="../../ui/panels/crop_rotation_panel.py" line="361" />
             <source>Avoid: %1</source>
             <translation>Avoid: %1</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/crop_rotation_panel.py" line="285" />
+            <location filename="../../ui/panels/crop_rotation_panel.py" line="284" />
             <source>Delete</source>
             <translation>Delete</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/crop_rotation_panel.py" line="539" />
+            <location filename="../../ui/panels/crop_rotation_panel.py" line="538" />
             <source>Delete Record</source>
             <translation>Delete Record</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/crop_rotation_panel.py" line="540" />
+            <location filename="../../ui/panels/crop_rotation_panel.py" line="539" />
             <source>Delete this planting record?</source>
             <translation>Delete this planting record?</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/crop_rotation_panel.py" line="279" />
+            <location filename="../../ui/panels/crop_rotation_panel.py" line="278" />
             <source>Edit</source>
             <translation>Edit</translation>
         </message>
@@ -3606,12 +3616,12 @@ Use the Constraint tool (K) to add one.</translation>
             <translation>Fall</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/crop_rotation_panel.py" line="326" />
+            <location filename="../../ui/panels/crop_rotation_panel.py" line="325" />
             <source>Good Rotation</source>
             <translation>Good Rotation</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/crop_rotation_panel.py" line="556" />
+            <location filename="../../ui/panels/crop_rotation_panel.py" line="555" />
             <source>Good rotation — diverse families and balanced demands.</source>
             <translation>Good rotation — diverse families and balanced demands.</translation>
         </message>
@@ -3636,53 +3646,53 @@ Use the Constraint tool (K) to add one.</translation>
             <translation>Medium Feeder</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/crop_rotation_panel.py" line="355" />
+            <location filename="../../ui/panels/crop_rotation_panel.py" line="354" />
             <source>Next: %1</source>
             <translation>Next: %1</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/crop_rotation_panel.py" line="329" />
+            <location filename="../../ui/panels/crop_rotation_panel.py" line="328" />
             <source>No History</source>
             <translation>No History</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/crop_rotation_panel.py" line="172" />
-            <location filename="../../ui/panels/crop_rotation_panel.py" line="207" />
+            <location filename="../../ui/panels/crop_rotation_panel.py" line="171" />
+            <location filename="../../ui/panels/crop_rotation_panel.py" line="206" />
             <source>No bed selected</source>
             <translation>No bed selected</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/crop_rotation_panel.py" line="344" />
+            <location filename="../../ui/panels/crop_rotation_panel.py" line="343" />
             <source>No planting history yet, so the rotation advice cannot see this bed's planned crops. See the succession plan below.</source>
             <translation>No planting history yet, so the rotation advice cannot see this bed's planned crops. See the succession plan below.</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/crop_rotation_panel.py" line="552" />
+            <location filename="../../ui/panels/crop_rotation_panel.py" line="551" />
             <source>No planting history — any crop is suitable.</source>
             <translation>No planting history — any crop is suitable.</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/crop_rotation_panel.py" line="554" />
+            <location filename="../../ui/panels/crop_rotation_panel.py" line="553" />
             <source>Only one season recorded — rotation looks fine.</source>
             <translation>Only one season recorded — rotation looks fine.</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/crop_rotation_panel.py" line="248" />
+            <location filename="../../ui/panels/crop_rotation_panel.py" line="247" />
             <source>Planned This Season</source>
             <translation>Planned This Season</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/crop_rotation_panel.py" line="254" />
+            <location filename="../../ui/panels/crop_rotation_panel.py" line="253" />
             <source>Planned crops are not planting history and do not affect the rotation advice above.</source>
             <translation>Planned crops are not planting history and do not affect the rotation advice above.</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/crop_rotation_panel.py" line="234" />
+            <location filename="../../ui/panels/crop_rotation_panel.py" line="233" />
             <source>Planting History</source>
             <translation>Planting History</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/crop_rotation_panel.py" line="328" />
+            <location filename="../../ui/panels/crop_rotation_panel.py" line="327" />
             <source>Rotation Violation</source>
             <translation>Rotation Violation</translation>
         </message>
@@ -3692,7 +3702,7 @@ Use the Constraint tool (K) to add one.</translation>
             <translation>Spring</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/crop_rotation_panel.py" line="327" />
+            <location filename="../../ui/panels/crop_rotation_panel.py" line="326" />
             <source>Suboptimal Rotation</source>
             <translation>Suboptimal Rotation</translation>
         </message>
@@ -3702,7 +3712,7 @@ Use the Constraint tool (K) to add one.</translation>
             <translation>Summer</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/crop_rotation_panel.py" line="324" />
+            <location filename="../../ui/panels/crop_rotation_panel.py" line="323" />
             <source>Unnamed Bed</source>
             <translation>Unnamed Bed</translation>
         </message>
@@ -3712,7 +3722,7 @@ Use the Constraint tool (K) to add one.</translation>
             <translation>Winter</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/crop_rotation_panel.py" line="451" />
+            <location filename="../../ui/panels/crop_rotation_panel.py" line="450" />
             <source>{name} — family unknown</source>
             <translation>{name} — family unknown</translation>
         </message>
@@ -3786,7 +3796,7 @@ This will remove it from your custom library. Plants already placed in projects 
             <translation>Family</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="52" />
+            <location filename="../../ui/dialogs/custom_plants_dialog.py" line="51" />
             <source>Manage Custom Plants</source>
             <translation>Manage Custom Plants</translation>
         </message>
@@ -4385,6 +4395,84 @@ Use 0.1 for DXF in mm, 100 for DXF in metres.</translation>
             <location filename="../../ui/dialogs/export_dialog.py" line="81" />
             <source>US Letter paper in landscape orientation</source>
             <translation>US Letter paper in landscape orientation</translation>
+        </message>
+    </context>
+    <context>
+        <name>FileActions</name>
+        <message>
+            <location filename="../../ui/operations/files.py" line="750" />
+            <source>A selected layer is not in the file</source>
+            <translation>A selected layer is not in the file</translation>
+        </message>
+        <message>
+            <location filename="../../ui/operations/files.py" line="745" />
+            <source>No file was chosen</source>
+            <translation>No file was chosen</translation>
+        </message>
+        <message>
+            <location filename="../../ui/operations/files.py" line="728" />
+            <source>No supported entities found in the selected layers.</source>
+            <translation>No supported entities found in the selected layers.</translation>
+        </message>
+        <message>
+            <location filename="../../ui/operations/files.py" line="762" />
+            <source>The file could not be opened as a plan</source>
+            <translation>The file could not be opened as a plan</translation>
+        </message>
+        <message>
+            <location filename="../../ui/operations/files.py" line="747" />
+            <source>The file could not be read as a DXF drawing</source>
+            <translation>The file could not be read as a DXF drawing</translation>
+        </message>
+        <message>
+            <location filename="../../ui/operations/files.py" line="758" />
+            <source>The file could not be written</source>
+            <translation>The file could not be written</translation>
+        </message>
+        <message>
+            <location filename="../../ui/operations/files.py" line="759" />
+            <source>The file is not a garden plan (.ogp) or no longer exists</source>
+            <translation>The file is not a garden plan (.ogp) or no longer exists</translation>
+        </message>
+        <message>
+            <location filename="../../ui/operations/files.py" line="746" />
+            <source>The file no longer exists</source>
+            <translation>The file no longer exists</translation>
+        </message>
+        <message>
+            <location filename="../../ui/operations/files.py" line="734" />
+            <source>The folder does not exist</source>
+            <translation>The folder does not exist</translation>
+        </message>
+        <message>
+            <location filename="../../ui/operations/files.py" line="731" />
+            <source>The garden year must be between {low} and {high}</source>
+            <translation>The garden year must be between {low} and {high}</translation>
+        </message>
+        <message>
+            <location filename="../../ui/operations/files.py" line="763" />
+            <source>The open plan has unsaved changes</source>
+            <translation>The open plan has unsaved changes</translation>
+        </message>
+        <message>
+            <location filename="../../ui/operations/files.py" line="735" />
+            <source>The output width is outside the range the export allows</source>
+            <translation>The output width is outside the range the export allows</translation>
+        </message>
+        <message>
+            <location filename="../../ui/operations/files.py" line="741" />
+            <source>The picture would be too large to draw; lower the resolution or the width</source>
+            <translation>The picture would be too large to draw; lower the resolution or the width</translation>
+        </message>
+        <message>
+            <location filename="../../ui/operations/files.py" line="738" />
+            <source>The resolution is outside the range the export allows</source>
+            <translation>The resolution is outside the range the export allows</translation>
+        </message>
+        <message>
+            <location filename="../../ui/operations/files.py" line="751" />
+            <source>The scale factor is outside the range the import allows</source>
+            <translation>The scale factor is outside the range the import allows</translation>
         </message>
     </context>
     <context>
@@ -5719,7 +5807,7 @@ Use 0.1 for DXF in mm, 100 for DXF in metres.</translation>
     <context>
         <name>GardenPlannerApp</name>
         <message>
-            <location filename="../../app/application.py" line="1757" />
+            <location filename="../../app/application.py" line="1758" />
             <source>&amp;3D View</source>
             <translation>&amp;3D View</translation>
         </message>
@@ -5728,63 +5816,63 @@ Use 0.1 for DXF in mm, 100 for DXF in metres.</translation>
             <translation type="vanished">&amp;3D View…</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2053" />
+            <location filename="../../app/application.py" line="2054" />
             <source>&amp;About Open Garden Planner</source>
             <translation>&amp;About Open Garden Planner</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1988" />
+            <location filename="../../app/application.py" line="1989" />
             <source>&amp;Amendment Plan…</source>
             <translation>&amp;Amendment Plan…</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1354" />
+            <location filename="../../app/application.py" line="1355" />
             <location filename="../../ui/reference_points.py" line="515" />
             <source>&amp;Copy</source>
             <translation>&amp;Copy</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1895" />
+            <location filename="../../app/application.py" line="1896" />
             <source>&amp;Dark</source>
             <translation>&amp;Dark</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1389" />
+            <location filename="../../app/application.py" line="1390" />
             <source>&amp;Delete</source>
             <translation>&amp;Delete</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1478" />
+            <location filename="../../app/application.py" line="1479" />
             <source>&amp;Distribute Horizontal</source>
             <translation>&amp;Distribute Horizontal</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1095" />
+            <location filename="../../app/application.py" line="1096" />
             <source>&amp;Edit</source>
             <translation>&amp;Edit</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1569" />
+            <location filename="../../app/application.py" line="1570" />
             <source>&amp;Enable Auto-Save</source>
             <translation>&amp;Enable Auto-Save</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1252" />
+            <location filename="../../app/application.py" line="1253" />
             <source>&amp;Export</source>
             <translation>&amp;Export</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1091" />
+            <location filename="../../app/application.py" line="1092" />
             <source>&amp;File</source>
             <translation>&amp;File</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1407" />
+            <location filename="../../app/application.py" line="1408" />
             <source>&amp;Find &amp;&amp; Replace…</source>
             <translation>&amp;Find &amp;&amp; Replace…</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1622" />
+            <location filename="../../app/application.py" line="1623" />
             <source>&amp;Fit to Window</source>
             <translation>&amp;Fit to Window</translation>
         </message>
@@ -5793,62 +5881,62 @@ Use 0.1 for DXF in mm, 100 for DXF in metres.</translation>
             <translation type="vanished">&amp;Fullscreen Preview</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1107" />
+            <location filename="../../app/application.py" line="1108" />
             <source>&amp;Garden</source>
             <translation>&amp;Garden</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1111" />
+            <location filename="../../app/application.py" line="1112" />
             <source>&amp;Help</source>
             <translation>&amp;Help</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1196" />
+            <location filename="../../app/application.py" line="1197" />
             <source>&amp;Import Background Image...</source>
             <translation>&amp;Import Background Image...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2034" />
+            <location filename="../../app/application.py" line="2035" />
             <source>&amp;Keyboard Shortcuts</source>
             <translation>&amp;Keyboard Shortcuts</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1912" />
+            <location filename="../../app/application.py" line="1913" />
             <source>&amp;Language</source>
             <translation>&amp;Language</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1888" />
+            <location filename="../../app/application.py" line="1889" />
             <source>&amp;Light</source>
             <translation>&amp;Light</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1951" />
+            <location filename="../../app/application.py" line="1952" />
             <source>&amp;Manage Custom Plants...</source>
             <translation>&amp;Manage Custom Plants...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1183" />
+            <location filename="../../app/application.py" line="1184" />
             <source>&amp;Manage Seasons...</source>
             <translation>&amp;Manage Seasons...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1118" />
+            <location filename="../../app/application.py" line="1119" />
             <source>&amp;New Project</source>
             <translation>&amp;New Project</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1140" />
+            <location filename="../../app/application.py" line="1141" />
             <source>&amp;Open...</source>
             <translation>&amp;Open...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1366" />
+            <location filename="../../app/application.py" line="1367" />
             <source>&amp;Paste</source>
             <translation>&amp;Paste</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1103" />
+            <location filename="../../app/application.py" line="1104" />
             <source>&amp;Plants</source>
             <translation>&amp;Plants</translation>
         </message>
@@ -5857,68 +5945,68 @@ Use 0.1 for DXF in mm, 100 for DXF in metres.</translation>
             <translation type="vanished">&amp;Preferences...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1301" />
+            <location filename="../../app/application.py" line="1302" />
             <source>&amp;Print...</source>
             <translation>&amp;Print...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1330" />
+            <location filename="../../app/application.py" line="1331" />
             <source>&amp;Redo</source>
             <translation>&amp;Redo</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1156" />
+            <location filename="../../app/application.py" line="1157" />
             <source>&amp;Save</source>
             <translation>&amp;Save</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1938" />
+            <location filename="../../app/application.py" line="1939" />
             <source>&amp;Search Plant Database</source>
             <translation>&amp;Search Plant Database</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1974" />
+            <location filename="../../app/application.py" line="1975" />
             <source>&amp;Set default soil test…</source>
             <translation>&amp;Set default soil test…</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1650" />
+            <location filename="../../app/application.py" line="1651" />
             <source>&amp;Snap to Grid</source>
             <translation>&amp;Snap to Grid</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1635" />
+            <location filename="../../app/application.py" line="1636" />
             <source>&amp;Snapping</source>
             <translation>&amp;Snapping</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1902" />
+            <location filename="../../app/application.py" line="1903" />
             <source>&amp;System</source>
             <translation>&amp;System</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1883" />
+            <location filename="../../app/application.py" line="1884" />
             <source>&amp;Theme</source>
             <translation>&amp;Theme</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1321" />
+            <location filename="../../app/application.py" line="1322" />
             <source>&amp;Undo</source>
             <translation>&amp;Undo</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1099" />
+            <location filename="../../app/application.py" line="1100" />
             <source>&amp;View</source>
             <translation>&amp;View</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6430" />
-            <location filename="../../app/application.py" line="6432" />
+            <location filename="../../app/application.py" line="6522" />
+            <location filename="../../app/application.py" line="6524" />
             <source>1 object selected</source>
             <translation>1 object selected</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6425" />
+            <location filename="../../app/application.py" line="6517" />
             <source>1 object | Area: {area} | Perimeter: {perimeter}</source>
             <translation>1 object | Area: {area} | Perimeter: {perimeter}</translation>
         </message>
@@ -5927,92 +6015,92 @@ Use 0.1 for DXF in mm, 100 for DXF in metres.</translation>
             <translation type="vanished">3D View Unavailable</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6321" />
+            <location filename="../../app/application.py" line="6413" />
             <source>&lt;h3&gt;Data Sources &amp; Licenses&lt;/h3&gt;</source>
             <translation>&lt;h3&gt;Data Sources &amp; Licenses&lt;/h3&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6343" />
+            <location filename="../../app/application.py" line="6435" />
             <source>&lt;h4&gt;Bundled data&lt;/h4&gt;</source>
             <translation>&lt;h4&gt;Bundled data&lt;/h4&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6363" />
+            <location filename="../../app/application.py" line="6455" />
             <source>&lt;h4&gt;Icons&lt;/h4&gt;</source>
             <translation>&lt;h4&gt;Icons&lt;/h4&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6323" />
+            <location filename="../../app/application.py" line="6415" />
             <source>&lt;h4&gt;Online plant databases&lt;/h4&gt;</source>
             <translation>&lt;h4&gt;Online plant databases&lt;/h4&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6350" />
+            <location filename="../../app/application.py" line="6442" />
             <source>&lt;li&gt;&lt;b&gt;Companion planting&lt;/b&gt; — RHS Companion Planting guide, Louise Riotte 'Carrots Love Tomatoes', Rodale's 'Companion Planting for Vegetables'&lt;/li&gt;</source>
             <translation>&lt;li&gt;&lt;b&gt;Companion planting&lt;/b&gt; — RHS Companion Planting guide, Louise Riotte 'Carrots Love Tomatoes', Rodale's 'Companion Planting for Vegetables'&lt;/li&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6337" />
+            <location filename="../../app/application.py" line="6429" />
             <source>&lt;li&gt;&lt;b&gt;Perenual&lt;/b&gt; — &lt;a href='https://perenual.com'&gt;perenual.com&lt;/a&gt;&lt;br&gt;Free for personal and commercial use.&lt;/li&gt;</source>
             <translation>&lt;li&gt;&lt;b&gt;Perenual&lt;/b&gt; — &lt;a href='https://perenual.com'&gt;perenual.com&lt;/a&gt;&lt;br&gt;Free for personal and commercial use.&lt;/li&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6325" />
+            <location filename="../../app/application.py" line="6417" />
             <source>&lt;li&gt;&lt;b&gt;Permapeople&lt;/b&gt; — &lt;a href='https://permapeople.org'&gt;permapeople.org&lt;/a&gt;&lt;br&gt;License: CC BY-SA 4.0 (Creative Commons Attribution-ShareAlike 4.0)&lt;br&gt;Data is curated from public horticultural sources and available under a share-alike license.&lt;/li&gt;</source>
             <translation>&lt;li&gt;&lt;b&gt;Permapeople&lt;/b&gt; — &lt;a href='https://permapeople.org'&gt;permapeople.org&lt;/a&gt;&lt;br&gt;License: CC BY-SA 4.0 (Creative Commons Attribution-ShareAlike 4.0)&lt;br&gt;Data is curated from public horticultural sources and available under a share-alike license.&lt;/li&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6355" />
+            <location filename="../../app/application.py" line="6447" />
             <source>&lt;li&gt;&lt;b&gt;Seed viability&lt;/b&gt; — Oregon State University Extension, Johnny's Selected Seeds, Mother Earth News, RHS&lt;/li&gt;</source>
             <translation>&lt;li&gt;&lt;b&gt;Seed viability&lt;/b&gt; — Oregon State University Extension, Johnny's Selected Seeds, Mother Earth News, RHS&lt;/li&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6359" />
+            <location filename="../../app/application.py" line="6451" />
             <source>&lt;li&gt;&lt;b&gt;Soil amendments&lt;/b&gt; — Rodale, RHS, USDA Extension&lt;/li&gt;</source>
             <translation>&lt;li&gt;&lt;b&gt;Soil amendments&lt;/b&gt; — Rodale, RHS, USDA Extension&lt;/li&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6345" />
+            <location filename="../../app/application.py" line="6437" />
             <source>&lt;li&gt;&lt;b&gt;Species database&lt;/b&gt; — RHS, Cornell University, Royal Botanic Gardens Kew, USDA/GRIN-Global, University of Minnesota, Oregon State University&lt;/li&gt;</source>
             <translation>&lt;li&gt;&lt;b&gt;Species database&lt;/b&gt; — RHS, Cornell University, Royal Botanic Gardens Kew, USDA/GRIN-Global, University of Minnesota, Oregon State University&lt;/li&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6365" />
+            <location filename="../../app/application.py" line="6457" />
             <source>&lt;li&gt;&lt;b&gt;Tabler Icons&lt;/b&gt; — MIT License&lt;/li&gt;</source>
             <translation>&lt;li&gt;&lt;b&gt;Tabler Icons&lt;/b&gt; — MIT License&lt;/li&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6332" />
+            <location filename="../../app/application.py" line="6424" />
             <source>&lt;li&gt;&lt;b&gt;Trefle&lt;/b&gt; — &lt;a href='https://trefle.io'&gt;trefle.io&lt;/a&gt;&lt;br&gt;Attribution required per their API terms of service.&lt;/li&gt;</source>
             <translation>&lt;li&gt;&lt;b&gt;Trefle&lt;/b&gt; — &lt;a href='https://trefle.io'&gt;trefle.io&lt;/a&gt;&lt;br&gt;Attribution required per their API terms of service.&lt;/li&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6366" />
+            <location filename="../../app/application.py" line="6458" />
             <source>&lt;li&gt;&lt;b&gt;UI icons&lt;/b&gt; — GPLv3 (original work)&lt;/li&gt;</source>
             <translation>&lt;li&gt;&lt;b&gt;UI icons&lt;/b&gt; — GPLv3 (original work)&lt;/li&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6368" />
+            <location filename="../../app/application.py" line="6460" />
             <source>&lt;p&gt;All bundled data files are licensed under CC BY-SA 4.0. See &lt;code&gt;resources/data/PROVENANCE.md&lt;/code&gt; for details.&lt;/p&gt;</source>
             <translation>&lt;p&gt;All bundled data files are licensed under CC BY-SA 4.0. See &lt;code&gt;resources/data/PROVENANCE.md&lt;/code&gt; for details.&lt;/p&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6322" />
+            <location filename="../../app/application.py" line="6414" />
             <source>&lt;p&gt;Open Garden Planner uses data from the following sources:&lt;/p&gt;</source>
             <translation>&lt;p&gt;Open Garden Planner uses data from the following sources:&lt;/p&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6276" />
+            <location filename="../../app/application.py" line="6368" />
             <source>&lt;p&gt;Precision garden planning for passionate gardeners.&lt;/p&gt;&lt;p&gt;Free and open source under GPLv3.&lt;/p&gt;</source>
             <translation>&lt;p&gt;Precision garden planning for passionate gardeners.&lt;/p&gt;&lt;p&gt;Free and open source under GPLv3.&lt;/p&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6272" />
+            <location filename="../../app/application.py" line="6364" />
             <source>&lt;p&gt;Version {v}&lt;/p&gt;</source>
             <translation>&lt;p&gt;Version {v}&lt;/p&gt;</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3223" />
+            <location filename="../../app/application.py" line="3224" />
             <source>A recovery file for an unsaved project was found from {timestamp}.
 
 Would you like to recover this file?</source>
@@ -6021,7 +6109,7 @@ Would you like to recover this file?</source>
 Would you like to recover this file?</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3217" />
+            <location filename="../../app/application.py" line="3218" />
             <source>A recovery file was found from {timestamp}.
 
 Original project: {original_file}
@@ -6034,32 +6122,32 @@ Original project: {original_file}
 Would you like to recover this file?</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6510" />
+            <location filename="../../app/application.py" line="6624" />
             <source>API key missing</source>
             <translation>API key missing</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2060" />
+            <location filename="../../app/application.py" line="2061" />
             <source>About &amp;Qt</source>
             <translation>About &amp;Qt</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6242" />
+            <location filename="../../app/application.py" line="6334" />
             <source>About Open Garden Planner</source>
             <translation>About Open Garden Planner</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2054" />
+            <location filename="../../app/application.py" line="2055" />
             <source>About this application</source>
             <translation>About this application</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2962" />
+            <location filename="../../app/application.py" line="2963" />
             <source>Active Pest/Disease Issues</source>
             <translation>Active Pest/Disease Issues</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2104" />
+            <location filename="../../app/application.py" line="2105" />
             <source>Active tool</source>
             <translation>Active tool</translation>
         </message>
@@ -6079,142 +6167,147 @@ Would you like to recover this file?</translation>
             <translation>Agent API: port {port} is already in use</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1424" />
+            <location filename="../../app/application.py" line="1425" />
             <source>Ali&amp;gn &amp;&amp; Distribute</source>
             <translation>Ali&amp;gn &amp;&amp; Distribute</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1452" />
+            <location filename="../../app/application.py" line="1453" />
             <source>Align &amp;Bottom</source>
             <translation>Align &amp;Bottom</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1428" />
+            <location filename="../../app/application.py" line="1429" />
             <source>Align &amp;Left</source>
             <translation>Align &amp;Left</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1436" />
+            <location filename="../../app/application.py" line="1437" />
             <source>Align &amp;Right</source>
             <translation>Align &amp;Right</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1444" />
+            <location filename="../../app/application.py" line="1445" />
             <source>Align &amp;Top</source>
             <translation>Align &amp;Top</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1460" />
+            <location filename="../../app/application.py" line="1461" />
             <source>Align Center &amp;Horizontally</source>
             <translation>Align Center &amp;Horizontally</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1468" />
+            <location filename="../../app/application.py" line="1469" />
             <source>Align Center &amp;Vertically</source>
             <translation>Align Center &amp;Vertically</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1463" />
+            <location filename="../../app/application.py" line="1464" />
             <source>Align selected objects to horizontal center</source>
             <translation>Align selected objects to horizontal center</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1455" />
+            <location filename="../../app/application.py" line="1456" />
             <source>Align selected objects to the bottom edge</source>
             <translation>Align selected objects to the bottom edge</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1431" />
+            <location filename="../../app/application.py" line="1432" />
             <source>Align selected objects to the left edge</source>
             <translation>Align selected objects to the left edge</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1439" />
+            <location filename="../../app/application.py" line="1440" />
             <source>Align selected objects to the right edge</source>
             <translation>Align selected objects to the right edge</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1447" />
+            <location filename="../../app/application.py" line="1448" />
             <source>Align selected objects to the top edge</source>
             <translation>Align selected objects to the top edge</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1471" />
+            <location filename="../../app/application.py" line="1472" />
             <source>Align selected objects to vertical center</source>
             <translation>Align selected objects to vertical center</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1961" />
+            <location filename="../../app/application.py" line="1962" />
             <source>Analyse the whole plan for companion planting compatibility</source>
             <translation>Analyse the whole plan for companion planting compatibility</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1494" />
+            <location filename="../../app/application.py" line="6608" />
+            <source>Another plan was opened while the picture was fetched; nothing changed.</source>
+            <translation>Another plan was opened while the picture was fetched; nothing changed.</translation>
+        </message>
+        <message>
+            <location filename="../../app/application.py" line="1495" />
             <source>Arra&amp;nge</source>
             <translation>Arra&amp;nge</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1565" />
+            <location filename="../../app/application.py" line="1566" />
             <source>Auto-&amp;Save</source>
             <translation>Auto-&amp;Save</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4531" />
+            <location filename="../../app/application.py" line="4604" />
             <source>Auto-save disabled</source>
             <translation>Auto-save disabled</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4528" />
+            <location filename="../../app/application.py" line="4601" />
             <source>Auto-save enabled</source>
             <translation>Auto-save enabled</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3179" />
+            <location filename="../../app/application.py" line="3180" />
             <source>Auto-save failed: {error}</source>
             <translation>Auto-save failed: {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4552" />
+            <location filename="../../app/application.py" line="4625" />
             <source>Auto-save interval set to {n} minute(s)</source>
             <translation>Auto-save interval set to {n} minute(s)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3170" />
+            <location filename="../../app/application.py" line="3171" />
             <source>Auto-saved</source>
             <translation>Auto-saved</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1511" />
+            <location filename="../../app/application.py" line="1512" />
             <source>Bring F&amp;orward</source>
             <translation>Bring F&amp;orward</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1518" />
+            <location filename="../../app/application.py" line="1519" />
             <source>Bring the selected objects one step forward</source>
             <translation>Bring the selected objects one step forward</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1505" />
+            <location filename="../../app/application.py" line="1506" />
             <source>Bring the selected objects to the front of their layer</source>
             <translation>Bring the selected objects to the front of their layer</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1498" />
+            <location filename="../../app/application.py" line="1499" />
             <source>Bring to &amp;Front</source>
             <translation>Bring to &amp;Front</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4080" />
+            <location filename="../../app/application.py" line="4125" />
             <source>CSV Spreadsheet (*.csv);;All Files (*)</source>
             <translation>CSV Spreadsheet (*.csv);;All Files (*)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4257" />
+            <location filename="../../app/application.py" line="4322" />
             <source>Cancel</source>
             <translation>Cancel</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="5828" />
+            <location filename="../../app/application.py" line="5901" />
             <source>Cannot delete the layer because its replacement layer is locked.</source>
             <translation>Cannot delete the layer because its replacement layer is locked.</translation>
         </message>
@@ -6223,17 +6316,17 @@ Would you like to recover this file?</translation>
             <translation type="vanished" />
         </message>
         <message>
-            <location filename="../../app/application.py" line="1553" />
+            <location filename="../../app/application.py" line="1554" />
             <source>Canvas Si&amp;ze...</source>
             <translation>Canvas Si&amp;ze...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3542" />
+            <location filename="../../app/application.py" line="3548" />
             <source>Canvas Size</source>
             <translation>Canvas Size</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3566" />
+            <location filename="../../app/application.py" line="3572" />
             <source>Canvas resized to {width} x {height}</source>
             <translation>Canvas resized to {width} x {height}</translation>
         </message>
@@ -6242,78 +6335,78 @@ Would you like to recover this file?</translation>
             <translation type="vanished">Canvas resized to {width}m x {height}m</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1960" />
+            <location filename="../../app/application.py" line="1961" />
             <source>Check &amp;Companion Planting...</source>
             <translation>Check &amp;Companion Planting...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3827" />
+            <location filename="../../app/application.py" line="3843" />
             <source>Clear Recent Projects</source>
             <translation>Clear Recent Projects</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2943" />
+            <location filename="../../app/application.py" line="2944" />
             <source>Companion Planting</source>
             <translation>Companion Planting</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1597" />
+            <location filename="../../app/application.py" line="1598" />
             <source>Configure application settings and API keys</source>
             <translation>Configure application settings and API keys</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2042" />
+            <location filename="../../app/application.py" line="2043" />
             <source>Connect AI Assistant…</source>
             <translation>Connect AI Assistant…</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2885" />
+            <location filename="../../app/application.py" line="2886" />
             <source>Constraints</source>
             <translation>Constraints</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1360" />
+            <location filename="../../app/application.py" line="1361" />
             <source>Copy selected objects</source>
             <translation>Copy selected objects</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1121" />
+            <location filename="../../app/application.py" line="1122" />
             <source>Create a new garden project</source>
             <translation>Create a new garden project</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1188" />
+            <location filename="../../app/application.py" line="1189" />
             <source>Create a new season or switch between seasons</source>
             <translation>Create a new season or switch between seasons</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2952" />
+            <location filename="../../app/application.py" line="2953" />
             <source>Crop Rotation</source>
             <translation>Crop Rotation</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1342" />
+            <location filename="../../app/application.py" line="1343" />
             <source>Cu&amp;t</source>
             <translation>Cu&amp;t</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2122" />
-            <location filename="../../app/application.py" line="7175" />
+            <location filename="../../app/application.py" line="2123" />
+            <location filename="../../app/application.py" line="7296" />
             <source>Current season year — use File &gt; Manage Seasons to configure</source>
             <translation>Current season year — use File &gt; Manage Seasons to configure</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2077" />
+            <location filename="../../app/application.py" line="2078" />
             <source>Cursor position</source>
             <translation>Cursor position</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1348" />
+            <location filename="../../app/application.py" line="1349" />
             <source>Cut selected objects</source>
             <translation>Cut selected objects</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1486" />
+            <location filename="../../app/application.py" line="1487" />
             <source>D&amp;istribute Vertical</source>
             <translation>D&amp;istribute Vertical</translation>
         </message>
@@ -6322,39 +6415,39 @@ Would you like to recover this file?</translation>
             <translation type="vanished">D&amp;uplicate</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4160" />
-            <location filename="../../app/application.py" line="4206" />
+            <location filename="../../app/application.py" line="4215" />
+            <location filename="../../app/application.py" line="4263" />
             <source>DXF Files (*.dxf);;All Files (*)</source>
             <translation>DXF Files (*.dxf);;All Files (*)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6295" />
-            <location filename="../../app/application.py" line="6306" />
+            <location filename="../../app/application.py" line="6387" />
+            <location filename="../../app/application.py" line="6398" />
             <source>Data Sources &amp;&amp; Licenses</source>
             <translation>Data Sources &amp;&amp; Licenses</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2891" />
+            <location filename="../../app/application.py" line="2892" />
             <source>Delete all constraints</source>
             <translation>Delete all constraints</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6988" />
+            <location filename="../../app/application.py" line="7109" />
             <source>Delete journal note</source>
             <translation>Delete journal note</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1391" />
+            <location filename="../../app/application.py" line="1392" />
             <source>Delete selected objects</source>
             <translation>Delete selected objects</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6989" />
+            <location filename="../../app/application.py" line="7110" />
             <source>Delete this journal note?</source>
             <translation>Delete this journal note?</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3004" />
+            <location filename="../../app/application.py" line="3005" />
             <source>Diagnostics</source>
             <translation>Diagnostics</translation>
         </message>
@@ -6367,402 +6460,418 @@ Would you like to recover this file?</translation>
             <translation type="vanished">Distribute &amp;Vertical</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1481" />
+            <location filename="../../app/application.py" line="1482" />
             <source>Distribute selected objects with equal horizontal spacing</source>
             <translation>Distribute selected objects with equal horizontal spacing</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1489" />
+            <location filename="../../app/application.py" line="1490" />
             <source>Distribute selected objects with equal vertical spacing</source>
             <translation>Distribute selected objects with equal vertical spacing</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4322" />
+            <location filename="../../app/application.py" line="4395" />
             <source>Do you want to save changes before proceeding?</source>
             <translation>Do you want to save changes before proceeding?</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1378" />
+            <location filename="../../app/application.py" line="1379" />
             <source>Dupl&amp;icate</source>
             <translation>Dupl&amp;icate</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1384" />
+            <location filename="../../app/application.py" line="1385" />
             <source>Duplicate selected objects</source>
             <translation>Duplicate selected objects</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1311" />
+            <location filename="../../app/application.py" line="1312" />
             <source>E&amp;xit</source>
             <translation>E&amp;xit</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1741" />
+            <location filename="../../app/application.py" line="1742" />
             <source>Enable &amp;Dynamic Input</source>
             <translation>Enable &amp;Dynamic Input</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1571" />
+            <location filename="../../app/application.py" line="1572" />
             <source>Enable or disable automatic saving</source>
             <translation>Enable or disable automatic saving</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3442" />
-            <location filename="../../app/application.py" line="3637" />
-            <location filename="../../app/application.py" line="3871" />
-            <location filename="../../app/application.py" line="3934" />
-            <location filename="../../app/application.py" line="3964" />
-            <location filename="../../app/application.py" line="6494" />
-            <location filename="../../app/application.py" line="7227" />
+            <location filename="../../app/application.py" line="3447" />
+            <location filename="../../app/application.py" line="3653" />
+            <location filename="../../app/application.py" line="3896" />
+            <location filename="../../app/application.py" line="3899" />
+            <location filename="../../app/application.py" line="3967" />
+            <location filename="../../app/application.py" line="3997" />
+            <location filename="../../app/application.py" line="6586" />
+            <location filename="../../app/application.py" line="7348" />
             <source>Error</source>
             <translation>Error</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3881" />
+            <location filename="../../app/application.py" line="3909" />
             <source>Examples &amp; templates</source>
             <translation>Examples &amp; templates</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1313" />
+            <location filename="../../app/application.py" line="1314" />
             <source>Exit the application</source>
             <translation>Exit the application</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4035" />
-            <location filename="../../app/application.py" line="4070" />
+            <location filename="../../app/application.py" line="4069" />
+            <location filename="../../app/application.py" line="4074" />
             <location filename="../../app/application.py" line="4110" />
-            <location filename="../../app/application.py" line="4222" />
-            <location filename="../../app/application.py" line="4299" />
+            <location filename="../../app/application.py" line="4115" />
+            <location filename="../../app/application.py" line="4156" />
+            <location filename="../../app/application.py" line="4163" />
+            <location filename="../../app/application.py" line="4280" />
+            <location filename="../../app/application.py" line="4287" />
+            <location filename="../../app/application.py" line="4364" />
+            <location filename="../../app/application.py" line="4372" />
             <source>Export Error</source>
             <translation>Export Error</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1288" />
+            <location filename="../../app/application.py" line="1289" />
             <source>Export PDF &amp;Report...</source>
             <translation>Export PDF &amp;Report...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4242" />
+            <location filename="../../app/application.py" line="4307" />
             <source>Export PDF Report</source>
             <translation>Export PDF Report</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1272" />
+            <location filename="../../app/application.py" line="1273" />
             <source>Export Plant List as &amp;CSV...</source>
             <translation>Export Plant List as &amp;CSV...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4078" />
+            <location filename="../../app/application.py" line="4123" />
             <source>Export Plant List as CSV</source>
             <translation>Export Plant List as CSV</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1275" />
+            <location filename="../../app/application.py" line="1276" />
             <source>Export all plants to a CSV spreadsheet</source>
             <translation>Export all plants to a CSV spreadsheet</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1256" />
+            <location filename="../../app/application.py" line="1257" />
             <source>Export as &amp;PNG...</source>
             <translation>Export as &amp;PNG...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1264" />
+            <location filename="../../app/application.py" line="1265" />
             <source>Export as &amp;SVG...</source>
             <translation>Export as &amp;SVG...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1280" />
+            <location filename="../../app/application.py" line="1281" />
             <source>Export as D&amp;XF...</source>
             <translation>Export as D&amp;XF...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4204" />
+            <location filename="../../app/application.py" line="4261" />
             <source>Export as DXF</source>
             <translation>Export as DXF</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4007" />
+            <location filename="../../app/application.py" line="4040" />
             <source>Export as PNG</source>
             <translation>Export as PNG</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4043" />
+            <location filename="../../app/application.py" line="4082" />
             <source>Export as SVG</source>
             <translation>Export as SVG</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1283" />
+            <location filename="../../app/application.py" line="1284" />
             <source>Export the plan as a DXF file for CAD software</source>
             <translation>Export the plan as a DXF file for CAD software</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1259" />
+            <location filename="../../app/application.py" line="1260" />
             <source>Export the plan as a PNG image</source>
             <translation>Export the plan as a PNG image</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1267" />
+            <location filename="../../app/application.py" line="1268" />
             <source>Export the plan as an SVG vector file</source>
             <translation>Export the plan as an SVG vector file</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4106" />
+            <location filename="../../app/application.py" line="4151" />
             <source>Exported {count} plant(s) to: {path}</source>
             <translation>Exported {count} plant(s) to: {path}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4030" />
-            <location filename="../../app/application.py" line="4065" />
-            <location filename="../../app/application.py" line="4218" />
-            <location filename="../../app/application.py" line="4292" />
+            <location filename="../../app/application.py" line="4063" />
+            <location filename="../../app/application.py" line="4104" />
+            <location filename="../../app/application.py" line="4275" />
+            <location filename="../../app/application.py" line="4357" />
             <source>Exported: {path}</source>
             <translation>Exported: {path}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7228" />
+            <location filename="../../app/application.py" line="7349" />
             <source>Failed to create season file:
 {error}</source>
             <translation>Failed to create season file:
 {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4222" />
+            <location filename="../../app/application.py" line="4281" />
+            <location filename="../../app/application.py" line="4287" />
             <source>Failed to export DXF:
 {error}</source>
             <translation>Failed to export DXF:
 {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4300" />
+            <location filename="../../app/application.py" line="4365" />
+            <location filename="../../app/application.py" line="4373" />
             <source>Failed to export PDF report:
 {error}</source>
             <translation>Failed to export PDF report:
 {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4035" />
+            <location filename="../../app/application.py" line="4069" />
+            <location filename="../../app/application.py" line="4074" />
             <source>Failed to export PNG:
 {error}</source>
             <translation>Failed to export PNG:
 {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4070" />
+            <location filename="../../app/application.py" line="4110" />
+            <location filename="../../app/application.py" line="4115" />
             <source>Failed to export SVG:
 {error}</source>
             <translation>Failed to export SVG:
 {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4110" />
+            <location filename="../../app/application.py" line="4157" />
+            <location filename="../../app/application.py" line="4163" />
             <source>Failed to export plant list:
 {error}</source>
             <translation>Failed to export plant list:
 {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4185" />
+            <location filename="../../app/application.py" line="4240" />
             <source>Failed to import DXF:
 {error}</source>
             <translation>Failed to import DXF:
 {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6495" />
+            <location filename="../../app/application.py" line="6587" />
             <source>Failed to import image:
 {error}</source>
             <translation>Failed to import image:
 {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3637" />
-            <location filename="../../app/application.py" line="3872" />
+            <location filename="../../app/application.py" line="3653" />
+            <location filename="../../app/application.py" line="3897" />
+            <location filename="../../app/application.py" line="3900" />
             <source>Failed to open file:
 {error}</source>
             <translation>Failed to open file:
 {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4149" />
+            <location filename="../../app/application.py" line="4202" />
             <source>Failed to print:
 {error}</source>
             <translation>Failed to print:
 {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3295" />
+            <location filename="../../app/application.py" line="3296" />
             <source>Failed to recover from auto-save:
 {error}</source>
             <translation>Failed to recover from auto-save:
 {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3935" />
-            <location filename="../../app/application.py" line="3964" />
+            <location filename="../../app/application.py" line="3968" />
+            <location filename="../../app/application.py" line="3997" />
             <source>Failed to save file:
 {error}</source>
             <translation>Failed to save file:
 {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3819" />
+            <location filename="../../app/application.py" line="3835" />
             <source>File not found: {path}</source>
             <translation>File not found: {path}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2910" />
+            <location filename="../../app/application.py" line="2911" />
             <source>Find Plants</source>
             <translation>Find Plants</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1416" />
+            <location filename="../../app/application.py" line="1417" />
             <source>Find and replace objects by name, type, layer or species</source>
             <translation>Find and replace objects by name, type, layer or species</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7151" />
+            <location filename="../../app/application.py" line="7272" />
             <source>First fall frost</source>
             <translation>First fall frost</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1624" />
+            <location filename="../../app/application.py" line="1625" />
             <source>Fit the entire canvas in the window</source>
             <translation>Fit the entire canvas in the window</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1904" />
+            <location filename="../../app/application.py" line="1905" />
             <source>Follow system color scheme preference</source>
             <translation>Follow system color scheme preference</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2657" />
+            <location filename="../../app/application.py" line="2658" />
             <source>Frost alert — click to view details in Planting Calendar</source>
             <translation>Frost alert — click to view details in Planting Calendar</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1871" />
+            <location filename="../../app/application.py" line="1872" />
             <source>Fullscreen &amp;Preview</source>
             <translation>Fullscreen &amp;Preview</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2114" />
-            <location filename="../../app/application.py" line="7130" />
+            <location filename="../../app/application.py" line="2115" />
+            <location filename="../../app/application.py" line="7251" />
             <source>Garden GPS location — use File &gt; Set Garden Location to configure</source>
             <translation>Garden GPS location — use File &gt; Set Garden Location to configure</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2972" />
+            <location filename="../../app/application.py" line="2973" />
             <source>Garden Journal</source>
             <translation>Garden Journal</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2576" />
+            <location filename="../../app/application.py" line="2577" />
             <source>Garden Plan</source>
             <translation>Garden Plan</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2111" />
+            <location filename="../../app/application.py" line="2112" />
             <source>Garden location</source>
             <translation>Garden location</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6595" />
+            <location filename="../../app/application.py" line="6716" />
             <source>Garden location updated</source>
             <translation>Garden location updated</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1291" />
+            <location filename="../../app/application.py" line="1292" />
             <source>Generate a multi-page PDF report of the garden plan</source>
             <translation>Generate a multi-page PDF report of the garden plan</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2013" />
+            <location filename="../../app/application.py" line="2014" />
             <source>Generate a shopping list of plants, seeds, and materials</source>
             <translation>Generate a shopping list of plants, seeds, and materials</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4257" />
+            <location filename="../../app/application.py" line="4322" />
             <source>Generating PDF…</source>
             <translation>Generating PDF…</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2613" />
+            <location filename="../../app/application.py" line="2614" />
             <source>Harvest</source>
             <translation>Harvest</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6792" />
+            <location filename="../../app/application.py" line="6913" />
             <source>Harvest recorded</source>
             <translation>Harvest recorded</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1816" />
+            <location filename="../../app/application.py" line="1817" />
             <source>Highlight compatible and incompatible plants near the selected plant</source>
             <translation>Highlight compatible and incompatible plants near the selected plant</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6475" />
-            <source>Images (*.png *.jpg *.jpeg *.tiff *.bmp);;All Files (*)</source>
-            <translation>Images (*.png *.jpg *.jpeg *.tiff *.bmp);;All Files (*)</translation>
+            <location filename="../../app/application.py" line="6567" />
+            <source>Images (*.png *.jpg *.jpeg *.tif *.tiff *.bmp);;All Files (*)</source>
+            <translation>Images (*.png *.jpg *.jpeg *.tif *.tiff *.bmp);;All Files (*)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1222" />
+            <source>Images (*.png *.jpg *.jpeg *.tiff *.bmp);;All Files (*)</source>
+            <translation type="vanished">Images (*.png *.jpg *.jpeg *.tiff *.bmp);;All Files (*)</translation>
+        </message>
+        <message>
+            <location filename="../../app/application.py" line="1223" />
             <source>Import &amp;DXF...</source>
             <translation>Import &amp;DXF...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6473" />
+            <location filename="../../app/application.py" line="6565" />
             <source>Import Background Image</source>
             <translation>Import Background Image</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4158" />
+            <location filename="../../app/application.py" line="4213" />
             <source>Import DXF</source>
             <translation>Import DXF</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4185" />
+            <location filename="../../app/application.py" line="4240" />
             <source>Import Error</source>
             <translation>Import Error</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1225" />
+            <location filename="../../app/application.py" line="1226" />
             <source>Import a DXF CAD file onto the canvas</source>
             <translation>Import a DXF CAD file onto the canvas</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1201" />
+            <location filename="../../app/application.py" line="1202" />
             <source>Import a background image (satellite photo, etc.)</source>
             <translation>Import a background image (satellite photo, etc.)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4189" />
+            <location filename="../../app/application.py" line="4246" />
             <source>Imported {n} item(s) from DXF.</source>
             <translation>Imported {n} item(s) from DXF.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6498" />
+            <location filename="../../app/application.py" line="6590" />
             <source>Imported: {path}</source>
             <translation>Imported: {path}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1932" />
+            <location filename="../../app/application.py" line="1933" />
             <source>Insert guild…</source>
             <translation>Insert guild…</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6945" />
+            <location filename="../../app/application.py" line="7066" />
             <source>Journal note added</source>
             <translation>Journal note added</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="5668" />
+            <location filename="../../app/application.py" line="5741" />
             <source>Language Changed</source>
             <translation>Language Changed</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="5669" />
+            <location filename="../../app/application.py" line="5742" />
             <source>Language has been set to {language}.
 
 Please restart the application for the change to take effect.</source>
@@ -6771,22 +6880,22 @@ Please restart the application for the change to take effect.</source>
 Please restart the application for the change to take effect.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7149" />
+            <location filename="../../app/application.py" line="7270" />
             <source>Last spring frost</source>
             <translation>Last spring frost</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7142" />
+            <location filename="../../app/application.py" line="7263" />
             <source>Latitude: {lat}, Longitude: {lon}</source>
             <translation>Latitude: {lat}, Longitude: {lon}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2866" />
+            <location filename="../../app/application.py" line="2867" />
             <source>Layers</source>
             <translation>Layers</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1207" />
+            <location filename="../../app/application.py" line="1208" />
             <source>Load Sa&amp;tellite Background...</source>
             <translation>Load Sa&amp;tellite Background...</translation>
         </message>
@@ -6795,7 +6904,7 @@ Please restart the application for the change to take effect.</translation>
             <translation type="vanished">Loaded satellite background (captured map view, zoom {zoom}) — canvas resized to {w_m:.0f}m x {h_m:.0f}m</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6559" />
+            <location filename="../../app/application.py" line="6680" />
             <source>Loaded satellite background (captured map view, zoom {zoom}) — canvas resized to {w_m} x {h_m}</source>
             <translation>Loaded satellite background (captured map view, zoom {zoom}) — canvas resized to {w_m} x {h_m}</translation>
         </message>
@@ -6804,7 +6913,7 @@ Please restart the application for the change to take effect.</translation>
             <translation type="vanished">Loaded satellite background ({cols}x{rows} tiles, zoom {zoom}) — canvas resized to {w_m:.0f}m x {h_m:.0f}m</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6570" />
+            <location filename="../../app/application.py" line="6691" />
             <source>Loaded satellite background ({cols}x{rows} tiles, zoom {zoom}) — canvas resized to {w_m} x {h_m}</source>
             <translation>Loaded satellite background ({cols}x{rows} tiles, zoom {zoom}) — canvas resized to {w_m} x {h_m}</translation>
         </message>
@@ -6813,23 +6922,23 @@ Please restart the application for the change to take effect.</translation>
             <translation type="vanished">Manage &amp;Seasons...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7236" />
+            <location filename="../../app/application.py" line="7357" />
             <source>New Season Created</source>
             <translation>New Season Created</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1126" />
+            <location filename="../../app/application.py" line="1127" />
             <source>New from example...</source>
             <translation>New from example...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1132" />
-            <location filename="../../app/application.py" line="3896" />
+            <location filename="../../app/application.py" line="1133" />
+            <location filename="../../app/application.py" line="3924" />
             <source>New from template...</source>
             <translation>New from template...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3524" />
+            <location filename="../../app/application.py" line="3530" />
             <source>New project created: {width} x {height}</source>
             <translation>New project created: {width} x {height}</translation>
         </message>
@@ -6838,92 +6947,92 @@ Please restart the application for the change to take effect.</translation>
             <translation type="vanished">New project created: {width}m x {height}m</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4653" />
+            <location filename="../../app/application.py" line="4726" />
             <source>Night — the sun is below the horizon</source>
             <translation>Night — the sun is below the horizon</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4814" />
+            <location filename="../../app/application.py" line="4887" />
             <source>Nitrogen (N)</source>
             <translation>Nitrogen (N)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4102" />
+            <location filename="../../app/application.py" line="4147" />
             <source>No Plants Found</source>
             <translation>No Plants Found</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6708" />
+            <location filename="../../app/application.py" line="6829" />
             <source>No changes</source>
             <translation>No changes</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2113" />
-            <location filename="../../app/application.py" line="7128" />
+            <location filename="../../app/application.py" line="2114" />
+            <location filename="../../app/application.py" line="7249" />
             <source>No location set</source>
             <translation>No location set</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4103" />
+            <location filename="../../app/application.py" line="4148" />
             <source>No plants found in the project. The CSV file will be empty.</source>
             <translation>No plants found in the project. The CSV file will be empty.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3796" />
+            <location filename="../../app/application.py" line="3812" />
             <source>No recent projects</source>
             <translation>No recent projects</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2099" />
-            <location filename="../../app/application.py" line="6414" />
+            <location filename="../../app/application.py" line="2100" />
+            <location filename="../../app/application.py" line="6506" />
             <source>No selection</source>
             <translation>No selection</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4181" />
+            <location filename="../../app/application.py" line="4236" />
             <source>No supported entities found in the selected layers.</source>
             <translation>No supported entities found in the selected layers.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6620" />
+            <location filename="../../app/application.py" line="6741" />
             <source>North orientation set to {angle}°</source>
             <translation>North orientation set to {angle}°</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4180" />
+            <location filename="../../app/application.py" line="4235" />
             <source>Nothing Imported</source>
             <translation>Nothing Imported</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4466" />
+            <location filename="../../app/application.py" line="4539" />
             <source>Nothing to redo</source>
             <translation>Nothing to redo</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4456" />
+            <location filename="../../app/application.py" line="4529" />
             <source>Nothing to undo</source>
             <translation>Nothing to undo</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1637" />
+            <location filename="../../app/application.py" line="1638" />
             <source>O&amp;verlays</source>
             <translation>O&amp;verlays</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1148" />
+            <location filename="../../app/application.py" line="1149" />
             <source>Open &amp;Recent</source>
             <translation>Open &amp;Recent</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3612" />
-            <location filename="../../app/application.py" line="3897" />
-            <location filename="../../app/application.py" line="3919" />
-            <location filename="../../app/application.py" line="3943" />
+            <location filename="../../app/application.py" line="3628" />
+            <location filename="../../app/application.py" line="3925" />
+            <location filename="../../app/application.py" line="3947" />
+            <location filename="../../app/application.py" line="3976" />
             <source>Open Garden Planner (*.ogp);;All Files (*)</source>
             <translation>Open Garden Planner (*.ogp);;All Files (*)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3610" />
+            <location filename="../../app/application.py" line="3626" />
             <source>Open Project</source>
             <translation>Open Project</translation>
         </message>
@@ -6932,17 +7041,17 @@ Please restart the application for the change to take effect.</translation>
             <translation type="vanished">Open a 3D view of the plan with solar lighting</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1143" />
+            <location filename="../../app/application.py" line="1144" />
             <source>Open an existing project</source>
             <translation>Open an existing project</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3715" />
+            <location filename="../../app/application.py" line="3731" />
             <source>Opened as an untitled copy: {name}</source>
             <translation>Opened as an untitled copy: {name}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3717" />
+            <location filename="../../app/application.py" line="3733" />
             <source>Opened: {name}</source>
             <translation>Opened: {name}</translation>
         </message>
@@ -6951,47 +7060,47 @@ Please restart the application for the change to take effect.</translation>
             <translation type="vanished">Opened: {path}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4812" />
+            <location filename="../../app/application.py" line="4885" />
             <source>Overall</source>
             <translation>Overall</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1862" />
+            <location filename="../../app/application.py" line="1863" />
             <source>Overlay ghosted plant positions from the previous season</source>
             <translation>Overlay ghosted plant positions from the previous season</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7286" />
+            <location filename="../../app/application.py" line="7407" />
             <source>Overlay {year} season plants (ghosted)</source>
             <translation>Overlay {year} season plants (ghosted)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4244" />
+            <location filename="../../app/application.py" line="4309" />
             <source>PDF Files (*.pdf);;All Files (*)</source>
             <translation>PDF Files (*.pdf);;All Files (*)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4009" />
+            <location filename="../../app/application.py" line="4042" />
             <source>PNG Image (*.png);;All Files (*)</source>
             <translation>PNG Image (*.png);;All Files (*)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1372" />
+            <location filename="../../app/application.py" line="1373" />
             <source>Paste objects from clipboard</source>
             <translation>Paste objects from clipboard</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6751" />
+            <location filename="../../app/application.py" line="6872" />
             <source>Pest/disease log recorded</source>
             <translation>Pest/disease log recorded</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4815" />
+            <location filename="../../app/application.py" line="4888" />
             <source>Phosphorus (P)</source>
             <translation>Phosphorus (P)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6028" />
+            <location filename="../../app/application.py" line="6101" />
             <source>Pick an area on Google Maps and load it as a true-to-scale satellite background</source>
             <translation>Pick an area on Google Maps and load it as a true-to-scale satellite background</translation>
         </message>
@@ -7001,92 +7110,92 @@ Please restart the application for the change to take effect.</translation>
             <translation>Plan-wide default</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2932" />
+            <location filename="../../app/application.py" line="2933" />
             <source>Plant Details</source>
             <translation>Plant Details</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2916" />
+            <location filename="../../app/application.py" line="2917" />
             <source>Plant Lists</source>
             <translation>Plant Lists</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2591" />
+            <location filename="../../app/application.py" line="2592" />
             <source>Planting Calendar</source>
             <translation>Planting Calendar</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1243" />
+            <location filename="../../app/application.py" line="1244" />
             <source>Point true north on the plan without rotating the drawing</source>
             <translation>Point true north on the plan without rotating the drawing</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4816" />
+            <location filename="../../app/application.py" line="4889" />
             <source>Potassium (K)</source>
             <translation>Potassium (K)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1596" />
+            <location filename="../../app/application.py" line="1597" />
             <source>Pr&amp;eferences...</source>
             <translation>Pr&amp;eferences...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4148" />
+            <location filename="../../app/application.py" line="4201" />
             <source>Print Error</source>
             <translation>Print Error</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1304" />
+            <location filename="../../app/application.py" line="1305" />
             <source>Print the garden plan</source>
             <translation>Print the garden plan</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2828" />
+            <location filename="../../app/application.py" line="2829" />
             <source>Properties</source>
             <translation>Properties</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2141" />
+            <location filename="../../app/application.py" line="2142" />
             <source>Ready</source>
             <translation>Ready</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3849" />
+            <location filename="../../app/application.py" line="3865" />
             <source>Recent projects list cleared</source>
             <translation>Recent projects list cleared</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3230" />
+            <location filename="../../app/application.py" line="3231" />
             <source>Recover Auto-Save</source>
             <translation>Recover Auto-Save</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3282" />
+            <location filename="../../app/application.py" line="3283" />
             <source>Recovered from auto-save. Remember to save your work!</source>
             <translation>Recovered from auto-save. Remember to save your work!</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3285" />
+            <location filename="../../app/application.py" line="3286" />
             <source>Recovery Complete</source>
             <translation>Recovery Complete</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3294" />
+            <location filename="../../app/application.py" line="3295" />
             <source>Recovery Failed</source>
             <translation>Recovery Failed</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1332" />
+            <location filename="../../app/application.py" line="1333" />
             <source>Redo the last undone action</source>
             <translation>Redo the last undone action</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4464" />
+            <location filename="../../app/application.py" line="4537" />
             <source>Redo: {desc}</source>
             <translation>Redo: {desc}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2044" />
+            <location filename="../../app/application.py" line="2045" />
             <source>Register this plan's MCP server with your AI assistant</source>
             <translation>Register this plan's MCP server with your AI assistant</translation>
         </message>
@@ -7095,12 +7204,12 @@ Please restart the application for the change to take effect.</translation>
             <translation type="vanished">Remove soil test</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1558" />
+            <location filename="../../app/application.py" line="1559" />
             <source>Resize the canvas dimensions</source>
             <translation>Resize the canvas dimensions</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2004" />
+            <location filename="../../app/application.py" line="2005" />
             <source>S&amp;hopping List…</source>
             <translation>S&amp;hopping List…</translation>
         </message>
@@ -7113,64 +7222,64 @@ Please restart the application for the change to take effect.</translation>
             <translation type="vanished">S&amp;un &amp;&amp; Shade Simulation</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4045" />
+            <location filename="../../app/application.py" line="4084" />
             <source>SVG Vector (*.svg);;All Files (*)</source>
             <translation>SVG Vector (*.svg);;All Files (*)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6547" />
+            <location filename="../../app/application.py" line="6668" />
             <source>Satellite background</source>
             <translation>Satellite background</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1165" />
+            <location filename="../../app/application.py" line="1166" />
             <source>Save &amp;As...</source>
             <translation>Save &amp;As...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3941" />
+            <location filename="../../app/application.py" line="3974" />
             <source>Save Project As</source>
             <translation>Save Project As</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1173" />
-            <location filename="../../app/application.py" line="3912" />
-            <location filename="../../app/application.py" line="3917" />
+            <location filename="../../app/application.py" line="1174" />
+            <location filename="../../app/application.py" line="3940" />
+            <location filename="../../app/application.py" line="3945" />
             <source>Save as template...</source>
             <translation>Save as template...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1159" />
+            <location filename="../../app/application.py" line="1160" />
             <source>Save the current project</source>
             <translation>Save the current project</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1168" />
+            <location filename="../../app/application.py" line="1169" />
             <source>Save the project with a new name</source>
             <translation>Save the project with a new name</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3969" />
+            <location filename="../../app/application.py" line="4002" />
             <source>Saved: {path}</source>
             <translation>Saved: {path}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3984" />
+            <location filename="../../app/application.py" line="4017" />
             <source>Saved: {path}. The plan now follows your own date and time, no longer the example's.</source>
             <translation>Saved: {path}. The plan now follows your own date and time, no longer the example's.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1944" />
+            <location filename="../../app/application.py" line="1945" />
             <source>Search for plant species in online databases</source>
             <translation>Search for plant species in online databases</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2119" />
+            <location filename="../../app/application.py" line="2120" />
             <source>Season</source>
             <translation>Season</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7237" />
+            <location filename="../../app/application.py" line="7358" />
             <source>Season {year} has been created.
 
 Open the new season now?</source>
@@ -7179,135 +7288,135 @@ Open the new season now?</source>
 Open the new season now?</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7180" />
+            <location filename="../../app/application.py" line="7301" />
             <source>Season {year} — use File &gt; Manage Seasons to manage seasons</source>
             <translation>Season {year} — use File &gt; Manage Seasons to manage seasons</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7178" />
+            <location filename="../../app/application.py" line="7299" />
             <source>Season: {year}</source>
             <translation>Season: {year}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2121" />
-            <location filename="../../app/application.py" line="7173" />
+            <location filename="../../app/application.py" line="2122" />
+            <location filename="../../app/application.py" line="7294" />
             <source>Season: —</source>
             <translation>Season: —</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2597" />
+            <location filename="../../app/application.py" line="2598" />
             <source>Seed Inventory</source>
             <translation>Seed Inventory</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2106" />
-            <location filename="../../app/application.py" line="2759" />
+            <location filename="../../app/application.py" line="2107" />
+            <location filename="../../app/application.py" line="2760" />
             <source>Select</source>
             <translation>Select</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1398" />
+            <location filename="../../app/application.py" line="1399" />
             <source>Select &amp;All</source>
             <translation>Select &amp;All</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6132" />
-            <location filename="../../app/application.py" line="6171" />
+            <location filename="../../app/application.py" line="6208" />
+            <location filename="../../app/application.py" line="6222" />
             <source>Select a plant object (tree, shrub, or perennial) to assign species data</source>
             <translation>Select a plant object (tree, shrub, or perennial) to assign species data</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1400" />
+            <location filename="../../app/application.py" line="1401" />
             <source>Select all objects</source>
             <translation>Select all objects</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4497" />
+            <location filename="../../app/application.py" line="4570" />
             <source>Selected {count} object(s)</source>
             <translation>Selected {count} object(s)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2097" />
+            <location filename="../../app/application.py" line="2098" />
             <source>Selection</source>
             <translation>Selection</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1524" />
+            <location filename="../../app/application.py" line="1525" />
             <source>Send Back&amp;ward</source>
             <translation>Send Back&amp;ward</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1531" />
+            <location filename="../../app/application.py" line="1532" />
             <source>Send the selected objects one step backward</source>
             <translation>Send the selected objects one step backward</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1544" />
+            <location filename="../../app/application.py" line="1545" />
             <source>Send the selected objects to the back of their layer</source>
             <translation>Send the selected objects to the back of their layer</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1537" />
+            <location filename="../../app/application.py" line="1538" />
             <source>Send to &amp;Back</source>
             <translation>Send to &amp;Back</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1236" />
+            <location filename="../../app/application.py" line="1237" />
             <source>Set GPS coordinates and frost dates for planting calendar</source>
             <translation>Set GPS coordinates and frost dates for planting calendar</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1231" />
+            <location filename="../../app/application.py" line="1232" />
             <source>Set Garden &amp;Location...</source>
             <translation>Set Garden &amp;Location...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1241" />
+            <location filename="../../app/application.py" line="1242" />
             <source>Set North Orientation...</source>
             <translation>Set North Orientation...</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6033" />
+            <location filename="../../app/application.py" line="6106" />
             <source>Set a Google Maps API key in Preferences or OGP_GOOGLE_MAPS_KEY in your .env file to enable satellite background loading</source>
             <translation>Set a Google Maps API key in Preferences or OGP_GOOGLE_MAPS_KEY in your .env file to enable satellite background loading</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6511" />
+            <location filename="../../app/application.py" line="6625" />
             <source>Set a Google Maps API key in Preferences or OGP_GOOGLE_MAPS_KEY in your .env file to enable satellite background loading.</source>
             <translation>Set a Google Maps API key in Preferences or OGP_GOOGLE_MAPS_KEY in your .env file to enable satellite background loading.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1980" />
+            <location filename="../../app/application.py" line="1981" />
             <source>Set a project-wide soil test used when individual beds have none</source>
             <translation>Set a project-wide soil test used when individual beds have none</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4649" />
+            <location filename="../../app/application.py" line="4722" />
             <source>Set garden location first: File → Set Garden Location…</source>
             <translation>Set garden location first: File → Set Garden Location…</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1784" />
+            <location filename="../../app/application.py" line="1785" />
             <source>Show &amp;Constraints</source>
             <translation>Show &amp;Constraints</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1641" />
+            <location filename="../../app/application.py" line="1642" />
             <source>Show &amp;Grid</source>
             <translation>Show &amp;Grid</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1802" />
+            <location filename="../../app/application.py" line="1803" />
             <source>Show &amp;Guide Lines</source>
             <translation>Show &amp;Guide Lines</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1775" />
+            <location filename="../../app/application.py" line="1776" />
             <source>Show &amp;Labels</source>
             <translation>Show &amp;Labels</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1846" />
+            <location filename="../../app/application.py" line="1847" />
             <source>Show &amp;Minimap</source>
             <translation>Show &amp;Minimap</translation>
         </message>
@@ -7320,47 +7429,47 @@ Open the new season now?</translation>
             <translation type="vanished">Show &amp;Shadows</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1793" />
+            <location filename="../../app/application.py" line="1794" />
             <source>Show C&amp;onstruction Geometry</source>
             <translation>Show C&amp;onstruction Geometry</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1812" />
+            <location filename="../../app/application.py" line="1813" />
             <source>Show Companion &amp;Warnings</source>
             <translation>Show Companion &amp;Warnings</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1857" />
+            <location filename="../../app/application.py" line="1858" />
             <source>Show P&amp;revious Season Overlay</source>
             <translation>Show P&amp;revious Season Overlay</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1823" />
+            <location filename="../../app/application.py" line="1824" />
             <source>Show S&amp;pacing Circles</source>
             <translation>Show S&amp;pacing Circles</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1766" />
+            <location filename="../../app/application.py" line="1767" />
             <source>Show Scale &amp;Bar</source>
             <translation>Show Scale &amp;Bar</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1850" />
+            <location filename="../../app/application.py" line="1851" />
             <source>Show a minimap overview for quick navigation</source>
             <translation>Show a minimap overview for quick navigation</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2036" />
+            <location filename="../../app/application.py" line="2037" />
             <source>Show keyboard shortcuts reference</source>
             <translation>Show keyboard shortcuts reference</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1827" />
+            <location filename="../../app/application.py" line="1828" />
             <source>Show recommended spacing zones around plants</source>
             <translation>Show recommended spacing zones around plants</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1759" />
+            <location filename="../../app/application.py" line="1760" />
             <source>Show the garden in 3D beside the plan, lit by the simulated sun</source>
             <translation>Show the garden in 3D beside the plan, lit by the simulated sun</translation>
         </message>
@@ -7369,82 +7478,82 @@ Open the new season now?</translation>
             <translation type="vanished">Simulate solar shadows for a chosen date and time of day</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4192" />
+            <location filename="../../app/application.py" line="4249" />
             <source>Skipped {k} unsupported entity/entities ({types}).</source>
             <translation>Skipped {k} unsupported entity/entities ({types}).</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1709" />
+            <location filename="../../app/application.py" line="1710" />
             <source>Snap &amp;Perpendicular</source>
             <translation>Snap &amp;Perpendicular</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1727" />
+            <location filename="../../app/application.py" line="1728" />
             <source>Snap &amp;Tangent</source>
             <translation>Snap &amp;Tangent</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1680" />
+            <location filename="../../app/application.py" line="1681" />
             <source>Snap to &amp;Intersections</source>
             <translation>Snap to &amp;Intersections</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1668" />
+            <location filename="../../app/application.py" line="1669" />
             <source>Snap to &amp;Midpoints</source>
             <translation>Snap to &amp;Midpoints</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1695" />
+            <location filename="../../app/application.py" line="1696" />
             <source>Snap to &amp;Nearest Point</source>
             <translation>Snap to &amp;Nearest Point</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1659" />
+            <location filename="../../app/application.py" line="1660" />
             <source>Snap to &amp;Objects</source>
             <translation>Snap to &amp;Objects</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1834" />
+            <location filename="../../app/application.py" line="1835" />
             <source>Soil &amp;Health Overlay</source>
             <translation>Soil &amp;Health Overlay</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4807" />
+            <location filename="../../app/application.py" line="4880" />
             <source>Soil Health Overlay</source>
             <translation>Soil Health Overlay</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4804" />
+            <location filename="../../app/application.py" line="4877" />
             <source>Soil Overlay</source>
             <translation>Soil Overlay</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4808" />
+            <location filename="../../app/application.py" line="4881" />
             <source>Soil parameter:</source>
             <translation>Soil parameter:</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6713" />
+            <location filename="../../app/application.py" line="6834" />
             <source>Soil test recorded</source>
             <translation>Soil test recorded</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6834" />
+            <location filename="../../app/application.py" line="6955" />
             <source>Succession plan saved</source>
             <translation>Succession plan saved</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2129" />
+            <location filename="../../app/application.py" line="2130" />
             <source>Sun &amp; shade simulation</source>
             <translation>Sun &amp; shade simulation</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2607" />
+            <location filename="../../app/application.py" line="2608" />
             <source>Tasks</source>
             <translation>Tasks</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3905" />
+            <location filename="../../app/application.py" line="3933" />
             <source>Templates remove location, journal notes and pins, harvest and pest logs, soil tests, season links and year, crop history, seed inventory, propagation overrides, manual tasks and task states, shopping data and amendment preferences, background images, photos and absolute paths. Geometry, species, layers, guilds, constraints and succession plans stay. Review names and free-form text before sharing.</source>
             <translation>Templates remove location, journal notes and pins, harvest and pest logs, soil tests, season links and year, crop history, seed inventory, propagation overrides, manual tasks and task states, shopping data and amendment preferences, background images, photos and absolute paths. Geometry, species, layers, guilds, constraints and succession plans stay. Review names and free-form text before sharing.</translation>
         </message>
@@ -7457,83 +7566,93 @@ Details: {error}</source>
 Details: {error}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6913" />
+            <location filename="../../app/application.py" line="7034" />
             <source>The active layer is locked; unlock it to add a journal note</source>
             <translation>The active layer is locked; unlock it to add a journal note</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3645" />
+            <location filename="../../app/application.py" line="3661" />
             <source>The canvas dimension at {field} must be between 50 and 100000 cm.</source>
             <translation>The canvas dimension at {field} must be between 50 and 100000 cm.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6548" />
+            <location filename="../../app/application.py" line="6603" />
+            <source>The fetched picture is larger than a plan's canvas can be; nothing changed. Choose a smaller area.</source>
+            <translation>The fetched picture is larger than a plan's canvas can be; nothing changed. Choose a smaller area.</translation>
+        </message>
+        <message>
+            <location filename="../../app/application.py" line="6599" />
             <source>The fetched satellite picture could not be loaded; nothing changed.</source>
             <translation>The fetched satellite picture could not be loaded; nothing changed.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6941" />
+            <location filename="../../app/application.py" line="6170" />
+            <source>The guild was not inserted; the plan changed meanwhile</source>
+            <translation>The guild was not inserted; the plan changed meanwhile</translation>
+        </message>
+        <message>
+            <location filename="../../app/application.py" line="7062" />
             <source>The journal note could not be added; nothing changed</source>
             <translation>The journal note could not be added; nothing changed</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6976" />
+            <location filename="../../app/application.py" line="7097" />
             <source>The journal note could not be saved; nothing changed</source>
             <translation>The journal note could not be saved; nothing changed</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3644" />
+            <location filename="../../app/application.py" line="3660" />
             <source>The plan contains an invalid or non-finite number at {field}.</source>
             <translation>The plan contains an invalid or non-finite number at {field}.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3647" />
+            <location filename="../../app/application.py" line="3663" />
             <source>The plan uses an unsupported group transform at {field}.</source>
             <translation>The plan uses an unsupported group transform at {field}.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3646" />
+            <location filename="../../app/application.py" line="3662" />
             <source>The plan value at {field} must be positive.</source>
             <translation>The plan value at {field} must be positive.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6174" />
+            <location filename="../../app/application.py" line="6226" />
             <source>The plant already has this species data</source>
             <translation>The plant already has this species data</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6175" />
-            <location filename="../../app/application.py" line="6176" />
+            <location filename="../../app/application.py" line="6227" />
+            <location filename="../../app/application.py" line="6228" />
             <source>The species record is incomplete</source>
             <translation>The species record is incomplete</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="5632" />
+            <location filename="../../app/application.py" line="5705" />
             <source>Theme changed to {theme}</source>
             <translation>Theme changed to {theme}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7002" />
+            <location filename="../../app/application.py" line="7123" />
             <source>This journal pin is on a locked layer; unlock the layer first</source>
             <translation>This journal pin is on a locked layer; unlock the layer first</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7000" />
+            <location filename="../../app/application.py" line="7121" />
             <source>This journal pin is part of a group; ungroup it first</source>
             <translation>This journal pin is part of a group; ungroup it first</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1839" />
+            <location filename="../../app/application.py" line="1840" />
             <source>Tint beds by soil-health rating (excluded from exports)</source>
             <translation>Tint beds by soil-health rating (excluded from exports)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1787" />
+            <location filename="../../app/application.py" line="1788" />
             <source>Toggle constraint dimension lines on the canvas</source>
             <translation>Toggle constraint dimension lines on the canvas</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1796" />
+            <location filename="../../app/application.py" line="1797" />
             <source>Toggle construction geometry visibility (excluded from exports)</source>
             <translation>Toggle construction geometry visibility (excluded from exports)</translation>
         </message>
@@ -7542,122 +7661,122 @@ Details: {error}</translation>
             <translation type="vanished">Toggle drop shadows on objects</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1875" />
+            <location filename="../../app/application.py" line="1876" />
             <source>Toggle fullscreen preview mode (hides all UI)</source>
             <translation>Toggle fullscreen preview mode (hides all UI)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1645" />
+            <location filename="../../app/application.py" line="1646" />
             <source>Toggle grid visibility</source>
             <translation>Toggle grid visibility</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1778" />
+            <location filename="../../app/application.py" line="1779" />
             <source>Toggle object labels on the canvas</source>
             <translation>Toggle object labels on the canvas</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1806" />
+            <location filename="../../app/application.py" line="1807" />
             <source>Toggle ruler and guide lines (drag from ruler to create)</source>
             <translation>Toggle ruler and guide lines (drag from ruler to create)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1654" />
+            <location filename="../../app/application.py" line="1655" />
             <source>Toggle snap to grid</source>
             <translation>Toggle snap to grid</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1685" />
+            <location filename="../../app/application.py" line="1686" />
             <source>Toggle snap to intersections of straight edges</source>
             <translation>Toggle snap to intersections of straight edges</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1662" />
+            <location filename="../../app/application.py" line="1663" />
             <source>Toggle snap to object edges and centers</source>
             <translation>Toggle snap to object edges and centers</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1699" />
+            <location filename="../../app/application.py" line="1700" />
             <source>Toggle snap to the closest point on any visible edge or curve</source>
             <translation>Toggle snap to the closest point on any visible edge or curve</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1672" />
+            <location filename="../../app/application.py" line="1673" />
             <source>Toggle snap to the midpoint of any straight edge</source>
             <translation>Toggle snap to the midpoint of any straight edge</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1714" />
+            <location filename="../../app/application.py" line="1715" />
             <source>Toggle snap to the perpendicular foot from the last drawn point onto the nearest edge</source>
             <translation>Toggle snap to the perpendicular foot from the last drawn point onto the nearest edge</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1731" />
+            <location filename="../../app/application.py" line="1732" />
             <source>Toggle snap to the tangent point on a circle or arc from the last drawn point</source>
             <translation>Toggle snap to the tangent point on a circle or arc from the last drawn point</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1769" />
+            <location filename="../../app/application.py" line="1770" />
             <source>Toggle the scale bar overlay on the canvas</source>
             <translation>Toggle the scale bar overlay on the canvas</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1745" />
+            <location filename="../../app/application.py" line="1746" />
             <source>Toggle typed distance/angle input next to the cursor and in the status bar</source>
             <translation>Toggle typed distance/angle input next to the cursor and in the status bar</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2201" />
+            <location filename="../../app/application.py" line="2202" />
             <source>Typed coordinate input</source>
             <translation>Typed coordinate input</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1323" />
+            <location filename="../../app/application.py" line="1324" />
             <source>Undo the last action</source>
             <translation>Undo the last action</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4454" />
+            <location filename="../../app/application.py" line="4527" />
             <source>Undo: {desc}</source>
             <translation>Undo: {desc}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4321" />
+            <location filename="../../app/application.py" line="4394" />
             <source>Unsaved Changes</source>
             <translation>Unsaved Changes</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6182" />
+            <location filename="../../app/application.py" line="6274" />
             <source>Updated plant with species: {name}</source>
             <translation>Updated plant with species: {name}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1897" />
+            <location filename="../../app/application.py" line="1898" />
             <source>Use dark color scheme</source>
             <translation>Use dark color scheme</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1890" />
+            <location filename="../../app/application.py" line="1891" />
             <source>Use light color scheme</source>
             <translation>Use light color scheme</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1997" />
+            <location filename="../../app/application.py" line="1998" />
             <source>View amendment recommendations for deficient beds</source>
             <translation>View amendment recommendations for deficient beds</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1952" />
+            <location filename="../../app/application.py" line="1953" />
             <source>View, edit, and delete your custom plant species</source>
             <translation>View, edit, and delete your custom plant species</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3707" />
+            <location filename="../../app/application.py" line="3723" />
             <source>Warning: {count} camera tour(s) could not be read and were skipped.</source>
             <translation>Warning: {count} camera tour(s) could not be read and were skipped.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3703" />
+            <location filename="../../app/application.py" line="3719" />
             <source>Warning: {count} unrecognized item(s) could not be loaded and were skipped.</source>
             <translation>Warning: {count} unrecognized item(s) could not be loaded and were skipped.</translation>
         </message>
@@ -7666,7 +7785,7 @@ Details: {error}</translation>
             <translation type="vanished">X: 0.00 cm  Y: 0.00 cm</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6394" />
+            <location filename="../../app/application.py" line="6486" />
             <source>X: {x}  Y: {y}</source>
             <translation>X: {x}  Y: {y}</translation>
         </message>
@@ -7675,7 +7794,7 @@ Details: {error}</translation>
             <translation type="vanished">X: {x} cm  Y: {y} cm</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3286" />
+            <location filename="../../app/application.py" line="3287" />
             <source>Your work has been recovered from the auto-save file.
 
 Please save your project to a permanent location.</source>
@@ -7684,68 +7803,68 @@ Please save your project to a permanent location.</source>
 Please save your project to a permanent location.</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7145" />
+            <location filename="../../app/application.py" line="7266" />
             <source>Zone</source>
             <translation>Zone</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1606" />
+            <location filename="../../app/application.py" line="1607" />
             <source>Zoom &amp;In</source>
             <translation>Zoom &amp;In</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1614" />
+            <location filename="../../app/application.py" line="1615" />
             <source>Zoom &amp;Out</source>
             <translation>Zoom &amp;Out</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1608" />
+            <location filename="../../app/application.py" line="1609" />
             <source>Zoom in on the canvas</source>
             <translation>Zoom in on the canvas</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2090" />
+            <location filename="../../app/application.py" line="2091" />
             <source>Zoom level</source>
             <translation>Zoom level</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1616" />
+            <location filename="../../app/application.py" line="1617" />
             <source>Zoom out on the canvas</source>
             <translation>Zoom out on the canvas</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7355" />
+            <location filename="../../app/application.py" line="7476" />
             <source>frost alert</source>
             <translation>frost alert</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="7355" />
+            <location filename="../../app/application.py" line="7476" />
             <source>frost alerts</source>
             <translation>frost alerts</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="4813" />
+            <location filename="../../app/application.py" line="4886" />
             <source>pH</source>
             <translation>pH</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6457" />
-            <location filename="../../app/application.py" line="6459" />
+            <location filename="../../app/application.py" line="6549" />
+            <location filename="../../app/application.py" line="6551" />
             <source>{count} objects selected</source>
             <translation>{count} objects selected</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="6452" />
+            <location filename="../../app/application.py" line="6544" />
             <source>{count} objects | Total Area: {area} | Total Perimeter: {perimeter}</source>
             <translation>{count} objects | Total Area: {area} | Total Perimeter: {perimeter}</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="3816" />
+            <location filename="../../app/application.py" line="3832" />
             <source>{name} (not found)</source>
             <translation>{name} (not found)</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="1582" />
+            <location filename="../../app/application.py" line="1583" />
             <source>{n} minute(s)</source>
             <translation>{n} minute(s)</translation>
         </message>
@@ -8085,6 +8204,11 @@ Please save your project to a permanent location.</translation>
     <context>
         <name>GuildTemplateEditor</name>
         <message>
+            <location filename="../../ui/dialogs/guild_template_editor.py" line="202" />
+            <source>A bundled template cannot be changed; save it under a new ID.</source>
+            <translation>A bundled template cannot be changed; save it under a new ID.</translation>
+        </message>
+        <message>
             <location filename="../../ui/dialogs/guild_template_editor.py" line="116" />
             <source>Add role</source>
             <translation>Add role</translation>
@@ -8105,7 +8229,7 @@ Please save your project to a permanent location.</translation>
             <translation>Bundled template is read-only. Use Duplicate to create a user template.</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/guild_template_editor.py" line="194" />
+            <location filename="../../ui/dialogs/guild_template_editor.py" line="199" />
             <source>Centre species is unresolved</source>
             <translation>Centre species is unresolved</translation>
         </message>
@@ -8115,7 +8239,7 @@ Please save your project to a permanent location.</translation>
             <translation>Centre:</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/guild_template_editor.py" line="192" />
+            <location filename="../../ui/dialogs/guild_template_editor.py" line="198" />
             <source>Choose a new ID; this template already exists.</source>
             <translation>Choose a new ID; this template already exists.</translation>
         </message>
@@ -8195,9 +8319,20 @@ Please save your project to a permanent location.</translation>
             <translation>Suggested species (keys, ordered)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/guild_template_editor.py" line="216" />
+            <location filename="../../ui/dialogs/guild_template_editor.py" line="225" />
+            <location filename="../../ui/dialogs/guild_template_editor.py" line="232" />
             <source>Template could not be saved: {error}</source>
             <translation>Template could not be saved: {error}</translation>
+        </message>
+        <message>
+            <location filename="../../ui/dialogs/guild_template_editor.py" line="207" />
+            <source>The template file could not be written.</source>
+            <translation>The template file could not be written.</translation>
+        </message>
+        <message>
+            <location filename="../../ui/dialogs/guild_template_editor.py" line="206" />
+            <source>The template is not valid.</source>
+            <translation>The template is not valid.</translation>
         </message>
         <message>
             <location filename="../../ui/dialogs/guild_template_editor.py" line="171" />
@@ -8273,12 +8408,12 @@ Please save your project to a permanent location.</translation>
     <context>
         <name>HarvestJournal</name>
         <message>
-            <location filename="../../core/commands.py" line="5024" />
+            <location filename="../../core/commands.py" line="5053" />
             <source>Harvested {qty} {unit}</source>
             <translation>Harvested {qty} {unit}</translation>
         </message>
         <message>
-            <location filename="../../core/commands.py" line="5021" />
+            <location filename="../../core/commands.py" line="5050" />
             <source>Harvested {qty} {unit} of {name}</source>
             <translation>Harvested {qty} {unit} of {name}</translation>
         </message>
@@ -10776,67 +10911,72 @@ You can capture the satellite view directly from the map below instead.</transla
     <context>
         <name>PlanSetup</name>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="524" />
+            <location filename="../../ui/operations/plan_setup.py" line="555" />
             <source>A season needs its own file; choose a different name</source>
             <translation>A season needs its own file; choose a different name</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="520" />
+            <location filename="../../ui/operations/plan_setup.py" line="551" />
             <source>Distance must be positive</source>
             <translation>Distance must be positive</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="523" />
+            <location filename="../../ui/operations/plan_setup.py" line="554" />
             <source>Pick two different points</source>
             <translation>Pick two different points</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="518" />
+            <location filename="../../ui/operations/plan_setup.py" line="549" />
             <source>That is not a file</source>
             <translation>That is not a file</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="511" />
+            <location filename="../../ui/operations/plan_setup.py" line="542" />
             <source>The canvas size must be between {low} and {high}</source>
             <translation>The canvas size must be between {low} and {high}</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="517" />
+            <location filename="../../ui/operations/plan_setup.py" line="548" />
             <source>The file no longer exists</source>
             <translation>The file no longer exists</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="527" />
+            <location filename="../../ui/operations/plan_setup.py" line="558" />
             <source>The folder does not exist</source>
             <translation>The folder does not exist</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="519" />
+            <location filename="../../ui/operations/plan_setup.py" line="550" />
             <source>The image could not be loaded</source>
             <translation>The image could not be loaded</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="522" />
+            <location filename="../../ui/operations/plan_setup.py" line="553" />
             <source>The image is no longer in the plan</source>
             <translation>The image is no longer in the plan</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="528" />
+            <location filename="../../ui/operations/plan_setup.py" line="559" />
             <source>The season file could not be written</source>
             <translation>The season file could not be written</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="529" />
+            <location filename="../../ui/operations/plan_setup.py" line="560" />
             <source>The season year must be between {low} and {high}</source>
             <translation>The season year must be between {low} and {high}</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="521" />
+            <location filename="../../ui/operations/plan_setup.py" line="552" />
             <source>The value is not a usable number</source>
             <translation>The value is not a usable number</translation>
         </message>
         <message>
-            <location filename="../../ui/operations/plan_setup.py" line="514" />
+            <location filename="../../ui/operations/plan_setup.py" line="563" />
+            <source>This plan is, or already links, a season of that year in another file</source>
+            <translation>This plan is, or already links, a season of that year in another file</translation>
+        </message>
+        <message>
+            <location filename="../../ui/operations/plan_setup.py" line="545" />
             <source>Use a PNG, JPG, TIFF or BMP image</source>
             <translation>Use a PNG, JPG, TIFF or BMP image</translation>
         </message>
@@ -10892,18 +11032,18 @@ You can capture the satellite view directly from the map below instead.</transla
             <translation>({years}y)</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="909" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="908" />
             <source>+ Add Field</source>
             <translation>+ Add Field</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="910" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="909" />
             <source>Add a custom metadata field</source>
             <translation>Add a custom metadata field</translation>
         </message>
         <message>
             <location filename="../../ui/panels/plant_database_panel.py" line="2388" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="445" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="444" />
             <source>Add to Favorites</source>
             <translation>Add to Favorites</translation>
         </message>
@@ -10941,7 +11081,7 @@ You can capture the satellite view directly from the map below instead.</transla
             <translation>Choose dates between {min} and {max}. Removal must be after planting.</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="884" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="883" />
             <source>Clear</source>
             <translation>Clear</translation>
         </message>
@@ -10951,27 +11091,27 @@ You can capture the satellite view directly from the map below instead.</transla
             <translation>Cold stratification</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="593" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="592" />
             <source>Common Name:</source>
             <translation>Common Name:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="491" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="490" />
             <source>Create Custom</source>
             <translation>Create Custom</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="492" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="491" />
             <source>Create a custom plant species entry</source>
             <translation>Create a custom plant species entry</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="734" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="733" />
             <source>Current Height:</source>
             <translation>Current Height:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="745" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="744" />
             <source>Current Spread:</source>
             <translation>Current Spread:</translation>
         </message>
@@ -10986,12 +11126,12 @@ You can capture the satellite view directly from the map below instead.</transla
             <translation>Custom Species</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="914" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="913" />
             <source>Custom:</source>
             <translation>Custom:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="628" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="627" />
             <source>Cycle:</source>
             <translation>Cycle:</translation>
         </message>
@@ -11016,47 +11156,47 @@ You can capture the satellite view directly from the map below instead.</transla
             <translation>Data: {source} · free for personal/commercial use</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="638" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="637" />
             <source>Dioecious Female (♀ only)</source>
             <translation>Dioecious Female (♀ only)</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="637" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="636" />
             <source>Dioecious Male (♂ only)</source>
             <translation>Dioecious Male (♂ only)</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="759" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="758" />
             <source>Edible Parts:</source>
             <translation>Edible Parts:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="752" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="751" />
             <source>Edible:</source>
             <translation>Edible:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="590" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="589" />
             <source>Enter common name...</source>
             <translation>Enter common name...</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="604" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="603" />
             <source>Enter plant family...</source>
             <translation>Enter plant family...</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="597" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="596" />
             <source>Enter scientific name...</source>
             <translation>Enter scientific name...</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="611" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="610" />
             <source>Enter variety or cultivar...</source>
             <translation>Enter variety or cultivar...</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="607" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="606" />
             <source>Family:</source>
             <translation>Family:</translation>
         </message>
@@ -11066,32 +11206,32 @@ You can capture the satellite view directly from the map below instead.</transla
             <translation>Field name</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="942" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="941" />
             <source>Fixer</source>
             <translation>Fixer</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="849" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="848" />
             <source>Fixer (legume)</source>
             <translation>Fixer (legume)</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="647" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="646" />
             <source>Flower Type:</source>
             <translation>Flower Type:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="569" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="568" />
             <source>Food-forest layer:</source>
             <translation>Food-forest layer:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="674" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="673" />
             <source>Full Shade</source>
             <translation>Full Shade</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="671" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="670" />
             <source>Full Sun</source>
             <translation>Full Sun</translation>
         </message>
@@ -11101,28 +11241,28 @@ You can capture the satellite view directly from the map below instead.</transla
             <translation>Germination: %1 days</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="584" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="583" />
             <source>Guild:</source>
             <translation>Guild:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="795" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="794" />
             <source>Hardiness:</source>
             <translation>Hardiness:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="846" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="845" />
             <source>Heavy feeder</source>
             <translation>Heavy feeder</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="635" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="634" />
             <source>Hermaphrodite (perfect flowers)</source>
             <translation>Hermaphrodite (perfect flowers)</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="689" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="939" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="688" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="938" />
             <source>High</source>
             <translation>High</translation>
         </message>
@@ -11137,7 +11277,7 @@ You can capture the satellite view directly from the map below instead.</transla
             <translation>Invalid role</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="838" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="837" />
             <source>K demand:</source>
             <translation>K demand:</translation>
         </message>
@@ -11147,61 +11287,61 @@ You can capture the satellite view directly from the map below instead.</transla
             <translation>Keep custom values</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="848" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="847" />
             <source>Light feeder</source>
             <translation>Light feeder</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="497" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="496" />
             <source>Load Custom</source>
             <translation>Load Custom</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="498" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="497" />
             <source>Load a plant from your custom library</source>
             <translation>Load a plant from your custom library</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="687" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="941" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="686" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="940" />
             <source>Low</source>
             <translation>Low</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="712" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="711" />
             <source>Max Height:</source>
             <translation>Max Height:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="723" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="722" />
             <source>Max Spread:</source>
             <translation>Max Spread:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="782" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="816" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="781" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="815" />
             <source>Max:</source>
             <translation>Max:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="688" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="940" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="687" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="939" />
             <source>Medium</source>
             <translation>Medium</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="847" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="846" />
             <source>Medium feeder</source>
             <translation>Medium feeder</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="768" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="803" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="767" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="802" />
             <source>Min:</source>
             <translation>Min:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="636" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="635" />
             <source>Monoecious (separate ♂/♀ flowers)</source>
             <translation>Monoecious (separate ♂/♀ flowers)</translation>
         </message>
@@ -11211,7 +11351,7 @@ You can capture the satellite view directly from the map below instead.</transla
             <translation>My Custom Plant</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="834" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="833" />
             <source>N demand:</source>
             <translation>N demand:</translation>
         </message>
@@ -11243,17 +11383,17 @@ Click 'Search' to find species online,
 or 'Create Custom' to define your own.</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="879" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="878" />
             <source>Not removed</source>
             <translation>Not removed</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="894" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="893" />
             <source>Notes about this plant...</source>
             <translation>Notes about this plant...</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="898" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="897" />
             <source>Notes:</source>
             <translation>Notes:</translation>
         </message>
@@ -11267,27 +11407,27 @@ or 'Create Custom' to define your own.</translation>
             <translation>Opt. temp: {temp}</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="854" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="853" />
             <source>Overall demand:</source>
             <translation>Overall demand:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="836" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="835" />
             <source>P demand:</source>
             <translation>P demand:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="673" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="672" />
             <source>Partial Shade</source>
             <translation>Partial Shade</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="672" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="671" />
             <source>Partial Sun</source>
             <translation>Partial Sun</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="653" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="652" />
             <source>Partially self-fertile</source>
             <translation>Partially self-fertile</translation>
         </message>
@@ -11296,7 +11436,7 @@ or 'Create Custom' to define your own.</translation>
             <translation type="vanished">Perennial</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="875" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="874" />
             <source>Planted:</source>
             <translation>Planted:</translation>
         </message>
@@ -11307,12 +11447,12 @@ or 'Create Custom' to define your own.</translation>
             <translation>Please select a plant object (tree, shrub, or perennial) first.</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="664" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="663" />
             <source>Pollination:</source>
             <translation>Pollination:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="579" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="578" />
             <source>Recorded functions:</source>
             <translation>Recorded functions:</translation>
         </message>
@@ -11331,27 +11471,27 @@ or 'Create Custom' to define your own.</translation>
             <translation>Remove this field</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="888" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="887" />
             <source>Removed on:</source>
             <translation>Removed on:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="600" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="599" />
             <source>Scientific Name:</source>
             <translation>Scientific Name:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="486" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="485" />
             <source>Search</source>
             <translation>Search</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="487" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="486" />
             <source>Search for plant species in online databases</source>
             <translation>Search for plant species in online databases</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="932" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="931" />
             <source>Seed Packet:</source>
             <translation>Seed Packet:</translation>
         </message>
@@ -11362,22 +11502,22 @@ or 'Create Custom' to define your own.</translation>
         </message>
         <message>
             <location filename="../../ui/panels/plant_database_panel.py" line="1856" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="521" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="520" />
             <source>Select a plant to view details</source>
             <translation>Select a plant to view details</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="652" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="651" />
             <source>Self-fertile (no partner needed)</source>
             <translation>Self-fertile (no partner needed)</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="654" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="653" />
             <source>Self-sterile (needs partner)</source>
             <translation>Self-sterile (needs partner)</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="682" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="681" />
             <source>Sun:</source>
             <translation>Sun:</translation>
         </message>
@@ -11387,7 +11527,7 @@ or 'Create Custom' to define your own.</translation>
             <translation>This plant has custom values that differ from the database. Apply the database values?</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="655" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="654" />
             <source>Triploid (sterile pollen)</source>
             <translation>Triploid (sterile pollen)</translation>
         </message>
@@ -11402,12 +11542,12 @@ or 'Create Custom' to define your own.</translation>
             <translation>Value</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="614" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="613" />
             <source>Variety:</source>
             <translation>Variety:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="697" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="696" />
             <source>Water:</source>
             <translation>Water:</translation>
         </message>
@@ -11421,12 +11561,12 @@ Use 'Create Custom' to add plants, or use the Plants menu to manage your custom 
 Use 'Create Custom' to add plants, or use the Plants menu to manage your custom plant library.</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="756" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="755" />
             <source>e.g., fruit, leaves, roots...</source>
             <translation>e.g., fruit, leaves, roots...</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="829" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="828" />
             <source>pH range:</source>
             <translation>pH range:</translation>
         </message>
@@ -11436,21 +11576,21 @@ Use 'Create Custom' to add plants, or use the Plants menu to manage your custom 
             <translation>{name} — {role}</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_database_panel.py" line="622" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="640" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="657" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="676" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="691" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="709" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="720" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="731" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="742" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="775" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="789" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="808" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="821" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="845" />
-            <location filename="../../ui/panels/plant_database_panel.py" line="938" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="621" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="639" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="656" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="675" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="690" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="708" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="719" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="730" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="741" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="774" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="788" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="807" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="820" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="844" />
+            <location filename="../../ui/panels/plant_database_panel.py" line="937" />
             <source>—</source>
             <translation>—</translation>
         </message>
@@ -11583,7 +11723,8 @@ Use 'Create Custom' to add plants, or use the Plants menu to manage your custom 
             <translation>Could not export list: {error}</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_lists_panel.py" line="491" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="502" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="510" />
             <source>Could not import list: {error}</source>
             <translation>Could not import list: {error}</translation>
         </message>
@@ -11603,12 +11744,12 @@ Use 'Create Custom' to add plants, or use the Plants menu to manage your custom 
             <translation>Drag to place on canvas</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_lists_panel.py" line="510" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="529" />
             <source>Edit Note...</source>
             <translation>Edit Note...</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_lists_panel.py" line="577" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="596" />
             <source>Edit Plant Note</source>
             <translation>Edit Plant Note</translation>
         </message>
@@ -11634,12 +11775,13 @@ Use 'Create Custom' to add plants, or use the Plants menu to manage your custom 
         </message>
         <message>
             <location filename="../../ui/panels/plant_lists_panel.py" line="240" />
-            <location filename="../../ui/panels/plant_lists_panel.py" line="527" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="546" />
             <source>Favorites</source>
             <translation>Favorites</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_lists_panel.py" line="490" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="501" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="509" />
             <source>Import Failed</source>
             <translation>Import Failed</translation>
         </message>
@@ -11649,23 +11791,23 @@ Use 'Create Custom' to add plants, or use the Plants menu to manage your custom 
             <translation>Import List from JSON...</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_lists_panel.py" line="463" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="474" />
             <source>Import Plant List</source>
             <translation>Import Plant List</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_lists_panel.py" line="482" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="493" />
             <source>Import Successful</source>
             <translation>Import Successful</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_lists_panel.py" line="483" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="494" />
             <source>Imported list '{name}' with {count} plants.</source>
             <translation>Imported list '{name}' with {count} plants.</translation>
         </message>
         <message>
             <location filename="../../ui/panels/plant_lists_panel.py" line="439" />
-            <location filename="../../ui/panels/plant_lists_panel.py" line="465" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="476" />
             <source>JSON Files (*.json)</source>
             <translation>JSON Files (*.json)</translation>
         </message>
@@ -11685,7 +11827,7 @@ Use 'Create Custom' to add plants, or use the Plants menu to manage your custom 
             <translation>List name:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_lists_panel.py" line="520" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="539" />
             <source>Move to List</source>
             <translation>Move to List</translation>
         </message>
@@ -11705,12 +11847,12 @@ Use 'Create Custom' to add plants, or use the Plants menu to manage your custom 
             <translation>New name:</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_lists_panel.py" line="678" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="697" />
             <source>No Plants Selected</source>
             <translation>No Plants Selected</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_lists_panel.py" line="578" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="597" />
             <source>Note for {name}:</source>
             <translation>Note for {name}:</translation>
         </message>
@@ -11721,12 +11863,12 @@ Use 'Create Custom' to add plants, or use the Plants menu to manage your custom 
             <translation>Note: {note}</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_lists_panel.py" line="679" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="698" />
             <source>Please select one or more plants on the canvas first.</source>
             <translation>Please select one or more plants on the canvas first.</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_lists_panel.py" line="565" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="584" />
             <source>Remove from List</source>
             <translation>Remove from List</translation>
         </message>
@@ -11741,12 +11883,12 @@ Use 'Create Custom' to add plants, or use the Plants menu to manage your custom 
             <translation>Rename Plant List</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_lists_panel.py" line="557" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="576" />
             <source>Select matching plant on canvas to update snapshot</source>
             <translation>Select matching plant on canvas to update snapshot</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_lists_panel.py" line="635" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="654" />
             <source>Snapshot Updated</source>
             <translation>Snapshot Updated</translation>
         </message>
@@ -11756,9 +11898,19 @@ Use 'Create Custom' to add plants, or use the Plants menu to manage your custom 
             <translation>Source: {source}</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_lists_panel.py" line="636" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="655" />
             <source>Species data updated from selected canvas plant.</source>
             <translation>Species data updated from selected canvas plant.</translation>
+        </message>
+        <message>
+            <location filename="../../ui/panels/plant_lists_panel.py" line="467" />
+            <source>The file is not a plant list exported by this app.</source>
+            <translation>The file is not a plant list exported by this app.</translation>
+        </message>
+        <message>
+            <location filename="../../ui/panels/plant_lists_panel.py" line="468" />
+            <source>The file is too large to be a plant list.</source>
+            <translation>The file is too large to be a plant list.</translation>
         </message>
         <message>
             <location filename="../../ui/panels/plant_lists_panel.py" line="318" />
@@ -11766,12 +11918,12 @@ Use 'Create Custom' to add plants, or use the Plants menu to manage your custom 
             <translation>Unknown Plant</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_lists_panel.py" line="543" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="562" />
             <source>Update from Plan</source>
             <translation>Update from Plan</translation>
         </message>
         <message>
-            <location filename="../../ui/panels/plant_lists_panel.py" line="553" />
+            <location filename="../../ui/panels/plant_lists_panel.py" line="572" />
             <source>Update stored snapshot from selected canvas plant</source>
             <translation>Update stored snapshot from selected canvas plant</translation>
         </message>
@@ -12124,53 +12276,53 @@ Please check your internet connection and API credentials.</translation>
     <context>
         <name>PlantingCalendarView</name>
         <message>
-            <location filename="../../ui/views/planting_calendar_view.py" line="2095" />
+            <location filename="../../ui/views/planting_calendar_view.py" line="2093" />
             <source>Clear {name} from {bed} (succession)</source>
             <translation>Clear {name} from {bed} (succession)</translation>
         </message>
         <message>
-            <location filename="../../ui/views/planting_calendar_view.py" line="1398" />
+            <location filename="../../ui/views/planting_calendar_view.py" line="1387" />
             <source>Direct sow</source>
             <translation>Direct sow</translation>
         </message>
         <message>
-            <location filename="../../ui/views/planting_calendar_view.py" line="1586" />
+            <location filename="../../ui/views/planting_calendar_view.py" line="1575" />
             <source>First frost</source>
             <translation>First frost</translation>
         </message>
         <message>
-            <location filename="../../ui/views/planting_calendar_view.py" line="1587" />
+            <location filename="../../ui/views/planting_calendar_view.py" line="1576" />
             <source>Germination</source>
             <translation>Germination</translation>
         </message>
         <message>
-            <location filename="../../ui/views/planting_calendar_view.py" line="1589" />
+            <location filename="../../ui/views/planting_calendar_view.py" line="1578" />
             <source>Harden off</source>
             <translation>Harden off</translation>
         </message>
         <message>
-            <location filename="../../ui/views/planting_calendar_view.py" line="1400" />
+            <location filename="../../ui/views/planting_calendar_view.py" line="1389" />
             <source>Harvest</source>
             <translation>Harvest</translation>
         </message>
         <message>
-            <location filename="../../ui/views/planting_calendar_view.py" line="1397" />
+            <location filename="../../ui/views/planting_calendar_view.py" line="1386" />
             <source>Indoor sow</source>
             <translation>Indoor sow</translation>
         </message>
         <message>
-            <location filename="../../ui/views/planting_calendar_view.py" line="1585" />
+            <location filename="../../ui/views/planting_calendar_view.py" line="1574" />
             <source>Last frost</source>
             <translation>Last frost</translation>
         </message>
         <message>
-            <location filename="../../ui/views/planting_calendar_view.py" line="1702" />
-            <location filename="../../ui/views/planting_calendar_view.py" line="1848" />
+            <location filename="../../ui/views/planting_calendar_view.py" line="1691" />
+            <location filename="../../ui/views/planting_calendar_view.py" line="1843" />
             <source>No detailed data available</source>
             <translation>No detailed data available</translation>
         </message>
         <message>
-            <location filename="../../ui/views/planting_calendar_view.py" line="1598" />
+            <location filename="../../ui/views/planting_calendar_view.py" line="1587" />
             <source>No location set.
 Use File › Set Garden Location to configure frost dates
 before the planting calendar can be shown.</source>
@@ -12179,7 +12331,7 @@ Use File › Set Garden Location to configure frost dates
 before the planting calendar can be shown.</translation>
         </message>
         <message>
-            <location filename="../../ui/views/planting_calendar_view.py" line="1606" />
+            <location filename="../../ui/views/planting_calendar_view.py" line="1595" />
             <source>No plants with calendar data found.
 Place plants on the canvas and use Search Plant Database
 to assign species data.</source>
@@ -12188,38 +12340,38 @@ Place plants on the canvas and use Search Plant Database
 to assign species data.</translation>
         </message>
         <message>
-            <location filename="../../ui/views/planting_calendar_view.py" line="1588" />
+            <location filename="../../ui/views/planting_calendar_view.py" line="1577" />
             <source>Prick out</source>
             <translation>Prick out</translation>
         </message>
         <message>
-            <location filename="../../ui/views/planting_calendar_view.py" line="1415" />
+            <location filename="../../ui/views/planting_calendar_view.py" line="1404" />
             <source>Show propagation steps</source>
             <translation>Show propagation steps</translation>
         </message>
         <message>
-            <location filename="../../ui/views/planting_calendar_view.py" line="2093" />
+            <location filename="../../ui/views/planting_calendar_view.py" line="2091" />
             <source>Sow {name} in {bed} (succession)</source>
             <translation>Sow {name} in {bed} (succession)</translation>
         </message>
         <message>
-            <location filename="../../ui/views/planting_calendar_view.py" line="1819" />
+            <location filename="../../ui/views/planting_calendar_view.py" line="1814" />
             <source>The end date of a propagation step cannot be before its start date — the step was not changed.</source>
             <translation>The end date of a propagation step cannot be before its start date — the step was not changed.</translation>
         </message>
         <message>
-            <location filename="../../ui/views/planting_calendar_view.py" line="1584" />
+            <location filename="../../ui/views/planting_calendar_view.py" line="1573" />
             <source>Today</source>
             <translation>Today</translation>
         </message>
         <message>
-            <location filename="../../ui/views/planting_calendar_view.py" line="1399" />
-            <location filename="../../ui/views/planting_calendar_view.py" line="1590" />
+            <location filename="../../ui/views/planting_calendar_view.py" line="1388" />
+            <location filename="../../ui/views/planting_calendar_view.py" line="1579" />
             <source>Transplant</source>
             <translation>Transplant</translation>
         </message>
         <message>
-            <location filename="../../ui/views/planting_calendar_view.py" line="2101" />
+            <location filename="../../ui/views/planting_calendar_view.py" line="2099" />
             <source>{title} — {names}</source>
             <translation>{title} — {names}</translation>
         </message>
@@ -12941,8 +13093,8 @@ to assign species data.</translation>
     <context>
         <name>ProjectManager</name>
         <message>
-            <location filename="../../app/application.py" line="3928" />
-            <location filename="../../core/project.py" line="1337" />
+            <location filename="../../core/project.py" line="1343" />
+            <location filename="../../ui/operations/files.py" line="754" />
             <source>Choose a template filename outside the current project and bundled examples.</source>
             <translation>Choose a template filename outside the current project and bundled examples.</translation>
         </message>
@@ -13880,7 +14032,7 @@ checked = always protect, unchecked = never protect, indeterminate = use the pla
             <translation type="vanished">Place a survey stake or measurement datum</translation>
         </message>
         <message>
-            <location filename="../../app/application.py" line="2020" />
+            <location filename="../../app/application.py" line="2021" />
             <location filename="../../core/tools/reference_point_tool.py" line="15" />
             <location filename="../../core/tools/reference_point_tool.py" line="22" />
             <location filename="../../ui/reference_points.py" line="181" />
@@ -14033,185 +14185,185 @@ Symbol: {size} {unit}; stroke: {width} px</translation>
     <context>
         <name>SeedInventoryView</name>
         <message>
-            <location filename="../../ui/views/seed_inventory_view.py" line="371" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="369" />
             <source> and %1 more</source>
             <translation> and %1 more</translation>
         </message>
         <message>
-            <location filename="../../ui/views/seed_inventory_view.py" line="258" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="256" />
             <source>%1 packets · %2 expired · %3 out of stock</source>
             <translation>%1 packets · %2 expired · %3 out of stock</translation>
         </message>
         <message>
-            <location filename="../../ui/views/seed_inventory_view.py" line="313" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="311" />
             <source>(unnamed plant)</source>
             <translation>(unnamed plant)</translation>
         </message>
         <message>
-            <location filename="../../ui/views/seed_inventory_view.py" line="157" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="155" />
             <source>+ Add Packet</source>
             <translation>+ Add Packet</translation>
         </message>
         <message>
-            <location filename="../../ui/views/seed_inventory_view.py" line="142" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="140" />
             <source>All</source>
             <translation>All</translation>
         </message>
         <message>
-            <location filename="../../ui/views/seed_inventory_view.py" line="151" />
-            <location filename="../../ui/views/seed_inventory_view.py" line="268" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="149" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="266" />
             <source>All years</source>
             <translation>All years</translation>
         </message>
         <message>
-            <location filename="../../ui/views/seed_inventory_view.py" line="400" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="398" />
             <source>Delete %1 seed packets? This cannot be undone.</source>
             <translation>Delete %1 seed packets? This cannot be undone.</translation>
         </message>
         <message>
-            <location filename="../../ui/views/seed_inventory_view.py" line="398" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="396" />
             <source>Delete '%1'? This cannot be undone.</source>
             <translation>Delete '%1'? This cannot be undone.</translation>
         </message>
         <message>
-            <location filename="../../ui/views/seed_inventory_view.py" line="405" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="403" />
             <source>Delete Seed Packets</source>
             <translation>Delete Seed Packets</translation>
         </message>
         <message>
-            <location filename="../../ui/views/seed_inventory_view.py" line="218" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="216" />
             <source>Delete Selected</source>
             <translation>Delete Selected</translation>
         </message>
         <message>
-            <location filename="../../ui/views/seed_inventory_view.py" line="220" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="218" />
             <source>Delete all selected seed packets</source>
             <translation>Delete all selected seed packets</translation>
         </message>
         <message>
-            <location filename="../../ui/views/seed_inventory_view.py" line="206" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="204" />
             <source>Edit</source>
             <translation>Edit</translation>
         </message>
         <message>
-            <location filename="../../ui/views/seed_inventory_view.py" line="208" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="206" />
             <source>Edit the selected seed packet</source>
             <translation>Edit the selected seed packet</translation>
         </message>
         <message>
-            <location filename="../../ui/views/seed_inventory_view.py" line="145" />
-            <location filename="../../ui/views/seed_inventory_view.py" line="246" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="143" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="244" />
             <source>Expired</source>
             <translation>Expired</translation>
         </message>
         <message>
-            <location filename="../../ui/views/seed_inventory_view.py" line="143" />
-            <location filename="../../ui/views/seed_inventory_view.py" line="244" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="141" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="242" />
             <source>Good</source>
             <translation>Good</translation>
         </message>
         <message>
-            <location filename="../../ui/views/seed_inventory_view.py" line="331" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="329" />
             <source>Linked plants: %1</source>
             <translation>Linked plants: %1</translation>
         </message>
         <message>
-            <location filename="../../ui/views/seed_inventory_view.py" line="240" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="238" />
             <source>Manufacturer</source>
             <translation>Manufacturer</translation>
         </message>
         <message>
-            <location filename="../../ui/views/seed_inventory_view.py" line="212" />
-            <location filename="../../ui/views/seed_inventory_view.py" line="374" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="210" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="372" />
             <source>Mark as Used</source>
             <translation>Mark as Used</translation>
         </message>
         <message>
-            <location filename="../../ui/views/seed_inventory_view.py" line="193" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="191" />
             <source>No seed packets yet. “+ Add Packet” records the seeds you own.
 The inventory is yours, not a plan's: every plan you open shows the same packets.</source>
             <translation>No seed packets yet. “+ Add Packet” records the seeds you own.
 The inventory is yours, not a plan's: every plan you open shows the same packets.</translation>
         </message>
         <message>
-            <location filename="../../ui/views/seed_inventory_view.py" line="334" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="332" />
             <source>Not linked to any canvas plants</source>
             <translation>Not linked to any canvas plants</translation>
         </message>
         <message>
-            <location filename="../../ui/views/seed_inventory_view.py" line="241" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="239" />
             <source>Notes</source>
             <translation>Notes</translation>
         </message>
         <message>
-            <location filename="../../ui/views/seed_inventory_view.py" line="238" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="236" />
             <source>Quantity</source>
             <translation>Quantity</translation>
         </message>
         <message>
-            <location filename="../../ui/views/seed_inventory_view.py" line="144" />
-            <location filename="../../ui/views/seed_inventory_view.py" line="245" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="142" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="243" />
             <source>Reduced</source>
             <translation>Reduced</translation>
         </message>
         <message>
-            <location filename="../../ui/views/seed_inventory_view.py" line="135" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="133" />
             <source>Search by name or variety…</source>
             <translation>Search by name or variety…</translation>
         </message>
         <message>
-            <location filename="../../ui/views/seed_inventory_view.py" line="120" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="118" />
             <source>Seed Inventory</source>
             <translation>Seed Inventory</translation>
         </message>
         <message>
-            <location filename="../../ui/views/seed_inventory_view.py" line="375" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="373" />
             <source>Set quantity to 0 for %1?</source>
             <translation>Set quantity to 0 for %1?</translation>
         </message>
         <message>
-            <location filename="../../ui/views/seed_inventory_view.py" line="214" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="212" />
             <source>Set quantity to 0 for selected packets</source>
             <translation>Set quantity to 0 for selected packets</translation>
         </message>
         <message>
-            <location filename="../../ui/views/seed_inventory_view.py" line="235" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="233" />
             <source>Species</source>
             <translation>Species</translation>
         </message>
         <message>
-            <location filename="../../ui/views/seed_inventory_view.py" line="140" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="138" />
             <source>Status:</source>
             <translation>Status:</translation>
         </message>
         <message>
-            <location filename="../../ui/views/seed_inventory_view.py" line="247" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="245" />
             <source>Unknown</source>
             <translation>Unknown</translation>
         </message>
         <message>
-            <location filename="../../ui/views/seed_inventory_view.py" line="236" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="234" />
             <source>Variety</source>
             <translation>Variety</translation>
         </message>
         <message>
-            <location filename="../../ui/views/seed_inventory_view.py" line="239" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="237" />
             <source>Viability</source>
             <translation>Viability</translation>
         </message>
         <message>
-            <location filename="../../ui/views/seed_inventory_view.py" line="237" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="235" />
             <source>Year</source>
             <translation>Year</translation>
         </message>
         <message>
-            <location filename="../../ui/views/seed_inventory_view.py" line="149" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="147" />
             <source>Year:</source>
             <translation>Year:</translation>
         </message>
         <message>
-            <location filename="../../ui/views/seed_inventory_view.py" line="376" />
-            <location filename="../../ui/views/seed_inventory_view.py" line="397" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="374" />
+            <location filename="../../ui/views/seed_inventory_view.py" line="395" />
             <source>this packet</source>
             <translation>this packet</translation>
         </message>
@@ -14412,12 +14564,12 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
     <context>
         <name>ShoppingListDialog</name>
         <message>
-            <location filename="../../ui/dialogs/shopping_list_dialog.py" line="506" />
+            <location filename="../../ui/dialogs/shopping_list_dialog.py" line="501" />
             <source>CSV files (*.csv)</source>
             <translation>CSV files (*.csv)</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shopping_list_dialog.py" line="478" />
+            <location filename="../../ui/dialogs/shopping_list_dialog.py" line="473" />
             <source>Category</source>
             <translation>Category</translation>
         </message>
@@ -14437,23 +14589,23 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Export PDF…</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shopping_list_dialog.py" line="504" />
+            <location filename="../../ui/dialogs/shopping_list_dialog.py" line="499" />
             <source>Export Shopping List as CSV</source>
             <translation>Export Shopping List as CSV</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shopping_list_dialog.py" line="524" />
+            <location filename="../../ui/dialogs/shopping_list_dialog.py" line="519" />
             <source>Export Shopping List as PDF</source>
             <translation>Export Shopping List as PDF</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shopping_list_dialog.py" line="515" />
-            <location filename="../../ui/dialogs/shopping_list_dialog.py" line="535" />
+            <location filename="../../ui/dialogs/shopping_list_dialog.py" line="510" />
+            <location filename="../../ui/dialogs/shopping_list_dialog.py" line="530" />
             <source>Export failed</source>
             <translation>Export failed</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shopping_list_dialog.py" line="459" />
+            <location filename="../../ui/dialogs/shopping_list_dialog.py" line="454" />
             <source>Grand total: {amount:.2f}</source>
             <translation>Grand total: {amount:.2f}</translation>
         </message>
@@ -14470,7 +14622,7 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
         </message>
         <message>
             <location filename="../../ui/dialogs/shopping_list_dialog.py" line="116" />
-            <location filename="../../ui/dialogs/shopping_list_dialog.py" line="479" />
+            <location filename="../../ui/dialogs/shopping_list_dialog.py" line="474" />
             <source>Item</source>
             <translation>Item</translation>
         </message>
@@ -14486,12 +14638,12 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
         </message>
         <message>
             <location filename="../../ui/dialogs/shopping_list_dialog.py" line="122" />
-            <location filename="../../ui/dialogs/shopping_list_dialog.py" line="485" />
+            <location filename="../../ui/dialogs/shopping_list_dialog.py" line="480" />
             <source>Notes</source>
             <translation>Notes</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shopping_list_dialog.py" line="526" />
+            <location filename="../../ui/dialogs/shopping_list_dialog.py" line="521" />
             <source>PDF files (*.pdf)</source>
             <translation>PDF files (*.pdf)</translation>
         </message>
@@ -14502,13 +14654,13 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
         </message>
         <message>
             <location filename="../../ui/dialogs/shopping_list_dialog.py" line="120" />
-            <location filename="../../ui/dialogs/shopping_list_dialog.py" line="483" />
+            <location filename="../../ui/dialogs/shopping_list_dialog.py" line="478" />
             <source>Price</source>
             <translation>Price</translation>
         </message>
         <message>
             <location filename="../../ui/dialogs/shopping_list_dialog.py" line="117" />
-            <location filename="../../ui/dialogs/shopping_list_dialog.py" line="480" />
+            <location filename="../../ui/dialogs/shopping_list_dialog.py" line="475" />
             <source>Quantity</source>
             <translation>Quantity</translation>
         </message>
@@ -14523,7 +14675,7 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
             <translation>Shopping List</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shopping_list_dialog.py" line="474" />
+            <location filename="../../ui/dialogs/shopping_list_dialog.py" line="469" />
             <source>Shopping list copied to clipboard.</source>
             <translation>Shopping list copied to clipboard.</translation>
         </message>
@@ -14534,7 +14686,7 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
         </message>
         <message>
             <location filename="../../ui/dialogs/shopping_list_dialog.py" line="119" />
-            <location filename="../../ui/dialogs/shopping_list_dialog.py" line="482" />
+            <location filename="../../ui/dialogs/shopping_list_dialog.py" line="477" />
             <source>Size</source>
             <translation>Size</translation>
         </message>
@@ -14545,23 +14697,23 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
         </message>
         <message>
             <location filename="../../ui/dialogs/shopping_list_dialog.py" line="121" />
-            <location filename="../../ui/dialogs/shopping_list_dialog.py" line="484" />
+            <location filename="../../ui/dialogs/shopping_list_dialog.py" line="479" />
             <source>Total</source>
             <translation>Total</translation>
         </message>
         <message>
             <location filename="../../ui/dialogs/shopping_list_dialog.py" line="118" />
-            <location filename="../../ui/dialogs/shopping_list_dialog.py" line="481" />
+            <location filename="../../ui/dialogs/shopping_list_dialog.py" line="476" />
             <source>Unit</source>
             <translation>Unit</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shopping_list_dialog.py" line="538" />
+            <location filename="../../ui/dialogs/shopping_list_dialog.py" line="533" />
             <source>Wrote PDF to {path}</source>
             <translation>Wrote PDF to {path}</translation>
         </message>
         <message>
-            <location filename="../../ui/dialogs/shopping_list_dialog.py" line="518" />
+            <location filename="../../ui/dialogs/shopping_list_dialog.py" line="513" />
             <source>Wrote {count} rows to {path}</source>
             <translation>Wrote {count} rows to {path}</translation>
         </message>
@@ -16226,103 +16378,103 @@ The inventory is yours, not a plan's: every plan you open shows the same packets
     <context>
         <name>TasksView</name>
         <message>
-            <location filename="../../ui/views/tasks_view.py" line="466" />
+            <location filename="../../ui/views/tasks_view.py" line="457" />
             <source>1 day</source>
             <translation>1 day</translation>
         </message>
         <message>
-            <location filename="../../ui/views/tasks_view.py" line="467" />
+            <location filename="../../ui/views/tasks_view.py" line="458" />
             <source>1 week</source>
             <translation>1 week</translation>
         </message>
         <message>
-            <location filename="../../ui/views/tasks_view.py" line="468" />
+            <location filename="../../ui/views/tasks_view.py" line="459" />
             <source>2 weeks</source>
             <translation>2 weeks</translation>
         </message>
         <message>
-            <location filename="../../ui/views/tasks_view.py" line="175" />
+            <location filename="../../ui/views/tasks_view.py" line="166" />
             <source>Add Task</source>
             <translation>Add Task</translation>
         </message>
         <message>
-            <location filename="../../ui/views/tasks_view.py" line="422" />
+            <location filename="../../ui/views/tasks_view.py" line="413" />
             <source>Delete</source>
             <translation>Delete</translation>
         </message>
         <message>
-            <location filename="../../ui/views/tasks_view.py" line="425" />
+            <location filename="../../ui/views/tasks_view.py" line="416" />
             <source>Dismiss</source>
             <translation>Dismiss</translation>
         </message>
         <message>
-            <location filename="../../ui/views/tasks_view.py" line="266" />
-            <location filename="../../ui/views/tasks_view.py" line="411" />
+            <location filename="../../ui/views/tasks_view.py" line="257" />
+            <location filename="../../ui/views/tasks_view.py" line="402" />
             <source>Done</source>
             <translation>Done</translation>
         </message>
         <message>
-            <location filename="../../ui/views/tasks_view.py" line="420" />
+            <location filename="../../ui/views/tasks_view.py" line="411" />
             <source>Edit</source>
             <translation>Edit</translation>
         </message>
         <message>
-            <location filename="../../ui/views/tasks_view.py" line="252" />
+            <location filename="../../ui/views/tasks_view.py" line="243" />
             <source>No date</source>
             <translation>No date</translation>
         </message>
         <message>
-            <location filename="../../ui/views/tasks_view.py" line="272" />
+            <location filename="../../ui/views/tasks_view.py" line="263" />
             <source>No tasks — you're all caught up.</source>
             <translation>No tasks — you're all caught up.</translation>
         </message>
         <message>
-            <location filename="../../ui/views/tasks_view.py" line="248" />
+            <location filename="../../ui/views/tasks_view.py" line="239" />
             <source>Overdue</source>
             <translation>Overdue</translation>
         </message>
         <message>
-            <location filename="../../ui/views/tasks_view.py" line="432" />
+            <location filename="../../ui/views/tasks_view.py" line="423" />
             <source>Reopen</source>
             <translation>Reopen</translation>
         </message>
         <message>
-            <location filename="../../ui/views/tasks_view.py" line="378" />
+            <location filename="../../ui/views/tasks_view.py" line="369" />
             <source>Show on canvas</source>
             <translation>Show on canvas</translation>
         </message>
         <message>
-            <location filename="../../ui/views/tasks_view.py" line="416" />
+            <location filename="../../ui/views/tasks_view.py" line="407" />
             <source>Snooze</source>
             <translation>Snooze</translation>
         </message>
         <message>
-            <location filename="../../ui/views/tasks_view.py" line="262" />
+            <location filename="../../ui/views/tasks_view.py" line="253" />
             <source>Snoozed</source>
             <translation>Snoozed</translation>
         </message>
         <message>
-            <location filename="../../ui/views/tasks_view.py" line="171" />
+            <location filename="../../ui/views/tasks_view.py" line="162" />
             <source>Tasks</source>
             <translation>Tasks</translation>
         </message>
         <message>
-            <location filename="../../ui/views/tasks_view.py" line="250" />
+            <location filename="../../ui/views/tasks_view.py" line="241" />
             <source>This Week</source>
             <translation>This Week</translation>
         </message>
         <message>
-            <location filename="../../ui/views/tasks_view.py" line="249" />
+            <location filename="../../ui/views/tasks_view.py" line="240" />
             <source>Today</source>
             <translation>Today</translation>
         </message>
         <message>
-            <location filename="../../ui/views/tasks_view.py" line="404" />
+            <location filename="../../ui/views/tasks_view.py" line="395" />
             <source>Un-snooze</source>
             <translation>Un-snooze</translation>
         </message>
         <message>
-            <location filename="../../ui/views/tasks_view.py" line="251" />
+            <location filename="../../ui/views/tasks_view.py" line="242" />
             <source>Upcoming</source>
             <translation>Upcoming</translation>
         </message>

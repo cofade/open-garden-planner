@@ -30,6 +30,7 @@ from scripts.translations_l5 import DE as _L5_TRANSLATIONS
 from scripts.translations_l6 import DE as _L6_TRANSLATIONS
 from scripts.translations_l7 import DE as _L7_TRANSLATIONS
 from scripts.translations_network import DE as _NETWORK_TRANSLATIONS
+from scripts.translations_p3_review import DE as _P3_REVIEW_TRANSLATIONS
 from scripts.translations_plan_setup import DE as _PLAN_SETUP_TRANSLATIONS
 from scripts.translations_records import DE as _RECORDS_TRANSLATIONS
 from scripts.translations_showcase import DE as _SHOWCASE_TRANSLATIONS
@@ -3654,6 +3655,10 @@ for _ctx, _strings in _RECORDS_TRANSLATIONS.items():
 
 # ── The plan-setup undo labels and refusal texts (#833) ──
 for _ctx, _strings in _PLAN_SETUP_TRANSLATIONS.items():
+    TRANSLATIONS.setdefault(_ctx, {}).update(_strings)
+
+# ── The GUI's refusal texts of the agent-parity P3 review (#821-#834) ──
+for _ctx, _strings in _P3_REVIEW_TRANSLATIONS.items():
     TRANSLATIONS.setdefault(_ctx, {}).update(_strings)
 
 # ── The key of the hours-of-sun map (#794) ──

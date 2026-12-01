@@ -484,7 +484,7 @@ def apply_satellite_background(
     # the local centre, so the scene centre after setPos(pos) is pos + half the LOCAL
     # size, whatever the scale.
     item.setPos(width_cm / 2 - rect.width() / 2, height_cm / 2 - rect.height() / 2)
-    old_images = [i for i in scene.items() if isinstance(i, BackgroundImageItem)]
+    old_images: list[Any] = [i for i in scene.items() if isinstance(i, BackgroundImageItem)]
     # An image being calibrated is about to go: stop the calibration first, as
     # remove_background_image does.
     if scene.is_calibrating and getattr(scene, "_calibration_image", None) in old_images:

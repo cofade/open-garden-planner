@@ -144,7 +144,7 @@
     "ProjectManager.save": 2,
     "ProjectManager.set_plan_weather": 1,
     "ProjectManager.set_season": 1,
-    "ProjectManager.set_shopping_list_prices": 2,
+    "ProjectManager.set_shopping_list_prices": 1,
     "ProjectManager.set_soil_test_history": 1,
     "UiStateStore.save_geometry": 1,
     "UiStateStore.save_splitter": 2

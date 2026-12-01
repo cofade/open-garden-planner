@@ -231,7 +231,10 @@
   "list_seed_packets": [],
   "list_soil_tests": [],
   "load_satellite_background": [
-    "LoadSatelliteBackgroundCommand"
+    "CompoundCommand",
+    "CreateItemCommand",
+    "DeleteItemsCommand",
+    "ResizeCanvasCommand"
   ],
   "lock_object_position": [
     "AddConstraintCommand"

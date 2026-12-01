@@ -118,6 +118,7 @@ SURFACES: tuple[Surface, ...] = (
             "has_item_references", "is_shopping_item_excluded", "get_pest_log_history",
             "get_harvest_history", "get_journal_note", "get_manual_task", "snapshot_dict",
             "diagnostics_snapshot", "load_season_objects", "recovery_dict",
+            "is_forbidden_template_target",
         ),
         reader_notes={
             "recovery_dict": "the autosave snapshot: it flushes pending edits into the "

@@ -40,6 +40,7 @@ from scripts.translations_l5 import ES as T_L5
 from scripts.translations_l6 import ES as T_L6
 from scripts.translations_l7 import ES as T_L7
 from scripts.translations_network import ES as T_NETWORK
+from scripts.translations_p3_review import ES as T_P3_REVIEW
 from scripts.translations_plan_setup import ES as T_PLAN_SETUP
 from scripts.translations_records import ES as T_RECORDS
 from scripts.translations_showcase import ES as T_SHOWCASE
@@ -64,7 +65,7 @@ def get_spanish_translations() -> dict[str, dict[str, str]]:
     assembled: dict[str, dict[str, str]] = {}
     for module_trans in (T_CS, T_OG, T_CT, T_PANELS, T_DIALOGS, T_APP, T_VIEW3D, T_REFERENCE,
                          T_F4, T_L2, T_L4, T_L5, T_L6, T_L7, T_EXPORTS, T_EXAMPLES,
-                         T_SUN_MAP, T_UNITS_PREFS, T_SHOWCASE, T_BACKLOG_3D, T_GRAVEL, T_RECORDS, T_PLAN_SETUP, T_NETWORK):
+                         T_SUN_MAP, T_UNITS_PREFS, T_SHOWCASE, T_BACKLOG_3D, T_GRAVEL, T_RECORDS, T_PLAN_SETUP, T_NETWORK, T_P3_REVIEW):
         for ctx, mapping in module_trans.items():
             assembled.setdefault(ctx, {}).update(mapping)
     return assembled

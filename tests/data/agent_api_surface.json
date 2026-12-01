@@ -154,15 +154,12 @@
         "export_plant_list",
         "list_seed_packets",
         "list_custom_plants",
-        "list_guild_templates",
         "list_guilds",
         "render_canvas_image",
         "render_3d_view",
         "find_objects",
         "get_garden_location",
         "list_guides",
-        "list_background_images",
-        "list_seasons",
         "search_plant_catalog"
       ],
       "tools": [
@@ -3502,115 +3499,6 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "List the plan's background images (a site photo or a scanned plan under the drawing).\n\n        Each image has its image_id (the id the background-image tools take; the object\n        tools do not see these images), its south-west corner x_cm/y_cm and size\n        width_cm/height_cm in scene centimetres (y north), opacity (0 to 1), whether it\n        is locked against dragging, and scale_factor (image pixels per cm; 1.0 until\n        calibrated). Images are listed bottom first.\n        ",
-          "inputSchema": {
-            "properties": {},
-            "title": "list_background_imagesArguments",
-            "type": "object"
-          },
-          "name": "list_background_images",
-          "outputSchema": {
-            "$defs": {
-              "BackgroundImage": {
-                "description": "One background image.",
-                "properties": {
-                  "file_name": {
-                    "description": "The file the image was imported from (name only), or ''.",
-                    "title": "File Name",
-                    "type": "string"
-                  },
-                  "geo_referenced": {
-                    "description": "True for a satellite image, whose scale came from its map position.",
-                    "title": "Geo Referenced",
-                    "type": "boolean"
-                  },
-                  "height_cm": {
-                    "description": "Image height on the plan, centimetres, after calibration.",
-                    "title": "Height Cm",
-                    "type": "number"
-                  },
-                  "image_id": {
-                    "description": "Stable id of the image; every background-image tool takes it. It is not an object id: the object tools do not see the image.",
-                    "title": "Image Id",
-                    "type": "string"
-                  },
-                  "locked": {
-                    "description": "True when the image cannot be dragged.",
-                    "title": "Locked",
-                    "type": "boolean"
-                  },
-                  "missing_file": {
-                    "description": "True when the plan holds a placeholder because the picture could not be loaded.",
-                    "title": "Missing File",
-                    "type": "boolean"
-                  },
-                  "opacity": {
-                    "description": "0.0 (invisible) to 1.0 (opaque).",
-                    "title": "Opacity",
-                    "type": "number"
-                  },
-                  "scale_factor": {
-                    "description": "Image pixels per centimetre of the plan (1.0 = never calibrated).",
-                    "title": "Scale Factor",
-                    "type": "number"
-                  },
-                  "width_cm": {
-                    "description": "Image width on the plan, centimetres, after calibration.",
-                    "title": "Width Cm",
-                    "type": "number"
-                  },
-                  "x_cm": {
-                    "description": "West edge of the image, scene centimetres.",
-                    "title": "X Cm",
-                    "type": "number"
-                  },
-                  "y_cm": {
-                    "description": "South edge of the image, scene centimetres (y is north).",
-                    "title": "Y Cm",
-                    "type": "number"
-                  }
-                },
-                "required": [
-                  "image_id",
-                  "file_name",
-                  "x_cm",
-                  "y_cm",
-                  "width_cm",
-                  "height_cm",
-                  "opacity",
-                  "locked",
-                  "scale_factor",
-                  "geo_referenced",
-                  "missing_file"
-                ],
-                "title": "BackgroundImage",
-                "type": "object"
-              }
-            },
-            "description": "Every background image of the plan, bottom first.",
-            "properties": {
-              "images": {
-                "items": {
-                  "$ref": "#/$defs/BackgroundImage"
-                },
-                "title": "Images",
-                "type": "array"
-              }
-            },
-            "required": [
-              "images"
-            ],
-            "title": "BackgroundImageList",
-            "type": "object"
-          }
-        },
-        {
-          "annotations": {
-            "destructiveHint": false,
-            "idempotentHint": true,
-            "openWorldHint": false,
-            "readOnlyHint": true
-          },
           "description": "List the plan's geometric constraints, oldest first, with whether each holds.\n\n        Each entry has its constraint_id (for edit_constraint_value and\n        remove_constraints), its constraint_type, its anchors a, b and c (object\n        id, anchor type, anchor index; see list_anchors), its target_distance\n        (centimetres for DISTANCE, EDGE_LENGTH, HORIZONTAL_DISTANCE and\n        VERTICAL_DISTANCE; degrees for ANGLE; the axis coordinate for the\n        SYMMETRY types; the radius for POINT_ON_CIRCLE; 0 for the rest) and\n        'satisfied', the Constraints panel's own test of whether it holds now.\n        A FIXED lock also carries target_x/target_y, the object's internal\n        position anchor, which is NOT its centre.\n\n        Args:\n            item_id: Optional object id: list only the constraints that use one\n                of its anchors.\n        ",
           "inputSchema": {
             "properties": {
@@ -3896,201 +3784,6 @@
               "guides"
             ],
             "title": "GuideList",
-            "type": "object"
-          }
-        },
-        {
-          "annotations": {
-            "destructiveHint": false,
-            "idempotentHint": true,
-            "openWorldHint": false,
-            "readOnlyHint": true
-          },
-          "description": "List every guild template, bundled and the user's own (#822).\n\n        A guild is a centre plant with member plants in rings around it, one ring per\n        role; a template is its recipe. Each template has an `id` (the `template_id`\n        insert_guild takes), a `centre` (a species key, or 'function:<function>' when any\n        species with that recorded function may be the centre), its `roles` (the function\n        each member fills, how many plants at least, the ring radius in centimetres or\n        'canopy_edge', and the suggested species keys, the first being the default) and\n        `bundled` (true for a template shipped with the app, which cannot be changed).\n        `errors` lists user template files the app could not load, with the reason.\n\n        Read-only; no token required.\n        ",
-          "inputSchema": {
-            "properties": {},
-            "title": "list_guild_templatesArguments",
-            "type": "object"
-          },
-          "name": "list_guild_templates",
-          "outputSchema": {
-            "$defs": {
-              "GuildRoleView": {
-                "description": "One role of a guild template.",
-                "properties": {
-                  "count_min": {
-                    "description": "How many plants the role places at least.",
-                    "title": "Count Min",
-                    "type": "integer"
-                  },
-                  "function": {
-                    "description": "The plant function the role fills (a PlantFunction key).",
-                    "title": "Function",
-                    "type": "string"
-                  },
-                  "ring_radius_cm": {
-                    "anyOf": [
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "string"
-                      }
-                    ],
-                    "description": "Centimetres from the centre, or 'canopy_edge' for the centre plant's own mature spacing.",
-                    "title": "Ring Radius Cm"
-                  },
-                  "suggested_species": {
-                    "description": "Species keys, the first is the default.",
-                    "items": {
-                      "type": "string"
-                    },
-                    "title": "Suggested Species",
-                    "type": "array"
-                  }
-                },
-                "required": [
-                  "function",
-                  "count_min",
-                  "ring_radius_cm",
-                  "suggested_species"
-                ],
-                "title": "GuildRoleView",
-                "type": "object"
-              },
-              "GuildTemplateFileError": {
-                "description": "A user template file the app could not load.",
-                "properties": {
-                  "file": {
-                    "description": "The file's name (no folder).",
-                    "title": "File",
-                    "type": "string"
-                  },
-                  "reason": {
-                    "description": "Why it was skipped.",
-                    "title": "Reason",
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "file",
-                  "reason"
-                ],
-                "title": "GuildTemplateFileError",
-                "type": "object"
-              },
-              "GuildTemplateView": {
-                "description": "One guild template, bundled or the user's own.",
-                "properties": {
-                  "attribution": {
-                    "description": "Attribution.",
-                    "title": "Attribution",
-                    "type": "string"
-                  },
-                  "bundled": {
-                    "description": "True for a template shipped with the app, which cannot be changed; false for the user's own.",
-                    "title": "Bundled",
-                    "type": "boolean"
-                  },
-                  "centre": {
-                    "description": "A species key, or 'function:<function>' when any species with that function may be the centre.",
-                    "title": "Centre",
-                    "type": "string"
-                  },
-                  "description": {
-                    "description": "Description in English, or ''.",
-                    "title": "Description",
-                    "type": "string"
-                  },
-                  "description_de": {
-                    "description": "German description, or ''.",
-                    "title": "Description De",
-                    "type": "string"
-                  },
-                  "license": {
-                    "description": "Licence of the template text.",
-                    "title": "License",
-                    "type": "string"
-                  },
-                  "name": {
-                    "description": "Name in English.",
-                    "title": "Name",
-                    "type": "string"
-                  },
-                  "name_de": {
-                    "description": "German name, or ''.",
-                    "title": "Name De",
-                    "type": "string"
-                  },
-                  "roles": {
-                    "description": "The roles around the centre.",
-                    "items": {
-                      "$ref": "#/$defs/GuildRoleView"
-                    },
-                    "title": "Roles",
-                    "type": "array"
-                  },
-                  "sources": {
-                    "description": "Source references.",
-                    "items": {
-                      "type": "string"
-                    },
-                    "title": "Sources",
-                    "type": "array"
-                  },
-                  "template_id": {
-                    "description": "Stable id.",
-                    "title": "Template Id",
-                    "type": "string"
-                  },
-                  "version": {
-                    "description": "Template version.",
-                    "title": "Version",
-                    "type": "integer"
-                  }
-                },
-                "required": [
-                  "template_id",
-                  "version",
-                  "name",
-                  "description",
-                  "centre",
-                  "roles",
-                  "license",
-                  "attribution",
-                  "sources",
-                  "name_de",
-                  "description_de",
-                  "bundled"
-                ],
-                "title": "GuildTemplateView",
-                "type": "object"
-              }
-            },
-            "description": "Every guild template and the user files that failed to load.",
-            "properties": {
-              "errors": {
-                "description": "User template files that were skipped, with the reason.",
-                "items": {
-                  "$ref": "#/$defs/GuildTemplateFileError"
-                },
-                "title": "Errors",
-                "type": "array"
-              },
-              "templates": {
-                "description": "Bundled and user templates.",
-                "items": {
-                  "$ref": "#/$defs/GuildTemplateView"
-                },
-                "title": "Templates",
-                "type": "array"
-              }
-            },
-            "required": [
-              "templates",
-              "errors"
-            ],
-            "title": "GuildTemplateListView",
             "type": "object"
           }
         },
@@ -5486,120 +5179,6 @@
               "records"
             ],
             "title": "PlantingRecordsView",
-            "type": "object"
-          }
-        },
-        {
-          "annotations": {
-            "destructiveHint": false,
-            "idempotentHint": true,
-            "openWorldHint": false,
-            "readOnlyHint": true
-          },
-          "description": "List this plan's season year and the seasons linked to it.\n\n        A season is a separate plan file for another year, linked from the saved plan\n        (File > Manage Seasons). Each linked season has its year, the stored link, the\n        resolved file path and whether that file exists. To work in another season, open\n        its file with open_plan; create_season makes a new one.\n        ",
-          "inputSchema": {
-            "properties": {},
-            "title": "list_seasonsArguments",
-            "type": "object"
-          },
-          "name": "list_seasons",
-          "outputSchema": {
-            "$defs": {
-              "Season": {
-                "description": "One season linked to this plan.",
-                "properties": {
-                  "exists": {
-                    "description": "True when that file exists now.",
-                    "title": "Exists",
-                    "type": "boolean"
-                  },
-                  "file": {
-                    "description": "The link as stored (relative to the plan's folder when it can be).",
-                    "title": "File",
-                    "type": "string"
-                  },
-                  "file_path": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ],
-                    "description": "The link resolved to a path, or null.",
-                    "title": "File Path"
-                  },
-                  "is_current": {
-                    "description": "True for the season this plan itself is.",
-                    "title": "Is Current",
-                    "type": "boolean"
-                  },
-                  "year": {
-                    "anyOf": [
-                      {
-                        "type": "integer"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ],
-                    "description": "The season's year.",
-                    "title": "Year"
-                  }
-                },
-                "required": [
-                  "year",
-                  "file",
-                  "file_path",
-                  "exists",
-                  "is_current"
-                ],
-                "title": "Season",
-                "type": "object"
-              }
-            },
-            "description": "This plan's season and the seasons linked to it.",
-            "properties": {
-              "file_path": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "description": "The open plan's saved file, or null while it has never been saved.",
-                "title": "File Path"
-              },
-              "season_year": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "description": "The year of the open plan, or null when not set.",
-                "title": "Season Year"
-              },
-              "seasons": {
-                "description": "Linked seasons, oldest year first.",
-                "items": {
-                  "$ref": "#/$defs/Season"
-                },
-                "title": "Seasons",
-                "type": "array"
-              }
-            },
-            "required": [
-              "season_year",
-              "file_path",
-              "seasons"
-            ],
-            "title": "SeasonList",
             "type": "object"
           }
         },
@@ -9019,8 +8598,8 @@
         "delete_seed_packet",
         "save_custom_plant",
         "delete_custom_plant",
-        "list_guild_templates",
         "list_guilds",
+        "list_guild_templates",
         "insert_guild",
         "add_to_guild",
         "remove_from_guild",
@@ -9058,8 +8637,8 @@
         "replace_species",
         "get_garden_location",
         "list_guides",
-        "list_background_images",
         "list_seasons",
+        "list_background_images",
         "set_garden_location",
         "clear_garden_location",
         "set_canvas_size",
@@ -10438,7 +10017,7 @@
             "openWorldHint": true,
             "readOnlyHint": false
           },
-          "description": "Give a plant the species record of an online search result (one undoable\n            step).\n\n            The plant's full record is fetched from the online database (a request that\n            spends the user's quota), merged with the app's planting calendar, and\n            assigned as the Search Plant Database dialog assigns it: the plant's species\n            data, its species name and picture, and its footprint, which adopts the\n            species' mature spread. If the plant has a manual spacing override that\n            disagrees with the database, apply_database_size decides it: true applies\n            the database values, false keeps the user's.\n\n            Because the footprint is resized, this fails on a plant with a geometric\n            constraint, as resize_object does. It also fails if the object is not a\n            plant (TREE, SHRUB, PERENNIAL), is on a locked layer, is a group member, or\n            was removed while the record was fetched; if source is not trefle, perenual\n            or permapeople (a bundled species is assigned with set_species), or that\n            database has no key; if the database has no such record or does not answer\n            within 60 seconds; or if the plant already has exactly this record. A\n            refused call changes nothing.\n\n            One Ctrl+Z (or the undo tool) undoes the whole assignment.\n\n            Args:\n                item_id: The plant's stable UUID (from list_objects or get_object).\n                source: The 'source' of a search_plants_online result.\n                plant_id: The 'plant_id' of that result.\n                apply_database_size: How to settle a conflicting manual spacing\n                    override, as described above.\n            ",
+          "description": "Give a plant the species record of an online search result (one undoable\n            step).\n\n            The plant's full record is fetched from the online database (a request that\n            spends the user's quota), merged with the app's planting calendar, and\n            assigned as the Search Plant Database dialog assigns it: the plant's species\n            data, its species name and picture, and its footprint, which adopts the\n            species' mature spread. If the plant has a manual spacing override that\n            disagrees with the database, apply_database_size decides it: true applies\n            the database values, false keeps the user's.\n\n            Because the footprint is resized, this fails on a plant with a geometric\n            constraint, as resize_object does. It also fails if the object is not a\n            plant (TREE, SHRUB, PERENNIAL), is on a locked layer, is a group member, or\n            was removed while the record was fetched; if source is not trefle, perenual\n            or permapeople (a bundled species is assigned with set_species), or that\n            database has no key; if the database has no such record or does not answer\n            within 60 seconds; or if the plant already has exactly this record and its\n            footprint (re-applying it resets a footprint resized by hand). A\n            refused call changes nothing.\n\n            One Ctrl+Z (or the undo tool) undoes the whole assignment.\n\n            Args:\n                item_id: The plant's stable UUID (from list_objects or get_object).\n                source: The 'source' of a search_plants_online result.\n                plant_id: The 'plant_id' of that result.\n                apply_database_size: How to settle a conflicting manual spacing\n                    override, as described above.\n            ",
           "inputSchema": {
             "properties": {
               "apply_database_size": {
@@ -13705,7 +13284,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Create next season's plan file from the saved plan (NOT an undo step).\n\n            The same as File > Manage Seasons > Save as New Season. It WRITES A NEW .ogp\n            file holding the plan as it is now (unsaved changes included): structures\n            carry over, annual plants only with keep_plants=true (trees and woody shrubs\n            always stay), journal notes start empty. It also REWRITES THE SAVED PLAN FILE\n            on disk to link the two seasons, which is why there is no undo: nothing in the\n            open plan changes. It does not open the new file; call open_plan for that.\n\n            file_path defaults to '<plan name>_<year>.ogp' next to the saved plan.\n\n            Fails if the plan has never been saved (save_plan first), if year is not a whole\n            number from 2000 to 2100, if file_path does not end in .ogp, its folder does\n            not exist, it is the plan's own file, or it already exists.\n\n            Args:\n                year: The new season's year.\n                file_path: Where to write it; leave out for the default name.\n                keep_plants: True to carry annual plants over as well.\n            ",
+          "description": "Create next season's plan file from the saved plan (NOT an undo step).\n\n            The same as File > Manage Seasons > Save as New Season. It WRITES A NEW .ogp\n            file holding the plan as it is now (unsaved changes included): structures\n            carry over, annual plants only with keep_plants=true (trees and woody shrubs\n            always stay), journal notes start empty. It also REWRITES THE SAVED PLAN FILE\n            on disk to link the two seasons, which is why there is no undo: nothing in the\n            open plan changes. It does not open the new file; call open_plan for that.\n\n            file_path defaults to '<plan name>_<year>.ogp' next to the saved plan.\n\n            Fails if the plan has never been saved (save_plan first), if year is not a whole\n            number from 2000 to 2100, if the plan is that year's season or already links\n            that year in another file, if file_path does not end in .ogp, its folder does not exist, it is\n            the plan's own file, or it already exists.\n\n            Args:\n                year: The new season's year.\n                file_path: Where to write it; leave out for the default name. A relative\n                    path is taken from the saved plan's folder.\n                keep_plants: True to carry annual plants over as well.\n            ",
           "inputSchema": {
             "properties": {
               "file_path": {
@@ -21109,7 +20688,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Add an image file as a background under the drawing (one undoable step).\n\n            The same as File > Import Background Image: the image is placed at its pixel\n            size (1 pixel = 1 cm until calibrated), centred on the canvas, behind every\n            object. Calibrate it with calibrate_background_image to give it a real-world\n            scale. details.image carries its image_id. One Ctrl+Z removes it again; a\n            second call adds a second image.\n\n            Fails if the file does not exist or is not a png, jpg, jpeg, tiff or bmp\n            image, or if it cannot be decoded (too large or damaged).\n\n            Args:\n                file_path: Absolute path of the image file on this computer.\n            ",
+          "description": "Add an image file as a background under the drawing (one undoable step).\n\n            The same as File > Import Background Image: the image is placed at its pixel\n            size (1 pixel = 1 cm until calibrated), centred on the canvas, behind every\n            object. Calibrate it with calibrate_background_image to give it a real-world\n            scale. details.image carries its image_id. One Ctrl+Z removes it again; a\n            second call adds a second image.\n\n            Fails if the file does not exist or is not a png, jpg, jpeg, tif, tiff or bmp\n            image, or if it cannot be decoded (too large or damaged).\n\n            Args:\n                file_path: Path of the image file on this computer; a relative path is\n                    taken from the plan's folder.\n            ",
           "inputSchema": {
             "properties": {
               "file_path": {
@@ -21167,7 +20746,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Import a DXF drawing into the plan (one undoable step).\n\n            Lines, open polylines, arcs (sampled in 32 segments) and splines (through\n            their control points) become polylines, closed polylines become polygons,\n            circles and ellipses stay circles and ellipses. A DXF's\n            y axis points up like the plan's, so an entity north of another stays\n            north of it; coordinates are multiplied by scale_factor to give scene\n            centimetres. A DXF layer the plan has no layer of that name for becomes a\n            new layer. One Ctrl+Z removes every imported object and the layers the\n            import created.\n\n            Fails if the file is missing or unreadable, scale_factor is outside\n            0.001-10000, a name in layers is not in the file, or the file holds\n            nothing importable (the plan is then unchanged).\n\n            Args:\n                file_path: Path of the .dxf file. A relative path is taken next to\n                    the open plan.\n                scale_factor: DXF units to centimetres: 1.0 for a drawing in\n                    centimetres, 0.1 for millimetres, 100 for metres.\n                layers: Names of the DXF layers to import, from list_dxf_layers.\n                    Omit to import every layer.\n            ",
+          "description": "Import a DXF drawing into the plan (one undoable step).\n\n            Lines, open polylines, arcs (sampled in 32 segments) and splines (through\n            their control points) become polylines, closed polylines become polygons,\n            circles and ellipses stay circles and ellipses. A DXF's\n            y axis points up like the plan's, so an entity north of another stays\n            north of it; coordinates are multiplied by scale_factor to give scene\n            centimetres. A DXF layer the plan has no layer of that name for becomes a\n            new layer. One Ctrl+Z removes every imported object and the layers the\n            import created.\n\n            Fails if the file is missing or unreadable, scale_factor is outside\n            0.001-10000, a name in layers is not in the file, or the file holds\n            nothing importable (the plan is then unchanged).\n\n            Args:\n                file_path: Path of the DXF drawing, used as given (any extension, as\n                    the dialog's All Files filter allows). A relative path is taken\n                    from the open plan's folder.\n                scale_factor: DXF units to centimetres: 1.0 for a drawing in\n                    centimetres, 0.1 for millimetres, 100 for metres.\n                layers: Names of the DXF layers to import, from list_dxf_layers.\n                    Omit to import every layer.\n            ",
           "inputSchema": {
             "properties": {
               "file_path": {
@@ -21633,7 +21212,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "List the plan's background images (a site photo or a scanned plan under the drawing).\n\n        Each image has its image_id (the id the background-image tools take; the object\n        tools do not see these images), its south-west corner x_cm/y_cm and size\n        width_cm/height_cm in scene centimetres (y north), opacity (0 to 1), whether it\n        is locked against dragging, and scale_factor (image pixels per cm; 1.0 until\n        calibrated). Images are listed bottom first.\n        ",
+          "description": "List the plan's background images (a site photo or a scanned plan under the drawing).\n\n            Each image has its image_id (the id the background-image tools take; the object\n            tools do not see these images), its south-west corner x_cm/y_cm and size\n            width_cm/height_cm in scene centimetres (y north), opacity (0 to 1), whether it\n            is locked against dragging, and scale_factor (image pixels per cm; 1.0 until\n            calibrated). Images are listed bottom first.\n\n            Needs the write token: file_name names a file on this computer.\n            ",
           "inputSchema": {
             "properties": {},
             "title": "list_background_imagesArguments",
@@ -21981,7 +21560,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "List the layers of a DXF file, before import_dxf reads it.\n\n            These are the tick boxes of File > Import DXF. Changes nothing, and the\n            file is only read.\n\n            Fails if the file does not exist or cannot be read as a DXF drawing.\n\n            Args:\n                file_path: Path of the .dxf file. A relative path is taken next to\n                    the open plan.\n            ",
+          "description": "List the layers of a DXF file, before import_dxf reads it.\n\n            These are the tick boxes of File > Import DXF. Changes nothing, and the\n            file is only read.\n\n            Fails if the file does not exist or cannot be read as a DXF drawing.\n\n            Args:\n                file_path: Path of the DXF drawing, used as given (any extension, as\n                    the dialog's All Files filter allows). A relative path is taken\n                    from the open plan's folder.\n            ",
           "inputSchema": {
             "properties": {
               "file_path": {
@@ -22084,7 +21663,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "List every guild template, bundled and the user's own (#822).\n\n        A guild is a centre plant with member plants in rings around it, one ring per\n        role; a template is its recipe. Each template has an `id` (the `template_id`\n        insert_guild takes), a `centre` (a species key, or 'function:<function>' when any\n        species with that recorded function may be the centre), its `roles` (the function\n        each member fills, how many plants at least, the ring radius in centimetres or\n        'canopy_edge', and the suggested species keys, the first being the default) and\n        `bundled` (true for a template shipped with the app, which cannot be changed).\n        `errors` lists user template files the app could not load, with the reason.\n\n        Read-only; no token required.\n        ",
+          "description": "List every guild template, bundled and the user's own (#822).\n\n            A guild is a centre plant with member plants in rings around it, one ring per\n            role; a template is its recipe. Each template has an `id` (the `template_id`\n            insert_guild takes), a `centre` (a species key, or 'function:<function>' when any\n            species with that recorded function may be the centre), its `roles` (the function\n            each member fills, how many plants at least, the ring radius in centimetres or\n            'canopy_edge', and the suggested species keys, the first being the default) and\n            `bundled` (true for a template shipped with the app, which cannot be changed).\n            `errors` lists user template files the app could not load, with the reason.\n\n            Read-only. Needs the write token: `errors` names files on this computer.\n            ",
           "inputSchema": {
             "properties": {},
             "title": "list_guild_templatesArguments",
@@ -23891,7 +23470,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "List this plan's season year and the seasons linked to it.\n\n        A season is a separate plan file for another year, linked from the saved plan\n        (File > Manage Seasons). Each linked season has its year, the stored link, the\n        resolved file path and whether that file exists. To work in another season, open\n        its file with open_plan; create_season makes a new one.\n        ",
+          "description": "List this plan's season year and the seasons linked to it.\n\n            A season is a separate plan file for another year, linked from the saved plan\n            (File > Manage Seasons). Each linked season has its year, the stored link, the\n            resolved file path and whether that file exists. To work in another season, open\n            its file with open_plan; create_season makes a new one.\n\n            Needs the write token: the result holds file paths on this computer.\n            ",
           "inputSchema": {
             "properties": {},
             "title": "list_seasonsArguments",
@@ -26435,7 +26014,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Replace the open plan with a copy of a template or bundled example.\n\n            The copy has NO FILE NAME yet: it counts as changed, it is not added to\n            the recent list, and save_plan without file_path refuses, so save it with\n            save_plan(file_path=...) when it should be kept. The template file itself\n            is never written.\n\n            This REPLACES the open document, so it is refused when the plan has\n            unsaved changes unless force=true. Tell the user about the unsaved changes\n            first. Not an undo step: a new document resets the undo stack.\n\n            Fails if file_path is not an existing .ogp file or cannot be read as a\n            plan, or if the plan is dirty and force is not set.\n\n            Args:\n                file_path: A path from list_plan_templates.\n                force: Discard unsaved changes instead of refusing.\n            ",
+          "description": "Replace the open plan with a copy of a template or bundled example.\n\n            The copy has NO FILE NAME yet: it counts as changed, it is not added to\n            the recent list, and save_plan without file_path refuses, so save it with\n            save_plan(file_path=...) when it should be kept. The template file itself\n            is never written.\n\n            This REPLACES the open document, so it is refused when the plan has\n            unsaved changes unless force=true. Tell the user about the unsaved changes\n            first. Not an undo step: a new document resets the undo stack.\n\n            Fails if file_path is not an existing .ogp file or cannot be read as a\n            plan, or if the plan is dirty and force is not set.\n\n            Args:\n                file_path: A path from list_plan_templates (a relative path is taken\n                    from the open plan's folder).\n                force: Discard unsaved changes instead of refusing.\n            ",
           "inputSchema": {
             "properties": {
               "file_path": {
@@ -27463,7 +27042,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Print the plan on a printer, with no preview window.\n\n            Sends a real print job: one paper sheet per page_count, A4 landscape.\n            Use list_printers first and tell the user which printer it goes to. Not\n            an undo step: it prints and does not change the plan.\n\n            Fails if printer_name is not an installed printer, if there is no default\n            printer, or if scale_denominator is not one of the offered scales.\n\n            Args:\n                printer_name: A name from list_printers. Omit for the default printer.\n                scale_denominator: 0 to fit the plan on one page (default), or\n                    20, 50, 100, 200 or 500 for a 1:N scale, which may span several\n                    pages.\n                include_grid: Print the grid. Omit to follow whether the canvas shows\n                    its grid now.\n                include_labels: Print the object labels. Omit to follow whether the\n                    canvas shows labels now.\n                include_legend: Print the footer with the plan's name, the scale and\n                    the date (default true).\n            ",
+          "description": "Print the plan on a printer, with no preview window.\n\n            Sends a real print job: one paper sheet per page_count, A4 landscape.\n            Use list_printers first and tell the user which printer it goes to. A\n            printer that writes a file (such as \"Microsoft Print to PDF\") may open its\n            own save dialog on the user's screen and wait there; for a file, use\n            export_pdf instead. Not an undo step: it prints and does not change the plan.\n\n            Fails if printer_name is not an installed printer, if there is no default\n            printer, or if scale_denominator is not one of the offered scales.\n\n            Args:\n                printer_name: A name from list_printers. Omit for the default printer.\n                scale_denominator: 0 to fit the plan on one page (default), or\n                    20, 50, 100, 200 or 500 for a 1:N scale, which may span several\n                    pages.\n                include_grid: Print the grid. Omit to follow whether the canvas shows\n                    its grid now.\n                include_labels: Print the object labels. Omit to follow whether the\n                    canvas shows labels now.\n                include_legend: Print the footer with the plan's name, the scale and\n                    the date (default true).\n            ",
           "inputSchema": {
             "properties": {
               "include_grid": {
@@ -31118,7 +30697,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Save the plan as a template, as File > Save as template.\n\n            A template leaves out what is personal: the location, journal notes and\n            pins, harvest and pest logs, soil tests, season links, crop history, seed\n            inventory, manual tasks, shopping data, background images and photos.\n            Geometry, species, layers, guilds and constraints stay. The open plan, its\n            file name and its unsaved-changes state are not touched. An existing\n            template of that name is replaced. Not an undo step: it writes a file.\n\n            Pass exactly one of name and file_path. Fails if both or neither is\n            given, if name has a path separator or another character a file name\n            cannot hold, if the target is the open plan's own file or lies inside the\n            bundled examples, or if the folder of file_path does not exist.\n\n            Args:\n                name: A template name; the file goes into the app's templates folder\n                    (where File > New from template... looks) and shows in\n                    list_plan_templates.\n                file_path: Instead of name, any destination path; the extension is\n                    forced to .ogp.\n            ",
+          "description": "Save the plan as a template, as File > Save as template.\n\n            A template leaves out what is personal: the location, journal notes and\n            pins, harvest and pest logs, soil tests, season links, crop history, seed\n            inventory, manual tasks, shopping data, background images and photos.\n            Geometry, species, layers, guilds and constraints stay. The open plan, its\n            file name and its unsaved-changes state are not touched. An existing\n            template of that name is replaced. Not an undo step: it writes a file.\n\n            Pass exactly one of name and file_path. Fails if both or neither is\n            given, if name has a path separator or another character a file name\n            cannot hold, if the target is the open plan's own file or lies inside the\n            bundled examples, if the folder of file_path does not exist, or if the\n            template cannot be written.\n\n            Args:\n                name: A template name; the file goes into the app's templates folder\n                    (where File > New from template... looks) and shows in\n                    list_plan_templates.\n                file_path: Instead of name, any destination path; the extension is\n                    forced to .ogp.\n            ",
           "inputSchema": {
             "properties": {
               "file_path": {
@@ -37580,15 +37159,12 @@
         "export_plant_list",
         "list_seed_packets",
         "list_custom_plants",
-        "list_guild_templates",
         "list_guilds",
         "render_canvas_image",
         "render_3d_view",
         "find_objects",
         "get_garden_location",
         "list_guides",
-        "list_background_images",
-        "list_seasons",
         "search_plant_catalog"
       ],
       "tools": [
@@ -40928,115 +40504,6 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "List the plan's background images (a site photo or a scanned plan under the drawing).\n\n        Each image has its image_id (the id the background-image tools take; the object\n        tools do not see these images), its south-west corner x_cm/y_cm and size\n        width_cm/height_cm in scene centimetres (y north), opacity (0 to 1), whether it\n        is locked against dragging, and scale_factor (image pixels per cm; 1.0 until\n        calibrated). Images are listed bottom first.\n        ",
-          "inputSchema": {
-            "properties": {},
-            "title": "list_background_imagesArguments",
-            "type": "object"
-          },
-          "name": "list_background_images",
-          "outputSchema": {
-            "$defs": {
-              "BackgroundImage": {
-                "description": "One background image.",
-                "properties": {
-                  "file_name": {
-                    "description": "The file the image was imported from (name only), or ''.",
-                    "title": "File Name",
-                    "type": "string"
-                  },
-                  "geo_referenced": {
-                    "description": "True for a satellite image, whose scale came from its map position.",
-                    "title": "Geo Referenced",
-                    "type": "boolean"
-                  },
-                  "height_cm": {
-                    "description": "Image height on the plan, centimetres, after calibration.",
-                    "title": "Height Cm",
-                    "type": "number"
-                  },
-                  "image_id": {
-                    "description": "Stable id of the image; every background-image tool takes it. It is not an object id: the object tools do not see the image.",
-                    "title": "Image Id",
-                    "type": "string"
-                  },
-                  "locked": {
-                    "description": "True when the image cannot be dragged.",
-                    "title": "Locked",
-                    "type": "boolean"
-                  },
-                  "missing_file": {
-                    "description": "True when the plan holds a placeholder because the picture could not be loaded.",
-                    "title": "Missing File",
-                    "type": "boolean"
-                  },
-                  "opacity": {
-                    "description": "0.0 (invisible) to 1.0 (opaque).",
-                    "title": "Opacity",
-                    "type": "number"
-                  },
-                  "scale_factor": {
-                    "description": "Image pixels per centimetre of the plan (1.0 = never calibrated).",
-                    "title": "Scale Factor",
-                    "type": "number"
-                  },
-                  "width_cm": {
-                    "description": "Image width on the plan, centimetres, after calibration.",
-                    "title": "Width Cm",
-                    "type": "number"
-                  },
-                  "x_cm": {
-                    "description": "West edge of the image, scene centimetres.",
-                    "title": "X Cm",
-                    "type": "number"
-                  },
-                  "y_cm": {
-                    "description": "South edge of the image, scene centimetres (y is north).",
-                    "title": "Y Cm",
-                    "type": "number"
-                  }
-                },
-                "required": [
-                  "image_id",
-                  "file_name",
-                  "x_cm",
-                  "y_cm",
-                  "width_cm",
-                  "height_cm",
-                  "opacity",
-                  "locked",
-                  "scale_factor",
-                  "geo_referenced",
-                  "missing_file"
-                ],
-                "title": "BackgroundImage",
-                "type": "object"
-              }
-            },
-            "description": "Every background image of the plan, bottom first.",
-            "properties": {
-              "images": {
-                "items": {
-                  "$ref": "#/$defs/BackgroundImage"
-                },
-                "title": "Images",
-                "type": "array"
-              }
-            },
-            "required": [
-              "images"
-            ],
-            "title": "BackgroundImageList",
-            "type": "object"
-          }
-        },
-        {
-          "annotations": {
-            "destructiveHint": false,
-            "idempotentHint": true,
-            "openWorldHint": false,
-            "readOnlyHint": true
-          },
           "description": "List the plan's geometric constraints, oldest first, with whether each holds.\n\n        Each entry has its constraint_id (for edit_constraint_value and\n        remove_constraints), its constraint_type, its anchors a, b and c (object\n        id, anchor type, anchor index; see list_anchors), its target_distance\n        (centimetres for DISTANCE, EDGE_LENGTH, HORIZONTAL_DISTANCE and\n        VERTICAL_DISTANCE; degrees for ANGLE; the axis coordinate for the\n        SYMMETRY types; the radius for POINT_ON_CIRCLE; 0 for the rest) and\n        'satisfied', the Constraints panel's own test of whether it holds now.\n        A FIXED lock also carries target_x/target_y, the object's internal\n        position anchor, which is NOT its centre.\n\n        Args:\n            item_id: Optional object id: list only the constraints that use one\n                of its anchors.\n        ",
           "inputSchema": {
             "properties": {
@@ -41322,201 +40789,6 @@
               "guides"
             ],
             "title": "GuideList",
-            "type": "object"
-          }
-        },
-        {
-          "annotations": {
-            "destructiveHint": false,
-            "idempotentHint": true,
-            "openWorldHint": false,
-            "readOnlyHint": true
-          },
-          "description": "List every guild template, bundled and the user's own (#822).\n\n        A guild is a centre plant with member plants in rings around it, one ring per\n        role; a template is its recipe. Each template has an `id` (the `template_id`\n        insert_guild takes), a `centre` (a species key, or 'function:<function>' when any\n        species with that recorded function may be the centre), its `roles` (the function\n        each member fills, how many plants at least, the ring radius in centimetres or\n        'canopy_edge', and the suggested species keys, the first being the default) and\n        `bundled` (true for a template shipped with the app, which cannot be changed).\n        `errors` lists user template files the app could not load, with the reason.\n\n        Read-only; no token required.\n        ",
-          "inputSchema": {
-            "properties": {},
-            "title": "list_guild_templatesArguments",
-            "type": "object"
-          },
-          "name": "list_guild_templates",
-          "outputSchema": {
-            "$defs": {
-              "GuildRoleView": {
-                "description": "One role of a guild template.",
-                "properties": {
-                  "count_min": {
-                    "description": "How many plants the role places at least.",
-                    "title": "Count Min",
-                    "type": "integer"
-                  },
-                  "function": {
-                    "description": "The plant function the role fills (a PlantFunction key).",
-                    "title": "Function",
-                    "type": "string"
-                  },
-                  "ring_radius_cm": {
-                    "anyOf": [
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "string"
-                      }
-                    ],
-                    "description": "Centimetres from the centre, or 'canopy_edge' for the centre plant's own mature spacing.",
-                    "title": "Ring Radius Cm"
-                  },
-                  "suggested_species": {
-                    "description": "Species keys, the first is the default.",
-                    "items": {
-                      "type": "string"
-                    },
-                    "title": "Suggested Species",
-                    "type": "array"
-                  }
-                },
-                "required": [
-                  "function",
-                  "count_min",
-                  "ring_radius_cm",
-                  "suggested_species"
-                ],
-                "title": "GuildRoleView",
-                "type": "object"
-              },
-              "GuildTemplateFileError": {
-                "description": "A user template file the app could not load.",
-                "properties": {
-                  "file": {
-                    "description": "The file's name (no folder).",
-                    "title": "File",
-                    "type": "string"
-                  },
-                  "reason": {
-                    "description": "Why it was skipped.",
-                    "title": "Reason",
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "file",
-                  "reason"
-                ],
-                "title": "GuildTemplateFileError",
-                "type": "object"
-              },
-              "GuildTemplateView": {
-                "description": "One guild template, bundled or the user's own.",
-                "properties": {
-                  "attribution": {
-                    "description": "Attribution.",
-                    "title": "Attribution",
-                    "type": "string"
-                  },
-                  "bundled": {
-                    "description": "True for a template shipped with the app, which cannot be changed; false for the user's own.",
-                    "title": "Bundled",
-                    "type": "boolean"
-                  },
-                  "centre": {
-                    "description": "A species key, or 'function:<function>' when any species with that function may be the centre.",
-                    "title": "Centre",
-                    "type": "string"
-                  },
-                  "description": {
-                    "description": "Description in English, or ''.",
-                    "title": "Description",
-                    "type": "string"
-                  },
-                  "description_de": {
-                    "description": "German description, or ''.",
-                    "title": "Description De",
-                    "type": "string"
-                  },
-                  "license": {
-                    "description": "Licence of the template text.",
-                    "title": "License",
-                    "type": "string"
-                  },
-                  "name": {
-                    "description": "Name in English.",
-                    "title": "Name",
-                    "type": "string"
-                  },
-                  "name_de": {
-                    "description": "German name, or ''.",
-                    "title": "Name De",
-                    "type": "string"
-                  },
-                  "roles": {
-                    "description": "The roles around the centre.",
-                    "items": {
-                      "$ref": "#/$defs/GuildRoleView"
-                    },
-                    "title": "Roles",
-                    "type": "array"
-                  },
-                  "sources": {
-                    "description": "Source references.",
-                    "items": {
-                      "type": "string"
-                    },
-                    "title": "Sources",
-                    "type": "array"
-                  },
-                  "template_id": {
-                    "description": "Stable id.",
-                    "title": "Template Id",
-                    "type": "string"
-                  },
-                  "version": {
-                    "description": "Template version.",
-                    "title": "Version",
-                    "type": "integer"
-                  }
-                },
-                "required": [
-                  "template_id",
-                  "version",
-                  "name",
-                  "description",
-                  "centre",
-                  "roles",
-                  "license",
-                  "attribution",
-                  "sources",
-                  "name_de",
-                  "description_de",
-                  "bundled"
-                ],
-                "title": "GuildTemplateView",
-                "type": "object"
-              }
-            },
-            "description": "Every guild template and the user files that failed to load.",
-            "properties": {
-              "errors": {
-                "description": "User template files that were skipped, with the reason.",
-                "items": {
-                  "$ref": "#/$defs/GuildTemplateFileError"
-                },
-                "title": "Errors",
-                "type": "array"
-              },
-              "templates": {
-                "description": "Bundled and user templates.",
-                "items": {
-                  "$ref": "#/$defs/GuildTemplateView"
-                },
-                "title": "Templates",
-                "type": "array"
-              }
-            },
-            "required": [
-              "templates",
-              "errors"
-            ],
-            "title": "GuildTemplateListView",
             "type": "object"
           }
         },
@@ -42912,120 +42184,6 @@
               "records"
             ],
             "title": "PlantingRecordsView",
-            "type": "object"
-          }
-        },
-        {
-          "annotations": {
-            "destructiveHint": false,
-            "idempotentHint": true,
-            "openWorldHint": false,
-            "readOnlyHint": true
-          },
-          "description": "List this plan's season year and the seasons linked to it.\n\n        A season is a separate plan file for another year, linked from the saved plan\n        (File > Manage Seasons). Each linked season has its year, the stored link, the\n        resolved file path and whether that file exists. To work in another season, open\n        its file with open_plan; create_season makes a new one.\n        ",
-          "inputSchema": {
-            "properties": {},
-            "title": "list_seasonsArguments",
-            "type": "object"
-          },
-          "name": "list_seasons",
-          "outputSchema": {
-            "$defs": {
-              "Season": {
-                "description": "One season linked to this plan.",
-                "properties": {
-                  "exists": {
-                    "description": "True when that file exists now.",
-                    "title": "Exists",
-                    "type": "boolean"
-                  },
-                  "file": {
-                    "description": "The link as stored (relative to the plan's folder when it can be).",
-                    "title": "File",
-                    "type": "string"
-                  },
-                  "file_path": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ],
-                    "description": "The link resolved to a path, or null.",
-                    "title": "File Path"
-                  },
-                  "is_current": {
-                    "description": "True for the season this plan itself is.",
-                    "title": "Is Current",
-                    "type": "boolean"
-                  },
-                  "year": {
-                    "anyOf": [
-                      {
-                        "type": "integer"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ],
-                    "description": "The season's year.",
-                    "title": "Year"
-                  }
-                },
-                "required": [
-                  "year",
-                  "file",
-                  "file_path",
-                  "exists",
-                  "is_current"
-                ],
-                "title": "Season",
-                "type": "object"
-              }
-            },
-            "description": "This plan's season and the seasons linked to it.",
-            "properties": {
-              "file_path": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "description": "The open plan's saved file, or null while it has never been saved.",
-                "title": "File Path"
-              },
-              "season_year": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "description": "The year of the open plan, or null when not set.",
-                "title": "Season Year"
-              },
-              "seasons": {
-                "description": "Linked seasons, oldest year first.",
-                "items": {
-                  "$ref": "#/$defs/Season"
-                },
-                "title": "Seasons",
-                "type": "array"
-              }
-            },
-            "required": [
-              "season_year",
-              "file_path",
-              "seasons"
-            ],
-            "title": "SeasonList",
             "type": "object"
           }
         },

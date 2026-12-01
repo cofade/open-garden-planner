@@ -282,10 +282,11 @@ def _dxf_input(ctx: OpContext, file_path: Any) -> Path:
         raise OperationRefused("path_required", "A DXF file path is required.")
     try:
         return resolve_input_path(file_path, project_manager=ctx.project_manager)
-    except ExportRefused as error:
+    except ExportRefused:
+        path = resolve_plan_relative(file_path.strip(), project_manager=ctx.project_manager)
         raise OperationRefused(
             "no_such_file",
-            f"{error} Pass the full path of an existing DXF file.",
+            f"No such DXF file: {path}. Pass the full path of an existing .dxf file.",
         ) from None
 
 
