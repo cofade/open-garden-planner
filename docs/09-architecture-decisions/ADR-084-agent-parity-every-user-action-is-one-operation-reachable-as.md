@@ -969,3 +969,64 @@ The decisions they changed:
 - **The vertex ceiling** `MAX_POLYGON_VERTICES` moved Qt-free to `core/polygon_limits.py`;
   the split and boolean refusals and tool descriptions are generated from it
   (`registry.doc_values`), so no text can name another limit.
+
+## ADR-084 addendum: the plan's own settings (#833)
+
+Location, canvas size, ruler guides, background images, seasons and the two permaculture
+switches are fifteen operations in a new domain `plan_setup` (`ui/operations/plan_setup.py`, tools in
+`agent_api/tools/plan_setup.py`, scenarios in `tests/parity/scenarios/plan_setup.py`). Decisions:
+
+- **Toolsets** (the issue named none): location, seasons and the permaculture tools `garden`;
+  the canvas size and the background-image tools `core`; the guides `cad` (a drawing aid).
+  `create_season` is `effect=file` (it writes a plan file and rewrites the saved one), so it is
+  `not_undoable` with that reason, not additive, idempotent (a repeat is refused: the file exists).
+- **New commands** in `core/plan_setup_commands.py`: `SetLocationCommand`,
+  `ResizeCanvasCommand`, `SetGuidesCommand`, `SetBackgroundImageStateCommand` (opacity, lock and
+  scale together, labelled by what changed). None moves an object, so none needs the restack
+  scans (`changes_ground_band`, `changes_containment` False). `CommandManager` marks the
+  document dirty on every step, which fixes the two defects (the canvas size and the guides did
+  not mark the plan changed).
+- **Importing and removing an image use `CreateItemCommand` and `DeleteItemsCommand`.** The
+  issue asked to test first whether they restore the image exactly: a round trip (import, remove,
+  undo, redo, save, reload) compares the whole serialised image, and it holds, so no dedicated
+  command was written (`tests/unit/test_plan_setup_operations.py`). The remove step's label is the
+  generic "Delete item"; the import step's is "Create background image".
+- **A background image's id.** The image had no id (`BackgroundImageItem` is not a
+  `GardenItemMixin`, and giving it `item_id` would make every object tool see it). It now has an
+  `image_id` (a UUID made at construction), saved as an ADDITIVE `image_id` key (older versions
+  ignore it, no `FILE_VERSION` change); a plan saved before #833 gets fresh ids on load, and a
+  placeholder (missing picture) keeps the id of its session only, because its raw record is saved
+  as it was read. The issue said to stop and ask when no stable id exists; the brief of this
+  package told the agent to take the recommended route instead.
+- **`set_garden_location` REPLACES** the whole location (the dialog does), takes an extra
+  optional `timezone` (the dialog's time-zone box; ADR-053 addendum, #945), and keeps a zone name
+  already stored even when this machine does not know it. `get_garden_location` answers `null` for a
+  stored location without numeric coordinates (`plan_place`), so a hand-edited plan cannot break
+  the read model.
+- **Guides.** A gesture (drag, drop on the ruler, the position prompt) works on a DRAFT copy held
+  by the view and pushes ONE `set_guides` step when it ends; the scene's list is not touched
+  mid-gesture and no command is pushed per mouse move. The operation has a parameter `bounded`
+  (default true: a guide must lie on the canvas, as the tool's description says); the GUI passes
+  false because a ruler reaches past the canvas edge and a user may drop a guide there. A new
+  document now starts with no guides (they were left over from the old plan).
+- **Calibration.** The two measured points lie `d` scene units apart where the image is drawn at
+  `1 / scale_factor` units per pixel, so they are `d * scale_factor` pixels apart; the old code
+  used `d` as pixels, which is right only for an image never calibrated before. The one function
+  `calibrated_scale_factor` serves the context-menu flow and `calibrate_background_image`.
+  The tool is not idempotent: the points are read on the image as it is.
+- **`create_season`** takes `file_path` (default: next to the saved plan, `<name>_<year>.ogp`, the
+  Season Manager's own suggestion, now one function), `keep_plants` and an operation-only
+  `overwrite` (the GUI passes true: its save dialog has already asked). The checks the Season
+  Manager makes (a saved plan, the year range) are shared; the rest are the file refusals above.
+  The message box asking to open the new season stays in the GUI.
+- **`create_food_forest_layers` is additive and NOT declared idempotent**, although a repeat is
+  refused: the registrar's rule keeps `additive` and `idempotent` apart.
+- **GUI refusal texts.** `plan_setup.refusal_messages()` maps the codes a dialog can still reach
+  to translated sentences (`PlanSetup` context); an `unchanged` refusal is silent.
+- **Not here.** The satellite background (#834, a network request). `resize_canvas` stays a direct
+  call in the new-document path (`_new_project_document`) and the satellite import, which are not the
+  user's Canvas Size action.
+- **Baselines lowered** (never raised): G1 `AutoAssignPermacultureCommand` 1 to 0,
+  `FoodForestLayersCommand` 1 to 0, `execute` 57 to 55; G2 `ProjectManager.create_new_season` 1 to 0,
+  `mark_dirty` 7 to 6, `set_location` 1 to 0; G7 `qaction` 97 to 93, `add_action_text` 64 to 60,
+  `connect:triggered` 115 to 107, `connect:clicked` 133 to 131, `connect:toggled` 29 to 28.

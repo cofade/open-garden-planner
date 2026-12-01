@@ -27,6 +27,7 @@ from PyQt6.QtWidgets import (
 from open_garden_planner.app.paths import get_projects_dir
 from open_garden_planner.core.plan_setup import suggest_season_path
 from open_garden_planner.ui.icons import get_icon
+from open_garden_planner.ui.operations.binding import bind_signal
 from open_garden_planner.ui.theme import theme_color, theme_qcolor
 
 _EXISTS_ROLE = Qt.ItemDataRole.UserRole + 1  # bool: linked file exists (check vs cross)
@@ -130,7 +131,7 @@ class SeasonManagerDialog(QDialog):
 
         create_btn_row = QHBoxLayout()
         self._create_btn = QPushButton(self.tr("Save as New Season…"))
-        self._create_btn.clicked.connect(self._on_create_season)
+        bind_signal(self._create_btn.clicked, self._on_create_season, op="create_season")
         create_btn_row.addWidget(self._create_btn)
         create_btn_row.addStretch()
         new_layout.addLayout(create_btn_row)

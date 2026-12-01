@@ -181,8 +181,9 @@ def register(r: Registrar, providers: AgentProviders) -> None:
 
             A 'horizontal' guide's position_cm is a y value (north positive, 0 at the
             south edge, up to the canvas height); a 'vertical' guide's is an x value (east
-            positive, 0 at the west edge, up to the canvas width). Guides snap objects
-            while they are dragged, while guides are shown (a view setting).
+            positive, 0 at the west edge, up to the canvas width). In the app a guide
+            snaps the objects the USER drags near it (while guides are shown, a view
+            setting); move_object and set_object_position do not snap to it.
 
             Fails if a position is not on the canvas (resize it first with
             set_canvas_size), if an entry is malformed, if there are more than 1000
@@ -354,10 +355,12 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         async def set_permaculture_auto_assign(enabled: bool) -> SetupWriteResult:
             """Switch automatic food-forest layer assignment on or off (one undoable step).
 
-            The same as the Layers panel's switch. While it is on, a new plant whose
-            species has a permaculture layer lands on the matching layer instead of the
-            active one. It changes nothing already placed. One Ctrl+Z restores the
-            previous setting.
+            The same as the Layers panel's switch, saved with the plan. While it is on, a
+            plant the USER draws, drops from the plant database or inserts as a guild in
+            the app lands on the layer matching its species' food-forest layer (when the
+            plan has a visible, unlocked one) instead of the active layer. create_object
+            does not use it: it always places on the active layer. It changes nothing
+            already placed. One Ctrl+Z restores the previous setting.
 
             Fails if it is already in that state.
 

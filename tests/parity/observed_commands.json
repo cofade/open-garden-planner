@@ -177,7 +177,7 @@
     "GroupCommand"
   ],
   "import_background_image": [
-    "AddBackgroundImageCommand"
+    "CreateItemCommand"
   ],
   "list_anchors": [],
   "list_background_images": [],
@@ -233,7 +233,7 @@
   ],
   "redo": [],
   "remove_background_image": [
-    "RemoveBackgroundImageCommand"
+    "DeleteItemsCommand"
   ],
   "remove_constraints": [
     "CompoundCommand",

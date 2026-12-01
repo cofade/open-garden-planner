@@ -565,11 +565,14 @@ def _session(window: GardenPlannerApp, qtbot: Any, calls: Any) -> dict[str, Any]
 def test_set_garden_location_moves_the_sun_and_one_undo_restores_it(
     window: GardenPlannerApp, qtbot: Any
 ) -> None:
-    from open_garden_planner.core.solar import plan_place, solar_position
+    """What the app itself reports follows the tool: the sun toolbar knows a place, the
+    clock moves to the garden's zone, the status bar names the coordinates; one undo
+    takes all of it back."""
+    from open_garden_planner.core.solar import plan_place
 
-    instant = __import__("datetime").datetime(2026, 6, 21, 10, 0, tzinfo=__import__("datetime").UTC)
     pm = window._project_manager
     assert plan_place(pm.location) is None
+    assert window._sun_toolbar._location_available is False
     depth = _depth(window)
 
     async def calls(session: Any, out: dict[str, Any]) -> None:
@@ -577,27 +580,47 @@ def test_set_garden_location_moves_the_sun_and_one_undo_restores_it(
                   "timezone": "Europe/Berlin"}
         out["set"] = (await session.call_tool("set_garden_location", berlin)).structuredContent
         out["read"] = (await session.call_tool("get_garden_location", {})).structuredContent
-        out["sun"] = solar_position(*plan_place(pm.location), instant)  # type: ignore[misc]
+        out["available"] = window._sun_toolbar._location_available
         out["tz"] = window._sim_clock.tz.key if window._sim_clock.tz else None
+        out["label"] = window.location_label.text()
         out["bad"] = await session.call_tool("set_garden_location",
                                              {"latitude": 99.0, "longitude": 0.0})
         out["same"] = await session.call_tool("set_garden_location", berlin)
         out["undone"] = (await session.call_tool("undo", {})).structuredContent
+        out["after"] = (window._sun_toolbar._location_available, window._sim_clock.tz,
+                        window.location_label.text())
 
     out = _session(window, qtbot, calls)
 
     assert out["set"]["action"] == "set_garden_location"
     assert out["set"]["undo_description"] == "Set garden location"
     assert out["read"]["location"]["last_spring_frost"] == "05-10"
+    assert out["available"] is True, "the sun toolbar knows the garden has a place"
     assert out["tz"] == "Europe/Berlin", "the app's clock follows the plan's new zone"
-    # A June morning in Berlin: the sun is up in the south-east.
-    assert out["sun"].elevation_deg > 40
+    assert out["label"].startswith("52.5200")
     assert out["bad"].isError and "between -90 and 90" in out["bad"].content[0].text
     assert out["same"].isError and "already exactly that" in out["same"].content[0].text
     assert out["undone"]["command_description"] == "Set garden location"
+    assert out["after"] == (False, None, "No location set")
     assert plan_place(pm.location) is None
-    assert window._sim_clock.tz is None
     assert _depth(window) == depth
+
+
+def test_a_stored_location_without_coordinates_reads_as_none_over_mcp(
+    window: GardenPlannerApp, qtbot: Any
+) -> None:
+    """A hand-edited plan can hold a location the app opens but no tool may choke on."""
+    window._project_manager._location = {"frost_dates": {"last_spring_frost": "05-10"}}
+
+    async def calls(session: Any, out: dict[str, Any]) -> None:
+        out["read"] = await session.call_tool("get_garden_location", {})
+        out["clear"] = await session.call_tool("clear_garden_location", {})
+
+    out = _session(window, qtbot, calls)
+
+    assert not out["read"].isError and out["read"].structuredContent == {"location": None}
+    assert not out["clear"].isError, "it is a stored location, so it can still be cleared"
+    assert window._project_manager.location is None
 
 
 def test_the_setup_tools_are_one_undo_step_each_over_mcp(

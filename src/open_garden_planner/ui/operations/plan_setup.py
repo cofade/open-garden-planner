@@ -23,6 +23,8 @@ from uuid import UUID
 
 from PyQt6.QtCore import QCoreApplication, QRectF
 
+from open_garden_planner.core.commands import CreateItemCommand, DeleteItemsCommand
+from open_garden_planner.core.measurement_display import length_text
 from open_garden_planner.core.operations import OperationRefused, operation
 from open_garden_planner.core.plan_io import (
     MAX_CANVAS_CM,
@@ -45,8 +47,6 @@ from open_garden_planner.core.plan_setup import (
     suggest_season_path,
 )
 from open_garden_planner.core.plan_setup_commands import (
-    AddBackgroundImageCommand,
-    RemoveBackgroundImageCommand,
     ResizeCanvasCommand,
     SetBackgroundImageStateCommand,
     SetGuidesCommand,
@@ -260,7 +260,7 @@ def list_background_images(ctx: OpContext) -> dict[str, Any]:
 
 @operation(domain="plan_setup", effect="plan_write", gate="write_token")
 def import_background_image(ctx: OpContext, *, file_path: str) -> dict[str, Any]:
-    """Add an image file as a background, centred on the canvas: ONE ``AddBackgroundImageCommand``.
+    """Add an image file as a background, centred on the canvas: ONE ``CreateItemCommand``.
 
     File > Import Background Image's body; the file dialog stays in the GUI.
     """
@@ -277,7 +277,9 @@ def import_background_image(ctx: OpContext, *, file_path: str) -> dict[str, Any]
     centre = scene.canvas_rect.center()
     box = item.boundingRect()
     item.setPos(centre.x() - box.width() / 2, centre.y() - box.height() / 2)
-    command = AddBackgroundImageCommand(scene, item)
+    command = CreateItemCommand(
+        scene, item, QCoreApplication.translate("Commands", "background image")
+    )
     ctx.command_manager.execute(command)
     return _done("import_background_image", command, {"image": _image_view(item)})
 
@@ -311,18 +313,7 @@ def set_background_image(
         raise OperationRefused(
             "unchanged", "The image already has that opacity and lock state; nothing to change."
         )
-    translate = QCoreApplication.translate
-    if new_opacity is not None and locked is not None:
-        text = translate("Commands", "Change background image")
-    elif new_opacity is not None:
-        text = translate("Commands", "Set background image opacity")
-    elif locked:
-        text = translate("Commands", "Lock background image")
-    else:
-        text = translate("Commands", "Unlock background image")
-    command = SetBackgroundImageStateCommand(
-        item, opacity=new_opacity, locked=locked, description=text
-    )
+    command = SetBackgroundImageStateCommand(item, opacity=new_opacity, locked=locked)
     ctx.command_manager.execute(command)
     return _done("set_background_image", command, {"image": _image_view(item)})
 
@@ -356,23 +347,19 @@ def calibrate_background_image(
         raise OperationRefused(
             "unchanged", "The image already has that scale; nothing to change."
         )
-    command = SetBackgroundImageStateCommand(
-        item,
-        scale_factor=factor,
-        description=QCoreApplication.translate("Commands", "Calibrate background image"),
-    )
+    command = SetBackgroundImageStateCommand(item, scale_factor=factor)
     ctx.command_manager.execute(command)
     return _done("calibrate_background_image", command, {"image": _image_view(item)})
 
 
 @operation(domain="plan_setup", effect="plan_write", gate="write_token")
 def remove_background_image(ctx: OpContext, *, image_id: str) -> dict[str, Any]:
-    """Take a background image off the canvas: ONE ``RemoveBackgroundImageCommand``."""
+    """Take a background image off the canvas: ONE ``DeleteItemsCommand``."""
     item = resolve_image(ctx, image_id)
     scene = ctx.scene
     if scene.is_calibrating and getattr(scene, "_calibration_image", None) is item:
         scene.cancel_calibration()
-    command = RemoveBackgroundImageCommand(scene, item)
+    command = DeleteItemsCommand(scene, [item])
     ctx.command_manager.execute(command)
     return _done("remove_background_image", command, {"image_id": str(item.image_id)})
 
@@ -520,27 +507,26 @@ GUI_CODES = frozenset({
 
 def refusal_messages() -> dict[str, str]:
     """The translated status text for each refusal code a GUI handler of this module meets."""
-    t = QCoreApplication.translate
     return {
-        "invalid_size": t(
+        "invalid_size": QCoreApplication.translate(
             "PlanSetup", "The canvas size must be between {low} and {high}"
-        ).format(low=f"{MIN_CANVAS_CM / 100:g} m", high=f"{MAX_CANVAS_CM / 100:g} m"),
-        "unsupported_image_type": t(
+        ).format(low=length_text(MIN_CANVAS_CM), high=length_text(MAX_CANVAS_CM)),
+        "unsupported_image_type": QCoreApplication.translate(
             "PlanSetup", "Use a PNG, JPG, TIFF or BMP image"
         ),
-        "no_such_file": t("PlanSetup", "The file no longer exists"),
-        "not_a_file": t("PlanSetup", "That is not a file"),
-        "unreadable_image": t("PlanSetup", "The image could not be loaded"),
-        "invalid_distance": t("PlanSetup", "Distance must be positive"),
-        "invalid_number": t("PlanSetup", "The value is not a usable number"),
-        "unknown_image": t("PlanSetup", "The image is no longer in the plan"),
-        "same_points": t("PlanSetup", "Pick two different points"),
-        "current_file": t(
+        "no_such_file": QCoreApplication.translate("PlanSetup", "The file no longer exists"),
+        "not_a_file": QCoreApplication.translate("PlanSetup", "That is not a file"),
+        "unreadable_image": QCoreApplication.translate("PlanSetup", "The image could not be loaded"),
+        "invalid_distance": QCoreApplication.translate("PlanSetup", "Distance must be positive"),
+        "invalid_number": QCoreApplication.translate("PlanSetup", "The value is not a usable number"),
+        "unknown_image": QCoreApplication.translate("PlanSetup", "The image is no longer in the plan"),
+        "same_points": QCoreApplication.translate("PlanSetup", "Pick two different points"),
+        "current_file": QCoreApplication.translate(
             "PlanSetup", "A season needs its own file; choose a different name"
         ),
-        "no_folder": t("PlanSetup", "The folder does not exist"),
-        "write_failed": t("PlanSetup", "The season file could not be written"),
-        "year_out_of_range": t(
+        "no_folder": QCoreApplication.translate("PlanSetup", "The folder does not exist"),
+        "write_failed": QCoreApplication.translate("PlanSetup", "The season file could not be written"),
+        "year_out_of_range": QCoreApplication.translate(
             "PlanSetup", "The season year must be between {low} and {high}"
         ).format(low=SEASON_YEAR_MIN, high=SEASON_YEAR_MAX),
     }

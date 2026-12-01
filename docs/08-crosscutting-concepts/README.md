@@ -4786,6 +4786,21 @@ mismatch borders, badges, calendar, Tasks tab); the other kinds refresh through 
 (`resolve_item(..., allow_journal_pin=True)`): its anchor is its tip, `pos()`, not its
 screen-pixel bounding rect.
 
+**The plan's own settings (#833, ADR-084).** The garden location, the canvas size, the ruler
+guides, the background images, the seasons and the two permaculture switches (domain `plan_setup`,
+fifteen tools) were direct setters; each is now a command pushed by one operation. Rules a new
+plan-wide setting follows: the setting changes through ONE command whose `execute` and `undo` call
+the same setter (`ProjectManager.set_location`, so every listener hears both; `scene.resize_canvas`),
+and `CommandManager` marks the document dirty, so no handler calls `mark_dirty`; a mouse gesture
+that edits such a setting works on a DRAFT held by the view and runs the operation once when the
+gesture ends (`CanvasView._begin_guide_gesture` / `_end_guide_gesture`), never once per move; an
+operation's GUI-only leniency is a keyword the tool does not expose (`set_guides(bounded=False)`,
+`create_season(overwrite=True)`), not a second code path; a replaced collection (`set_guides`,
+`set_garden_location`) is said to REPLACE in the tool description; and a file the operation writes
+(`create_season`) is declared `not_undoable` with the reason. A scale measured on an object that is
+itself drawn at a scale (a calibrated image) is measured in scene units, so the calibration divides
+by the current scale (`calibrated_scale_factor`).
+
 **Lifecycle.** `AgentApiServer` builds a `FastMCP`, takes its
 `streamable_http_app()` ASGI app, and runs a `uvicorn.Server` we own on a
 **daemon `threading.Thread`** with its own asyncio loop. `start()` pre-binds the

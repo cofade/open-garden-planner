@@ -20,6 +20,7 @@ from open_garden_planner.core.frost_dates import is_valid_frost_date
 from open_garden_planner.core.operations import OperationRefused
 from open_garden_planner.core.plan_io import MAX_CANVAS_CM, MIN_CANVAS_CM
 from open_garden_planner.core.plan_time import LOCATION_TIMEZONE_KEY, plan_timezone
+from open_garden_planner.core.solar import plan_place
 
 # --------------------------------------------------------------------------- location
 
@@ -166,6 +167,8 @@ def location_view(location: Mapping[str, Any] | None) -> dict[str, Any] | None:
     """A stored location as the flat dict ``get_garden_location`` returns, or ``None``."""
     if not isinstance(location, Mapping):
         return None
+    if plan_place(location) is None:
+        return None  # a hand-edited plan whose coordinates are no place reads as none
 
     def text(value: Any) -> str | None:
         return value if isinstance(value, str) and value else None

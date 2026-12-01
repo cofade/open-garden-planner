@@ -57,6 +57,7 @@ from PyQt6.QtWidgets import (
 from open_garden_planner.core.i18n import format_decimal
 from open_garden_planner.core.operations import OperationRefused
 from open_garden_planner.core.plan_io import PlanValidationError, finite_number
+from open_garden_planner.ui.operations.binding import bind_action
 
 logger = logging.getLogger(__name__)
 
@@ -559,8 +560,13 @@ class BackgroundImageItem(QGraphicsPixmapItem):
         menu = QMenu()
 
         # Calibrate action
-        calibrate_action = menu.addAction(_("BackgroundImageItem", "Calibrate Scale..."))
-        calibrate_action.triggered.connect(self._show_calibration_dialog)
+        calibrate_action = bind_action(
+            _("BackgroundImageItem", "Calibrate Scale..."),
+            op="calibrate_background_image",
+            parent=menu,
+            triggered=self._show_calibration_dialog,
+        )
+        menu.addAction(calibrate_action)
 
         menu.addSeparator()
 
@@ -568,8 +574,13 @@ class BackgroundImageItem(QGraphicsPixmapItem):
         opacity_label = _("BackgroundImageItem", "Set Opacity ({pct}%)...").format(
             pct=int(self._opacity * 100)
         )
-        opacity_action = menu.addAction(opacity_label)
-        opacity_action.triggered.connect(self._show_opacity_dialog)
+        opacity_action = bind_action(
+            opacity_label,
+            op="set_background_image",
+            parent=menu,
+            triggered=self._show_opacity_dialog,
+        )
+        menu.addAction(opacity_action)
 
         # Lock/Unlock action
         lock_text = (
@@ -577,14 +588,21 @@ class BackgroundImageItem(QGraphicsPixmapItem):
             if self._locked
             else _("BackgroundImageItem", "Lock Image")
         )
-        lock_action = menu.addAction(lock_text)
-        lock_action.triggered.connect(self._toggle_lock)
+        lock_action = bind_action(
+            lock_text, op="set_background_image", parent=menu, triggered=self._toggle_lock
+        )
+        menu.addAction(lock_action)
 
         menu.addSeparator()
 
         # Remove action
-        remove_action = menu.addAction(_("BackgroundImageItem", "Remove Image"))
-        remove_action.triggered.connect(self._remove_self)
+        remove_action = bind_action(
+            _("BackgroundImageItem", "Remove Image"),
+            op="remove_background_image",
+            parent=menu,
+            triggered=self._remove_self,
+        )
+        menu.addAction(remove_action)
 
         menu.exec(event.screenPos())
 
@@ -628,12 +646,15 @@ class BackgroundImageItem(QGraphicsPixmapItem):
         views = scene.views() if scene is not None else []
         if not views:
             return
-        from open_garden_planner.ui.operations import plan_setup
+        from open_garden_planner.ui.operations.plan_setup import (
+            remove_background_image,
+            set_background_image,
+        )
 
+        body = {"set_background_image": set_background_image,
+                "remove_background_image": remove_background_image}[name]
         try:
-            getattr(plan_setup, name)(
-                views[0].operation_context, image_id=str(self._image_id), **params
-            )
+            body(views[0].operation_context, image_id=str(self._image_id), **params)
         except OperationRefused as refused:
             if refused.code != "unchanged":
                 logger.warning("Background image action %s refused: %s", name, refused)

@@ -1,8 +1,10 @@
 """Undoable commands for the plan's own settings (#833, ADR-084).
 
-The garden location, the canvas size, the ruler guides and the background images were
-direct setters before: no undo step, and the canvas size and the guides never marked the
-plan as changed. Each is now one command. ``CommandManager`` marks the document dirty on
+The garden location, the canvas size, the ruler guides and a background image's opacity,
+lock and scale were direct setters before: no undo step, and the canvas size and the
+guides never marked the plan as changed. Each is now one command. (Importing and removing
+an image use ``CreateItemCommand`` and ``DeleteItemsCommand``: a round trip test showed they
+restore the image exactly, as the issue recommended.) ``CommandManager`` marks the document dirty on
 every execute, undo and redo (``stack_changed``), so a command needs no ``mark_dirty``.
 
 None of these commands moves or reclassifies a garden object, so none needs the O(items)
@@ -106,51 +108,6 @@ class SetGuidesCommand(_SettingsCommand):
         self._apply(self._old)
 
 
-class AddBackgroundImageCommand(_SettingsCommand):
-    """Put a background image on the canvas: ONE undo step.
-
-    The item is built (and placed) by the caller; undo takes the SAME object out again,
-    so redo brings back exactly the image that was removed, with its pixmap, position,
-    opacity, lock and scale.
-    """
-
-    def __init__(self, scene: Any, item: Any) -> None:
-        self._scene = scene
-        self._item = item
-
-    @property
-    def description(self) -> str:
-        return QCoreApplication.translate("Commands", "Import background image")
-
-    def execute(self) -> None:
-        if self._item.scene() is None:
-            self._scene.addItem(self._item)
-
-    def undo(self) -> None:
-        if self._item.scene() is not None:
-            self._scene.removeItem(self._item)
-
-
-class RemoveBackgroundImageCommand(_SettingsCommand):
-    """Take a background image off the canvas: ONE undo step; undo puts it back."""
-
-    def __init__(self, scene: Any, item: Any) -> None:
-        self._scene = scene
-        self._item = item
-
-    @property
-    def description(self) -> str:
-        return QCoreApplication.translate("Commands", "Remove background image")
-
-    def execute(self) -> None:
-        if self._item.scene() is not None:
-            self._scene.removeItem(self._item)
-
-    def undo(self) -> None:
-        if self._item.scene() is None:
-            self._scene.addItem(self._item)
-
-
 class SetBackgroundImageStateCommand(_SettingsCommand):
     """Change a background image's opacity, lock and/or scale: ONE undo step.
 
@@ -165,7 +122,6 @@ class SetBackgroundImageStateCommand(_SettingsCommand):
         opacity: float | None = None,
         locked: bool | None = None,
         scale_factor: float | None = None,
-        description: str | None = None,
     ) -> None:
         self._item = item
         self._old = (item.opacity, item.locked, item.scale_factor)
@@ -174,11 +130,20 @@ class SetBackgroundImageStateCommand(_SettingsCommand):
             self._old[1] if locked is None else bool(locked),
             self._old[2] if scale_factor is None else float(scale_factor),
         )
-        self._text = description
 
     @property
     def description(self) -> str:
-        return self._text or QCoreApplication.translate("Commands", "Change background image")
+        """The label names what changed: the scale, the lock or the opacity alone, else all."""
+        opacity, locked, scale = (n != o for n, o in zip(self._new, self._old, strict=True))
+        if scale and not opacity and not locked:
+            return QCoreApplication.translate("Commands", "Calibrate background image")
+        if locked and not opacity and not scale:
+            if self._new[1]:
+                return QCoreApplication.translate("Commands", "Lock background image")
+            return QCoreApplication.translate("Commands", "Unlock background image")
+        if opacity and not locked and not scale:
+            return QCoreApplication.translate("Commands", "Set background image opacity")
+        return QCoreApplication.translate("Commands", "Change background image")
 
     def execute(self) -> None:
         self._item.apply_state(*self._new)
