@@ -290,7 +290,7 @@ WRITE_TOOL_NAMES = frozenset(
         "list_seasons",
         "list_background_images",
         "list_guild_templates",
-        # #824: the six writes (the three reads of the nine are open).
+        # #824: the five writes (the four reads of the nine are open).
         "set_app_setting",
         "set_view_state",
         "set_selection",
@@ -352,16 +352,17 @@ def test_registry_gates_exactly_the_hand_written_write_tools() -> None:
 
 
 def test_write_tool_names_count() -> None:
-    # 143 in all: 115 scene, document, plan-data, library and network writes (among them
+    # 148 in all: 115 scene, document, plan-data, library and network writes (among them
     # reorder_layers since #813, three property writes since #816, set_object_height since
     # #1043, seven multi-object tools since #817, eleven copy-and-repeat tools since #832,
     # twelve drawing-board tools since #818, five constraint writes since #819, eleven
     # record writes since #820, six plan-data writes since #821, eleven plan-setup writes
     # since #833, sixteen library and guild writes since #822, four network tools since
-    # #834), the ten 3D workspace tools (#835), the four file tools (#812), the eleven File-menu tools (#823) and the three
-    # reads that name files on the owner's machine (list_seasons, list_background_images,
-    # list_guild_templates) and the five writes of #824 (settings, view state, selection,
-    # tool and sun clock).
+    # #834), the ten 3D workspace tools (#835), the four file tools (#812), the eleven
+    # File-menu tools (#823; 115 + 10 + 4 + 11 = 140), the three reads that name files on
+    # the owner's machine (list_seasons, list_background_images, list_guild_templates;
+    # 143) and the five writes of #824 (settings, view state, selection, tool and sun
+    # clock; 148).
     assert len(WRITE_TOOL_NAMES) == 148
 
 

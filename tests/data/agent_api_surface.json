@@ -981,6 +981,28 @@
                 "title": "Mode",
                 "type": "string"
               },
+              "paused": {
+                "description": "The running tour waits for a frame: the 3D view is hidden (another tab in front, a minimised window) or gives no frame yet. It goes on by itself once the view shows again. False when no tour runs.",
+                "title": "Paused",
+                "type": "boolean"
+              },
+              "paused_reason": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "view_hidden",
+                      "no_frame"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Why the tour waits: 'view_hidden' (the user put another tab in front or minimised the window; set_view_state(tab='plan') brings the Garden Plan tab back) or 'no_frame' (the view is shown and has no frame yet; wait). Null when not paused.",
+                "title": "Paused Reason"
+              },
               "photo_mode": {
                 "description": "Photo mode is on.",
                 "title": "Photo Mode",
@@ -1095,6 +1117,7 @@
               "recording_to_file",
               "frames_done",
               "frames_total",
+              "paused",
               "last_recording"
             ],
             "title": "ThreeDState",
@@ -1299,6 +1322,22 @@
                     ],
                     "description": "The current value.",
                     "title": "Value"
+                  },
+                  "values": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "integer"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The only numbers a number setting takes (the choices the app's menu offers, for example the auto-save interval's minutes); null: any number from minimum to maximum.",
+                    "title": "Values"
                   }
                 },
                 "required": [
@@ -19328,6 +19367,28 @@
                 "title": "Mode",
                 "type": "string"
               },
+              "paused": {
+                "description": "The running tour waits for a frame: the 3D view is hidden (another tab in front, a minimised window) or gives no frame yet. It goes on by itself once the view shows again. False when no tour runs.",
+                "title": "Paused",
+                "type": "boolean"
+              },
+              "paused_reason": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "view_hidden",
+                      "no_frame"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Why the tour waits: 'view_hidden' (the user put another tab in front or minimised the window; set_view_state(tab='plan') brings the Garden Plan tab back) or 'no_frame' (the view is shown and has no frame yet; wait). Null when not paused.",
+                "title": "Paused Reason"
+              },
               "photo_mode": {
                 "description": "Photo mode is on.",
                 "title": "Photo Mode",
@@ -19442,6 +19503,7 @@
               "recording_to_file",
               "frames_done",
               "frames_total",
+              "paused",
               "last_recording"
             ],
             "title": "ThreeDState",
@@ -19646,6 +19708,22 @@
                     ],
                     "description": "The current value.",
                     "title": "Value"
+                  },
+                  "values": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "integer"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The only numbers a number setting takes (the choices the app's menu offers, for example the auto-save interval's minutes); null: any number from minimum to maximum.",
+                    "title": "Values"
                   }
                 },
                 "required": [
@@ -36547,7 +36625,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Change one app setting and make it take effect, as the menu or Preferences does.\n\n            The change is saved on this computer for the user (it is not part of the plan)\n            and applies at once: a View-menu toggle changes the plan view and its menu tick,\n            the theme re-colours the app, auto-save starts or stops. The one exception is\n            'language', which is saved and shows after the app is restarted; the result\n            says so in restart_required and note: tell the user. It is NOT an undo step\n            (Ctrl+Z does not reverse it); set the previous value back instead.\n\n            Fails (nothing changes) when the key is not an adjustable setting (use\n            get_app_settings for the list; a key that is not listed is refused the same way\n            whatever it is), when the value has the wrong type (a switch takes true or\n            false, a number takes a number) or lies outside the allowed choices or range, or\n            when the setting already has that value.\n\n            Args:\n                key: A key from get_app_settings, for example 'show_scale_bar'.\n                value: The new value: true or false for a switch, a number, or one of the\n                    listed choices (for example 'dark' for theme_mode, 'de' for language).\n            ",
+          "description": "Change one app setting and make it take effect, as the menu or Preferences does.\n\n            The change is saved on this computer for the user (it is not part of the plan)\n            and applies at once: a View-menu toggle changes the plan view and its menu tick,\n            the theme re-colours the app, auto-save starts or stops. The one exception is\n            'language', which is saved and shows after the app is restarted; the result\n            says so in restart_required and note: tell the user. It is NOT an undo step\n            (Ctrl+Z does not reverse it); set the previous value back instead.\n\n            Fails (nothing changes) when the key is not an adjustable setting (use\n            get_app_settings for the list; a key that is not listed is refused the same way\n            whatever it is), when the value has the wrong type (a switch takes true or\n            false, a number takes a number) or lies outside the allowed choices, values or\n            range (the auto-save interval takes only the menu's minutes, listed in values),\n            or when the setting already has that value.\n\n            Args:\n                key: A key from get_app_settings, for example 'show_scale_bar'.\n                value: The new value: true or false for a switch, a number, or one of the\n                    listed choices (for example 'dark' for theme_mode, 'de' for language).\n            ",
           "inputSchema": {
             "properties": {
               "key": {
@@ -40936,7 +41014,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Change what the user sees on the plan: zoom, position, tab and overlays.\n\n            Pass only what you want to change; everything else stays. It is NOT an undo\n            step and not part of the plan file. The result is the whole view afterwards (as\n            get_view_state), plus 'changed'.\n\n            Position: zoom is a factor, 1.0 = 100 %, between 0.01 and 50; center_x and\n            center_y are scene centimetres (origin south-west, y NORTH), the point that\n            should be in the middle of the screen (give one and the other stays). 'fit'\n            shows a rectangle instead: 'plan' fits the whole plan, or pass {x, y, width,\n            height} (south-west corner and size, y north) to fit that area. Do not combine\n            fit with zoom or the centre. To show an object, read its position with\n            get_object and pass fit or center_x/center_y.\n\n            tab: 'plan', 'calendar', 'seeds', 'tasks' or 'harvest'. fullscreen_preview\n            hides the app's chrome and fits the plan to the screen; enter it BEFORE setting\n            a zoom or position. Toggles (true shows or turns on): grid, snap_to_grid,\n            construction, guides, companion_warnings, soil_overlay, minimap,\n            previous_season. soil_parameter is what the soil overlay colours by: 'overall',\n            'ph', 'n', 'p' or 'k'. Toggles that are saved settings (scale bar, labels,\n            constraints, spacing circles, the other snapping aids) are changed with\n            set_app_setting.\n\n            Fails (nothing changes) when nothing is given, a value is out of range or of the\n            wrong type, a name is unknown, fit is combined with zoom or the centre,\n            previous_season is turned on while no previous season is linked, or the\n            fullscreen preview is entered together with a zoom or position.\n\n            Args:\n                zoom: Zoom factor, 0.01 to 50.\n                center_x: Scene x (east) of the screen's middle, in centimetres.\n                center_y: Scene y (north) of the screen's middle, in centimetres.\n                fit: 'plan' or a rectangle {x, y, width, height} in scene centimetres.\n                tab: The dashboard tab to show.\n                fullscreen_preview: Enter (true) or leave (false) the fullscreen preview.\n                grid: Show the grid.\n                snap_to_grid: Snap to the grid.\n                construction: Show construction geometry.\n                guides: Show rulers and guide lines.\n                companion_warnings: Highlight compatible and incompatible plants.\n                soil_overlay: Tint beds by soil health.\n                minimap: Show the minimap.\n                previous_season: Show the previous season's plants as ghosts.\n                soil_parameter: What the soil overlay colours by.\n            ",
+          "description": "Change what the user sees on the plan: zoom, position, tab and overlays.\n\n            Pass only what you want to change; everything else stays. It is NOT an undo\n            step and not part of the plan file. The result is the whole view afterwards (as\n            get_view_state), plus 'changed'.\n\n            Position: zoom is a factor, 1.0 = 100 %, between 0.01 and 50; center_x and\n            center_y are scene centimetres (origin south-west, y NORTH), the point that\n            should be in the middle of the screen (give one and the other stays). 'fit'\n            shows a rectangle instead: 'plan' fits the whole plan, or pass {x, y, width,\n            height} (south-west corner and size, y north) to fit that area. Do not combine\n            fit with zoom or the centre. To show an object, read its position with\n            get_object and pass fit or center_x/center_y.\n\n            tab: 'plan', 'calendar', 'seeds', 'tasks' or 'harvest'. fullscreen_preview\n            hides the app's chrome and fits the plan to the screen; enter it BEFORE setting\n            a zoom or position. Toggles (true shows or turns on): grid, snap_to_grid,\n            construction, guides, companion_warnings, soil_overlay, minimap,\n            previous_season. soil_parameter is what the soil overlay colours by: 'overall',\n            'ph', 'n', 'p' or 'k'. Toggles that are saved settings (scale bar, labels,\n            constraints, spacing circles, the other snapping aids) are changed with\n            set_app_setting.\n\n            Fails (nothing changes) when nothing is given, a value is out of range or of the\n            wrong type, a name is unknown, fit is combined with zoom or the centre,\n            previous_season is turned on while no previous season is linked, the\n            fullscreen preview is entered together with a zoom or position, or, while a 3D\n            camera tour is being recorded to a file, a tab other than 'plan' or the\n            fullscreen preview is asked for: either would hide the recording from the user\n            (wait until get_3d_state reports recording false, or cancel_3d_recording).\n\n            Args:\n                zoom: Zoom factor, 0.01 to 50.\n                center_x: Scene x (east) of the screen's middle, in centimetres.\n                center_y: Scene y (north) of the screen's middle, in centimetres.\n                fit: 'plan' or a rectangle {x, y, width, height} in scene centimetres.\n                tab: The dashboard tab to show.\n                fullscreen_preview: Enter (true) or leave (false) the fullscreen preview.\n                grid: Show the grid.\n                snap_to_grid: Snap to the grid.\n                construction: Show construction geometry.\n                guides: Show rulers and guide lines.\n                companion_warnings: Highlight compatible and incompatible plants.\n                soil_overlay: Tint beds by soil health.\n                minimap: Show the minimap.\n                previous_season: Show the previous season's plants as ghosts.\n                soil_parameter: What the soil overlay colours by.\n            ",
           "inputSchema": {
             "$defs": {
               "FitRect": {
@@ -43933,6 +44011,28 @@
                 "title": "Mode",
                 "type": "string"
               },
+              "paused": {
+                "description": "The running tour waits for a frame: the 3D view is hidden (another tab in front, a minimised window) or gives no frame yet. It goes on by itself once the view shows again. False when no tour runs.",
+                "title": "Paused",
+                "type": "boolean"
+              },
+              "paused_reason": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "view_hidden",
+                      "no_frame"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Why the tour waits: 'view_hidden' (the user put another tab in front or minimised the window; set_view_state(tab='plan') brings the Garden Plan tab back) or 'no_frame' (the view is shown and has no frame yet; wait). Null when not paused.",
+                "title": "Paused Reason"
+              },
               "photo_mode": {
                 "description": "Photo mode is on.",
                 "title": "Photo Mode",
@@ -44047,6 +44147,7 @@
               "recording_to_file",
               "frames_done",
               "frames_total",
+              "paused",
               "last_recording"
             ],
             "title": "ThreeDState",
@@ -44251,6 +44352,22 @@
                     ],
                     "description": "The current value.",
                     "title": "Value"
+                  },
+                  "values": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "integer"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The only numbers a number setting takes (the choices the app's menu offers, for example the auto-save interval's minutes); null: any number from minimum to maximum.",
+                    "title": "Values"
                   }
                 },
                 "required": [

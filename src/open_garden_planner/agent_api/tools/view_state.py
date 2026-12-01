@@ -111,8 +111,11 @@ def register(r: Registrar, providers: AgentProviders) -> None:
 
             Fails (nothing changes) when nothing is given, a value is out of range or of the
             wrong type, a name is unknown, fit is combined with zoom or the centre,
-            previous_season is turned on while no previous season is linked, or the
-            fullscreen preview is entered together with a zoom or position.
+            previous_season is turned on while no previous season is linked, the
+            fullscreen preview is entered together with a zoom or position, or, while a 3D
+            camera tour is being recorded to a file, a tab other than 'plan' or the
+            fullscreen preview is asked for: either would hide the recording from the user
+            (wait until get_3d_state reports recording false, or cancel_3d_recording).
 
             Args:
                 zoom: Zoom factor, 0.01 to 50.

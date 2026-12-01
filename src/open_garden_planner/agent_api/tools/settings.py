@@ -57,8 +57,9 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             Fails (nothing changes) when the key is not an adjustable setting (use
             get_app_settings for the list; a key that is not listed is refused the same way
             whatever it is), when the value has the wrong type (a switch takes true or
-            false, a number takes a number) or lies outside the allowed choices or range, or
-            when the setting already has that value.
+            false, a number takes a number) or lies outside the allowed choices, values or
+            range (the auto-save interval takes only the menu's minutes, listed in values),
+            or when the setting already has that value.
 
             Args:
                 key: A key from get_app_settings, for example 'show_scale_bar'.

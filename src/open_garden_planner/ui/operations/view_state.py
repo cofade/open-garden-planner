@@ -139,11 +139,24 @@ def set_view_state(
     minimap: bool | None = None,
     previous_season: bool | None = None,
     soil_parameter: str | None = None,
+    hide_recording: bool = False,
+    zoom_at_cursor: bool = False,
 ) -> dict[str, Any]:
     """Change what is given and leave the rest: zoom, position, tab, toggles.
 
     Everything is checked before anything changes. The result is the whole view state
     after the call, so a caller reads back what it set.
+
+    A tab other than the Garden Plan hides the 3D view (a camera tour that records a file
+    waits while it is hidden), and the fullscreen preview hides the 3D pane's strip with the
+    recording's notice and its Cancel: while such a recording runs an agent's tab change
+    or preview is refused (``recording``). ``hide_recording`` is the owner's (GUI-only; the
+    agent's tool never passes it): the owner's own Ctrl+2, Ctrl+3 and F11 go through, as a
+    click on the tab bar does; the status bar says when the recording waits.
+
+    A ``zoom`` alone keeps the middle of the screen where it was. ``zoom_at_cursor`` is
+    the View menu's Zoom In / Out (GUI-only): the view's own anchor decides, so with the
+    cursor on the canvas the point under it stays put, as ``CanvasView.zoom_in`` does.
     """
     controls = _controls(ctx)
     toggles = {
@@ -183,6 +196,10 @@ def set_view_state(
     cy = _number("center_y", center_y) if center_y is not None else None
     if tab is not None and (not isinstance(tab, str) or tab.strip().lower() not in TAB_NAMES):
         raise OperationRefused("unknown_tab", f"tab must be one of {list(TAB_NAMES)}.")
+    if tab is not None and not hide_recording:
+        _refuse_hiding_a_recording(ctx, controls, tab.strip().lower())
+    if fullscreen_preview is True and not hide_recording:
+        _refuse_hiding_a_recording(ctx, controls, None)
     if soil_parameter is not None and (
         not isinstance(soil_parameter, str) or soil_parameter.strip().lower() not in SOIL_PARAMETERS
     ):
@@ -196,17 +213,46 @@ def set_view_state(
             "(see list_seasons and create_season).",
         )
     changed = _apply_view(ctx, controls, zoom_value, cx, cy, rect, tab, fullscreen_preview,
-                          given, soil_parameter)
+                          given, soil_parameter, zoom_at_cursor=zoom_at_cursor)
     result = _view_payload(ctx)
     result["action"] = "set_view_state"
     result["changed"] = changed
     return result
 
 
+def _refuse_hiding_a_recording(ctx: OpContext, controls: Any, tab: str | None) -> None:
+    """Refuse hiding a camera tour that records a file from the owner (#835 review): a tab
+    other than the Garden Plan hides the 3D view (the recording waits), and the preview
+    (``tab`` None) hides the pane's recording notice and its Cancel."""
+    capture = getattr(ctx.workspace, "capture", None)
+    if capture is None or not capture.recording_file:
+        return
+    if tab is None:
+        if controls.preview_active:
+            return
+        raise OperationRefused(
+            "recording",
+            "A camera tour is being recorded in the 3D view: the fullscreen preview would "
+            "hide the notice that shows it to the user and lets them cancel it. Wait until "
+            "get_3d_state reports recording false, or stop it with cancel_3d_recording, then "
+            "enter the preview. Nothing was changed.",
+        )
+    if tab == TAB_NAMES[0] or tab == controls.current_tab():
+        return
+    raise OperationRefused(
+        "recording",
+        "A camera tour is being recorded in the 3D view, which is in the Garden Plan tab: "
+        f"the {tab!r} tab in front would hide it and the recording would wait. Wait until "
+        "get_3d_state reports recording false, or stop it with cancel_3d_recording, then "
+        "switch the tab. Nothing was changed.",
+    )
+
+
 def _apply_view(
     ctx: OpContext, controls: Any, zoom: float | None, cx: float | None, cy: float | None,
     rect: tuple[float, float, float, float] | str | None, tab: str | None,
     preview: bool | None, toggles: dict[str, bool], soil_parameter: str | None,
+    *, zoom_at_cursor: bool = False,
 ) -> list[str]:
     from PyQt6.QtCore import QPointF, QRectF
 
@@ -215,6 +261,8 @@ def _apply_view(
     if preview is False:
         controls.set_preview(False)
         changed.append("fullscreen_preview")
+    if rect is not None or zoom is not None or cx is not None or cy is not None:
+        controls.cancel_preview_fit()   # a newer wish than the preview's own fit
     if isinstance(rect, str):  # "plan"
         view.fit_in_view()
         changed.append("fit")
@@ -230,7 +278,7 @@ def _apply_view(
             view.centerOn(QPointF(cx if cx is not None else before.x(),
                                   cy if cy is not None else before.y()))
             changed.append("center")
-        else:
+        elif not zoom_at_cursor:
             view.centerOn(before)  # a zoom keeps the middle of the screen where it was
     if tab is not None:
         controls.show_tab(tab.strip().lower())

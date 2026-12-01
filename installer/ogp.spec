@@ -244,6 +244,7 @@ a = Analysis(
         "open_garden_planner.core.scene3d.photo",
         "open_garden_planner.core.video_yuv",
         "open_garden_planner.ui.view3d.workspace_capture",
+        "open_garden_planner.ui.view3d.workspace_recording",  # the recording notice (#835)
         "open_garden_planner.ui.view3d.tour_dialog",
         "open_garden_planner.ui.view3d.tour_recorder",
         "open_garden_planner.ui.view3d.video_writer",

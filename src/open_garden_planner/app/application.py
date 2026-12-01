@@ -1579,8 +1579,9 @@ class GardenPlannerApp(QMainWindow):
 
         # Auto-save interval options
         self._autosave_interval_actions: list[QAction] = []
-        intervals = [1, 2, 5, 10, 15, 30]
-        for minutes in intervals:
+        from open_garden_planner.core.app_settings import AUTOSAVE_INTERVALS
+
+        for minutes in AUTOSAVE_INTERVALS:  # the values an agent may set too (#824)
             label = self.tr("{n} minute(s)").format(n=minutes)
             action = bind_action(
                 label,
@@ -2581,6 +2582,7 @@ class GardenPlannerApp(QMainWindow):
         self._workspace.mode_changed.connect(self._on_workspace_mode_changed)
         # #736: an agent's unseen 3D engine may hold the window while it starts: say so
         self._workspace.agent_notice.connect(self._show_agent_notice)
+        self._workspace.recording_status.connect(self._show_recording_status)
         # the director's cut (L6): a tour plays the clock itself, and saves like everything else
         self._workspace.capture.clock_wanted.connect(self._sun_toolbar.stop_animation)
         self._workspace.default_save_path = self._default_save_path
@@ -2711,19 +2713,19 @@ class GardenPlannerApp(QMainWindow):
         # second-space CAD-style print workflow added no value on top.)
         tab0_shortcut = bind_action(
             "", op="set_view_state", parent=self,
-            triggered=lambda: self._run_set_view_state(tab="plan"),
+            triggered=lambda: self._run_set_view_state(tab="plan", hide_recording=True),
         )
         tab0_shortcut.setShortcut(QKeySequence("Ctrl+1"))
         self.addAction(tab0_shortcut)
         tab1_shortcut = bind_action(
             "", op="set_view_state", parent=self,
-            triggered=lambda: self._run_set_view_state(tab="calendar"),
+            triggered=lambda: self._run_set_view_state(tab="calendar", hide_recording=True),
         )
         tab1_shortcut.setShortcut(QKeySequence("Ctrl+2"))
         self.addAction(tab1_shortcut)
         tab2_shortcut = bind_action(
             "", op="set_view_state", parent=self,
-            triggered=lambda: self._run_set_view_state(tab="seeds"),
+            triggered=lambda: self._run_set_view_state(tab="seeds", hide_recording=True),
         )
         tab2_shortcut.setShortcut(QKeySequence("Ctrl+3"))
         self.addAction(tab2_shortcut)
@@ -2902,6 +2904,22 @@ class GardenPlannerApp(QMainWindow):
         if shown and status_bar.currentMessage() == shown:
             status_bar.clearMessage()
         self._agent_notice_text = ""
+
+    def _show_recording_status(self, text: str) -> None:
+        """#835 review: the status bar's word on a camera tour that records a file (it
+        waits while the 3D view is hidden, or a 3D control waited for it); cleared after,
+        unless a newer message replaced it meanwhile."""
+        status_bar = self.statusBar()
+        if status_bar is None:
+            return
+        if text:
+            self._recording_status_text = text
+            status_bar.showMessage(text)
+            return
+        shown = getattr(self, "_recording_status_text", "")
+        if shown and status_bar.currentMessage() == shown:
+            status_bar.clearMessage()
+        self._recording_status_text = ""
 
     def _setup_sidebar(self) -> None:
         """Set up the right sidebar with collapsible panels."""
@@ -4872,8 +4890,11 @@ class GardenPlannerApp(QMainWindow):
         target = WorkspaceMode.SPLIT if mode is WorkspaceMode.PLAN else mode
         # the operation also brings the Garden Plan tab to the front (the agent's
         # set_workspace_mode runs the same body, #835); a refusal: already showing
-        with contextlib.suppress(OperationRefused):
+        try:
             self._agent_host.run_operation("set_workspace_mode", mode=target.value)
+        except OperationRefused as refused:
+            if refused.code == "recording":   # a tour records: point at its notice
+                self._workspace.point_at_recording()
 
     def _init_scale_bar_from_settings(self) -> None:
         """Initialize scale bar state from persisted settings."""
@@ -5531,7 +5552,7 @@ class GardenPlannerApp(QMainWindow):
 
     def _on_toggle_preview_mode(self, checked: bool) -> None:
         """Handle toggle preview mode action."""
-        self._run_set_view_state(fullscreen_preview=bool(checked))
+        self._run_set_view_state(fullscreen_preview=bool(checked), hide_recording=True)
 
     def _enter_preview_mode(self) -> None:
         """Enter fullscreen preview mode, hiding all UI chrome."""
@@ -5630,7 +5651,8 @@ class GardenPlannerApp(QMainWindow):
         if event.key() == declare_key(
             "GardenPlannerApp.keyPressEvent", Qt.Key.Key_F11, op="set_view_state"
         ):
-            self._run_set_view_state(fullscreen_preview=not self._preview_mode)
+            self._run_set_view_state(fullscreen_preview=not self._preview_mode,
+                                     hide_recording=True)
             event.accept()
             return
         if self._preview_mode and event.key() == Qt.Key.Key_Escape:
@@ -5757,10 +5779,11 @@ class GardenPlannerApp(QMainWindow):
         self._zoom_by(1 / 1.1)
 
     def _zoom_by(self, factor: float) -> None:
-        """Zoom the plan by ``factor`` through ``set_view_state`` (limits kept as before)."""
+        """Zoom the plan by ``factor`` through ``set_view_state``: the limits and the anchor
+        (the point under the cursor, when it is on the canvas) as ``zoom_in`` keeps them."""
         view = self.canvas_view
         target = max(view.min_zoom, min(view.max_zoom, view.zoom_factor * factor))
-        self._run_set_view_state(zoom=target)
+        self._run_set_view_state(zoom=target, zoom_at_cursor=True)
 
     def _on_fit_to_window(self) -> None:
         """Handle fit to window action."""

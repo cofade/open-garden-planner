@@ -189,6 +189,26 @@ def test_package_3_declarations_are_complete_and_mapped(index: int, qtbot: Any) 
     assert all(isinstance(text, str) and text for text in messages.values())
 
 
+def test_the_3d_panes_save_photo_and_cancel_have_a_text_for_every_code(qtbot: Any) -> None:
+    """#835 review: Save Photo and the recording notice's Cancel map every code their
+    operation can raise (the blocker codes come from ``BLOCKERS`` through ``_blocked``)."""
+    from open_garden_planner.ui.operations import view3d
+    from open_garden_planner.ui.view3d.workspace_capture import (
+        BLOCKERS,
+        WorkspaceCaptureCoordinator,
+    )
+    from open_garden_planner.ui.view3d.workspace_recording import RecordingNotice
+
+    photo = literal_codes(view3d.save_3d_photo, view3d._file_path, view3d._workspace,
+                          view3d._not_recording) | set(BLOCKERS)
+    assert photo - view3d.SAVE_PHOTO_CODES == set(), "save_3d_photo: raised but not declared"
+    messages = WorkspaceCaptureCoordinator.photo_refusal_messages("x.png")
+    assert view3d.SAVE_PHOTO_CODES - set(messages) == set()
+    cancel = literal_codes(view3d.cancel_3d_recording, view3d._workspace)
+    assert cancel - view3d.CANCEL_RECORDING_CODES == set(), "cancel: raised but not declared"
+    assert view3d.CANCEL_RECORDING_CODES - set(RecordingNotice.refusal_messages()) == set()
+
+
 def test_the_file_menus_codes_have_a_text(qtbot: Any) -> None:
     from open_garden_planner.ui.operations import files
 

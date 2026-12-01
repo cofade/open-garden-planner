@@ -85,6 +85,8 @@ def test_get_lists_exactly_group_a(ctx: OpContext) -> None:
 def _other(spec: SettingSpec, current: Any) -> Any:
     if spec.kind == "bool":
         return not current
+    if spec.kind == "int" and spec.values is not None:
+        return next(value for value in spec.values if value != current)
     if spec.kind == "int":
         return 7 if current != 7 else 8
     if spec.kind == "float":
@@ -139,10 +141,17 @@ def test_autosave_starts_and_stops_the_timer_and_ticks_the_menu(
     set_app_setting(ctx, key="autosave_interval_minutes", value=10)
     ticked = [a.data() for a in window._autosave_interval_actions if a.isChecked()]
     assert ticked == [10]
-    # an interval the menu offers no entry for: stored, no entry ticked
-    set_app_setting(ctx, key="autosave_interval_minutes", value=3)
-    assert get_settings().autosave_interval_minutes == 3
-    assert [a for a in window._autosave_interval_actions if a.isChecked()] == []
+    # an interval the menu offers no entry for is refused (#824 review): the menu always
+    # has a tick for the stored value
+    with pytest.raises(OperationRefused) as caught:
+        set_app_setting(ctx, key="autosave_interval_minutes", value=3)
+    assert caught.value.code == "not_allowed"
+    assert "1, 2, 5, 10, 15, 30" in str(caught.value)
+    assert get_settings().autosave_interval_minutes == 10
+    assert [a.data() for a in window._autosave_interval_actions if a.isChecked()] == [10]
+    row = next(r for r in get_app_settings(ctx)["settings"]
+               if r["key"] == "autosave_interval_minutes")
+    assert row["values"] == [a.data() for a in window._autosave_interval_actions]
 
 
 # -- the view, the tick and the saved setting agree --------------------------------------

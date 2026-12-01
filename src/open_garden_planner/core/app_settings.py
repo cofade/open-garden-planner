@@ -49,6 +49,8 @@ class SettingSpec:
         minimum: Inclusive lower limit of an ``int`` or ``float``.
         maximum: Inclusive upper limit of an ``int`` or ``float``.
         choices: The allowed values of a ``choice``; ``None`` for the other kinds.
+        values: The only numbers an ``int`` takes, when the GUI offers a fixed list (the
+            auto-save interval's menu entries); ``None``: any number in the range.
         restart_required: The change shows only after the app is restarted.
     """
 
@@ -58,7 +60,13 @@ class SettingSpec:
     minimum: float | None = None
     maximum: float | None = None
     choices: tuple[str, ...] | None = None
+    values: tuple[int, ...] | None = None
     restart_required: bool = False
+
+
+#: The auto-save intervals Edit > Auto-Save offers, in minutes: the only ones an agent
+#: may choose (#824 review), so the menu always has a tick for the stored value.
+AUTOSAVE_INTERVALS: tuple[int, ...] = (1, 2, 5, 10, 15, 30)
 
 
 def _language_codes() -> tuple[str, ...]:
@@ -76,7 +84,8 @@ def _specs() -> tuple[SettingSpec, ...]:
         SettingSpec("autosave_interval_minutes", "int",
                     "Minutes between automatic saves (Edit > Auto-Save).",
                     minimum=AppSettings.MIN_AUTOSAVE_INTERVAL_MINUTES,
-                    maximum=AppSettings.MAX_AUTOSAVE_INTERVAL_MINUTES),
+                    maximum=AppSettings.MAX_AUTOSAVE_INTERVAL_MINUTES,
+                    values=AUTOSAVE_INTERVALS),
         SettingSpec("show_welcome_on_startup", "bool",
                     "Whether the welcome dialog opens when the app starts."),
         SettingSpec("theme_mode", "choice",
@@ -236,6 +245,12 @@ def validate_value(spec: SettingSpec, value: Any) -> bool | int | float | str:
             raise _refuse(
                 "out_of_range",
                 f"{key} must be between {_plain(low)} and {_plain(high)}; got {_plain(number)}.",
+            )
+        if spec.values is not None and number not in spec.values:
+            raise _refuse(
+                "not_allowed",
+                f"{key} must be one of {', '.join(str(v) for v in spec.values)} (the "
+                f"choices the app's menu offers); got {_plain(number)}.",
             )
         return int(number) if spec.kind == "int" else number
     if spec.kind == "choice":

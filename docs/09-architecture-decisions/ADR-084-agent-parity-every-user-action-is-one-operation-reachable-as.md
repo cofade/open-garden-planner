@@ -1365,8 +1365,8 @@ Nine tools in three domains (`settings`, `view_state`, `sun_clock`): `get_app_se
 - **Fit to a rectangle.** `CanvasView.fit_rect_in_view` and `fit_in_view` share one private body; the rectangle's zoom is clamped to the view's limits, the plan's fit is not (as before). The issue says `fit_in_view` re-reads its zoom from the view's transform; the code computes it from the viewport and the rectangle. `zoom_factor` therefore equals the transform's scale by construction, and a test compares them.
 - **The selection is read and written in one module.** The operation contract bars `ui/operations` from reading the selection (`tests/unit/test_ui_operations_contract.py`); the two selection tools are the exception by purpose, so their accessors are in `ui/canvas/selection_controls.py`, imported only by `ui/operations/view_state.py` (a test pins it). `set_selection` is built from `select_by_id`'s `click_target`, `is_selectable` and `replace_selection` (its own `select_by_ids` rescans the scene for every id, which is quadratic for a long list, so ids are resolved from one pass); a request that selects nothing clears the old selection, so the answer is the whole selection. An id is parsed as a UUID and compared in canonical form.
 - **Tools and ids.** `ToolManager.registered_types` lets `set_active_tool` refuse a `ToolType` that has no tool (activating one leaves no tool at all). The tool takes a lower-case name; every registered type is tested.
-- **The sun clock.** `date` and `time` are ONE `set_datetime` of a naive wall reading, never two writes; the plan date is read through `OpContext.plan_date()` and the time from the tour's held reading while a tour holds the clock. A tour that records, or still holds the owner's reading, refuses the write. `set_sun_clock` is declared not idempotent: a running animation moves the clock between two identical calls.
-- **Smaller.** `get_view_state` and `set_view_state` report `toggles` as one map (view toggles and saved settings) so a write is always readable back. Entering a tab goes through the window's own `_on_tab_changed`. The Ctrl+1 to Ctrl+3 tab actions, the soil parameter box and the F11 key run `set_view_state` and are declared (`bind_action`, `bind_signal`, `declare_key`); Esc in the preview keeps its own branch (#829). Re-clicking the theme in use still re-applies it (System re-reads the operating system's scheme). Zoom In and Out keep the screen's middle where it was, as `zoom_in` does. The Preferences dialog keeps its single Save (a dialog is its own surface; its take-effect code is unchanged); the G2 sites left are its writes, the welcome checkbox, the update bar's skip, the tools' own memories and the plan-load settings. Skipped: nothing of the nine.
+- **The sun clock.** `date` and `time` are ONE `set_datetime` of a naive wall reading, never two writes; the plan date is read through `OpContext.plan_date()` and the time from the tour's held reading while a tour holds the clock. One rule, `view3d.tour_holds_clock`, refuses the write (`tour_recording`) while a recording writes a file or any tour holds the owner's reading (`held_reading()`); a preview of a plain flight never holds the clock and refuses nothing. `get_sun_clock.tour_recording` reports the same predicate (review r1). `set_sun_clock` is declared not idempotent: a running animation moves the clock between two identical calls.
+- **Smaller.** `get_view_state` and `set_view_state` report `toggles` as one map (view toggles and saved settings) so a write is always readable back. Entering a tab goes through the window's own `_on_tab_changed`. The Ctrl+1 to Ctrl+3 tab actions, the soil parameter box and the F11 key run `set_view_state` and are declared (`bind_action`, `bind_signal`, `declare_key`); Esc in the preview keeps its own branch (#829). Re-clicking the theme in use still re-applies it (System re-reads the operating system's scheme). Zoom In and Out pass the GUI-only `zoom_at_cursor`, so the view's own anchor decides (the point under the cursor stays, as master's `zoom_in` kept it); an agent's zoom keeps the screen's middle. `CanvasView.min_zoom` / `max_zoom` are `core/view_state`'s `MIN_ZOOM` / `MAX_ZOOM`, the one source. A zoom, centre or fit stops the preview's pending 50 ms fit (`ViewControls.cancel_preview_fit`). The auto-save interval takes only the menu's minutes (`SettingSpec.values`, `AUTOSAVE_INTERVALS`), refused `not_allowed` with the list, so the menu always ticks the stored value (review r1). The Preferences dialog keeps its single Save (a dialog is its own surface; its take-effect code is unchanged); the G2 sites left are its writes, the welcome checkbox, the update bar's skip, the tools' own memories and the plan-load settings. Skipped: nothing of the nine.
 
 ## ADR-084 addendum: the 3D workspace, photos and camera tours (#835)
 
@@ -1443,12 +1443,35 @@ Eleven tools (one read, ten writes; toolset `view`) over eleven operations in
   `set_selection` is not its operation; an agent gets the same view with
   `set_workspace_mode("split")` and then `set_view_state(center_x, center_y)` (or
   `set_selection(item_ids, center=true)`, which also selects). Every write of the shared sun
-  clock follows one rule: `set_sun_clock`, `set_3d_years_ahead` and starting a day sweep are
-  refused `tour_recording` while a tour holds the clock (`capture.held_reading()`), a preview
-  included, because the tour puts the owner's reading back when it ends; a file recording is
-  refused before that, as `recording`, by every 3D tool. Pinned by
+  clock follows ONE predicate, `view3d.tour_holds_clock` (review r1 collapsed the two):
+  `set_sun_clock`, `set_3d_years_ahead` and starting a day sweep are refused
+  `tour_recording` while a recording writes a file or a tour holds the clock
+  (`capture.held_reading()`), a preview that moves the date or time included, because the
+  tour puts the owner's reading back when it ends. A preview of a plain flight holds
+  nothing and refuses no clock write. The 3D tools meet a file recording first, as
+  `recording` (`_engine`); `get_sun_clock.tour_recording` is the same predicate. Pinned by
   `test_an_agent_recording_refuses_the_sun_clock_and_years_ahead_until_it_ends` and
   `test_a_preview_that_moves_the_clock_refuses_years_ahead_and_a_sweep`.
+- **Review r1: the owner's side of a recording and of a photo.**
+  - *Save Photo* passes the GUI-only `while_busy`: the owner's photo renders whenever
+    the view is shown, as `write_photo` always did, while the pipeline is busy
+    (`warming_up`: an animation, a forge) or a tour is previewed. An agent's photo still
+    waits for an idle pipeline. Every refusal code has its own translated text
+    (`photo_refusal_messages`, `SAVE_PHOTO_CODES`).
+  - *An agent's recording is the owner's to see and stop.* While `recording_file` is set
+    the pane shows `RecordingNotice` (`ui/view3d/workspace_recording.py`): progress,
+    whether it waits, and Cancel, which runs `cancel_3d_recording` (its codes:
+    `CANCEL_RECORDING_CODES`). A pane control refused with `recording`
+    (`Workspace._run_operation`, View > 3D View) highlights the notice and says so in
+    the status bar (`Workspace.recording_status`).
+  - *A hidden view pauses a recording.* `get_3d_state` reports `paused` and
+    `paused_reason` (`view_hidden`, `no_frame`; the recorder's `paused_changed`). An
+    agent's `set_view_state(tab=...)` that would hide the pane, or its fullscreen
+    preview (which hides the strip with the notice and Cancel), is refused `recording`;
+    the owner's Ctrl+2/Ctrl+3 and F11 pass the GUI-only `hide_recording` and a tab-bar click
+    is not an operation, so the owner can still switch: the status bar says the
+    recording waits, and clears when it goes on.
+  - The photo row re-syncs its sliders and grade after a refused change.
 - **G7.** `qaction` 64 to 49, `connect:triggered` 79 to 63, `connect:clicked` 113 to 111,
   `connect:currentIndexChanged` 48 to 47 and `connect:valueChanged` 45 to 44.
 - **Evidence.** The default tier runs the real workspace on the stand-in engine

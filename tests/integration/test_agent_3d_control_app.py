@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 
 from open_garden_planner.ui.view3d.workspace import View3DState, WorkspaceMode
-from tests.parity.harness import Harness, harness
+from tests.parity.harness import Harness, harness, pump_until
 from tests.parity.scenarios.view3d import _quiet, _ready
 
 
@@ -95,3 +95,106 @@ def test_the_menu_entries_name_the_operation_they_run(h: Harness) -> None:
     for operation, actions in declared.items():
         assert actions and all(a.property(OP_PROPERTY) == operation for a in actions), operation
     assert workspace.capture.tour_action.property(VIEW_ONLY_PROPERTY)
+
+
+# ── an agent's recording, seen and cancelled by the owner (#835 review, P1-2) ──
+
+
+def _agent_records(h: Harness, name: str) -> Any:
+    """3D open in Split, then a long PNG tour started by the agent's tool."""
+    _quiet(h)
+    h.setup("set_workspace_mode", {"mode": "split"})
+    _ready(h)
+    h.setup("record_3d_tour", {"format": "png", "duration_s": 600.0, "fps": 24,
+                               "size": "1280x720", "file_path": str(h.files / name)})
+    capture = h.app._workspace.capture
+    assert capture.recording_file
+    return capture
+
+
+def _end(capture: Any) -> None:
+    if capture.recording:
+        capture.cancel_recording()
+        pump_until(lambda: not capture.recording, 30.0, "the recording to end")
+
+
+def test_an_agents_recording_shows_its_notice_and_the_owners_cancel_stops_it(h: Harness) -> None:
+    capture = _agent_records(h, "seen")
+    workspace = h.app._workspace
+    notice = workspace.recording_notice
+    try:
+        assert notice is not None
+        pump_until(notice.isVisible, 10.0, "the recording notice to show")
+        assert "camera tour is being recorded" in notice.text()
+        writer = capture._recorder._writer
+        released: list[bool] = []
+        writer.destroyed.connect(lambda *_a: released.append(True))
+        notice.cancel_button.click()
+        pump_until(lambda: not capture.recording, 30.0, "the recording to end")
+        pump_until(lambda: bool(released), 10.0, "the writer to be released")
+        state = h.setup("get_3d_state")
+        assert state["recording"] is False and state["last_recording"]["outcome"] == "cancelled"
+        assert not notice.isVisible(), "the notice goes with the recording"
+    finally:
+        _end(capture)
+
+
+def test_a_pane_control_refused_by_a_recording_points_at_the_notice(h: Harness) -> None:
+    capture = _agent_records(h, "pointed")
+    workspace = h.app._workspace
+    try:
+        h.app.statusBar().clearMessage()
+        workspace.reset_view_action.trigger()
+        notice = workspace.recording_notice
+        assert notice is not None and notice.isVisible() and notice.highlighted
+        assert "recording notice" in h.app.statusBar().currentMessage()
+        # View > 3D View is refused too, and says the same
+        h.app.statusBar().clearMessage()
+        h.app._view3d_action.trigger()
+        assert "recording notice" in h.app.statusBar().currentMessage()
+        h.setup("cancel_3d_recording")
+        pump_until(lambda: not capture.recording, 30.0, "the recording to end")
+        assert h.app.statusBar().currentMessage() == "", "the word goes with the recording"
+    finally:
+        _end(capture)
+
+
+def test_an_agent_cannot_hide_the_recording_behind_another_tab(h: Harness) -> None:
+    capture = _agent_records(h, "kept")
+    tabs = h.app._tab_widget
+    try:
+        result = h.call("set_view_state", {"tab": "calendar"})
+        assert result.is_error and "cancel_3d_recording" in result.text
+        assert tabs.currentIndex() == 0 and capture.recording_file
+        assert not h.call("set_view_state", {"tab": "plan"}).is_error, "the plan tab stays allowed"
+        # the preview would hide the pane's strip, with the notice and its Cancel
+        preview = h.call("set_view_state", {"fullscreen_preview": True})
+        assert preview.is_error and "cancel_3d_recording" in preview.text
+        assert not h.app._preview_mode
+        # the owner's own F11 goes through (and leaves again the same way)
+        h.app._preview_action.trigger()
+        assert h.app._preview_mode
+        h.app._preview_action.trigger()
+        assert not h.app._preview_mode
+    finally:
+        _end(capture)
+
+
+def test_the_owners_ctrl_2_switches_the_tab_and_the_recording_waits(h: Harness) -> None:
+    from PyQt6.QtGui import QKeySequence
+
+    capture = _agent_records(h, "waits")
+    tabs = h.app._tab_widget
+    try:
+        ctrl_2 = next(a for a in h.app.actions() if a.shortcut() == QKeySequence("Ctrl+2"))
+        ctrl_2.trigger()
+        assert tabs.currentIndex() == 1, "the owner's own switch is allowed"
+        pump_until(lambda: h.setup("get_3d_state")["paused"], 30.0, "the recording to wait")
+        state = h.setup("get_3d_state")
+        assert state["paused_reason"] == "view_hidden" and state["recording"] is True
+        assert "paused" in h.app.statusBar().currentMessage()
+        tabs.setCurrentIndex(0)
+        pump_until(lambda: not h.setup("get_3d_state")["paused"], 30.0, "the recording to go on")
+        assert "paused" not in h.app.statusBar().currentMessage()
+    finally:
+        _end(capture)

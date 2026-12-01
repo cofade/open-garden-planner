@@ -45,7 +45,8 @@ SETTING_TOGGLES: tuple[str, ...] = (
 #: The names of the soil overlay's parameters (``services/soil_service.ALL_PARAMS``).
 SOIL_PARAMETERS: tuple[str, ...] = ("overall", "ph", "n", "p", "k")
 
-#: Zoom limits of the plan view (``CanvasView.min_zoom`` / ``max_zoom``).
+#: Zoom limits of the plan view: the one source; ``CanvasView.min_zoom`` / ``max_zoom``
+#: are these.
 MIN_ZOOM = 0.01
 MAX_ZOOM = 50.0
 
