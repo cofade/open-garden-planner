@@ -293,8 +293,9 @@ overlap of two equal beds keeps its bed instead of going to the topmost; an equa
 copy over its original takes none of its plants; a pasted plant that lands in a
 strictly smaller existing bed goes there. A type change that makes an item a
 plant-parent or stops it being one re-decides links in the same undo step
-(`ChangeObjectTypeCommand` carries a `BedMembershipChange`; `change_object_type`
-reports the plants as `relinked_plant_ids`): a bed turned into a plain shape lets its
+(`ChangeObjectTypeCommand` carries a `BedMembershipChange`; the links ride along in
+the step, and `change_object_type`'s result does not list them, since the issue does
+not name a result change): a bed turned into a plain shape lets its
 own plants go or hands them to a real bed around them; a shape turned into a bed
 takes the plants standing in it, **including plants deliberately linked to an
 enclosing bed** (the #443 rule for a bed drawn around plants). A change between two

@@ -197,18 +197,11 @@ def change_object_type(
     command = _type_command(items, member)
     changed = _changed_ids(command)
     _run_type_command(ctx.command_manager, command)
-    from open_garden_planner.core.commands import CompoundCommand
-
-    parts = command.commands if isinstance(command, CompoundCommand) else (command,)
-    relinked = [
-        plant for part in parts for plant in getattr(part, "relinked_plants", list)()
-    ]
     return {
         "action": "change_object_type",
         "undo_description": command.description,
         "item_ids": _ids(items),
         "changed_item_ids": changed,
-        "relinked_plant_ids": _ids(relinked),
     }
 
 

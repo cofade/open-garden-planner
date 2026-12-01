@@ -1402,13 +1402,6 @@ class PropertyWriteResult(BaseModel):
         description="The objects the call changed; an object that already had the "
         "values is left out."
     )
-    relinked_plant_ids: list[str] = Field(
-        default_factory=list,
-        description="change_object_type only: the plants whose bed link the same step "
-        "changed. A bed turned into a kind that holds no plants lets its plants go (or "
-        "hands them to a bed around them); a shape turned into a bed, container or "
-        "trellis takes the plants standing in it. Empty for the other two tools.",
-    )
 
 
 class PlantDetails(BaseModel):

@@ -635,14 +635,6 @@ class BedMembershipChange:
             }
         self.changed = False
 
-    def relinked_plants(self) -> list[Any]:
-        """The tracked plants whose link differs from the one they had before."""
-        return [
-            plant
-            for plant, before in self._before.items()
-            if plant.parent_bed_id != before  # type: ignore[attr-defined]
-        ]
-
     def _affects(self, plant: QGraphicsItem, target: UUID | None) -> bool:
         """Whether this edit may re-decide *plant*'s link (#443 (a)/(b))."""
         if not self._focus:
@@ -1964,10 +1956,6 @@ class ChangeObjectTypeCommand(Command):
     @property
     def description(self) -> str:
         return QCoreApplication.translate("Commands", "Change type")
-
-    def relinked_plants(self) -> list[Any]:
-        """The plants this step re-linked (a bed turned into a shape or back)."""
-        return self._membership.relinked_plants() if self._membership is not None else []
 
     def _new_is_ridge_bearing(self) -> bool:
         from open_garden_planner.core.object_types import is_ridge_bearing_type
