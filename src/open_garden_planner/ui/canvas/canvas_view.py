@@ -1271,18 +1271,19 @@ class CanvasView(QGraphicsView):
         """The currently active drawing tool."""
         return self._tool_manager.active_tool
 
-    def set_active_tool(self, tool_type: ToolType) -> None:
+    def set_active_tool(self, tool_type: ToolType, *, prompts: bool = True) -> None:
         """Set the active drawing tool.
 
         A toolbar click or ``Shift+S`` arms Split for the current selection.
-        An empty selection arms it for the whole scene.
+        An empty selection arms it for the whole scene. ``prompts`` False: the
+        activation opens no window (an agent's ``set_active_tool``, #824).
         """
         if tool_type is ToolType.SPLIT:
             selected = self.effective_selection()
-            self._activate_tool_direct(ToolType.SPLIT)
+            self._activate_tool_direct(ToolType.SPLIT, prompts=prompts)
             self._split_tool.prepare(selected or None)
             return
-        self._activate_tool_direct(tool_type)
+        self._activate_tool_direct(tool_type, prompts=prompts)
 
     def _escape_inner_mode(self) -> bool:
         """Leave ONE of Esc's narrower modes; False when none is active.
@@ -1327,9 +1328,9 @@ class CanvasView(QGraphicsView):
         self.set_active_tool(ToolType.SELECT)
         return True
 
-    def _activate_tool_direct(self, tool_type: ToolType) -> None:
+    def _activate_tool_direct(self, tool_type: ToolType, *, prompts: bool = True) -> None:
         """Switch tools without any extra policy around the target tool."""
-        self._tool_manager.set_active_tool(tool_type)
+        self._tool_manager.set_active_tool(tool_type, prompts=prompts)
         # Refresh the typed-input anchor (Package A US-A1/A2): previous
         # tool's last_point is stale when switching tools.
         self.refresh_input_anchor()

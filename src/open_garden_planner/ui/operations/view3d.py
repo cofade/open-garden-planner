@@ -363,7 +363,7 @@ def set_3d_analysis(
         raise OperationRefused(
             "no_daylight",
             "There is no daylight to sweep on the plan date at the garden's location, or the "
-            "garden has no location. Set the location (set_plan_location) or move the plan "
+            "garden has no location. Set the location (set_garden_location) or move the plan "
             "date, then try again. Nothing was changed.",
         )
     if sweep_day is False and analysis.sweeping:

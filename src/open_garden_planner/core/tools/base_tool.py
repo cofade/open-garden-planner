@@ -190,6 +190,9 @@ class BaseTool(ABC):
         """
         self._view = view
         self._active = False
+        #: False while an activation must not ask anything (``set_active_tool`` from an
+        #: operation, #824): a tool that prompts on activation skips its dialog then.
+        self.prompts_allowed = True
 
     @property
     def view(self) -> "CanvasView":

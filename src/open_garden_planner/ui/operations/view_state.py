@@ -381,5 +381,5 @@ def set_active_tool(ctx: OpContext, *, tool: str) -> dict[str, Any]:
             f"No tool named {tool!r}. Use one of: {', '.join(available)}.",
         )
     previous = _active_tool_name(ctx)
-    ctx.view.set_active_tool(chosen)
+    ctx.view.set_active_tool(chosen, prompts=False)   # an operation never opens a window
     return {"action": "set_active_tool", "tool": _active_tool_name(ctx), "previous_tool": previous}

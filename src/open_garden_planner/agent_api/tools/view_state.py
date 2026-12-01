@@ -179,10 +179,13 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             """Activate a drawing or editing tool for the user, as picking it in the toolbar does.
 
             tool is the tool's name in lower case, for example 'select' (the pointer, which
-            also cancels a half-drawn shape), 'measure', 'rectangle', 'garden_bed' or
-            'fillet'; get_view_state reports the active one. The user then draws with it on
-            the canvas. This does not create or change anything on the plan, and it is not
-            an undo step; to create objects yourself use create_object.
+            also cancels a half-drawn shape), 'measure', 'rectangle' or 'garden_bed';
+            get_view_state reports the active one. The user then draws with it on the
+            canvas. Activating opens no window: 'fillet' and 'chamfer' keep the radius or
+            distance last used (the user presses R or D to change it); to round or cut a
+            corner yourself use fillet_corner or chamfer_corner. This does not create or
+            change anything on the plan, and it is not an undo step; to create objects
+            yourself use create_object.
 
             Fails (nothing changes) when the name is not a tool; the message lists the names.
 
