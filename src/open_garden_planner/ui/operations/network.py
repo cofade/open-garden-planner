@@ -63,7 +63,7 @@ APPLY_SPECIES_CODES = frozenset({
     "constrained",
 })
 #: The refusal codes of the satellite apply, for the GUI's status text.
-SATELLITE_CODES = frozenset({"invalid_image"})
+SATELLITE_CODES = frozenset({"invalid_image", "invalid_area_size", "plan_changed"})
 
 
 def _text(value: Any, name: str, code: str) -> str:
@@ -329,7 +329,7 @@ def _degrees(value: Any, name: str) -> float:
     undo="not_undoable", reason=PREPARE_REASON,
 )
 def prepare_satellite_background(
-    ctx: OpContext, *, north: float, west: float, south: float, east: float  # noqa: ARG001  (app-wide data and settings only)
+    ctx: OpContext, *, north: float, west: float, south: float, east: float
 ) -> dict[str, Any]:
     """Phase 1 of ``load_satellite_background``: check the area and find the key.
 
@@ -387,26 +387,61 @@ def prepare_satellite_background(
             f"No Google Maps API key is set. Ask the user to add one in {SETTINGS_PAGE} "
             "(or OGP_GOOGLE_MAPS_KEY in the .env file).",
         )
-    return {"request": SatelliteRequest(bbox, key), "width_m": width_m, "height_m": height_m}
+    return {
+        "request": SatelliteRequest(bbox, key),
+        "width_m": width_m,
+        "height_m": height_m,
+        # The plan the picture is for: phase 3 refuses another one (plan_changed).
+        "document_generation": ctx.scene.document_generation,
+    }
 
 
 @operation(domain="network", effect="plan_write", gate="write_token", timeout_s=30.0)
-def apply_satellite_background(ctx: OpContext, *, image: Any) -> dict[str, Any]:
+def apply_satellite_background(
+    ctx: OpContext, *, image: Any, document_generation: int | None = None
+) -> dict[str, Any]:
     """Phase 3 of a satellite import: replace the background and resize the canvas.
 
     ``image`` is a ``network_fetch.SatelliteImage`` (the fetched picture, PNG-encoded off
     the main thread). Every background image of the plan is removed, the new one is
     added centred, carrying its geo-reference and attribution, and the canvas takes the
-    picture's size: ONE ``LoadSatelliteBackgroundCommand``, so one undo brings the old
-    images and the old canvas size back. The decode of a large mosaic can take seconds,
-    hence the longer main-thread wait.
+    picture's size: ONE ``CompoundCommand`` of #833's own commands (``DeleteItemsCommand``
+    for the old images, ``ResizeCanvasCommand``, ``CreateItemCommand`` for the new one),
+    so one undo brings the old images and the old canvas size back. The decode of a
+    large mosaic can take seconds, hence the longer main-thread wait.
+
+    ``document_generation`` is the scene's ``document_generation`` when the request was
+    made (phase 1, or when the GUI's picker opened): a plan opened or started during the
+    fetch is refused (``plan_changed``) instead of receiving another plan's picture. The
+    picture's real size is checked against the canvas limits too (a stitched mosaic can
+    overshoot the requested area), so the plan stays loadable.
     """
     from datetime import UTC, datetime
 
-    from open_garden_planner.core.background_commands import LoadSatelliteBackgroundCommand
+    from PyQt6.QtCore import QCoreApplication
+
+    from open_garden_planner.core.commands import (
+        CompoundCommand,
+        CreateItemCommand,
+        DeleteItemsCommand,
+    )
+    from open_garden_planner.core.plan_io import (
+        MAX_CANVAS_CM,
+        MIN_CANVAS_CM,
+        PlanValidationError,
+        validate_canvas_size,
+    )
+    from open_garden_planner.core.plan_setup_commands import ResizeCanvasCommand
     from open_garden_planner.services.network_fetch import SatelliteImage
     from open_garden_planner.ui.canvas.items import BackgroundImageItem
 
+    scene = ctx.scene
+    if document_generation is not None and document_generation != scene.document_generation:
+        raise OperationRefused(
+            "plan_changed",
+            "Another plan was opened or started while the picture was fetched; nothing "
+            "changed. Call load_satellite_background again for the plan open now.",
+        )
     if not isinstance(image, SatelliteImage) or not image.png_bytes:
         raise OperationRefused("invalid_image", "image must be a fetched satellite picture.")
     try:
@@ -433,13 +468,34 @@ def apply_satellite_background(ctx: OpContext, *, image: Any) -> dict[str, Any]:
         raise OperationRefused(
             "invalid_image", "The fetched satellite picture has no usable size; nothing changed."
         )
-    scene = ctx.scene
+    try:
+        validate_canvas_size(width_cm, height_cm)
+    except PlanValidationError:
+        raise OperationRefused(
+            "invalid_area_size",
+            f"The fetched picture covers about {width_cm / 100:.1f} m x {height_cm / 100:.1f} m; "
+            f"the canvas is resized to it, and each side must be from {MIN_CANVAS_CM / 100:g} m "
+            f"to {MAX_CANVAS_CM / 100:g} m. Nothing changed; choose a smaller area.",
+        ) from None
     # Image scene size = local pixels / scale_factor (px per cm). The transform origin is
     # the local centre, so the scene centre after setPos(pos) is pos + half the LOCAL
     # size, whatever the scale.
     item.setPos(width_cm / 2 - rect.width() / 2, height_cm / 2 - rect.height() / 2)
     old_images = [i for i in scene.items() if isinstance(i, BackgroundImageItem)]
-    command = LoadSatelliteBackgroundCommand(scene, old_images, item, (width_cm, height_cm))
+    # An image being calibrated is about to go: stop the calibration first, as
+    # remove_background_image does.
+    if scene.is_calibrating and getattr(scene, "_calibration_image", None) in old_images:
+        scene.cancel_calibration()
+    parts: list[Any] = []
+    if old_images:
+        parts.append(DeleteItemsCommand(scene, old_images))
+    parts.append(ResizeCanvasCommand(scene, width_cm, height_cm))
+    parts.append(
+        CreateItemCommand(scene, item, QCoreApplication.translate("Commands", "background image"))
+    )
+    command = CompoundCommand(
+        parts, description=QCoreApplication.translate("Commands", "Load satellite background")
+    )
     ctx.command_manager.execute(command)
     return {
         "action": "load_satellite_background",

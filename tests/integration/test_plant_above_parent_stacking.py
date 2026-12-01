@@ -215,6 +215,13 @@ def test_only_add_and_delete_commands_are_containment_neutral() -> None:
         commands_module.SaveCameraTourCommand,
         commands_module.RenameCameraTourCommand,
         commands_module.DeleteCameraTourCommand,
+        # Plan-data commands (#821) change only ProjectManager data, never a scene item.
+        commands_module._PlanDataCommand,
+        commands_module.SetTaskStatusCommand,
+        commands_module.SetPropagationOverrideCommand,
+        commands_module.SetCropRotationCommand,
+        commands_module.SetAmendmentPreferencesCommand,
+        commands_module.SetShoppingItemCommand,
     }, "a new neutral command must be a deliberate decision"
     for cls in (
         commands_module.MoveItemsCommand,

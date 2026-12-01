@@ -434,6 +434,41 @@ def test_an_unusable_picture_is_refused(ctx: OpContext, image: Any) -> None:
     assert _backgrounds(ctx) == []
 
 
+def test_a_picture_for_another_plan_is_refused(ctx: OpContext) -> None:
+    """r1 review: a plan opened during the fetch must not receive the picture."""
+    generation = ctx.scene.document_generation
+    ctx.scene.reset_document_diagnostics()
+    _refused("plan_changed", apply_satellite_background, ctx, image=_satellite(),
+             document_generation=generation)
+    assert _backgrounds(ctx) == []
+    apply_satellite_background(ctx, image=_satellite(),
+                               document_generation=ctx.scene.document_generation)
+    assert len(_backgrounds(ctx)) == 1
+
+
+def test_a_picture_larger_than_a_canvas_can_be_is_refused(ctx: OpContext) -> None:
+    """r1 review: a stitched mosaic can overshoot the area; a canvas over the limit
+    would make the saved plan unopenable (``validate_plan_data``)."""
+    before = (ctx.scene.width_cm, ctx.scene.height_cm)
+    _refused("invalid_area_size", apply_satellite_background, ctx,
+             image=_satellite(400, 200, mpp=5.0))  # 2000 m x 1000 m
+    assert (ctx.scene.width_cm, ctx.scene.height_cm) == before
+    assert _backgrounds(ctx) == []
+
+
+def test_replacing_an_image_under_calibration_stops_the_calibration(ctx: OpContext) -> None:
+    """r1 review: the satellite import removes the old images as remove_background_image
+    does, so a calibration of one of them ends first."""
+    old = BackgroundImageItem.from_fetch_result(
+        "old.png", _satellite(50, 50).png_bytes, meters_per_pixel=0.1,
+        bbox_nw=(1.0, 1.0), bbox_se=(0.0, 2.0), zoom=10)
+    ctx.scene.addItem(old)
+    ctx.scene.start_image_calibration(old)
+    assert ctx.scene.is_calibrating
+    apply_satellite_background(ctx, image=_satellite())
+    assert not ctx.scene.is_calibrating
+
+
 # ------------------------------------------- the satellite image and #833's image tools
 
 

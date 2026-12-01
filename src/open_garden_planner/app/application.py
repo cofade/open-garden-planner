@@ -6500,6 +6500,22 @@ class GardenPlannerApp(QMainWindow):
                 return
             self.statusBar().showMessage(self.tr("Imported: {path}").format(path=file_path))
 
+    def satellite_refusal_messages(self) -> dict[str, str]:
+        """The text File > Load Satellite Background shows for each refusal of its apply
+        (``network.SATELLITE_CODES``)."""
+        return {
+            "invalid_image": self.tr(
+                "The fetched satellite picture could not be loaded; nothing changed."
+            ),
+            "invalid_area_size": self.tr(
+                "The fetched picture is larger than a plan's canvas can be; nothing "
+                "changed. Choose a smaller area."
+            ),
+            "plan_changed": self.tr(
+                "Another plan was opened while the picture was fetched; nothing changed."
+            ),
+        }
+
     def _on_load_satellite_background(self) -> None:
         """Open the embedded Google Maps picker and import the chosen area."""
         from open_garden_planner.ui.dialogs.map_picker_dialog import (
@@ -6519,6 +6535,9 @@ class GardenPlannerApp(QMainWindow):
             )
             return
 
+        # The plan the picture is for: an agent may open another one while the picker
+        # is up, and the apply refuses it then (plan_changed).
+        generation = self.canvas_scene.document_generation
         dialog = MapPickerDialog(self, api_key=api_key)
         self._active_satellite_picker = dialog
         try:
@@ -6542,13 +6561,17 @@ class GardenPlannerApp(QMainWindow):
 
         try:
             applied = apply_satellite_background(
-                self._agent_host.op_context, image=encode_satellite_image(result)
+                self._agent_host.op_context,
+                image=encode_satellite_image(result),
+                document_generation=generation,
             )
-        except OperationRefused:
+        except OperationRefused as refused:
+            from open_garden_planner.core.tools.refusal_messages import message_for
+
             QMessageBox.warning(
                 self,
                 self.tr("Satellite background"),
-                self.tr("The fetched satellite picture could not be loaded; nothing changed."),
+                message_for(self.satellite_refusal_messages(), refused),
             )
             return
         canvas_w_cm = applied["canvas_width_cm"]

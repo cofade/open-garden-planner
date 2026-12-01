@@ -256,6 +256,10 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 what="The satellite fetch",
             )
             result = await anyio.to_thread.run_sync(
-                lambda: providers.call("apply_satellite_background", image=image)
+                lambda: providers.call(
+                    "apply_satellite_background",
+                    image=image,
+                    document_generation=prepared["document_generation"],
+                )
             )
             return SatelliteBackgroundResult(**result)

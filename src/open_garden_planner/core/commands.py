@@ -5830,7 +5830,9 @@ for _ground_band_neutral in _GROUND_BAND_NEUTRAL_COMMANDS:
 
 #: Commands that cannot change which plant-parent contains a plant (#629): an add is
 #: derived synchronously by `addItem` and a delete cannot hide anything. The camera-tour
-#: commands (#737) change the plan's list of tours and never touch a scene item.
+#: commands (#737) change the plan's list of tours and never touch a scene item. The
+#: plan-data commands (#821) change only ``ProjectManager`` data (task status,
+#: propagation dates, crop rotation, amendment preferences, the shopping list).
 CONTAINMENT_NEUTRAL_COMMANDS = (
     CreateItemCommand,
     CreateItemsCommand,
@@ -5840,6 +5842,12 @@ CONTAINMENT_NEUTRAL_COMMANDS = (
     SaveCameraTourCommand,
     RenameCameraTourCommand,
     DeleteCameraTourCommand,
+    _PlanDataCommand,
+    SetTaskStatusCommand,
+    SetPropagationOverrideCommand,
+    SetCropRotationCommand,
+    SetAmendmentPreferencesCommand,
+    SetShoppingItemCommand,
 )
 for _containment_neutral in CONTAINMENT_NEUTRAL_COMMANDS:
     _containment_neutral.changes_containment = False
