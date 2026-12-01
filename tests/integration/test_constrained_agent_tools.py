@@ -1055,3 +1055,108 @@ def test_a_failing_restore_carries_the_undo_errors(
     with pytest.raises(KeyError) as caught:
         object_ops.move_object(ctx, item_id=str(items["A"].item_id), dx=30.0, dy=0.0)
     assert any("follow undo exploded" in note for note in caught.value.__notes__)
+
+
+# --------------------------------------------------------------------------- set_species
+
+def _fresh_plants(ctx: OpContext, kind: str) -> tuple[Any, Any]:
+    """Two plants that never had a species, A held to B by ``kind`` through centres."""
+    from open_garden_planner.core.commands import CreateItemCommand
+    from open_garden_planner.core.object_types import ObjectType
+    from open_garden_planner.ui.canvas.items import CircleItem
+    from open_garden_planner.ui.operations import constraints as constraint_ops
+
+    first = CircleItem(1000.0, 1000.0, 20.0, object_type=ObjectType.PERENNIAL,
+                       layer_id=ctx.scene.active_layer.id)
+    second = CircleItem(1400.0 if kind == "HORIZONTAL" else 1000.0,
+                        1000.0 if kind == "HORIZONTAL" else 1400.0, 20.0,
+                        object_type=ObjectType.PERENNIAL, layer_id=ctx.scene.active_layer.id)
+    for plant in (first, second):
+        ctx.command_manager.execute(CreateItemCommand(ctx.scene, plant, "plant"))
+    constraint_ops.add_constraint(ctx, constraint_type=kind, a_item_id=str(first.item_id),
+                                  b_item_id=str(second.item_id))
+    assert first.metadata.get("plant_species") is None
+    return first, second
+
+
+@pytest.mark.parametrize("database_size", [True, False])
+@pytest.mark.parametrize("kind", ["HORIZONTAL", "VERTICAL"])
+def test_set_species_on_a_fresh_h_or_v_constrained_plant(
+    ctx: OpContext, kind: str, database_size: bool
+) -> None:
+    """Dogfood of #825 at 5c6976c4: a species on a fresh plant held HORIZONTAL or
+    VERTICAL to another failed with "the trial of set_species did not restore the plan
+    exactly". It is a resize the constraint allows: one undo step, the constraint holds,
+    one undo restores the plan exactly."""
+    from open_garden_planner.ui.operations import garden as garden_ops
+
+    first, _second = _fresh_plants(ctx, kind)
+    before, depth = plan_state(ctx), ctx.command_manager.undo_depth
+    garden_ops.set_species(ctx, item_id=str(first.item_id), species="Solanum lycopersicum",
+                           apply_database_size=database_size)
+    assert first.metadata.get("plant_species") is not None
+    assert ctx.command_manager.undo_depth == depth + 1
+    assert all_satisfied(ctx)
+    ctx.command_manager.undo()
+    assert plan_state(ctx)[:2] == before[:2]
+
+
+@pytest.mark.parametrize("kind", ["HORIZONTAL", "VERTICAL"])
+def test_set_species_moves_a_partner_held_to_the_plants_edge(ctx: OpContext, kind: str) -> None:
+    """A species that grows a fresh plant moves its top (or right) edge; a partner held
+    HORIZONTAL (or VERTICAL) to that edge follows in the same step, and one undo puts
+    the plant and the partner back exactly."""
+    from open_garden_planner.core.commands import CreateItemCommand
+    from open_garden_planner.core.object_types import ObjectType
+    from open_garden_planner.ui.canvas.items import CircleItem
+    from open_garden_planner.ui.operations import constraints as constraint_ops
+    from open_garden_planner.ui.operations import garden as garden_ops
+    from tests.integration.constrained_cases import rect
+
+    plant = CircleItem(1000.0, 1000.0, 20.0, object_type=ObjectType.PERENNIAL,
+                       layer_id=ctx.scene.active_layer.id)
+    ctx.command_manager.execute(CreateItemCommand(ctx.scene, plant, "plant"))
+    partner = rect(ctx, 1600.0, 1300.0, 200.0, 100.0)
+    edge = "EDGE_TOP" if kind == "HORIZONTAL" else "EDGE_RIGHT"
+    constraint_ops.add_constraint(
+        ctx, constraint_type=kind, a_item_id=str(partner.item_id),
+        b_item_id=str(plant.item_id), b_anchor_type=edge)
+    assert all_satisfied(ctx)
+    before, depth = plan_state(ctx), ctx.command_manager.undo_depth
+    partner_before = QPointF(partner.pos())
+    result = garden_ops.set_species(ctx, item_id=str(plant.item_id),
+                                    species="Solanum lycopersicum", apply_database_size=True)
+    assert plant.radius == pytest.approx(45.0)
+    assert partner.pos() != partner_before, "the partner followed the plant's edge"
+    assert str(partner.item_id) in moved_ids(result)
+    assert ctx.command_manager.undo_depth == depth + 1
+    assert all_satisfied(ctx)
+    ctx.command_manager.undo()
+    assert plan_state(ctx)[:2] == before[:2]
+
+
+def test_the_gui_species_undo_is_exact(ctx: OpContext, qtbot: Any) -> None:
+    """The Plant Details panel's species assignment, undone once, gives back the plant's
+    exact stored pose (rect and position), not only the same picture (GUI fix of #825:
+    the undo left a fresh plant's footprint in the centred form)."""
+    from open_garden_planner.core.commands import CreateItemCommand
+    from open_garden_planner.core.object_types import ObjectType
+    from open_garden_planner.services.bundled_species_db import (
+        lookup_species,
+        merge_calendar_data,
+    )
+    from open_garden_planner.ui.canvas.items import CircleItem
+    from open_garden_planner.ui.panels.plant_database_panel import PlantDatabasePanel
+
+    plant = CircleItem(1000.0, 1000.0, 20.0, object_type=ObjectType.PERENNIAL,
+                       layer_id=ctx.scene.active_layer.id)
+    ctx.command_manager.execute(CreateItemCommand(ctx.scene, plant, "plant"))
+    before = plan_state(ctx)
+    panel = PlantDatabasePanel()
+    qtbot.addWidget(panel)
+    record = lookup_species("Solanum lycopersicum")
+    assert record is not None
+    panel._apply_species_to_item(plant, merge_calendar_data(dict(record)))
+    assert plant.radius == pytest.approx(45.0)
+    ctx.command_manager.undo()
+    assert plan_state(ctx)[:2] == before[:2]
