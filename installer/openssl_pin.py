@@ -94,6 +94,11 @@ def pe_imported_dlls(path: Path) -> list[str]:
             )
         span = max(vsize, raw_size)
         if span > 0:
+            if vaddr + span > size_of_image:
+                raise ValueError(
+                    f"{path} has section {i} virtual range 0x{vaddr:x}+0x{span:x} "
+                    f"exceeding SizeOfImage (0x{size_of_image:x})"
+                )
             mapped_spans.append((vaddr, vaddr + span))
         sections.append((vaddr, raw_size, raw_ptr))
 

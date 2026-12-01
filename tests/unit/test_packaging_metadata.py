@@ -217,7 +217,9 @@ def check_openssl_pin_call_site(source: str, tmp_path: Path) -> None:
     vendored = ("somepkg/libcrypto-3.dll", str(tmp_path / "vendor.dll"), "BINARY")
     stray_toc.extend([unrelated, vendored])
     stray_symlink = ("libssl-3.dll", str(stray / "libssl-3.dll"), "SYMLINK")
+    unrelated_symlink = ("unrelated.link", str(tmp_path / "unrelated.link"), "SYMLINK")
     sample_data = ("resources/sample.qm", str(tmp_path / "sample.qm"), "DATA")
+    exe_sentinel = object()
     collected_entries: dict[str, tuple[str, str, str]] = {}
     collected_datas: list[tuple[str, str, str]] = []
     collect_calls = 0
@@ -229,7 +231,7 @@ def check_openssl_pin_call_site(source: str, tmp_path: Path) -> None:
             binaries=list(stray_toc),
             pure=[],
             zipped_data=[],
-            datas=[stray_symlink, sample_data],
+            datas=[stray_symlink, unrelated_symlink, sample_data],
             zipfiles=[],
             scripts=[],
         )
@@ -238,8 +240,10 @@ def check_openssl_pin_call_site(source: str, tmp_path: Path) -> None:
         nonlocal collect_calls
         collect_calls += 1
         for arg in args:
-            if isinstance(arg, (str, bytes)) or not isinstance(arg, Iterable):
+            if arg is exe_sentinel:
                 continue
+            if isinstance(arg, (str, bytes)) or not isinstance(arg, Iterable):
+                raise AssertionError(f"COLLECT received invalid non-TOC argument: {arg!r}")
             for entry in arg:
                 if isinstance(entry, tuple) and len(entry) == 3:
                     if entry[2] in toc_priority:
@@ -275,7 +279,7 @@ def check_openssl_pin_call_site(source: str, tmp_path: Path) -> None:
         "workpath": str(work),
         "Analysis": fake_analysis,
         "PYZ": lambda *_a, **_kw: SimpleNamespace(toc=[]),
-        "EXE": lambda *_a, **_kw: SimpleNamespace(),
+        "EXE": lambda *_a, **_kw: exe_sentinel,
         "COLLECT": fake_collect,
     }
     stub_modules = {
@@ -294,6 +298,7 @@ def check_openssl_pin_call_site(source: str, tmp_path: Path) -> None:
         ("_ssl.pyd", str(dlls / "_ssl.pyd"), "EXTENSION"),
         unrelated,
         vendored,
+        unrelated_symlink,
         *[(name, str(dlls / name), "BINARY") for name in names],
     ]
     assert sorted(collected_entries.values()) == sorted(expected_rows), (
@@ -319,6 +324,7 @@ def test_the_spec_pins_the_openssl_pair_at_the_right_place(tmp_path: Path) -> No
         "wrong_input",
         "sliced_input",
         "empty_datas_input",
+        "symlinks_filtered_before_pin",
         "symlink_not_stripped",
         "restored_before_collect",
         "setattr_restored_before_collect",
@@ -353,6 +359,11 @@ def test_the_call_site_check_fails_for_a_broken_spec(mutant: str, tmp_path: Path
     elif mutant == "empty_datas_input":
         broken = source.replace(
             PIN_LINE, "a.binaries, a.datas = pin_openssl_tocs(list(a.binaries), [])\n"
+        )
+    elif mutant == "symlinks_filtered_before_pin":
+        broken = source.replace(
+            PIN_LINE,
+            'a.datas = [d for d in a.datas if d[2] != "SYMLINK"]\n' + PIN_LINE,
         )
     elif mutant == "symlink_not_stripped":
         broken = source.replace(
@@ -526,6 +537,23 @@ def test_pe_imported_dlls_rejects_zero_size_of_image(tmp_path: Path) -> None:
     pe_path = tmp_path / "_ssl.pyd"
     pe_path.write_bytes(pe_bytes)
     with pytest.raises(ValueError, match="zero SizeOfImage"):
+        pe_imported_dlls(pe_path)
+
+
+def test_pe_imported_dlls_rejects_section_outside_size_of_image(tmp_path: Path) -> None:
+    pe_bytes = bytearray(_minimal_pe_with_imports(("libssl-3.dll", "libcrypto-3.dll")))
+    pe_off = struct.unpack_from("<I", pe_bytes, 0x3C)[0]
+    opt_size = struct.unpack_from("<H", pe_bytes, pe_off + 20)[0]
+    sec_off = pe_off + 24 + opt_size
+    # Add a second non-import section (.reloc) whose RVA lies far past SizeOfImage.
+    struct.pack_into("<H", pe_bytes, pe_off + 6, 2)
+    reloc_hdr = bytearray(40)
+    reloc_hdr[0:8] = b".reloc\x00\x00"
+    struct.pack_into("<IIII", reloc_hdr, 8, 0x100, 0x10000000, 0, 0)
+    pe_bytes[sec_off + 40 : sec_off + 80] = reloc_hdr
+    pe_path = tmp_path / "_ssl.pyd"
+    pe_path.write_bytes(pe_bytes)
+    with pytest.raises(ValueError, match="exceeding SizeOfImage"):
         pe_imported_dlls(pe_path)
 
 
