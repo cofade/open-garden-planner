@@ -457,6 +457,9 @@ class Workspace(QWidget):
     #: that records a file - it waits while the 3D view is hidden, or a control was
     #: refused because of it - and "" once that is over (the window clears its own line).
     recording_status = pyqtSignal(str)
+    #: A growth jump is about to move the plan date (#824/#835 review r6): the window stops
+    #: the sun toolbar's year animation, whose next tick would otherwise end the jump.
+    date_wanted = pyqtSignal()
 
     def __init__(self, canvas_view: QWidget, *, engine_factory: EngineFactory | None = None,
                  guard: Init3DGuard | None = None, parent: QWidget | None = None) -> None:
@@ -2044,6 +2047,7 @@ class Workspace(QWidget):
             say_notice=self._say,
             parent_widget=self,
             operate=self._run_operation,
+            date_wanted=self.date_wanted.emit,
         )
         self._analysis_coordinator.take_ground_click = self._capture.take_ground_click
 

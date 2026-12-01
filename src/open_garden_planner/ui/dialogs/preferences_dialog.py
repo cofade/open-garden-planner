@@ -108,6 +108,7 @@ class PreferencesDialog(QDialog):
 
         general = add_tab(self.tr("General"))
         weather_tab = add_tab(self.tr("Weather"))
+        self._weather_tab_index = self._tabs.count() - 1
         online = add_tab(self.tr("Online services"))
         agent_tab = add_tab(self.tr("Agent API"))
         view3d_tab = add_tab(self.tr("3D View"))
@@ -723,12 +724,19 @@ class PreferencesDialog(QDialog):
         frost_red_c = self._frost_red_spin.value()
         from open_garden_planner.core.app_settings import frost_order_ok
 
-        if not frost_order_ok(frost_orange_c, frost_red_c):
-            # the agent's set_app_setting refuses the same pair (one rule, #824 review r5)
+        stored = get_settings()
+        # a spin box shows one decimal: a stored value it rounded is not an edit
+        frost_edited = (abs(frost_orange_c - stored.frost_warning_orange_c) > 0.06
+                        or abs(frost_red_c - stored.frost_warning_red_c) > 0.06)
+        if frost_edited and not frost_order_ok(frost_orange_c, frost_red_c):
+            # the agent's set_app_setting refuses the same pair (one rule, #824 review r5).
+            # Only an edit of the pair is refused: an inverted pair stored before the rule
+            # must not stop the owner saving the other tabs (review r6); it is not fixed.
             QMessageBox.warning(
                 self, self.tr("Preferences"),
                 self.tr("The red alert threshold must not be warmer than the orange "
                         "warning threshold: red is the colder alert. Nothing was saved."))
+            self._tabs.setCurrentIndex(self._weather_tab_index)
             self._frost_red_spin.setFocus()
             return
 

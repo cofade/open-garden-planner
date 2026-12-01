@@ -301,6 +301,7 @@ def test_a_red_frost_threshold_warmer_than_the_orange_one_is_not_saved(qtbot, mo
     assert (settings.frost_warning_orange_c, settings.frost_warning_red_c,
             settings.google_maps_api_key) == before
     assert dialog.result() != dialog.DialogCode.Accepted
+    assert dialog._tabs.currentIndex() == dialog._weather_tab_index, "the Weather tab shows"
     dialog._frost_red_spin.setValue(2.0)
     dialog._google_maps_key.setText("")
     dialog._save_and_accept()
@@ -312,3 +313,28 @@ def test_the_frost_order_rule_is_one_function() -> None:
 
     assert frost_order_ok(5.0, 2.0) and frost_order_ok(2.0, 2.0)
     assert not frost_order_ok(2.0, 4.0)
+
+
+def test_an_inverted_pair_stored_before_the_rule_does_not_block_saving_other_tabs(
+        qtbot, monkeypatch) -> None:
+    """Review r6: only an edit of the frost pair is checked. A pair stored inverted before
+    the rule existed stays as it is (never fixed behind the owner's back), and the owner
+    can still save the other tabs."""
+    from PyQt6.QtWidgets import QMessageBox
+
+    from open_garden_planner.app.settings import get_settings
+
+    warnings: list[str] = []
+    monkeypatch.setattr(QMessageBox, "warning",
+                        lambda _parent, _title, text, *_a, **_k: warnings.append(text))
+    settings = get_settings()
+    settings.frost_warning_orange_c = 1.0
+    settings.frost_warning_red_c = 3.0   # inverted, from before the rule
+    dialog = PreferencesDialog()
+    qtbot.addWidget(dialog)
+    dialog._google_maps_key.setText("saved-anyway")
+    dialog._save_and_accept()
+    assert warnings == []
+    assert settings.google_maps_api_key == "saved-anyway"
+    assert (settings.frost_warning_orange_c, settings.frost_warning_red_c) == (1.0, 3.0)
+    settings.google_maps_api_key = ""
