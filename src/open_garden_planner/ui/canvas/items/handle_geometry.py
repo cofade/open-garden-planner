@@ -1,6 +1,6 @@
 """Shared handle geometry and live-edit announcement primitives."""
 import math
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from PyQt6.QtCore import QCoreApplication, QPointF, QRectF
 from PyQt6.QtGui import QColor
@@ -202,12 +202,23 @@ def _has_blocking_constraints(item: "QGraphicsItem") -> bool:
     EDGE_LENGTH, DISTANCE, ANGLE, SYMMETRY_*, COINCIDENT, POINT_ON_* — blocks
     scaling because the bounding-box resize would silently invalidate it.
     """
+    return bool(blocking_scale_constraints(item))
+
+
+def blocking_scale_constraints(item: "QGraphicsItem") -> list[Any]:
+    """The constraints on ``item`` that block a resize, in the graph's order.
+
+    The rule of :func:`_has_blocking_constraints`, which the resize handle asks and the
+    agent's ``resize_object`` names in its refusal (#825). A constraint touches the item
+    through ANY of its anchors: an ANGLE's third anchor counted too since #825 (it was
+    missed, so the handle resized the far arm of an angle and broke it).
+    """
     scene = item.scene() if item is not None else None
     if scene is None or not hasattr(scene, "constraint_graph"):
-        return False
+        return []
     item_id = getattr(item, "item_id", None)
     if item_id is None:
-        return False
+        return []
     from open_garden_planner.core.constraints import ConstraintType
 
     scale_invariant = {
@@ -217,10 +228,11 @@ def _has_blocking_constraints(item: "QGraphicsItem") -> bool:
         ConstraintType.PERPENDICULAR,
         ConstraintType.EQUAL,
     }
+    blocking = []
     for c in scene.constraint_graph.constraints.values():
-        touches = c.anchor_a.item_id == item_id or c.anchor_b.item_id == item_id
-        if not touches:
+        anchors = (c.anchor_a, c.anchor_b, c.anchor_c)
+        if not any(anchor is not None and anchor.item_id == item_id for anchor in anchors):
             continue
         if c.constraint_type not in scale_invariant:
-            return True
-    return False
+            blocking.append(c)
+    return blocking
