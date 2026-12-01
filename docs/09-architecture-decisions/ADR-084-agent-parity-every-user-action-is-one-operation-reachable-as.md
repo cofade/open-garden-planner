@@ -1476,8 +1476,9 @@ Eleven tools (one read, ten writes; toolset `view`) over eleven operations in
     would start a recording whose notice is hidden); the notice says "moves the plan's
     date" only for a tour that holds the clock (`held_reading`), and a refused Cancel's
     reason shows above the run's own text until the next frame.
-- **G7.** `qaction` 64 to 49, `connect:triggered` 79 to 63, `connect:clicked` 113 to 111,
-  `connect:currentIndexChanged` 48 to 47 and `connect:valueChanged` 45 to 44.
+- **G7.** Every 3D control entry declares its operation, so the G7 counts went down; the
+  merged numbers are in `quality/agent-parity-baseline.json`, the record (per-branch
+  receipts from before the package was integrated contradicted them and were removed).
 - **Evidence.** The default tier runs the real workspace on the stand-in engine
   (`tests/integration/test_agent_3d_control.py`, the parity scenarios, the real app over MCP in
   `test_agent_3d_control_app.py`). The real engine's mode switch, overlay, 1080p photo and a

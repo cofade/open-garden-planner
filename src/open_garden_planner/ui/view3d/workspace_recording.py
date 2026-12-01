@@ -99,8 +99,10 @@ class RecordingNotice(QWidget):
         """Show what ``capture`` (the pane's capture coordinator) says of its run: shown
         while a recording writes a file, hidden otherwise."""
         if not capture.recording_file:
+            # The run ended: nothing of it may carry into the next one (#835 review r3).
             self._problem = ""
             self._problem_at = None
+            self._done = 0
             self._flash_timer.stop()
             self._label.setStyleSheet("")
             self.hide()
