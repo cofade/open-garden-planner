@@ -22,7 +22,7 @@ import struct
 from collections.abc import Iterable
 from pathlib import Path
 
-_PAIR = re.compile(r"lib(ssl|crypto)-3.*\.dll", re.IGNORECASE)
+_PAIR = re.compile(r"lib(ssl|crypto)(-3.*\.dll)", re.IGNORECASE)
 
 
 def _is_top_level(dest: str) -> bool:
@@ -60,8 +60,8 @@ def pe_imported_dlls(path: Path) -> list[str]:
     if num_rva <= 1:
         return []
 
-    import_rva, _import_size = struct.unpack_from("<II", data, dd_off + 8)
-    if import_rva == 0:
+    import_rva, import_size = struct.unpack_from("<II", data, dd_off + 8)
+    if import_rva == 0 or import_size == 0:
         return []
 
     sec_off = opt_off + opt_size
@@ -74,33 +74,43 @@ def pe_imported_dlls(path: Path) -> list[str]:
         _vsize, vaddr, raw_size, raw_ptr = struct.unpack_from("<IIII", data, entry_off + 8)
         sections.append((vaddr, raw_size, raw_ptr))
 
-    def rva_to_offset(rva: int) -> int | None:
+    def rva_to_slice(rva: int) -> tuple[int, int] | None:
         for vaddr, raw_size, raw_ptr in sections:
             if vaddr <= rva < vaddr + raw_size:
                 off = raw_ptr + (rva - vaddr)
                 if 0 <= off < len(data):
-                    return off
+                    avail = min(raw_size - (rva - vaddr), len(data) - off)
+                    return off, avail
         return None
 
-    desc_off = rva_to_offset(import_rva)
-    if desc_off is None:
+    desc_loc = rva_to_slice(import_rva)
+    if desc_loc is None:
         raise ValueError(f"{path} has unmapped import directory RVA 0x{import_rva:x}")
+    desc_off, sec_avail = desc_loc
+    dir_end = desc_off + min(import_size, sec_avail)
 
     dlls: list[str] = []
-    while desc_off + 20 <= len(data):
+    terminated = False
+    while desc_off + 20 <= dir_end:
         orig_first, time_stamp, fwd_chain, name_rva, first_thunk = struct.unpack_from(
             "<IIIII", data, desc_off
         )
         if not (orig_first or time_stamp or fwd_chain or name_rva or first_thunk):
+            terminated = True
             break
-        name_off = rva_to_offset(name_rva)
-        if name_off is None:
+        name_loc = rva_to_slice(name_rva)
+        if name_loc is None:
             raise ValueError(f"{path} has unmapped import name RVA 0x{name_rva:x}")
-        end = data.find(b"\x00", name_off)
+        name_off, name_avail = name_loc
+        end = data.find(b"\x00", name_off, name_off + name_avail)
         if end == -1:
             raise ValueError(f"{path} has unterminated import name at 0x{name_off:x}")
         dlls.append(data[name_off:end].decode("ascii", errors="strict"))
         desc_off += 20
+    if not terminated:
+        raise ValueError(
+            f"{path} has an unterminated import directory within its declared size ({import_size})"
+        )
     return dlls
 
 
@@ -109,18 +119,19 @@ def pin_openssl_pair(
 ) -> list[tuple[str, str, str]]:
     """Return ``binaries`` with the exact OpenSSL pair imported by ``_ssl.pyd``.
 
-    Each entry is ``(destination, source, kind)``. A list without ``_ssl.pyd`` is
-    returned unchanged. The exact ``libssl`` and ``libcrypto`` filenames imported
-    by ``_ssl.pyd`` (read from its PE import directory) must both exist beside
-    ``_ssl.pyd``, otherwise ``SystemExit`` (a half pair or mixed-suffix directory
-    is rejected). Only top-level destinations carrying one of the pair's names
-    (compared lower-cased) are replaced; a vendored ``pkg/libcrypto-3.dll`` is
-    kept. Each pinned file keeps its on-disk file name as the destination.
+    Each entry is ``(destination, source, kind)``. A list without top-level
+    ``_ssl.pyd`` is returned unchanged. The exact ``libssl`` and ``libcrypto``
+    filenames imported by ``_ssl.pyd`` (read from its PE import directory) must
+    share the same suffix and both exist beside ``_ssl.pyd``, otherwise
+    ``SystemExit`` (a half pair or mixed-suffix pair is rejected). Only top-level
+    destinations carrying one of the pair's names (compared lower-cased) are
+    replaced; a vendored ``pkg/libcrypto-3.dll`` is kept. Each pinned file keeps
+    its on-disk file name as the destination.
     """
     entries = list(binaries)
     ssl_path: Path | None = None
     for dest, src, _kind in entries:
-        if Path(dest).name.lower() == "_ssl.pyd":
+        if _is_top_level(dest) and dest.lower() == "_ssl.pyd":
             ssl_path = Path(src)
             break
     if ssl_path is None:
@@ -134,16 +145,17 @@ def pin_openssl_pair(
         ) from exc
 
     required_by_lower: dict[str, str] = {}
+    halves: set[str] = set()
+    suffixes: set[str] = set()
     for name in imported:
-        if _PAIR.fullmatch(name):
+        if m := _PAIR.fullmatch(name):
             required_by_lower.setdefault(name.lower(), name)
+            halves.add(m.group(1).lower())
+            suffixes.add(m.group(2).lower())
 
-    halves = {
-        m.group(1).lower() for name in required_by_lower if (m := _PAIR.fullmatch(name))
-    }
-    if halves != {"ssl", "crypto"} or len(required_by_lower) != 2:
+    if halves != {"ssl", "crypto"} or len(required_by_lower) != 2 or len(suffixes) != 1:
         raise SystemExit(
-            f"PF-CI-22: expected exactly one libssl and one libcrypto import in "
+            f"PF-CI-22: expected one matching libssl/libcrypto pair imported by "
             f"{ssl_path}, found {sorted(required_by_lower.values())}"
         )
 

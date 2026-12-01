@@ -149,13 +149,17 @@ def _is_name_call(node: ast.AST, name: str) -> bool:
     )
 
 
-def _is_a_binaries(node: ast.AST) -> bool:
+def _is_attr_of_any(node: ast.AST, roots: set[str], attr: str) -> bool:
     return (
         isinstance(node, ast.Attribute)
         and isinstance(node.value, ast.Name)
-        and node.value.id == "a"
-        and node.attr == "binaries"
+        and node.value.id in roots
+        and node.attr == attr
     )
+
+
+def _is_a_binaries(node: ast.AST) -> bool:
+    return _is_attr_of_any(node, {"a"}, "binaries")
 
 
 def _is_binaries_input(node: ast.AST) -> bool:
@@ -170,39 +174,84 @@ def _is_binaries_input(node: ast.AST) -> bool:
     )
 
 
-def _targets_a_or_a_binaries(target: ast.AST) -> bool:
+def _targets_tracked(
+    target: ast.AST, a_aliases: set[str], bin_aliases: set[str]
+) -> bool:
     if isinstance(target, ast.Name):
-        return target.id == "a"
-    if _is_a_binaries(target):
+        return target.id in a_aliases or target.id in bin_aliases
+    if _is_attr_of_any(target, a_aliases, "binaries"):
         return True
     if isinstance(target, ast.Subscript):
-        return _is_a_binaries(target.value)
+        return _is_attr_of_any(target.value, a_aliases, "binaries") or (
+            isinstance(target.value, ast.Name) and target.value.id in bin_aliases
+        )
     if isinstance(target, (ast.Tuple, ast.List)):
-        return any(_targets_a_or_a_binaries(elt) for elt in target.elts)
+        return any(_targets_tracked(elt, a_aliases, bin_aliases) for elt in target.elts)
     if isinstance(target, ast.Starred):
-        return _targets_a_or_a_binaries(target.value)
+        return _targets_tracked(target.value, a_aliases, bin_aliases)
     return False
 
 
-def _mutates_a_or_a_binaries(stmt: ast.AST) -> bool:
+def _record_aliases(
+    stmt: ast.AST, a_aliases: set[str], bin_aliases: set[str]
+) -> None:
+    """Track simple aliases like ``b = a`` or ``bins = a.binaries``."""
     for node in ast.walk(stmt):
         if isinstance(node, ast.Assign):
-            if any(_targets_a_or_a_binaries(t) for t in node.targets):
+            rhs = node.value
+            if isinstance(rhs, ast.Name) and rhs.id in a_aliases:
+                for t in node.targets:
+                    if isinstance(t, ast.Name):
+                        a_aliases.add(t.id)
+            elif _is_attr_of_any(rhs, a_aliases, "binaries") or (
+                isinstance(rhs, ast.Name) and rhs.id in bin_aliases
+            ):
+                for t in node.targets:
+                    if isinstance(t, ast.Name):
+                        bin_aliases.add(t.id)
+
+
+def _mutates_tracked(
+    stmt: ast.AST, a_aliases: set[str], bin_aliases: set[str]
+) -> bool:
+    for node in ast.walk(stmt):
+        if isinstance(node, ast.Assign):
+            if any(_targets_tracked(t, a_aliases, bin_aliases) for t in node.targets):
                 return True
         elif isinstance(node, (ast.AugAssign, ast.AnnAssign, ast.NamedExpr)):
-            if _targets_a_or_a_binaries(node.target):
+            if _targets_tracked(node.target, a_aliases, bin_aliases):
                 return True
         elif isinstance(node, ast.Delete):
-            if any(_targets_a_or_a_binaries(t) for t in node.targets):
+            if any(_targets_tracked(t, a_aliases, bin_aliases) for t in node.targets):
                 return True
         elif (
             isinstance(node, ast.Call)
             and isinstance(node.func, ast.Attribute)
             and node.func.attr in _MUTATING_LIST_METHODS
-            and _is_a_binaries(node.func.value)
+            and (
+                _is_attr_of_any(node.func.value, a_aliases, "binaries")
+                or (
+                    isinstance(node.func.value, ast.Name)
+                    and node.func.value.id in bin_aliases
+                )
+            )
         ):
             return True
     return False
+
+
+def _expected_collect_args(call: ast.Call) -> bool:
+    """Verify COLLECT receives exactly ``(exe, a.binaries, a.zipfiles, a.datas)``."""
+    if len(call.args) != 4:
+        return False
+    exe_arg, bin_arg, zip_arg, data_arg = call.args
+    return (
+        isinstance(exe_arg, ast.Name)
+        and exe_arg.id == "exe"
+        and _is_a_binaries(bin_arg)
+        and _is_attr_of_any(zip_arg, {"a"}, "zipfiles")
+        and _is_attr_of_any(data_arg, {"a"}, "datas")
+    )
 
 
 def check_openssl_pin_call_site(source: str) -> None:
@@ -229,8 +278,8 @@ def check_openssl_pin_call_site(source: str) -> None:
     assert collects, "the spec has no COLLECT(...) call"
     for collect_call in collects:
         assert isinstance(collect_call, ast.Call)
-        assert any(_is_a_binaries(arg) for arg in collect_call.args), (
-            "COLLECT(...) must receive `a.binaries`"
+        assert _expected_collect_args(collect_call), (
+            "COLLECT(...) must receive `(exe, a.binaries, a.zipfiles, a.datas)`"
         )
 
     pins = [
@@ -256,15 +305,19 @@ def check_openssl_pin_call_site(source: str) -> None:
         "the pin must come after `a = Analysis(` and before the first COLLECT("
     )
 
+    a_aliases: set[str] = {"a"}
+    bin_aliases: set[str] = set()
     for idx, stmt in enumerate(tree.body):
         if analysis_idx < idx < pin_idx:
-            assert not _mutates_a_or_a_binaries(stmt), (
+            assert not _mutates_tracked(stmt, a_aliases, bin_aliases), (
                 f"statement at line {stmt.lineno} mutates `a` or `a.binaries` before {HELPER}"
             )
+            _record_aliases(stmt, a_aliases, bin_aliases)
         elif idx > pin_idx and stmt.lineno <= last_collect_lineno:
-            assert not _mutates_a_or_a_binaries(stmt), (
+            assert not _mutates_tracked(stmt, a_aliases, bin_aliases), (
                 f"statement at line {stmt.lineno} mutates `a` or `a.binaries` before COLLECT"
             )
+            _record_aliases(stmt, a_aliases, bin_aliases)
 
 
 PIN_LINE = "a.binaries = pin_openssl_pair(list(a.binaries))\n"
@@ -284,7 +337,9 @@ def test_the_spec_pins_the_openssl_pair_at_the_right_place() -> None:
         "result_discarded",
         "wrong_input",
         "restored_before_collect",
+        "alias_mutated_before_collect",
         "collect_uses_other_binaries",
+        "collect_extra_binaries_arg",
     ],
 )
 def test_the_call_site_check_fails_for_a_broken_spec(mutant: str) -> None:
@@ -303,10 +358,21 @@ def test_the_call_site_check_fails_for_a_broken_spec(mutant: str) -> None:
             PIN_LINE,
             f"_orig_bins = list(a.binaries)\n{PIN_LINE}a.binaries = _orig_bins\n",
         )
-    else:
+    elif mutant == "alias_mutated_before_collect":
+        broken = source.replace(
+            PIN_LINE,
+            f"_orig_bins = list(a.binaries)\n{PIN_LINE}bins = a.binaries\nbins[:] = _orig_bins\n",
+        )
+    elif mutant == "collect_uses_other_binaries":
         broken = source.replace(
             "    a.binaries,\n",
             "    _orig_bins,\n",
+            1,
+        )
+    else:
+        broken = source.replace(
+            "    a.binaries,\n",
+            "    _orig_bins,\n    a.binaries,\n",
             1,
         )
     assert broken != source
@@ -428,6 +494,36 @@ def test_the_pin_refuses_a_mixed_suffix_pair(tmp_path: Path) -> None:
     )
     with pytest.raises(SystemExit, match="libcrypto-3.dll"):
         pin_openssl_pair(toc)
+
+
+def test_the_pin_refuses_mixed_suffix_imports_even_when_both_files_exist(tmp_path: Path) -> None:
+    toc, _dlls, _stray = _openssl_toc(
+        tmp_path,
+        disk_names=("libssl-3.dll", "libcrypto-3-x64.dll"),
+        imported_names=("libssl-3.dll", "libcrypto-3-x64.dll"),
+        stray_names=("libssl-3.dll", "libcrypto-3.dll"),
+    )
+    with pytest.raises(SystemExit, match="matching libssl/libcrypto pair"):
+        pin_openssl_pair(toc)
+
+
+def test_pe_imported_dlls_respects_declared_import_directory_size(tmp_path: Path) -> None:
+    pe_bytes = bytearray(_minimal_pe_with_imports(("libssl-3.dll", "libcrypto-3.dll")))
+    # Shrink DataDirectory[1].Size to 20 bytes (room for one descriptor, no null terminator).
+    pe_off = struct.unpack_from("<I", pe_bytes, 0x3C)[0]
+    struct.pack_into("<I", pe_bytes, pe_off + 24 + 112 + 12, 20)
+    pe_path = tmp_path / "_ssl.pyd"
+    pe_path.write_bytes(pe_bytes)
+    with pytest.raises(ValueError, match="unterminated import directory"):
+        pe_imported_dlls(pe_path)
+
+
+def test_the_pin_ignores_vendored_ssl_pyd_in_subfolder(tmp_path: Path) -> None:
+    toc, dlls, _stray = _openssl_toc(tmp_path, ("libssl-3.dll", "libcrypto-3.dll"))
+    vendored_ssl = ("vendor/_ssl.pyd", str(tmp_path / "missing" / "_ssl.pyd"), "EXTENSION")
+    result = pin_openssl_pair([vendored_ssl, *toc])
+    pair = {dest: Path(src).parent for dest, src, _ in result if dest.startswith("lib")}
+    assert pair == {"libssl-3.dll": dlls, "libcrypto-3.dll": dlls}
 
 
 def test_the_pin_ignores_extra_unimported_openssl_dlls_beside_ssl(tmp_path: Path) -> None:
