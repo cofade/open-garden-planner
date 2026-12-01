@@ -173,3 +173,30 @@ The agent can now create, edit and remove constraints and lock positions
 `unlock_object_position`), behind the same double gate and each one undo step, through the
 bodies the GUI's constraint tools run (ADR-084 addendum for #819). The geometry tools still
 refuse a constrained object (`require_unconstrained`) until #825 lands.
+
+## ADR-036 addendum: constrained objects and group members follow the GUI's rules (#825)
+
+**Step 1, the hypothesis, written before building.** *Hypothesis:* the arrow-key nudge's
+semantics give a correct one-step constrained move: move the named objects, hold them
+still, solve the constraint graph's affected component and move whatever the solver
+moves, all in one undo step. The same shape (change the object, hold it still, solve,
+commit everything as one step) carries over to resize, rotation and the vertex writes,
+because the rotation handle (#485) and the constraint tools (#819) already commit that way.
+*Prediction for the GUI matrix:* the nudge and the Properties position fields move a
+DISTANCE, VERTICAL or COINCIDENT partner by the same delta and leave every constraint
+satisfied in one undo step; FIXED is skipped or refused; the rotation handle refuses
+FIXED and an inter-object PARALLEL and carries a COINCIDENT partner; the Properties size
+fields leave the solver's partner moves off the undo stack (the defect the issue names).
+*Abandon criterion:* a path whose committed result leaves a constraint violated that held
+before, or whose one undo does not restore the plan exactly, cannot be offered to an
+agent; that tool keeps its refusal and the reason is recorded here.
+
+**Step 2, the evidence.** `tests/integration/test_constrained_gui_matrix.py` drives the
+unchanged GUI (8 constraint types x 4 paths, plus a 1 cm Shift-nudge) and pins what it did.
+The predictions held, and the matrix found three more GUI defects the agent must not copy:
+the nudge's propagation drops a deformable partner's vertex corrections (a polygon with two
+constrained corners stays put and the constraint breaks); the nudge's solver treats a group
+member's group-local `pos()` as a scene position, so a partner inside a turned group lands
+off its constraint; and moving a group does not propagate its members' constraints. The
+Properties size fields leave an EQUAL partner unresized (violated) and do not refuse a
+FIXED object.
