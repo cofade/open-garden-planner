@@ -579,7 +579,10 @@ def plan_vertex_edit(
     def release() -> Command | None:
         if moved_vertex is None:
             return None
-        corrections = ctx.view.apply_vertex_release_corrections(item, moved_vertex)
+        # Every correction, however small: the after-check has no margin (#825).
+        corrections = ctx.view.apply_vertex_release_corrections(
+            item, moved_vertex, drop_below=0.0
+        )
         if not corrections:
             return None
         shapes.extend(shape for shape, *_rest in corrections if shape is not item)

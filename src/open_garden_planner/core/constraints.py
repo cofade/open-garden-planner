@@ -2276,3 +2276,15 @@ class ConstraintGraph:
         """Remove all constraints."""
         self._constraints.clear()
         self._adjacency.clear()
+
+    def replace_from_list(self, data: list[dict[str, Any]]) -> None:
+        """Make THIS graph equal to :py:meth:`from_list` of ``data``, in place.
+
+        Callers hold the scene's graph object (and its ``constraints`` dict), so a
+        restore must not swap the object; an agent's trial writes the saved list back
+        through this (#825).
+        """
+        fresh = ConstraintGraph.from_list(data)
+        self.clear()
+        self._constraints.update(fresh._constraints)
+        self._adjacency.update(fresh._adjacency)

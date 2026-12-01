@@ -3573,10 +3573,12 @@ class CanvasView(QGraphicsView):
         return self._drag_constraints._reenforce_parallel_after_vertex_move(item, vertex_index)
 
     def apply_vertex_release_corrections(
-        self, item: object, vertex_index: int
+        self, item: object, vertex_index: int, drop_below: float = 0.01
     ) -> list[tuple[Any, int, QPointF, QPointF]]:
         """The corrections a vertex drag's release applies, applied; see DragConstraints."""
-        return self._drag_constraints.apply_vertex_release_corrections(item, vertex_index)
+        return self._drag_constraints.apply_vertex_release_corrections(
+            item, vertex_index, drop_below=drop_below
+        )
 
     def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
         """Handle mouse double click for tool operations and constraint editing."""
@@ -3912,14 +3914,18 @@ class CanvasView(QGraphicsView):
         self,
         extra_pinned: set | None = None,
         scope_ids: set | None = None,
+        drop_below: float = 0.01,
     ) -> tuple[
         list[tuple[QGraphicsItem, QPointF, QPointF]],
         list[tuple[QGraphicsItem, int, QPointF, QPointF]],
         bool,
     ]:
-        """The committed solve with its verdict: moves, vertex moves, converged (#825)."""
+        """The committed solve with its verdict: moves, vertex moves, converged (#825).
+
+        ``drop_below``: moves no longer than this (cm, per axis) are left out; the GUI's
+        0.01, the agent's 0."""
         return self._drag_constraints.solve_with_convergence(
-            extra_pinned, scope_ids=scope_ids
+            extra_pinned, scope_ids=scope_ids, drop_below=drop_below
         )
 
     def _delete_selected_items(self) -> None:

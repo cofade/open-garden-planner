@@ -559,7 +559,7 @@ class DragConstraints:
 
 
     def apply_vertex_release_corrections(
-        self, item: Any, vertex_index: int
+        self, item: Any, vertex_index: int, drop_below: float = 0.01
     ) -> list[tuple[Any, int, QPointF, QPointF]]:
         """The constraint corrections that follow a vertex edit, applied (#825).
 
@@ -600,8 +600,8 @@ class DragConstraints:
             for i, p in enumerate(host._iter_item_vertices(shape))
         ]
         try:
-            _item_moves, vertex_corrections = host._compute_constraint_solve_moves(
-                scope_ids=scope_ids
+            _item_moves, vertex_corrections, _converged = self.solve_with_convergence(
+                scope_ids=scope_ids, drop_below=drop_below
             )
             for gitem, idx, _old_local, new_local in vertex_corrections:
                 if hasattr(gitem, '_move_vertex_to'):
@@ -893,6 +893,7 @@ class DragConstraints:
         self,
         extra_pinned: set[Any] | None = None,
         scope_ids: set[Any] | None = None,
+        drop_below: float = 0.01,
     ) -> tuple[
         list[tuple[QGraphicsItem, QPointF, QPointF]],
         list[tuple[QGraphicsItem, int, QPointF, QPointF]],
@@ -902,7 +903,10 @@ class DragConstraints:
 
         Should be called while the constraint graph already has the desired
         target distances set.  Returns a list of (item, old_pos, new_pos) for
-        every item that would move by more than 0.01 cm, the deformable items'
+        every item that would move by more than ``drop_below`` cm on an axis (the
+        GUI's 0.01 cm; the agent's constrained edits pass 0, so the solve's every
+        correction is applied and the after-check needs no margin, #825), the
+        deformable items'
         vertex moves, and whether the solve converged to ``APPLY_TOLERANCE_CM``
         (an agent's constrained edit refuses when it did not, #825).
 
@@ -987,7 +991,7 @@ class DragConstraints:
             if uid in construction_ids:
                 continue
             gitem = item_map.get(uid)
-            if gitem is not None and (abs(pdx) > 0.01 or abs(pdy) > 0.01):
+            if gitem is not None and (abs(pdx) > drop_below or abs(pdy) > drop_below):
                 old_pos = gitem.pos()
                 moves.append(
                     (gitem, old_pos, QPointF(old_pos.x() + pdx, old_pos.y() + pdy))
@@ -1000,7 +1004,7 @@ class DragConstraints:
             gitem = item_map.get(uid)
             if gitem is None:
                 continue
-            if abs(vdx) < 0.01 and abs(vdy) < 0.01:
+            if (abs(vdx) < drop_below and abs(vdy) < drop_below) or (vdx == 0 and vdy == 0):
                 continue
             # Get current vertex in item-local coords
             old_local = host._get_vertex_local(gitem, vi)

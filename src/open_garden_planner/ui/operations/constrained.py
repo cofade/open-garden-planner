@@ -266,6 +266,23 @@ def poses_match(a: Any, b: Any) -> bool:
     return bool(a == b)
 
 
+def derived_ridges(items: list[Any], graph: Any) -> set[int]:
+    """``id()`` of each roof ridge whose difference after an undo is legitimate: linked
+    to an owner among the trial's items (the link resolves both ways, ``linked_ridge``)
+    and itself unconstrained. An orphan or constrained ridge is judged like any item."""
+    from open_garden_planner.ui.canvas.roof_ridge_link import linked_ridge
+
+    exempt: set[int] = set()
+    for owner in items:
+        ridge = linked_ridge(owner)
+        if ridge is None:
+            continue
+        ridge_id = item_uuid(ridge)
+        if ridge_id is not None and not graph.get_item_constraints(ridge_id):
+            exempt.add(id(ridge))
+    return exempt
+
+
 def restore_trial(
     scene: Any, items: list[Any], states: list[dict[str, Any]], graph_before: list[Any]
 ) -> str:
@@ -277,26 +294,22 @@ def restore_trial(
     restoring its house re-derives it. A linked roof ridge is DERIVED geometry
     (ADR-046): an undo legitimately re-derives it, dropping a hand-dragged endpoint
     (that edit is not sticky), so its difference is restored silently and not
-    reported; every other difference means a command's undo did not restore what its
+    reported, when it is linked to an owner among ``items`` and unconstrained
+    (:func:`derived_ridges`); every other difference means a command's undo did not restore what its
     execute changed, and is reported (the caller raises).
     """
-    from open_garden_planner.core.constraints import ConstraintGraph
-    from open_garden_planner.core.object_types import ObjectType
     from open_garden_planner.ui.canvas.geometry_apply import apply_rect_like_geometry
 
     graph = scene.constraint_graph
     pairs = list(zip(items, states, strict=True))
+    derived = derived_ridges(items, graph)
     undo_drift = [
         item for item, state in pairs
-        if getattr(item, "object_type", None) is not ObjectType.ROOF_RIDGE
-        and not poses_match(item_pose(item), state["pose"])
+        if id(item) not in derived and not poses_match(item_pose(item), state["pose"])
     ]
     graph_drift = graph.to_list() != graph_before
     if graph_drift:
-        fresh = ConstraintGraph.from_list(graph_before)
-        graph.clear()
-        graph._constraints.update(fresh._constraints)
-        graph._adjacency.update(fresh._adjacency)
+        graph.replace_from_list(graph_before)
     ordered = [p for p in pairs if p[1]["points"] is None] + [
         p for p in pairs if p[1]["points"] is not None
     ]
@@ -357,7 +370,7 @@ def plan_constrained(
     :func:`constraint_residual` (all types, SYMMETRY included) before and after the
     trial. A constraint that HELD before (within ``APPLY_TOLERANCE_CM``, or satisfied
     by the Constraints panel's own test; a SYMMETRY by its residual alone) must
-    afterwards be within the larger of ``AFTER_TOLERANCE_CM`` and its residual before:
+    afterwards be within the larger of ``APPLY_TOLERANCE_CM`` and its residual before:
     a held relation may not get worse.
     A constraint that was already broken, or that the edit itself removed (a deleted
     vertex drops the constraints of its anchor, as in the GUI), is not judged. The
@@ -400,8 +413,10 @@ def plan_constrained(
         if follow_up is not None:
             follow = follow_up()
         else:
+            # Every correction, however small (the GUI drops those under 0.01 cm): the
+            # after-check then needs no margin over the solve's stop (#825 review 3).
             moves, vertex_moves, _converged = ctx.view.constraint_solve(
-                extra_pinned=set(pinned), scope_ids=set(scope)
+                extra_pinned=set(pinned), scope_ids=set(scope), drop_below=0.0
             )
             if moves or vertex_moves:
                 pending = ConstraintFollowCommand(moves, vertex_moves)
@@ -443,24 +458,35 @@ def plan_constrained(
         in_flight = error
         raise
     finally:
+        # Each undo on its own: a failing follow-up undo must not skip the primary's.
+        undo_errors: list[BaseException] = []
+        for undoable, ran in ((follow, follow is not None), (primary, executed)):
+            if not ran or undoable is None:
+                continue
+            try:
+                undoable.undo()
+            except Exception as error:
+                undo_errors.append(error)
+        # Every snapshot is written back before anything is judged or raised.
         try:
-            if follow is not None:
-                follow.undo()
-            if executed:
-                primary.undo()
-        finally:
-            # Every snapshot is written back before anything is judged or raised.
             drift = restore_trial(scene, items, states, graph_before)
-        if drift:
+        except Exception as error:
+            if in_flight is None:
+                raise
+            # Never mask the error that is already on its way out.
+            in_flight.add_note(f"the trial of {tool} could not be restored: {error!r}")
+            drift = ""
+        problems = [drift] if drift else []
+        problems.extend(f"an undo failed: {error!r}" for error in undo_errors)
+        if problems:
             message = (
-                f"the trial of {tool} did not restore the plan exactly: {drift} "
-                "(the snapshot was written back)"
+                f"the trial of {tool} did not restore the plan exactly: "
+                f"{'; '.join(problems)} (the snapshot was written back)"
             )
             if in_flight is not None:
-                # Never mask the error that is already on its way out.
                 in_flight.add_note(message)
             else:
-                raise RuntimeError(message)
+                raise RuntimeError(message) from (undo_errors[0] if undo_errors else None)
     if refusal is not None:
         raise refusal
     final = primary if follow is None else CompoundCommand(
@@ -497,19 +523,20 @@ def held_residuals(scene: Any, constraints: list[Constraint]) -> dict[Any, float
     return held
 
 
-#: What a held constraint may be off after an edit, in cm: the committed solve's stop
-#: (``APPLY_TOLERANCE_CM``, 0.05) plus the 0.01 cm below which the solve's own move list
-#: drops an item or vertex delta (``_compute_constraint_solve_moves``, shared with the
-#: GUI). A converged solve can therefore leave up to 0.06; refusing that would refuse a
-#: correct edit. The margin is chosen over recording the dropped deltas because those
-#: lists also feed the GUI's own commits, which #825 does not change (review round 2).
-AFTER_TOLERANCE_CM = 0.06
+#: Float noise allowed on top of ``APPLY_TOLERANCE_CM`` when a held constraint is judged
+#: after an edit. No other margin: the agent's solve drops no correction
+#: (``drop_below=0``), so a converged solve leaves every constraint within the solve's
+#: own stop (#825 review round 3; round 2's 0.06 margin assumed a dropped move is at most
+#: 0.01 cm, while the GUI's drop is per axis, about 0.014 cm, and meant 0.0006 degrees
+#: for the angle types).
+FLOAT_EPS = 1e-9
 
 
 def broken_constraints(scene: Any, held: dict[Any, float]) -> list[Constraint]:
     """The held constraints now out of tolerance: farther off than the larger of
-    ``AFTER_TOLERANCE_CM`` and their residual before. A constraint gone from the graph
+    ``APPLY_TOLERANCE_CM`` and their residual before. A constraint gone from the graph
     (removed by the edit itself) is not judged; one whose anchors no longer resolve is."""
+    from open_garden_planner.core.constraints import APPLY_TOLERANCE_CM
     from open_garden_planner.ui.constraint_presentation import constraint_residual
 
     graph = scene.constraint_graph
@@ -519,7 +546,7 @@ def broken_constraints(scene: Any, held: dict[Any, float]) -> list[Constraint]:
         if constraint is None:
             continue
         after = constraint_residual(scene, constraint)
-        if after is None or after > max(AFTER_TOLERANCE_CM, residual_before) + 1e-9:
+        if after is None or after > max(APPLY_TOLERANCE_CM, residual_before) + FLOAT_EPS:
             out.append(constraint)
     return out
 

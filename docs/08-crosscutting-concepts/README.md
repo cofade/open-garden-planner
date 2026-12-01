@@ -5481,7 +5481,8 @@ the affected component with the edited objects held still, checked on a trial an
 committed as one step. The check is one residual per constraint
 (`constraint_presentation.constraint_residual`, every type including SYMMETRY) measured
 before and after: a constraint that held may not end farther off than the larger of
-0.06 cm (`APPLY_TOLERANCE_CM` plus the 0.01 cm the solve drops) and its residual before.
+`APPLY_TOLERANCE_CM` and its residual before (the agent's solve drops no correction,
+`drop_below=0`, so no margin is needed; the GUI's solve keeps its 0.01 cm drop).
 A FIXED object, a blocking constraint and an edit that would leave a held constraint out
 of tolerance are refused with nothing changed (ADR-036 addendum of #825,
 `tests/integration/test_constrained_gui_matrix.py` for the GUI's own behaviour). Arrays, booleans,

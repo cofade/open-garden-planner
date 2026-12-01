@@ -239,18 +239,27 @@ whose operation now handles constraints: `move_object`, `set_object_position`,
   after the trial on the solve path and the three vertex paths alike. A constraint that
   held before (within `APPLY_TOLERANCE_CM`, or satisfied by the panel's test, so a
   relation a live drag left a fraction of a centimetre off still counts) must afterwards
-  be within the larger of 0.06 cm and its residual before: a held relation may not get
-  worse. 0.06 cm is `APPLY_TOLERANCE_CM` (the solve's stop) plus the 0.01 cm below
-  which the solve's move list drops a delta; the margin was chosen over recording those
-  deltas because the same lists feed the GUI's own commits (review round 2). A
-  SYMMETRY is held by its residual alone (the panel's test has no SYMMETRY branch). A constraint already broken, or removed by the edit itself (a
+  be within the larger of `APPLY_TOLERANCE_CM` (plus float noise) and its residual
+  before: a held relation may not get worse. No margin is needed because the agent's
+  solve drops no correction: the solve-move computation takes the drop threshold as a
+  parameter (`drop_below`), the GUI keeps its 0.01 cm, and the agent's trial and commit
+  pass 0 (review round 3; round 2 had added a 0.06 cm margin instead, derived wrongly: a
+  dropped move can be about 0.014 cm, since the drop is per axis, and the same number
+  meant 0.0006 degrees for PARALLEL, PERPENDICULAR and ANGLE, so an angle a dropped
+  correction left 0.016 degrees off was refused while the GUI committed it). A SYMMETRY
+  is held by its residual alone (the panel's test has no SYMMETRY branch). A constraint already broken, or removed by the edit itself (a
   deleted vertex's), is not judged; the strict reading would refuse every edit of a plan
   with one red row, which the GUI does not. The check runs on a trial: the change and
   the solve are applied directly, measured, and put back. The restore writes back
   EVERY item's captured state (pose, rect, polygon, polyline points, angle) and the
   constraint list, comparing to 1e-9 cm, before anything is judged; a linked roof
   ridge, which an undo legitimately re-derives (a hand-dragged end is not sticky), is
-  written back last and silently. If an undo had left anything else changed, the plan
+  written back last and silently, but only when it is linked to an owner among the
+  trial's items and is itself unconstrained (review round 3; an orphan or constrained
+  ridge is judged like any object). Each undo of the trial runs on its own, so a failing
+  follow-up undo cannot skip the edit's; the constraint list is written back through
+  `ConstraintGraph.replace_from_list`; and a restore that itself fails while another
+  error is leaving the trial becomes a note on that error. If an undo had left anything else changed, the plan
   is written back first and then `RuntimeError` is raised; an error already on its way
   out of the trial propagates as itself, with the drift added to it as a note (review
   round 2: the first self-check compared derived geometry exactly, raised before
