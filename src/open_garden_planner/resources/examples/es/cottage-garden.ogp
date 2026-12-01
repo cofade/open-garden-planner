@@ -8389,7 +8389,8 @@
           "functions": [
             "pollinator_attractor",
             "ground_cover"
-          ]
+          ],
+          "usda_symbol": "FRAN"
         },
         "plant_instance": {
           "planting_date": "2024-08-24"
@@ -8462,7 +8463,8 @@
           "functions": [
             "pollinator_attractor",
             "ground_cover"
-          ]
+          ],
+          "usda_symbol": "FRAN"
         },
         "plant_instance": {
           "planting_date": "2024-08-24"
@@ -8535,7 +8537,8 @@
           "functions": [
             "pollinator_attractor",
             "ground_cover"
-          ]
+          ],
+          "usda_symbol": "FRAN"
         },
         "plant_instance": {
           "planting_date": "2024-08-24"
@@ -8608,7 +8611,8 @@
           "functions": [
             "pollinator_attractor",
             "ground_cover"
-          ]
+          ],
+          "usda_symbol": "FRAN"
         },
         "plant_instance": {
           "planting_date": "2024-08-24"
@@ -8681,7 +8685,8 @@
           "functions": [
             "pollinator_attractor",
             "ground_cover"
-          ]
+          ],
+          "usda_symbol": "FRAN"
         },
         "plant_instance": {
           "planting_date": "2024-08-24"
@@ -8754,7 +8759,8 @@
           "functions": [
             "pollinator_attractor",
             "ground_cover"
-          ]
+          ],
+          "usda_symbol": "FRAN"
         },
         "plant_instance": {
           "planting_date": "2024-08-24"

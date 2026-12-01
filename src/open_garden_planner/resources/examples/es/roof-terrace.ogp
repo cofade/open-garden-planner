@@ -1035,7 +1035,8 @@
           "functions": [
             "pollinator_attractor",
             "ground_cover"
-          ]
+          ],
+          "usda_symbol": "FRAN"
         },
         "plant_instance": {
           "planting_date": "2024-04-20"
@@ -1108,7 +1109,8 @@
           "functions": [
             "pollinator_attractor",
             "ground_cover"
-          ]
+          ],
+          "usda_symbol": "FRAN"
         },
         "plant_instance": {
           "planting_date": "2024-04-20"
@@ -1181,7 +1183,8 @@
           "functions": [
             "pollinator_attractor",
             "ground_cover"
-          ]
+          ],
+          "usda_symbol": "FRAN"
         },
         "plant_instance": {
           "planting_date": "2024-04-20"

@@ -32,6 +32,7 @@ Each file carries:
 | file | sources |
 | ---- | ------- |
 | `plant_species.json` | RHS, Cornell, Kew, USDA/GRIN, UMN, OSU; the five #940 records (Japanese maple, bamboo, Miscanthus, windmill palm, grape vine) from general horticultural knowledge, curated in-repo, no text copied |
+| `tests/data/usda_plantlst_extract.txt` | test fixture, not shipped: the header line and 127 rows of USDA NRCS's PLANTS Complete Checklist (`plantlst.txt`, the copy fetched on 2026-11-29): only the rows whose names (accepted or synonym) match a record of `plant_species.json`, plus the accepted rows those point to. US government data, public domain; cite USDA, NRCS. The PLANTS Database, https://plants.usda.gov |
 | `companion_planting.json` | RHS, Riotte, Rodale |
 | `seed_viability.json` | OSU, Johnny's Selected Seeds, Mother Earth News, RHS |
 | `amendments.json` | Rodale, RHS, USDA Extension |
@@ -90,11 +91,19 @@ committed):
   different plant (`Ziziphus jujuba`). The importer applies the override only after it finds
   the symbol `MAPU` and that synonym row in the checklist it reads, and exits with an error
   otherwise (`--check` and `--write` alike). No other hand-set symbol is allowed.
-  Observed on 2026-11-30: 117 of 123 records matched, 6 unmatched; the import added 29
-  symbols and changed none (the five already corrected stay as they were). `Pastinaca sativa`
-  takes `PASA2`, the species' own symbol; the checklist's `PASAS2` (a subspecies row) is not
-  used because the species row itself matches.
+  Observed on 2026-11-30, against the master this change is built on (it has no
+  `usda_symbol` at all): 119 of the 123 records matched and 4 did not (`Brassica rapa subsp.
+  pekinensis`, `Fargesia murielae`, `Magnolia x soulangeana`, `Rhododendron ponticum`), so
+  this change adds 119 symbols in total and no other value. `Fragaria ananassa` takes
+  `FRAN` (the checklist's `Fragaria ×ananassa ... (pro sp.)`), `Malus domestica` takes
+  `MAPU` through the override above, and `Pastinaca sativa` takes `PASA2`, the species' own
+  symbol; the checklist's `PASAS2` (a subspecies row marked `[excluded]`) is not used because
+  the species row itself matches. `Brassica oleracea var. capitata` and `var. acephala` take
+  `BROL`: the checklist lists them as the synonym rows `BROLC` and `BROLA` of `BROL`.
   Family, genus and cycle were already present, so nothing else changed.
+  The suite runs `--check` on every test run against `tests/data/usda_plantlst_extract.txt`
+  (see Files), so a symbol edited by hand in `plant_species.json` fails
+  `tests/unit/test_import_usda_species.py`.
 - **State checklist**: the Downloads page offers per-state lists only to "NRCS personnel and
   cooperators", and `DocumentLibrary/Txt/AZ_NRCS_csv.txt` is not served publicly (the host
   returns the app shell). **Not imported**, so `usda_state_presence` stays unset.

@@ -232,10 +232,6 @@ def test_the_species_takes_its_own_symbol_not_an_excluded_subspecies(imp: Module
     assert plants["pastinaca sativa"]["symbol"] == "PASA2"
 
 
-def test_the_shipped_parsnip_carries_the_species_symbol(imp: ModuleType) -> None:
-    records = json.loads(imp.SPECIES_JSON.read_text(encoding="utf-8"))["plants"]
-    parsnip = next(r for r in records if r["scientific_name"] == "Pastinaca sativa")
-    assert parsnip["usda_symbol"] == "PASA2"
 
 
 HYBRID_CSV = (
@@ -378,3 +374,46 @@ def test_main_refuses_when_the_override_cannot_be_verified(
     assert imp.main([*base, "--plants-csv", str(good), "--write"]) == 0
     assert json.loads(species.read_text(encoding="utf-8"))["plants"][0]["usda_symbol"] == "MAPU"
     assert imp.main([*base, "--plants-csv", str(good), "--check"]) == 0
+
+
+# --- the shipped data against a real extract of the PLANTS checklist -----------------------
+#
+# ``tests/data/usda_plantlst_extract.txt`` is the header line of USDA's ``plantlst.txt`` and
+# ONLY the rows whose names (accepted or synonym, through ``normalize_name``) match one of the
+# species in ``plant_species.json``, plus the accepted rows those rows point to (the MAPU row
+# that the MADO4 synonym row names). USDA PLANTS is a US government work in the public domain.
+EXTRACT = Path(__file__).parent.parent / "data" / "usda_plantlst_extract.txt"
+
+
+def _shipped(imp: ModuleType) -> dict[str, dict]:
+    data = json.loads(imp.SPECIES_JSON.read_text(encoding="utf-8"))
+    return {r["scientific_name"]: r for r in data["plants"]}
+
+
+def test_the_shipped_species_file_is_what_the_import_produces(imp: ModuleType) -> None:
+    assert imp.main(["--plants-csv", str(EXTRACT), "--species-json", str(imp.SPECIES_JSON),
+                     "--check"]) == 0
+
+
+def test_a_hand_edited_symbol_fails_the_check_against_the_extract(
+    imp: ModuleType, tmp_path: Path
+) -> None:
+    data = json.loads(imp.SPECIES_JSON.read_text(encoding="utf-8"))
+    next(r for r in data["plants"] if r["scientific_name"] == "Pastinaca sativa")[
+        "usda_symbol"
+    ] = "PASAX"
+    temp = tmp_path / "plant_species.json"
+    temp.write_bytes(imp.dumps(data).encode("utf-8"))
+    assert imp.main(["--plants-csv", str(EXTRACT), "--species-json", str(temp), "--check"]) == 1
+
+
+def test_the_shipped_parsnip_strawberry_and_apple_symbols_come_from_the_extract(
+    imp: ModuleType,
+) -> None:
+    text = EXTRACT.read_text(encoding="utf-8")
+    plants = imp.parse_plants(text, imp.OVERRIDES)
+    shipped = _shipped(imp)
+    for name, symbol in (("Pastinaca sativa", "PASA2"), ("Fragaria ananassa", "FRAN"),
+                         ("Malus domestica", "MAPU")):
+        assert plants[imp.normalize_name(name)]["symbol"] == symbol
+        assert shipped[name]["usda_symbol"] == symbol

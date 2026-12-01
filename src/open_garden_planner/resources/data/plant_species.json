@@ -2079,7 +2079,8 @@
       "functions": [
         "pollinator_attractor",
         "ground_cover"
-      ]
+      ],
+      "usda_symbol": "FRAN"
     },
     {
       "scientific_name": "Zea mays",
