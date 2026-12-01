@@ -59,8 +59,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             whatever it is), when the value has the wrong type (a switch takes true or
             false, a number takes a number) or lies outside the allowed choices, values or
             range (the auto-save interval takes only the menu's minutes, listed in values),
-            when frost_warning_red_c would be warmer than frost_warning_orange_c (red is the
-            colder alert), or when the setting already has that value.
+            or when the setting already has that value. The two frost thresholds are separate
+            settings, each stored as given, as Preferences stores them.
 
             Args:
                 key: A key from get_app_settings, for example 'show_scale_bar'.

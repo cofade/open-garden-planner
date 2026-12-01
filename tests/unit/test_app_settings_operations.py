@@ -89,10 +89,6 @@ def _other(spec: SettingSpec, current: Any) -> Any:
         return next(value for value in spec.values if value != current)
     if spec.kind == "int":
         return 7 if current != 7 else 8
-    if spec.key == "frost_warning_orange_c":   # kept above the red one (frost_order)
-        return 6.0 if current != 6.0 else 7.0
-    if spec.key == "frost_warning_red_c":   # kept below the orange one
-        return 1.0 if current != 1.0 else 0.5
     if spec.kind == "float":
         return 1.5 if current != 1.5 else 2.5
     if spec.kind == "choice":
@@ -311,18 +307,12 @@ def test_reading_the_settings_never_creates_a_token(ctx: OpContext) -> None:
     assert not store.contains(AppSettings.KEY_AGENT_API_TOKEN)
 
 
-
-def test_the_red_frost_alert_is_never_warmer_than_the_orange_one(
+def test_the_two_frost_thresholds_are_stored_as_given(
     window: GardenPlannerApp, ctx: OpContext
 ) -> None:
-    """A red threshold above the orange one would never show (#824 dogfood): refused,
-    from either side; equal is one level and allowed."""
-    set_app_setting(ctx, key="frost_warning_orange_c", value=6.0)
-    set_app_setting(ctx, key="frost_warning_red_c", value=1.0)
-    for key, value in (("frost_warning_red_c", 10.0), ("frost_warning_orange_c", 0.5)):
-        with pytest.raises(OperationRefused) as caught:
-            set_app_setting(ctx, key=key, value=value)
-        assert caught.value.code == "frost_order"
-    assert (get_settings().frost_warning_orange_c, get_settings().frost_warning_red_c) == (6.0, 1.0)
-    set_app_setting(ctx, key="frost_warning_red_c", value=6.0)
-    assert get_settings().frost_warning_red_c == 6.0
+    """Each threshold is its own setting and is stored as given, a red one warmer than the
+    orange one included - as the Preferences dialog stores them (coordinator decision on
+    #824: no order rule that the GUI does not have)."""
+    set_app_setting(ctx, key="frost_warning_orange_c", value=1.5)
+    set_app_setting(ctx, key="frost_warning_red_c", value=4.0)
+    assert (get_settings().frost_warning_orange_c, get_settings().frost_warning_red_c) == (1.5, 4.0)

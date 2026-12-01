@@ -69,15 +69,6 @@ class SettingSpec:
 AUTOSAVE_INTERVALS: tuple[int, ...] = (1, 2, 5, 10, 15, 30)
 
 
-def frost_order_ok(orange_c: float, red_c: float) -> bool:
-    """The red frost alert is the colder level: a red threshold warmer than the orange one
-    could never show (``get_frost_alerts`` skips every day warmer than the orange
-    threshold), so ``set_app_setting`` refuses it. The Preferences dialog does NOT ask
-    this (a master test saves such a pair there; the owner's decision is pending, #824
-    review r6). Equal is one level: every frost day is red."""
-    return float(red_c) <= float(orange_c)
-
-
 def _language_codes() -> tuple[str, ...]:
     from open_garden_planner.core.i18n import SUPPORTED_LANGUAGES
 

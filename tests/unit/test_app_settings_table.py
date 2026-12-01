@@ -157,12 +157,3 @@ def test_validate_returns_the_value_to_store(key: str, value: object, expected: 
     result = validate_value(_spec(key), value)
     assert result == expected
     assert type(result) is type(expected)
-
-
-def test_the_frost_order_rule_is_one_function() -> None:
-    """``set_app_setting`` asks ``frost_order_ok``: red is the colder alert; equal is one
-    level (#824 dogfood)."""
-    from open_garden_planner.core.app_settings import frost_order_ok
-
-    assert frost_order_ok(5.0, 2.0) and frost_order_ok(2.0, 2.0)
-    assert not frost_order_ok(2.0, 4.0)
