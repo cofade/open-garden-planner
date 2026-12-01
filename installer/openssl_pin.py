@@ -7,7 +7,8 @@ different OpenSSL release. ``import ssl`` then dies in the frozen exe with
 ``0xc0000139`` (entry point not found). The route by which the stray pair enters
 the bundle's file list is not identified (likely another binary resolving the
 DLL from ``PATH``, the first entry winning); this helper makes the route
-irrelevant by bundling the pair that sits beside ``_ssl.pyd``.
+irrelevant by reading the exact OpenSSL DLL filenames imported by ``_ssl.pyd``
+and bundling those files from the directory beside ``_ssl.pyd``.
 
 ``installer/ogp.spec`` imports this module the same way it imports
 ``build_environment``, and ``tests/unit/test_packaging_metadata.py`` imports it
@@ -17,6 +18,8 @@ and parses the spec to pin the call site.
 from __future__ import annotations
 
 import re
+import struct
+from collections.abc import Iterable
 from pathlib import Path
 
 _PAIR = re.compile(r"lib(ssl|crypto)-3.*\.dll", re.IGNORECASE)
@@ -26,30 +29,135 @@ def _is_top_level(dest: str) -> bool:
     return "/" not in dest and "\\" not in dest
 
 
-def pin_openssl_pair(binaries):  # type: ignore[no-untyped-def]
-    """Return ``binaries`` with the OpenSSL pair beside ``_ssl.pyd`` bundled.
+def pe_imported_dlls(path: Path) -> list[str]:
+    """Return DLL filenames listed in a Windows PE file's import directory."""
+    data = path.read_bytes()
+    if len(data) < 0x40 or data[:2] != b"MZ":
+        raise ValueError(f"{path} is not a PE image (missing MZ header)")
+    (pe_off,) = struct.unpack_from("<I", data, 0x3C)
+    if pe_off + 24 > len(data) or data[pe_off : pe_off + 4] != b"PE\x00\x00":
+        raise ValueError(f"{path} is not a PE image (missing PE signature)")
+
+    num_sections = struct.unpack_from("<H", data, pe_off + 6)[0]
+    opt_size = struct.unpack_from("<H", data, pe_off + 20)[0]
+    opt_off = pe_off + 24
+    if opt_off + opt_size > len(data) or opt_size < 2:
+        raise ValueError(f"{path} has a truncated optional header")
+
+    (magic,) = struct.unpack_from("<H", data, opt_off)
+    if magic == 0x10B:  # PE32
+        num_rva_off = opt_off + 92
+        dd_off = opt_off + 96
+    elif magic == 0x20B:  # PE32+
+        num_rva_off = opt_off + 108
+        dd_off = opt_off + 112
+    else:
+        raise ValueError(f"{path} has unsupported PE magic 0x{magic:x}")
+
+    if dd_off + 16 > opt_off + opt_size:
+        return []
+    (num_rva,) = struct.unpack_from("<I", data, num_rva_off)
+    if num_rva <= 1:
+        return []
+
+    import_rva, _import_size = struct.unpack_from("<II", data, dd_off + 8)
+    if import_rva == 0:
+        return []
+
+    sec_off = opt_off + opt_size
+    if sec_off + num_sections * 40 > len(data):
+        raise ValueError(f"{path} has truncated section headers")
+
+    sections: list[tuple[int, int, int]] = []
+    for i in range(num_sections):
+        entry_off = sec_off + i * 40
+        _vsize, vaddr, raw_size, raw_ptr = struct.unpack_from("<IIII", data, entry_off + 8)
+        sections.append((vaddr, raw_size, raw_ptr))
+
+    def rva_to_offset(rva: int) -> int | None:
+        for vaddr, raw_size, raw_ptr in sections:
+            if vaddr <= rva < vaddr + raw_size:
+                off = raw_ptr + (rva - vaddr)
+                if 0 <= off < len(data):
+                    return off
+        return None
+
+    desc_off = rva_to_offset(import_rva)
+    if desc_off is None:
+        raise ValueError(f"{path} has unmapped import directory RVA 0x{import_rva:x}")
+
+    dlls: list[str] = []
+    while desc_off + 20 <= len(data):
+        orig_first, time_stamp, fwd_chain, name_rva, first_thunk = struct.unpack_from(
+            "<IIIII", data, desc_off
+        )
+        if not (orig_first or time_stamp or fwd_chain or name_rva or first_thunk):
+            break
+        name_off = rva_to_offset(name_rva)
+        if name_off is None:
+            raise ValueError(f"{path} has unmapped import name RVA 0x{name_rva:x}")
+        end = data.find(b"\x00", name_off)
+        if end == -1:
+            raise ValueError(f"{path} has unterminated import name at 0x{name_off:x}")
+        dlls.append(data[name_off:end].decode("ascii", errors="strict"))
+        desc_off += 20
+    return dlls
+
+
+def pin_openssl_pair(
+    binaries: Iterable[tuple[str, str, str]],
+) -> list[tuple[str, str, str]]:
+    """Return ``binaries`` with the exact OpenSSL pair imported by ``_ssl.pyd``.
 
     Each entry is ``(destination, source, kind)``. A list without ``_ssl.pyd`` is
-    returned unchanged. Beside ``_ssl.pyd`` both a ``libssl`` and a ``libcrypto``
-    must exist, otherwise ``SystemExit`` (a half pair would leave the bundle
-    without one of them). Only top-level destinations carrying one of the pair's
-    names (compared lower-cased) are replaced; a vendored ``pkg/libcrypto-3.dll``
-    is kept. The pair keeps its on-disk file name as the destination.
+    returned unchanged. The exact ``libssl`` and ``libcrypto`` filenames imported
+    by ``_ssl.pyd`` (read from its PE import directory) must both exist beside
+    ``_ssl.pyd``, otherwise ``SystemExit`` (a half pair or mixed-suffix directory
+    is rejected). Only top-level destinations carrying one of the pair's names
+    (compared lower-cased) are replaced; a vendored ``pkg/libcrypto-3.dll`` is
+    kept. Each pinned file keeps its on-disk file name as the destination.
     """
-    ssl_dir = None
-    for dest, src, _kind in binaries:
-        if Path(dest).name == "_ssl.pyd":
-            ssl_dir = Path(src).parent
+    entries = list(binaries)
+    ssl_path: Path | None = None
+    for dest, src, _kind in entries:
+        if Path(dest).name.lower() == "_ssl.pyd":
+            ssl_path = Path(src)
             break
-    if ssl_dir is None:
-        return binaries
-    pair = {p.name.lower(): p for p in ssl_dir.iterdir() if _PAIR.fullmatch(p.name)}
-    halves = {m.group(1).lower() for name in pair if (m := _PAIR.fullmatch(name))}
-    if halves != {"ssl", "crypto"}:
+    if ssl_path is None:
+        return entries
+
+    try:
+        imported = pe_imported_dlls(ssl_path)
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
         raise SystemExit(
-            f"PF-CI-22: need both libssl and libcrypto beside {ssl_dir}, found {sorted(pair)}"
+            f"PF-CI-22: cannot read OpenSSL imports from {ssl_path}: {exc}"
+        ) from exc
+
+    required_by_lower: dict[str, str] = {}
+    for name in imported:
+        if _PAIR.fullmatch(name):
+            required_by_lower.setdefault(name.lower(), name)
+
+    halves = {
+        m.group(1).lower() for name in required_by_lower if (m := _PAIR.fullmatch(name))
+    }
+    if halves != {"ssl", "crypto"} or len(required_by_lower) != 2:
+        raise SystemExit(
+            f"PF-CI-22: expected exactly one libssl and one libcrypto import in "
+            f"{ssl_path}, found {sorted(required_by_lower.values())}"
         )
-    kept = [b for b in binaries if not (_is_top_level(b[0]) and b[0].lower() in pair)]
+
+    ssl_dir = ssl_path.parent
+    on_disk = {p.name.lower(): p for p in ssl_dir.iterdir() if p.is_file()}
+    missing = [name for key, name in required_by_lower.items() if key not in on_disk]
+    if missing:
+        raise SystemExit(
+            f"PF-CI-22: {ssl_path} imports {sorted(required_by_lower.values())}, "
+            f"missing {sorted(missing)} beside {ssl_dir}"
+        )
+
+    pair = {key: on_disk[key] for key in required_by_lower}
+    kept = [b for b in entries if not (_is_top_level(b[0]) and b[0].lower() in pair)]
     for path in pair.values():
         kept.append((path.name, str(path), "BINARY"))
     return kept

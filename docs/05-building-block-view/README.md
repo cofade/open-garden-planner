@@ -872,6 +872,10 @@ the data. No application-runtime dependencies are added. See ADR-067 and section
   and runtime hooks to wheel RECORD entries after collection. Nested vendored metadata
   takes precedence over the containing wheel; distinct versions retain separate identities.
   Bundles each collected owner's metadata/licenses and a module/file ownership manifest.
+- `installer/openssl_pin.py`: reads the exact OpenSSL DLL filenames imported by `_ssl.pyd`
+  from its PE import directory and pins those files from beside `_ssl.pyd` into
+  `Analysis.binaries` before `COLLECT`, failing closed if either half is missing or
+  mismatched (#1045, PF-CI-22).
 - `scripts/generate_distribution_inventory.py`: reads that metadata back out of the frozen
   bundle and writes `THIRD_PARTY_NOTICES.md` (full license texts) and a CycloneDX 1.5 SBOM;
   fails closed on an undiscoverable or sentinel license, and `--check`s the artifacts

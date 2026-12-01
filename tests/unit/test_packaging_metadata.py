@@ -15,12 +15,13 @@ from __future__ import annotations
 
 import ast
 import re
+import struct
 import sys
 import tomllib
 from pathlib import Path
 
 import pytest
-from installer.openssl_pin import pin_openssl_pair
+from installer.openssl_pin import pe_imported_dlls, pin_openssl_pair
 
 import open_garden_planner
 
@@ -135,6 +136,11 @@ SPEC = ROOT / "installer" / "ogp.spec"
 HELPER = "pin_openssl_pair"
 
 
+_MUTATING_LIST_METHODS = frozenset(
+    {"append", "clear", "extend", "insert", "pop", "remove", "reverse", "sort"}
+)
+
+
 def _is_name_call(node: ast.AST, name: str) -> bool:
     return (
         isinstance(node, ast.Call)
@@ -143,8 +149,64 @@ def _is_name_call(node: ast.AST, name: str) -> bool:
     )
 
 
+def _is_a_binaries(node: ast.AST) -> bool:
+    return (
+        isinstance(node, ast.Attribute)
+        and isinstance(node.value, ast.Name)
+        and node.value.id == "a"
+        and node.attr == "binaries"
+    )
+
+
+def _is_binaries_input(node: ast.AST) -> bool:
+    if _is_a_binaries(node):
+        return True
+    return (
+        _is_name_call(node, "list")
+        and isinstance(node, ast.Call)
+        and len(node.args) == 1
+        and not node.keywords
+        and _is_a_binaries(node.args[0])
+    )
+
+
+def _targets_a_or_a_binaries(target: ast.AST) -> bool:
+    if isinstance(target, ast.Name):
+        return target.id == "a"
+    if _is_a_binaries(target):
+        return True
+    if isinstance(target, ast.Subscript):
+        return _is_a_binaries(target.value)
+    if isinstance(target, (ast.Tuple, ast.List)):
+        return any(_targets_a_or_a_binaries(elt) for elt in target.elts)
+    if isinstance(target, ast.Starred):
+        return _targets_a_or_a_binaries(target.value)
+    return False
+
+
+def _mutates_a_or_a_binaries(stmt: ast.AST) -> bool:
+    for node in ast.walk(stmt):
+        if isinstance(node, ast.Assign):
+            if any(_targets_a_or_a_binaries(t) for t in node.targets):
+                return True
+        elif isinstance(node, (ast.AugAssign, ast.AnnAssign, ast.NamedExpr)):
+            if _targets_a_or_a_binaries(node.target):
+                return True
+        elif isinstance(node, ast.Delete):
+            if any(_targets_a_or_a_binaries(t) for t in node.targets):
+                return True
+        elif (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr in _MUTATING_LIST_METHODS
+            and _is_a_binaries(node.func.value)
+        ):
+            return True
+    return False
+
+
 def check_openssl_pin_call_site(source: str) -> None:
-    """Assert the spec assigns the helper's result to `a.binaries` between Analysis and COLLECT."""
+    """Assert `a.binaries` flows from Analysis into the helper and unaltered into COLLECT."""
     tree = ast.parse(source)
     imported = any(
         isinstance(n, ast.ImportFrom)
@@ -153,31 +215,56 @@ def check_openssl_pin_call_site(source: str) -> None:
         for n in tree.body
     )
     assert imported, f"the spec does not import {HELPER} from openssl_pin"
-    analysis = [
-        n.lineno
-        for n in tree.body
+    analyses = [
+        (idx, n)
+        for idx, n in enumerate(tree.body)
         if isinstance(n, ast.Assign)
         and [t.id for t in n.targets if isinstance(t, ast.Name)] == ["a"]
         and _is_name_call(n.value, "Analysis")
     ]
-    assert len(analysis) == 1, "expected exactly one top-level `a = Analysis(...)`"
-    collects = [n.lineno for n in ast.walk(tree) if _is_name_call(n, "COLLECT")]
+    assert len(analyses) == 1, "expected exactly one top-level `a = Analysis(...)`"
+    analysis_idx, analysis_stmt = analyses[0]
+
+    collects = [n for n in ast.walk(tree) if _is_name_call(n, "COLLECT")]
     assert collects, "the spec has no COLLECT(...) call"
+    for collect_call in collects:
+        assert isinstance(collect_call, ast.Call)
+        assert any(_is_a_binaries(arg) for arg in collect_call.args), (
+            "COLLECT(...) must receive `a.binaries`"
+        )
+
     pins = [
-        n.lineno
-        for n in tree.body
+        (idx, n)
+        for idx, n in enumerate(tree.body)
         if isinstance(n, ast.Assign)
         and len(n.targets) == 1
-        and isinstance(n.targets[0], ast.Attribute)
-        and isinstance(n.targets[0].value, ast.Name)
-        and n.targets[0].value.id == "a"
-        and n.targets[0].attr == "binaries"
+        and _is_a_binaries(n.targets[0])
         and _is_name_call(n.value, HELPER)
     ]
     assert len(pins) == 1, f"expected exactly one top-level `a.binaries = {HELPER}(...)`"
-    assert analysis[0] < pins[0] < min(collects), (
+    pin_idx, pin_stmt = pins[0]
+    assert isinstance(pin_stmt.value, ast.Call)
+    assert (
+        len(pin_stmt.value.args) == 1
+        and not pin_stmt.value.keywords
+        and _is_binaries_input(pin_stmt.value.args[0])
+    ), f"`{HELPER}` must be called with `a.binaries` or `list(a.binaries)`"
+
+    first_collect_lineno = min(c.lineno for c in collects)
+    last_collect_lineno = max(c.lineno for c in collects)
+    assert analysis_stmt.lineno < pin_stmt.lineno < first_collect_lineno, (
         "the pin must come after `a = Analysis(` and before the first COLLECT("
     )
+
+    for idx, stmt in enumerate(tree.body):
+        if analysis_idx < idx < pin_idx:
+            assert not _mutates_a_or_a_binaries(stmt), (
+                f"statement at line {stmt.lineno} mutates `a` or `a.binaries` before {HELPER}"
+            )
+        elif idx > pin_idx and stmt.lineno <= last_collect_lineno:
+            assert not _mutates_a_or_a_binaries(stmt), (
+                f"statement at line {stmt.lineno} mutates `a` or `a.binaries` before COLLECT"
+            )
 
 
 PIN_LINE = "a.binaries = pin_openssl_pair(list(a.binaries))\n"
@@ -189,7 +276,17 @@ def test_the_spec_pins_the_openssl_pair_at_the_right_place() -> None:
     check_openssl_pin_call_site(SPEC.read_text(encoding="utf-8"))
 
 
-@pytest.mark.parametrize("mutant", ["deleted", "after_collect", "result_discarded"])
+@pytest.mark.parametrize(
+    "mutant",
+    [
+        "deleted",
+        "after_collect",
+        "result_discarded",
+        "wrong_input",
+        "restored_before_collect",
+        "collect_uses_other_binaries",
+    ],
+)
 def test_the_call_site_check_fails_for_a_broken_spec(mutant: str) -> None:
     source = SPEC.read_text(encoding="utf-8")
     assert source.count(PIN_LINE) == 1
@@ -197,23 +294,86 @@ def test_the_call_site_check_fails_for_a_broken_spec(mutant: str) -> None:
         broken = source.replace(PIN_LINE, "")
     elif mutant == "after_collect":
         broken = source.replace(PIN_LINE, "") + "\n" + PIN_LINE
-    else:
+    elif mutant == "result_discarded":
         broken = source.replace(PIN_LINE, "pin_openssl_pair(list(a.binaries))\n")
+    elif mutant == "wrong_input":
+        broken = source.replace(PIN_LINE, "a.binaries = pin_openssl_pair([])\n")
+    elif mutant == "restored_before_collect":
+        broken = source.replace(
+            PIN_LINE,
+            f"_orig_bins = list(a.binaries)\n{PIN_LINE}a.binaries = _orig_bins\n",
+        )
+    else:
+        broken = source.replace(
+            "    a.binaries,\n",
+            "    _orig_bins,\n",
+            1,
+        )
     assert broken != source
     with pytest.raises(AssertionError):
         check_openssl_pin_call_site(broken)
 
 
-def _openssl_toc(tmp_path: Path, names: tuple[str, ...]) -> tuple[list, Path, Path]:
+def _minimal_pe_with_imports(dll_names: tuple[str, ...]) -> bytes:
+    """Build a minimal valid PE32+ image whose import directory lists ``dll_names``."""
+    pe_off = 0x80
+    opt_size = 0xF0  # standard PE32+ optional header with 16 data directories
+    sec_rva = 0x1000
+    sec_raw_ptr = 0x200
+
+    # Build .idata section: (len(dll_names) + 1) descriptors followed by NUL-terminated names.
+    names_rel_off = (len(dll_names) + 1) * 20
+    name_blobs = bytearray()
+    descriptors = bytearray()
+    for dll in dll_names:
+        name_rva = sec_rva + names_rel_off + len(name_blobs)
+        name_blobs.extend(dll.encode("ascii") + b"\x00")
+        descriptors.extend(struct.pack("<IIIII", 0, 0, 0, name_rva, 0))
+    descriptors.extend(b"\x00" * 20)
+    idata = bytes(descriptors + name_blobs)
+    raw_size = max(0x200, ((len(idata) + 0x1FF) // 0x200) * 0x200)
+    idata_padded = idata.ljust(raw_size, b"\x00")
+
+    image = bytearray(sec_raw_ptr)
+    image[0:2] = b"MZ"
+    struct.pack_into("<I", image, 0x3C, pe_off)
+    image[pe_off : pe_off + 4] = b"PE\x00\x00"
+    # COFF File Header: Machine=AMD64, NumberOfSections=1, SizeOfOptionalHeader=opt_size
+    struct.pack_into("<HHIIIHH", image, pe_off + 4, 0x8664, 1, 0, 0, 0, opt_size, 0x2022)
+
+    opt_off = pe_off + 24
+    struct.pack_into("<H", image, opt_off, 0x20B)  # PE32+
+    struct.pack_into("<I", image, opt_off + 108, 16)  # NumberOfRvaAndSizes
+    # DataDirectory[1] = IMAGE_DIRECTORY_ENTRY_IMPORT
+    struct.pack_into("<II", image, opt_off + 112 + 8, sec_rva, len(descriptors))
+
+    sec_off = opt_off + opt_size
+    image[sec_off : sec_off + 8] = b".idata\x00\x00"
+    struct.pack_into("<IIII", image, sec_off + 8, len(idata), sec_rva, raw_size, sec_raw_ptr)
+
+    return bytes(image) + idata_padded
+
+
+def _openssl_toc(
+    tmp_path: Path,
+    disk_names: tuple[str, ...],
+    *,
+    imported_names: tuple[str, ...] | None = None,
+    stray_names: tuple[str, ...] | None = None,
+) -> tuple[list[tuple[str, str, str]], Path, Path]:
     dlls = tmp_path / "DLLs"
     stray = tmp_path / "git" / "mingw64" / "bin"
     dlls.mkdir()
     stray.mkdir(parents=True)
-    for name in names:
+    pe_imports = disk_names if imported_names is None else imported_names
+    (dlls / "_ssl.pyd").write_bytes(_minimal_pe_with_imports(("KERNEL32.dll", *pe_imports)))
+    for name in disk_names:
         (dlls / name).write_bytes(b"")
+    stray_list = disk_names if stray_names is None else stray_names
+    for name in stray_list:
         (stray / name).write_bytes(b"")
-    toc = [("_ssl.pyd", str(dlls / "_ssl.pyd"), "EXTENSION")]
-    toc += [(name, str(stray / name), "BINARY") for name in names]
+    toc: list[tuple[str, str, str]] = [("_ssl.pyd", str(dlls / "_ssl.pyd"), "EXTENSION")]
+    toc += [(name, str(stray / name), "BINARY") for name in stray_list]
     return toc, dlls, stray
 
 
@@ -240,7 +400,12 @@ def test_the_pin_leaves_a_toc_without_the_ssl_extension_unchanged(tmp_path: Path
 
 
 def test_the_pin_stops_when_nothing_sits_beside_the_ssl_extension(tmp_path: Path) -> None:
-    toc = [("_ssl.pyd", str(tmp_path / "_ssl.pyd"), "EXTENSION")]
+    toc, _dlls, _stray = _openssl_toc(
+        tmp_path,
+        disk_names=(),
+        imported_names=("libssl-3.dll", "libcrypto-3.dll"),
+        stray_names=(),
+    )
     with pytest.raises(SystemExit):
         pin_openssl_pair(toc)
 
@@ -253,8 +418,33 @@ def test_the_pin_refuses_a_half_pair(tmp_path: Path, present: str) -> None:
         pin_openssl_pair(toc)
 
 
+def test_the_pin_refuses_a_mixed_suffix_pair(tmp_path: Path) -> None:
+    """A mixed-suffix pair beside `_ssl.pyd` must fail instead of leaving a stray DLL."""
+    toc, _dlls, _stray = _openssl_toc(
+        tmp_path,
+        disk_names=("libssl-3.dll", "libcrypto-3-x64.dll"),
+        imported_names=("libssl-3.dll", "libcrypto-3.dll"),
+        stray_names=("libssl-3.dll", "libcrypto-3.dll"),
+    )
+    with pytest.raises(SystemExit, match="libcrypto-3.dll"):
+        pin_openssl_pair(toc)
+
+
+def test_the_pin_ignores_extra_unimported_openssl_dlls_beside_ssl(tmp_path: Path) -> None:
+    toc, dlls, _stray = _openssl_toc(
+        tmp_path,
+        disk_names=("libssl-3.dll", "libcrypto-3.dll", "libcrypto-3-x64.dll"),
+        imported_names=("libssl-3.dll", "libcrypto-3.dll"),
+        stray_names=("libssl-3.dll", "libcrypto-3.dll"),
+    )
+    result = pin_openssl_pair(toc)
+    dests = {dest for dest, *_ in result if dest.lower().startswith("lib")}
+    assert dests == {"libssl-3.dll", "libcrypto-3.dll"}
+    assert all(Path(src).parent == dlls for dest, src, _ in result if dest in dests)
+
+
 def test_the_pin_keeps_a_vendored_copy_in_a_subfolder(tmp_path: Path) -> None:
-    toc, dlls, _stray = _openssl_toc(tmp_path, ("libssl-3.dll", "libcrypto-3.dll"))
+    toc, _dlls, _stray = _openssl_toc(tmp_path, ("libssl-3.dll", "libcrypto-3.dll"))
     vendored = ("somepkg/libcrypto-3.dll", str(tmp_path / "vendor.dll"), "BINARY")
     result = pin_openssl_pair([*toc, vendored])
     assert vendored in result
@@ -262,9 +452,24 @@ def test_the_pin_keeps_a_vendored_copy_in_a_subfolder(tmp_path: Path) -> None:
 
 
 def test_the_pin_keeps_the_original_case_of_the_file_name(tmp_path: Path) -> None:
-    toc, dlls, _stray = _openssl_toc(tmp_path, ("LibSSL-3.dll", "LibCrypto-3.dll"))
+    toc, dlls, _stray = _openssl_toc(
+        tmp_path,
+        disk_names=("LibSSL-3.dll", "LibCrypto-3.dll"),
+        imported_names=("libssl-3.dll", "libcrypto-3.dll"),
+        stray_names=("LibSSL-3.dll", "LibCrypto-3.dll"),
+    )
     toc.append(("libssl-3.dll", str(tmp_path / "x.dll"), "BINARY"))
     result = pin_openssl_pair(toc)
     dests = {dest for dest, *_ in result if dest.lower().startswith("lib")}
     assert dests == {"LibSSL-3.dll", "LibCrypto-3.dll"}
     assert all(Path(src).parent == dlls for dest, src, _ in result if dest in dests)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows PE import check")
+def test_pe_imported_dlls_reads_real_ssl_extension() -> None:
+    import _ssl
+
+    ssl_path = Path(_ssl.__file__)
+    imported = {name.lower() for name in pe_imported_dlls(ssl_path)}
+    assert any(name.startswith("libssl-3") and name.endswith(".dll") for name in imported)
+    assert any(name.startswith("libcrypto-3") and name.endswith(".dll") for name in imported)
