@@ -461,7 +461,7 @@ def print_plan(
     paint routine the preview itself runs (``GardenPrintManager.print_to``). The grid and
     the labels default to what the canvas shows now, as the dialog's tick boxes do.
     """
-    from PyQt6.QtCore import QPageLayout
+    from PyQt6.QtGui import QPageLayout
 
     from open_garden_planner.ui.dialogs.print_dialog import (
         LEGEND_HEIGHT_MM,

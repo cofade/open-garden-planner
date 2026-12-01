@@ -42,6 +42,7 @@
     "ZBatchedCompoundCommand"
   ],
   "check_placement": [],
+  "clear_recent_plans": [],
   "copy_objects": [],
   "create_arc": [
     "CreateItemCommand"
@@ -138,6 +139,8 @@
   "export_csv": [],
   "export_dxf": [],
   "export_pdf": [],
+  "export_png": [],
+  "export_svg": [],
   "extend_object": [
     "ExtendPolylineCommand"
   ],
@@ -165,9 +168,15 @@
   "group_objects": [
     "GroupCommand"
   ],
+  "import_dxf": [
+    "AddImportedLayersCommand",
+    "CompoundCommand",
+    "CreateItemsCommand"
+  ],
   "list_anchors": [],
   "list_constraints": [],
   "list_creatable_types": [],
+  "list_dxf_layers": [],
   "list_harvest_records": [],
   "list_journal_notes": [],
   "list_layers": [],
@@ -175,6 +184,9 @@
   "list_object_properties": [],
   "list_objects": [],
   "list_pest_logs": [],
+  "list_plan_templates": [],
+  "list_printers": [],
+  "list_recent_plans": [],
   "list_soil_tests": [],
   "lock_object_position": [
     "AddConstraintCommand"
@@ -200,6 +212,7 @@
   ],
   "nearest_objects": [],
   "new_plan": [],
+  "new_plan_from_template": [],
   "objects_in": [],
   "objects_in_region": [],
   "offset_object": [
@@ -210,6 +223,7 @@
     "CreateItemsCommand"
   ],
   "plants_in_bed": [],
+  "print_plan": [],
   "recommend_amendments": [],
   "record_soil_test": [
     "AddSoilTestCommand"
@@ -238,6 +252,7 @@
     "RotateItemCommand"
   ],
   "save_plan": [],
+  "save_plan_as_template": [],
   "set_active_layer": [],
   "set_curve_geometry": [
     "SetCurveGeometryCommand"
