@@ -242,6 +242,7 @@ def test_the_fetch_runs_on_a_daemon_thread_off_the_calling_one() -> None:
     assert ident != caller and daemon is True
 
 
+@pytest.mark.perf
 def test_a_fetch_that_outlasts_the_deadline_is_cancelled_and_reported() -> None:
     seen: dict[str, Any] = {}
 

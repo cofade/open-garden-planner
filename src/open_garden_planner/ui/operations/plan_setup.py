@@ -37,7 +37,6 @@ from open_garden_planner.core.plan_setup import (
     SEASON_YEAR_MIN,
     build_location,
     calibrated_scale_factor,
-    canvas_limits_sentence,
     check_image_path,
     check_number,
     guide_view,
@@ -150,7 +149,8 @@ def set_canvas_size(ctx: OpContext, *, width_cm: float, height_cm: float) -> dic
         raise OperationRefused(
             "invalid_size",
             f"{error.field} is outside the canvas limits: each side must be a number "
-            f"between {canvas_limits_sentence()}.",
+            f"between {MIN_CANVAS_CM:g} to {MAX_CANVAS_CM:g} cm "
+            f"({MIN_CANVAS_CM / 100:g} to {MAX_CANVAS_CM / 100:g} m).",
         ) from None
     if (width, height) == (scene.width_cm, scene.height_cm):
         raise OperationRefused(

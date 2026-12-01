@@ -18,7 +18,6 @@ from typing import Any
 
 from open_garden_planner.core.frost_dates import is_valid_frost_date
 from open_garden_planner.core.operations import OperationRefused
-from open_garden_planner.core.plan_io import MAX_CANVAS_CM, MIN_CANVAS_CM
 from open_garden_planner.core.plan_time import LOCATION_TIMEZONE_KEY, plan_timezone
 from open_garden_planner.core.solar import plan_place
 
@@ -188,14 +187,6 @@ def location_view(location: Mapping[str, Any] | None) -> dict[str, Any] | None:
         "hardiness_zone": text(params["hardiness_zone"]),
         "timezone": text(params["timezone"]),
     }
-
-
-# --------------------------------------------------------------------------- canvas size
-
-
-def canvas_limits_sentence() -> str:
-    """The canvas limits in the words a refusal uses."""
-    return f"{MIN_CANVAS_CM:g} to {MAX_CANVAS_CM:g} cm ({MIN_CANVAS_CM / 100:g} to {MAX_CANVAS_CM / 100:g} m)"
 
 
 # --------------------------------------------------------------------------- guides

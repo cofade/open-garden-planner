@@ -190,6 +190,7 @@ def test_a_failing_provider_reaches_the_agent_without_the_key(
     assert FAKE_KEY not in caplog.text, "the key reached a log line"
 
 
+@pytest.mark.perf
 def test_stopping_the_server_during_a_fetch_returns_promptly_and_applies_nothing(
     window: GardenPlannerApp, qtbot: Any, fake: FakeServices
 ) -> None:
