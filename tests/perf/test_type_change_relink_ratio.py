@@ -34,6 +34,10 @@ from open_garden_planner.ui.operations.properties import run_object_type_change
 #: a change that re-decides the whole plan per bed.
 BED_TYPE_CHANGE_RATIO = 15.0
 
+#: Scene-walking parent lookups (``find_item_by_id``) a 20-bed change, undo, redo and
+#: undo may make. Measured 0 with the batch id index; 400 without it (restore alone, measured).
+MAX_SCENE_LOOKUPS = 0
+
 
 def _median_s(run: Callable[[], None], count: int = 5) -> float:
     gc.collect()
@@ -82,10 +86,30 @@ def test_a_bed_type_change_costs_its_own_plants_not_the_plan(qtbot) -> None:
         run_object_type_change(manager, shapes, ObjectType.TABLE_RECTANGULAR)
         manager.undo()
 
-    run_object_type_change(manager, chosen, ObjectType.GENERIC_RECTANGLE)
-    assert first_plant.parent_bed_id is None, "the change lets the bed's plants go"
-    manager.undo()
-    assert first_plant.parent_bed_id == chosen[0].item_id
+    # The count that holds on any machine (round-7 review): with the id index, a
+    # change, its undo and its redo look no parent up by walking the scene. Without
+    # it, each of the 200 relinks walks all 2220 items (find_item_by_id), several
+    # times per relink.
+    calls = 0
+    original = CanvasScene.find_item_by_id
+
+    def counting(self: CanvasScene, item_id: object) -> object:
+        nonlocal calls
+        calls += 1
+        return original(self, item_id)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(CanvasScene, "find_item_by_id", counting)
+        run_object_type_change(manager, chosen, ObjectType.GENERIC_RECTANGLE)
+        assert first_plant.parent_bed_id is None, "the change lets the bed's plants go"
+        manager.undo()
+        assert first_plant.parent_bed_id == chosen[0].item_id
+        manager.redo()
+        manager.undo()
+    assert calls <= MAX_SCENE_LOOKUPS, (
+        f"a 20-bed change, undo, redo and undo looked {calls} parents up by walking the "
+        f"scene (bound {MAX_SCENE_LOOKUPS}): the batch id index is not being used"
+    )
 
     ratios: list[float] = []
     for _ in range(3):  # alternately: drift hits both arms alike

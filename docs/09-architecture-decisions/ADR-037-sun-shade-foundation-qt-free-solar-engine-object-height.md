@@ -297,8 +297,11 @@ plant-parent or stops it being one re-decides links in the same undo step
 the step, and `change_object_type`'s result does not list them, since the issue does
 not name a result change): a bed turned into a plain shape lets its
 own plants go or hands them to a real bed around them; a shape turned into a bed
-takes the plants standing in it, **including plants deliberately linked to an
-enclosing bed** (the #443 rule for a bed drawn around plants). A change between two
+takes a plant standing in it when it is that plant's smallest parent, **including a
+plant deliberately linked to an enclosing bed** (the #443 rule for a bed drawn around
+plants, as `CreateItemCommand` decides it). It never moves a plant to any OTHER
+parent (`BedMembershipChange(allowed_targets={the item})`): a plant standing in a
+smaller container inside the new bed keeps the link it has. A change between two
 plant-parent kinds (a raised bed into a garden bed or a container) touches no link,
 so a deliberate link to an outer bed survives it. A stale link to a non-parent (an
 older file, a direct write) is dropped on the plant's next move.

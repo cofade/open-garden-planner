@@ -555,7 +555,12 @@ def _garden_index(scene: QGraphicsScene) -> dict[UUID, Any]:
         items = list(scene.items())
     except TypeError:  # a command/scene double, not a real QGraphicsScene
         return {}
-    return {item.item_id: item for item in items if isinstance(item, GardenItemMixin)}
+    index: dict[UUID, Any] = {}
+    for item in items:
+        if isinstance(item, GardenItemMixin):
+            # the FIRST item with an id, as ``find_item_by_id`` answers (round-7 review)
+            index.setdefault(item.item_id, item)
+    return index
 
 
 def _detach_from_parent(scene: QGraphicsScene, item: QGraphicsItem) -> None:
@@ -586,9 +591,16 @@ class BedMembershipChange:
         *,
         focus_parents: "set[UUID] | None" = None,
         copied_parents: "set[UUID] | None" = None,
+        allowed_targets: "set[UUID] | None" = None,
     ) -> None:
         self._scene = scene
         self._focus: set[UUID] = set(focus_parents or ())
+        # The only parents a plant may be moved TO (None: any). A shape turned into a
+        # bed passes itself: it may take a plant standing in it, as a bed drawn there
+        # would, but never hand one to a third bed (round-7 review P1-1).
+        self._allowed: set[UUID] | None = (
+            set(allowed_targets) if allowed_targets is not None else None
+        )
         # A copy (paste, duplicate, mirror, array): the parents created as copies. A
         # plant the copy linked to one of them holds that link in a tie (``CanvasScene.decide_plant_link``;
         # dogfood D: at the default offset the copy overlaps its original).
@@ -678,6 +690,8 @@ class BedMembershipChange:
             held = self._copied_links.get(plant, plant.parent_bed_id)  # type: ignore[attr-defined]
             target = decide(plant, held, context)
             if not self._affects(plant, target):
+                continue
+            if self._allowed is not None and target not in self._allowed:
                 continue
             if set_parent_link(
                 self._scene, plant, target, refresh_soil=False, index=context.by_id
@@ -1946,7 +1960,13 @@ class ChangeObjectTypeCommand(Command):
         else:
             standing = getattr(scene, "plants_standing_in", None)
             plants = list(standing(self._item)) if callable(standing) else []
-        return BedMembershipChange(scene, plants) if plants else None
+        if not plants:
+            return None
+        # Shape to bed: the new bed may take a plant standing in it (where the smallest
+        # rule says so), and nothing else changes, as when a bed is drawn there.
+        return BedMembershipChange(
+            scene, plants, allowed_targets=None if was_parent else {item_id}
+        )
 
     @property
     def item(self) -> QGraphicsItem:

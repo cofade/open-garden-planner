@@ -2649,7 +2649,7 @@ class CanvasScene(QGraphicsScene):
         for item in self.items():  # topmost first, the order a tie used to fall to
             if not isinstance(item, GardenItemMixin):
                 continue
-            by_id[item.item_id] = item
+            by_id.setdefault(item.item_id, item)  # the first, as find_item_by_id
             if is_plant_parent_type(item.object_type):
                 parents.append(item)
         return PlantLinkContext(by_id=by_id, parents=parents)
