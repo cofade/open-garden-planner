@@ -3,10 +3,24 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import Any
 
 from tests.parity.harness import Harness, Result
 from tests.parity.scenario import Bag, Refusal, Scenario, Variant
-from tests.parity.scenarios._common import bed, constrained_pair, make, plant, polygon, rectangle
+from tests.parity.scenarios._common import (
+    bed,
+    coincident_pair,
+    constrained_pair,
+    equal_pair,
+    grouped_pair,
+    held_polygon,
+    locked_rect,
+    make,
+    parallel_pair,
+    plant,
+    polygon,
+    rectangle,
+)
 
 UNKNOWN = "00000000-0000-0000-0000-000000000000"
 NO_OBJECT = f"No object with id {UNKNOWN}"
@@ -29,6 +43,29 @@ def _bed_with_plant(h: Harness, bag: Bag) -> None:
 def _polyline(h: Harness, bag: Bag) -> None:
     make(h, bag, "line", object_type="FENCE",
          points=[[0.0, 0.0], [300.0, 200.0], [600.0, 0.0]])
+
+
+def _moved(result: Result) -> dict[str, Any]:
+    return {row["item_id"]: row for row in result.value()["moved_objects"]}
+
+
+def _changed(row: dict[str, Any]) -> bool:
+    return bool((row["old_x"], row["old_y"]) != (row["new_x"], row["new_y"]))
+
+
+def _check_equal_followed(h: Harness, bag: Bag, result: Result) -> None:
+    """#825: the EQUAL partner was resized along and is listed."""
+    assert bag["b"] in _moved(result), _moved(result)
+    width = h.setup("get_object", {"item_id": bag["b"]})["width_cm"]
+    assert abs(width - 260.0) < 1e-6, width
+
+
+def _check_b_followed(h: Harness, bag: Bag, result: Result) -> None:
+    assert _changed(_moved(result)[bag["b"]]), _moved(result)
+
+
+def _check_rect_followed(h: Harness, bag: Bag, result: Result) -> None:
+    assert _changed(_moved(result)[bag["rect"]]), _moved(result)
 
 
 def _check_geometry(h: Harness, bag: Bag, result: Result) -> None:
@@ -111,6 +148,7 @@ SCENARIOS: dict[str, Scenario] = {
         setup=_rect,
         call=lambda bag: {"item_id": bag["rect"]},
         check=_check_geometry,
+        variants=(Variant(lambda bag: {"item_id": bag["a"]}, setup=grouped_pair),),
         refusals=(Refusal({"item_id": UNKNOWN}, NO_OBJECT, redo=True),),
     ),
     "resize_object": Scenario(
@@ -120,10 +158,18 @@ SCENARIOS: dict[str, Scenario] = {
             Variant(lambda bag: {"item_id": bag["bed"], "width": 500.0, "height": 300.0},
                     setup=_bed_with_plant),
             Variant(lambda bag: {"item_id": bag["plant"], "radius": 35.0}, setup=_bed_with_plant),
+            # #825: the EQUAL partner is resized along in the same step (the handle's rule)
+            Variant(lambda bag: {"item_id": bag["a"], "width": 260.0}, setup=equal_pair,
+                    check=_check_equal_followed),
+            Variant(lambda bag: {"item_id": bag["a"], "width": 260.0}, setup=grouped_pair),
         ),
         refusals=(
             Refusal(lambda bag: {"item_id": bag["poly"], "width": 320.0},
                     "which has no width/height box, so resize_object cannot resize it"),
+            Refusal(lambda bag: {"item_id": bag["a"], "width": 320.0},
+                    "which a resize would break", setup=constrained_pair),
+            Refusal(lambda bag: {"item_id": bag["rect"], "width": 320.0},
+                    "is locked in place (FIXED constraint", setup=locked_rect),
             Refusal(lambda bag: {"item_id": bag["rect"], "width": -5.0},
                     "width must be greater than 0, got -5.0"),
         ),
@@ -135,17 +181,25 @@ SCENARIOS: dict[str, Scenario] = {
             Variant(lambda bag: {"item_id": bag["bed"], "angle": 45.0}, setup=_bed_with_plant),
             Variant(lambda bag: {"item_id": bag["poly"], "angle": 15.0, "relative": True},
                     setup=_shapes),
+            # #825: the COINCIDENT partner follows the turned corner in the same step
+            Variant(lambda bag: {"item_id": bag["a"], "angle": 30.0}, setup=coincident_pair,
+                    check=_check_b_followed),
+            Variant(lambda bag: {"item_id": bag["a"], "angle": 10.0, "relative": True},
+                    setup=grouped_pair),
         ),
         refusals=(
             Refusal({"item_id": UNKNOWN, "angle": 30.0}, NO_OBJECT),
             Refusal(lambda bag: {"item_id": bag["a"], "angle": 30.0},
-                    "rotate_object does not support constrained objects",
-                    setup=constrained_pair),
+                    "which a turn would break", setup=parallel_pair),
         ),
     ),
     "set_vertex": Scenario(
         setup=_shapes,
         call=lambda bag: {"item_id": bag["poly"], "index": 0, "x": 80.0, "y": 90.0},
+        # #825: the shape is held, the held-distance partner follows, one step
+        variants=(Variant(lambda bag: {"item_id": bag["poly"], "index": 2, "x": 360.0,
+                                       "y": 300.0}, setup=held_polygon,
+                          check=_check_rect_followed),),
         refusals=(
             Refusal(lambda bag: {"item_id": bag["poly"], "index": 99, "x": 1.0, "y": 1.0},
                     "set vertex index 99 is outside the valid range 0..3"),
@@ -157,6 +211,8 @@ SCENARIOS: dict[str, Scenario] = {
         variants=(
             Variant(lambda bag: {"item_id": bag["line"], "index": 1, "x": 150.0, "y": 150.0},
                     setup=_polyline),
+            Variant(lambda bag: {"item_id": bag["poly"], "index": 2, "x": 360.0, "y": 180.0},
+                    setup=held_polygon, check=_check_rect_followed),
         ),
         refusals=(
             Refusal(lambda bag: {"item_id": bag["poly"], "index": 99, "x": 1.0, "y": 1.0},
@@ -166,7 +222,12 @@ SCENARIOS: dict[str, Scenario] = {
     "delete_vertex": Scenario(
         setup=_shapes,
         call=lambda bag: {"item_id": bag["poly"], "index": 0},
-        variants=(Variant(lambda bag: {"item_id": bag["line"], "index": 1}, setup=_polyline),),
+        variants=(
+            Variant(lambda bag: {"item_id": bag["line"], "index": 1}, setup=_polyline),
+            # a constrained shape loses a vertex in one step (its centre, and so its
+            # partner, happen to stay)
+            Variant(lambda bag: {"item_id": bag["poly"], "index": 2}, setup=held_polygon),
+        ),
         refusals=(Refusal(lambda bag: {"item_id": bag["poly"], "index": 99},
                           "delete vertex index 99 is outside the valid range 0..3"),),
     ),

@@ -92,7 +92,7 @@
   "G1_stack_calls": {
     "execute": 51,
     "register_applied": 8,
-    "register_applied_with_membership": 8
+    "register_applied_with_membership": 7
   },
   "G2_writes": {
     "AppSettings.add_recent_file": 2,

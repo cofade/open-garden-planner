@@ -5447,13 +5447,15 @@ that unchanged request as a no-op with no command, history entry, or dirty state
 the epsilon is noise detection, not a user snap mode. A moved-then-restored
 vertex leaves the serialized object byte-identical.
 
-**Constrained geometry remains permanently refused.** `_agent_require_unconstrained`
-is the one perimeter for absolute positioning, move, resize, rotate, species
-assignment when it resizes, and all vertex writes. The error names the first
-constraint type/UUID; `get_geometry` exposes the complete blocking set so the
-agent can explain why. This is final, not “solver deferred”: silently skipping
-`CanvasView`'s live multi-item solver would violate user intent. Solver-backed
-agent writes require a separate proof/design. Arrays, booleans,
+**Constrained geometry follows the GUI's rules (#825).** D2.6 refused it at
+`_agent_require_unconstrained`; #825 removed that perimeter for absolute positioning,
+move, resize, rotate, species assignment when it resizes, and the vertex writes. They
+run `ui/operations/constrained.plan_constrained`: the edit, then the committed solve of
+the affected component with the edited objects held still, checked on a trial with the
+Constraints panel's own test and committed as one step; a FIXED object, a blocking
+constraint and a solve that cannot keep the constraints are refused with nothing changed
+(ADR-036 addendum of #825, `tests/integration/test_constrained_gui_matrix.py` for the
+GUI's own behaviour). Arrays, booleans,
 trim/extend/fillet/chamfer, align, mirror, and group/ungroup remain a named
 follow-up backlog. `delete_object` is the one policy exception and removes
 referencing constraints as part of its existing GUI-equivalent delete contract.

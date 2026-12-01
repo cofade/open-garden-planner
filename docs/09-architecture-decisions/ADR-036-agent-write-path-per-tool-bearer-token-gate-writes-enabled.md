@@ -200,3 +200,78 @@ member's group-local `pos()` as a scene position, so a partner inside a turned g
 off its constraint; and moving a group does not propagate its members' constraints. The
 Properties size fields leave an EQUAL partner unresized (violated) and do not refuse a
 FIXED object.
+
+**Decision: the permanent refusal is reversed.** The D2.6 rule ("every geometry tool
+refuses a constrained object", `_agent_require_unconstrained`) is withdrawn for the tools
+whose operation now handles constraints: `move_object`, `set_object_position`,
+`move_objects`, `resize_object`, `rotate_object`, `set_vertex`, `add_vertex`,
+`delete_vertex` and `set_species` with a size change. The shim is removed;
+`resolve.require_unconstrained` stays for the tools #825 does not name
+(`set_curve_geometry`, `apply_online_species`, mirror, align, distribute,
+`replace_species`, a group's own constraint on a turn). The shared body is
+`ui/operations/constrained.py`:
+
+- *What the GUI refuses, the tool refuses* (code, sentence naming the constraint and the
+  way out): a FIXED object (`fixed`; `unlock_object_position`), a resize the handle's
+  `_has_blocking_constraints` forbids (`blocked_by_constraint`; anything but HORIZONTAL,
+  VERTICAL, PARALLEL, PERPENDICULAR, EQUAL), a turn of an object with an inter-object
+  PARALLEL or PERPENDICULAR (`blocked_by_constraint`).
+- *What the GUI allows is made as the GUI makes it, as ONE step.* The edited objects
+  are changed and held still; the constraint component they belong to is solved with the
+  committed solve (`CanvasView.constraint_solve`, `APPLY_TOLERANCE_CM` = 0.05 cm and 20
+  iterations, the values `_compute_constraint_solve_moves` already used, not the live
+  drag's 1.0 cm); the solver's moves, vertex moves included, ride in a
+  `ConstraintFollowCommand` in the edit's own `CompoundCommand`. A resize carries its
+  EQUAL partners as the handle does (`ResizeItemCommand(partner_resizes=...)`). Each
+  result lists every object it changed with its old and new centre (`moved_objects`;
+  `EditWriteResult`, `ObjectsMoveResult`, so other write tools' schemas are unchanged).
+- *A solve that does not converge, or that would break a constraint that held before,
+  is refused with nothing changed* (`constraints_unsatisfiable`, `constraint_broken`).
+  Satisfaction is the Constraints panel's own test (`constraint_satisfied`), asked of
+  every constraint of the component. A constraint already violated before the call is
+  not required to hold afterwards (the strict reading would refuse every edit of a plan
+  with one red row, which the GUI does not). The check runs on a trial: the change and
+  the solve are applied directly, checked, and every addressable item's position is put
+  back exactly; only then does the one command run through the stack, so a refusal
+  leaves the plan and BOTH stacks untouched (an `execute` and a roll-back would have
+  cleared the redo stack).
+- *A plant with its own constraints is not carried by its bed*, as the nudge and the drag
+  leave it (`bed_child_has_constraints`); before #825 the agent refused the whole move.
+- *A constraint that reaches into a group is refused* (`constrained_group_member`): the
+  solver places objects by `pos()`, which for a member is in its group's frame.
+
+**Evidence and equivalence.** `tests/integration/test_constrained_agent_tools.py` runs each
+tool over the matrix's cases and compares it with the GUI row: the moves end where the
+nudge ends (to 0.05 cm), the rotation where the handle's ends (the handle's drag is a
+mouse gesture of about 30.3 degrees, so its partner is compared to 2 cm), a resize sizes
+the EQUAL partner as the handle does (the tool keeps the centre, the handle its opposite
+edge, so sizes are compared, not positions); every refusal is parametrised over the tools
+and asserts the plan, the constraints and both stack depths, with a turned start where a
+frame defect would scale. The deformable partner the nudge drops follows the agent's move.
+
+**GUI fixes the investigation confirmed** (each its own commit and test): the Properties
+size fields' solve now joins the resize's undo step (`register_live_edit_with_solve`,
+#825 step 4; the matrix row flips); an ANGLE's third anchor blocks a resize
+(`blocking_scale_constraints`); a resize of a group member is anchored in its group's
+frame (`_resize_geometry` mapped the anchor to the scene while `pos()` is parent-local).
+
+**Remaining limits** (GUI behaviour unchanged, documented, not copied by the agent): the
+nudge and the Properties position fields still solve at the live 1.0 cm tolerance and drop
+a deformable partner's vertex corrections; the nudge moves a partner inside a turned group
+in the wrong frame and does not propagate a moved group's member constraints; the
+Properties size fields do not resize an EQUAL partner and do not refuse a FIXED object.
+`set_species` refuses a plant with an EQUAL constraint when the species resizes it (the
+species command carries no partner resize; `resize_object` does). `set_curve_geometry`
+keeps its refusal (#825 does not name it). No exemption was needed: every tool the issue
+names could be made correct.
+
+**Group members (part 2).** The drill-down's list (ADR-075, FR-DRILL-02) is the rule per
+operation, through `resolve_item(..., allow_group_member=True)` where it applies:
+`move_object`, `set_object_position`, `resize_object`, `rotate_object`, `set_species` and
+`set_object_properties` accept a member, which stays in its group, as one undo step;
+`get_object` (the member's record found in its group, its centre and turn mapped to the
+scene in Qt's order), `get_geometry` and `list_object_properties` read one. Refused, as
+in the GUI: a member whose own id or any grouped ancestor's takes part in a constraint
+(`constrained_in_group_frame`, the rule `drill_down_movement_reason` now shares), a member
+of a scaled or sheared group (a pose the plan cannot save), and every other write
+(`delete_object`, `set_object_layer`, `change_object_type`, the vertex writes, ...).

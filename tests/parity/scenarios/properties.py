@@ -6,7 +6,7 @@ from typing import Any
 
 from tests.parity.harness import Harness, Result
 from tests.parity.scenario import Bag, Refusal, Scenario, Variant
-from tests.parity.scenarios._common import bed, make, rectangle
+from tests.parity.scenarios._common import bed, grouped_pair, make, rectangle
 
 UNKNOWN = "00000000-0000-0000-0000-000000000000"
 NO_OBJECT = f"No object with id {UNKNOWN}"
@@ -179,6 +179,10 @@ SCENARIOS: dict[str, Scenario] = {
                 "path_fence_style": "GRAVEL_PATH", "stroke_color": "#777777",
                 "stroke_width": 120.0}},
                 setup=_path, check=_check_preset),
+            # #825: a member of a turned group takes its own colour (the drill-down)
+            Variant(lambda bag: {"item_ids": [bag["bench"]],
+                                 "properties": {"fill_color": "#FF0000"}},
+                    setup=grouped_pair),
         ),
         refusals=(
             Refusal(lambda bag: {"item_ids": bag["beds"], "properties": {"moon_phase": 3}},

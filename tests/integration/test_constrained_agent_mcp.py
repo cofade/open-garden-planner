@@ -1,0 +1,141 @@
+"""The owner's manual tests of #825, through a real MCP client and the app's providers.
+
+1. A shed held 2 m from a fence: "move the fence one metre north" moves both; one undo
+   restores both.
+2. A locked pond: "move the pond" is refused with the reason and the way out.
+3. Two beds held EQUAL: "make the first bed 3 m wide" resizes both; one undo restores both.
+5. A table and a bench grouped: "make the bench red" works; "move the bench to another
+   layer" is refused.
+
+(Manual test 4, the Properties panel's size fields, is pinned by the GUI matrix.)
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+from PyQt6.QtWidgets import QMessageBox
+
+from open_garden_planner.app.application import GardenPlannerApp
+from open_garden_planner.app.settings import get_settings
+from open_garden_planner.core.object_types import ObjectType
+from open_garden_planner.models.layer import Layer
+from open_garden_planner.ui.canvas.items import CircleItem, RectangleItem
+from tests.agent_api_helpers import start_server
+from tests.integration.test_agent_api_writes import TOKEN, _run
+
+
+@pytest.fixture
+def window(qtbot: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
+    get_settings().show_welcome_on_startup = False
+    monkeypatch.setattr(QMessageBox, "question",
+                        lambda *_a, **_k: QMessageBox.StandardButton.Discard)
+    app = GardenPlannerApp()
+    qtbot.addWidget(app)
+    app.canvas_view.set_snap_enabled(False)
+    try:
+        yield app
+    finally:
+        app._stop_agent_api()
+
+
+def _rect(app: Any, x: float, y: float, w: float, h: float,
+          kind: ObjectType = ObjectType.GENERIC_RECTANGLE) -> Any:
+    item = RectangleItem(0, 0, w, h, object_type=kind,
+                         layer_id=app.canvas_scene.active_layer.id)
+    item.setPos(x, y)
+    item.setTransformOriginPoint(item.rect().center())
+    app.canvas_scene.addItem(item)
+    return item
+
+
+def test_the_owners_manual_tests_through_mcp(window: Any, qtbot: Any) -> None:
+    scene, manager = window.canvas_scene, window.canvas_view.command_manager
+    fence = _rect(window, 1000.0, 1000.0, 400.0, 20.0)
+    shed = _rect(window, 1000.0, 1200.0, 300.0, 200.0, ObjectType.GARAGE_SHED)
+    pond = _rect(window, 2500.0, 500.0, 300.0, 200.0)
+    bed_a = _rect(window, 500.0, 2000.0, 200.0, 100.0, ObjectType.GARDEN_BED)
+    bed_b = _rect(window, 1000.0, 2000.0, 200.0, 100.0, ObjectType.GARDEN_BED)
+    table = _rect(window, 3000.0, 2000.0, 200.0, 100.0)
+    bench = CircleItem(3300.0, 2050.0, 30.0, object_type=ObjectType.PERENNIAL,
+                       layer_id=scene.active_layer.id)
+    scene.addItem(bench)
+    other_layer = Layer(name="Furniture")
+    scene.add_layer(other_layer)
+    ids = {name: str(item.item_id) for name, item in {
+        "fence": fence, "shed": shed, "pond": pond, "a": bed_a, "b": bed_b,
+        "table": table, "bench": bench}.items()}
+
+    server, _ = start_server(window._build_agent_providers(), write_token=TOKEN,
+                             writes_enabled=True)
+
+    async def body(ctx: Any) -> None:
+        http_client, ClientSession, url = ctx
+        async with (
+            http_client(url, headers={"Authorization": f"Bearer {TOKEN}"}) as (r, w, _),
+            ClientSession(r, w) as session,
+        ):
+            await session.initialize()
+
+            async def call(name: str, args: dict[str, Any]) -> Any:
+                return await session.call_tool(name, args)
+
+            out: dict[str, Any] = {}
+            # set-up through the tools an agent would use
+            await call("add_constraint", {"constraint_type": "DISTANCE",
+                                          "a_item_id": ids["shed"], "b_item_id": ids["fence"],
+                                          "value": 200.0})
+            await call("lock_object_position", {"item_id": ids["pond"]})
+            await call("add_constraint", {"constraint_type": "EQUAL",
+                                          "a_item_id": ids["a"], "a_anchor_type": "EDGE_TOP",
+                                          "b_item_id": ids["b"], "b_anchor_type": "EDGE_TOP"})
+            grouped = await call("group_objects", {"item_ids": [ids["table"], ids["bench"]]})
+            out["group"] = grouped.structuredContent
+            # 1. the fence one metre north: the shed follows; one undo restores both
+            async def centres() -> list[tuple[float, float]]:
+                rows = [(await call("get_geometry", {"item_id": ids[k]})).structuredContent
+                        for k in ("fence", "shed")]
+                return [(row["center_x_cm"], row["center_y_cm"]) for row in rows]
+
+            out["before"] = await centres()
+            out["move"] = (await call("move_object", {"item_id": ids["fence"], "dx": 0.0,
+                                                      "dy": 100.0})).structuredContent
+            out["after_move"] = (await call("list_constraints", {})).structuredContent
+            out["undo1"] = (await call("undo", {})).structuredContent
+            out["after_undo"] = await centres()
+            # 2. the locked pond
+            refused = await call("move_object", {"item_id": ids["pond"], "dx": 50.0, "dy": 0.0})
+            out["pond"] = (refused.isError, refused.content[0].text)
+            # 3. the first bed 3 m wide: both beds change; one undo restores both
+            out["resize"] = (await call("resize_object", {"item_id": ids["a"],
+                                                          "width": 300.0})).structuredContent
+            out["undo3"] = (await call("undo", {})).structuredContent
+            # 5. the bench red; the bench to another layer refused
+            out["red"] = (await call("set_object_properties", {
+                "item_ids": [ids["bench"]], "properties": {"fill_color": "#FF0000"}})).isError
+            layer = await call("set_object_layer", {"item_id": ids["bench"],
+                                                    "layer_id": str(other_layer.id)})
+            out["layer"] = (layer.isError, layer.content[0].text)
+            body.out = out  # type: ignore[attr-defined]
+
+    try:
+        _run(server, body, qtbot)
+    finally:
+        server.stop()
+    out = body.out  # type: ignore[attr-defined]
+
+    moved = {row["item_id"] for row in out["move"]["moved_objects"]}
+    assert moved == {ids["fence"], ids["shed"]}
+    assert all(row["satisfied"] for row in out["after_move"]["constraints"])
+    assert out["undo1"] is not None
+    assert out["after_undo"] == out["before"], "one undo restores the fence and the shed"
+    assert out["pond"][0] is True and "unlock_object_position" in out["pond"][1]
+    assert {row["item_id"] for row in out["resize"]["moved_objects"]} == {ids["a"], ids["b"]}
+    assert bed_a.rect().width() == pytest.approx(200.0)
+    assert bed_b.rect().width() == pytest.approx(200.0)
+    assert out["red"] is False
+    assert bench.fill_color.name().upper() == "#FF0000"
+    assert bench.parentItem() is not None
+    assert out["layer"][0] is True and "member of a group" in out["layer"][1]
+    assert manager.can_undo

@@ -1106,7 +1106,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "Return live low-level geometry and constraints for one object.\n\n        This is the read side of the D2.6 escape hatches. Coordinates and\n        points use the same centimetre, CAD Y-up scene frame as every other\n        Agent API tool. Polygon/polyline vertices are the vertices' CURRENT\n        scene positions (after item rotation), not the pre-rotation points in\n        the raw ``.ogp`` serializer.\n\n        The result includes the object's centre, native dimensions/radius,\n        curve or leader data when applicable, vertex capabilities, and every\n        referencing constraint in deterministic order. If ``is_constrained`` is\n        true, geometry writes deliberately refuse rather than run the GUI's\n        multi-item live solver: inspect ``constraints`` and ask the user to\n        remove or edit them in the app.\n\n        Reads remain unauthenticated under the documented loopback model and\n        never mutate the plan.\n\n        Args:\n            item_id: Stable UUID of a top-level object.\n        ",
+          "description": "Return live low-level geometry and constraints for one object.\n\n        This is the read side of the D2.6 escape hatches. Coordinates and\n        points use the same centimetre, CAD Y-up scene frame as every other\n        Agent API tool. Polygon/polyline vertices are the vertices' CURRENT\n        scene positions (after item rotation), not the pre-rotation points in\n        the raw ``.ogp`` serializer.\n\n        The result includes the object's centre, native dimensions/radius,\n        curve or leader data when applicable, vertex capabilities, and every\n        referencing constraint in deterministic order. If ``is_constrained`` is\n        true, a geometry write follows the app's rules: the object is held where\n        it is asked to go and its constraint partners follow in the same undo\n        step, and what the app refuses (a locked object, a resize a DISTANCE\n        forbids, ...) is refused; the write tools' descriptions say which.\n\n        A member of a group (its id is in get_object(group, raw=True)'s\n        children) can be read too; its centre and points are in the scene frame.\n\n        Reads remain unauthenticated under the documented loopback model and\n        never mutate the plan.\n\n        Args:\n            item_id: Stable UUID of an object or of a member of a group.\n        ",
           "inputSchema": {
             "properties": {
               "item_id": {
@@ -9575,7 +9575,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Insert one polygon/polyline vertex at a list index.\n\n            ``index`` is the FINAL index of the inserted point: zero inserts at\n            the start, ``vertex_count`` appends, and values in between insert in\n            the middle. Exactly one undo step removes it again.\n\n            Call ``get_geometry`` first and refuse if ``is_constrained`` is true.\n            Rectangles use ``resize_object``, not vertex insertion.\n\n            Args:\n                item_id: Polygon or polyline UUID.\n                index: Final insertion index from 0 through current vertex_count.\n                x: New vertex X in scene cm.\n                y: New vertex Y in scene cm.\n            ",
+          "description": "Insert one polygon/polyline vertex at a list index.\n\n            ``index`` is the FINAL index of the inserted point: zero inserts at\n            the start, ``vertex_count`` appends, and values in between insert in\n            the middle. Exactly one undo step removes it again.\n\n            A constrained shape is handled as set_vertex handles it: its\n            constraint anchors are renumbered with the vertices, its partners\n            follow in the same step, and a request that would break a\n            constraint is refused with nothing changed. Rectangles use\n            ``resize_object``, not vertex insertion.\n\n            Args:\n                item_id: Polygon or polyline UUID.\n                index: Final insertion index from 0 through current vertex_count.\n                x: New vertex X in scene cm.\n                y: New vertex Y in scene cm.\n            ",
           "inputSchema": {
             "properties": {
               "index": {
@@ -9606,7 +9606,48 @@
           },
           "name": "add_vertex",
           "outputSchema": {
-            "description": "Result of a scene-mutating Agent API write tool.\n\nShared by every write tool; fields that don't apply to a given action carry\ntheir documented null/zero default.",
+            "$defs": {
+              "MovedObject": {
+                "description": "One object a geometry write changed, with its centre before and after (#825).",
+                "properties": {
+                  "item_id": {
+                    "description": "Stable UUID of the object.",
+                    "title": "Item Id",
+                    "type": "string"
+                  },
+                  "new_x": {
+                    "description": "Centre X after the call, scene cm.",
+                    "title": "New X",
+                    "type": "number"
+                  },
+                  "new_y": {
+                    "description": "Centre Y after the call, scene cm (Y-up).",
+                    "title": "New Y",
+                    "type": "number"
+                  },
+                  "old_x": {
+                    "description": "Centre X before the call, scene cm.",
+                    "title": "Old X",
+                    "type": "number"
+                  },
+                  "old_y": {
+                    "description": "Centre Y before the call, scene cm (Y-up).",
+                    "title": "Old Y",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "old_x",
+                  "old_y",
+                  "new_x",
+                  "new_y"
+                ],
+                "title": "MovedObject",
+                "type": "object"
+              }
+            },
+            "description": "``WriteResult`` of a geometry write that can move constraint partners (#825).\n\nReturned by move_object, set_object_position, resize_object, rotate_object,\nset_vertex, add_vertex, delete_vertex and set_species: since #825 they accept a\nconstrained object and move its partners as the app's own edit does, in the same\nundo step, so the result lists every object the call changed. Its own model, so the\nother write tools' published output schemas are unchanged.",
             "properties": {
               "action": {
                 "description": "The mutation performed.",
@@ -9716,6 +9757,14 @@
                 "description": "Other items deleted alongside this one because they were structurally linked to it — currently a HOUSE's roof ridge (delete only, always 0 for move/set_position).",
                 "title": "Linked Items Deleted",
                 "type": "integer"
+              },
+              "moved_objects": {
+                "description": "Every object the call changed, with its centre before and after: the object addressed, the plants a moved bed carried, and every constraint partner the solver moved or resized (an EQUAL partner of a resize keeps its centre). The whole list is the ONE undo step. Empty when nothing changed.",
+                "items": {
+                  "$ref": "#/$defs/MovedObject"
+                },
+                "title": "Moved Objects",
+                "type": "array"
               },
               "new_parent_bed_id": {
                 "anyOf": [
@@ -9889,7 +9938,7 @@
               "action",
               "undo_description"
             ],
-            "title": "WriteResult",
+            "title": "EditWriteResult",
             "type": "object"
           }
         },
@@ -15069,7 +15118,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Delete one polygon/polyline vertex (exactly one undo step).\n\n            A polygon must retain at least three vertices and a polyline at\n            least two; a deletion that would cross that minimum is refused with\n            no scene or history change. Call ``get_geometry`` first and refuse\n            constrained objects.\n\n            Args:\n                item_id: Polygon or polyline UUID.\n                index: Existing zero-based vertex index to remove.\n            ",
+          "description": "Delete one polygon/polyline vertex (exactly one undo step).\n\n            A polygon must retain at least three vertices and a polyline at\n            least two; a deletion that would cross that minimum is refused with\n            no scene or history change. A constrained shape is handled as\n            set_vertex handles it: partners follow in the same step, and a\n            deletion that would break a constraint is refused with nothing\n            changed.\n\n            Args:\n                item_id: Polygon or polyline UUID.\n                index: Existing zero-based vertex index to remove.\n            ",
           "inputSchema": {
             "properties": {
               "index": {
@@ -15090,7 +15139,48 @@
           },
           "name": "delete_vertex",
           "outputSchema": {
-            "description": "Result of a scene-mutating Agent API write tool.\n\nShared by every write tool; fields that don't apply to a given action carry\ntheir documented null/zero default.",
+            "$defs": {
+              "MovedObject": {
+                "description": "One object a geometry write changed, with its centre before and after (#825).",
+                "properties": {
+                  "item_id": {
+                    "description": "Stable UUID of the object.",
+                    "title": "Item Id",
+                    "type": "string"
+                  },
+                  "new_x": {
+                    "description": "Centre X after the call, scene cm.",
+                    "title": "New X",
+                    "type": "number"
+                  },
+                  "new_y": {
+                    "description": "Centre Y after the call, scene cm (Y-up).",
+                    "title": "New Y",
+                    "type": "number"
+                  },
+                  "old_x": {
+                    "description": "Centre X before the call, scene cm.",
+                    "title": "Old X",
+                    "type": "number"
+                  },
+                  "old_y": {
+                    "description": "Centre Y before the call, scene cm (Y-up).",
+                    "title": "Old Y",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "old_x",
+                  "old_y",
+                  "new_x",
+                  "new_y"
+                ],
+                "title": "MovedObject",
+                "type": "object"
+              }
+            },
+            "description": "``WriteResult`` of a geometry write that can move constraint partners (#825).\n\nReturned by move_object, set_object_position, resize_object, rotate_object,\nset_vertex, add_vertex, delete_vertex and set_species: since #825 they accept a\nconstrained object and move its partners as the app's own edit does, in the same\nundo step, so the result lists every object the call changed. Its own model, so the\nother write tools' published output schemas are unchanged.",
             "properties": {
               "action": {
                 "description": "The mutation performed.",
@@ -15200,6 +15290,14 @@
                 "description": "Other items deleted alongside this one because they were structurally linked to it — currently a HOUSE's roof ridge (delete only, always 0 for move/set_position).",
                 "title": "Linked Items Deleted",
                 "type": "integer"
+              },
+              "moved_objects": {
+                "description": "Every object the call changed, with its centre before and after: the object addressed, the plants a moved bed carried, and every constraint partner the solver moved or resized (an EQUAL partner of a resize keeps its centre). The whole list is the ONE undo step. Empty when nothing changed.",
+                "items": {
+                  "$ref": "#/$defs/MovedObject"
+                },
+                "title": "Moved Objects",
+                "type": "array"
               },
               "new_parent_bed_id": {
                 "anyOf": [
@@ -15373,7 +15471,7 @@
               "action",
               "undo_description"
             ],
-            "title": "WriteResult",
+            "title": "EditWriteResult",
             "type": "object"
           }
         },
@@ -18286,7 +18384,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "Return live low-level geometry and constraints for one object.\n\n        This is the read side of the D2.6 escape hatches. Coordinates and\n        points use the same centimetre, CAD Y-up scene frame as every other\n        Agent API tool. Polygon/polyline vertices are the vertices' CURRENT\n        scene positions (after item rotation), not the pre-rotation points in\n        the raw ``.ogp`` serializer.\n\n        The result includes the object's centre, native dimensions/radius,\n        curve or leader data when applicable, vertex capabilities, and every\n        referencing constraint in deterministic order. If ``is_constrained`` is\n        true, geometry writes deliberately refuse rather than run the GUI's\n        multi-item live solver: inspect ``constraints`` and ask the user to\n        remove or edit them in the app.\n\n        Reads remain unauthenticated under the documented loopback model and\n        never mutate the plan.\n\n        Args:\n            item_id: Stable UUID of a top-level object.\n        ",
+          "description": "Return live low-level geometry and constraints for one object.\n\n        This is the read side of the D2.6 escape hatches. Coordinates and\n        points use the same centimetre, CAD Y-up scene frame as every other\n        Agent API tool. Polygon/polyline vertices are the vertices' CURRENT\n        scene positions (after item rotation), not the pre-rotation points in\n        the raw ``.ogp`` serializer.\n\n        The result includes the object's centre, native dimensions/radius,\n        curve or leader data when applicable, vertex capabilities, and every\n        referencing constraint in deterministic order. If ``is_constrained`` is\n        true, a geometry write follows the app's rules: the object is held where\n        it is asked to go and its constraint partners follow in the same undo\n        step, and what the app refuses (a locked object, a resize a DISTANCE\n        forbids, ...) is refused; the write tools' descriptions say which.\n\n        A member of a group (its id is in get_object(group, raw=True)'s\n        children) can be read too; its centre and points are in the scene frame.\n\n        Reads remain unauthenticated under the documented loopback model and\n        never mutate the plan.\n\n        Args:\n            item_id: Stable UUID of an object or of a member of a group.\n        ",
           "inputSchema": {
             "properties": {
               "item_id": {
@@ -25263,7 +25361,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Move one object by a relative offset.\n\n            The canvas is CAD Y-up: a positive dy moves the object NORTH (up on\n            screen), a negative dy moves it SOUTH (down); a positive dx moves it\n            east (right), a negative dx west. Offsets are in the same scene frame\n            the read tools report, so to move an object south you pass a NEGATIVE\n            dy.\n\n            Moving a bed/container/trellis carries its contained plants along.\n            Moving a plant re-evaluates its bed membership afterward — crossing\n            into or out of a bed reparents it. This is usually one undo step;\n            it becomes two only when reparenting happens (see the result's\n            children_moved/bed_membership_changed/new_parent_bed_id).\n\n            The move is CLAMPED to the canvas: an offset that would push the\n            object (or a plant it carries) fully off-plan is trimmed so the\n            object stays at the canvas edge instead. An object that is ALREADY\n            off-plan is snapped fully back onto the plan, whatever direction\n            was requested.\n\n            Fails if the object (or a plant it contains) participates in a\n            geometric constraint. This refusal is permanent for one-shot agent\n            moves: call get_geometry on the blocking object to inspect the\n            constraint, then remove/edit it in the app.\n\n            A garden journal pin (its id is the pin_id of list_journal_notes) moves like\n            any object: its position is the pin's tip, one undo step, clamped to the\n            canvas. The note keeps its text; its stored position follows when the plan\n            is saved.\n\n            Args:\n                item_id: The object's stable UUID (from list_objects/get_object).\n                dx: Horizontal offset in scene cm: a positive dx moves the object\n                    east (right), a negative dx moves it west (left).\n                dy: Vertical offset in scene cm. The canvas is CAD Y-up, so a\n                    positive dy moves the object NORTH (up on screen) and a\n                    negative dy moves it SOUTH (down). This is the SAME frame the\n                    read tools report positions in (a larger y is further north),\n                    so you can move relative to a position you just read without\n                    flipping any axis. To move an object SOUTH, pass a NEGATIVE dy.\n            ",
+          "description": "Move one object by a relative offset.\n\n            The canvas is CAD Y-up: a positive dy moves the object NORTH (up on\n            screen), a negative dy moves it SOUTH (down); a positive dx moves it\n            east (right), a negative dx west. Offsets are in the same scene frame\n            the read tools report, so to move an object south you pass a NEGATIVE\n            dy.\n\n            Moving a bed/container/trellis carries its contained plants along.\n            Moving a plant re-evaluates its bed membership afterward — crossing\n            into or out of a bed reparents it. This is usually one undo step;\n            it becomes two only when reparenting happens (see the result's\n            children_moved/bed_membership_changed/new_parent_bed_id).\n\n            The move is CLAMPED to the canvas: an offset that would push the\n            object (or a plant it carries) fully off-plan is trimmed so the\n            object stays at the canvas edge instead. An object that is ALREADY\n            off-plan is snapped fully back onto the plan, whatever direction\n            was requested.\n\n            A constrained object moves as the app's arrow keys move it: the\n            object is held at its new place and every constraint partner the\n            solver must move follows, in the SAME undo step; the result's\n            moved_objects lists every object that moved with its old and new\n            centre. A plant with constraints of its own is not carried by its\n            bed. Fails, changing nothing, if the object is locked in place\n            (unlock it with unlock_object_position), if the constraints cannot\n            all hold afterwards (remove the one in the way with\n            remove_constraints; list_constraints shows them), or if a\n            constraint reaches into a group.\n\n            A member of a group (the app's drill-down) can be moved on its\n            own; it stays in its group. It fails if the member, or a group\n            around it, takes part in a constraint.\n\n            A garden journal pin (its id is the pin_id of list_journal_notes) moves like\n            any object: its position is the pin's tip, one undo step, clamped to the\n            canvas. The note keeps its text; its stored position follows when the plan\n            is saved.\n\n            Args:\n                item_id: The object's stable UUID (from list_objects/get_object).\n                dx: Horizontal offset in scene cm: a positive dx moves the object\n                    east (right), a negative dx moves it west (left).\n                dy: Vertical offset in scene cm. The canvas is CAD Y-up, so a\n                    positive dy moves the object NORTH (up on screen) and a\n                    negative dy moves it SOUTH (down). This is the SAME frame the\n                    read tools report positions in (a larger y is further north),\n                    so you can move relative to a position you just read without\n                    flipping any axis. To move an object SOUTH, pass a NEGATIVE dy.\n            ",
           "inputSchema": {
             "properties": {
               "dx": {
@@ -25289,7 +25387,48 @@
           },
           "name": "move_object",
           "outputSchema": {
-            "description": "Result of a scene-mutating Agent API write tool.\n\nShared by every write tool; fields that don't apply to a given action carry\ntheir documented null/zero default.",
+            "$defs": {
+              "MovedObject": {
+                "description": "One object a geometry write changed, with its centre before and after (#825).",
+                "properties": {
+                  "item_id": {
+                    "description": "Stable UUID of the object.",
+                    "title": "Item Id",
+                    "type": "string"
+                  },
+                  "new_x": {
+                    "description": "Centre X after the call, scene cm.",
+                    "title": "New X",
+                    "type": "number"
+                  },
+                  "new_y": {
+                    "description": "Centre Y after the call, scene cm (Y-up).",
+                    "title": "New Y",
+                    "type": "number"
+                  },
+                  "old_x": {
+                    "description": "Centre X before the call, scene cm.",
+                    "title": "Old X",
+                    "type": "number"
+                  },
+                  "old_y": {
+                    "description": "Centre Y before the call, scene cm (Y-up).",
+                    "title": "Old Y",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "old_x",
+                  "old_y",
+                  "new_x",
+                  "new_y"
+                ],
+                "title": "MovedObject",
+                "type": "object"
+              }
+            },
+            "description": "``WriteResult`` of a geometry write that can move constraint partners (#825).\n\nReturned by move_object, set_object_position, resize_object, rotate_object,\nset_vertex, add_vertex, delete_vertex and set_species: since #825 they accept a\nconstrained object and move its partners as the app's own edit does, in the same\nundo step, so the result lists every object the call changed. Its own model, so the\nother write tools' published output schemas are unchanged.",
             "properties": {
               "action": {
                 "description": "The mutation performed.",
@@ -25399,6 +25538,14 @@
                 "description": "Other items deleted alongside this one because they were structurally linked to it — currently a HOUSE's roof ridge (delete only, always 0 for move/set_position).",
                 "title": "Linked Items Deleted",
                 "type": "integer"
+              },
+              "moved_objects": {
+                "description": "Every object the call changed, with its centre before and after: the object addressed, the plants a moved bed carried, and every constraint partner the solver moved or resized (an EQUAL partner of a resize keeps its centre). The whole list is the ONE undo step. Empty when nothing changed.",
+                "items": {
+                  "$ref": "#/$defs/MovedObject"
+                },
+                "title": "Moved Objects",
+                "type": "array"
               },
               "new_parent_bed_id": {
                 "anyOf": [
@@ -25572,7 +25719,7 @@
               "action",
               "undo_description"
             ],
-            "title": "WriteResult",
+            "title": "EditWriteResult",
             "type": "object"
           }
         },
@@ -25583,7 +25730,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Move several objects by one relative offset in ONE undoable step.\n\n        The canvas is CAD Y-up: a positive dy moves the objects NORTH (up on\n        screen), a negative dy moves them SOUTH (down); a positive dx moves them\n        east (right), a negative dx west. Offsets are in scene centimetres, the same\n        frame the read tools report, so to move objects south pass a NEGATIVE dy.\n\n        This is the arrow-key nudge with an explicit offset. Moving a bed, container\n        or trellis carries the plants it holds along (the result's children_moved\n        counts those extra objects); a plant that is listed too moves once. Every\n        object moves by the same offset, which is CLAMPED so that the whole set\n        stays on the canvas: an offset that would push any object off the plan is\n        trimmed for all of them.\n\n        Fails, changing nothing, if the list is empty or names an object twice (in any spelling of its id), if\n        any id is invalid, unknown, a group member (address the group itself), a\n        journal pin or on a locked layer, if any object (or a plant it carries, or a\n        member of a group being moved) takes part in a geometric constraint (call\n        get_geometry to inspect it, then remove or edit it in the app), if dx and dy\n        are both 0, or if the clamp reduces the move to nothing because the objects\n        are already at the canvas edge.\n\n        Args:\n            item_ids: Stable UUIDs of the objects (from list_objects), each at most\n                once.\n            dx: Horizontal offset in scene cm: positive east (right), negative west.\n            dy: Vertical offset in scene cm: positive NORTH (up on screen), negative\n                SOUTH (down). To move objects south, pass a negative dy.\n        ",
+          "description": "Move several objects by one relative offset in ONE undoable step.\n\n        The canvas is CAD Y-up: a positive dy moves the objects NORTH (up on\n        screen), a negative dy moves them SOUTH (down); a positive dx moves them\n        east (right), a negative dx west. Offsets are in scene centimetres, the same\n        frame the read tools report, so to move objects south pass a NEGATIVE dy.\n\n        This is the arrow-key nudge with an explicit offset. Moving a bed, container\n        or trellis carries the plants it holds along (the result's children_moved\n        counts those extra objects); a plant that is listed too moves once. Every\n        object moves by the same offset, which is CLAMPED so that the whole set\n        stays on the canvas: an offset that would push any object off the plan is\n        trimmed for all of them.\n\n        Constrained objects move as the arrow keys move them: the objects are held\n        at their new place and every constraint partner the solver must move follows,\n        in the same undo step (moved_objects lists every object that moved, with its\n        old and new centre); a plant with constraints of its own is not carried.\n\n        Fails, changing nothing, if the list is empty or names an object twice (in any spelling of its id), if\n        any id is invalid, unknown, a group member (address the group itself), a\n        journal pin or on a locked layer, if any object is locked in place (unlock it\n        with unlock_object_position), if the constraints cannot all hold afterwards\n        (remove the one in the way with remove_constraints) or a constraint reaches\n        into a group, if dx and dy are both 0, or if the clamp reduces the move to\n        nothing because the objects are already at the canvas edge.\n\n        Args:\n            item_ids: Stable UUIDs of the objects (from list_objects), each at most\n                once.\n            dx: Horizontal offset in scene cm: positive east (right), negative west.\n            dy: Vertical offset in scene cm: positive NORTH (up on screen), negative\n                SOUTH (down). To move objects south, pass a negative dy.\n        ",
           "inputSchema": {
             "properties": {
               "dx": {
@@ -25612,7 +25759,48 @@
           },
           "name": "move_objects",
           "outputSchema": {
-            "description": "Result of a write tool that acts on SEVERAL objects at once (#817).\n\nThe seven selection tools (``delete_objects``, ``move_objects``, ``group_objects``,\n``ungroup_objects``, ``align_objects``, ``distribute_objects``, ``arrange_objects``)\nreturn it. Its own model rather than ``WriteResult`` actions, so the shared write\nresult's schema (and every other write tool's published output schema) stays\nunchanged; a field that does not apply to a tool keeps its zero or null default.",
+            "$defs": {
+              "MovedObject": {
+                "description": "One object a geometry write changed, with its centre before and after (#825).",
+                "properties": {
+                  "item_id": {
+                    "description": "Stable UUID of the object.",
+                    "title": "Item Id",
+                    "type": "string"
+                  },
+                  "new_x": {
+                    "description": "Centre X after the call, scene cm.",
+                    "title": "New X",
+                    "type": "number"
+                  },
+                  "new_y": {
+                    "description": "Centre Y after the call, scene cm (Y-up).",
+                    "title": "New Y",
+                    "type": "number"
+                  },
+                  "old_x": {
+                    "description": "Centre X before the call, scene cm.",
+                    "title": "Old X",
+                    "type": "number"
+                  },
+                  "old_y": {
+                    "description": "Centre Y before the call, scene cm (Y-up).",
+                    "title": "Old Y",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "old_x",
+                  "old_y",
+                  "new_x",
+                  "new_y"
+                ],
+                "title": "MovedObject",
+                "type": "object"
+              }
+            },
+            "description": "``ObjectsWriteResult`` of move_objects, with every object it moved (#825).",
             "properties": {
               "action": {
                 "description": "The mutation performed.",
@@ -25675,6 +25863,14 @@
                 "description": "The layer the result ended on: group_objects moves every member onto the new group's layer (the first member's) and returns it here; ungroup_objects returns the layer the freed members were put on when all the groups shared it. Null for the other tools.",
                 "title": "Layer Id"
               },
+              "moved_objects": {
+                "description": "Every object the call moved, with its centre before and after: the objects asked for, the plants their beds carried and every constraint partner the solver moved. The whole list is the ONE undo step.",
+                "items": {
+                  "$ref": "#/$defs/MovedObject"
+                },
+                "title": "Moved Objects",
+                "type": "array"
+              },
               "undo_description": {
                 "description": "What one undo (Ctrl+Z, or the undo tool) reverses: the whole call, every object together.",
                 "title": "Undo Description",
@@ -25686,7 +25882,7 @@
               "undo_description",
               "item_ids"
             ],
-            "title": "ObjectsWriteResult",
+            "title": "ObjectsMoveResult",
             "type": "object"
           }
         },
@@ -28969,7 +29165,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Resize one object to absolute target dimensions, in centimetres.\n\n            The object's CENTRE stays exactly where it is, for every type -- so\n            the x/y you read before the resize is still valid afterwards, and\n            the object grows outward in all directions rather than drifting.\n            The result echoes the resulting centre back.\n\n            Pass the dimensions that fit the object's shape:\n\n            * Round objects (plants, CONTAINER_ROUND, circular beds): 'radius'.\n            * Rectangular objects (beds, containers, structures): 'width'\n              and/or 'height'. Omit one to leave that axis unchanged.\n\n            These are ABSOLUTE targets, not deltas -- width=120 means \"make it\n            120 cm wide\", the same vocabulary create_object uses.\n\n            Resizing a bed does not move the plants linked to it, but the same\n            undo step re-decides those links from the resized shape: shrinking\n            a bed can unlink a plant it no longer contains. Use set_parent_bed\n            if you need to make a deliberate link afterwards.\n\n            Fails if the object is drawn from vertices rather than a\n            width/height box (polygons, polylines, fences, paths — use\n            get_geometry with set_vertex/add_vertex/delete_vertex instead), if\n            the dimension doesn't fit the shape, if a value\n            is zero/negative/not finite or implausibly large for the plan, if\n            the object participates in a geometric constraint, if it's a\n            journal pin or a group member, or if it's on a locked layer.\n\n            Args:\n                item_id: The object's stable UUID (from list_objects/get_object).\n                width: Target width in cm. Rectangular objects only.\n                height: Target height in cm. Rectangular objects only.\n                radius: Target radius in cm. Round objects only.\n            ",
+          "description": "Resize one object to absolute target dimensions, in centimetres.\n\n            The object's CENTRE stays exactly where it is, for every type -- so\n            the x/y you read before the resize is still valid afterwards, and\n            the object grows outward in all directions rather than drifting.\n            The result echoes the resulting centre back.\n\n            Pass the dimensions that fit the object's shape:\n\n            * Round objects (plants, CONTAINER_ROUND, circular beds): 'radius'.\n            * Rectangular objects (beds, containers, structures): 'width'\n              and/or 'height'. Omit one to leave that axis unchanged.\n\n            These are ABSOLUTE targets, not deltas -- width=120 means \"make it\n            120 cm wide\", the same vocabulary create_object uses.\n\n            Resizing a bed does not move the plants linked to it, but the same\n            undo step re-decides those links from the resized shape: shrinking\n            a bed can unlink a plant it no longer contains. Use set_parent_bed\n            if you need to make a deliberate link afterwards.\n\n            A constrained object is resized as the app's resize handle resizes\n            it: only HORIZONTAL, VERTICAL, PARALLEL, PERPENDICULAR and EQUAL\n            constraints allow it; an EQUAL partner is resized along, and any\n            partner the solver must move follows, all in the SAME undo step\n            (the result's moved_objects lists every object changed, with its\n            old and new centre). A member of a group can be resized on its own.\n\n            Fails if the object is drawn from vertices rather than a\n            width/height box (polygons, polylines, fences, paths — use\n            get_geometry with set_vertex/add_vertex/delete_vertex instead), if\n            the dimension doesn't fit the shape, if a value\n            is zero/negative/not finite or implausibly large for the plan, if\n            the object is locked in place (unlock_object_position) or has any\n            other constraint (DISTANCE, ANGLE, COINCIDENT, ...; remove it with\n            remove_constraints), if the constraints cannot all hold afterwards,\n            if a constraint reaches into a group, if it's a journal pin, a\n            group member that is (or whose group is) constrained, or if it's\n            on a locked layer.\n\n            Args:\n                item_id: The object's stable UUID (from list_objects/get_object).\n                width: Target width in cm. Rectangular objects only.\n                height: Target height in cm. Rectangular objects only.\n                radius: Target radius in cm. Round objects only.\n            ",
           "inputSchema": {
             "properties": {
               "height": {
@@ -29021,7 +29217,48 @@
           },
           "name": "resize_object",
           "outputSchema": {
-            "description": "Result of a scene-mutating Agent API write tool.\n\nShared by every write tool; fields that don't apply to a given action carry\ntheir documented null/zero default.",
+            "$defs": {
+              "MovedObject": {
+                "description": "One object a geometry write changed, with its centre before and after (#825).",
+                "properties": {
+                  "item_id": {
+                    "description": "Stable UUID of the object.",
+                    "title": "Item Id",
+                    "type": "string"
+                  },
+                  "new_x": {
+                    "description": "Centre X after the call, scene cm.",
+                    "title": "New X",
+                    "type": "number"
+                  },
+                  "new_y": {
+                    "description": "Centre Y after the call, scene cm (Y-up).",
+                    "title": "New Y",
+                    "type": "number"
+                  },
+                  "old_x": {
+                    "description": "Centre X before the call, scene cm.",
+                    "title": "Old X",
+                    "type": "number"
+                  },
+                  "old_y": {
+                    "description": "Centre Y before the call, scene cm (Y-up).",
+                    "title": "Old Y",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "old_x",
+                  "old_y",
+                  "new_x",
+                  "new_y"
+                ],
+                "title": "MovedObject",
+                "type": "object"
+              }
+            },
+            "description": "``WriteResult`` of a geometry write that can move constraint partners (#825).\n\nReturned by move_object, set_object_position, resize_object, rotate_object,\nset_vertex, add_vertex, delete_vertex and set_species: since #825 they accept a\nconstrained object and move its partners as the app's own edit does, in the same\nundo step, so the result lists every object the call changed. Its own model, so the\nother write tools' published output schemas are unchanged.",
             "properties": {
               "action": {
                 "description": "The mutation performed.",
@@ -29131,6 +29368,14 @@
                 "description": "Other items deleted alongside this one because they were structurally linked to it — currently a HOUSE's roof ridge (delete only, always 0 for move/set_position).",
                 "title": "Linked Items Deleted",
                 "type": "integer"
+              },
+              "moved_objects": {
+                "description": "Every object the call changed, with its centre before and after: the object addressed, the plants a moved bed carried, and every constraint partner the solver moved or resized (an EQUAL partner of a resize keeps its centre). The whole list is the ONE undo step. Empty when nothing changed.",
+                "items": {
+                  "$ref": "#/$defs/MovedObject"
+                },
+                "title": "Moved Objects",
+                "type": "array"
               },
               "new_parent_bed_id": {
                 "anyOf": [
@@ -29304,7 +29549,7 @@
               "action",
               "undo_description"
             ],
-            "title": "WriteResult",
+            "title": "EditWriteResult",
             "type": "object"
           }
         },
@@ -29315,7 +29560,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Rotate one object, in degrees.\n\n            A POSITIVE angle rotates the object COUNTER-CLOCKWISE: an object\n            whose long axis points east points north after +90. Pass a negative\n            angle to turn it clockwise. A single object rotates about its own\n            centre, which does not move. A GROUP rotates about the pivot fixed at\n            its first turn (the selection frame's centre at that moment); a later\n            member edit does not move it, and a grouped bed's linked top-level\n            plants are carried about the same pivot in the same step.\n\n            By default 'angle' is the object's new ABSOLUTE rotation, so\n            calling rotate_object(id, 90) twice leaves it at 90 degrees. Pass\n            relative=True to add to the current rotation instead, so the same\n            two calls leave it at 180. The resulting angle is normalised into\n            [0, 360) and returned as rotation_deg. A requested angle equal to\n            the current one changes nothing and adds no undo step.\n\n            Like resize_object, rotating a bed does not move the plants linked to\n            it, but the same undo step re-decides those links from the turned\n            shape: a plant that no longer stands inside can be unlinked.\n\n            Fails if the object participates in a geometric constraint, if it's\n            a journal pin or a group member, if it's on a locked layer, or if\n            the angle is not finite. A GROUP also fails when any member or\n            carried linked plant is constrained or on a locked layer, when a\n            linked plant belongs to another group, or when a grouped bed's\n            linked plant would be separated by the turn.\n\n            Args:\n                item_id: The object's stable UUID (from list_objects/get_object).\n                angle: Degrees. Positive is COUNTER-CLOCKWISE.\n                relative: False (default) sets the absolute angle; True adds to\n                    the object's current rotation.\n            ",
+          "description": "Rotate one object, in degrees.\n\n            A POSITIVE angle rotates the object COUNTER-CLOCKWISE: an object\n            whose long axis points east points north after +90. Pass a negative\n            angle to turn it clockwise. A single object rotates about its own\n            centre, which does not move. A GROUP rotates about the pivot fixed at\n            its first turn (the selection frame's centre at that moment); a later\n            member edit does not move it, and a grouped bed's linked top-level\n            plants are carried about the same pivot in the same step.\n\n            By default 'angle' is the object's new ABSOLUTE rotation, so\n            calling rotate_object(id, 90) twice leaves it at 90 degrees. Pass\n            relative=True to add to the current rotation instead, so the same\n            two calls leave it at 180. The resulting angle is normalised into\n            [0, 360) and returned as rotation_deg. A requested angle equal to\n            the current one changes nothing and adds no undo step.\n\n            Like resize_object, rotating a bed does not move the plants linked to\n            it, but the same undo step re-decides those links from the turned\n            shape: a plant that no longer stands inside can be unlinked.\n\n            A constrained object turns as the app's rotation handle turns it:\n            it is held in place while every constraint partner the solver must\n            move follows, in the SAME undo step (moved_objects lists every\n            object changed, with its old and new centre). A member of a group\n            can be turned on its own, inside its group.\n\n            Fails if the object is locked in place (unlock_object_position), if\n            it has a PARALLEL or PERPENDICULAR constraint with another object\n            (remove it with remove_constraints), if the constraints cannot all\n            hold afterwards, if a constraint reaches into a group, if it's a\n            journal pin or a group member that is (or whose group is)\n            constrained, if it's on a locked layer, or if the angle is not\n            finite. A GROUP also fails when any member or\n            carried linked plant is constrained or on a locked layer, when a\n            linked plant belongs to another group, or when a grouped bed's\n            linked plant would be separated by the turn.\n\n            Args:\n                item_id: The object's stable UUID (from list_objects/get_object).\n                angle: Degrees. Positive is COUNTER-CLOCKWISE.\n                relative: False (default) sets the absolute angle; True adds to\n                    the object's current rotation.\n            ",
           "inputSchema": {
             "properties": {
               "angle": {
@@ -29341,7 +29586,48 @@
           },
           "name": "rotate_object",
           "outputSchema": {
-            "description": "Result of a scene-mutating Agent API write tool.\n\nShared by every write tool; fields that don't apply to a given action carry\ntheir documented null/zero default.",
+            "$defs": {
+              "MovedObject": {
+                "description": "One object a geometry write changed, with its centre before and after (#825).",
+                "properties": {
+                  "item_id": {
+                    "description": "Stable UUID of the object.",
+                    "title": "Item Id",
+                    "type": "string"
+                  },
+                  "new_x": {
+                    "description": "Centre X after the call, scene cm.",
+                    "title": "New X",
+                    "type": "number"
+                  },
+                  "new_y": {
+                    "description": "Centre Y after the call, scene cm (Y-up).",
+                    "title": "New Y",
+                    "type": "number"
+                  },
+                  "old_x": {
+                    "description": "Centre X before the call, scene cm.",
+                    "title": "Old X",
+                    "type": "number"
+                  },
+                  "old_y": {
+                    "description": "Centre Y before the call, scene cm (Y-up).",
+                    "title": "Old Y",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "old_x",
+                  "old_y",
+                  "new_x",
+                  "new_y"
+                ],
+                "title": "MovedObject",
+                "type": "object"
+              }
+            },
+            "description": "``WriteResult`` of a geometry write that can move constraint partners (#825).\n\nReturned by move_object, set_object_position, resize_object, rotate_object,\nset_vertex, add_vertex, delete_vertex and set_species: since #825 they accept a\nconstrained object and move its partners as the app's own edit does, in the same\nundo step, so the result lists every object the call changed. Its own model, so the\nother write tools' published output schemas are unchanged.",
             "properties": {
               "action": {
                 "description": "The mutation performed.",
@@ -29451,6 +29737,14 @@
                 "description": "Other items deleted alongside this one because they were structurally linked to it — currently a HOUSE's roof ridge (delete only, always 0 for move/set_position).",
                 "title": "Linked Items Deleted",
                 "type": "integer"
+              },
+              "moved_objects": {
+                "description": "Every object the call changed, with its centre before and after: the object addressed, the plants a moved bed carried, and every constraint partner the solver moved or resized (an EQUAL partner of a resize keeps its centre). The whole list is the ONE undo step. Empty when nothing changed.",
+                "items": {
+                  "$ref": "#/$defs/MovedObject"
+                },
+                "title": "Moved Objects",
+                "type": "array"
               },
               "new_parent_bed_id": {
                 "anyOf": [
@@ -29624,7 +29918,7 @@
               "action",
               "undo_description"
             ],
-            "title": "WriteResult",
+            "title": "EditWriteResult",
             "type": "object"
           }
         },
@@ -33418,7 +33712,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Set one object's absolute centre in scene centimetres.\n\n            This is the absolute counterpart to ``move_object``. The centre is\n            exactly the coordinate reported by ``get_object`` and the result's\n            x/y, in the native CAD Y-up frame. Moving a bed/container/trellis\n            carries its contained plants; moving a plant re-evaluates bed\n            membership, so those cases inherit ``move_object``'s one-or-two\n            undo-step contract.\n\n            Call ``get_geometry`` first for a constrained object. This tool\n            permanently refuses constrained geometry rather than silently\n            skipping the GUI's multi-item live solver. It also refuses group\n            members and objects on locked layers. A garden journal pin (the pin_id\n            of list_journal_notes) can be placed: its \"centre\" is the pin's tip.\n\n            The resulting position is CLAMPED to the canvas, so the object\n            cannot be placed fully off-plan.\n\n            Args:\n                item_id: Stable UUID from list_objects/get_object.\n                x: Absolute centre X in scene cm.\n                y: Absolute centre Y in scene cm; larger is further north.\n            ",
+          "description": "Set one object's absolute centre in scene centimetres.\n\n            This is the absolute counterpart to ``move_object``. The centre is\n            exactly the coordinate reported by ``get_object`` and the result's\n            x/y, in the native CAD Y-up frame. Moving a bed/container/trellis\n            carries its contained plants; moving a plant re-evaluates bed\n            membership, so those cases inherit ``move_object``'s one-or-two\n            undo-step contract.\n\n            A constrained object is placed as move_object moves it: its\n            constraint partners follow in the same undo step (listed in the\n            result's moved_objects), and it fails, changing nothing, for an\n            object locked in place, for constraints that cannot all hold\n            afterwards and for a constraint that reaches into a group. A group\n            member can be placed on its own unless it or a group around it is\n            constrained. Objects on locked layers are refused. A garden journal\n            pin (the pin_id of list_journal_notes) can be placed: its \"centre\"\n            is the pin's tip.\n\n            The resulting position is CLAMPED to the canvas, so the object\n            cannot be placed fully off-plan.\n\n            Args:\n                item_id: Stable UUID from list_objects/get_object.\n                x: Absolute centre X in scene cm.\n                y: Absolute centre Y in scene cm; larger is further north.\n            ",
           "inputSchema": {
             "properties": {
               "item_id": {
@@ -33444,7 +33738,48 @@
           },
           "name": "set_object_position",
           "outputSchema": {
-            "description": "Result of a scene-mutating Agent API write tool.\n\nShared by every write tool; fields that don't apply to a given action carry\ntheir documented null/zero default.",
+            "$defs": {
+              "MovedObject": {
+                "description": "One object a geometry write changed, with its centre before and after (#825).",
+                "properties": {
+                  "item_id": {
+                    "description": "Stable UUID of the object.",
+                    "title": "Item Id",
+                    "type": "string"
+                  },
+                  "new_x": {
+                    "description": "Centre X after the call, scene cm.",
+                    "title": "New X",
+                    "type": "number"
+                  },
+                  "new_y": {
+                    "description": "Centre Y after the call, scene cm (Y-up).",
+                    "title": "New Y",
+                    "type": "number"
+                  },
+                  "old_x": {
+                    "description": "Centre X before the call, scene cm.",
+                    "title": "Old X",
+                    "type": "number"
+                  },
+                  "old_y": {
+                    "description": "Centre Y before the call, scene cm (Y-up).",
+                    "title": "Old Y",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "old_x",
+                  "old_y",
+                  "new_x",
+                  "new_y"
+                ],
+                "title": "MovedObject",
+                "type": "object"
+              }
+            },
+            "description": "``WriteResult`` of a geometry write that can move constraint partners (#825).\n\nReturned by move_object, set_object_position, resize_object, rotate_object,\nset_vertex, add_vertex, delete_vertex and set_species: since #825 they accept a\nconstrained object and move its partners as the app's own edit does, in the same\nundo step, so the result lists every object the call changed. Its own model, so the\nother write tools' published output schemas are unchanged.",
             "properties": {
               "action": {
                 "description": "The mutation performed.",
@@ -33554,6 +33889,14 @@
                 "description": "Other items deleted alongside this one because they were structurally linked to it — currently a HOUSE's roof ridge (delete only, always 0 for move/set_position).",
                 "title": "Linked Items Deleted",
                 "type": "integer"
+              },
+              "moved_objects": {
+                "description": "Every object the call changed, with its centre before and after: the object addressed, the plants a moved bed carried, and every constraint partner the solver moved or resized (an EQUAL partner of a resize keeps its centre). The whole list is the ONE undo step. Empty when nothing changed.",
+                "items": {
+                  "$ref": "#/$defs/MovedObject"
+                },
+                "title": "Moved Objects",
+                "type": "array"
               },
               "new_parent_bed_id": {
                 "anyOf": [
@@ -33727,7 +34070,7 @@
               "action",
               "undo_description"
             ],
-            "title": "WriteResult",
+            "title": "EditWriteResult",
             "type": "object"
           }
         },
@@ -33738,7 +34081,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Set one or more properties on every listed object (one undoable step).\n\n            The keys and their allowed values come from list_object_properties,\n            for example {\"name\": \"North bed\", \"fill_color\": \"#4CAF50\"}. Colours\n            are '#RRGGBB' or '#RRGGBBAA'; lengths are centimetres whatever unit\n            the user displays (a shape's stroke_width is pixels); choices are\n            written by name (\"GRASS\"). null means\n            automatic where a property allows it. A path/fence preset\n            (path_fence_style) also sets the line's colour and width; stroke\n            values in the same call are applied on top of the preset.\n\n            The whole call is refused, and nothing changes, if any object lacks\n            any of the keys, any value is invalid or out of range, nothing would\n            change, or an object is on a locked layer (unlock it with\n            set_layer_property(layer_id, locked=False)), is a journal pin or is\n            a member of a group (address the group). One Ctrl+Z (or the undo\n            tool) undoes the whole call, for every object.\n\n            Args:\n                item_ids: The objects' stable UUIDs (from list_objects/get_object).\n                properties: Property keys (from list_object_properties) to new\n                    values; every listed object must have every key.\n            ",
+          "description": "Set one or more properties on every listed object (one undoable step).\n\n            The keys and their allowed values come from list_object_properties,\n            for example {\"name\": \"North bed\", \"fill_color\": \"#4CAF50\"}. Colours\n            are '#RRGGBB' or '#RRGGBBAA'; lengths are centimetres whatever unit\n            the user displays (a shape's stroke_width is pixels); choices are\n            written by name (\"GRASS\"). null means\n            automatic where a property allows it. A path/fence preset\n            (path_fence_style) also sets the line's colour and width; stroke\n            values in the same call are applied on top of the preset.\n\n            A member of a group (its id is in get_object(group, raw=True)'s\n            children) takes its own properties, as in the app's drill-down; its\n            layer stays its group's.\n\n            The whole call is refused, and nothing changes, if any object lacks\n            any of the keys, any value is invalid or out of range, nothing would\n            change, or an object is on a locked layer (unlock it with\n            set_layer_property(layer_id, locked=False)) or is a journal pin.\n            One Ctrl+Z (or the undo tool) undoes the whole call, for every object.\n\n            Args:\n                item_ids: The objects' stable UUIDs (from list_objects/get_object).\n                properties: Property keys (from list_object_properties) to new\n                    values; every listed object must have every key.\n            ",
           "inputSchema": {
             "properties": {
               "item_ids": {
@@ -34614,7 +34957,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Assign (or clear) the species of an existing plant.\n\n            The counterpart to create_object's 'species' argument, for plants\n            that already exist -- including ones the user drew by hand and\n            never named. Assigning a species populates the plant's data, which\n            is what makes the plant-detail panel, the planting calendar and the\n            soil/pH mismatch warnings light up for it.\n\n            The species name is matched against the app's bundled database by\n            scientific name, common name, or alias -- read the garden://species\n            resource for the full list. An unknown name is rejected rather than\n            guessed at.\n\n            As in the app, the plant's drawn footprint adopts the species' real\n            mature size (diameter = max_spread_cm). If the user has set a\n            manual spacing override that disagrees with the database, the app\n            would ask which to keep; apply_database_size is your answer to that\n            question -- True (default) takes the database values, False keeps\n            the user's. Note this only decides the conflict: without an\n            override the footprint always adopts the database size.\n\n            Pass species=None to clear the species. The footprint is left as\n            drawn in that case.\n\n            Because assigning a species resizes the plant's footprint, this\n            counts as a geometry change: it fails on an object that\n            participates in a geometric constraint, exactly as resize_object\n            does. Clearing a species resizes nothing and is allowed on a\n            constrained plant.\n\n            Also fails if the object is not a plant (TREE/SHRUB/PERENNIAL), if\n            the species is unknown, if the plant already has that species or has\n            no species to clear, if it's a journal pin or group member, or if\n            it's on a locked layer.\n\n            Args:\n                item_id: The plant's stable UUID (from list_objects/get_object).\n                species: Species name -- scientific, common, or a known alias.\n                    Omit or pass null to clear the plant's species.\n                apply_database_size: How to resolve a conflicting manual\n                    spacing override, as described above.\n            ",
+          "description": "Assign (or clear) the species of an existing plant.\n\n            The counterpart to create_object's 'species' argument, for plants\n            that already exist -- including ones the user drew by hand and\n            never named. Assigning a species populates the plant's data, which\n            is what makes the plant-detail panel, the planting calendar and the\n            soil/pH mismatch warnings light up for it.\n\n            The species name is matched against the app's bundled database by\n            scientific name, common name, or alias -- read the garden://species\n            resource for the full list. An unknown name is rejected rather than\n            guessed at.\n\n            As in the app, the plant's drawn footprint adopts the species' real\n            mature size (diameter = max_spread_cm). If the user has set a\n            manual spacing override that disagrees with the database, the app\n            would ask which to keep; apply_database_size is your answer to that\n            question -- True (default) takes the database values, False keeps\n            the user's. Note this only decides the conflict: without an\n            override the footprint always adopts the database size.\n\n            Pass species=None to clear the species. The footprint is left as\n            drawn in that case.\n\n            Because assigning a species resizes the plant's footprint, this\n            counts as a geometry change on a constrained plant: a resize the\n            constraints forbid fails exactly as resize_object does (a lock, a\n            DISTANCE, ...), a plant with an EQUAL constraint is refused (its\n            partner would not follow; use resize_object), and partners the\n            solver must move follow in the same undo step (moved_objects). A\n            species that keeps the size, and clearing a species, are allowed on\n            a constrained plant. A plant that is a member of a group can be\n            given a species.\n\n            Also fails if the object is not a plant (TREE/SHRUB/PERENNIAL), if\n            the species is unknown, if the plant already has that species or has\n            no species to clear, if it's a journal pin, or if it's on a locked\n            layer.\n\n            Args:\n                item_id: The plant's stable UUID (from list_objects/get_object).\n                species: Species name -- scientific, common, or a known alias.\n                    Omit or pass null to clear the plant's species.\n                apply_database_size: How to resolve a conflicting manual\n                    spacing override, as described above.\n            ",
           "inputSchema": {
             "properties": {
               "apply_database_size": {
@@ -34647,7 +34990,48 @@
           },
           "name": "set_species",
           "outputSchema": {
-            "description": "Result of a scene-mutating Agent API write tool.\n\nShared by every write tool; fields that don't apply to a given action carry\ntheir documented null/zero default.",
+            "$defs": {
+              "MovedObject": {
+                "description": "One object a geometry write changed, with its centre before and after (#825).",
+                "properties": {
+                  "item_id": {
+                    "description": "Stable UUID of the object.",
+                    "title": "Item Id",
+                    "type": "string"
+                  },
+                  "new_x": {
+                    "description": "Centre X after the call, scene cm.",
+                    "title": "New X",
+                    "type": "number"
+                  },
+                  "new_y": {
+                    "description": "Centre Y after the call, scene cm (Y-up).",
+                    "title": "New Y",
+                    "type": "number"
+                  },
+                  "old_x": {
+                    "description": "Centre X before the call, scene cm.",
+                    "title": "Old X",
+                    "type": "number"
+                  },
+                  "old_y": {
+                    "description": "Centre Y before the call, scene cm (Y-up).",
+                    "title": "Old Y",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "old_x",
+                  "old_y",
+                  "new_x",
+                  "new_y"
+                ],
+                "title": "MovedObject",
+                "type": "object"
+              }
+            },
+            "description": "``WriteResult`` of a geometry write that can move constraint partners (#825).\n\nReturned by move_object, set_object_position, resize_object, rotate_object,\nset_vertex, add_vertex, delete_vertex and set_species: since #825 they accept a\nconstrained object and move its partners as the app's own edit does, in the same\nundo step, so the result lists every object the call changed. Its own model, so the\nother write tools' published output schemas are unchanged.",
             "properties": {
               "action": {
                 "description": "The mutation performed.",
@@ -34757,6 +35141,14 @@
                 "description": "Other items deleted alongside this one because they were structurally linked to it — currently a HOUSE's roof ridge (delete only, always 0 for move/set_position).",
                 "title": "Linked Items Deleted",
                 "type": "integer"
+              },
+              "moved_objects": {
+                "description": "Every object the call changed, with its centre before and after: the object addressed, the plants a moved bed carried, and every constraint partner the solver moved or resized (an EQUAL partner of a resize keeps its centre). The whole list is the ONE undo step. Empty when nothing changed.",
+                "items": {
+                  "$ref": "#/$defs/MovedObject"
+                },
+                "title": "Moved Objects",
+                "type": "array"
               },
               "new_parent_bed_id": {
                 "anyOf": [
@@ -34930,7 +35322,7 @@
               "action",
               "undo_description"
             ],
-            "title": "WriteResult",
+            "title": "EditWriteResult",
             "type": "object"
           }
         },
@@ -35385,7 +35777,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Move one polygon/polyline vertex to an absolute scene point.\n\n            Call ``get_geometry`` first. Vertex indices are zero-based and\n            x/y use the same centimetre, CAD Y-up frame as the returned vertex.\n            Exactly one undo step restores the original vertex list. Setting a\n            vertex to where it already is is refused as a no-op: feed a vertex\n            back only after changing its x/y, otherwise the call adds no command\n            and reports nothing to change.\n\n            Constrained objects are refused permanently: the GUI's live solver\n            may move several connected items, which this one-shot tool does not\n            emulate. Rectangles are rect-backed and use ``resize_object`` instead.\n\n            Args:\n                item_id: Polygon or polyline UUID.\n                index: Existing vertex index.\n                x: Requested vertex X in scene cm.\n                y: Requested vertex Y in scene cm.\n            ",
+          "description": "Move one polygon/polyline vertex to an absolute scene point.\n\n            Call ``get_geometry`` first. Vertex indices are zero-based and\n            x/y use the same centimetre, CAD Y-up frame as the returned vertex.\n            Exactly one undo step restores the original vertex list. Setting a\n            vertex to where it already is is refused as a no-op: feed a vertex\n            back only after changing its x/y, otherwise the call adds no command\n            and reports nothing to change.\n\n            A constrained shape keeps the vertex exactly where it was asked:\n            the shape is held still and every constraint partner the solver\n            must move follows, in the SAME undo step (moved_objects lists every\n            object changed). A request the constraints do not allow is refused,\n            never bent to the nearest allowed point; so is a shape locked in\n            place (unlock_object_position) and a constraint that reaches into a\n            group. Rectangles are rect-backed and use ``resize_object`` instead.\n\n            Args:\n                item_id: Polygon or polyline UUID.\n                index: Existing vertex index.\n                x: Requested vertex X in scene cm.\n                y: Requested vertex Y in scene cm.\n            ",
           "inputSchema": {
             "properties": {
               "index": {
@@ -35416,7 +35808,48 @@
           },
           "name": "set_vertex",
           "outputSchema": {
-            "description": "Result of a scene-mutating Agent API write tool.\n\nShared by every write tool; fields that don't apply to a given action carry\ntheir documented null/zero default.",
+            "$defs": {
+              "MovedObject": {
+                "description": "One object a geometry write changed, with its centre before and after (#825).",
+                "properties": {
+                  "item_id": {
+                    "description": "Stable UUID of the object.",
+                    "title": "Item Id",
+                    "type": "string"
+                  },
+                  "new_x": {
+                    "description": "Centre X after the call, scene cm.",
+                    "title": "New X",
+                    "type": "number"
+                  },
+                  "new_y": {
+                    "description": "Centre Y after the call, scene cm (Y-up).",
+                    "title": "New Y",
+                    "type": "number"
+                  },
+                  "old_x": {
+                    "description": "Centre X before the call, scene cm.",
+                    "title": "Old X",
+                    "type": "number"
+                  },
+                  "old_y": {
+                    "description": "Centre Y before the call, scene cm (Y-up).",
+                    "title": "Old Y",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "old_x",
+                  "old_y",
+                  "new_x",
+                  "new_y"
+                ],
+                "title": "MovedObject",
+                "type": "object"
+              }
+            },
+            "description": "``WriteResult`` of a geometry write that can move constraint partners (#825).\n\nReturned by move_object, set_object_position, resize_object, rotate_object,\nset_vertex, add_vertex, delete_vertex and set_species: since #825 they accept a\nconstrained object and move its partners as the app's own edit does, in the same\nundo step, so the result lists every object the call changed. Its own model, so the\nother write tools' published output schemas are unchanged.",
             "properties": {
               "action": {
                 "description": "The mutation performed.",
@@ -35526,6 +35959,14 @@
                 "description": "Other items deleted alongside this one because they were structurally linked to it — currently a HOUSE's roof ridge (delete only, always 0 for move/set_position).",
                 "title": "Linked Items Deleted",
                 "type": "integer"
+              },
+              "moved_objects": {
+                "description": "Every object the call changed, with its centre before and after: the object addressed, the plants a moved bed carried, and every constraint partner the solver moved or resized (an EQUAL partner of a resize keeps its centre). The whole list is the ONE undo step. Empty when nothing changed.",
+                "items": {
+                  "$ref": "#/$defs/MovedObject"
+                },
+                "title": "Moved Objects",
+                "type": "array"
               },
               "new_parent_bed_id": {
                 "anyOf": [
@@ -35699,7 +36140,7 @@
               "action",
               "undo_description"
             ],
-            "title": "WriteResult",
+            "title": "EditWriteResult",
             "type": "object"
           }
         },
@@ -38111,7 +38552,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "Return live low-level geometry and constraints for one object.\n\n        This is the read side of the D2.6 escape hatches. Coordinates and\n        points use the same centimetre, CAD Y-up scene frame as every other\n        Agent API tool. Polygon/polyline vertices are the vertices' CURRENT\n        scene positions (after item rotation), not the pre-rotation points in\n        the raw ``.ogp`` serializer.\n\n        The result includes the object's centre, native dimensions/radius,\n        curve or leader data when applicable, vertex capabilities, and every\n        referencing constraint in deterministic order. If ``is_constrained`` is\n        true, geometry writes deliberately refuse rather than run the GUI's\n        multi-item live solver: inspect ``constraints`` and ask the user to\n        remove or edit them in the app.\n\n        Reads remain unauthenticated under the documented loopback model and\n        never mutate the plan.\n\n        Args:\n            item_id: Stable UUID of a top-level object.\n        ",
+          "description": "Return live low-level geometry and constraints for one object.\n\n        This is the read side of the D2.6 escape hatches. Coordinates and\n        points use the same centimetre, CAD Y-up scene frame as every other\n        Agent API tool. Polygon/polyline vertices are the vertices' CURRENT\n        scene positions (after item rotation), not the pre-rotation points in\n        the raw ``.ogp`` serializer.\n\n        The result includes the object's centre, native dimensions/radius,\n        curve or leader data when applicable, vertex capabilities, and every\n        referencing constraint in deterministic order. If ``is_constrained`` is\n        true, a geometry write follows the app's rules: the object is held where\n        it is asked to go and its constraint partners follow in the same undo\n        step, and what the app refuses (a locked object, a resize a DISTANCE\n        forbids, ...) is refused; the write tools' descriptions say which.\n\n        A member of a group (its id is in get_object(group, raw=True)'s\n        children) can be read too; its centre and points are in the scene frame.\n\n        Reads remain unauthenticated under the documented loopback model and\n        never mutate the plan.\n\n        Args:\n            item_id: Stable UUID of an object or of a member of a group.\n        ",
           "inputSchema": {
             "properties": {
               "item_id": {

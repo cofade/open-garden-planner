@@ -21,7 +21,9 @@
     "GuildMembershipCommand"
   ],
   "add_vertex": [
-    "AddVertexCommand"
+    "AddVertexCommand",
+    "CompoundCommand",
+    "ConstraintFollowCommand"
   ],
   "align_objects": [
     "AlignItemsCommand"
@@ -252,10 +254,13 @@
   "move_object": [
     "AlignItemsCommand",
     "CompoundCommand",
+    "ConstraintFollowCommand",
     "MoveItemsCommand",
     "SetParentBedCommand"
   ],
   "move_objects": [
+    "CompoundCommand",
+    "ConstraintFollowCommand",
     "MoveItemsCommand"
   ],
   "nearest_objects": [],
@@ -308,6 +313,8 @@
     "ResizeItemCommand"
   ],
   "rotate_object": [
+    "CompoundCommand",
+    "ConstraintFollowCommand",
     "RotateItemCommand"
   ],
   "save_custom_plant": [],
@@ -348,6 +355,8 @@
   ],
   "set_object_position": [
     "AlignItemsCommand",
+    "CompoundCommand",
+    "ConstraintFollowCommand",
     "MoveItemsCommand"
   ],
   "set_object_properties": [
@@ -384,6 +393,8 @@
     "SetTaskStatusCommand"
   ],
   "set_vertex": [
+    "CompoundCommand",
+    "ConstraintFollowCommand",
     "MoveVertexCommand"
   ],
   "site_extents": [],

@@ -281,7 +281,7 @@ class AgentHost:
         item_deltas: list[tuple[Any, Any]],
         item_id: str,
         tool_name: str,
-    ) -> None:
+    ) -> set[Any]:
         return objects.preflight_object_move(self.op_context, item_deltas, item_id, tool_name)
 
 

@@ -407,7 +407,7 @@ class GardenPlannerApp(QMainWindow):
         item_deltas: list[tuple[Any, Any]],
         item_id: str,
         tool_name: str,
-    ) -> None:
+    ) -> set[Any]:
         return self._agent_host._agent_preflight_object_move(item_deltas, item_id, tool_name)
 
     def _agent_apply_object_move(

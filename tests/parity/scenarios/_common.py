@@ -82,3 +82,72 @@ def polygon(h: Harness, bag: Bag, key: str = "poly") -> str:
         h, bag, key, object_type="GENERIC_POLYGON",
         points=[[100.0, 100.0], [300.0, 100.0], [300.0, 250.0], [100.0, 250.0]],
     )
+
+
+# --- #825: constrained objects and group members ----------------------------------
+
+
+def locked_rect(h: Harness, bag: Bag) -> None:
+    """A rectangle locked in place (a FIXED constraint), ``bag["rect"]``."""
+    rectangle(h, bag)
+    h.setup("lock_object_position", {"item_id": bag["rect"]})
+
+
+def locked_partner(h: Harness, bag: Bag) -> None:
+    """``constrained_pair`` with ``b`` locked: a move of ``a`` cannot keep the distance."""
+    constrained_pair(h, bag)
+    h.setup("lock_object_position", {"item_id": bag["b"]})
+
+
+def equal_pair(h: Harness, bag: Bag) -> None:
+    """Two rectangles of one width held EQUAL by their top edges (``a`` and ``b``)."""
+    rectangle(h, bag, "a", x=300.0, y=300.0)
+    rectangle(h, bag, "b", x=700.0, y=300.0)
+    h.setup("add_constraint", {
+        "constraint_type": "EQUAL", "a_item_id": bag["a"], "a_anchor_type": "EDGE_TOP",
+        "b_item_id": bag["b"], "b_anchor_type": "EDGE_TOP",
+    })
+
+
+def coincident_pair(h: Harness, bag: Bag) -> None:
+    """``a``'s corner 1 on ``b``'s corner 0: a turn of ``a`` carries ``b`` along."""
+    rectangle(h, bag, "a", x=300.0, y=300.0)
+    rectangle(h, bag, "b", x=700.0, y=300.0)
+    h.setup("add_constraint", {
+        "constraint_type": "COINCIDENT", "a_item_id": bag["a"], "a_anchor_type": "CORNER",
+        "a_anchor_index": 1, "b_item_id": bag["b"], "b_anchor_type": "CORNER",
+        "b_anchor_index": 0,
+    })
+
+
+def parallel_pair(h: Harness, bag: Bag) -> None:
+    """``a``'s top edge PARALLEL to ``b``'s: the rotation handle refuses to turn ``a``."""
+    rectangle(h, bag, "a", x=300.0, y=300.0)
+    rectangle(h, bag, "b", x=700.0, y=300.0)
+    h.setup("add_constraint", {
+        "constraint_type": "PARALLEL", "a_item_id": bag["a"], "a_anchor_type": "EDGE_TOP",
+        "b_item_id": bag["b"], "b_anchor_type": "EDGE_TOP",
+    })
+
+
+def held_polygon(h: Harness, bag: Bag) -> None:
+    """A polygon (``poly``) whose centre is held 600 cm from a rectangle (``rect``)."""
+    polygon(h, bag)
+    rectangle(h, bag, "rect", x=800.0, y=175.0)
+    hold_distance(h, bag["poly"], bag["rect"])
+
+
+def grouped_pair(h: Harness, bag: Bag) -> None:
+    """A table (``a``) and a bench plant (``bench``) grouped (``group``), the group turned
+    20 degrees: the members' own edits (the drill-down) happen in a turned frame."""
+    rectangle(h, bag, "a", x=300.0, y=300.0)
+    plant(h, bag, "bench", x=600.0, y=320.0)
+    grouped = h.setup("group_objects", {"item_ids": [bag["a"], bag["bench"]]})
+    bag["group"] = grouped["created_ids"][0]
+    h.setup("rotate_object", {"item_id": bag["group"], "angle": 20.0})
+
+
+def locked_group(h: Harness, bag: Bag) -> None:
+    """``grouped_pair`` with the group locked: a member may not move (FR-DRILL-02)."""
+    grouped_pair(h, bag)
+    h.setup("lock_object_position", {"item_id": bag["group"]})
