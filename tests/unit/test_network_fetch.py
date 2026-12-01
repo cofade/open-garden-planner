@@ -66,7 +66,7 @@ def _manager(**keys: str) -> PlantAPIManager:
     )
 
 
-def _search(manager: PlantAPIManager, query: str = "apple") -> dict[str, Any]:
+def _search(manager: PlantAPIManager, query: str = "zz-fake-834") -> dict[str, Any]:
     request = PlantSearchRequest(manager, query, 10, tuple(manager.configured_sources))
     return search_plants_online(request)
 
@@ -78,8 +78,9 @@ def test_the_search_names_the_one_database_that_answered(fake: FakeServices) -> 
     found = _search(_manager(trefle=FAKE_KEY, permapeople=FAKE_KEY))
     assert found["answered_by"] == "trefle"
     assert found["configured_sources"] == ["trefle", "permapeople"]
-    assert [m["plant_id"] for m in found["results"]] == ["101", "102"]
-    assert found["results"][0] == {
+    online = [m for m in found["results"] if m["source"] == "trefle"]
+    assert [m["plant_id"] for m in online] == ["101", "102"]
+    assert online[0] == {
         "source": "trefle", "plant_id": "101", "scientific_name": "Malus domestica",
         "common_name": "Apple", "family": "Rosaceae", "max_height_cm": 800.0,
         "max_spread_cm": 600.0,
@@ -233,9 +234,12 @@ def _run(fetch: Any, timeout_s: float = 5.0) -> Any:
     return anyio.run(body)
 
 
-def test_the_fetch_runs_off_the_calling_thread() -> None:
+def test_the_fetch_runs_on_a_daemon_thread_off_the_calling_one() -> None:
+    """A daemon: an abandoned request must never hold the app's exit."""
     caller = threading.get_ident()
-    assert _run(lambda _cancelled: threading.get_ident()) != caller
+    ident, daemon = _run(lambda _cancelled: (threading.get_ident(),
+                                             threading.current_thread().daemon))
+    assert ident != caller and daemon is True
 
 
 def test_a_fetch_that_outlasts_the_deadline_is_cancelled_and_reported() -> None:

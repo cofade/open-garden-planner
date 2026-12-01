@@ -4804,9 +4804,9 @@ screen-pixel bounding rect.
 fetches from the internet works in three phases: a `prepare_*` operation on the main thread
 (it validates and reads the keys from the settings, returning a request object of
 `services/network_fetch.py` that carries them), the fetch OFF the main thread under one
-deadline (`agent_api/network.fetch_off_main`: `anyio.fail_after` around
-`to_thread.run_sync(..., abandon_on_cancel=True)` and a cancel flag a multi-request fetch
-polls), then an apply operation on the main thread that checks the plan again and makes the
+deadline (`agent_api/network.fetch_off_main`: a DAEMON thread awaited under
+`anyio.fail_after`, so an abandoned request never holds the app's exit as anyio's own
+non-daemon workers would, and a cancel flag a multi-request fetch polls), then an apply operation on the main thread that checks the plan again and makes the
 one undo step. Never lengthen `MainThreadBridge`'s timeout to fit a request, and never read
 settings on the worker thread. The GUI runs the same three phases (the companion panel on a
 daemon thread polled by a `QTimer`, so the window stays usable). Every fetch failure is the

@@ -39,7 +39,10 @@ def _check_catalog(h: Harness, bag: Bag, result: Result) -> None:
 def _check_search(h: Harness, bag: Bag, result: Result) -> None:
     _no_leak(result)
     value = result.value()
-    assert value["answered_by"] == "trefle" and value["results"][0]["plant_id"] == "101"
+    # The user's custom plants come first; another test in this worker may have left
+    # some, so only the online hits are pinned.
+    online = [r["plant_id"] for r in value["results"] if r["source"] == "trefle"]
+    assert value["answered_by"] == "trefle" and online == ["101", "102"], value
 
 
 def _check_species(h: Harness, bag: Bag, result: Result) -> None:
@@ -72,7 +75,8 @@ SCENARIOS: dict[str, Scenario] = {
     ),
     "search_plants_online": Scenario(
         setup=_keys,
-        call={"query": "apple"},
+        # A query no custom plant matches: the fake Trefle answers any query.
+        call={"query": "zz-fake-834"},
         check=_check_search,
         refusals=(
             Refusal({"query": "apple"}, "No online plant database is configured",

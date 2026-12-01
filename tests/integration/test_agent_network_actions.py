@@ -20,6 +20,8 @@ from PyQt6.QtWidgets import QDialog, QMessageBox
 from open_garden_planner.app.application import GardenPlannerApp
 from open_garden_planner.app.settings import get_settings
 from open_garden_planner.core.object_types import ObjectType
+from open_garden_planner.services.plant_api.perenual_client import PerenualClient
+from open_garden_planner.services.plant_api.trefle_client import TrefleClient
 from open_garden_planner.ui.canvas.items import BackgroundImageItem, CircleItem
 from tests.agent_api_helpers import start_server
 from tests.integration.test_agent_api_writes import TOKEN
@@ -93,7 +95,9 @@ def _start(win: GardenPlannerApp, calls: list[tuple[str, dict[str, Any]]]) -> di
         finally:
             record["done"] = True
 
-    threading.Thread(target=drive, name="mcp-network-test-client").start()
+    # A daemon: a client whose server was stopped under it (the shutdown test) never
+    # returns, and must not hold the test process at exit.
+    threading.Thread(target=drive, name="mcp-network-test-client", daemon=True).start()
     return record
 
 
@@ -129,7 +133,7 @@ def test_the_catalog_and_the_online_search_over_mcp(
     assert not online[0]
     assert online[1]["answered_by"] == "trefle"
     assert online[1]["configured_sources"] == ["trefle", "permapeople"]
-    assert [r["plant_id"] for r in online[1]["results"]] == ["101", "102"]
+    assert [r["plant_id"] for r in online[1]["results"] if r["source"] == "trefle"] == ["101", "102"]
     assert empty[0] and "query must be a non-empty text" in empty[2]
     assert fake.calls == ["trefle.search:apple"]
 
@@ -143,35 +147,73 @@ def test_without_a_key_the_search_names_the_settings_page_not_a_key(
     assert fake.calls == []
 
 
+
+#: The real client methods, kept before any fake replaces them.
+_REAL = {
+    (cls.__name__, name): getattr(cls, name)
+    for cls in (TrefleClient, PerenualClient)
+    for name in ("search", "get_by_id")
+}
+
+
+@pytest.mark.parametrize("client", [TrefleClient, PerenualClient], ids=["trefle", "perenual"])
+@pytest.mark.parametrize("method", ["search", "get_by_id"])
 def test_a_failing_provider_reaches_the_agent_without_the_key(
-    window: GardenPlannerApp, qtbot: Any, fake: FakeServices,
-    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+    window: GardenPlannerApp, qtbot: Any, monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture, client: Any, method: str,
 ) -> None:
-    """The key is put where a real HTTP library puts it: in the failing request's URL."""
+    """The REAL client runs, and the fake is the HTTP layer below it: the request fails
+    with the key in its URL, as a ``requests`` error names it (Trefle sends ``token=``,
+    Perenual ``key=``). The key reaches no tool text, no result and no log line."""
     import requests
 
-    from open_garden_planner.services.plant_api.trefle_client import TrefleClient
+    monkeypatch.setattr(client, method, _REAL[(client.__name__, method)])
 
-    def fail(self: Any, query: str, limit: int = 10) -> Any:
-        try:
-            raise requests.HTTPError(
-                f"401 for url: https://trefle.io/api/v1/plants/search?token={self._api_token}")
-        except requests.RequestException as error:
-            # The client's own wrapping, with its redaction (the code under test).
-            from open_garden_planner.services.plant_api.base import (
-                PlantAPIError,
-                redact_secrets,
-            )
-            raise PlantAPIError(
-                f"Trefle API request failed: {redact_secrets(str(error), self._api_token)}"
-            ) from None
+    def fail(self: Any, url: str, **kwargs: Any) -> Any:
+        query = "&".join(f"{k}={v}" for k, v in (kwargs.get("params") or {}).items())
+        raise requests.HTTPError(f"401 Client Error: Unauthorized for url: {url}?{query}")
 
-    monkeypatch.setattr(TrefleClient, "search", fail)
-    configure_keys(trefle=True, permapeople=False)
+    monkeypatch.setattr(requests.Session, "get", fail)
+    source = "trefle" if client is TrefleClient else "perenual"
+    configure_keys(trefle=source == "trefle", perenual=source == "perenual",
+                   permapeople=False)
     caplog.set_level(logging.DEBUG)
-    [refused] = _call(window, qtbot, ("search_plants_online", {"query": "apple"}))
-    assert refused[0] and "Every configured plant database failed" in refused[2]
-    assert FAKE_KEY not in caplog.text
+    if method == "search":
+        [refused] = _call(window, qtbot, ("search_plants_online", {"query": "apple"}))
+        assert refused[0] and "Every configured plant database failed" in refused[2]
+    else:
+        plant = _plant(window)
+        [refused] = _call(window, qtbot, ("apply_online_species", {
+            "item_id": str(plant.item_id), "source": source, "plant_id": "101"}))
+        assert refused[0] and "did not return plant '101'" in refused[2]
+        assert "plant_species" not in plant.metadata
+    assert FAKE_KEY not in caplog.text, "the key reached a log line"
+
+
+def test_stopping_the_server_during_a_fetch_returns_promptly_and_applies_nothing(
+    window: GardenPlannerApp, qtbot: Any, fake: FakeServices
+) -> None:
+    """Closing the app with a request in flight: the stop does not wait for the
+    provider, and the answer that arrives afterwards is dropped."""
+    import time
+
+    plant = _plant(window)
+    fake.gate = threading.Event()
+    record = _start(window, [("apply_online_species", {
+        "item_id": str(plant.item_id), "source": "trefle", "plant_id": "101"})])
+    try:
+        qtbot.waitUntil(lambda: "trefle.get:101" in fake.calls, timeout=20000)
+        window._agent_server = record["server"]  # the app's own stop path
+        started = time.monotonic()
+        window._stop_agent_api()
+        assert time.monotonic() - started < 15.0, "the stop waited for the provider"
+    finally:
+        fake.gate.set()
+    # The client's call never gets an answer (its server is gone); the held fetch ends
+    # now, and nothing may apply its answer.
+    qtbot.wait(500)
+    assert window.canvas_view.command_manager.undo_depth == 0
+    assert "plant_species" not in plant.metadata
 
 
 # ------------------------------------------------------------------ species
@@ -280,7 +322,6 @@ def test_the_window_stays_responsive_during_a_companion_fetch(
         assert panel._fetch_outcome is not None, "the fetch is running"
         assert not panel._fetch_permapeople_btn.isEnabled()
         qtbot.waitUntil(lambda: len(ticks) >= 5, timeout=5000)  # events while it runs
-        assert "permapeople.companions:pp-7" not in fake.calls or not fake.gate.is_set()
     finally:
         fake.gate.set()
         timer.stop()

@@ -978,13 +978,15 @@ plus the offline catalog search the same dialog starts with (FR-AGENT-59 to 62).
 
 - **Three phases.** A network action is a `prepare_*` operation on the main thread (it
   validates, reads the keys from the settings and returns a request object of
-  `services/network_fetch.py`), the fetch in a worker thread, and an apply operation on the
+  `services/network_fetch.py`), the fetch in a daemon thread, and an apply operation on the
   main thread. The tool handler calls both operations through `providers.call` (G4 sees both
   names) and runs the fetch with `agent_api/network.fetch_off_main`: one overall deadline
   (60 s for the plant databases, 120 s for a satellite mosaic of up to nine requests), and a
   cancel flag set on a timeout or a cancelled call (the server stopping) that the satellite
-  fetch polls between tiles (`fetch_bbox`'s `cancel_check`). The abandoned worker's answer is
-  dropped; nothing is applied after a call has ended. `MainThreadBridge`'s timeout is not
+  fetch polls between tiles (`fetch_bbox`'s `cancel_check`). The abandoned thread's answer is
+  dropped; nothing is applied after a call has ended. The thread is a daemon of its own, not
+  anyio's worker pool (whose threads are not daemons), so a request still running when the app
+  closes never holds the exit; stopping the server with a fetch in flight is tested. `MainThreadBridge`'s timeout is not
   lengthened: no request ever runs on the main thread. The apply operation checks again what
   it changes (the plant may be gone), so a plan edited during the fetch is refused cleanly.
 - **The prepare operations are `effect="network"`, `not_undoable`.** The harness requires one
