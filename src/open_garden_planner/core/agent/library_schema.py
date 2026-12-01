@@ -34,7 +34,8 @@ class LibraryWriteResult(BaseModel):
     plant_id: str | None = Field(
         default=None,
         description="The custom plant the call added or changed, if any. It is also the "
-        "plant's species key for the species tools.",
+        "plant's species key for add_plant_list_entry, set_favorite and insert_guild "
+        "(set_species assigns bundled species only).",
     )
     template_id: str | None = Field(
         default=None, description="The guild template the call saved, if any."
@@ -133,7 +134,10 @@ class SeedPacketListView(BaseModel):
 class CustomPlantView(BaseModel):
     """One custom plant: its id and every species field."""
 
-    plant_id: str = Field(description="Stable id; also the plant's species key.")
+    plant_id: str = Field(
+        description="Stable id; also the plant's species key for add_plant_list_entry, "
+        "set_favorite and insert_guild."
+    )
     species: dict[str, Any] = Field(
         description="Every species field with its stored value (the same names "
         "save_custom_plant takes, plus data_source, source_id, image_url, thumbnail_url, "

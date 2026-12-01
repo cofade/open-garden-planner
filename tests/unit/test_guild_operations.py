@@ -358,3 +358,21 @@ def test_a_template_that_is_not_a_dict_is_refused(ctx: OpContext, libs: Librarie
     for bad in (None, [], "x", 5):
         with pytest.raises(OperationRefused):
             ops.save_guild_template(ctx, template=bad)  # type: ignore[arg-type]
+
+
+def test_a_template_file_error_never_names_a_folder_on_disk(
+    ctx: OpContext, libs: Libraries, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (libs.guilds.user_dir / "locked.json").write_text("{}", encoding="utf-8")
+    real_read_text = Path.read_text
+
+    def unreadable(self: Path, *args: Any, **kwargs: Any) -> str:
+        if self.name == "locked.json":
+            raise PermissionError(13, "Permission denied", str(self))
+        return real_read_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", unreadable)
+    listed = ops.list_guild_templates(ctx)
+    [error] = listed["errors"]
+    assert error["file"] == "locked.json" and "Permission denied" in error["reason"]
+    assert str(libs.root) not in json.dumps(listed)

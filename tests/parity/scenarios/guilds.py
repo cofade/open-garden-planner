@@ -128,7 +128,7 @@ SCENARIOS: dict[str, Scenario] = {
         check=_check_saved,
         refusals=(
             Refusal({**_template(), "template_id": APPLE}, "is a bundled template"),
-            Refusal({**_template(), "replace_existing": False}, "already exists",
+            Refusal({**_template(), "replace_existing": False}, "A template with the id",
                     setup=_own_template),
             Refusal({**_template(), "centre": "no such species", "replace_existing": True},
                     "not in the catalogue"),
@@ -174,7 +174,7 @@ SCENARIOS: dict[str, Scenario] = {
             Refusal(lambda bag: {"item_id": bag["plant"], "guild_id": bag["guild"], "role": "flying"},
                     "is not a plant function", setup=_guild_and_plant),
             Refusal(lambda bag: {"item_id": bag["rect"], "guild_id": bag["guild"], "role": "dye"},
-                    "Only plants", setup=lambda h, bag: (_guild(h, bag), rectangle(h, bag))),
+                    "belong to guilds", setup=lambda h, bag: (_guild(h, bag), rectangle(h, bag))),
             Refusal(lambda bag: {"item_id": bag["plant"], "guild_id": bag["guild"], "role": "dye"},
                     "already has that role", setup=_member_of_a_guild),
         ),

@@ -209,8 +209,9 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             NOT an undo step: templates are an app-wide library kept in the app's data
             folder, outside the plan; undo does not reverse the call. There is no tool
             that deletes a template (the app has no delete either). A template you save
-            shows in list_guild_templates and in the Insert guild dialog at once. Plans
-            that already hold a guild keep their own copy of its template.
+            shows in list_guild_templates at once, and in the Insert guild dialog the
+            next time it opens or its Reload button is pressed. Plans that already hold a
+            guild keep their own copy of its template.
 
             `centre` is a species key from the catalogue (garden://species or a custom
             plant's id) or 'function:<function>'. Each role needs a `function` (a plant

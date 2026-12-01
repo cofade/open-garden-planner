@@ -1016,8 +1016,11 @@ custom plants, the guild templates and the guilds in the plan. Decisions:
   maximum; an unknown enum key). The photo of a seed packet is never writable by a tool: it is a
   file the app attaches.
 - **A write the store hides.** `PlantLibrary._save` swallows an `OSError`, so `save_custom_plant`
-  and `delete_custom_plant` read the file back (`PlantLibrary.stored_record`, a reader) and refuse
-  and roll the memory back when it differs. `SeedInventoryStore.save` raises, so the seed
+  and `delete_custom_plant` read the file back (`PlantLibrary.stored_record`, a reader), compare
+  it as JSON (a tuple in the record must not look like a lost write) and refuse and roll the
+  memory back when it differs. A record that cannot be written as JSON is refused before the
+  library is touched, because its writer opens the file for writing first and would leave it
+  truncated. `SeedInventoryStore.save` raises, so the seed
   operations catch it, restore the packet and refuse; `import_plant_list` removes a list the store
   inserted before its write failed.
 - **`list_plant_lists` is its own operation.** `get_plant_lists` stays what it was (the resource's
@@ -1048,6 +1051,16 @@ custom plants, the guild templates and the guilds in the plan. Decisions:
 - **Tests never touch the user's data.** `tests/library_helpers.py` builds the four stores under
   `tmp_path` and swaps the singletons (`isolate_app_libraries`); the parity harness does so before
   it builds its app. The data folder redirect of `tests/conftest.py` still stands underneath.
+- **No disk path in a result.** A refusal or a read never carries a folder: the import names only
+  the exception class of an `OSError`, and a template file that failed to load has the template
+  folders replaced by `<templates>`. Tests plant an error that contains a path.
+- **Limits.** Text fields take up to 2000 characters (100000 for notes and descriptions), a guard
+  against a runaway agent that no field a person types in reaches; the GUI logs a refusal, so the
+  limits are far above what a dialog can produce.
+- **A custom plant as a species key.** Its id works for `add_plant_list_entry`, `set_favorite` and
+  `insert_guild` (as a template's suggested species, a `selections` value or the centre);
+  `set_species` assigns bundled species only and refuses it. The app's "Load Custom Plant" button
+  therefore has no agent route, and the tool descriptions say so (a test pins each claim).
 - **Not done, on purpose.** `ProjectManager.seed_inventory` (a plan copy nothing writes, which
   `ShoppingListService` reads) is untouched, as the issue asks; the operations use the app-wide
   store the tab shows. The oddity is for the owner to decide.

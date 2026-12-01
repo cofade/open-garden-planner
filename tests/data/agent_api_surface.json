@@ -3316,7 +3316,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "List every custom plant of the library with its id and fields (#822).\n\n        Custom plants are the species the user created or customised; they are shared\n        by every plan and are not part of the open plan. `plant_id` is also the\n        species key of the plant (set_species and add_plant_list_entry take it). The\n        garden://species resource lists the bundled species only.\n\n        Read-only; no token required.\n        ",
+          "description": "List every custom plant of the library with its id and fields (#822).\n\n        Custom plants are the species the user created or customised; they are shared\n        by every plan and are not part of the open plan. `plant_id` is also the\n        species key of the plant: add_plant_list_entry, set_favorite and insert_guild\n        take it as a species key; set_species does not (it assigns bundled species\n        only). The garden://species resource lists the bundled species only.\n\n        Read-only; no token required.\n        ",
           "inputSchema": {
             "properties": {},
             "title": "list_custom_plantsArguments",
@@ -3329,7 +3329,7 @@
                 "description": "One custom plant: its id and every species field.",
                 "properties": {
                   "plant_id": {
-                    "description": "Stable id; also the plant's species key.",
+                    "description": "Stable id; also the plant's species key for add_plant_list_entry, set_favorite and insert_guild.",
                     "title": "Plant Id",
                     "type": "string"
                   },
@@ -8933,7 +8933,7 @@
                   }
                 ],
                 "default": null,
-                "description": "The custom plant the call added or changed, if any. It is also the plant's species key for the species tools.",
+                "description": "The custom plant the call added or changed, if any. It is also the plant's species key for add_plant_list_entry, set_favorite and insert_guild (set_species assigns bundled species only).",
                 "title": "Plant Id"
               },
               "template_id": {
@@ -12339,7 +12339,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Create an empty plant list (#822).\n\n            NOT an undo step: plant lists are an app-wide library kept outside the plan,\n            so undo does not reverse this call; delete_plant_list does. The list shows\n            in the Plant Lists panel at once and is saved in the app's data folder.\n            Two lists may share a name; each call makes a new list.\n\n            Refused when name is empty or blank.\n\n            This is a write tool and requires the Agent API token.\n\n            Args:\n                name: The list's name (up to 200 characters).\n                description: Optional free text.\n            ",
+          "description": "Create an empty plant list (#822).\n\n            NOT an undo step: plant lists are an app-wide library kept outside the plan,\n            so undo does not reverse this call; delete_plant_list does. The list shows\n            in the Plant Lists panel at once and is saved in the app's data folder.\n            Two lists may share a name; each call makes a new list.\n\n            Refused when name is empty or blank.\n\n            This is a write tool and requires the Agent API token.\n\n            Args:\n                name: The list's name (up to 2000 characters).\n                description: Optional free text.\n            ",
           "inputSchema": {
             "properties": {
               "description": {
@@ -12422,7 +12422,7 @@
                   }
                 ],
                 "default": null,
-                "description": "The custom plant the call added or changed, if any. It is also the plant's species key for the species tools.",
+                "description": "The custom plant the call added or changed, if any. It is also the plant's species key for add_plant_list_entry, set_favorite and insert_guild (set_species assigns bundled species only).",
                 "title": "Plant Id"
               },
               "template_id": {
@@ -12787,7 +12787,7 @@
                   }
                 ],
                 "default": null,
-                "description": "The custom plant the call added or changed, if any. It is also the plant's species key for the species tools.",
+                "description": "The custom plant the call added or changed, if any. It is also the plant's species key for add_plant_list_entry, set_favorite and insert_guild (set_species assigns bundled species only).",
                 "title": "Plant Id"
               },
               "template_id": {
@@ -13929,7 +13929,7 @@
                   }
                 ],
                 "default": null,
-                "description": "The custom plant the call added or changed, if any. It is also the plant's species key for the species tools.",
+                "description": "The custom plant the call added or changed, if any. It is also the plant's species key for add_plant_list_entry, set_favorite and insert_guild (set_species assigns bundled species only).",
                 "title": "Plant Id"
               },
               "template_id": {
@@ -14044,7 +14044,7 @@
                   }
                 ],
                 "default": null,
-                "description": "The custom plant the call added or changed, if any. It is also the plant's species key for the species tools.",
+                "description": "The custom plant the call added or changed, if any. It is also the plant's species key for add_plant_list_entry, set_favorite and insert_guild (set_species assigns bundled species only).",
                 "title": "Plant Id"
               },
               "template_id": {
@@ -19155,7 +19155,7 @@
                   }
                 ],
                 "default": null,
-                "description": "The custom plant the call added or changed, if any. It is also the plant's species key for the species tools.",
+                "description": "The custom plant the call added or changed, if any. It is also the plant's species key for add_plant_list_entry, set_favorite and insert_guild (set_species assigns bundled species only).",
                 "title": "Plant Id"
               },
               "template_id": {
@@ -19622,7 +19622,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "List every custom plant of the library with its id and fields (#822).\n\n        Custom plants are the species the user created or customised; they are shared\n        by every plan and are not part of the open plan. `plant_id` is also the\n        species key of the plant (set_species and add_plant_list_entry take it). The\n        garden://species resource lists the bundled species only.\n\n        Read-only; no token required.\n        ",
+          "description": "List every custom plant of the library with its id and fields (#822).\n\n        Custom plants are the species the user created or customised; they are shared\n        by every plan and are not part of the open plan. `plant_id` is also the\n        species key of the plant: add_plant_list_entry, set_favorite and insert_guild\n        take it as a species key; set_species does not (it assigns bundled species\n        only). The garden://species resource lists the bundled species only.\n\n        Read-only; no token required.\n        ",
           "inputSchema": {
             "properties": {},
             "title": "list_custom_plantsArguments",
@@ -19635,7 +19635,7 @@
                 "description": "One custom plant: its id and every species field.",
                 "properties": {
                   "plant_id": {
-                    "description": "Stable id; also the plant's species key.",
+                    "description": "Stable id; also the plant's species key for add_plant_list_entry, set_favorite and insert_guild.",
                     "title": "Plant Id",
                     "type": "string"
                   },
@@ -25278,7 +25278,7 @@
                   }
                 ],
                 "default": null,
-                "description": "The custom plant the call added or changed, if any. It is also the plant's species key for the species tools.",
+                "description": "The custom plant the call added or changed, if any. It is also the plant's species key for add_plant_list_entry, set_favorite and insert_guild (set_species assigns bundled species only).",
                 "title": "Plant Id"
               },
               "template_id": {
@@ -25630,7 +25630,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Rename a plant list (#822).\n\n            NOT an undo step (an app-wide library, outside the plan): rename it back to\n            reverse it.\n\n            Refused when list_id is not a list (see list_plant_lists); it is the\n            reserved favourites list, which cannot be renamed; name is empty; or the\n            list already has that name.\n\n            This is a write tool and requires the Agent API token.\n\n            Args:\n                list_id: A list id from list_plant_lists.\n                name: The new name (up to 200 characters).\n            ",
+          "description": "Rename a plant list (#822).\n\n            NOT an undo step (an app-wide library, outside the plan): rename it back to\n            reverse it.\n\n            Refused when list_id is not a list (see list_plant_lists); it is the\n            reserved favourites list, which cannot be renamed; name is empty; or the\n            list already has that name.\n\n            This is a write tool and requires the Agent API token.\n\n            Args:\n                list_id: A list id from list_plant_lists.\n                name: The new name (up to 2000 characters).\n            ",
           "inputSchema": {
             "properties": {
               "list_id": {
@@ -25713,7 +25713,7 @@
                   }
                 ],
                 "default": null,
-                "description": "The custom plant the call added or changed, if any. It is also the plant's species key for the species tools.",
+                "description": "The custom plant the call added or changed, if any. It is also the plant's species key for add_plant_list_entry, set_favorite and insert_guild (set_species assigns bundled species only).",
                 "title": "Plant Id"
               },
               "template_id": {
@@ -27458,7 +27458,7 @@
                   }
                 ],
                 "default": null,
-                "description": "The custom plant the call added or changed, if any. It is also the plant's species key for the species tools.",
+                "description": "The custom plant the call added or changed, if any. It is also the plant's species key for add_plant_list_entry, set_favorite and insert_guild (set_species assigns bundled species only).",
                 "title": "Plant Id"
               },
               "template_id": {
@@ -27495,7 +27495,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Save a guild template of your own (#822).\n\n            NOT an undo step: templates are an app-wide library kept in the app's data\n            folder, outside the plan; undo does not reverse the call. There is no tool\n            that deletes a template (the app has no delete either). A template you save\n            shows in list_guild_templates and in the Insert guild dialog at once. Plans\n            that already hold a guild keep their own copy of its template.\n\n            `centre` is a species key from the catalogue (garden://species or a custom\n            plant's id) or 'function:<function>'. Each role needs a `function` (a plant\n            function key), `count_min` (a whole number from 1; a guild may place at most\n            200 plants including the centre), `ring_radius_cm` (centimetres from the\n            centre, or the text 'canopy_edge') and `suggested_species` (at least one\n            catalogue species key that records that function; the first is the default).\n            One role per function.\n\n            Refused, leaving the library untouched, when template_id is the id of a\n            BUNDLED template (use a new id) or of one of yours and replace_existing is not\n            true; the template is not valid (a bad id, an unknown function, a repeated\n            function, a non-positive count or radius); the centre or a suggested species is\n            not in the catalogue or lacks the function its role needs; or a role has no\n            suggested species.\n\n            This is a write tool and requires the Agent API token.\n\n            Args:\n                template_id: Letters, numbers, dots, underscores or hyphens (up to 100).\n                name: English name.\n                centre: Centre species key, or 'function:<function>'.\n                roles: The roles around the centre.\n                license: Licence of the template text, e.g. 'CC-BY-SA-4.0'.\n                attribution: Who made the template.\n                version: Template version, 1 or more.\n                description: English description.\n                sources: Source references.\n                name_de: German name, or ''.\n                description_de: German description, or ''.\n                replace_existing: True to overwrite your own template with this id.\n            ",
+          "description": "Save a guild template of your own (#822).\n\n            NOT an undo step: templates are an app-wide library kept in the app's data\n            folder, outside the plan; undo does not reverse the call. There is no tool\n            that deletes a template (the app has no delete either). A template you save\n            shows in list_guild_templates at once, and in the Insert guild dialog the\n            next time it opens or its Reload button is pressed. Plans that already hold a\n            guild keep their own copy of its template.\n\n            `centre` is a species key from the catalogue (garden://species or a custom\n            plant's id) or 'function:<function>'. Each role needs a `function` (a plant\n            function key), `count_min` (a whole number from 1; a guild may place at most\n            200 plants including the centre), `ring_radius_cm` (centimetres from the\n            centre, or the text 'canopy_edge') and `suggested_species` (at least one\n            catalogue species key that records that function; the first is the default).\n            One role per function.\n\n            Refused, leaving the library untouched, when template_id is the id of a\n            BUNDLED template (use a new id) or of one of yours and replace_existing is not\n            true; the template is not valid (a bad id, an unknown function, a repeated\n            function, a non-positive count or radius); the centre or a suggested species is\n            not in the catalogue or lacks the function its role needs; or a role has no\n            suggested species.\n\n            This is a write tool and requires the Agent API token.\n\n            Args:\n                template_id: Letters, numbers, dots, underscores or hyphens (up to 100).\n                name: English name.\n                centre: Centre species key, or 'function:<function>'.\n                roles: The roles around the centre.\n                license: Licence of the template text, e.g. 'CC-BY-SA-4.0'.\n                attribution: Who made the template.\n                version: Template version, 1 or more.\n                description: English description.\n                sources: Source references.\n                name_de: German name, or ''.\n                description_de: German description, or ''.\n                replace_existing: True to overwrite your own template with this id.\n            ",
           "inputSchema": {
             "$defs": {
               "GuildRoleView": {
@@ -27686,7 +27686,7 @@
                   }
                 ],
                 "default": null,
-                "description": "The custom plant the call added or changed, if any. It is also the plant's species key for the species tools.",
+                "description": "The custom plant the call added or changed, if any. It is also the plant's species key for add_plant_list_entry, set_favorite and insert_guild (set_species assigns bundled species only).",
                 "title": "Plant Id"
               },
               "template_id": {
@@ -28142,7 +28142,7 @@
                   }
                 ],
                 "default": null,
-                "description": "The custom plant the call added or changed, if any. It is also the plant's species key for the species tools.",
+                "description": "The custom plant the call added or changed, if any. It is also the plant's species key for add_plant_list_entry, set_favorite and insert_guild (set_species assigns bundled species only).",
                 "title": "Plant Id"
               },
               "template_id": {
@@ -28820,7 +28820,7 @@
                   }
                 ],
                 "default": null,
-                "description": "The custom plant the call added or changed, if any. It is also the plant's species key for the species tools.",
+                "description": "The custom plant the call added or changed, if any. It is also the plant's species key for add_plant_list_entry, set_favorite and insert_guild (set_species assigns bundled species only).",
                 "title": "Plant Id"
               },
               "template_id": {
@@ -32709,7 +32709,7 @@
                   }
                 ],
                 "default": null,
-                "description": "The custom plant the call added or changed, if any. It is also the plant's species key for the species tools.",
+                "description": "The custom plant the call added or changed, if any. It is also the plant's species key for add_plant_list_entry, set_favorite and insert_guild (set_species assigns bundled species only).",
                 "title": "Plant Id"
               },
               "template_id": {
@@ -36057,7 +36057,7 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
-          "description": "List every custom plant of the library with its id and fields (#822).\n\n        Custom plants are the species the user created or customised; they are shared\n        by every plan and are not part of the open plan. `plant_id` is also the\n        species key of the plant (set_species and add_plant_list_entry take it). The\n        garden://species resource lists the bundled species only.\n\n        Read-only; no token required.\n        ",
+          "description": "List every custom plant of the library with its id and fields (#822).\n\n        Custom plants are the species the user created or customised; they are shared\n        by every plan and are not part of the open plan. `plant_id` is also the\n        species key of the plant: add_plant_list_entry, set_favorite and insert_guild\n        take it as a species key; set_species does not (it assigns bundled species\n        only). The garden://species resource lists the bundled species only.\n\n        Read-only; no token required.\n        ",
           "inputSchema": {
             "properties": {},
             "title": "list_custom_plantsArguments",
@@ -36070,7 +36070,7 @@
                 "description": "One custom plant: its id and every species field.",
                 "properties": {
                   "plant_id": {
-                    "description": "Stable id; also the plant's species key.",
+                    "description": "Stable id; also the plant's species key for add_plant_list_entry, set_favorite and insert_guild.",
                     "title": "Plant Id",
                     "type": "string"
                   },

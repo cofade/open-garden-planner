@@ -45,8 +45,9 @@ class Libraries:
             "plants": {pid: plant.to_dict() for pid, plant in self.plants.get_all_plants()},
             "guilds": sorted(self.guilds.user_paths),
             "files": {
-                path.name: path.read_bytes()
-                for path in sorted(self.root.rglob("*.json"))
+                f"{path.parent.name}/{path.name}": path.read_bytes()
+                for folder in (self.root, self.root / "guilds")
+                for path in sorted(folder.glob("*.json"))
             },
         }
 

@@ -87,8 +87,9 @@ def register(r: Registrar, providers: AgentProviders) -> None:
 
         Custom plants are the species the user created or customised; they are shared
         by every plan and are not part of the open plan. `plant_id` is also the
-        species key of the plant (set_species and add_plant_list_entry take it). The
-        garden://species resource lists the bundled species only.
+        species key of the plant: add_plant_list_entry, set_favorite and insert_guild
+        take it as a species key; set_species does not (it assigns bundled species
+        only). The garden://species resource lists the bundled species only.
 
         Read-only; no token required.
         """
@@ -113,7 +114,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             This is a write tool and requires the Agent API token.
 
             Args:
-                name: The list's name (up to 200 characters).
+                name: The list's name (up to 2000 characters).
                 description: Optional free text.
             """
             result = await anyio.to_thread.run_sync(
@@ -137,7 +138,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
 
             Args:
                 list_id: A list id from list_plant_lists.
-                name: The new name (up to 200 characters).
+                name: The new name (up to 2000 characters).
             """
             result = await anyio.to_thread.run_sync(
                 lambda: providers.call("rename_plant_list", list_id=list_id, name=name)

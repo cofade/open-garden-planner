@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import math
 from copy import deepcopy
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
@@ -57,6 +58,15 @@ def _refusal(error: GuildValidationError) -> OperationRefused:
     return OperationRefused(error.code, f"{error}. {hint}")
 
 
+def _without_paths(text: str, library: Any) -> str:
+    """``text`` with the template folders taken out (a loader's OSError names them)."""
+    for folder in (library.user_dir, library.bundled_dir):
+        text = text.replace(str(folder), "<templates>").replace(
+            Path(folder).as_posix(), "<templates>"
+        )
+    return text
+
+
 # -- templates -------------------------------------------------------------------------
 
 
@@ -76,7 +86,10 @@ def list_guild_templates(ctx: OpContext) -> dict[str, Any]:
         )
     return {
         "templates": templates,
-        "errors": [{"file": name, "reason": reason} for name, reason in library.errors],
+        "errors": [
+            {"file": name, "reason": _without_paths(reason, library)}
+            for name, reason in library.errors
+        ],
     }
 
 
@@ -199,7 +212,10 @@ def list_guilds(ctx: OpContext) -> dict[str, Any]:
                     "item_id": member_id,
                     "top_level_id": _top_level_id(item),
                     "role": item.metadata["guild"]["role"],
-                    "species_key": species_key(species) if isinstance(species, dict) else "",
+                    "species_key": species_key(
+                        {k: str(species.get(k) or "") for k in ("source_id", "scientific_name",
+                                                                "common_name")}
+                    ) if isinstance(species, dict) else "",
                     "name": getattr(item, "name", "") or "",
                 }
             )

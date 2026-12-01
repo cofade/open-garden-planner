@@ -22,6 +22,8 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import datetime
+import json
+import uuid
 from typing import TYPE_CHECKING, Any
 
 from open_garden_planner.core.operations import OperationRefused, operation
@@ -52,8 +54,8 @@ APP_DATA_REASON = (
 
 #: The most characters of free text one field takes. A guard against a runaway agent, far
 #: above anything a person types.
-MAX_NAME = 200
-MAX_TEXT = 5000
+MAX_NAME = 2000
+MAX_TEXT = 100_000
 #: The longest plant list JSON ``import_plant_list`` reads (characters).
 MAX_IMPORT_CHARS = 5_000_000
 
@@ -505,11 +507,14 @@ def import_plant_list(ctx: OpContext, *, json_text: str) -> dict[str, Any]:
         for added in [pl for pl in store.all_lists() if pl.id not in before]:
             with contextlib.suppress(Exception):
                 store.delete_list(added.id)
+        # An OSError carries a path on disk in its text; any other failure is the text's own.
+        reason = type(exc).__name__ if isinstance(exc, OSError) else (
+            f"{type(exc).__name__}: {str(exc)[:160]}"
+        )
         raise OperationRefused(
             "invalid_import",
-            "The text is not a plant list the app can import "
-            f"({type(exc).__name__}: {str(exc)[:160]}). Pass the json_text that "
-            "export_plant_list returned.",
+            f"The text is not a plant list the app can import ({reason}). Pass the "
+            "json_text that export_plant_list returned.",
         ) from None
     return {
         "action": "import_plant_list",
@@ -527,7 +532,7 @@ SEED_TEXT_FIELDS = {
     "variety": MAX_NAME,
     "manufacturer": MAX_NAME,
     "batch_number": MAX_NAME,
-    "pre_treatment": 1000,
+    "pre_treatment": MAX_NAME,
     "notes": MAX_TEXT,
 }
 SEED_NULLABLE = (
@@ -966,20 +971,40 @@ def save_custom_plant(
         plant = PlantSpeciesData.from_dict(merged)
     except Exception as exc:  # defensive: every field was checked above
         raise OperationRefused("invalid_value", f"The species data is not valid: {exc}") from None
-    if existing is None:
-        new_id = library.add_plant(plant)
-    else:
-        assert plant_id is not None
-        new_id = plant_id
-        library.update_plant(plant_id, plant)
-    stored = library.get_plant(new_id)
-    on_disk = library.stored_record(new_id)
-    if stored is None or on_disk != stored.to_dict():
-        # The library swallows a failed write; put the memory back as it was.
+    try:
+        json.dumps(plant.to_dict())
+    except (TypeError, ValueError):
+        # Checked before the library is touched: its writer opens the file for writing first,
+        # so a record that fails halfway would leave a truncated file behind.
+        raise OperationRefused(
+            "invalid_value", "The species data cannot be stored as JSON; check raw_data."
+        ) from None
+    if existing is None and not plant.source_id:
+        plant.source_id = str(uuid.uuid4())  # the id add_plant would give it, known up front
+    # A trusted save may carry a provider id that is already a custom plant: that entry is
+    # what a rollback must put back, not delete.
+    prior = existing or (library.get_plant(plant.source_id) if plant.source_id else None)
+    new_id = plant_id or plant.source_id
+    try:
         if existing is None:
+            new_id = library.add_plant(plant)
+        else:
+            assert plant_id is not None
+            library.update_plant(plant_id, plant)
+        stored = library.get_plant(new_id)
+        # What the file holds is compared as JSON: a tuple or an int-valued float in the
+        # record must not make an honest write look lost.
+        wanted = json.loads(json.dumps(stored.to_dict())) if stored is not None else None
+        lost = stored is None or library.stored_record(new_id) != wanted
+    except Exception:
+        # An OSError the library swallowed shows as ``lost`` above; a record that cannot be
+        # written as JSON raises here, and is just as unsaved.
+        lost = True
+    if lost:
+        if prior is not None:
+            library.add_plant(prior)
+        elif new_id:
             library.remove_plant(new_id)
-        elif plant_id is not None:
-            library.update_plant(plant_id, existing)
         raise OperationRefused(
             "save_failed",
             "The custom plant could not be written to disk; nothing was changed.",

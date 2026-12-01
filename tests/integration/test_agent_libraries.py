@@ -475,3 +475,36 @@ def test_a_repeat_of_every_idempotent_library_tool_changes_nothing_more(
             del repeat
 
     _run(app, body, qtbot)
+
+
+def test_a_custom_plant_is_a_species_key_for_lists_favourites_and_guilds_but_not_set_species(
+    app: GardenPlannerApp, libs: Libraries, qtbot: Any
+) -> None:
+    """What the tool descriptions say about where a custom plant id works."""
+    seen: dict[str, Any] = {}
+
+    async def body(session: Any) -> None:
+        plant_id = (await _ok(session, "save_custom_plant", {
+            "common_name": "Probe fern", "scientific_name": "Probeus fernus",
+            "functions": ["nitrogen_fixer"], "max_height_cm": 80, "max_spread_cm": 60}))["plant_id"]
+        listed = (await _ok(session, "create_plant_list", {"name": "Ferns"}))["list_id"]
+        await _ok(session, "add_plant_list_entry", {"list_id": listed, "species_key": plant_id})
+        await _ok(session, "set_favorite", {"species_key": plant_id, "favorite": True})
+        tree = (await _ok(session, "create_object", {
+            "object_type": "PERENNIAL", "x": 500.0, "y": 500.0, "radius": 20.0,
+            "species": "Tomato"}))["item_id"]
+        await _refused(session, "set_species", {
+            "item_id": tree, "species": plant_id, "apply_database_size": True},
+            "in the bundled database")
+        made = await _ok(session, "insert_guild", {
+            "template_id": "apple-guild", "name": "Ferns", "x": 1500.0, "y": 1500.0,
+            "selections": {"nitrogen_fixer": plant_id}})
+        seen["members"] = made["item_ids"]
+        seen["id"] = plant_id
+
+    _run(app, body, qtbot)
+    from open_garden_planner.ui.operations.guilds import list_guilds
+
+    guild = list_guilds(app._agent_host.op_context)["guilds"][0]
+    assert seen["id"] in {m["species_key"] for m in guild["members"]}
+    assert libs.plant_lists.is_favorite(seen["id"])

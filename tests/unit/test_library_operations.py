@@ -303,7 +303,7 @@ def test_a_save_keeps_the_photo_the_date_and_the_species_link(ctx: OpContext, li
         ({"species_name": "A", "cold_stratification": "yes"}, "not_a_boolean"),
         ({"species_name": "A", "photo_path": "x.png"}, "unknown_field"),
         ({"species_name": "A", "id": "x"}, "unknown_field"),
-        ({"species_name": "A", "notes": "n" * 6000}, "too_long"),
+        ({"species_name": "A", "notes": "n" * 100_001}, "too_long"),
         ({"species_name": None}, "invalid_value"),
     ],
 )
@@ -468,3 +468,63 @@ def test_deleting_a_custom_plant_leaves_a_placed_plants_data_alone(
     ops.delete_custom_plant(ctx, plant_id=plant_id)
     assert item.metadata["plant_species"]["common_name"] == "Placed"
     assert item.metadata["plant_species"]["source_id"] == plant_id
+
+
+def test_a_record_that_json_changes_is_not_mistaken_for_a_lost_write(
+    ctx: OpContext, libs: Libraries
+) -> None:
+    """to_dict() may hold a tuple; the file holds a list. The read-back compares as JSON."""
+    made = ops.save_custom_plant(
+        ctx, fields={"common_name": "Tuple", "raw_data": {"pair": (1, 2)}}, trusted=True)
+    assert libs.plants.stored_record(made["plant_id"])["raw_data"] == {"pair": [1, 2]}
+
+
+def test_a_record_that_cannot_be_written_as_json_is_refused_before_the_file_is_touched(
+    ctx: OpContext, libs: Libraries
+) -> None:
+    before = libs.state()
+    with pytest.raises(OperationRefused) as caught:
+        ops.save_custom_plant(
+            ctx, fields={"common_name": "Set", "raw_data": {"bad": {1, 2}}}, trusted=True)
+    assert caught.value.code == "invalid_value" and "raw_data" in str(caught.value)
+    assert libs.state() == before, "not even the file was opened for writing"
+
+
+def test_a_trusted_save_over_an_existing_provider_id_restores_it_when_the_write_is_lost(
+    ctx: OpContext, libs: Libraries, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    made = ops.save_custom_plant(ctx, fields={"common_name": "First"})["plant_id"]
+    before = libs.state()
+    real_open = open
+
+    def refusing_open(file: Any, mode: str = "r", *args: Any, **kwargs: Any) -> Any:
+        if "w" in mode and str(file).endswith("custom_plants.json"):
+            raise OSError("read-only file system")
+        return real_open(file, mode, *args, **kwargs)
+
+    monkeypatch.setattr("builtins.open", refusing_open)
+    with pytest.raises(OperationRefused):
+        ops.save_custom_plant(
+            ctx, fields={"common_name": "Second", "source_id": made}, trusted=True)
+    assert libs.state() == before
+    assert libs.plants.get_plant(made).common_name == "First"
+
+
+def test_a_failed_import_never_names_a_folder_on_disk(
+    ctx: OpContext, libs: Libraries, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def failing(_text: str) -> None:
+        raise OSError(13, "Permission denied", str(libs.root / "plant_lists.json"))
+
+    monkeypatch.setattr(libs.plant_lists, "import_list_from_json", failing)
+    with pytest.raises(OperationRefused) as caught:
+        ops.import_plant_list(ctx, json_text="{}")
+    assert str(libs.root) not in str(caught.value) and "PermissionError" in str(caught.value)
+
+
+def test_a_long_gui_text_is_still_taken(ctx: OpContext, libs: Libraries) -> None:
+    """The limits guard a runaway agent; a person never reaches them in a field."""
+    ops.create_plant_list(ctx, name="n" * 1500)
+    ops.save_seed_packet(ctx, fields={"species_name": "Pea", "notes": "x" * 50_000})
+    assert libs.seeds.all()[0].notes == "x" * 50_000
+    refused("too_long", ops.create_plant_list, ctx, libs, name="n" * (ops.MAX_NAME + 1))
