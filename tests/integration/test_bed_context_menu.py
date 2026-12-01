@@ -173,3 +173,15 @@ def test_context_menu_uses_shared_builder(item_cls) -> None:
         f"{item_cls.__name__}.contextMenuEvent must call dispatch_bed_action — "
         "bed-specific action routing must go through GardenItemMixin (ADR-017)."
     )
+
+
+@pytest.mark.parametrize("factory,supports_grid,supports_soil", BED_SHAPES)
+def test_every_plant_parent_shape_has_a_model_area(
+    factory, supports_grid, supports_soil, qtbot
+) -> None:
+    """A copy's relink compares parents by model area (``commands._parent_area``); its
+    ``boundingRect`` fallback carries a pen margin that made a fresh copy look larger
+    (round-2 review P1-a), so no plant-parent shape may fall back to it."""
+    item = factory()
+    area = item._compute_area_cm2()
+    assert area is not None and area > 0

@@ -49,8 +49,11 @@ strongly (`GardenPlannerApp.canvas_view`); only tests drop it.
 **Fix.** `tests/conftest.py` wraps `pytest_runtest_teardown` (`wrapper=True, tryfirst=True`,
 outside pytest-qt's wrapper) in `tests/teardown_gc.no_automatic_collection()`: no
 AUTOMATIC collection starts during the teardown, `_reclaim_widgets` included; pytest-qt
-closes and `deleteLater()`s the widgets, Qt deletes them, and the garbage left is collected
-afterwards, outside any delivery (an explicit `gc.collect()` still runs). A probe that
+closes and `deleteLater()`s the widgets and Qt deletes them, so the wrappers left in cycles
+are freed by the next automatic run without touching a widget under delivery (an explicit
+`gc.collect()` still runs). An explicit `gc.collect()` at the end of every teardown was
+measured and left out: 1 255 unit tests at `-n 2` took 152.6 s and 152.8 s with it against
+37.7 s and 39.3 s without. A probe that
 lets an automatic collection start inside the delivery to the viewport printed
 `view alive [False]` with the old conftest and `[True]` with the fix. The first attempt,
 holding the widgets strongly, was wrong: the full run then failed two
@@ -59,7 +62,11 @@ PreferencesDialog has been deleted` in pytest-qt's `_close_widgets` - a held wra
 pytest-qt's weak reference alive after Qt deleted the dialog with its parent. Pinned by
 `tests/unit/test_teardown_gc.py`: a cycle-only registered widget dies in any collection
 (the hazard), the pause stops automatic runs and restores the collector's state, and the
-conftest's implementation sits outside pytest-qt's in pluggy's call order.
+conftest's implementation sits outside pytest-qt's in pluggy's call order, and the probe
+(`test_the_view_survives_an_allocation_inside_a_teardown_delivery`): under the pause an
+allocation-triggered collection inside a delivery to a cycle-only view's viewport leaves
+the view alive (red 5 of 5 with the pause disabled). Only that half runs: the unpaused half
+is the use-after-free itself. Pitfall PF-TST-44, §8.10.20.
 
 **Lesson.** A crash under `_process_events` with no Python frame above it, at the same
 test every run but never in a replay, is a lifetime bug whose trigger is the collector's
