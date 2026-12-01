@@ -14,6 +14,7 @@ is the counter-check that the comparison sees a change at all.
 from __future__ import annotations
 
 import asyncio
+import datetime
 import re
 import threading
 from collections.abc import Awaitable, Callable
@@ -244,7 +245,12 @@ async def _plan_state(session: Any, ids: list[str]) -> tuple[Any, ...]:
     tasks = await session.call_tool("get_tasks", {})
     assert not tasks.isError, tasks.content
     parts.append(tasks.structuredContent)
-    for records_read in ("list_pest_logs", "list_harvest_records", "list_soil_tests", "list_journal_notes"):  # the garden records (#820)
+    calendar = await session.call_tool("get_task_calendar", {})  # moved propagation dates (#821)
+    assert not calendar.isError, calendar.content
+    parts.append(calendar.structuredContent)
+    # the garden records (#820) and the plan data of #821 (crop rotation, amendments, shopping)
+    for records_read in ("list_pest_logs", "list_harvest_records", "list_soil_tests", "list_journal_notes",
+                         "list_planting_records", "get_amendment_preferences", "get_shopping_list"):
         listed = await session.call_tool(records_read, {})
         assert not listed.isError, listed.content
         parts.append(listed.structuredContent)
@@ -478,6 +484,51 @@ async def _case_distribute_objects_turned(session: Any, _tmp: Path, _gui: Gui) -
     return "distribute_objects", {"item_ids": ids, "mode": "HORIZONTAL"}, ids, []
 
 
+def _this_year(month_day: str) -> str:
+    return f"{datetime.date.today().year}-{month_day}"
+
+
+async def _case_set_task_status(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    task = (await _ok(session, "add_manual_task", {"title": "Order seed"}))["task_id"]
+    return "set_task_status", {"task_id": task, "status": "done"}, [], []
+
+
+async def _case_set_propagation_dates(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    plant = await _create(session, object_type="PERENNIAL", x=800.0, y=600.0, radius=20.0)
+    await _ok(session, "set_species", {"item_id": plant, "species": "Tomato"})
+    args = {"species_key": "solanum lycopersicum", "step_id": "prick_out",
+            "start": _this_year("08-01"), "end": _this_year("08-01")}
+    return "set_propagation_dates", args, [plant], []
+
+
+async def _case_reset_propagation_dates(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    name, args, ids, files = await _case_set_propagation_dates(session, _tmp, _gui)
+    assert name == "set_propagation_dates"
+    await _ok(session, name, args)
+    return "reset_propagation_dates", {"species_key": args["species_key"],
+                                       "step_id": args["step_id"]}, ids, files
+
+
+async def _case_set_planting_records(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    bed = await _create(
+        session, object_type="RAISED_BED", x=800.0, y=600.0, width=400.0, height=300.0
+    )
+    record = {"year": 2025, "season": "spring", "common_name": "Potato", "family": "Solanaceae"}
+    return "set_planting_records", {"bed_id": bed, "records": [record]}, [bed], []
+
+
+async def _case_set_amendment_preferences(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    return "set_amendment_preferences", {"prefer_organic": False}, [], []
+
+
+async def _case_set_shopping_item(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    plant = await _create(session, object_type="PERENNIAL", x=800.0, y=600.0, radius=20.0)
+    await _ok(session, "set_species", {"item_id": plant, "species": "Tomato"})
+    rows = (await _ok(session, "get_shopping_list", {}))["items"]
+    item = next(r["item_id"] for r in rows if r["category"] == "plants")
+    return "set_shopping_item", {"item_id": item, "price": 2.5}, [plant], []
+
+
 #: The cases, by ``tool`` or ``tool:variant`` (a tool may have several).
 _REST: dict[str, Setup] = {
     "set_species": _case_set_species,
@@ -510,11 +561,20 @@ _REST: dict[str, Setup] = {
     "remove_constraints": _case_remove_constraints,
     "lock_object_position": _case_lock_object_position,
     "unlock_object_position": _case_unlock_object_position,
+    "set_task_status": _case_set_task_status,
+    "set_propagation_dates": _case_set_propagation_dates,
+    "reset_propagation_dates": _case_reset_propagation_dates,
+    "set_planting_records": _case_set_planting_records,
+    "set_amendment_preferences": _case_set_amendment_preferences,
+    "set_shopping_item": _case_set_shopping_item,
 }
 #: The property tools refuse a repeat as ``unchanged`` (ADR-084 addendum, #816).
 _REFUSES_REPEAT = {
     "set_object_properties", "change_object_type", "set_plant_details", "set_curve_geometry",
     "replace_species", "align_objects", "distribute_objects",
+    # #821: each refuses the repeat ("already has ...", "already as asked", "already apply")
+    "set_task_status", "set_propagation_dates", "reset_propagation_dates",
+    "set_planting_records", "set_amendment_preferences", "set_shopping_item",
 }
 
 
@@ -538,6 +598,12 @@ def test_every_other_idempotent_tool_changes_nothing_on_a_repeat(
 ) -> None:
     tool = _tool(case)
     gui = _add_text_note(app) if case.endswith("font-size-snap") else {}
+    if tool.endswith("propagation_dates"):
+        # The calendar derives the propagation steps from a frost date (#821).
+        app._project_manager.set_location({
+            "latitude": 50.0, "longitude": 8.0,
+            "frost_dates": {"last_spring_frost": "04-20", "first_fall_frost": "10-20"},
+        })
 
     async def body(session: Any, out: dict[str, Any]) -> None:
         name, args, ids, files = await _REST[case](session, tmp_path, gui)

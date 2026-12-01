@@ -17,6 +17,7 @@ so simply reopening the project the next day re-buckets and un-snoozes correctly
 from __future__ import annotations
 
 import datetime
+import logging
 from typing import Any
 
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
@@ -32,6 +33,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from open_garden_planner.core.operations import OperationRefused
 from open_garden_planner.core.sim_clock import plan_day_of
 from open_garden_planner.services.task_generator import (
     Task,
@@ -41,6 +43,7 @@ from open_garden_planner.services.task_generator import (
 )
 from open_garden_planner.services.task_status import effective_status
 from open_garden_planner.ui.icons import get_icon
+from open_garden_planner.ui.operations.binding import bind_action, bind_signal
 from open_garden_planner.ui.theme import (
     URGENCY_TOKENS,
     set_compact,
@@ -51,6 +54,8 @@ from open_garden_planner.ui.theme import (
 from open_garden_planner.ui.units_notifier import units_notifier
 from open_garden_planner.ui.views.task_text import task_row_text
 from open_garden_planner.ui.widgets.elided_label import ElidedLabel
+
+logger = logging.getLogger(__name__)
 
 # ``build_plan_state`` lives in the (Qt-free) task_generator module now and is
 # shared with the planting-calendar dashboard (#228); re-exported here for the
@@ -93,6 +98,9 @@ class TasksView(QWidget):
         self._cmd = command_manager
         self._soil_service: Any | None = None
         self._frost_alerts: list = []
+        #: The app's operation context (``set_operation_context``); a view built on its
+        #: own (a test) writes through one made from its own members.
+        self._op_context: Any | None = None
         #: Each row's action buttons sit in a box; all boxes get one width after
         #: a rebuild, so the columns left of them line up (#796).
         self._action_boxes: list[QWidget] = []
@@ -112,6 +120,42 @@ class TasksView(QWidget):
     def set_soil_service(self, service: Any) -> None:
         """Inject the soil service used to compute amendment tasks."""
         self._soil_service = service
+
+    def set_operation_context(self, context: Any) -> None:
+        """Give the view the app's operation context, the one the agent's tools run with."""
+        self._op_context = context
+
+    def _operation_context(self) -> Any:
+        """The context a task-status write runs with (#821)."""
+        if self._op_context is not None:
+            return self._op_context
+        from open_garden_planner.core.commands import CommandManager
+        from open_garden_planner.ui.operations.plan_data import standalone_context
+
+        if self._cmd is None:
+            self._cmd = CommandManager()  # a view built on its own gets a stack of its own
+        return standalone_context(
+            scene=self._scene,
+            project_manager=self._pm,
+            command_manager=self._cmd,
+            soil_service=self._soil_service,
+            tasks_view=self,
+            _agent_frost_alerts=self._frost_alerts,
+        )
+
+    def _set_status(self, task: Task, status: str, snooze_until: str | None = None) -> None:
+        """Run the one task-status body on ``task`` (one undo step), or do nothing.
+
+        A request that changes nothing ("unchanged") does nothing, silently; any other
+        refusal is logged, never raised out of a Qt slot.
+        """
+        from open_garden_planner.ui.operations.plan_data import apply_task_status
+
+        try:
+            apply_task_status(self._operation_context(), task.task_id, status, snooze_until)
+        except OperationRefused as refused:
+            if refused.code != "unchanged":
+                logger.warning("Task status change refused: %s", refused)
 
     def set_frost_alerts(self, alerts: list) -> None:
         """Receive frost alerts from the calendar view's single weather fetch."""
@@ -358,10 +402,16 @@ class TasksView(QWidget):
 
         if snoozed:
             unsnooze = add_action(self.tr("Un-snooze"))
-            unsnooze.clicked.connect(lambda _=False, t=task: self._pm.clear_task_status(t.task_id))
+            bind_signal(
+                unsnooze.clicked,
+                lambda _=False, t=task: self._set_status(t, "open"),
+                op="set_task_status",
+            )
         elif not is_done:
             done_btn = add_action(self.tr("Done"))
-            done_btn.clicked.connect(lambda _=False, t=task: self._mark_done(t))
+            bind_signal(
+                done_btn.clicked, lambda _=False, t=task: self._mark_done(t), op="set_task_status"
+            )
 
             snooze_btn = add_action(self.tr("Snooze"))
             snooze_btn.clicked.connect(lambda _=False, t=task, b=snooze_btn: self._snooze_menu(t, b))
@@ -373,12 +423,18 @@ class TasksView(QWidget):
                 del_btn.clicked.connect(lambda _=False, t=task: self._delete_manual(t))
             elif task.dismissible:
                 dismiss_btn = add_action(self.tr("Dismiss"))
-                dismiss_btn.clicked.connect(
-                    lambda _=False, t=task: self._pm.set_task_status(t.task_id, "dismissed")
+                bind_signal(
+                    dismiss_btn.clicked,
+                    lambda _=False, t=task: self._set_status(t, "dismissed"),
+                    op="set_task_status",
                 )
         else:
             reopen = add_action(self.tr("Reopen"))
-            reopen.clicked.connect(lambda _=False, t=task: self._pm.clear_task_status(t.task_id))
+            bind_signal(
+                reopen.clicked,
+                lambda _=False, t=task: self._set_status(t, "open"),
+                op="set_task_status",
+            )
         action_layout.addStretch(1)
         return row
 
@@ -398,9 +454,7 @@ class TasksView(QWidget):
             self.navigate_to_species.emit(task.species_key)
 
     def _mark_done(self, task: Task) -> None:
-        self._pm.set_task_status(
-            task.task_id, "done", done_date=plan_day_of(self._scene).isoformat()
-        )
+        self._set_status(task, "done")
 
     def _snooze_menu(self, task: Task, anchor: QWidget) -> None:
         from PyQt6.QtCore import Qt
@@ -414,11 +468,13 @@ class TasksView(QWidget):
             (self.tr("2 weeks"), 14),
         ]
         for label, days in options:
-            act = menu.addAction(label)
             until = (today + datetime.timedelta(days=days)).isoformat()
-            act.triggered.connect(
-                lambda _=False, t=task, u=until: self._pm.set_task_status(
-                    t.task_id, "open", snooze_until=u
+            menu.addAction(
+                bind_action(
+                    label,
+                    op="set_task_status",
+                    parent=menu,
+                    triggered=lambda _=False, t=task, u=until: self._set_status(t, "snoozed", u),
                 )
             )
         menu.exec(anchor.mapToGlobal(anchor.rect().bottomLeft()))

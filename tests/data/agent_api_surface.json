@@ -147,6 +147,9 @@
         "list_harvest_records",
         "list_soil_tests",
         "list_journal_notes",
+        "list_planting_records",
+        "get_amendment_preferences",
+        "get_shopping_list",
         "render_canvas_image",
         "render_3d_view",
         "find_objects"
@@ -726,6 +729,106 @@
               "result"
             ],
             "title": "find_succession_gapsOutput",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "Read which soil amendments the plan may use, and the organic preference.\n\n        The Amendment Plan and the shopping list's Materials rows are computed from\n        the substances allowed here. all_enabled is true while no allowlist is stored\n        (every substance is allowed, the default). amendments lists the whole library\n        with each substance's amendment_id, English name, group and whether it is\n        enabled; pass those ids to set_amendment_preferences. Read-only; no token\n        required.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_amendment_preferencesArguments",
+            "type": "object"
+          },
+          "name": "get_amendment_preferences",
+          "outputSchema": {
+            "$defs": {
+              "AmendmentRow": {
+                "description": "One substance of the bundled amendment library.",
+                "properties": {
+                  "amendment_id": {
+                    "description": "The substance's stable id.",
+                    "title": "Amendment Id",
+                    "type": "string"
+                  },
+                  "enabled": {
+                    "description": "Whether the plan currently allows it.",
+                    "title": "Enabled",
+                    "type": "boolean"
+                  },
+                  "group": {
+                    "description": "The section of the Amendment Plan dialog the substance is listed in.",
+                    "enum": [
+                      "organic",
+                      "mineral",
+                      "structural"
+                    ],
+                    "title": "Group",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "English display name.",
+                    "title": "Name",
+                    "type": "string"
+                  },
+                  "organic": {
+                    "description": "Whether the substance is organic.",
+                    "title": "Organic",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "amendment_id",
+                  "name",
+                  "group",
+                  "organic",
+                  "enabled"
+                ],
+                "title": "AmendmentRow",
+                "type": "object"
+              }
+            },
+            "description": "Result of ``get_amendment_preferences``.",
+            "properties": {
+              "all_enabled": {
+                "description": "True when no allowlist is stored: every substance is allowed (the default of a new plan).",
+                "title": "All Enabled",
+                "type": "boolean"
+              },
+              "amendments": {
+                "description": "The whole library, in the order of the Amendment Plan dialog.",
+                "items": {
+                  "$ref": "#/$defs/AmendmentRow"
+                },
+                "title": "Amendments",
+                "type": "array"
+              },
+              "enabled_amendment_ids": {
+                "description": "The ids of the substances the plan allows now (every id when all_enabled).",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Enabled Amendment Ids",
+                "type": "array"
+              },
+              "prefer_organic": {
+                "description": "Whether the calculator prefers an organic substance on a tie.",
+                "title": "Prefer Organic",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "all_enabled",
+              "enabled_amendment_ids",
+              "prefer_organic",
+              "amendments"
+            ],
+            "title": "AmendmentPreferences",
             "type": "object"
           }
         },
@@ -2010,6 +2113,142 @@
               "species"
             ],
             "title": "PlantDetails",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "Read the shopping list the Shopping List dialog shows.\n\n        One row per plant species placed, per seed packet the project's seed inventory\n        lacks, and per material (soil amendments, soil fill, mulch). Each row has the\n        stable item_id that set_shopping_item takes, the quantity, the unit price the\n        user entered (price_each, null when none) and excluded (true when the user\n        ticked \"Have\": the row stays listed but is left out of grand_total). Names,\n        units and notes are display text in the user's UI language; branch on\n        item_id. Read-only; no token required.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_shopping_listArguments",
+            "type": "object"
+          },
+          "name": "get_shopping_list",
+          "outputSchema": {
+            "$defs": {
+              "ShoppingRow": {
+                "description": "One row of the Shopping List dialog.",
+                "properties": {
+                  "category": {
+                    "description": "The dialog's section.",
+                    "enum": [
+                      "plants",
+                      "seeds",
+                      "materials"
+                    ],
+                    "title": "Category",
+                    "type": "string"
+                  },
+                  "excluded": {
+                    "description": "True when the user ticked 'Have' (already owned): the row stays listed but is left out of totals and exports.",
+                    "title": "Excluded",
+                    "type": "boolean"
+                  },
+                  "item_id": {
+                    "description": "The row's stable id (plant:..., seed:..., amendment:...).",
+                    "title": "Item Id",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "Display text in the user's current UI language.",
+                    "title": "Name",
+                    "type": "string"
+                  },
+                  "notes": {
+                    "description": "Extra text, e.g. the beds an amendment goes to.",
+                    "title": "Notes",
+                    "type": "string"
+                  },
+                  "price_each": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The unit price the user entered, or null.",
+                    "title": "Price Each"
+                  },
+                  "quantity": {
+                    "description": "How many (or how much) the plan needs.",
+                    "title": "Quantity",
+                    "type": "number"
+                  },
+                  "size": {
+                    "description": "Size note of a plant row, or empty.",
+                    "title": "Size",
+                    "type": "string"
+                  },
+                  "total_cost": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "price_each x quantity, or null.",
+                    "title": "Total Cost"
+                  },
+                  "unit": {
+                    "description": "Unit text of the quantity (display text, translated).",
+                    "title": "Unit",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "category",
+                  "name",
+                  "quantity",
+                  "unit",
+                  "size",
+                  "notes",
+                  "price_each",
+                  "total_cost",
+                  "excluded"
+                ],
+                "title": "ShoppingRow",
+                "type": "object"
+              }
+            },
+            "description": "Result of ``get_shopping_list``.",
+            "properties": {
+              "grand_total": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Sum of total_cost over the priced rows that are not excluded; null when no such row has a price.",
+                "title": "Grand Total"
+              },
+              "items": {
+                "description": "Plants, then seeds, then materials.",
+                "items": {
+                  "$ref": "#/$defs/ShoppingRow"
+                },
+                "title": "Items",
+                "type": "array"
+              }
+            },
+            "required": [
+              "items",
+              "grand_total"
+            ],
+            "title": "ShoppingListView",
             "type": "object"
           }
         },
@@ -4264,6 +4503,131 @@
               "records"
             ],
             "title": "PestLogListView",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "List the crop-rotation records: what grew in a bed, in which year and season.\n\n        These are the records of the Crop Rotation panel (the history the rotation\n        rules read), NOT the succession plan, which is planned work for this year\n        (get_succession_plan). Pass bed_id for one bed, or omit it for every bed's\n        records. Newest year first. Read-only; no token required.\n\n        Fails when bed_id is not a valid id, names no object, or names an object that\n        has no crop rotation (only a GARDEN_BED, RAISED_BED, GREENHOUSE or COLD_FRAME\n        does).\n\n        Args:\n            bed_id: Optional bed UUID (from list_objects). Omit it for every bed.\n        ",
+          "inputSchema": {
+            "properties": {
+              "bed_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Bed Id"
+              }
+            },
+            "title": "list_planting_recordsArguments",
+            "type": "object"
+          },
+          "name": "list_planting_records",
+          "outputSchema": {
+            "$defs": {
+              "PlantingRecordRow": {
+                "description": "One crop-rotation record: what grew in a bed, in which year and season.",
+                "properties": {
+                  "bed_id": {
+                    "description": "The bed's stable UUID.",
+                    "title": "Bed Id",
+                    "type": "string"
+                  },
+                  "bed_name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The bed's name, or null when it has none or no longer exists.",
+                    "title": "Bed Name"
+                  },
+                  "common_name": {
+                    "description": "Common name of the crop (may be empty).",
+                    "title": "Common Name",
+                    "type": "string"
+                  },
+                  "family": {
+                    "description": "Botanical family, e.g. Solanaceae (may be empty).",
+                    "title": "Family",
+                    "type": "string"
+                  },
+                  "nutrient_demand": {
+                    "description": "heavy, medium, light or fixer; empty when not recorded.",
+                    "title": "Nutrient Demand",
+                    "type": "string"
+                  },
+                  "season": {
+                    "description": "spring, summer, fall or winter.",
+                    "title": "Season",
+                    "type": "string"
+                  },
+                  "species_name": {
+                    "description": "Scientific name of the crop (may be empty).",
+                    "title": "Species Name",
+                    "type": "string"
+                  },
+                  "year": {
+                    "description": "Calendar year of the planting.",
+                    "title": "Year",
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "bed_id",
+                  "bed_name",
+                  "year",
+                  "season",
+                  "species_name",
+                  "common_name",
+                  "family",
+                  "nutrient_demand"
+                ],
+                "title": "PlantingRecordRow",
+                "type": "object"
+              }
+            },
+            "description": "Result of ``list_planting_records``.",
+            "properties": {
+              "bed_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The bed that was asked for, or null when every bed was listed.",
+                "title": "Bed Id"
+              },
+              "records": {
+                "description": "Newest year first; within a year in season order spring to winter.",
+                "items": {
+                  "$ref": "#/$defs/PlantingRecordRow"
+                },
+                "title": "Records",
+                "type": "array"
+              }
+            },
+            "required": [
+              "bed_id",
+              "records"
+            ],
+            "title": "PlantingRecordsView",
             "type": "object"
           }
         },
@@ -7288,6 +7652,15 @@
         "add_journal_note",
         "edit_journal_note",
         "delete_journal_note",
+        "list_planting_records",
+        "get_amendment_preferences",
+        "get_shopping_list",
+        "set_task_status",
+        "set_propagation_dates",
+        "reset_propagation_dates",
+        "set_planting_records",
+        "set_amendment_preferences",
+        "set_shopping_item",
         "save_plan",
         "export_pdf",
         "export_dxf",
@@ -11992,7 +12365,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Delete one manual task (US-D3.3). ONE undo step.\n\n            Refused, leaving the task list and the undo stack untouched, when the\n            id is unknown or names a GENERATED task. A generated task cannot be\n            deleted because it is not stored - it is rebuilt from the plan on\n            every call, so deleting it would achieve nothing and would report a\n            success that does not survive the next read.\n\n            Dismissal and completion of a task are also refused, for any task:\n            that is a task-status write, and it is not undoable, so it would be\n            the one agent write a single Ctrl+Z could not reverse. The user does\n            that in the Tasks tab.\n\n            This is a write tool and requires the Agent API token.\n\n            Args:\n                task_id: The manual task's id, from get_tasks.\n            ",
+          "description": "Delete one manual task (US-D3.3). ONE undo step.\n\n            Refused, leaving the task list and the undo stack untouched, when the\n            id is unknown or names a GENERATED task. A generated task cannot be\n            deleted because it is not stored - it is rebuilt from the plan on\n            every call, so deleting it would achieve nothing and would report a\n            success that does not survive the next read.\n\n            Dismissal and completion of a task are not done here: use\n            set_task_status (done, snoozed, dismissed or open), which is one\n            undoable step.\n\n            This is a write tool and requires the Agent API token.\n\n            Args:\n                task_id: The manual task's id, from get_tasks.\n            ",
           "inputSchema": {
             "properties": {
               "task_id": {
@@ -15147,6 +15520,106 @@
             "openWorldHint": false,
             "readOnlyHint": true
           },
+          "description": "Read which soil amendments the plan may use, and the organic preference.\n\n        The Amendment Plan and the shopping list's Materials rows are computed from\n        the substances allowed here. all_enabled is true while no allowlist is stored\n        (every substance is allowed, the default). amendments lists the whole library\n        with each substance's amendment_id, English name, group and whether it is\n        enabled; pass those ids to set_amendment_preferences. Read-only; no token\n        required.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_amendment_preferencesArguments",
+            "type": "object"
+          },
+          "name": "get_amendment_preferences",
+          "outputSchema": {
+            "$defs": {
+              "AmendmentRow": {
+                "description": "One substance of the bundled amendment library.",
+                "properties": {
+                  "amendment_id": {
+                    "description": "The substance's stable id.",
+                    "title": "Amendment Id",
+                    "type": "string"
+                  },
+                  "enabled": {
+                    "description": "Whether the plan currently allows it.",
+                    "title": "Enabled",
+                    "type": "boolean"
+                  },
+                  "group": {
+                    "description": "The section of the Amendment Plan dialog the substance is listed in.",
+                    "enum": [
+                      "organic",
+                      "mineral",
+                      "structural"
+                    ],
+                    "title": "Group",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "English display name.",
+                    "title": "Name",
+                    "type": "string"
+                  },
+                  "organic": {
+                    "description": "Whether the substance is organic.",
+                    "title": "Organic",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "amendment_id",
+                  "name",
+                  "group",
+                  "organic",
+                  "enabled"
+                ],
+                "title": "AmendmentRow",
+                "type": "object"
+              }
+            },
+            "description": "Result of ``get_amendment_preferences``.",
+            "properties": {
+              "all_enabled": {
+                "description": "True when no allowlist is stored: every substance is allowed (the default of a new plan).",
+                "title": "All Enabled",
+                "type": "boolean"
+              },
+              "amendments": {
+                "description": "The whole library, in the order of the Amendment Plan dialog.",
+                "items": {
+                  "$ref": "#/$defs/AmendmentRow"
+                },
+                "title": "Amendments",
+                "type": "array"
+              },
+              "enabled_amendment_ids": {
+                "description": "The ids of the substances the plan allows now (every id when all_enabled).",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Enabled Amendment Ids",
+                "type": "array"
+              },
+              "prefer_organic": {
+                "description": "Whether the calculator prefers an organic substance on a tie.",
+                "title": "Prefer Organic",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "all_enabled",
+              "enabled_amendment_ids",
+              "prefer_organic",
+              "amendments"
+            ],
+            "title": "AmendmentPreferences",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
           "description": "Report the plan's current warnings (the same ones shown as canvas badges).\n\n        Covers companion conflicts, spacing overlaps, soil/pH mismatches,\n        container capacity overruns, crop-rotation conflicts, and objects lying\n        entirely outside the plan canvas (invisible in the app). Unlike\n        list_objects/objects_in_region/get_object, these are NOT listed in\n        stacking order.\n\n        Args:\n            kind: Optional filter — one of 'companion_conflict', 'spacing_overlap',\n                'soil_mismatch', 'capacity_overrun', 'crop_rotation',\n                'outside_canvas', 'guild_role_missing', 'guild_data_warning',\n                'sun_mismatch', 'sun_evaluation'. Sun records are cached: this\n                read never computes exposure. Ground-level estimates exclude\n                only the receiving plant's own shadow. Unavailable evaluations\n                have info severity and must not be interpreted as a passed check.\n        ",
           "inputSchema": {
             "properties": {
@@ -16421,6 +16894,142 @@
               "species"
             ],
             "title": "PlantDetails",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "Read the shopping list the Shopping List dialog shows.\n\n        One row per plant species placed, per seed packet the project's seed inventory\n        lacks, and per material (soil amendments, soil fill, mulch). Each row has the\n        stable item_id that set_shopping_item takes, the quantity, the unit price the\n        user entered (price_each, null when none) and excluded (true when the user\n        ticked \"Have\": the row stays listed but is left out of grand_total). Names,\n        units and notes are display text in the user's UI language; branch on\n        item_id. Read-only; no token required.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_shopping_listArguments",
+            "type": "object"
+          },
+          "name": "get_shopping_list",
+          "outputSchema": {
+            "$defs": {
+              "ShoppingRow": {
+                "description": "One row of the Shopping List dialog.",
+                "properties": {
+                  "category": {
+                    "description": "The dialog's section.",
+                    "enum": [
+                      "plants",
+                      "seeds",
+                      "materials"
+                    ],
+                    "title": "Category",
+                    "type": "string"
+                  },
+                  "excluded": {
+                    "description": "True when the user ticked 'Have' (already owned): the row stays listed but is left out of totals and exports.",
+                    "title": "Excluded",
+                    "type": "boolean"
+                  },
+                  "item_id": {
+                    "description": "The row's stable id (plant:..., seed:..., amendment:...).",
+                    "title": "Item Id",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "Display text in the user's current UI language.",
+                    "title": "Name",
+                    "type": "string"
+                  },
+                  "notes": {
+                    "description": "Extra text, e.g. the beds an amendment goes to.",
+                    "title": "Notes",
+                    "type": "string"
+                  },
+                  "price_each": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The unit price the user entered, or null.",
+                    "title": "Price Each"
+                  },
+                  "quantity": {
+                    "description": "How many (or how much) the plan needs.",
+                    "title": "Quantity",
+                    "type": "number"
+                  },
+                  "size": {
+                    "description": "Size note of a plant row, or empty.",
+                    "title": "Size",
+                    "type": "string"
+                  },
+                  "total_cost": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "price_each x quantity, or null.",
+                    "title": "Total Cost"
+                  },
+                  "unit": {
+                    "description": "Unit text of the quantity (display text, translated).",
+                    "title": "Unit",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "category",
+                  "name",
+                  "quantity",
+                  "unit",
+                  "size",
+                  "notes",
+                  "price_each",
+                  "total_cost",
+                  "excluded"
+                ],
+                "title": "ShoppingRow",
+                "type": "object"
+              }
+            },
+            "description": "Result of ``get_shopping_list``.",
+            "properties": {
+              "grand_total": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Sum of total_cost over the priced rows that are not excluded; null when no such row has a price.",
+                "title": "Grand Total"
+              },
+              "items": {
+                "description": "Plants, then seeds, then materials.",
+                "items": {
+                  "$ref": "#/$defs/ShoppingRow"
+                },
+                "title": "Items",
+                "type": "array"
+              }
+            },
+            "required": [
+              "items",
+              "grand_total"
+            ],
+            "title": "ShoppingListView",
             "type": "object"
           }
         },
@@ -18779,6 +19388,131 @@
               "records"
             ],
             "title": "PestLogListView",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "List the crop-rotation records: what grew in a bed, in which year and season.\n\n        These are the records of the Crop Rotation panel (the history the rotation\n        rules read), NOT the succession plan, which is planned work for this year\n        (get_succession_plan). Pass bed_id for one bed, or omit it for every bed's\n        records. Newest year first. Read-only; no token required.\n\n        Fails when bed_id is not a valid id, names no object, or names an object that\n        has no crop rotation (only a GARDEN_BED, RAISED_BED, GREENHOUSE or COLD_FRAME\n        does).\n\n        Args:\n            bed_id: Optional bed UUID (from list_objects). Omit it for every bed.\n        ",
+          "inputSchema": {
+            "properties": {
+              "bed_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Bed Id"
+              }
+            },
+            "title": "list_planting_recordsArguments",
+            "type": "object"
+          },
+          "name": "list_planting_records",
+          "outputSchema": {
+            "$defs": {
+              "PlantingRecordRow": {
+                "description": "One crop-rotation record: what grew in a bed, in which year and season.",
+                "properties": {
+                  "bed_id": {
+                    "description": "The bed's stable UUID.",
+                    "title": "Bed Id",
+                    "type": "string"
+                  },
+                  "bed_name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The bed's name, or null when it has none or no longer exists.",
+                    "title": "Bed Name"
+                  },
+                  "common_name": {
+                    "description": "Common name of the crop (may be empty).",
+                    "title": "Common Name",
+                    "type": "string"
+                  },
+                  "family": {
+                    "description": "Botanical family, e.g. Solanaceae (may be empty).",
+                    "title": "Family",
+                    "type": "string"
+                  },
+                  "nutrient_demand": {
+                    "description": "heavy, medium, light or fixer; empty when not recorded.",
+                    "title": "Nutrient Demand",
+                    "type": "string"
+                  },
+                  "season": {
+                    "description": "spring, summer, fall or winter.",
+                    "title": "Season",
+                    "type": "string"
+                  },
+                  "species_name": {
+                    "description": "Scientific name of the crop (may be empty).",
+                    "title": "Species Name",
+                    "type": "string"
+                  },
+                  "year": {
+                    "description": "Calendar year of the planting.",
+                    "title": "Year",
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "bed_id",
+                  "bed_name",
+                  "year",
+                  "season",
+                  "species_name",
+                  "common_name",
+                  "family",
+                  "nutrient_demand"
+                ],
+                "title": "PlantingRecordRow",
+                "type": "object"
+              }
+            },
+            "description": "Result of ``list_planting_records``.",
+            "properties": {
+              "bed_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The bed that was asked for, or null when every bed was listed.",
+                "title": "Bed Id"
+              },
+              "records": {
+                "description": "Newest year first; within a year in season order spring to winter.",
+                "items": {
+                  "$ref": "#/$defs/PlantingRecordRow"
+                },
+                "title": "Records",
+                "type": "array"
+              }
+            },
+            "required": [
+              "bed_id",
+              "records"
+            ],
+            "title": "PlantingRecordsView",
             "type": "object"
           }
         },
@@ -23157,6 +23891,97 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
+          "description": "Remove a propagation step's date override, so its calculated dates apply.\n\n            The reverse of set_propagation_dates, like the Reset button of the\n            planting calendar's date editor.\n\n            Fails, leaving the plan and the undo stack untouched, when step_id is not a\n            propagation step, no plant of the plan has propagation data for\n            species_key, or the step has no override (nothing to reset).\n\n            ONE call is ONE undo step: a single Ctrl+Z puts the override back. This is\n            a write tool and requires the Agent API token.\n\n            Args:\n                species_key: The species' key, as in set_propagation_dates.\n                step_id: indoor_sow, germination, prick_out, harden_off or transplant.\n            ",
+          "inputSchema": {
+            "properties": {
+              "species_key": {
+                "title": "Species Key",
+                "type": "string"
+              },
+              "step_id": {
+                "title": "Step Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "species_key",
+              "step_id"
+            ],
+            "title": "reset_propagation_datesArguments",
+            "type": "object"
+          },
+          "name": "reset_propagation_dates",
+          "outputSchema": {
+            "description": "Result of ``set_propagation_dates`` and ``reset_propagation_dates``.",
+            "properties": {
+              "action": {
+                "description": "The mutation performed.",
+                "enum": [
+                  "set_propagation_dates",
+                  "reset_propagation_dates"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "end": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The stored ISO end date; null after a reset (calculated dates apply).",
+                "title": "End"
+              },
+              "species_key": {
+                "description": "The species key as stored (trimmed and lower-cased).",
+                "title": "Species Key",
+                "type": "string"
+              },
+              "start": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The stored ISO start date; null after a reset (calculated dates apply).",
+                "title": "Start"
+              },
+              "step_id": {
+                "description": "The propagation step, echoed back.",
+                "title": "Step Id",
+                "type": "string"
+              },
+              "undo_description": {
+                "description": "What one undo reverses.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "species_key",
+              "step_id",
+              "start",
+              "end"
+            ],
+            "title": "PropagationDatesResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
           "description": "Resize one object to absolute target dimensions, in centimetres.\n\n            The object's CENTRE stays exactly where it is, for every type -- so\n            the x/y you read before the resize is still valid afterwards, and\n            the object grows outward in all directions rather than drifting.\n            The result echoes the resulting centre back.\n\n            Pass the dimensions that fit the object's shape:\n\n            * Round objects (plants, CONTAINER_ROUND, circular beds): 'radius'.\n            * Rectangular objects (beds, containers, structures): 'width'\n              and/or 'height'. Omit one to leave that axis unchanged.\n\n            These are ABSOLUTE targets, not deltas -- width=120 means \"make it\n            120 cm wide\", the same vocabulary create_object uses.\n\n            Resizing a bed does not move the plants linked to it, but the same\n            undo step re-decides those links from the resized shape: shrinking\n            a bed can unlink a plant it no longer contains. Use set_parent_bed\n            if you need to make a deliberate link afterwards.\n\n            Fails if the object is drawn from vertices rather than a\n            width/height box (polygons, polylines, fences, paths — use\n            get_geometry with set_vertex/add_vertex/delete_vertex instead), if\n            the dimension doesn't fit the shape, if a value\n            is zero/negative/not finite or implausibly large for the plan, if\n            the object participates in a geometric constraint, if it's a\n            journal pin or a group member, or if it's on a locked layer.\n\n            Args:\n                item_id: The object's stable UUID (from list_objects/get_object).\n                width: Target width in cm. Rectangular objects only.\n                height: Target height in cm. Rectangular objects only.\n                radius: Target radius in cm. Round objects only.\n            ",
           "inputSchema": {
             "properties": {
@@ -24204,6 +25029,146 @@
               "undo_description"
             ],
             "title": "WriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Choose which soil amendments the plan may use, and the organic preference.\n\n            The Amendment Plan and the shopping list's Materials rows are computed only\n            from the substances allowed here (the \"Available amendments\" checkboxes of\n            the Amendment Plan dialog); prefer_organic makes the calculator pick an\n            organic substance when two fix the same deficiency equally well.\n\n            enabled_amendment_ids is the COMPLETE allowlist (not a change): pass a list\n            to allow exactly those substances, or null to allow every substance (the\n            default). OMIT it to leave the allowlist as it is, and omit prefer_organic\n            to leave the flag as it is: both can change in one call. Read the ids from\n            get_amendment_preferences.\n\n            Fails, leaving the plan and the undo stack untouched, when an id is not in\n            the library, when neither parameter is given, or when nothing would change.\n\n            ONE call is ONE undo step: a single Ctrl+Z restores both values. This is a\n            write tool and requires the Agent API token.\n\n            Args:\n                enabled_amendment_ids: The ids of the allowed substances, or null for\n                    all of them. Omit to keep the current allowlist.\n                prefer_organic: True to prefer organic substances on a tie. Omit to\n                    keep the current setting.\n            ",
+          "inputSchema": {
+            "properties": {
+              "enabled_amendment_ids": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Enabled Amendment Ids"
+              },
+              "prefer_organic": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Prefer Organic"
+              }
+            },
+            "title": "set_amendment_preferencesArguments",
+            "type": "object"
+          },
+          "name": "set_amendment_preferences",
+          "outputSchema": {
+            "$defs": {
+              "AmendmentRow": {
+                "description": "One substance of the bundled amendment library.",
+                "properties": {
+                  "amendment_id": {
+                    "description": "The substance's stable id.",
+                    "title": "Amendment Id",
+                    "type": "string"
+                  },
+                  "enabled": {
+                    "description": "Whether the plan currently allows it.",
+                    "title": "Enabled",
+                    "type": "boolean"
+                  },
+                  "group": {
+                    "description": "The section of the Amendment Plan dialog the substance is listed in.",
+                    "enum": [
+                      "organic",
+                      "mineral",
+                      "structural"
+                    ],
+                    "title": "Group",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "English display name.",
+                    "title": "Name",
+                    "type": "string"
+                  },
+                  "organic": {
+                    "description": "Whether the substance is organic.",
+                    "title": "Organic",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "amendment_id",
+                  "name",
+                  "group",
+                  "organic",
+                  "enabled"
+                ],
+                "title": "AmendmentRow",
+                "type": "object"
+              }
+            },
+            "description": "Result of ``set_amendment_preferences``: the preferences now in force.",
+            "properties": {
+              "action": {
+                "const": "set_amendment_preferences",
+                "description": "The mutation performed.",
+                "title": "Action",
+                "type": "string"
+              },
+              "all_enabled": {
+                "description": "True when no allowlist is stored: every substance is allowed (the default of a new plan).",
+                "title": "All Enabled",
+                "type": "boolean"
+              },
+              "amendments": {
+                "description": "The whole library, in the order of the Amendment Plan dialog.",
+                "items": {
+                  "$ref": "#/$defs/AmendmentRow"
+                },
+                "title": "Amendments",
+                "type": "array"
+              },
+              "enabled_amendment_ids": {
+                "description": "The ids of the substances the plan allows now (every id when all_enabled).",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Enabled Amendment Ids",
+                "type": "array"
+              },
+              "prefer_organic": {
+                "description": "Whether the calculator prefers an organic substance on a tie.",
+                "title": "Prefer Organic",
+                "type": "boolean"
+              },
+              "undo_description": {
+                "description": "What one undo reverses.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "all_enabled",
+              "enabled_amendment_ids",
+              "prefer_organic",
+              "amendments",
+              "action",
+              "undo_description"
+            ],
+            "title": "AmendmentPreferencesResult",
             "type": "object"
           }
         },
@@ -26061,6 +27026,353 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
+          "description": "Replace ALL crop-rotation records of one bed.\n\n            This REPLACES the bed's whole record list, the way the Crop Rotation\n            panel's Add, Edit and Delete do; it is not an append. Read the bed's\n            records first (list_planting_records) and send every record you want to\n            keep, with the new or changed ones. An empty list removes them all. The\n            records of other beds are not touched. These are the history the rotation\n            rules read (a family should not return to a bed within three years); a\n            succession plan is separate (set_succession_plan).\n\n            Fails, leaving the plan and the undo stack untouched, when bed_id is not a\n            valid id, names no object, or names an object without crop rotation (only\n            a GARDEN_BED, RAISED_BED, GREENHOUSE or COLD_FRAME has it); a record has\n            neither species_name nor common_name; year is not a whole year 1900-2200;\n            season is not spring, summer, fall or winter; nutrient_demand is not heavy,\n            medium, light or fixer (or empty); or the bed already has exactly those\n            records.\n\n            ONE call is ONE undo step: a single Ctrl+Z restores the previous records.\n            This is a write tool and requires the Agent API token.\n\n            Args:\n                bed_id: The bed's stable UUID (from list_objects).\n                records: The bed's complete record list, each {year, season,\n                    species_name, common_name, family, nutrient_demand}: year a\n                    whole number; season spring, summer, fall or winter (default\n                    spring); species_name the scientific name and common_name the\n                    everyday name (at least one); family the botanical family such as\n                    'Solanaceae', which the rotation rules compare; nutrient_demand\n                    heavy, medium, light or fixer. A record's bed is always bed_id.\n            ",
+          "inputSchema": {
+            "properties": {
+              "bed_id": {
+                "title": "Bed Id",
+                "type": "string"
+              },
+              "records": {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "title": "Records",
+                "type": "array"
+              }
+            },
+            "required": [
+              "bed_id",
+              "records"
+            ],
+            "title": "set_planting_recordsArguments",
+            "type": "object"
+          },
+          "name": "set_planting_records",
+          "outputSchema": {
+            "$defs": {
+              "PlantingRecordRow": {
+                "description": "One crop-rotation record: what grew in a bed, in which year and season.",
+                "properties": {
+                  "bed_id": {
+                    "description": "The bed's stable UUID.",
+                    "title": "Bed Id",
+                    "type": "string"
+                  },
+                  "bed_name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The bed's name, or null when it has none or no longer exists.",
+                    "title": "Bed Name"
+                  },
+                  "common_name": {
+                    "description": "Common name of the crop (may be empty).",
+                    "title": "Common Name",
+                    "type": "string"
+                  },
+                  "family": {
+                    "description": "Botanical family, e.g. Solanaceae (may be empty).",
+                    "title": "Family",
+                    "type": "string"
+                  },
+                  "nutrient_demand": {
+                    "description": "heavy, medium, light or fixer; empty when not recorded.",
+                    "title": "Nutrient Demand",
+                    "type": "string"
+                  },
+                  "season": {
+                    "description": "spring, summer, fall or winter.",
+                    "title": "Season",
+                    "type": "string"
+                  },
+                  "species_name": {
+                    "description": "Scientific name of the crop (may be empty).",
+                    "title": "Species Name",
+                    "type": "string"
+                  },
+                  "year": {
+                    "description": "Calendar year of the planting.",
+                    "title": "Year",
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "bed_id",
+                  "bed_name",
+                  "year",
+                  "season",
+                  "species_name",
+                  "common_name",
+                  "family",
+                  "nutrient_demand"
+                ],
+                "title": "PlantingRecordRow",
+                "type": "object"
+              }
+            },
+            "description": "Result of ``set_planting_records``.",
+            "properties": {
+              "action": {
+                "const": "set_planting_records",
+                "description": "The mutation performed.",
+                "title": "Action",
+                "type": "string"
+              },
+              "added": {
+                "description": "How many records the bed has now.",
+                "title": "Added",
+                "type": "integer"
+              },
+              "bed_id": {
+                "description": "The bed, as the plan stores its id.",
+                "title": "Bed Id",
+                "type": "string"
+              },
+              "records": {
+                "description": "The bed's records now, in the order list_planting_records gives.",
+                "items": {
+                  "$ref": "#/$defs/PlantingRecordRow"
+                },
+                "title": "Records",
+                "type": "array"
+              },
+              "removed": {
+                "description": "How many records the bed had before.",
+                "title": "Removed",
+                "type": "integer"
+              },
+              "undo_description": {
+                "description": "What one undo reverses.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "bed_id",
+              "removed",
+              "added",
+              "records"
+            ],
+            "title": "PlantingRecordsResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Override the dates of one indoor-propagation step of a species.\n\n            Propagation steps (indoor_sow, germination, prick_out, harden_off,\n            transplant) are calculated from the species data and the plan's frost\n            dates. This pins one step to the dates you give, the way the planting\n            calendar's date editor does; a point event (prick_out, transplant) takes\n            the same date as start and end. The override is kept as absolute dates\n            and no longer follows the frost date; reset_propagation_dates removes it.\n\n            Fails, leaving the plan and the undo stack untouched, when a date is not\n            ISO YYYY-MM-DD; end is before start; step_id is not a propagation step;\n            no plant of the plan has propagation data for species_key; or the step\n            already has exactly those dates.\n\n            ONE call is ONE undo step: a single Ctrl+Z restores the previous dates.\n            This is a write tool and requires the Agent API token.\n\n            Args:\n                species_key: The species' key, as a propagation task's species_key in\n                    get_tasks (case and surrounding spaces are normalised).\n                step_id: indoor_sow, germination, prick_out, harden_off or transplant.\n                start: ISO date YYYY-MM-DD the step starts.\n                end: ISO date YYYY-MM-DD the step ends (not before start).\n            ",
+          "inputSchema": {
+            "properties": {
+              "end": {
+                "title": "End",
+                "type": "string"
+              },
+              "species_key": {
+                "title": "Species Key",
+                "type": "string"
+              },
+              "start": {
+                "title": "Start",
+                "type": "string"
+              },
+              "step_id": {
+                "title": "Step Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "species_key",
+              "step_id",
+              "start",
+              "end"
+            ],
+            "title": "set_propagation_datesArguments",
+            "type": "object"
+          },
+          "name": "set_propagation_dates",
+          "outputSchema": {
+            "description": "Result of ``set_propagation_dates`` and ``reset_propagation_dates``.",
+            "properties": {
+              "action": {
+                "description": "The mutation performed.",
+                "enum": [
+                  "set_propagation_dates",
+                  "reset_propagation_dates"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "end": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The stored ISO end date; null after a reset (calculated dates apply).",
+                "title": "End"
+              },
+              "species_key": {
+                "description": "The species key as stored (trimmed and lower-cased).",
+                "title": "Species Key",
+                "type": "string"
+              },
+              "start": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The stored ISO start date; null after a reset (calculated dates apply).",
+                "title": "Start"
+              },
+              "step_id": {
+                "description": "The propagation step, echoed back.",
+                "title": "Step Id",
+                "type": "string"
+              },
+              "undo_description": {
+                "description": "What one undo reverses.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "species_key",
+              "step_id",
+              "start",
+              "end"
+            ],
+            "title": "PropagationDatesResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Change one shopping-list row: mark it as already owned, and/or set its price.\n\n            excluded=true is the dialog's \"Have\" tick (the row stays listed but is left\n            out of the grand total and the exports); false unticks it. price is the\n            unit price in the user's currency, 0 or more; clear_price=true removes it\n            (price and clear_price together are refused). Omitted parameters stay as\n            they are. Read the rows and their item_id from get_shopping_list.\n\n            Fails, leaving the plan and the undo stack untouched, when item_id is not a\n            row of the current list, price is negative or not a finite number, nothing\n            is asked for, or the row already is as asked.\n\n            ONE call is ONE undo step: a single Ctrl+Z restores the flag and the price.\n            This is a write tool and requires the Agent API token.\n\n            Args:\n                item_id: The row's id, from get_shopping_list.\n                excluded: True to mark the row as owned, false to unmark it.\n                price: Unit price, 0 or more.\n                clear_price: True to remove the row's price.\n            ",
+          "inputSchema": {
+            "properties": {
+              "clear_price": {
+                "default": false,
+                "title": "Clear Price",
+                "type": "boolean"
+              },
+              "excluded": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Excluded"
+              },
+              "item_id": {
+                "title": "Item Id",
+                "type": "string"
+              },
+              "price": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Price"
+              }
+            },
+            "required": [
+              "item_id"
+            ],
+            "title": "set_shopping_itemArguments",
+            "type": "object"
+          },
+          "name": "set_shopping_item",
+          "outputSchema": {
+            "description": "Result of ``set_shopping_item``.",
+            "properties": {
+              "action": {
+                "const": "set_shopping_item",
+                "description": "The mutation performed.",
+                "title": "Action",
+                "type": "string"
+              },
+              "excluded": {
+                "description": "Whether the row is marked as already owned now.",
+                "title": "Excluded",
+                "type": "boolean"
+              },
+              "item_id": {
+                "description": "The row, echoed back.",
+                "title": "Item Id",
+                "type": "string"
+              },
+              "price_each": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The row's unit price now, or null.",
+                "title": "Price Each"
+              },
+              "undo_description": {
+                "description": "What one undo reverses.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "item_id",
+              "excluded",
+              "price_each"
+            ],
+            "title": "ShoppingItemResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
           "description": "Assign (or clear) the species of an existing plant.\n\n            The counterpart to create_object's 'species' argument, for plants\n            that already exist -- including ones the user drew by hand and\n            never named. Assigning a species populates the plant's data, which\n            is what makes the plant-detail panel, the planting calendar and the\n            soil/pH mismatch warnings light up for it.\n\n            The species name is matched against the app's bundled database by\n            scientific name, common name, or alias -- read the garden://species\n            resource for the full list. An unknown name is rejected rather than\n            guessed at.\n\n            As in the app, the plant's drawn footprint adopts the species' real\n            mature size (diameter = max_spread_cm). If the user has set a\n            manual spacing override that disagrees with the database, the app\n            would ask which to keep; apply_database_size is your answer to that\n            question -- True (default) takes the database values, False keeps\n            the user's. Note this only decides the conflict: without an\n            override the footprint always adopts the database size.\n\n            Pass species=None to clear the species. The footprint is left as\n            drawn in that case.\n\n            Because assigning a species resizes the plant's footprint, this\n            counts as a geometry change: it fails on an object that\n            participates in a geometric constraint, exactly as resize_object\n            does. Clearing a species resizes nothing and is allowed on a\n            constrained plant.\n\n            Also fails if the object is not a plant (TREE/SHRUB/PERENNIAL), if\n            the species is unknown, if the plant already has that species or has\n            no species to clear, if it's a journal pin or group member, or if\n            it's on a locked layer.\n\n            Args:\n                item_id: The plant's stable UUID (from list_objects/get_object).\n                species: Species name -- scientific, common, or a known alias.\n                    Omit or pass null to clear the plant's species.\n                apply_database_size: How to resolve a conflicting manual\n                    spacing override, as described above.\n            ",
           "inputSchema": {
             "properties": {
@@ -26716,6 +28028,112 @@
               "undo_description"
             ],
             "title": "WriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Mark a task done, snoozed, dismissed, or open again (one undoable step).\n\n            status 'done' stores the plan's current day as the completion date (what\n            the Tasks tab's Done button stores); 'snoozed' hides the task until\n            snooze_until; 'dismissed' removes it from the lists; 'open' reopens a\n            done or dismissed task and un-snoozes a snoozed one. A done task stays\n            listed as done for a week, then is archived. The planting calendar and\n            the Tasks tab show the same status.\n\n            Fails, leaving the plan and the undo stack untouched, when task_id names\n            no task (use an id from get_tasks or get_task_calendar); status is not\n            one of done, snoozed, dismissed, open; status is 'snoozed' without\n            snooze_until, or snooze_until is not after the plan's current day (a\n            snooze needs a future date); snooze_until is given for another status;\n            status is 'dismissed' for a task that cannot be (calendar and propagation\n            tasks are part of the schedule, and a manual task is removed with\n            delete_manual_task instead; snooze or complete those); or the task\n            already has that status.\n\n            ONE call is ONE undo step: a single Ctrl+Z restores the task's previous\n            status. This is a write tool and requires the Agent API token.\n\n            Args:\n                task_id: The task's id, as get_tasks returns it. A manual task's id is\n                    its own; a generated task's looks like 'species:task_type:year'.\n                status: 'done', 'snoozed', 'dismissed' or 'open'.\n                snooze_until: ISO date YYYY-MM-DD the task comes back on. Required\n                    for 'snoozed', refused for every other status.\n            ",
+          "inputSchema": {
+            "properties": {
+              "snooze_until": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Snooze Until"
+              },
+              "status": {
+                "title": "Status",
+                "type": "string"
+              },
+              "task_id": {
+                "title": "Task Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "task_id",
+              "status"
+            ],
+            "title": "set_task_statusArguments",
+            "type": "object"
+          },
+          "name": "set_task_status",
+          "outputSchema": {
+            "description": "Result of ``set_task_status``.",
+            "properties": {
+              "action": {
+                "const": "set_task_status",
+                "description": "The mutation performed.",
+                "title": "Action",
+                "type": "string"
+              },
+              "done_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "ISO date stored with a done task (the plan's current day); else null.",
+                "title": "Done Date"
+              },
+              "snooze_until": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "ISO date a snoozed task comes back on; else null.",
+                "title": "Snooze Until"
+              },
+              "status": {
+                "description": "The status the task now has.",
+                "enum": [
+                  "done",
+                  "snoozed",
+                  "dismissed",
+                  "open"
+                ],
+                "title": "Status",
+                "type": "string"
+              },
+              "task_id": {
+                "description": "The task's id, echoed back.",
+                "title": "Task Id",
+                "type": "string"
+              },
+              "undo_description": {
+                "description": "What one undo (Ctrl+Z, or the undo tool) reverses: the status change.",
+                "title": "Undo Description",
+                "type": "string"
+              }
+            },
+            "required": [
+              "action",
+              "undo_description",
+              "task_id",
+              "status",
+              "done_date",
+              "snooze_until"
+            ],
+            "title": "TaskStatusResult",
             "type": "object"
           }
         },
@@ -28337,6 +29755,9 @@
         "list_harvest_records",
         "list_soil_tests",
         "list_journal_notes",
+        "list_planting_records",
+        "get_amendment_preferences",
+        "get_shopping_list",
         "render_canvas_image",
         "render_3d_view",
         "find_objects"
@@ -28916,6 +30337,106 @@
               "result"
             ],
             "title": "find_succession_gapsOutput",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "Read which soil amendments the plan may use, and the organic preference.\n\n        The Amendment Plan and the shopping list's Materials rows are computed from\n        the substances allowed here. all_enabled is true while no allowlist is stored\n        (every substance is allowed, the default). amendments lists the whole library\n        with each substance's amendment_id, English name, group and whether it is\n        enabled; pass those ids to set_amendment_preferences. Read-only; no token\n        required.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_amendment_preferencesArguments",
+            "type": "object"
+          },
+          "name": "get_amendment_preferences",
+          "outputSchema": {
+            "$defs": {
+              "AmendmentRow": {
+                "description": "One substance of the bundled amendment library.",
+                "properties": {
+                  "amendment_id": {
+                    "description": "The substance's stable id.",
+                    "title": "Amendment Id",
+                    "type": "string"
+                  },
+                  "enabled": {
+                    "description": "Whether the plan currently allows it.",
+                    "title": "Enabled",
+                    "type": "boolean"
+                  },
+                  "group": {
+                    "description": "The section of the Amendment Plan dialog the substance is listed in.",
+                    "enum": [
+                      "organic",
+                      "mineral",
+                      "structural"
+                    ],
+                    "title": "Group",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "English display name.",
+                    "title": "Name",
+                    "type": "string"
+                  },
+                  "organic": {
+                    "description": "Whether the substance is organic.",
+                    "title": "Organic",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "amendment_id",
+                  "name",
+                  "group",
+                  "organic",
+                  "enabled"
+                ],
+                "title": "AmendmentRow",
+                "type": "object"
+              }
+            },
+            "description": "Result of ``get_amendment_preferences``.",
+            "properties": {
+              "all_enabled": {
+                "description": "True when no allowlist is stored: every substance is allowed (the default of a new plan).",
+                "title": "All Enabled",
+                "type": "boolean"
+              },
+              "amendments": {
+                "description": "The whole library, in the order of the Amendment Plan dialog.",
+                "items": {
+                  "$ref": "#/$defs/AmendmentRow"
+                },
+                "title": "Amendments",
+                "type": "array"
+              },
+              "enabled_amendment_ids": {
+                "description": "The ids of the substances the plan allows now (every id when all_enabled).",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Enabled Amendment Ids",
+                "type": "array"
+              },
+              "prefer_organic": {
+                "description": "Whether the calculator prefers an organic substance on a tie.",
+                "title": "Prefer Organic",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "all_enabled",
+              "enabled_amendment_ids",
+              "prefer_organic",
+              "amendments"
+            ],
+            "title": "AmendmentPreferences",
             "type": "object"
           }
         },
@@ -30200,6 +31721,142 @@
               "species"
             ],
             "title": "PlantDetails",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "Read the shopping list the Shopping List dialog shows.\n\n        One row per plant species placed, per seed packet the project's seed inventory\n        lacks, and per material (soil amendments, soil fill, mulch). Each row has the\n        stable item_id that set_shopping_item takes, the quantity, the unit price the\n        user entered (price_each, null when none) and excluded (true when the user\n        ticked \"Have\": the row stays listed but is left out of grand_total). Names,\n        units and notes are display text in the user's UI language; branch on\n        item_id. Read-only; no token required.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_shopping_listArguments",
+            "type": "object"
+          },
+          "name": "get_shopping_list",
+          "outputSchema": {
+            "$defs": {
+              "ShoppingRow": {
+                "description": "One row of the Shopping List dialog.",
+                "properties": {
+                  "category": {
+                    "description": "The dialog's section.",
+                    "enum": [
+                      "plants",
+                      "seeds",
+                      "materials"
+                    ],
+                    "title": "Category",
+                    "type": "string"
+                  },
+                  "excluded": {
+                    "description": "True when the user ticked 'Have' (already owned): the row stays listed but is left out of totals and exports.",
+                    "title": "Excluded",
+                    "type": "boolean"
+                  },
+                  "item_id": {
+                    "description": "The row's stable id (plant:..., seed:..., amendment:...).",
+                    "title": "Item Id",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "Display text in the user's current UI language.",
+                    "title": "Name",
+                    "type": "string"
+                  },
+                  "notes": {
+                    "description": "Extra text, e.g. the beds an amendment goes to.",
+                    "title": "Notes",
+                    "type": "string"
+                  },
+                  "price_each": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The unit price the user entered, or null.",
+                    "title": "Price Each"
+                  },
+                  "quantity": {
+                    "description": "How many (or how much) the plan needs.",
+                    "title": "Quantity",
+                    "type": "number"
+                  },
+                  "size": {
+                    "description": "Size note of a plant row, or empty.",
+                    "title": "Size",
+                    "type": "string"
+                  },
+                  "total_cost": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "price_each x quantity, or null.",
+                    "title": "Total Cost"
+                  },
+                  "unit": {
+                    "description": "Unit text of the quantity (display text, translated).",
+                    "title": "Unit",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "category",
+                  "name",
+                  "quantity",
+                  "unit",
+                  "size",
+                  "notes",
+                  "price_each",
+                  "total_cost",
+                  "excluded"
+                ],
+                "title": "ShoppingRow",
+                "type": "object"
+              }
+            },
+            "description": "Result of ``get_shopping_list``.",
+            "properties": {
+              "grand_total": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Sum of total_cost over the priced rows that are not excluded; null when no such row has a price.",
+                "title": "Grand Total"
+              },
+              "items": {
+                "description": "Plants, then seeds, then materials.",
+                "items": {
+                  "$ref": "#/$defs/ShoppingRow"
+                },
+                "title": "Items",
+                "type": "array"
+              }
+            },
+            "required": [
+              "items",
+              "grand_total"
+            ],
+            "title": "ShoppingListView",
             "type": "object"
           }
         },
@@ -32454,6 +34111,131 @@
               "records"
             ],
             "title": "PestLogListView",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "List the crop-rotation records: what grew in a bed, in which year and season.\n\n        These are the records of the Crop Rotation panel (the history the rotation\n        rules read), NOT the succession plan, which is planned work for this year\n        (get_succession_plan). Pass bed_id for one bed, or omit it for every bed's\n        records. Newest year first. Read-only; no token required.\n\n        Fails when bed_id is not a valid id, names no object, or names an object that\n        has no crop rotation (only a GARDEN_BED, RAISED_BED, GREENHOUSE or COLD_FRAME\n        does).\n\n        Args:\n            bed_id: Optional bed UUID (from list_objects). Omit it for every bed.\n        ",
+          "inputSchema": {
+            "properties": {
+              "bed_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Bed Id"
+              }
+            },
+            "title": "list_planting_recordsArguments",
+            "type": "object"
+          },
+          "name": "list_planting_records",
+          "outputSchema": {
+            "$defs": {
+              "PlantingRecordRow": {
+                "description": "One crop-rotation record: what grew in a bed, in which year and season.",
+                "properties": {
+                  "bed_id": {
+                    "description": "The bed's stable UUID.",
+                    "title": "Bed Id",
+                    "type": "string"
+                  },
+                  "bed_name": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The bed's name, or null when it has none or no longer exists.",
+                    "title": "Bed Name"
+                  },
+                  "common_name": {
+                    "description": "Common name of the crop (may be empty).",
+                    "title": "Common Name",
+                    "type": "string"
+                  },
+                  "family": {
+                    "description": "Botanical family, e.g. Solanaceae (may be empty).",
+                    "title": "Family",
+                    "type": "string"
+                  },
+                  "nutrient_demand": {
+                    "description": "heavy, medium, light or fixer; empty when not recorded.",
+                    "title": "Nutrient Demand",
+                    "type": "string"
+                  },
+                  "season": {
+                    "description": "spring, summer, fall or winter.",
+                    "title": "Season",
+                    "type": "string"
+                  },
+                  "species_name": {
+                    "description": "Scientific name of the crop (may be empty).",
+                    "title": "Species Name",
+                    "type": "string"
+                  },
+                  "year": {
+                    "description": "Calendar year of the planting.",
+                    "title": "Year",
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "bed_id",
+                  "bed_name",
+                  "year",
+                  "season",
+                  "species_name",
+                  "common_name",
+                  "family",
+                  "nutrient_demand"
+                ],
+                "title": "PlantingRecordRow",
+                "type": "object"
+              }
+            },
+            "description": "Result of ``list_planting_records``.",
+            "properties": {
+              "bed_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The bed that was asked for, or null when every bed was listed.",
+                "title": "Bed Id"
+              },
+              "records": {
+                "description": "Newest year first; within a year in season order spring to winter.",
+                "items": {
+                  "$ref": "#/$defs/PlantingRecordRow"
+                },
+                "title": "Records",
+                "type": "array"
+              }
+            },
+            "required": [
+              "bed_id",
+              "records"
+            ],
+            "title": "PlantingRecordsView",
             "type": "object"
           }
         },

@@ -154,6 +154,16 @@ class ShoppingListService:
         """
         return self._project_manager
 
+    @property
+    def scene(self) -> CanvasScene:
+        """The scene the list is built from (read-only; the dialog's operations use it)."""
+        return self._scene
+
+    @property
+    def soil_service(self) -> SoilService:
+        """The soil service the Materials rows are computed with (read-only)."""
+        return self._soil_service
+
     # ── Public API ────────────────────────────────────────────────────────────
 
     def build(self) -> list[ShoppingListItem]:

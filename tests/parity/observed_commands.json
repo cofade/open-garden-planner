@@ -150,6 +150,7 @@
   "find_objects": [],
   "find_sets_for_bed": [],
   "find_succession_gaps": [],
+  "get_amendment_preferences": [],
   "get_diagnostics": [],
   "get_geometry": [],
   "get_history": [],
@@ -157,6 +158,7 @@
   "get_object_height": [],
   "get_plan_summary": [],
   "get_plant_details": [],
+  "get_shopping_list": [],
   "get_soil_mismatches": [],
   "get_soil_status": [],
   "get_succession_plan": [],
@@ -175,6 +177,7 @@
   "list_object_properties": [],
   "list_objects": [],
   "list_pest_logs": [],
+  "list_planting_records": [],
   "list_soil_tests": [],
   "lock_object_position": [
     "AddConstraintCommand"
@@ -231,6 +234,9 @@
     "ApplySpeciesCommand",
     "CompoundCommand"
   ],
+  "reset_propagation_dates": [
+    "SetPropagationOverrideCommand"
+  ],
   "resize_object": [
     "ResizeItemCommand"
   ],
@@ -239,6 +245,9 @@
   ],
   "save_plan": [],
   "set_active_layer": [],
+  "set_amendment_preferences": [
+    "SetAmendmentPreferencesCommand"
+  ],
   "set_curve_geometry": [
     "SetCurveGeometryCommand"
   ],
@@ -267,11 +276,23 @@
     "CompoundCommand",
     "PlantInstanceEditCommand"
   ],
+  "set_planting_records": [
+    "SetCropRotationCommand"
+  ],
+  "set_propagation_dates": [
+    "SetPropagationOverrideCommand"
+  ],
+  "set_shopping_item": [
+    "SetShoppingItemCommand"
+  ],
   "set_species": [
     "ApplySpeciesCommand"
   ],
   "set_succession_plan": [
     "SetSuccessionPlanCommand"
+  ],
+  "set_task_status": [
+    "SetTaskStatusCommand"
   ],
   "set_vertex": [
     "MoveVertexCommand"
