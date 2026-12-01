@@ -4940,6 +4940,21 @@ resolves against the open file and the save moves the open file): registered onl
 a token is set, and every call must carry the token. **Breaking for read-only
 clients:** a client connected without the token can no longer save or export.
 
+**The rest of the File menu (#823, ADR-084 addendum).** `export_png`, `export_svg`,
+`import_dxf`, `print_plan`, `save_plan_as_template`, `new_plan_from_template`,
+`clear_recent_plans` and the four reads `list_dxf_layers`, `list_printers`,
+`list_plan_templates`, `list_recent_plans` are all behind the write token and in the `files`
+toolset. Rules they follow, which a new file tool should too: every OUTPUT path goes through
+`resolve_export_path`, never a second resolver; a picture that paints the plan is
+`waits_for_sun_map` and its GUI handler wraps the operation call in
+`SunExportGate.run_gui`; a file read as untrusted input (a DXF) is parsed before anything
+changes, its failure is one `OperationRefused`, and the plan is then exactly as it was; an
+import that brings layers puts them in the same undo step as its objects; a device is reached
+through one replaceable function (`open_printer`), so a test never prints; a request out of
+range is refused with the bound named, never clamped. Tests check what was written (a PNG's
+pixel size, an SVG's title, a CSV's rows, a PDF's page count, imported positions), not that a
+file exists.
+
 **Resources & prompts (US-D1.5).** Seven read-only resources today (US-D1.5 shipped
 the first five below; `garden://examples` and `garden://plant-lists` came later) — `garden://plan`
 (curated `PlanSummary`), `garden://plan/raw` (uncurated snapshot dict),

@@ -438,3 +438,15 @@ def test_the_new_project_menu_entry_runs_the_operation_with_the_dialogs_year(
     _accept(monkeypatch, NewProjectDialog)
     h.app._on_new_project()
     assert h.project.season_year is None
+
+
+def test_the_dxf_export_menu_entry_writes_a_drawing_the_tool_can_read_back(
+    h: Harness, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rectangle(h, {})
+    target = tmp_path / "menu.dxf"
+    _answer_save_dialog(monkeypatch, target)
+    h.app._on_export_dxf()
+    assert ezdxf.readfile(str(target)).modelspace().query("LWPOLYLINE")
+    read_back = h.call("list_dxf_layers", {"file_path": str(target)})
+    assert not read_back.is_error and read_back.value()["layers"]
