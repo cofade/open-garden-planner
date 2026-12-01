@@ -344,3 +344,43 @@ def test_a_locked_shape_refuses_every_vertex_write(ctx: OpContext, tool: str) ->
         "delete_vertex": lambda: geometry_ops.delete_vertex(ctx, item_id=item_id, index=1),
     }
     refuses(ctx, "fixed", calls[tool])
+
+
+# --------------------------------------------------------------------------- the post-check
+
+@pytest.mark.parametrize("tool", ["move_object", "rotate_object", "resize_object"])
+def test_a_constraint_the_solve_would_break_refuses_with_nothing_changed(
+    ctx: OpContext, tool: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Convergence is not satisfaction (Newton skips PARALLEL, PERPENDICULAR, EQUAL and
+    FIXED): the trial asks the Constraints panel's own test of every constraint that held,
+    and a broken one refuses the call with the plan and both stacks untouched. The test
+    is forced here, so the refusal path itself is pinned."""
+    from open_garden_planner.ui import constraint_presentation
+    from open_garden_planner.ui.operations import geometry as geometry_ops
+
+    items = build_case(ctx, "HORIZONTAL")
+    with_redo(ctx, items)
+    calls = {
+        "move_object": lambda: object_ops.move_object(
+            ctx, item_id=str(items["A"].item_id), dx=10.0, dy=0.0),
+        "rotate_object": lambda: geometry_ops.rotate_object(
+            ctx, item_id=str(items["A"].item_id), angle=20.0, relative=True),
+        "resize_object": lambda: geometry_ops.resize_object(
+            ctx, item_id=str(items["A"].item_id), width=260.0, height=None, radius=None),
+    }
+    before = plan_state(ctx)
+    held = {"calls": 0}
+    real = constraint_presentation.constraint_satisfied
+
+    def flaky(scene: Any, constraint: Any) -> bool:
+        # The first ask (before the trial) is truthful; every later one says "broken".
+        held["calls"] += 1
+        return real(scene, constraint) if held["calls"] == 1 else False
+
+    monkeypatch.setattr(constraint_presentation, "constraint_satisfied", flaky)
+    with pytest.raises(OperationRefused) as caught:
+        calls[tool]()
+    assert caught.value.code == "constraint_broken"
+    assert "HORIZONTAL" in str(caught.value)
+    assert plan_state(ctx) == before
