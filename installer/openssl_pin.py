@@ -87,7 +87,12 @@ def pe_imported_dlls(path: Path) -> list[str]:
     if desc_loc is None:
         raise ValueError(f"{path} has unmapped import directory RVA 0x{import_rva:x}")
     desc_off, sec_avail = desc_loc
-    dir_end = desc_off + min(import_size, sec_avail)
+    if import_size > sec_avail:
+        raise ValueError(
+            f"{path} has import directory size ({import_size}) exceeding "
+            f"file-backed section data ({sec_avail})"
+        )
+    dir_end = desc_off + import_size
 
     dlls: list[str] = []
     terminated = False

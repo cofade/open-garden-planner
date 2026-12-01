@@ -192,51 +192,92 @@ def _targets_tracked(
     return False
 
 
-def _record_aliases(
+def _child_stmt_blocks(stmt: ast.AST) -> list[list[ast.stmt]]:
+    blocks: list[list[ast.stmt]] = []
+    for field in ("body", "orelse", "finalbody"):
+        child = getattr(stmt, field, None)
+        if isinstance(child, list) and child:
+            blocks.append(child)
+    handlers = getattr(stmt, "handlers", None)
+    if isinstance(handlers, list):
+        for handler in handlers:
+            if handler.body:
+                blocks.append(handler.body)
+    cases = getattr(stmt, "cases", None)
+    if isinstance(cases, list):
+        for case in cases:
+            if case.body:
+                blocks.append(case.body)
+    return blocks
+
+
+def _record_aliases_shallow(
     stmt: ast.AST, a_aliases: set[str], bin_aliases: set[str]
 ) -> None:
-    """Track simple aliases like ``b = a`` or ``bins = a.binaries``."""
-    for node in ast.walk(stmt):
-        if isinstance(node, ast.Assign):
-            rhs = node.value
-            if isinstance(rhs, ast.Name) and rhs.id in a_aliases:
-                for t in node.targets:
-                    if isinstance(t, ast.Name):
-                        a_aliases.add(t.id)
-            elif _is_attr_of_any(rhs, a_aliases, "binaries") or (
-                isinstance(rhs, ast.Name) and rhs.id in bin_aliases
-            ):
-                for t in node.targets:
-                    if isinstance(t, ast.Name):
-                        bin_aliases.add(t.id)
+    """Track simple aliases like ``b = a`` or ``bins = a.binaries`` on one statement."""
+    if isinstance(stmt, ast.Assign):
+        rhs = stmt.value
+        if isinstance(rhs, ast.Name) and rhs.id in a_aliases:
+            for t in stmt.targets:
+                if isinstance(t, ast.Name):
+                    a_aliases.add(t.id)
+        elif _is_attr_of_any(rhs, a_aliases, "binaries") or (
+            isinstance(rhs, ast.Name) and rhs.id in bin_aliases
+        ):
+            for t in stmt.targets:
+                if isinstance(t, ast.Name):
+                    bin_aliases.add(t.id)
 
 
-def _mutates_tracked(
+def _node_mutates_tracked(
+    node: ast.AST, a_aliases: set[str], bin_aliases: set[str]
+) -> bool:
+    if isinstance(node, ast.Assign):
+        return any(_targets_tracked(t, a_aliases, bin_aliases) for t in node.targets)
+    if isinstance(node, (ast.AugAssign, ast.AnnAssign, ast.NamedExpr)):
+        return _targets_tracked(node.target, a_aliases, bin_aliases)
+    if isinstance(node, ast.Delete):
+        return any(_targets_tracked(t, a_aliases, bin_aliases) for t in node.targets)
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr in _MUTATING_LIST_METHODS
+        and (
+            _is_attr_of_any(node.func.value, a_aliases, "binaries")
+            or (
+                isinstance(node.func.value, ast.Name)
+                and node.func.value.id in bin_aliases
+            )
+        )
+    )
+
+
+def _exprs_of_stmt(stmt: ast.AST) -> list[ast.AST]:
+    """Return AST nodes owned directly by ``stmt`` (excluding nested statement blocks)."""
+    child_stmts: set[int] = {id(s) for block in _child_stmt_blocks(stmt) for s in block}
+    nodes: list[ast.AST] = []
+    stack: list[ast.AST] = [stmt]
+    while stack:
+        cur = stack.pop()
+        if cur is not stmt and id(cur) in child_stmts:
+            continue
+        nodes.append(cur)
+        stack.extend(ast.iter_child_nodes(cur))
+    return nodes
+
+
+def _check_stmt_for_tracked_mutation(
     stmt: ast.AST, a_aliases: set[str], bin_aliases: set[str]
 ) -> bool:
-    for node in ast.walk(stmt):
-        if isinstance(node, ast.Assign):
-            if any(_targets_tracked(t, a_aliases, bin_aliases) for t in node.targets):
-                return True
-        elif isinstance(node, (ast.AugAssign, ast.AnnAssign, ast.NamedExpr)):
-            if _targets_tracked(node.target, a_aliases, bin_aliases):
-                return True
-        elif isinstance(node, ast.Delete):
-            if any(_targets_tracked(t, a_aliases, bin_aliases) for t in node.targets):
-                return True
-        elif (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and node.func.attr in _MUTATING_LIST_METHODS
-            and (
-                _is_attr_of_any(node.func.value, a_aliases, "binaries")
-                or (
-                    isinstance(node.func.value, ast.Name)
-                    and node.func.value.id in bin_aliases
-                )
-            )
-        ):
+    """Return True if ``stmt`` (or any nested block, tracking aliases in order) mutates tracked."""
+    for node in _exprs_of_stmt(stmt):
+        if _node_mutates_tracked(node, a_aliases, bin_aliases):
             return True
+    _record_aliases_shallow(stmt, a_aliases, bin_aliases)
+    for block in _child_stmt_blocks(stmt):
+        for child in block:
+            if _check_stmt_for_tracked_mutation(child, a_aliases, bin_aliases):
+                return True
     return False
 
 
@@ -309,15 +350,13 @@ def check_openssl_pin_call_site(source: str) -> None:
     bin_aliases: set[str] = set()
     for idx, stmt in enumerate(tree.body):
         if analysis_idx < idx < pin_idx:
-            assert not _mutates_tracked(stmt, a_aliases, bin_aliases), (
+            assert not _check_stmt_for_tracked_mutation(stmt, a_aliases, bin_aliases), (
                 f"statement at line {stmt.lineno} mutates `a` or `a.binaries` before {HELPER}"
             )
-            _record_aliases(stmt, a_aliases, bin_aliases)
         elif idx > pin_idx and stmt.lineno <= last_collect_lineno:
-            assert not _mutates_tracked(stmt, a_aliases, bin_aliases), (
+            assert not _check_stmt_for_tracked_mutation(stmt, a_aliases, bin_aliases), (
                 f"statement at line {stmt.lineno} mutates `a` or `a.binaries` before COLLECT"
             )
-            _record_aliases(stmt, a_aliases, bin_aliases)
 
 
 PIN_LINE = "a.binaries = pin_openssl_pair(list(a.binaries))\n"
@@ -338,6 +377,7 @@ def test_the_spec_pins_the_openssl_pair_at_the_right_place() -> None:
         "wrong_input",
         "restored_before_collect",
         "alias_mutated_before_collect",
+        "nested_alias_mutated_before_collect",
         "collect_uses_other_binaries",
         "collect_extra_binaries_arg",
     ],
@@ -362,6 +402,11 @@ def test_the_call_site_check_fails_for_a_broken_spec(mutant: str) -> None:
         broken = source.replace(
             PIN_LINE,
             f"_orig_bins = list(a.binaries)\n{PIN_LINE}bins = a.binaries\nbins[:] = _orig_bins\n",
+        )
+    elif mutant == "nested_alias_mutated_before_collect":
+        broken = source.replace(
+            PIN_LINE,
+            f"_orig_bins = list(a.binaries)\n{PIN_LINE}if True:\n    bins = a.binaries\n    bins[:] = _orig_bins\n",
         )
     elif mutant == "collect_uses_other_binaries":
         broken = source.replace(
@@ -515,6 +560,16 @@ def test_pe_imported_dlls_respects_declared_import_directory_size(tmp_path: Path
     pe_path = tmp_path / "_ssl.pyd"
     pe_path.write_bytes(pe_bytes)
     with pytest.raises(ValueError, match="unterminated import directory"):
+        pe_imported_dlls(pe_path)
+
+
+def test_pe_imported_dlls_rejects_oversized_import_directory(tmp_path: Path) -> None:
+    pe_bytes = bytearray(_minimal_pe_with_imports(("libssl-3.dll", "libcrypto-3.dll")))
+    pe_off = struct.unpack_from("<I", pe_bytes, 0x3C)[0]
+    struct.pack_into("<I", pe_bytes, pe_off + 24 + 112 + 12, len(pe_bytes) * 4)
+    pe_path = tmp_path / "_ssl.pyd"
+    pe_path.write_bytes(pe_bytes)
+    with pytest.raises(ValueError, match="exceeding file-backed section data"):
         pe_imported_dlls(pe_path)
 
 
