@@ -13800,22 +13800,27 @@ checked = always protect, unchecked = never protect, indeterminate = use the pla
     <context>
         <name>RecordingNotice</name>
         <message>
-            <location filename="../../ui/view3d/workspace_recording.py" line="76" />
+            <location filename="../../ui/view3d/workspace_recording.py" line="81" />
             <source>3D is not available on this computer.</source>
             <translation>3D недоступно на этом компьютере.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_recording.py" line="105" />
+            <location filename="../../ui/view3d/workspace_recording.py" line="121" />
             <source>A camera tour is being recorded and is paused: it waits until the 3D view is shown again. Meanwhile the 3D view's controls wait; cancel the recording to use them now.</source>
             <translation>Идёт запись облёта камеры, и она приостановлена: она ждёт, пока 3D-вид снова не будет показан. До тех пор элементы управления 3D-вида ждут; отмените запись, чтобы пользоваться ими сейчас.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_recording.py" line="109" />
+            <location filename="../../ui/view3d/workspace_recording.py" line="129" />
+            <source>A camera tour is being recorded: it moves the camera, so the 3D view's controls wait until it has finished. Cancel it to use them now.</source>
+            <translation>Идёт запись облёта камеры: она перемещает камеру, поэтому элементы управления 3D-вида ждут её окончания. Отмените её, чтобы пользоваться ими сейчас.</translation>
+        </message>
+        <message>
+            <location filename="../../ui/view3d/workspace_recording.py" line="125" />
             <source>A camera tour is being recorded: it moves the plan's date and the camera, so the 3D view's controls wait until it has finished. Cancel it to use them now.</source>
             <translation>Идёт запись облёта камеры: она меняет дату плана и положение камеры, поэтому элементы управления 3D-вида ждут её окончания. Отмените её, чтобы пользоваться ими сейчас.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_recording.py" line="102" />
+            <location filename="../../ui/view3d/workspace_recording.py" line="118" />
             <source>A camera tour is being recorded: the last frame is out and the file is being closed.</source>
             <translation>Идёт запись облёта камеры: последний кадр готов, файл закрывается.</translation>
         </message>
@@ -13825,7 +13830,7 @@ checked = always protect, unchecked = never protect, indeterminate = use the pla
             <translation>Отменить запись</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_recording.py" line="74" />
+            <location filename="../../ui/view3d/workspace_recording.py" line="79" />
             <source>No camera tour is being recorded any more.</source>
             <translation>Запись облёта камеры уже не идёт.</translation>
         </message>
@@ -13835,12 +13840,12 @@ checked = always protect, unchecked = never protect, indeterminate = use the pla
             <translation>Остановить записываемый облёт камеры; уже записанные кадры остаются на диске</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_recording.py" line="71" />
+            <location filename="../../ui/view3d/workspace_recording.py" line="76" />
             <source>The last frame is already out and the file is being closed, so the recording can no longer be cancelled.</source>
             <translation>Последний кадр уже готов, и файл закрывается, поэтому запись больше нельзя отменить.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_recording.py" line="98" />
+            <location filename="../../ui/view3d/workspace_recording.py" line="114" />
             <source>{done} of {total} frames</source>
             <translation>{done} из {total} кадров</translation>
         </message>

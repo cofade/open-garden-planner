@@ -13377,22 +13377,27 @@ coché = toujours protéger, décoché = ne jamais protéger, indéterminé = va
     <context>
         <name>RecordingNotice</name>
         <message>
-            <location filename="../../ui/view3d/workspace_recording.py" line="76" />
+            <location filename="../../ui/view3d/workspace_recording.py" line="81" />
             <source>3D is not available on this computer.</source>
             <translation>La 3D n’est pas disponible sur cet ordinateur.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_recording.py" line="105" />
+            <location filename="../../ui/view3d/workspace_recording.py" line="121" />
             <source>A camera tour is being recorded and is paused: it waits until the 3D view is shown again. Meanwhile the 3D view's controls wait; cancel the recording to use them now.</source>
             <translation>Une visite de caméra est en cours d’enregistrement et en pause : elle attend que la vue 3D soit de nouveau affichée. En attendant, les commandes de la vue 3D attendent ; annulez l’enregistrement pour les utiliser maintenant.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_recording.py" line="109" />
+            <location filename="../../ui/view3d/workspace_recording.py" line="129" />
+            <source>A camera tour is being recorded: it moves the camera, so the 3D view's controls wait until it has finished. Cancel it to use them now.</source>
+            <translation>Une visite de caméra est en cours d’enregistrement : elle déplace la caméra, donc les commandes de la vue 3D attendent qu’elle soit terminée. Annulez-la pour les utiliser maintenant.</translation>
+        </message>
+        <message>
+            <location filename="../../ui/view3d/workspace_recording.py" line="125" />
             <source>A camera tour is being recorded: it moves the plan's date and the camera, so the 3D view's controls wait until it has finished. Cancel it to use them now.</source>
             <translation>Une visite de caméra est en cours d’enregistrement : elle déplace la date du plan et la caméra, donc les commandes de la vue 3D attendent qu’elle soit terminée. Annulez-la pour les utiliser maintenant.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_recording.py" line="102" />
+            <location filename="../../ui/view3d/workspace_recording.py" line="118" />
             <source>A camera tour is being recorded: the last frame is out and the file is being closed.</source>
             <translation>Une visite de caméra est en cours d’enregistrement : la dernière image est prête et le fichier est en cours de fermeture.</translation>
         </message>
@@ -13402,7 +13407,7 @@ coché = toujours protéger, décoché = ne jamais protéger, indéterminé = va
             <translation>Annuler l’enregistrement</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_recording.py" line="74" />
+            <location filename="../../ui/view3d/workspace_recording.py" line="79" />
             <source>No camera tour is being recorded any more.</source>
             <translation>Plus aucune visite de caméra n’est en cours d’enregistrement.</translation>
         </message>
@@ -13412,12 +13417,12 @@ coché = toujours protéger, décoché = ne jamais protéger, indéterminé = va
             <translation>Arrêter la visite de caméra en cours d’enregistrement ; les images déjà écrites restent sur le disque</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_recording.py" line="71" />
+            <location filename="../../ui/view3d/workspace_recording.py" line="76" />
             <source>The last frame is already out and the file is being closed, so the recording can no longer be cancelled.</source>
             <translation>La dernière image est déjà prête et le fichier est en cours de fermeture : l’enregistrement ne peut plus être annulé.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_recording.py" line="98" />
+            <location filename="../../ui/view3d/workspace_recording.py" line="114" />
             <source>{done} of {total} frames</source>
             <translation>{done} images sur {total}</translation>
         </message>

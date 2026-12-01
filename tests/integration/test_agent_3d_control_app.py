@@ -198,3 +198,23 @@ def test_the_owners_ctrl_2_switches_the_tab_and_the_recording_waits(h: Harness) 
         assert "paused" not in h.app.statusBar().currentMessage()
     finally:
         _end(capture)
+
+
+def test_an_agent_cannot_start_a_recording_the_preview_would_hide(h: Harness) -> None:
+    """#835 review r2: the fullscreen preview hides the pane's strip, with the recording's
+    notice and its Cancel, so record_3d_tour is refused while it is on."""
+    _quiet(h)
+    h.setup("set_workspace_mode", {"mode": "split"})
+    _ready(h)
+    h.setup("set_view_state", {"fullscreen_preview": True})
+    try:
+        result = h.call("record_3d_tour", {"format": "png", "duration_s": 1.0, "fps": 24,
+                                           "file_path": str(h.files / "hidden")})
+        assert result.is_error and "set_view_state(fullscreen_preview=false)" in result.text
+        assert not h.app._workspace.capture.recording
+        assert not (h.files / "hidden").exists()
+    finally:
+        h.setup("set_view_state", {"fullscreen_preview": False})
+    assert not h.call("record_3d_tour", {"format": "png", "duration_s": 1.0, "fps": 24,
+                                         "file_path": str(h.files / "shown")}).is_error
+    _end(h.app._workspace.capture)

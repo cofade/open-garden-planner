@@ -13888,22 +13888,27 @@ checked = always protect, unchecked = never protect, indeterminate = use the pla
     <context>
         <name>RecordingNotice</name>
         <message>
-            <location filename="../../ui/view3d/workspace_recording.py" line="76" />
+            <location filename="../../ui/view3d/workspace_recording.py" line="81" />
             <source>3D is not available on this computer.</source>
             <translation>3D is not available on this computer.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_recording.py" line="105" />
+            <location filename="../../ui/view3d/workspace_recording.py" line="121" />
             <source>A camera tour is being recorded and is paused: it waits until the 3D view is shown again. Meanwhile the 3D view's controls wait; cancel the recording to use them now.</source>
             <translation>A camera tour is being recorded and is paused: it waits until the 3D view is shown again. Meanwhile the 3D view's controls wait; cancel the recording to use them now.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_recording.py" line="109" />
+            <location filename="../../ui/view3d/workspace_recording.py" line="129" />
+            <source>A camera tour is being recorded: it moves the camera, so the 3D view's controls wait until it has finished. Cancel it to use them now.</source>
+            <translation>A camera tour is being recorded: it moves the camera, so the 3D view's controls wait until it has finished. Cancel it to use them now.</translation>
+        </message>
+        <message>
+            <location filename="../../ui/view3d/workspace_recording.py" line="125" />
             <source>A camera tour is being recorded: it moves the plan's date and the camera, so the 3D view's controls wait until it has finished. Cancel it to use them now.</source>
             <translation>A camera tour is being recorded: it moves the plan's date and the camera, so the 3D view's controls wait until it has finished. Cancel it to use them now.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_recording.py" line="102" />
+            <location filename="../../ui/view3d/workspace_recording.py" line="118" />
             <source>A camera tour is being recorded: the last frame is out and the file is being closed.</source>
             <translation>A camera tour is being recorded: the last frame is out and the file is being closed.</translation>
         </message>
@@ -13913,7 +13918,7 @@ checked = always protect, unchecked = never protect, indeterminate = use the pla
             <translation>Cancel Recording</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_recording.py" line="74" />
+            <location filename="../../ui/view3d/workspace_recording.py" line="79" />
             <source>No camera tour is being recorded any more.</source>
             <translation>No camera tour is being recorded any more.</translation>
         </message>
@@ -13923,12 +13928,12 @@ checked = always protect, unchecked = never protect, indeterminate = use the pla
             <translation>Stop the camera tour that is being recorded; the frames written so far stay on disk</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_recording.py" line="71" />
+            <location filename="../../ui/view3d/workspace_recording.py" line="76" />
             <source>The last frame is already out and the file is being closed, so the recording can no longer be cancelled.</source>
             <translation>The last frame is already out and the file is being closed, so the recording can no longer be cancelled.</translation>
         </message>
         <message>
-            <location filename="../../ui/view3d/workspace_recording.py" line="98" />
+            <location filename="../../ui/view3d/workspace_recording.py" line="114" />
             <source>{done} of {total} frames</source>
             <translation>{done} of {total} frames</translation>
         </message>

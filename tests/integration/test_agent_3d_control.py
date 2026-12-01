@@ -665,6 +665,59 @@ def test_a_photo_row_slider_refused_by_a_recording_shows_the_settings_again(
         wait_until_over(rig)
 
 
+def test_the_recording_notice_says_what_the_tour_moves(rig: ThreeDRig, tmp_path: Path) -> None:
+    """A flight moves the camera only; a time-lapse also moves the plan's date and time
+    (#835 review r2: the notice said "the plan's date" for every tour)."""
+    from datetime import time
+
+    from open_garden_planner.core.camera_path import HeldCamera, TourSpec
+    from open_garden_planner.ui.view3d.video_writer import NullWriter
+
+    rig.open_by_tool()
+    notice = rig.workspace.recording_notice
+    assert notice is not None
+    rig.run("record_3d_tour", file_path=str(tmp_path / "flight"), format="png", duration_s=5.0,
+            fps=24)
+    assert notice.isVisibleTo(rig.workspace)
+    assert "moves the camera" in notice.text() and "date" not in notice.text()
+    rig.run("cancel_3d_recording")
+    wait_until_over(rig)
+    capture = rig.workspace.capture
+    capture.start_tour(TourSpec(HeldCamera(capture.camera_key()), 5.0, 24,
+                                time_range=(time(8, 0), time(20, 0))),
+                       (64, 36), NullWriter())
+    try:
+        assert capture.recording_file and capture.held_reading() is not None
+        assert "plan's date" in notice.text()
+    finally:
+        capture.cancel_recording()
+        wait_until_over(rig)
+
+
+def test_a_refused_cancel_says_why_until_the_next_frame_and_keeps_the_runs_text(
+        rig: ThreeDRig, tmp_path: Path) -> None:
+    """#835 review r2: a refused Cancel's reason no longer hides the run's own text until
+    it ends: both show, and the next frame takes the reason away."""
+    from open_garden_planner.ui.view3d.workspace_recording import RecordingNotice
+
+    rig.open_by_tool()
+    notice = rig.workspace.recording_notice
+    assert notice is not None
+    rig.run("record_3d_tour", file_path=str(tmp_path / "why"), format="png", duration_s=20.0,
+            fps=24)
+    capture = rig.workspace.capture
+    try:
+        reason = RecordingNotice.refusal_messages()["too_late"]
+        notice.say_refused("too_late")
+        assert reason in notice.text() and "camera tour is being recorded" in notice.text()
+        done = capture.tour_progress[0]
+        rig.qtbot.waitUntil(lambda: capture.tour_progress[0] > done, timeout=20000)
+        assert reason not in notice.text() and "camera tour is being recorded" in notice.text()
+    finally:
+        rig.run("cancel_3d_recording")
+        wait_until_over(rig)
+
+
 def test_a_recording_can_be_cancelled_and_the_clock_and_tools_come_back(
         rig: ThreeDRig, tmp_path: Path) -> None:
     rig.open_by_tool()
