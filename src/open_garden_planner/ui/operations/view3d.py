@@ -14,6 +14,11 @@ camera tour is RECORDED (a run that writes a file) every operation here refuses 
 camera. A preview of a tour in the dialog does not count (the owner's own controls keep
 working as they always did); it still blocks a picture (``capture_blocker``).
 
+**One clock rule.** A write of the shared sun clock (``set_sun_clock``, a day sweep, the years
+ahead) asks ``tour_holds_clock``: refused ``tour_recording`` while a recording writes a file or
+a tour holds the owner's reading (a preview that moves the date or time). The owner's Save
+Photo passes ``while_busy`` and renders while the pipeline is busy, as it always did.
+
 **Nothing waits for a recording.** ``record_3d_tour`` starts the recorder, which is paced
 by the main thread's event loop frame by frame, and returns at once; ``get_3d_state``
 reports its progress and how it ended. A photo is one frame on the main thread, as
