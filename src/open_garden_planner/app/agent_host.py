@@ -41,6 +41,7 @@ from open_garden_planner.ui.operations import plan_setup as _plan_setup_operatio
 from open_garden_planner.ui.operations import properties as _property_operations  # noqa: F401
 from open_garden_planner.ui.operations import render as _render_operations  # noqa: F401
 from open_garden_planner.ui.operations import selection as _selection_operations  # noqa: F401
+from open_garden_planner.ui.operations import view3d as _view3d_operations  # noqa: F401
 from open_garden_planner.ui.operations.context import OpContext
 
 # Re-exported for GardenPlannerApp's imports (moved to ui/operations/garden.py).

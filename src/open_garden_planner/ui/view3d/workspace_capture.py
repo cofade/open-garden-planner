@@ -34,7 +34,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
 from PyQt6.QtCore import QBuffer, QCoreApplication, QIODevice, QObject, Qt, pyqtSignal
-from PyQt6.QtGui import QAction, QImage
+from PyQt6.QtGui import QImage
 from PyQt6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -72,6 +72,7 @@ from open_garden_planner.core.scene3d.photo import (
     NO_PHOTO,
     PhotoSettings,
 )
+from open_garden_planner.ui.operations.binding import bind_action, bind_signal
 from open_garden_planner.ui.units_notifier import units_notifier
 
 if TYPE_CHECKING:
@@ -236,8 +237,13 @@ class WorkspaceCaptureCoordinator(QObject):
                  serve_agent: Callable[[], str | None] | None = None,
                  agent_eyes: Callable[[Any], None] | None = None,
                  agent_default_shot: Callable[[tuple[int, int]], Any] | None = None,
-                 agent_pictured: Callable[[], None] | None = None) -> None:
+                 agent_pictured: Callable[[], None] | None = None,
+                 operate: Callable[..., Any] | None = None) -> None:
         super().__init__(parent)
+        #: The workspace's way to an operation (``Workspace._run_operation``, #835): the
+        #: Capture menu, the photo row and the Save Photo button run the operations the
+        #: agent's tools run. None: a coordinator built on its own, whose controls do nothing.
+        self._operate = operate or (lambda _name, **_params: None)
         self._get_host = get_host
         self._get_controller = get_controller
         self._get_look = get_look
@@ -270,6 +276,12 @@ class WorkspaceCaptureCoordinator(QObject):
         self._photo_on = False
         self._focus_pending = False
         self._recorder: TourRecorder | None = None
+        #: The recorder runs for a file (not a preview), and where it stands (#835): what an
+        #: agent reads to ask "is it done?" - frames done and in all - and how the last one
+        #: ended. Kept as numbers only: the writer's own message names the file.
+        self._recording_file = False
+        self._tour_progress: tuple[int, int] | None = None
+        self._last_tour: tuple[bool, bool, int, int] | None = None
         self._clock_hold: datetime | None = None
         self._tour_holds_utc = False
         self._tour_utc_time: day_time | None = None
@@ -296,22 +308,29 @@ class WorkspaceCaptureCoordinator(QObject):
         self._blur: QSlider | None = None
         self._focus_label: QLabel | None = None
         self._button: QToolButton | None = None
-        self.photo_action = QAction(_tr("P&hoto Mode"), parent)
+        self.photo_action = bind_action(_tr("P&hoto Mode"), op="set_3d_photo_mode", parent=parent)
         self.photo_action.setCheckable(True)
         self.photo_action.setEnabled(False)
         self.photo_action.setStatusTip(_tr("Develop the view like a photo and save it, up to 4K"))
         self.photo_action.setToolTip(_tr(
             "Exposure, colour grade, vignette and a click to set the focus. Changes how the "
             "picture looks, never what stands in the garden."))
-        self.photo_action.triggered.connect(lambda checked=False: self.set_photo_mode(bool(checked)))
-        self.tour_action = QAction(_tr("Camera &Tour..."), parent)
+        bind_signal(self.photo_action.triggered, self._on_photo_action, op="set_3d_photo_mode")
+        self.tour_action = bind_action(
+            _tr("Camera &Tour..."), view_only="opens the Camera Tour dialog; its own buttons "
+            "start and stop the recording", parent=parent)
         self.tour_action.setEnabled(False)
         self.tour_action.setStatusTip(_tr(
             "Fly a camera through the garden and save it as a video or a PNG sequence"))
-        self.tour_action.triggered.connect(self.open_tour_dialog)
+        bind_signal(self.tour_action.triggered, self.open_tour_dialog,
+                    view_only="opens the Camera Tour dialog; its own buttons start and stop a recording")
         units_notifier().changed.connect(self._say_focus)
 
     # ── the controls ─────────────────────────────────────────────────────────
+
+    def _on_photo_action(self, checked: bool = False) -> None:
+        self._operate("set_3d_photo_mode", on=bool(checked))
+        self.photo_action.setChecked(self._photo_on)   # a refusal leaves photo mode as it was
 
     def build_controls(self, strip: QWidget, layout: Any) -> QToolButton:
         """The "Capture" button with its menu, added to the 3D pane's strip."""
@@ -347,7 +366,7 @@ class WorkspaceCaptureCoordinator(QObject):
             widget.setValue(value)
             widget.setFixedWidth(90)
             widget.setToolTip(tip)
-            widget.valueChanged.connect(self._on_controls_changed)
+            bind_signal(widget.valueChanged, self._on_controls_changed, op="set_3d_photo_mode")
             line.addWidget(widget)
             return widget
 
@@ -365,7 +384,7 @@ class WorkspaceCaptureCoordinator(QObject):
         for key in GRADES:
             grade.addItem(names[key], key)
         grade.setToolTip(_tr("A colour grade for the whole picture"))
-        grade.currentIndexChanged.connect(self._on_controls_changed)
+        bind_signal(grade.currentIndexChanged, self._on_controls_changed, op="set_3d_photo_mode")
         line.addWidget(grade)
         self._grade_combo = grade
         focus = QLabel(_tr("Click the view to set the focus"), row)
@@ -383,7 +402,7 @@ class WorkspaceCaptureCoordinator(QObject):
         line.addWidget(size)
         self._size_combo = size
         save = QPushButton(_tr("Save Photo..."), row)
-        save.clicked.connect(self.save_photo)
+        bind_signal(save.clicked, self.save_photo, op="save_3d_photo")
         line.addWidget(save)
         row.hide()
         layout.addWidget(row)
@@ -489,7 +508,7 @@ class WorkspaceCaptureCoordinator(QObject):
         focusing them on the old camera now would pin the blur to the plan that is going
         away."""
         self._settings = settings
-        self._sync_blur_slider(settings.blur)
+        self._sync_controls(settings)
         if self._focus_pending:
             return
         if self._photo_on:
@@ -498,17 +517,21 @@ class WorkspaceCaptureCoordinator(QObject):
             self._apply(settings)
             self._say_focus()
 
-    def _sync_blur_slider(self, blur: float) -> None:
-        """The slider says what the settings say, when one changed the other."""
-        slider = self._blur
-        if slider is None:
-            return
-        value = round(blur * _SLIDER_STEPS)
-        if slider.value() == value:
-            return
-        slider.blockSignals(True)
-        slider.setValue(value)
-        slider.blockSignals(False)
+    def _sync_controls(self, settings: PhotoSettings) -> None:
+        """The row's sliders and grade say what the settings say, when something else
+        changed them (the agent's ``set_3d_photo_mode``, #835) - without a signal."""
+        for slider, value in ((self._exposure, round(settings.exposure_ev * _EV_STEPS_PER_STOP)),
+                              (self._vignette, round(settings.vignette * _SLIDER_STEPS)),
+                              (self._blur, round(settings.blur * _SLIDER_STEPS))):
+            if slider is not None and slider.value() != value:
+                slider.blockSignals(True)
+                slider.setValue(value)
+                slider.blockSignals(False)
+        combo = self._grade_combo
+        if combo is not None and combo.currentData() != settings.grade:
+            combo.blockSignals(True)
+            combo.setCurrentIndex(max(0, combo.findData(settings.grade)))
+            combo.blockSignals(False)
 
     def _apply(self, settings: PhotoSettings) -> None:
         host = self._get_host()
@@ -524,13 +547,12 @@ class WorkspaceCaptureCoordinator(QObject):
         if self._exposure is None or self._vignette is None or self._blur is None:
             return
         grade = self._grade_combo.currentData() if self._grade_combo is not None else NO_GRADE
-        settings = replace(
-            self._settings,
-            exposure_ev=self._exposure.value() / _EV_STEPS_PER_STOP,
-            vignette=self._vignette.value() / _SLIDER_STEPS,
-            blur=self._blur.value() / _SLIDER_STEPS,
-            grade=str(grade or NO_GRADE))
-        self.set_settings(settings)   # it adds the focus a blur needs, applies it and says so
+        # the operation sets them (it adds the focus a blur needs, applies it)
+        self._operate("set_3d_photo_mode", on=self._photo_on,
+                      exposure_ev=self._exposure.value() / _EV_STEPS_PER_STOP,
+                      vignette=self._vignette.value() / _SLIDER_STEPS,
+                      blur=self._blur.value() / _SLIDER_STEPS,
+                      grade=str(grade or NO_GRADE))
 
     def _with_a_focus(self, settings: PhotoSettings) -> PhotoSettings:
         """``settings``, with a point in focus if there is blur and none was picked.
@@ -608,9 +630,8 @@ class WorkspaceCaptureCoordinator(QObject):
         self._say_focus()
 
     def save_photo(self) -> None:
-        """The "Save Photo" button: ask where, render, save. Says what went wrong."""
-        from .quick3d.lifecycle import CaptureIncomplete, HostStateError
-
+        """The "Save Photo" button: ask where, then run ``save_3d_photo``, the operation the
+        agent's tool runs (#835). Says what went wrong, in the user's language."""
         host = self._get_host()
         if host is None:
             return
@@ -621,26 +642,11 @@ class WorkspaceCaptureCoordinator(QObject):
         if not path:
             return
         key = str(self._size_combo.currentData()) if self._size_combo is not None else "4k"
+        refusals: list[str] = []
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
-            saved = self.write_photo(Path(path), key)
-        except CaptureRefused as refused:
-            if refused.code == "memory":
-                self._warn(_tr("There is not enough graphics memory for a photo right now. "
-                               "Close other programs that use the graphics card, or choose a "
-                               "smaller size. Nothing was saved."))
-            else:
-                self._warn(_tr("The 3D view is not visible right now. Bring it back and try "
-                               "again."))
-            return
-        except HostStateError:
-            self._warn(_tr("The 3D view is not visible right now. Bring it back and try again."))
-            return
-        except CaptureIncomplete as error:
-            _LOG.error("Photo mode: the picture is incomplete (%s)", log_text(error))
-            self._warn(_tr("The graphics device was lost while the photo was taken, so it "
-                           "could miss parts of the garden. Nothing was saved; try again."))
-            return
+            result = self._operate("save_3d_photo", on_refused=refusals.append,
+                                   file_path=path, size=key)
         except Exception as error:  # noqa: BLE001 - a failed picture must not take the app down
             _LOG.error("Photo mode: the picture failed (%s: %s)", type(error).__name__,
                        log_text(error))
@@ -648,8 +654,8 @@ class WorkspaceCaptureCoordinator(QObject):
             return
         finally:
             QApplication.restoreOverrideCursor()
-        if not saved:
-            self._warn(_tr("The picture could not be saved to {path}.").format(path=path))
+        if result is None:
+            self._warn_photo_refusal(refusals[0] if refusals else "", path)
             return
         if self.photo_fallback is not None:
             asked, used = self.photo_fallback
@@ -657,6 +663,21 @@ class WorkspaceCaptureCoordinator(QObject):
             self._warn(_tr("There was not enough graphics memory for {asked}, so the photo "
                            "was saved at {used}.").format(asked=names.get(asked, asked),
                                                            used=names.get(used, used)))
+
+    def _warn_photo_refusal(self, code: str, path: str) -> None:
+        """What a refused Save Photo says, by the operation's refusal code."""
+        if code == "memory":
+            self._warn(_tr("There is not enough graphics memory for a photo right now. "
+                           "Close other programs that use the graphics card, or choose a "
+                           "smaller size. Nothing was saved."))
+        elif code == "device_lost":
+            self._warn(_tr("The graphics device was lost while the photo was taken, so it "
+                           "could miss parts of the garden. Nothing was saved; try again."))
+        elif code == "write_failed":
+            self._warn(_tr("The picture could not be saved to {path}.").format(path=path))
+        else:
+            self._warn(_tr("The 3D view is not visible right now. Bring it back and try "
+                           "again."))
 
     def write_photo(self, path: Path, size_key: str = "4k") -> bool:
         """Render the view at a size key and write it; False when the file could not be
@@ -774,6 +795,21 @@ class WorkspaceCaptureCoordinator(QObject):
     def recording(self) -> bool:
         return self._recorder is not None
 
+    @property
+    def recording_file(self) -> bool:
+        """A recording that writes a file runs (a preview does not count, #835)."""
+        return self._recorder is not None and self._recording_file
+
+    @property
+    def tour_progress(self) -> tuple[int, int] | None:
+        """``(frames done, frames in all)`` of the run in progress; None without one."""
+        return self._tour_progress if self._recorder is not None else None
+
+    @property
+    def last_tour(self) -> tuple[bool, bool, int, int] | None:
+        """How the last run ended: ``(ok, cancelled, frames, unsettled)``; None before one."""
+        return self._last_tour
+
     def camera_key(self) -> CameraKey:
         """The view's camera as a tour's key (walking: the walker's eye)."""
         eye, target, fov = self._get_camera_now()
@@ -857,10 +893,17 @@ class WorkspaceCaptureCoordinator(QObject):
         if look is not None:
             look.hold_preset(True)   # a recording view presents little: not a slow machine
         recorder.finished.connect(self._on_tour_finished)
+        recorder.progress.connect(self._on_tour_progress)
         self._recorder = recorder
+        self._recording_file = not realtime
+        self._tour_progress = (0, int(recorder.total))
+        self._last_tour = None
         if not realtime:   # a preview shows how the tour moves, and does not wait for leaves
             self._fly_path(path_eyes(spec))
         return recorder
+
+    def _on_tour_progress(self, done: int, total: int, _image: object) -> None:
+        self._tour_progress = (int(done), int(total))
 
     def _tour_frame(self, frame: TourFrame) -> QImage:
         """A tour's picture of one frame: from the frame's camera, on the frame's wind."""
@@ -912,12 +955,19 @@ class WorkspaceCaptureCoordinator(QObject):
             look.settle_sky()   # the sky of this very moment, not of when the sun rests
         return True
 
-    def cancel_recording(self) -> None:
+    def cancel_recording(self) -> bool:
+        """Cancel the run in progress. False when there is none, or when its last frame is
+        out and the file is closing (too late, #835)."""
         if self._recorder is not None:
-            self._recorder.cancel()
+            return bool(self._recorder.cancel())
+        return False
 
     def _on_tour_finished(self, result: TourResult) -> None:
         recorder, self._recorder = self._recorder, None
+        self._recording_file = False
+        self._tour_progress = None
+        self._last_tour = (bool(result.ok), bool(result.cancelled), int(result.frames),
+                           int(result.unsettled))
         if recorder is not None:
             recorder.deleteLater()
         moment = self._clock_hold
