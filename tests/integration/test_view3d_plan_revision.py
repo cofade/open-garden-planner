@@ -83,6 +83,7 @@ from open_garden_planner.ui.widgets.unit_spin_box import LengthSpinBox
 from tests.integration.test_scene3d_plants import drop
 from tests.integration.test_scene3d_snapshot import _recolour as recolour_fill
 from tests.integration.test_view3d_workspace import Engines, build_app3d
+from tests.operation_calls import call_op
 
 REPO = Path(__file__).resolve().parents[2]
 PLANS = REPO / "tests" / "fixtures" / "plans"
@@ -547,8 +548,12 @@ EDIT_PATHS: list[tuple[str, bool, Callable[[Live, MagicMock], Any]]] = [
     ("ungroup", False, lambda live, _e: _ungroup(live)),
     ("copy and paste", True, lambda live, _e: _paste(live)),
     ("duplicate", True, lambda live, _e: _duplicate(live)),
-    ("an Agent API write (move_object)", True, lambda live, _e: live.window._do_agent_move_object(
-        str(live.bed.item_id), 30.0, 10.0)),
+    ("an Agent API write (move_object)", True, lambda live, _e: call_op(
+        live.window, "move_object",
+        item_id=str(live.bed.item_id),
+        dx=30.0,
+        dy=10.0,
+    )),
     ("add a container", True, lambda live, _e: _add_the_pot(live)),
     ("the container's height in the Properties panel", True,
      lambda live, _e: _container_through_the_panel(live, "height")),

@@ -36,6 +36,7 @@ from open_garden_planner.ui.canvas.geometry_apply import (
     register_rotation_command,
 )
 from open_garden_planner.ui.canvas.items import CircleItem, PolygonItem, RectangleItem
+from tests.operation_calls import call_op
 
 
 def _bed(canvas: CanvasView, x: float = 400.0, y: float = 300.0) -> RectangleItem:
@@ -1291,7 +1292,7 @@ class TestTheRealEditSurfaces:
         undo_before = canvas.command_manager.undo_depth
 
         # Move the top-right corner down-left, leaving the plant outside the outline.
-        window._do_agent_set_vertex(str(bed.item_id), 1, 600.0, 400.0)  # type: ignore[attr-defined]
+        call_op(window, "set_vertex", item_id=str(bed.item_id), index=1, x=600.0, y=400.0)  # type: ignore[attr-defined]
 
         assert canvas.command_manager.undo_depth == undo_before + 1
         assert plant.parent_bed_id is None
@@ -1340,7 +1341,7 @@ def test_implicit_bed_move_preserves_constrained_child(
         # Since #825 the agent moves the bed as the nudge and the drag do: the plant
         # with constraints of its own stays where the solver puts it (before #825 the
         # agent refused the whole move).
-        window._agent_move_object(str(bed.item_id), 700.0, 0.0)
+        call_op(window, "move_object", item_id=str(bed.item_id), dx=700.0, dy=0.0)
     else:
         canvas._drag_start_positions = {bed: QPointF(bed.pos())}
         bed.moveBy(700.0, 0.0)

@@ -16,6 +16,7 @@ from open_garden_planner.core.plan_timeline import month_number
 from open_garden_planner.ui.canvas.items.circle_item import CircleItem
 from open_garden_planner.ui.canvas.items.rectangle_item import RectangleItem
 from open_garden_planner.ui.plant_lifetime import change_lifetime_date
+from tests.operation_calls import call_op
 
 
 @pytest.fixture
@@ -345,7 +346,17 @@ def test_fresh_gui_and_agent_plants_use_the_active_date(win):
     win.canvas_scene.addItem(item)
     assert item.metadata["plant_instance"]["planting_date"] == "2025-06-01"
     assert item.isVisible()
-    result = win._do_agent_create_object("TREE", 700, 700, None, None, 50, "Agent tree", None)
+    result = call_op(
+        win, "create_object",
+        object_type="TREE",
+        x=700,
+        y=700,
+        width=None,
+        height=None,
+        radius=50,
+        name="Agent tree",
+        species=None,
+    )
     snapshot = win._project_manager.snapshot_dict(win.canvas_scene)
     agent_tree = next(obj for obj in snapshot["objects"] if obj["item_id"] == result["item_id"])
     assert agent_tree["metadata"]["plant_instance"]["planting_date"] == "2025-06-01"

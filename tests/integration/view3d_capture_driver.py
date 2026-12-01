@@ -1099,14 +1099,15 @@ def scenario_daysoak(out: Path) -> dict[str, Any]:
 def scenario_agent(out: Path) -> dict[str, Any]:
     from open_garden_planner.ui.view3d.workspace import WorkspaceMode
     from open_garden_planner.ui.view3d.workspace_capture import CaptureRefused
+    from tests.operation_calls import call_op
 
     window, workspace = main_window_on_plan()
     result: dict[str, Any] = {}
 
-    def ask(*arguments: Any) -> dict[str, Any]:
+    def ask(camera: Any, size: tuple[int, int]) -> dict[str, Any]:
         started = time.perf_counter()
         try:
-            answer = window._agent_render_3d(*arguments)
+            answer = call_op(window, "render_3d", camera=camera, size=size)
         except CaptureRefused as refused:
             return {"refused": refused.code, "text": str(refused),
                     "ms": round((time.perf_counter() - started) * 1000.0, 1)}
@@ -1163,13 +1164,14 @@ def _ask_until_answered(window: Any, camera: Any, size: tuple[int, int],
     200 ms, until it answers with a picture (#736): the refusals it gave first, and how
     long it took."""
     from open_garden_planner.ui.view3d.workspace_capture import CaptureRefused
+    from tests.operation_calls import call_op
 
     refusals: list[str] = []
     answer: list[Any] = []
 
     def ask() -> bool:
         try:
-            answer.append(window._agent_render_3d(camera, size))
+            answer.append(call_op(window, "render_3d", camera=camera, size=size))
         except CaptureRefused as refused:
             refusals.append(refused.code)
             pump(200)

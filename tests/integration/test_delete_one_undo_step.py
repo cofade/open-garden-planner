@@ -22,6 +22,7 @@ from open_garden_planner.core.constraints import AnchorRef
 from open_garden_planner.core.measure_snapper import AnchorType
 from open_garden_planner.core.object_types import ObjectType
 from open_garden_planner.ui.canvas.items import CircleItem, RectangleItem
+from tests.operation_calls import call_op
 
 
 @pytest.fixture
@@ -94,7 +95,7 @@ def test_delete_object_is_one_undo_step_with_three_constraints(window: GardenPla
     box, before = _constrained_box(window)
     depth = window.canvas_view.command_manager.undo_depth
 
-    result = window._do_agent_delete_object(str(box.item_id))
+    result = call_op(window, "delete_object", item_id=str(box.item_id))
 
     assert result["constraints_removed"] == 3
     assert result["undo_description"] == "Delete item", "named after the delete, not a constraint"
@@ -120,7 +121,7 @@ def _bed_with_plant(win: GardenPlannerApp) -> tuple[Any, Any]:
     scene.addItem(bed)
     plant = CircleItem(100, 100, 20, object_type=ObjectType.TREE, layer_id=scene.active_layer.id)
     scene.addItem(plant)
-    win._do_agent_set_parent_bed(str(plant.item_id), str(bed.item_id))
+    call_op(win, "set_parent_bed", item_id=str(plant.item_id), bed_id=str(bed.item_id))
     assert plant.parent_bed_id == bed.item_id and bed.has_children
     return bed, plant
 
@@ -183,6 +184,6 @@ def test_delete_object_takes_the_answer_as_a_parameter(window: GardenPlannerApp)
     window.canvas_view.command_manager.undo()
     bed.setSelected(False)
 
-    window._do_agent_delete_object(str(bed.item_id))
+    call_op(window, "delete_object", item_id=str(bed.item_id))
     assert bed.scene() is None and plant.scene() is window.canvas_scene
     assert plant.parent_bed_id is None

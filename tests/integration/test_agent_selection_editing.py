@@ -27,6 +27,7 @@ from open_garden_planner.core.stacking import ArrangeMode
 from open_garden_planner.ui.canvas.items import CircleItem, RectangleItem
 from tests.agent_api_helpers import start_server
 from tests.integration.test_agent_api_writes import TOKEN, _run
+from tests.operation_calls import call_op
 
 
 @pytest.fixture
@@ -55,7 +56,7 @@ def planted_bed(win: GardenPlannerApp) -> tuple[Any, Any]:
     plant = CircleItem(100, 100, 20, object_type=ObjectType.TREE,
                        layer_id=win.canvas_scene.active_layer.id)
     win.canvas_scene.addItem(plant)
-    win._do_agent_set_parent_bed(str(plant.item_id), str(bed.item_id))
+    call_op(win, "set_parent_bed", item_id=str(plant.item_id), bed_id=str(bed.item_id))
     return bed, plant
 
 
