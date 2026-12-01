@@ -13,12 +13,14 @@ the build group's pin. The manifest is therefore an SPDX expression plus
 
 from __future__ import annotations
 
+import ast
 import re
 import sys
 import tomllib
 from pathlib import Path
 
 import pytest
+from installer.openssl_pin import pin_openssl_pair
 
 import open_garden_planner
 
@@ -129,27 +131,140 @@ def test_the_build_floor_supports_pep_639() -> None:
     assert floors[0] >= (77,), requires
 
 
-def test_the_spec_bundles_the_openssl_pair_beside_the_ssl_extension(tmp_path: Path) -> None:
-    """PF-CI-22: a stray libssl on PATH must not replace the pair beside `_ssl.pyd`."""
-    spec = (ROOT / "installer" / "ogp.spec").read_text(encoding="utf-8")
-    match = re.search(r"^def _pin_openssl_pair\(binaries\):\n(?:[ \t]+.*\n|\n)+", spec, re.M)
-    assert match, "installer/ogp.spec lost _pin_openssl_pair"
-    namespace: dict[str, object] = {"Path": Path}
-    exec(match.group(0), namespace)
-    pin = namespace["_pin_openssl_pair"]
+SPEC = ROOT / "installer" / "ogp.spec"
+HELPER = "pin_openssl_pair"
 
+
+def _is_name_call(node: ast.AST, name: str) -> bool:
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == name
+    )
+
+
+def check_openssl_pin_call_site(source: str) -> None:
+    """Assert the spec assigns the helper's result to `a.binaries` between Analysis and COLLECT."""
+    tree = ast.parse(source)
+    imported = any(
+        isinstance(n, ast.ImportFrom)
+        and n.module == "openssl_pin"
+        and any(alias.name == HELPER and alias.asname is None for alias in n.names)
+        for n in tree.body
+    )
+    assert imported, f"the spec does not import {HELPER} from openssl_pin"
+    analysis = [
+        n.lineno
+        for n in tree.body
+        if isinstance(n, ast.Assign)
+        and [t.id for t in n.targets if isinstance(t, ast.Name)] == ["a"]
+        and _is_name_call(n.value, "Analysis")
+    ]
+    assert len(analysis) == 1, "expected exactly one top-level `a = Analysis(...)`"
+    collects = [n.lineno for n in ast.walk(tree) if _is_name_call(n, "COLLECT")]
+    assert collects, "the spec has no COLLECT(...) call"
+    pins = [
+        n.lineno
+        for n in tree.body
+        if isinstance(n, ast.Assign)
+        and len(n.targets) == 1
+        and isinstance(n.targets[0], ast.Attribute)
+        and isinstance(n.targets[0].value, ast.Name)
+        and n.targets[0].value.id == "a"
+        and n.targets[0].attr == "binaries"
+        and _is_name_call(n.value, HELPER)
+    ]
+    assert len(pins) == 1, f"expected exactly one top-level `a.binaries = {HELPER}(...)`"
+    assert analysis[0] < pins[0] < min(collects), (
+        "the pin must come after `a = Analysis(` and before the first COLLECT("
+    )
+
+
+PIN_LINE = "a.binaries = pin_openssl_pair(list(a.binaries))\n"
+
+
+@pytest.mark.guard
+def test_the_spec_pins_the_openssl_pair_at_the_right_place() -> None:
+    """PF-CI-22: the build must assign the helper's result to `a.binaries` before COLLECT."""
+    check_openssl_pin_call_site(SPEC.read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("mutant", ["deleted", "after_collect", "result_discarded"])
+def test_the_call_site_check_fails_for_a_broken_spec(mutant: str) -> None:
+    source = SPEC.read_text(encoding="utf-8")
+    assert source.count(PIN_LINE) == 1
+    if mutant == "deleted":
+        broken = source.replace(PIN_LINE, "")
+    elif mutant == "after_collect":
+        broken = source.replace(PIN_LINE, "") + "\n" + PIN_LINE
+    else:
+        broken = source.replace(PIN_LINE, "pin_openssl_pair(list(a.binaries))\n")
+    assert broken != source
+    with pytest.raises(AssertionError):
+        check_openssl_pin_call_site(broken)
+
+
+def _openssl_toc(tmp_path: Path, names: tuple[str, ...]) -> tuple[list, Path, Path]:
     dlls = tmp_path / "DLLs"
     stray = tmp_path / "git" / "mingw64" / "bin"
     dlls.mkdir()
     stray.mkdir(parents=True)
-    for folder in (dlls, stray):
-        for name in ("libssl-3-x64.dll", "libcrypto-3-x64.dll"):
-            (folder / name).write_bytes(b"")
-    binaries = [
-        ("_ssl.pyd", str(dlls / "_ssl.pyd"), "EXTENSION"),
-        ("libssl-3-x64.dll", str(stray / "libssl-3-x64.dll"), "BINARY"),
-        ("libcrypto-3-x64.dll", str(stray / "libcrypto-3-x64.dll"), "BINARY"),
-    ]
-    result = pin(binaries)  # type: ignore[operator]
-    pair = {name: Path(src).parent for name, src, _ in result if name.startswith("lib")}
-    assert pair == {"libssl-3-x64.dll": dlls, "libcrypto-3-x64.dll": dlls}
+    for name in names:
+        (dlls / name).write_bytes(b"")
+        (stray / name).write_bytes(b"")
+    toc = [("_ssl.pyd", str(dlls / "_ssl.pyd"), "EXTENSION")]
+    toc += [(name, str(stray / name), "BINARY") for name in names]
+    return toc, dlls, stray
+
+
+@pytest.mark.parametrize(
+    "names",
+    [
+        ("libssl-3-x64.dll", "libcrypto-3-x64.dll"),
+        ("libssl-3.dll", "libcrypto-3.dll"),
+    ],
+)
+def test_the_pin_replaces_a_stray_pair_with_the_pair_beside_ssl(
+    tmp_path: Path, names: tuple[str, ...]
+) -> None:
+    toc, dlls, _stray = _openssl_toc(tmp_path, names)
+    result = pin_openssl_pair(toc)
+    pair = {dest: Path(src).parent for dest, src, _ in result if dest.startswith("lib")}
+    assert pair == dict.fromkeys(names, dlls)
+    assert [dest for dest, *_ in result].count(names[0]) == 1
+
+
+def test_the_pin_leaves_a_toc_without_the_ssl_extension_unchanged(tmp_path: Path) -> None:
+    toc = [("libssl-3.dll", str(tmp_path / "libssl-3.dll"), "BINARY")]
+    assert pin_openssl_pair(toc) == toc
+
+
+def test_the_pin_stops_when_nothing_sits_beside_the_ssl_extension(tmp_path: Path) -> None:
+    toc = [("_ssl.pyd", str(tmp_path / "_ssl.pyd"), "EXTENSION")]
+    with pytest.raises(SystemExit):
+        pin_openssl_pair(toc)
+
+
+@pytest.mark.parametrize("present", ["libssl-3.dll", "libcrypto-3.dll"])
+def test_the_pin_refuses_a_half_pair(tmp_path: Path, present: str) -> None:
+    toc, _dlls, _stray = _openssl_toc(tmp_path, ("libssl-3.dll", "libcrypto-3.dll"))
+    (tmp_path / "DLLs" / ("libcrypto-3.dll" if present == "libssl-3.dll" else "libssl-3.dll")).unlink()
+    with pytest.raises(SystemExit):
+        pin_openssl_pair(toc)
+
+
+def test_the_pin_keeps_a_vendored_copy_in_a_subfolder(tmp_path: Path) -> None:
+    toc, dlls, _stray = _openssl_toc(tmp_path, ("libssl-3.dll", "libcrypto-3.dll"))
+    vendored = ("somepkg/libcrypto-3.dll", str(tmp_path / "vendor.dll"), "BINARY")
+    result = pin_openssl_pair([*toc, vendored])
+    assert vendored in result
+    assert [d for d, *_ in result].count("libcrypto-3.dll") == 1
+
+
+def test_the_pin_keeps_the_original_case_of_the_file_name(tmp_path: Path) -> None:
+    toc, dlls, _stray = _openssl_toc(tmp_path, ("LibSSL-3.dll", "LibCrypto-3.dll"))
+    toc.append(("libssl-3.dll", str(tmp_path / "x.dll"), "BINARY"))
+    result = pin_openssl_pair(toc)
+    dests = {dest for dest, *_ in result if dest.lower().startswith("lib")}
+    assert dests == {"LibSSL-3.dll", "LibCrypto-3.dll"}
+    assert all(Path(src).parent == dlls for dest, src, _ in result if dest in dests)
