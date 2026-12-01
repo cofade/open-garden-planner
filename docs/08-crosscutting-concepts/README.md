@@ -5465,11 +5465,14 @@ vertex leaves the serialized object byte-identical.
 `_agent_require_unconstrained`; #825 removed that perimeter for absolute positioning,
 move, resize, rotate, species assignment when it resizes, and the vertex writes. They
 run `ui/operations/constrained.plan_constrained`: the edit, then the committed solve of
-the affected component with the edited objects held still, checked on a trial with the
-Constraints panel's own test and committed as one step; a FIXED object, a blocking
-constraint and a solve that cannot keep the constraints are refused with nothing changed
-(ADR-036 addendum of #825, `tests/integration/test_constrained_gui_matrix.py` for the
-GUI's own behaviour). Arrays, booleans,
+the affected component with the edited objects held still, checked on a trial and
+committed as one step. The check is one residual per constraint
+(`constraint_presentation.constraint_residual`, every type including SYMMETRY) measured
+before and after: a constraint that held may not end farther off than the larger of
+0.06 cm (`APPLY_TOLERANCE_CM` plus the 0.01 cm the solve drops) and its residual before.
+A FIXED object, a blocking constraint and an edit that would leave a held constraint out
+of tolerance are refused with nothing changed (ADR-036 addendum of #825,
+`tests/integration/test_constrained_gui_matrix.py` for the GUI's own behaviour). Arrays, booleans,
 trim/extend/fillet/chamfer, align, mirror, and group/ungroup remain a named
 follow-up backlog. `delete_object` is the one policy exception and removes
 referencing constraints as part of its existing GUI-equivalent delete contract.

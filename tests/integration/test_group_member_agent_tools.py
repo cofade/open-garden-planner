@@ -428,6 +428,23 @@ def test_a_member_turn_speaks_the_scene_angle(
     assert member.rotation_angle == pytest.approx(40.0 - angle)
     assert geometry_ops.get_geometry(ctx, item_id=item_id)["rotation_deg"] == pytest.approx(40.0)
     detail = queries.get_object(snapshot(ctx), item_id)
-    assert detail is not None and detail.rotation_deg % 360.0 == pytest.approx(40.0)
+    assert detail is not None and detail.rotation_deg == pytest.approx(40.0)
     again = geometry_ops.rotate_object(ctx, item_id=item_id, angle=40.0, relative=False)
     assert again["undo_description"] == "No change"
+
+
+def test_member_angles_are_reported_in_0_to_360(ctx: OpContext) -> None:
+    """Review round 2: a member turned past 0 degrees in the scene reads back in [0, 360)
+    from rotate_object, get_geometry and get_object; a scene angle equal to the group's
+    turn is stored as exactly 0 (the #1022 zero rule on the stored angle)."""
+    case = grouped(ctx, angle=25.0, nested=False)
+    member = case["table"]
+    item_id = str(member.item_id)
+    result = geometry_ops.rotate_object(ctx, item_id=item_id, angle=-30.0, relative=False)
+    assert result["rotation_deg"] == pytest.approx(330.0)
+    assert geometry_ops.get_geometry(ctx, item_id=item_id)["rotation_deg"] == pytest.approx(
+        330.0)
+    detail = queries.get_object(snapshot(ctx), item_id)
+    assert detail is not None and detail.rotation_deg == pytest.approx(330.0)
+    geometry_ops.rotate_object(ctx, item_id=item_id, angle=25.0 + 1e-9, relative=False)
+    assert member.rotation_angle == 0.0

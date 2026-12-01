@@ -239,14 +239,22 @@ whose operation now handles constraints: `move_object`, `set_object_position`,
   after the trial on the solve path and the three vertex paths alike. A constraint that
   held before (within `APPLY_TOLERANCE_CM`, or satisfied by the panel's test, so a
   relation a live drag left a fraction of a centimetre off still counts) must afterwards
-  be within the larger of `APPLY_TOLERANCE_CM` and its residual before: a held relation
-  may not get worse. A constraint already broken, or removed by the edit itself (a
+  be within the larger of 0.06 cm and its residual before: a held relation may not get
+  worse. 0.06 cm is `APPLY_TOLERANCE_CM` (the solve's stop) plus the 0.01 cm below
+  which the solve's move list drops a delta; the margin was chosen over recording those
+  deltas because the same lists feed the GUI's own commits (review round 2). A
+  SYMMETRY is held by its residual alone (the panel's test has no SYMMETRY branch). A constraint already broken, or removed by the edit itself (a
   deleted vertex's), is not judged; the strict reading would refuse every edit of a plan
   with one red row, which the GUI does not. The check runs on a trial: the change and
-  the solve are applied directly, measured, and put back; the restore verifies itself
-  against every item's pose and the saved constraint list and raises rather than leave
-  a drifted plan, and an error anywhere in the trial restores the plan before it
-  propagates. Only then does the one command run through the stack, so a refusal leaves
+  the solve are applied directly, measured, and put back. The restore writes back
+  EVERY item's captured state (pose, rect, polygon, polyline points, angle) and the
+  constraint list, comparing to 1e-9 cm, before anything is judged; a linked roof
+  ridge, which an undo legitimately re-derives (a hand-dragged end is not sticky), is
+  written back last and silently. If an undo had left anything else changed, the plan
+  is written back first and then `RuntimeError` is raised; an error already on its way
+  out of the trial propagates as itself, with the drift added to it as a note (review
+  round 2: the first self-check compared derived geometry exactly, raised before
+  writing back, and so left a re-derived ridge changed with no undo entry). Only then does the one command run through the stack, so a refusal leaves
   the plan and BOTH stacks untouched (an `execute` and a roll-back would have cleared
   the redo stack). A vertex write's topology undo re-adds a dropped constraint at its
   place in the saved order (`capture_topology_state` records it; before the review the
@@ -335,3 +343,10 @@ edit record every vertex that changed at all (a PARALLEL re-alignment can be sma
 the former 0.01 cm threshold and survived an undo) and restore every vertex if they raise
 (both also for the GUI's drag). `moved_objects` reports a moved object's new centre from
 its scene displacement instead of serializing it twice.
+
+**Review round 2 of #825.** The trial's write-back and its error handling as described
+above; member angles are reported in [0, 360) by `get_geometry` and `get_object`, and a
+member's stored (group-local) angle follows the #1022 rule (a sub-tolerance turn is
+stored as 0). Pinned by `test_a_constrained_house_with_a_hand_moved_ridge_turns_as_in_the_gui`
+(which raised before the fix), `test_a_trial_that_does_not_restore_fails_loudly` (the plan
+left behind is the snapshot) and `test_an_error_in_the_trial_is_not_masked_by_the_restore_check`.

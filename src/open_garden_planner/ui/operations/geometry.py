@@ -333,6 +333,10 @@ def rotate_object(ctx: OpContext, *, item_id: str, angle: float, relative: bool)
         # sub-tolerance live angle that save would omit (#1022 review).
         scene_angle = 0.0
     new_angle = scene_angle - frame_turn if frame_turn else scene_angle
+    if frame_turn and is_zero_angle(new_angle):
+        # The stored (group-local) angle follows the same #1022 rule: a sub-tolerance
+        # turn is stored as 0, so save and Ungroup agree with what is shown.
+        new_angle = 0.0
     if is_zero_angle(new_angle - current_angle):
         # A zero turn must not fix a pivot, reconcile links or add an undo
         # step (#1022 review); the object is already where it was asked.
