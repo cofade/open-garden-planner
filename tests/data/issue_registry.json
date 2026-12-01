@@ -1531,18 +1531,33 @@
   },
   "817": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Agent parity 07: delete, move, group, align, distribute and arrange several objects [tier B]"
   },
   "818": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Agent parity 09: trim, extend, split, offset, fillet, chamfer, curves and text [tier B]"
   },
   "820": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Agent parity 11: soil, pest, harvest and journal records [tier B]"
+  },
+  "821": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Agent parity 12: task status, propagation dates, crop rotation, amendments, shopping list [tier B]"
+  },
+  "822": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Agent parity 14: plant lists, seed inventory, custom plants, guilds [tier B]"
+  },
+  "823": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Agent parity 16: file menu - PNG/SVG export, DXF import, print, templates [tier B]"
   },
   "826": {
     "is_pr": false,
@@ -1576,8 +1591,18 @@
   },
   "832": {
     "is_pr": false,
-    "state": "OPEN",
+    "state": "CLOSED",
     "title": "Agent parity 08: copy, paste, duplicate, arrays, mirror, boolean, find and replace [tier B]"
+  },
+  "833": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Agent parity 13: location, canvas size, guides, background image, seasons [tier B]"
+  },
+  "834": {
+    "is_pr": false,
+    "state": "OPEN",
+    "title": "Agent parity 15: online plant search, companion data, satellite background [tier A]"
   },
   "836": {
     "is_pr": false,

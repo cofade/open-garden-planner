@@ -260,8 +260,8 @@ draft PR.
 
 ## ADR-037 addendum — parents rank by model area; a tie keeps the held link (#832, 2026-12-01)
 
-**Status:** On branch `feature/817-820-agent-parity-p2` (agent parity package 2), not
-yet merged.
+**Status:** Shipped in [v1.46.0](https://github.com/cofade/open-garden-planner/releases/tag/v1.46.0)
+(PR #1136, agent parity package 2).
 
 **Context.** The #443 rule ("the smallest plant-parent that contains the standing
 point") ranked parents by `boundingRect()` area, which carries the pen and a margin
