@@ -683,7 +683,7 @@ class BedMembershipChange:
         for plant in self._plants:
             if plant.scene() is not self._scene:
                 continue
-            held = self._copied_links.get(plant, plant.parent_bed_id)  # type: ignore[attr-defined]
+            held = self._copied_links.get(plant, plant.parent_bed_id)
             target = decide(plant, held, context)
             if not self._affects(plant, target):
                 continue

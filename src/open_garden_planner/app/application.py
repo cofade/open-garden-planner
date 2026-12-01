@@ -5152,7 +5152,7 @@ class GardenPlannerApp(QMainWindow):
         """
         self._on_constraints_delete_requested([constraint_id])
 
-    def _on_constraints_delete_requested(self, constraint_ids: list) -> None:
+    def _on_constraints_delete_requested(self, constraint_ids: list[object]) -> None:
         """Remove constraints from the panel as ONE undo step (#819).
 
         The body is the agent's ``remove_constraints`` operation; the panel's
@@ -6808,7 +6808,7 @@ class GardenPlannerApp(QMainWindow):
                 if refused.code == "locked_layer"
                 else self.tr("The journal note could not be added; nothing changed")
             )
-            self.statusBar().showMessage(message, 5000)
+            self._show_status_message(message, 5000)
             return
         self.statusBar().showMessage(self.tr("Journal note added"), 3000)
 
@@ -6840,7 +6840,7 @@ class GardenPlannerApp(QMainWindow):
         except OperationRefused:
             dialog.discard_copied_photos()
             # Said, as the add path says it: the dialog closed as if saved.
-            self.statusBar().showMessage(
+            self._show_status_message(
                 self.tr("The journal note could not be saved; nothing changed"), 5000
             )
 
@@ -6870,7 +6870,7 @@ class GardenPlannerApp(QMainWindow):
                 text = self.tr("This journal pin is on a locked layer; unlock the layer first")
             else:
                 return
-            self.statusBar().showMessage(text, 5000)
+            self._show_status_message(text, 5000)
 
     def _journal_note_commands_for(self, note_ids: list[str]) -> list[Any]:
         """Build (but do not execute) the ProjectData-linked delete commands.

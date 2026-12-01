@@ -2745,7 +2745,8 @@ class CanvasScene(QGraphicsScene):
         if context is None:
             context = self.plant_link_context()
         target = self.find_smallest_bed_containing(scene_point, context)
-        if held is not None and (target is None or target.item_id != held):
+        target_id: UUID | None = getattr(target, "item_id", None)
+        if held is not None and (target is None or target_id != held):
             holder = context.by_id.get(held)
             if (
                 holder is not None
@@ -2758,7 +2759,7 @@ class CanvasScene(QGraphicsScene):
                 )
             ):
                 return held
-        return target.item_id if target is not None else None
+        return target_id
 
     def plant_link_target(
         self,
