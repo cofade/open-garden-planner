@@ -934,6 +934,22 @@ The decisions they changed:
   (`test_a_mirror_copy_over_its_original_takes_none_of_its_plants`,
   `test_an_array_copy_over_a_bed_takes_none_of_its_plants`,
   `test_a_copied_plant_landing_in_a_strictly_smaller_bed_goes_there`).
+- **Curves and constraints.** `list_anchors`, `list_constraints` and the position lock
+  find arcs and Bezier curves (they are not `GardenItemMixin`; the resolver said "No
+  object"). `add_constraint` refuses a curve's anchor with that reason (`unknown_anchor`):
+  the app's constraint tools do not pick a curve (`find_nearest_anchor`), and the solver,
+  the drag solve and the dimension lines do not map one, so an agent's constraint on it
+  would be neither drawn nor kept. A FIXED lock still addresses it, and
+  `constraint_satisfied` answers a lock before it resolves anchors, so a locked curve lists
+  `satisfied: true`; its `target_x/target_y` is its `pos()` (a curve drawn in place keeps
+  local geometry around pos (0, 0)). Constraining arcs is a feature for the GUI and the
+  agent together, not an agent-only path.
+- **Journal photos.** A note refused after its dialog closed (pin tool or edit) deletes
+  the photos that dialog copied into `journal_photos/`
+  (`JournalNoteDialog.discard_copied_photos`); a note's earlier photo is never touched.
+  Cancel deletes every copy the dialog made, OK deletes the copies the user replaced or
+  removed and keeps the note's own (a refused save still takes it back), and a refused
+  edit says so in the status bar, as a refused add does (round-3 review).
 - **Boolean** refuses a shape with garden records (`tracking_records`, as the split) and a
   subtract whose second shape lies inside the first (`has_hole`: it made a keyhole polygon).
 - **Trim** of a polygon or rectangle walks every corner once (the edge's start corner was lost
