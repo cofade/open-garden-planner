@@ -186,15 +186,23 @@ def test_a_refusal_leaves_the_selection_alone(
 
 
 def test_a_long_list_of_ids_selects_all_and_one_more_is_refused(ctx: OpContext) -> None:
-    """The most ids one call takes (1000), on a 1000-object plan, all selected; 1001 refused."""
-    items = [_rect(ctx, 20.0 * (i % 100), 20.0 * (i // 100)) for i in range(1000)]
-    ids = [_id(item) for item in items]
-    result = set_selection(ctx, item_ids=ids)
-    assert len(result["selected_ids"]) == 1000 and result["skipped"] == []
-    assert get_selection(ctx)["count"] == 1000
+    """The most ids one call takes (1000) is accepted and selects every real object among
+    them; 1001 are refused. An id that names nothing counts toward the cap as a real one
+    does (it is skipped, not an error), so 50 real objects carry the "all selected" half
+    and the rest are unknown ids; 1000 real objects selected in time are the perf set's
+    (``test_a_long_list_of_ids_selects_in_time``), kept out of the 20 s budget (#1059)."""
+    items = [_rect(ctx, 20.0 * (i % 10), 20.0 * (i // 10)) for i in range(50)]
+    real = [_id(item) for item in items]
+    unknown = [str(uuid4()) for _ in range(1000 - len(real))]
+    result = set_selection(ctx, item_ids=[*real, *unknown])
+    assert sorted(result["selected_ids"]) == sorted(real)
+    assert [s["item_id"] for s in result["skipped"]] == unknown
+    assert {s["reason"] for s in result["skipped"]} == {"not_found"}
+    assert get_selection(ctx)["count"] == len(real)
     with pytest.raises(OperationRefused) as caught:
-        set_selection(ctx, item_ids=[*ids, str(uuid4())])
+        set_selection(ctx, item_ids=[*real, *unknown, str(uuid4())])
     assert caught.value.code == "too_many"
+    assert get_selection(ctx)["count"] == len(real), "a refused call keeps the selection"
 
 
 @pytest.mark.perf
@@ -206,9 +214,11 @@ def test_a_long_list_of_ids_selects_in_time(ctx: OpContext) -> None:
     items = [_rect(ctx, 20.0 * (i % 100), 20.0 * (i // 100)) for i in range(1000)]
     ids = [_id(item) for item in items]
     started = time.perf_counter()
-    set_selection(ctx, item_ids=ids)
+    result = set_selection(ctx, item_ids=ids)
     elapsed = time.perf_counter() - started
     assert elapsed < OPERATIONS["set_selection"].timeout_s / 2, f"1000 ids took {elapsed:.2f} s"
+    assert len(result["selected_ids"]) == 1000 and result["skipped"] == []
+    assert get_selection(ctx)["count"] == 1000
 
 
 # -- the active tool -------------------------------------------------------------------
