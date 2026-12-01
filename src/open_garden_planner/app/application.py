@@ -3652,12 +3652,6 @@ class GardenPlannerApp(QMainWindow):
         except Exception as e:
             QMessageBox.critical(self, self.tr("Error"), self.tr("Failed to open file:\n{error}").format(error=self._plan_error_message(e)))
 
-    @staticmethod
-    def _unreadable_image_text(cause: BaseException) -> str:
-        """The image item's own (already translated) reason an image could not be loaded;
-        the chained cause of an ``unreadable_image`` refusal."""
-        return str(cause)
-
     def _plan_error_message(self, error: Exception) -> str:
         from open_garden_planner.core.plan_io import PlanValidationError
         if not isinstance(error, PlanValidationError):
@@ -6599,8 +6593,8 @@ class GardenPlannerApp(QMainWindow):
                 # An undecodable file carries the image item's own (translated) reason.
                 cause = refused.__cause__
                 reason = (
-                    self._unreadable_image_text(cause)
-                    if refused.code == "unreadable_image" and cause is not None
+                    self._plan_error_message(cause)
+                    if refused.code == "unreadable_image" and isinstance(cause, Exception)
                     else message_for(refusal_messages(), refused)
                 )
                 QMessageBox.critical(

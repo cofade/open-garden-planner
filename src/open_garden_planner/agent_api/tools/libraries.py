@@ -27,6 +27,16 @@ if TYPE_CHECKING:
     from open_garden_planner.agent_api.registry import Registrar
 
 
+#: The longest ``json_text`` ``import_plant_list`` takes (characters). The MCP transport
+#: answers HTTP 413 to a request body over 4 MiB
+#: (``mcp.server.transport_security.DEFAULT_MAX_REQUEST_BODY_SIZE``) before any tool runs. An
+#: exported list is ASCII (``ensure_ascii``), which JSON-RPC escaping inflates by 1.1-1.2x, so
+#: this stays under it for what ``export_plant_list`` returns; a text of mostly quotes or
+#: escaped characters can still reach the transport's 413, which changes nothing either.
+#: The GUI's Import has no transport and keeps the operation's own default.
+MAX_IMPORT_CHARS = 3_000_000
+
+
 def register(r: Registrar, providers: AgentProviders) -> None:
     """Register the library tools on ``r``."""
 
@@ -326,8 +336,10 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             removes the imported list. A repeat imports another copy.
 
             Refused when json_text is empty, not valid JSON, not a plant list (JSON of
-            another shape or another document type), or over 500,000 characters (the
-            transport itself refuses a request body over 4 MiB). Nothing is changed then.
+            another shape or another document type), or over 3 million characters. A
+            request body over 4 MiB (a text of mostly quotes or escapes can reach that
+            below 3 million characters) is refused by the transport with HTTP 413 before
+            the tool runs. Nothing is changed then.
 
             This is a write tool and requires the Agent API token.
 
@@ -336,7 +348,9 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                     button writes).
             """
             result = await anyio.to_thread.run_sync(
-                lambda: providers.call("import_plant_list", json_text=json_text)
+                lambda: providers.call(
+                    "import_plant_list", json_text=json_text, max_chars=MAX_IMPORT_CHARS
+                )
             )
             return LibraryWriteResult(**result)
 

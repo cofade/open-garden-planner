@@ -554,3 +554,85 @@ class TestPlantListsIntegration:
             btn._update_tooltip()
             assert not btn._star_badge.isVisible()
             assert "Favorite" not in btn.toolTip()
+
+
+def _big_list_store(tmp_path: Any, entries: int) -> tuple[PlantListStore, str]:
+    """A store holding one list of ``entries`` species with the descriptions a real catalogue
+    entry carries; returns it with the list's id."""
+    store = PlantListStore(storage_path=tmp_path / "big_lists.json")
+    big = store.create_list("Whole catalogue")
+    blurb = (
+        "A hardy, productive plant for sunny beds; sow in spring after the last frost, "
+        "keep the soil evenly moist and mulch in summer. "
+    )
+    for index in range(entries):
+        store.add_entry(
+            big.id,
+            PlantSpeciesData(
+                scientific_name=f"Genus{index} species{index}",
+                common_name=f"Plant number {index}",
+                family="Familiaceae",
+                genus=f"Genus{index}",
+                description=blurb * 14,
+                max_height_cm=120.0,
+                max_spread_cm=60.0,
+            ),
+            note="from the catalogue",
+        )
+    return store, big.id
+
+
+def test_a_large_exported_list_reimports_through_the_gui_import(
+    qtbot: Any, tmp_path: Any, monkeypatch: Any
+) -> None:
+    """The app's own export of 300 species (well over 500,000 characters) imports again:
+    the GUI has no transport in front of it, so only the operation's default limit applies
+    (the first 500,000-character limit refused it with a "too large" message)."""
+    from PyQt6.QtWidgets import QFileDialog, QMessageBox
+
+    source, list_id = _big_list_store(tmp_path, 300)
+    exported = source.export_list_to_json(list_id)
+    assert len(exported) > 500_000, "the list must outgrow the first, wrong limit"
+    assert len(exported) / 300 > 1_500, "an exported entry is about 2,000 characters"
+    target = tmp_path / "whole_catalogue.json"
+    target.write_text(exported, encoding="utf-8")
+
+    store = PlantListStore(storage_path=tmp_path / "fresh_lists.json")
+    panel = PlantListsPanel(store=store)
+    qtbot.addWidget(panel)
+    shown: list[str] = []
+    monkeypatch.setattr(
+        QFileDialog, "getOpenFileName", lambda *_a, **_k: (str(target), "")
+    )
+    monkeypatch.setattr(QMessageBox, "information", lambda *_a: shown.append("ok"))
+    monkeypatch.setattr(QMessageBox, "warning", lambda *_a: shown.append("refused"))
+    panel._on_import_list()
+    assert shown == ["ok"]
+    imported = store.get_list(panel._current_list_id)
+    assert imported is not None and len(imported.entries) == 300
+
+
+def test_a_file_far_over_the_limit_is_refused_before_it_is_read(
+    qtbot: Any, tmp_path: Any, monkeypatch: Any
+) -> None:
+    from PyQt6.QtWidgets import QFileDialog, QMessageBox
+
+    from open_garden_planner.ui.operations import libraries as library_operations
+
+    target = tmp_path / "huge.json"
+    target.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(
+        "open_garden_planner.ui.panels.plant_lists_panel.os.path.getsize",
+        lambda _path: library_operations.MAX_IMPORT_CHARS * 4 + 1,
+    )
+    store = PlantListStore(storage_path=tmp_path / "lists.json")
+    panel = PlantListsPanel(store=store)
+    qtbot.addWidget(panel)
+    shown: list[str] = []
+    monkeypatch.setattr(
+        QFileDialog, "getOpenFileName", lambda *_a, **_k: (str(target), "")
+    )
+    monkeypatch.setattr(QMessageBox, "warning", lambda _p, _t, text: shown.append(text))
+    panel._on_import_list()
+    assert len(shown) == 1 and "too large" in shown[0]
+    assert [pl.id for pl in store.all_lists()] == [store.FAVORITES_ID]

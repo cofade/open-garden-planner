@@ -5046,15 +5046,22 @@ text is unchanged. A handler may log and drop a refusal only where the GUI canno
 read only as `.code` (or `getattr(x, "code")`) or passed to `message_for`, a logger
 or one of exactly four mapping helpers (`_file_refusal_text`, `_report_constraint_refusal`,
 `_boolean_refusal_text`, `_notify_trim_refused`), whose own bodies are held to the same rule for
-their first parameter (any `str()`, f-string, `.args` or other read fails; only `return x` and
-`.format(**x.details)` into a translated template are added); `x.__cause__` (a plan error or item
-reason with its own translated text) is only an `isinstance` / `is None` / `is not None` operand or
-the argument of a named cause helper (`_plan_error_message`, `_unreadable_image_text`), directly
-or through `alias = x.__cause__`; and a `try`
+their first parameter (any `str()`, f-string, `.args` or other read fails; two uses are added:
+`.format(**x.details)` on a `tr(...)`/`translate(...)` template, and `return x` only in a helper
+annotated `-> OperationRefused`, i.e. `_report_constraint_refusal`); `x.__cause__` (a plan error
+or item reason with its own translated text) is only an `isinstance` / `is None` / `is not None`
+operand or the argument of a named cause helper (`_plan_error_message`, whose body may not name
+`OperationRefused` or `message_for`), directly or through `alias = x.__cause__`; and a `try`
 that runs an operation (a name imported from `ui.operations`, `OPERATIONS[name].fn`,
 `run_operation(...)`, or a callable passed in as `operation`/`body`) handles `OperationRefused`
-before any broad `ValueError`/`Exception` handler that shows the exception. It cannot see an
-operation reached through another name or a refusal text built outside these shapes.
+before any broad `ValueError`/`Exception` handler that shows the exception.
+
+What the guard does not follow: a refusal a helper returns (`_report_constraint_refusal`) is
+trusted to be mapped by its callers, which are not scanned; the helper lists
+(`REFUSAL_HELPERS`, `CAUSE_HELPERS`) are trusted by name, so a same-named function elsewhere, or
+a helper that does something unsafe the scan has no rule for, passes; an
+operation reached through another name, and a refusal text built outside these shapes are not
+seen either.
 
 **The context a widget writes with.** A view or dialog that writes plan data runs the
 app's ONE `OpContext` (`AgentHost.op_context`, given by `set_operation_context` or the

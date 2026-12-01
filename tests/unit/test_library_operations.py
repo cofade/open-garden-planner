@@ -209,7 +209,9 @@ def test_export_then_import_round_trips_a_list(ctx: OpContext, libs: Libraries) 
 @pytest.mark.parametrize(
     "text",
     ["", "   ", "not json", "[1, 2]", "42", '{"list": 5}', '{"list": {"entries": [1]}}',
-     '{"list": {"entries": {"a": 1}}}', "null", '{"list": {"entries": [{"species": 3}]}}'],
+     '{"list": {"entries": {"a": 1}}}', "null",
+     '{"list": {"name": "X", "entries": null}}',
+     '{"type": "open_garden_planner_plant_list", "list": {"entries": null}}', '{"list": {"entries": [{"species": 3}]}}'],
 )
 def test_an_import_of_anything_else_is_refused_and_changes_nothing(
     ctx: OpContext, libs: Libraries, text: str
@@ -280,13 +282,39 @@ def test_an_oversized_import_is_refused(ctx: OpContext, libs: Libraries) -> None
             json_text="x" * (ops.MAX_IMPORT_CHARS + 1))
 
 
-def test_the_import_limit_is_reachable_under_the_transports_own_body_limit() -> None:
-    """The MCP transport answers HTTP 413 to a body over its limit before any tool runs, so
-    a limit above it could never be reached. Worst case a character costs 7 bytes in the
-    JSON-RPC body (an escaped non-ASCII character inside an escaped string)."""
+def test_the_default_import_limit_is_the_guis_and_a_caller_may_pass_a_stricter_one(
+    ctx: OpContext, libs: Libraries
+) -> None:
+    """The operation's default (what the Plant Lists panel uses) has no transport in front of
+    it; the MCP tool passes its own, smaller ``max_chars`` (``tools/libraries.py``)."""
+    assert ops.MAX_IMPORT_CHARS == 5_000_000
+    exported = ops.export_plant_list(ctx, list_id="favorites")["json_text"]
+    refused("too_large", ops.import_plant_list, ctx, libs, json_text=exported,
+            max_chars=len(exported) - 1)
+    assert ops.import_plant_list(ctx, json_text=exported, max_chars=len(exported))["list_id"]
+
+
+def test_the_tools_import_limit_stays_under_the_transports_for_an_exported_list(
+    ctx: OpContext, libs: Libraries
+) -> None:
+    """The MCP transport answers HTTP 413 to a body over 4 MiB before any tool runs. An export
+    is ASCII (``ensure_ascii``), so JSON-RPC escaping inflates it by 1.1-1.2x (quotes and
+    newlines); the tool's limit times that stays under the transport's. A text of mostly
+    quotes or escaped characters can still reach the 413, which changes nothing either."""
     from mcp.server.transport_security import DEFAULT_MAX_REQUEST_BODY_SIZE
 
-    assert ops.MAX_IMPORT_CHARS * 7 < DEFAULT_MAX_REQUEST_BODY_SIZE
+    from open_garden_planner.agent_api.tools.libraries import MAX_IMPORT_CHARS as tool_limit
+
+    assert tool_limit < ops.MAX_IMPORT_CHARS
+    a = ops.create_plant_list(ctx, name="Herbs")["list_id"]
+    for key in ("tomato", "basil", "carrot"):
+        ops.add_plant_list_entry(ctx, list_id=a, species_key=key)
+    text = ops.export_plant_list(ctx, list_id=a)["json_text"]
+    assert text.isascii()
+    body = json.dumps({"json_text": text}).encode("utf-8")
+    inflation = len(body) / len(text)
+    assert 1.0 < inflation < 1.3, inflation
+    assert tool_limit * 1.3 < DEFAULT_MAX_REQUEST_BODY_SIZE
 
 
 def test_reads_show_what_the_store_holds(ctx: OpContext, libs: Libraries) -> None:

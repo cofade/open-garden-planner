@@ -143,6 +143,23 @@ def test_the_plant_lists_panel_runs_the_operations(
     assert panel._current_list_id == "favorites"
 
 
+def test_the_import_tool_refuses_a_text_over_its_own_limit_and_the_panel_does_not(
+    app: GardenPlannerApp, libs: Libraries, qtbot: Any
+) -> None:
+    from open_garden_planner.agent_api.tools.libraries import MAX_IMPORT_CHARS as tool_limit
+    from open_garden_planner.ui.operations.libraries import MAX_IMPORT_CHARS as panel_limit
+
+    assert tool_limit < panel_limit
+    before = [pl.id for pl in libs.plant_lists.all_lists()]
+
+    async def body(session: Any) -> None:
+        await _refused(session, "import_plant_list", {"json_text": "x" * (tool_limit + 1)},
+                       f"over {tool_limit} characters")
+
+    _run(app, body, qtbot)
+    assert [pl.id for pl in libs.plant_lists.all_lists()] == before
+
+
 def test_the_plant_lists_panel_entry_actions_use_the_operations(
     app: GardenPlannerApp, libs: Libraries, qtbot: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:

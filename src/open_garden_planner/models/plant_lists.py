@@ -159,13 +159,13 @@ def plant_list_document_payload(data: Any) -> dict[str, Any]:
     payload = data.get("list", data)
     if not isinstance(payload, dict):
         raise ValueError("the list record must be a JSON object")
-    entries = payload.get("entries")
-    if entries is None and not (declared is not None and "list" in data):
-        raise ValueError("it has no 'entries' array, so it is not a plant list")
-    if entries is not None and (
-        not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries)
-    ):
-        raise ValueError("'entries' must be an array of objects")
+    if "entries" not in payload:
+        if not (declared is not None and "list" in data):
+            raise ValueError("it has no 'entries' array, so it is not a plant list")
+    else:
+        entries = payload["entries"]
+        if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
+            raise ValueError("'entries' must be an array of objects")
     for key in ("name", "description"):
         if not isinstance(payload.get(key, ""), str):
             raise ValueError(f"'{key}' must be text")

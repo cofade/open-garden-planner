@@ -56,12 +56,12 @@ APP_DATA_REASON = (
 #: above anything a person types.
 MAX_NAME = 2000
 MAX_TEXT = 100_000
-#: The longest plant list JSON ``import_plant_list`` reads (characters). The MCP transport
-#: answers HTTP 413 to a request body over 4 MiB (``mcp.server.transport_security``,
-#: ``DEFAULT_MAX_REQUEST_BODY_SIZE``) before any tool runs, and JSON-RPC escaping makes the body
-#: larger than the text (a quote costs 2 bytes, an escaped non-ASCII character 7): 500 000
-#: characters stay under it even at the worst case, so this refusal is reachable.
-MAX_IMPORT_CHARS = 500_000
+#: The longest plant list JSON ``import_plant_list`` reads (characters) by default, which is
+#: what the Plant Lists panel's Import uses: a list the app exports runs 2,000-2,850
+#: characters per entry, so this is room for about 1,750 species. A caller behind a smaller
+#: bound (the MCP tool, whose transport answers HTTP 413 over a 4 MiB body) passes
+#: ``max_chars``; that bound is the tool layer's, not this operation's.
+MAX_IMPORT_CHARS = 5_000_000
 
 # -- shared pieces --------------------------------------------------------------------
 
@@ -498,16 +498,20 @@ EXPORT_LIST_CODES = frozenset({"unknown_list"})
 
 @operation(domain="libraries", effect="app_data", gate="write_token", undo="not_undoable",
            reason=APP_DATA_REASON)
-def import_plant_list(ctx: OpContext, *, json_text: str) -> dict[str, Any]:
-    """Import a plant list from the JSON text ``export_plant_list`` returns."""
+def import_plant_list(
+    ctx: OpContext, *, json_text: str, max_chars: int = MAX_IMPORT_CHARS
+) -> dict[str, Any]:
+    """Import a plant list from the JSON text ``export_plant_list`` returns.
+
+    ``max_chars`` is the longest text taken (default :data:`MAX_IMPORT_CHARS`)."""
     store = ctx.plant_list_store
     if not isinstance(json_text, str) or not json_text.strip():
         raise OperationRefused(
             "invalid_import", "json_text must be the JSON text of an exported plant list."
         )
-    if len(json_text) > MAX_IMPORT_CHARS:
+    if len(json_text) > max_chars:
         raise OperationRefused(
-            "too_large", f"json_text is over {MAX_IMPORT_CHARS} characters; import a smaller list."
+            "too_large", f"json_text is over {max_chars} characters; import a smaller list."
         )
     before = {pl.id for pl in store.all_lists()}
     try:

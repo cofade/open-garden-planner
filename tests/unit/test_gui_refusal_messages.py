@@ -219,7 +219,7 @@ REFUSAL_HELPERS = {
 }
 #: Helpers that turn a refusal's chained cause (``refused.__cause__``) into its own
 #: translated text. They take the cause, not the refusal.
-CAUSE_HELPERS = {"_plan_error_message", "_unreadable_image_text"}
+CAUSE_HELPERS = {"_plan_error_message"}
 _BROAD = {"ValueError", "Exception", "BaseException"}
 #: ``ui.operations`` modules whose names are helpers, not operations.
 _NOT_OPERATIONS = {"binding", "context", "resolve"}
@@ -278,28 +278,40 @@ def _cause_use_ok(node: ast.AST, parents: dict[ast.AST, ast.AST]) -> bool:
     return False
 
 
-def _helper_use_ok(node: ast.Name, parents: dict[ast.AST, ast.AST]) -> bool:
+def _helper_use_ok(
+    node: ast.Name, parents: dict[ast.AST, ast.AST], *, returns_refusal: bool
+) -> bool:
     """What a mapping helper may do with its refusal beyond the handler rules: hand it back
-    (``return refused``: the caller reports it) and unpack its structured ``details`` into
-    a translated template (``self.tr("... {count} ...").format(**refused.details)``)."""
+    (``return refused``) when its return annotation names ``OperationRefused``, so the
+    caller reports it; and unpack its structured ``details`` into a translated template
+    (``self.tr("... {count} ...").format(**refused.details)``)."""
     parent = parents.get(node)
     if isinstance(parent, ast.Return):
-        return True
+        return returns_refusal
     if isinstance(parent, ast.Attribute) and parent.attr == "details":
         unpack = parents.get(parent)
         call = parents.get(unpack) if unpack is not None else None
-        return (
+        if not (
             isinstance(unpack, ast.keyword) and unpack.arg is None
             and isinstance(call, ast.Call) and _called_name(call) == "format"
-        )
+        ):
+            return False
+        template = call.func.value if isinstance(call.func, ast.Attribute) else None
+        return isinstance(template, ast.Call) and _called_name(template) in {"tr", "translate"}
     return False
 
 
 def _bad_uses(
-    name: str, body: list[ast.stmt], parents: dict[ast.AST, ast.AST], *, helper: bool = False
+    name: str,
+    body: list[ast.stmt],
+    parents: dict[ast.AST, ast.AST],
+    *,
+    helper: bool = False,
+    returns_refusal: bool = False,
 ) -> list[int]:
     """Lines where ``name`` is used other than the allowed ways (``helper``: ``name`` is the
-    first parameter of a mapping helper, which may also hand it back or unpack its details)."""
+    first parameter of a mapping helper, which may also unpack its details into a translated
+    template, and hand the refusal back when ``returns_refusal``)."""
     bad: list[int] = []
     aliases: set[str] = set()
     for statement in body:
@@ -309,7 +321,7 @@ def _bad_uses(
             parent = parents.get(node)
             if isinstance(parent, ast.Attribute) and parent.attr in _ALLOWED_ATTRS:
                 continue
-            if helper and _helper_use_ok(node, parents):
+            if helper and _helper_use_ok(node, parents, returns_refusal=returns_refusal):
                 continue
             if isinstance(parent, ast.Attribute) and parent.attr == "__cause__":
                 holder = parents.get(parent)
@@ -397,6 +409,20 @@ def _calls_an_operation(body: list[ast.stmt], operations: set[str]) -> bool:
     return False
 
 
+def _touches_a_refusal(helper: ast.FunctionDef) -> list[int]:
+    """Lines where a cause helper (it is given ``refused.__cause__``) names a refusal: the
+    ``OperationRefused`` type anywhere, including its parameter annotations, or
+    ``message_for``. It may read and stringify the cause it was given, nothing else."""
+    return [
+        node.lineno
+        for node in ast.walk(helper)
+        if (isinstance(node, ast.Name) and node.id in {"OperationRefused", "message_for"})
+        or (isinstance(node, ast.Attribute) and node.attr in {"OperationRefused", "message_for"})
+        or (isinstance(node, ast.Constant) and isinstance(node.value, str)
+            and "OperationRefused" in node.value)
+    ]
+
+
 def _leaks(source: str) -> list[int]:
     tree = ast.parse(source)
     parents = _parents(tree)
@@ -406,7 +432,12 @@ def _leaks(source: str) -> list[int]:
         if isinstance(node, ast.FunctionDef) and node.name in REFUSAL_HELPERS:
             params = [a.arg for a in node.args.args if a.arg not in ("self", "cls")]
             if params:
-                bad.extend(_bad_uses(params[0], node.body, parents, helper=True))
+                returns = node.returns is not None and "OperationRefused" in ast.unparse(node.returns)
+                bad.extend(_bad_uses(
+                    params[0], node.body, parents, helper=True, returns_refusal=returns
+                ))
+        if isinstance(node, ast.FunctionDef) and node.name in CAUSE_HELPERS:
+            bad.extend(_touches_a_refusal(node))
         if not isinstance(node, ast.Try):
             continue
         seen_refusal = False
@@ -520,7 +551,7 @@ def test_the_guard_catches_a_leaked_cause(body: str) -> None:
         "cause = refused.__cause__\n"
         "box.show(self._plan_error_message(cause) if cause is not None and "
         "isinstance(cause, Exception) else 'x')",
-        "cause = refused.__cause__\nbox.show(self._unreadable_image_text(cause))",
+        "cause = refused.__cause__\nbox.show(self._plan_error_message(cause) if isinstance(cause, Exception) else None)",
     ],
 )
 def test_the_guard_allows_the_named_uses_of_a_cause(body: str) -> None:
@@ -542,6 +573,10 @@ def test_the_guard_allows_the_named_uses_of_a_cause(body: str) -> None:
         "return refused.message",
         "return '{x}'.format(**refused.details, y=refused)",
         "return str(refused.details)",
+        "return refused",  # only a helper annotated ``-> OperationRefused`` may hand it back
+        "return '{reason}'.format(**refused.details)",
+        "return reason_text.format(**refused.details)",
+        "return self.describe('{count}').format(**refused.details)",
     ],
 )
 def test_the_guard_catches_a_leak_in_a_helper_body(helper_body: str) -> None:
@@ -554,7 +589,6 @@ def test_the_guard_catches_a_leak_in_a_helper_body(helper_body: str) -> None:
     [
         "return message_for(MESSAGES, refused)",
         "return MESSAGES.get(refused.code, '')",
-        "return refused",
         "return self.tr('{count} of {limit}').format(**refused.details)",
         "return self._boolean_refusal_text(refused, 'x')",
     ],
@@ -562,3 +596,41 @@ def test_the_guard_catches_a_leak_in_a_helper_body(helper_body: str) -> None:
 def test_the_guard_allows_what_a_mapping_helper_does(helper_body: str) -> None:
     source = f"def _file_refusal_text(self, refused):\n    {helper_body}\n"
     assert _leaks(source) == [], helper_body
+
+
+def test_a_helper_annotated_as_returning_a_refusal_may_hand_it_back() -> None:
+    handed = (
+        "def _report_constraint_refusal(self, refused: OperationRefused) -> "
+        "OperationRefused | None:\n    if refused.code == 'a':\n        return None\n"
+        "    return refused\n"
+    )
+    assert _leaks(handed) == []
+    unannotated = handed.replace(" -> OperationRefused | None", "").replace(
+        "_report_constraint_refusal", "_file_refusal_text")
+    assert _leaks(unannotated) == [4]
+    other_helper = handed.replace("_report_constraint_refusal", "_file_refusal_text").replace(
+        "OperationRefused | None", "str")
+    assert _leaks(other_helper) == [4]
+
+
+@pytest.mark.parametrize(
+    "helper",
+    [
+        "def _plan_error_message(self, error: OperationRefused) -> str:\n    return str(error)\n",
+        "def _plan_error_message(self, error):\n"
+        "    return message_for(MESSAGES, error)\n",
+        "def _plan_error_message(self, error):\n"
+        "    return str(error) if isinstance(error, OperationRefused) else ''\n",
+    ],
+)
+def test_a_cause_helper_may_not_touch_a_refusal(helper: str) -> None:
+    assert _leaks(helper), helper
+
+
+def test_a_cause_helper_may_stringify_the_cause_it_was_given() -> None:
+    helper = (
+        "def _plan_error_message(self, error: Exception) -> str:\n"
+        "    if not isinstance(error, PlanValidationError):\n        return str(error)\n"
+        "    return MESSAGES[error.category].format(field=error.field)\n"
+    )
+    assert _leaks(helper) == []
