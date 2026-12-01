@@ -58,6 +58,7 @@ from open_garden_planner.core.scene3d.lights import (
 )
 from open_garden_planner.core.scene3d.weather import TODAY, WEATHER_CHOICES, todays_weather
 from open_garden_planner.core.solar import plan_place
+from open_garden_planner.ui.operations.binding import bind_action, bind_signal
 from open_garden_planner.ui.sim_clock_subscription import connect_qobject
 
 if TYPE_CHECKING:
@@ -103,8 +104,13 @@ class WorkspaceLivingCoordinator(QObject):
                  get_look: Callable[[], LookController | None],
                  get_records: Callable[[], Mapping[str, Any]],
                  get_location: Callable[[], Any],
-                 parent: QWidget) -> None:
+                 parent: QWidget,
+                 operate: Callable[..., Any] | None = None) -> None:
         super().__init__(parent)
+        #: The workspace's way to an operation (``Workspace._run_operation``, #835): the
+        #: Weather menu runs the operation the agent's tool runs. None: a coordinator
+        #: built on its own, whose menu does nothing.
+        self._operate = operate or (lambda _name, **_params: None)
         self._get_host = get_host
         self._get_look = get_look
         self._get_records = get_records
@@ -148,21 +154,31 @@ class WorkspaceLivingCoordinator(QObject):
                        "on any other date a clear sky"),
         }
         for choice in WEATHER_CHOICES:
-            action = QAction(names[choice], self)
+            action = bind_action(
+                names[choice], op="set_3d_weather", parent=self,
+                triggered=lambda _checked=False, w=choice: self._on_weather_action(w))
             action.setCheckable(True)
             action.setStatusTip(tips[choice])
             action.setToolTip(tips[choice])
-            action.triggered.connect(lambda _checked=False, w=choice: self.set_weather(w))
             self._group.addAction(action)
             self._actions[choice] = action
         self._actions["clear"].setChecked(True)
-        self._life_action = QAction(_tr("Wildlife and Falling Leaves"), self)
+        self._life_action = bind_action(_tr("Wildlife and Falling Leaves"),
+                                        op="set_3d_weather", parent=self)
         self._life_action.setCheckable(True)
         self._life_action.setChecked(True)
         self._life_action.setStatusTip(_tr(
             "Show butterflies at the flowers, fireflies on summer evenings and falling "
             "leaves in autumn"))
-        self._life_action.triggered.connect(lambda checked=False: self.set_life_enabled(bool(checked)))
+        bind_signal(self._life_action.triggered, self._on_life_action, op="set_3d_weather")
+
+    def _on_weather_action(self, weather: str) -> None:
+        self._operate("set_3d_weather", weather=weather)
+        self._actions[self._weather].setChecked(True)   # a refusal leaves the weather as it was
+
+    def _on_life_action(self, checked: bool = False) -> None:
+        self._operate("set_3d_weather", wildlife=bool(checked))
+        self._life_action.setChecked(self._life)   # a refusal leaves the wildlife as it was
 
     # ── the strip ────────────────────────────────────────────────────────────
 

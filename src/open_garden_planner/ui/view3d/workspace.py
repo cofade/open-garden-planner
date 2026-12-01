@@ -110,6 +110,7 @@ from open_garden_planner.core.measurement_display import length_text
 from open_garden_planner.core.phenology import plan_latitude, seasonal_ground_tint
 from open_garden_planner.core.plain_text import clip_text, log_text
 from open_garden_planner.core.scene3d.camera import FOV_DEG, OrbitCamera
+from open_garden_planner.ui.operations.binding import bind_action, bind_signal
 from open_garden_planner.ui.sim_clock_subscription import connect_qobject
 from open_garden_planner.ui.units_notifier import units_notifier
 
@@ -598,22 +599,23 @@ class Workspace(QWidget):
         )
         self._mode_actions: dict[WorkspaceMode, QAction] = {}
         for mode, text, shortcut, tip in specs:
-            action = QAction(text, self)
+            action = bind_action(
+                text, op="set_workspace_mode", shortcut=shortcut, parent=self,
+                triggered=lambda _checked=False, m=mode: self._on_mode_action(m))
             action.setCheckable(True)
-            action.setShortcut(QKeySequence(shortcut))
             action.setStatusTip(tip)
             action.setToolTip(self.tr("{tip} ({shortcut})").format(tip=tip, shortcut=shortcut))
-            action.triggered.connect(lambda _checked=False, m=mode: self.set_mode(m))
             self._mode_group.addAction(action)
             self._mode_actions[mode] = action
         self._mode_actions[WorkspaceMode.PLAN].setChecked(True)
-        self._reset_action = QAction(self.tr("&Reset 3D View"), self)
+        self._reset_action = bind_action(
+            self.tr("&Reset 3D View"), op="reset_3d_view", parent=self,
+            triggered=lambda _checked=False: self._run_operation("reset_3d_view"))
         self._reset_action.setStatusTip(self.tr("Show the whole garden in the 3D view again"))
         _home = QKeySequence(Qt.Key.Key_Home).toString(
             QKeySequence.SequenceFormat.NativeText)
         self._reset_action.setToolTip(
             self.tr("Show the whole garden again ({key})").format(key=_home))
-        self._reset_action.triggered.connect(lambda _checked=False: self.reset_view())
         self._reset_action.setEnabled(False)
 
     def mode_actions(self) -> list[QAction]:
@@ -635,6 +637,32 @@ class Workspace(QWidget):
         menu.addAction(self._capture.photo_action)
         menu.addAction(self._capture.tour_action)
         return menu
+
+    def _run_operation(self, name: str, *, on_refused: Callable[[str], None] | None = None,
+                       **params: Any) -> dict[str, Any] | None:
+        """A control of the 3D pane runs its operation (#835): the same body the agent's
+        tool runs, with the app's own context (the workspace's own when it stands alone).
+
+        A refusal is not shown: the control keeps what it showed (the caller re-syncs it),
+        and the operation's sentence is for the agent. None then (``on_refused`` is told the
+        refusal's code, for a control that explains it in the user's language)."""
+        from open_garden_planner.core.operations import OPERATIONS, OperationRefused
+        from open_garden_planner.ui.operations import view3d as _view3d_operations  # noqa: F401
+        from open_garden_planner.ui.operations.context import workspace_context
+
+        try:
+            result: dict[str, Any] = OPERATIONS[name].fn(
+                workspace_context(self, clock=self._clock), **params)
+        except OperationRefused as refused:
+            _LOG.debug("3D control %s refused: %s", name, refused.code)
+            if on_refused is not None:
+                on_refused(refused.code)
+            return None
+        return result
+
+    def _on_mode_action(self, mode: WorkspaceMode) -> None:
+        self._run_operation("set_workspace_mode", mode=mode.value)
+        self._mode_actions[self._mode].setChecked(True)   # a refusal leaves the mode as it was
 
     # ── reads ────────────────────────────────────────────────────────────────
 
@@ -1906,6 +1934,7 @@ class Workspace(QWidget):
             get_records=lambda: self._controller.sync.records if self._controller else {},
             get_location=lambda: self._location(),
             parent=self,
+            operate=self._run_operation,
         )
         self._living.forecast_wanted.connect(self.forecast_wanted)
         self._capture = WorkspaceCaptureCoordinator(
@@ -1928,6 +1957,7 @@ class Workspace(QWidget):
             default_path=lambda name: self.default_save_path(name),
             parent=self,
             aim_lamps=self._living.aim_lamps,   # a picture's own lamps (#687)
+            operate=self._run_operation,
         )
         self._capture.photo_mode_changed.connect(lambda _on: self._refresh_notices())
         self._selection_coordinator.take_click = self._capture.take_click
@@ -1945,18 +1975,19 @@ class Workspace(QWidget):
             refresh_card=self._refresh_card,
             say_notice=self._say,
             parent_widget=self,
+            operate=self._run_operation,
         )
         self._analysis_coordinator.take_ground_click = self._capture.take_ground_click
 
     def _init_selection_and_walk(self) -> None:
         self._eye_height: float | None = None
-        self._walk_action = QAction(self.tr("&Walk"), self)
+        self._walk_action = bind_action(self.tr("&Walk"), op="set_3d_walk", parent=self)
         self._walk_action.setCheckable(True)
         self._walk_action.setStatusTip(self.tr("Walk through the garden at eye height"))
         self._walk_action.setToolTip(self.tr(
             "Walk through the garden at eye height (W A S D or the arrow keys walk, "
             "drag to look around, Shift runs, Esc leaves)"))
-        self._walk_action.triggered.connect(lambda checked=False: self.set_walking(bool(checked)))
+        bind_signal(self._walk_action.triggered, self._on_walk_action, op="set_3d_walk")
         self._walk_action.setEnabled(False)
 
     @property
@@ -2139,6 +2170,10 @@ class Workspace(QWidget):
     #: caller replaces it); a bare file name in the working folder until then.
     default_save_path: Callable[[str], str] = staticmethod(lambda name: name)
 
+    def _on_walk_action(self, checked: bool = False) -> None:
+        self._run_operation("set_3d_walk", on=bool(checked))
+        self._walk_action.setChecked(self.walking)   # a refusal leaves walking as it was
+
     @property
     def walk_action(self) -> QAction:
         """The checkable "Walk" action (the 3D pane's strip shows it)."""
@@ -2287,11 +2322,12 @@ class Workspace(QWidget):
         people = (self.tr("Adult"), self.tr("Smaller adult"), self.tr("Child"))
         self._eye_actions: list[QAction] = []
         for who, height in zip(people, EYE_HEIGHTS_CM, strict=True):
-            action = QAction(self.tr("{who} – {height}").format(
-                who=who, height=format_length(height)), menu)
+            action = bind_action(
+                self.tr("{who} – {height}").format(who=who, height=format_length(height)),
+                op="set_3d_walk", parent=menu,
+                triggered=lambda _checked=False, cm=height: self._on_eye_height_action(cm))
             action.setCheckable(True)
             action.setData(height)
-            action.triggered.connect(lambda _checked=False, cm=height: self.set_eye_height(cm))
             group.addAction(action)
             menu.addAction(action)
             self._eye_actions.append(action)
@@ -2303,6 +2339,18 @@ class Workspace(QWidget):
     @property
     def eye_height_actions(self) -> list[QAction]:
         return list(getattr(self, "_eye_actions", ()))
+
+    @property
+    def eye_height_cm(self) -> float:
+        """The walking eye height, cm: the one chosen, or the adult's until one is."""
+        from open_garden_planner.core.scene3d.walk import EYE_HEIGHTS_CM
+
+        return float(self._eye_height or EYE_HEIGHTS_CM[0])
+
+    def _on_eye_height_action(self, height_cm: float) -> None:
+        self._run_operation("set_3d_walk", on=self.walking, eye_height_cm=float(height_cm))
+        for action in self.eye_height_actions:   # a refusal leaves the height as it was
+            action.setChecked(action.data() == self.eye_height_cm)
 
     def set_eye_height(self, height_cm: float) -> None:
         from open_garden_planner.core.scene3d.walk import EYE_HEIGHTS_CM
