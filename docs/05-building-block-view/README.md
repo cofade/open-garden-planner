@@ -874,8 +874,9 @@ the data. No application-runtime dependencies are added. See ADR-067 and section
   Bundles each collected owner's metadata/licenses and a module/file ownership manifest.
 - `installer/openssl_pin.py`: reads the exact OpenSSL DLL filenames imported by `_ssl.pyd`
   from its PE import directory and pins those files from beside `_ssl.pyd` into
-  `Analysis.binaries` before `COLLECT`, failing closed if either half is missing or
-  mismatched (#1045, PF-CI-22).
+  `Analysis.binaries` (and strips colliding top-level symlinks from `Analysis.datas`)
+  before `COLLECT`, failing closed on differing import suffixes or missing exact filenames
+  beside `_ssl.pyd` (#1045, PF-CI-22).
 - `scripts/generate_distribution_inventory.py`: reads that metadata back out of the frozen
   bundle and writes `THIRD_PARTY_NOTICES.md` (full license texts) and a CycloneDX 1.5 SBOM;
   fails closed on an undiscoverable or sentinel license, and `--check`s the artifacts

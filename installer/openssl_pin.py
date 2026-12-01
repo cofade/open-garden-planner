@@ -141,6 +141,12 @@ def pe_imported_dlls(path: Path) -> list[str]:
         iat_loc = rva_to_slice(first_thunk) if first_thunk else None
         if iat_loc is None or iat_loc[1] < thunk_size:
             raise ValueError(f"{path} has invalid import FirstThunk RVA 0x{first_thunk:x}")
+        if orig_first:
+            ilt_loc = rva_to_slice(orig_first)
+            if ilt_loc is None or ilt_loc[1] < thunk_size:
+                raise ValueError(
+                    f"{path} has invalid import OriginalFirstThunk RVA 0x{orig_first:x}"
+                )
         name_loc = rva_to_slice(name_rva)
         if name_loc is None:
             raise ValueError(f"{path} has unmapped import name RVA 0x{name_rva:x}")

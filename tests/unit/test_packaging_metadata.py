@@ -214,7 +214,8 @@ def check_openssl_pin_call_site(source: str, tmp_path: Path) -> None:
     names = ("libssl-3.dll", "libcrypto-3.dll")
     stray_toc, dlls, stray = _openssl_toc(tmp_path, names)
     unrelated = ("unrelated.dll", str(tmp_path / "unrelated.dll"), "BINARY")
-    stray_toc.append(unrelated)
+    vendored = ("somepkg/libcrypto-3.dll", str(tmp_path / "vendor.dll"), "BINARY")
+    stray_toc.extend([unrelated, vendored])
     stray_symlink = ("libssl-3.dll", str(stray / "libssl-3.dll"), "SYMLINK")
     sample_data = ("resources/sample.qm", str(tmp_path / "sample.qm"), "DATA")
     collected_entries: dict[str, tuple[str, str, str]] = {}
@@ -292,6 +293,7 @@ def check_openssl_pin_call_site(source: str, tmp_path: Path) -> None:
     expected_rows = [
         ("_ssl.pyd", str(dlls / "_ssl.pyd"), "EXTENSION"),
         unrelated,
+        vendored,
         *[(name, str(dlls / name), "BINARY") for name in names],
     ]
     assert sorted(collected_entries.values()) == sorted(expected_rows), (
@@ -325,6 +327,7 @@ def test_the_spec_pins_the_openssl_pair_at_the_right_place(tmp_path: Path) -> No
         "nested_alias_mutated_before_collect",
         "helper_mutated_before_collect",
         "ssl_pyd_dropped_after_pin",
+        "subfolder_dropped_after_pin",
         "collect_uses_other_binaries",
         "collect_extra_binaries_arg",
         "collect_extra_tuple_arg",
@@ -389,6 +392,11 @@ def test_the_call_site_check_fails_for_a_broken_spec(mutant: str, tmp_path: Path
         broken = source.replace(
             PIN_LINE,
             f'{PIN_LINE}a.binaries = [b for b in a.binaries if b[0] != "_ssl.pyd"]\n',
+        )
+    elif mutant == "subfolder_dropped_after_pin":
+        broken = source.replace(
+            PIN_LINE,
+            f'{PIN_LINE}a.binaries = [b for b in a.binaries if "/" not in b[0] and "\\\\" not in b[0]]\n',
         )
     elif mutant == "collect_uses_other_binaries":
         broken = source.replace(
@@ -552,6 +560,16 @@ def test_pe_imported_dlls_rejects_truncated_first_thunk_slot(tmp_path: Path) -> 
     pe_path = tmp_path / "_ssl.pyd"
     pe_path.write_bytes(pe_bytes)
     with pytest.raises(ValueError, match="invalid import FirstThunk"):
+        pe_imported_dlls(pe_path)
+
+
+def test_pe_imported_dlls_rejects_truncated_original_first_thunk_slot(tmp_path: Path) -> None:
+    pe_bytes = bytearray(_minimal_pe_with_imports(("libssl-3.dll", "libcrypto-3.dll")))
+    # Point OriginalFirstThunk (offset +0 of descriptor) 1 byte before end of .idata.
+    struct.pack_into("<I", pe_bytes, 0x200, 0x11FF)
+    pe_path = tmp_path / "_ssl.pyd"
+    pe_path.write_bytes(pe_bytes)
+    with pytest.raises(ValueError, match="invalid import OriginalFirstThunk"):
         pe_imported_dlls(pe_path)
 
 
