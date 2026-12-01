@@ -13,12 +13,13 @@ the build group's pin. The manifest is therefore an SPDX expression plus
 
 from __future__ import annotations
 
-import ast
 import re
 import struct
 import sys
 import tomllib
 from pathlib import Path
+from types import ModuleType, SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 from installer.openssl_pin import pe_imported_dlls, pin_openssl_pair
@@ -133,326 +134,7 @@ def test_the_build_floor_supports_pep_639() -> None:
 
 
 SPEC = ROOT / "installer" / "ogp.spec"
-HELPER = "pin_openssl_pair"
-
-
-_MUTATING_LIST_METHODS = frozenset(
-    {"append", "clear", "extend", "insert", "pop", "remove", "reverse", "sort"}
-)
-
-
-def _is_name_call(node: ast.AST, name: str) -> bool:
-    return (
-        isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Name)
-        and node.func.id == name
-    )
-
-
-def _is_attr_of_any(node: ast.AST, roots: set[str], attr: str) -> bool:
-    return (
-        isinstance(node, ast.Attribute)
-        and isinstance(node.value, ast.Name)
-        and node.value.id in roots
-        and node.attr == attr
-    )
-
-
-def _is_a_binaries(node: ast.AST) -> bool:
-    return _is_attr_of_any(node, {"a"}, "binaries")
-
-
-def _is_binaries_input(node: ast.AST) -> bool:
-    if _is_a_binaries(node):
-        return True
-    return (
-        _is_name_call(node, "list")
-        and isinstance(node, ast.Call)
-        and len(node.args) == 1
-        and not node.keywords
-        and _is_a_binaries(node.args[0])
-    )
-
-
-def _targets_tracked(
-    target: ast.AST, a_aliases: set[str], bin_aliases: set[str]
-) -> bool:
-    if isinstance(target, ast.Name):
-        return target.id in a_aliases or target.id in bin_aliases
-    if _is_attr_of_any(target, a_aliases, "binaries"):
-        return True
-    if isinstance(target, ast.Subscript):
-        return _is_attr_of_any(target.value, a_aliases, "binaries") or (
-            isinstance(target.value, ast.Name) and target.value.id in bin_aliases
-        )
-    if isinstance(target, (ast.Tuple, ast.List)):
-        return any(_targets_tracked(elt, a_aliases, bin_aliases) for elt in target.elts)
-    if isinstance(target, ast.Starred):
-        return _targets_tracked(target.value, a_aliases, bin_aliases)
-    return False
-
-
-def _child_stmt_blocks(stmt: ast.AST) -> list[list[ast.stmt]]:
-    blocks: list[list[ast.stmt]] = []
-    for field in ("body", "orelse", "finalbody"):
-        child = getattr(stmt, field, None)
-        if isinstance(child, list) and child:
-            blocks.append(child)
-    handlers = getattr(stmt, "handlers", None)
-    if isinstance(handlers, list):
-        for handler in handlers:
-            if handler.body:
-                blocks.append(handler.body)
-    cases = getattr(stmt, "cases", None)
-    if isinstance(cases, list):
-        for case in cases:
-            if case.body:
-                blocks.append(case.body)
-    return blocks
-
-
-def _record_alias_binding(
-    target: ast.AST, rhs: ast.AST, a_aliases: set[str], bin_aliases: set[str]
-) -> None:
-    if not isinstance(target, ast.Name):
-        return
-    if isinstance(rhs, ast.Name) and rhs.id in a_aliases:
-        a_aliases.add(target.id)
-    elif _is_attr_of_any(rhs, a_aliases, "binaries") or (
-        isinstance(rhs, ast.Name) and rhs.id in bin_aliases
-    ):
-        bin_aliases.add(target.id)
-
-
-def _record_aliases_shallow(
-    stmt: ast.AST, a_aliases: set[str], bin_aliases: set[str]
-) -> None:
-    """Track simple aliases like ``b = a``, ``bins = a.binaries``, or annotated/walrus forms."""
-    if isinstance(stmt, ast.Assign):
-        for t in stmt.targets:
-            _record_alias_binding(t, stmt.value, a_aliases, bin_aliases)
-    elif isinstance(stmt, ast.AnnAssign) and stmt.value is not None:
-        _record_alias_binding(stmt.target, stmt.value, a_aliases, bin_aliases)
-    for node in _exprs_of_stmt(stmt):
-        if isinstance(node, ast.NamedExpr):
-            _record_alias_binding(node.target, node.value, a_aliases, bin_aliases)
-
-
-def _node_mutates_tracked(
-    node: ast.AST, a_aliases: set[str], bin_aliases: set[str]
-) -> bool:
-    if isinstance(node, ast.Assign):
-        return any(_targets_tracked(t, a_aliases, bin_aliases) for t in node.targets)
-    if isinstance(node, (ast.AugAssign, ast.AnnAssign, ast.NamedExpr)):
-        return _targets_tracked(node.target, a_aliases, bin_aliases)
-    if isinstance(node, ast.Delete):
-        return any(_targets_tracked(t, a_aliases, bin_aliases) for t in node.targets)
-    if (
-        isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Name)
-        and node.func.id in {"setattr", "delattr"}
-        and node.args
-        and isinstance(node.args[0], ast.Name)
-        and node.args[0].id in a_aliases
-    ):
-        return True
-    return (
-        isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Attribute)
-        and node.func.attr in _MUTATING_LIST_METHODS
-        and (
-            _is_attr_of_any(node.func.value, a_aliases, "binaries")
-            or (
-                isinstance(node.func.value, ast.Name)
-                and node.func.value.id in bin_aliases
-            )
-        )
-    )
-
-
-def _exprs_of_stmt(stmt: ast.AST) -> list[ast.AST]:
-    """Return AST nodes owned directly by ``stmt`` (excluding nested statement blocks)."""
-    child_stmts: set[int] = {id(s) for block in _child_stmt_blocks(stmt) for s in block}
-    nodes: list[ast.AST] = []
-    stack: list[ast.AST] = [stmt]
-    while stack:
-        cur = stack.pop()
-        if cur is not stmt and id(cur) in child_stmts:
-            continue
-        nodes.append(cur)
-        stack.extend(ast.iter_child_nodes(cur))
-    return nodes
-
-
-def _check_stmt_for_tracked_mutation(
-    stmt: ast.AST, a_aliases: set[str], bin_aliases: set[str]
-) -> bool:
-    """Return True if ``stmt`` (or any nested block, tracking aliases in order) mutates tracked."""
-    for node in _exprs_of_stmt(stmt):
-        if _node_mutates_tracked(node, a_aliases, bin_aliases):
-            return True
-    _record_aliases_shallow(stmt, a_aliases, bin_aliases)
-    for block in _child_stmt_blocks(stmt):
-        for child in block:
-            if _check_stmt_for_tracked_mutation(child, a_aliases, bin_aliases):
-                return True
-    return False
-
-
-def _expected_collect_args(call: ast.Call) -> bool:
-    """Verify COLLECT receives exactly ``(exe, a.binaries, a.zipfiles, a.datas)``."""
-    if len(call.args) != 4:
-        return False
-    exe_arg, bin_arg, zip_arg, data_arg = call.args
-    return (
-        isinstance(exe_arg, ast.Name)
-        and exe_arg.id == "exe"
-        and _is_a_binaries(bin_arg)
-        and _is_attr_of_any(zip_arg, {"a"}, "zipfiles")
-        and _is_attr_of_any(data_arg, {"a"}, "datas")
-    )
-
-
-def check_openssl_pin_call_site(source: str) -> None:
-    """Assert `a.binaries` flows from Analysis into the helper and unaltered into COLLECT."""
-    tree = ast.parse(source)
-    imported = any(
-        isinstance(n, ast.ImportFrom)
-        and n.module == "openssl_pin"
-        and any(alias.name == HELPER and alias.asname is None for alias in n.names)
-        for n in tree.body
-    )
-    assert imported, f"the spec does not import {HELPER} from openssl_pin"
-    analyses = [
-        (idx, n)
-        for idx, n in enumerate(tree.body)
-        if isinstance(n, ast.Assign)
-        and [t.id for t in n.targets if isinstance(t, ast.Name)] == ["a"]
-        and _is_name_call(n.value, "Analysis")
-    ]
-    assert len(analyses) == 1, "expected exactly one top-level `a = Analysis(...)`"
-    analysis_idx, analysis_stmt = analyses[0]
-
-    collects = [n for n in ast.walk(tree) if _is_name_call(n, "COLLECT")]
-    assert collects, "the spec has no COLLECT(...) call"
-    for collect_call in collects:
-        assert isinstance(collect_call, ast.Call)
-        assert _expected_collect_args(collect_call), (
-            "COLLECT(...) must receive `(exe, a.binaries, a.zipfiles, a.datas)`"
-        )
-
-    pins = [
-        (idx, n)
-        for idx, n in enumerate(tree.body)
-        if isinstance(n, ast.Assign)
-        and len(n.targets) == 1
-        and _is_a_binaries(n.targets[0])
-        and _is_name_call(n.value, HELPER)
-    ]
-    assert len(pins) == 1, f"expected exactly one top-level `a.binaries = {HELPER}(...)`"
-    pin_idx, pin_stmt = pins[0]
-    assert isinstance(pin_stmt.value, ast.Call)
-    assert (
-        len(pin_stmt.value.args) == 1
-        and not pin_stmt.value.keywords
-        and _is_binaries_input(pin_stmt.value.args[0])
-    ), f"`{HELPER}` must be called with `a.binaries` or `list(a.binaries)`"
-
-    first_collect_lineno = min(c.lineno for c in collects)
-    last_collect_lineno = max(c.lineno for c in collects)
-    assert analysis_stmt.lineno < pin_stmt.lineno < first_collect_lineno, (
-        "the pin must come after `a = Analysis(` and before the first COLLECT("
-    )
-
-    a_aliases: set[str] = {"a"}
-    bin_aliases: set[str] = set()
-    for idx, stmt in enumerate(tree.body):
-        if analysis_idx < idx < pin_idx:
-            assert not _check_stmt_for_tracked_mutation(stmt, a_aliases, bin_aliases), (
-                f"statement at line {stmt.lineno} mutates `a` or `a.binaries` before {HELPER}"
-            )
-        elif idx > pin_idx and stmt.lineno <= last_collect_lineno:
-            assert not _check_stmt_for_tracked_mutation(stmt, a_aliases, bin_aliases), (
-                f"statement at line {stmt.lineno} mutates `a` or `a.binaries` before COLLECT"
-            )
-
-
 PIN_LINE = "a.binaries = pin_openssl_pair(list(a.binaries))\n"
-
-
-@pytest.mark.guard
-def test_the_spec_pins_the_openssl_pair_at_the_right_place() -> None:
-    """PF-CI-22: the build must assign the helper's result to `a.binaries` before COLLECT."""
-    check_openssl_pin_call_site(SPEC.read_text(encoding="utf-8"))
-
-
-@pytest.mark.parametrize(
-    "mutant",
-    [
-        "deleted",
-        "after_collect",
-        "result_discarded",
-        "wrong_input",
-        "restored_before_collect",
-        "setattr_restored_before_collect",
-        "alias_mutated_before_collect",
-        "annotated_alias_mutated_before_collect",
-        "nested_alias_mutated_before_collect",
-        "collect_uses_other_binaries",
-        "collect_extra_binaries_arg",
-    ],
-)
-def test_the_call_site_check_fails_for_a_broken_spec(mutant: str) -> None:
-    source = SPEC.read_text(encoding="utf-8")
-    assert source.count(PIN_LINE) == 1
-    if mutant == "deleted":
-        broken = source.replace(PIN_LINE, "")
-    elif mutant == "after_collect":
-        broken = source.replace(PIN_LINE, "") + "\n" + PIN_LINE
-    elif mutant == "result_discarded":
-        broken = source.replace(PIN_LINE, "pin_openssl_pair(list(a.binaries))\n")
-    elif mutant == "wrong_input":
-        broken = source.replace(PIN_LINE, "a.binaries = pin_openssl_pair([])\n")
-    elif mutant == "restored_before_collect":
-        broken = source.replace(
-            PIN_LINE,
-            f"_orig_bins = list(a.binaries)\n{PIN_LINE}a.binaries = _orig_bins\n",
-        )
-    elif mutant == "setattr_restored_before_collect":
-        broken = source.replace(
-            PIN_LINE,
-            f'_orig_bins = list(a.binaries)\n{PIN_LINE}setattr(a, "binaries", _orig_bins)\n',
-        )
-    elif mutant == "alias_mutated_before_collect":
-        broken = source.replace(
-            PIN_LINE,
-            f"_orig_bins = list(a.binaries)\n{PIN_LINE}bins = a.binaries\nbins[:] = _orig_bins\n",
-        )
-    elif mutant == "annotated_alias_mutated_before_collect":
-        broken = source.replace(
-            PIN_LINE,
-            f"_orig_bins = list(a.binaries)\n{PIN_LINE}bins: list = a.binaries\nbins[:] = _orig_bins\n",
-        )
-    elif mutant == "nested_alias_mutated_before_collect":
-        broken = source.replace(
-            PIN_LINE,
-            f"_orig_bins = list(a.binaries)\n{PIN_LINE}if True:\n    bins = a.binaries\n    bins[:] = _orig_bins\n",
-        )
-    elif mutant == "collect_uses_other_binaries":
-        broken = source.replace(
-            "    a.binaries,\n",
-            "    _orig_bins,\n",
-            1,
-        )
-    else:
-        broken = source.replace(
-            "    a.binaries,\n",
-            "    _orig_bins,\n    a.binaries,\n",
-            1,
-        )
-    assert broken != source
-    with pytest.raises(AssertionError):
-        check_openssl_pin_call_site(broken)
 
 
 def _minimal_pe_with_imports(dll_names: tuple[str, ...], *, pe32: bool = False) -> bytes:
@@ -483,6 +165,7 @@ def _minimal_pe_with_imports(dll_names: tuple[str, ...], *, pe32: bool = False) 
     struct.pack_into("<HHIIIHH", image, pe_off + 4, machine, 1, 0, 0, 0, opt_size, 0x2022)
 
     opt_off = pe_off + 24
+    struct.pack_into("<I", image, opt_off + 56, sec_rva + raw_size)  # SizeOfImage
     if pe32:
         struct.pack_into("<H", image, opt_off, 0x10B)  # PE32
         struct.pack_into("<I", image, opt_off + 92, 16)  # NumberOfRvaAndSizes
@@ -520,6 +203,167 @@ def _openssl_toc(
     toc: list[tuple[str, str, str]] = [("_ssl.pyd", str(dlls / "_ssl.pyd"), "EXTENSION")]
     toc += [(name, str(stray / name), "BINARY") for name in stray_list]
     return toc, dlls, stray
+
+
+def check_openssl_pin_call_site(source: str, tmp_path: Path) -> None:
+    """Execute ``source`` with stub PyInstaller callables and verify pinned DLLs reach COLLECT."""
+    names = ("libssl-3.dll", "libcrypto-3.dll")
+    stray_toc, dlls, _stray = _openssl_toc(tmp_path, names)
+    collected_binaries: list[tuple[str, str, str]] = []
+    collect_calls = 0
+
+    def fake_analysis(*_args: object, **_kwargs: object) -> SimpleNamespace:
+        return SimpleNamespace(
+            binaries=list(stray_toc),
+            pure=[],
+            zipped_data=[],
+            datas=[],
+            zipfiles=[],
+            scripts=[],
+        )
+
+    def fake_collect(*args: object, **_kwargs: object) -> SimpleNamespace:
+        nonlocal collect_calls
+        collect_calls += 1
+        # Simulate PyInstaller's first-entry-wins TOC normalization across all TOC args.
+        seen: set[str] = set()
+        for arg in args:
+            if not isinstance(arg, list):
+                continue
+            for entry in arg:
+                if (
+                    isinstance(entry, tuple)
+                    and len(entry) == 3
+                    and entry[2] in {"BINARY", "EXTENSION"}
+                ):
+                    key = entry[0].lower()
+                    if key not in seen:
+                        seen.add(key)
+                        collected_binaries.append(entry)
+        return SimpleNamespace()
+
+    hooks_mod = ModuleType("PyInstaller.utils.hooks")
+    hooks_mod.collect_submodules = lambda _pkg: []  # type: ignore[attr-defined]
+    hooks_mod.copy_metadata = lambda _dist: []  # type: ignore[attr-defined]
+    utils_mod = ModuleType("PyInstaller.utils")
+    utils_mod.hooks = hooks_mod  # type: ignore[attr-defined]
+    pyi_mod = ModuleType("PyInstaller")
+    pyi_mod.utils = utils_mod  # type: ignore[attr-defined]
+
+    build_env_mod = ModuleType("build_environment")
+    build_env_mod.warn_if_unpinned = lambda: None  # type: ignore[attr-defined]
+    runtime_mod = ModuleType("runtime_closure")
+    runtime_mod.runtime_distribution_names = lambda: []  # type: ignore[attr-defined]
+    inv_mod = ModuleType("frozen_inventory")
+    inv_mod.MANIFEST_NAME = "manifest.json"  # type: ignore[attr-defined]
+    inv_mod.collected_metadata = lambda *_a, **_kw: ([], {})  # type: ignore[attr-defined]
+    inv_mod.write_manifest = lambda *_a, **_kw: None  # type: ignore[attr-defined]
+
+    work = tmp_path / "work"
+    work.mkdir()
+    namespace: dict[str, object] = {
+        "SPECPATH": str(ROOT / "installer"),
+        "workpath": str(work),
+        "Analysis": fake_analysis,
+        "PYZ": lambda *_a, **_kw: SimpleNamespace(toc=[]),
+        "EXE": lambda *_a, **_kw: SimpleNamespace(),
+        "COLLECT": fake_collect,
+    }
+    stub_modules = {
+        "PyInstaller": pyi_mod,
+        "PyInstaller.utils": utils_mod,
+        "PyInstaller.utils.hooks": hooks_mod,
+        "build_environment": build_env_mod,
+        "runtime_closure": runtime_mod,
+        "frozen_inventory": inv_mod,
+    }
+    with patch.dict(sys.modules, stub_modules):
+        exec(compile(source, str(SPEC), "exec"), namespace)
+
+    assert collect_calls == 1, f"expected 1 COLLECT call, got {collect_calls}"
+    pair = {dest: Path(src).parent for dest, src, _ in collected_binaries if dest.startswith("lib")}
+    assert pair == dict.fromkeys(names, dlls), (
+        f"COLLECT did not receive the pinned OpenSSL pair from {dlls}: got {pair}"
+    )
+
+
+@pytest.mark.guard
+def test_the_spec_pins_the_openssl_pair_at_the_right_place(tmp_path: Path) -> None:
+    """PF-CI-22: executing the spec must deliver the pinned OpenSSL pair to COLLECT."""
+    check_openssl_pin_call_site(SPEC.read_text(encoding="utf-8"), tmp_path)
+
+
+@pytest.mark.parametrize(
+    "mutant",
+    [
+        "deleted",
+        "after_collect",
+        "result_discarded",
+        "wrong_input",
+        "restored_before_collect",
+        "setattr_restored_before_collect",
+        "alias_mutated_before_collect",
+        "annotated_alias_mutated_before_collect",
+        "nested_alias_mutated_before_collect",
+        "helper_mutated_before_collect",
+        "collect_uses_other_binaries",
+        "collect_extra_binaries_arg",
+    ],
+)
+def test_the_call_site_check_fails_for_a_broken_spec(mutant: str, tmp_path: Path) -> None:
+    source = SPEC.read_text(encoding="utf-8")
+    assert source.count(PIN_LINE) == 1
+    if mutant == "deleted":
+        broken = source.replace(PIN_LINE, "")
+    elif mutant == "after_collect":
+        broken = source.replace(PIN_LINE, "") + "\n" + PIN_LINE
+    elif mutant == "result_discarded":
+        broken = source.replace(PIN_LINE, "pin_openssl_pair(list(a.binaries))\n")
+    elif mutant == "wrong_input":
+        broken = source.replace(PIN_LINE, "a.binaries = pin_openssl_pair([])\n")
+    elif mutant == "restored_before_collect":
+        broken = source.replace(
+            PIN_LINE,
+            f"_orig_bins = list(a.binaries)\n{PIN_LINE}a.binaries = _orig_bins\n",
+        )
+    elif mutant == "setattr_restored_before_collect":
+        broken = source.replace(
+            PIN_LINE,
+            f'_orig_bins = list(a.binaries)\n{PIN_LINE}setattr(a, "binaries", _orig_bins)\n',
+        )
+    elif mutant == "alias_mutated_before_collect":
+        broken = source.replace(
+            PIN_LINE,
+            f"_orig_bins = list(a.binaries)\n{PIN_LINE}bins = a.binaries\nbins[:] = _orig_bins\n",
+        )
+    elif mutant == "annotated_alias_mutated_before_collect":
+        broken = source.replace(
+            PIN_LINE,
+            f"_orig_bins = list(a.binaries)\n{PIN_LINE}bins: list = a.binaries\nbins[:] = _orig_bins\n",
+        )
+    elif mutant == "nested_alias_mutated_before_collect":
+        broken = source.replace(
+            PIN_LINE,
+            f"_orig_bins = list(a.binaries)\n{PIN_LINE}if True:\n    bins = a.binaries\n    bins[:] = _orig_bins\n",
+        )
+    elif mutant == "helper_mutated_before_collect":
+        broken = source.replace(
+            PIN_LINE,
+            f"_orig_bins = list(a.binaries)\n{PIN_LINE}def _restore(b):\n    b[:] = _orig_bins\n_restore(a.binaries)\n",
+        )
+    elif mutant == "collect_uses_other_binaries":
+        broken = source.replace(
+            PIN_LINE,
+            f"_orig_bins = list(a.binaries)\n{PIN_LINE}",
+        ).replace("    a.binaries,\n", "    _orig_bins,\n", 1)
+    else:
+        broken = source.replace(
+            PIN_LINE,
+            f"_orig_bins = list(a.binaries)\n{PIN_LINE}",
+        ).replace("    a.binaries,\n", "    _orig_bins,\n    a.binaries,\n", 1)
+    assert broken != source
+    with pytest.raises(AssertionError):
+        check_openssl_pin_call_site(broken, tmp_path)
 
 
 @pytest.mark.parametrize(
@@ -604,7 +448,7 @@ def test_pe_imported_dlls_rejects_oversized_import_directory(tmp_path: Path) -> 
     struct.pack_into("<I", pe_bytes, pe_off + 24 + 112 + 12, len(pe_bytes) * 4)
     pe_path = tmp_path / "_ssl.pyd"
     pe_path.write_bytes(pe_bytes)
-    with pytest.raises(ValueError, match="exceeding file-backed section data"):
+    with pytest.raises(ValueError, match="exceeding SizeOfImage"):
         pe_imported_dlls(pe_path)
 
 
@@ -620,6 +464,16 @@ def test_pe_imported_dlls_rejects_empty_import_name(tmp_path: Path) -> None:
     pe_path = tmp_path / "_ssl.pyd"
     pe_path.write_bytes(_minimal_pe_with_imports(("", "libssl-3.dll", "libcrypto-3.dll")))
     with pytest.raises(ValueError, match="empty import name"):
+        pe_imported_dlls(pe_path)
+
+
+def test_pe_imported_dlls_rejects_zero_size_of_image(tmp_path: Path) -> None:
+    pe_bytes = bytearray(_minimal_pe_with_imports(("libssl-3.dll", "libcrypto-3.dll")))
+    pe_off = struct.unpack_from("<I", pe_bytes, 0x3C)[0]
+    struct.pack_into("<I", pe_bytes, pe_off + 24 + 56, 0)
+    pe_path = tmp_path / "_ssl.pyd"
+    pe_path.write_bytes(pe_bytes)
+    with pytest.raises(ValueError, match="zero SizeOfImage"):
         pe_imported_dlls(pe_path)
 
 

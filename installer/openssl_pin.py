@@ -56,6 +56,9 @@ def pe_imported_dlls(path: Path) -> list[str]:
 
     if dd_off + 16 > opt_off + opt_size:
         return []
+    (size_of_image,) = struct.unpack_from("<I", data, opt_off + 56)
+    if size_of_image == 0:
+        raise ValueError(f"{path} has zero SizeOfImage")
     (num_rva,) = struct.unpack_from("<I", data, num_rva_off)
     if num_rva <= 1:
         return []
@@ -63,6 +66,11 @@ def pe_imported_dlls(path: Path) -> list[str]:
     import_rva, import_size = struct.unpack_from("<II", data, dd_off + 8)
     if import_rva == 0 or import_size == 0:
         return []
+    if import_rva + import_size > size_of_image:
+        raise ValueError(
+            f"{path} has import directory range 0x{import_rva:x}+{import_size} "
+            f"exceeding SizeOfImage (0x{size_of_image:x})"
+        )
 
     sec_off = opt_off + opt_size
     if sec_off + num_sections * 40 > len(data):
@@ -80,11 +88,13 @@ def pe_imported_dlls(path: Path) -> list[str]:
         sections.append((vaddr, raw_size, raw_ptr))
 
     def rva_to_slice(rva: int) -> tuple[int, int] | None:
+        if rva >= size_of_image:
+            return None
         for vaddr, raw_size, raw_ptr in sections:
             if vaddr <= rva < vaddr + raw_size:
                 off = raw_ptr + (rva - vaddr)
                 if 0 <= off < len(data):
-                    avail = min(raw_size - (rva - vaddr), len(data) - off)
+                    avail = min(raw_size - (rva - vaddr), len(data) - off, size_of_image - rva)
                     return off, avail
         return None
 
