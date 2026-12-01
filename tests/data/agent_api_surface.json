@@ -981,6 +981,28 @@
                 "title": "Mode",
                 "type": "string"
               },
+              "paused": {
+                "description": "The running tour waits for a frame: the 3D view is hidden (another tab in front, a minimised window) or gives no frame yet. It goes on by itself once the view shows again. False when no tour runs.",
+                "title": "Paused",
+                "type": "boolean"
+              },
+              "paused_reason": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "view_hidden",
+                      "no_frame"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Why the tour waits: 'view_hidden' (the user put another tab in front or minimised the window; set_view_state(tab='plan') brings the Garden Plan tab back) or 'no_frame' (the view is shown and has no frame yet; wait). Null when not paused.",
+                "title": "Paused Reason"
+              },
               "photo_mode": {
                 "description": "Photo mode is on.",
                 "title": "Photo Mode",
@@ -1095,6 +1117,7 @@
               "recording_to_file",
               "frames_done",
               "frames_total",
+              "paused",
               "last_recording"
             ],
             "title": "ThreeDState",
@@ -1299,6 +1322,22 @@
                     ],
                     "description": "The current value.",
                     "title": "Value"
+                  },
+                  "values": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "integer"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The only numbers a number setting takes (the choices the app's menu offers, for example the auto-save interval's minutes); null: any number from minimum to maximum.",
+                    "title": "Values"
                   }
                 },
                 "required": [
@@ -19328,6 +19367,28 @@
                 "title": "Mode",
                 "type": "string"
               },
+              "paused": {
+                "description": "The running tour waits for a frame: the 3D view is hidden (another tab in front, a minimised window) or gives no frame yet. It goes on by itself once the view shows again. False when no tour runs.",
+                "title": "Paused",
+                "type": "boolean"
+              },
+              "paused_reason": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "view_hidden",
+                      "no_frame"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Why the tour waits: 'view_hidden' (the user put another tab in front or minimised the window; set_view_state(tab='plan') brings the Garden Plan tab back) or 'no_frame' (the view is shown and has no frame yet; wait). Null when not paused.",
+                "title": "Paused Reason"
+              },
               "photo_mode": {
                 "description": "Photo mode is on.",
                 "title": "Photo Mode",
@@ -19442,6 +19503,7 @@
               "recording_to_file",
               "frames_done",
               "frames_total",
+              "paused",
               "last_recording"
             ],
             "title": "ThreeDState",
@@ -19646,6 +19708,22 @@
                     ],
                     "description": "The current value.",
                     "title": "Value"
+                  },
+                  "values": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "integer"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The only numbers a number setting takes (the choices the app's menu offers, for example the auto-save interval's minutes); null: any number from minimum to maximum.",
+                    "title": "Values"
                   }
                 },
                 "required": [
@@ -36547,7 +36625,7 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
-          "description": "Change one app setting and make it take effect, as the menu or Preferences does.\n\n            The change is saved on this computer for the user (it is not part of the plan)\n            and applies at once: a View-menu toggle changes the plan view and its menu tick,\n            the theme re-colours the app, auto-save starts or stops. The one exception is\n            'language', which is saved and shows after the app is restarted; the result\n            says so in restart_required and note: tell the user. It is NOT an undo step\n            (Ctrl+Z does not reverse it); set the previous value back instead.\n\n            Fails (nothing changes) when the key is not an adjustable setting (use\n            get_app_settings for the list; a key that is not listed is refused the same way\n            whatever it is), when the value has the wrong type (a switch takes true or\n            false, a number takes a number) or lies outside the allowed choices or range, or\n            when the setting already has that value.\n\n            Args:\n                key: A key from get_app_settings, for example 'show_scale_bar'.\n                value: The new value: true or false for a switch, a number, or one of the\n                    listed choices (for example 'dark' for theme_mode, 'de' for language).\n            ",
+          "description": "Change one app setting and make it take effect, as the menu or Preferences does.\n\n            The change is saved on this computer for the user (it is not part of the plan)\n            and applies at once: a View-menu toggle changes the plan view and its menu tick,\n            the theme re-colours the app, auto-save starts or stops. The one exception is\n            'language', which is saved and shows after the app is restarted; the result\n            says so in restart_required and note: tell the user. It is NOT an undo step\n            (Ctrl+Z does not reverse it); set the previous value back instead.\n\n            Fails (nothing changes) when the key is not an adjustable setting (use\n            get_app_settings for the list; a key that is not listed is refused the same way\n            whatever it is), when the value has the wrong type (a switch takes true or\n            false, a number takes a number) or lies outside the allowed choices, values or\n            range (the auto-save interval takes only the menu's minutes, listed in values),\n            or when the setting already has that value.\n\n            Args:\n                key: A key from get_app_settings, for example 'show_scale_bar'.\n                value: The new value: true or false for a switch, a number, or one of the\n                    listed choices (for example 'dark' for theme_mode, 'de' for language).\n            ",
           "inputSchema": {
             "properties": {
               "key": {
@@ -43933,6 +44011,28 @@
                 "title": "Mode",
                 "type": "string"
               },
+              "paused": {
+                "description": "The running tour waits for a frame: the 3D view is hidden (another tab in front, a minimised window) or gives no frame yet. It goes on by itself once the view shows again. False when no tour runs.",
+                "title": "Paused",
+                "type": "boolean"
+              },
+              "paused_reason": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "view_hidden",
+                      "no_frame"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Why the tour waits: 'view_hidden' (the user put another tab in front or minimised the window; set_view_state(tab='plan') brings the Garden Plan tab back) or 'no_frame' (the view is shown and has no frame yet; wait). Null when not paused.",
+                "title": "Paused Reason"
+              },
               "photo_mode": {
                 "description": "Photo mode is on.",
                 "title": "Photo Mode",
@@ -44047,6 +44147,7 @@
               "recording_to_file",
               "frames_done",
               "frames_total",
+              "paused",
               "last_recording"
             ],
             "title": "ThreeDState",
@@ -44251,6 +44352,22 @@
                     ],
                     "description": "The current value.",
                     "title": "Value"
+                  },
+                  "values": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "integer"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "default": null,
+                    "description": "The only numbers a number setting takes (the choices the app's menu offers, for example the auto-save interval's minutes); null: any number from minimum to maximum.",
+                    "title": "Values"
                   }
                 },
                 "required": [
