@@ -772,6 +772,13 @@ def test_a_preview_that_moves_the_clock_refuses_years_ahead_and_a_sweep(rig: Thr
     with pytest.raises(OperationRefused) as clock_refused:
         OPERATIONS["set_sun_clock"].fn(ctx, time="09:00")
     assert clock_refused.value.code == "tour_recording"
+    # the pane's own entries run the same operations: refused, and they show what is
+    workspace = rig.workspace
+    assert workspace.sweep_action.isEnabled() and workspace.jump_actions[1].isEnabled()
+    workspace.sweep_action.trigger()
+    assert not workspace.analysis.sweeping and not workspace.sweep_action.isChecked()
+    workspace.jump_actions[1].trigger()
+    assert workspace.growth.origin is None, "the +1 year entry started no jump"
     assert rig.run("set_3d_analysis", sun_path=True)["sun_path"] is True, "the rest still works"
     capture.cancel_recording()
     rig.qtbot.waitUntil(lambda: not capture.recording, timeout=20000)

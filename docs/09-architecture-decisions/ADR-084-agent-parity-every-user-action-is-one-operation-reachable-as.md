@@ -1388,7 +1388,9 @@ Eleven tools (one read, ten writes; toolset `view`) over eleven operations in
   (`capture.recording_file`) every operation but the read and the cancel refuses `recording`:
   the run drives the sim clock and the camera. A preview in the Camera Tour dialog is not such
   a recording, so the pane's own controls keep working during one (no GUI behaviour changed);
-  it still blocks a picture and a second tour.
+  it still blocks a picture and a second tour. Since the merge with #824, the exception: a
+  preview that moves the date or time refuses the Years Ahead entries and Sweep Day too (see
+  "On the merge with #824" below).
 - **`set_workspace_mode` and the tab.** The operation switches the mode and brings the Garden
   Plan tab to the front (`OpContext.show_plan_tab`), which the app used to do in a second
   connection on the three mode actions (removed: the operation is the one path, for Alt+1/2/3,
