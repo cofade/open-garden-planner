@@ -11,6 +11,7 @@ from tests.parity.scenarios._common import (
     bed,
     coincident_pair,
     constrained_pair,
+    corner_held_polygon,
     equal_pair,
     grouped_pair,
     held_polygon,
@@ -62,10 +63,6 @@ def _check_equal_followed(h: Harness, bag: Bag, result: Result) -> None:
 
 def _check_b_followed(h: Harness, bag: Bag, result: Result) -> None:
     assert _changed(_moved(result)[bag["b"]]), _moved(result)
-
-
-def _check_rect_followed(h: Harness, bag: Bag, result: Result) -> None:
-    assert _changed(_moved(result)[bag["rect"]]), _moved(result)
 
 
 def _check_geometry(h: Harness, bag: Bag, result: Result) -> None:
@@ -196,13 +193,19 @@ SCENARIOS: dict[str, Scenario] = {
     "set_vertex": Scenario(
         setup=_shapes,
         call=lambda bag: {"item_id": bag["poly"], "index": 0, "x": 80.0, "y": 90.0},
-        # #825: the shape is held, the held-distance partner follows, one step
+        # #825: a constrained shape's other vertex moves in one step, as in the GUI
         variants=(Variant(lambda bag: {"item_id": bag["poly"], "index": 2, "x": 360.0,
-                                       "y": 300.0}, setup=held_polygon,
-                          check=_check_rect_followed),),
+                                       "y": 300.0}, setup=corner_held_polygon),),
         refusals=(
             Refusal(lambda bag: {"item_id": bag["poly"], "index": 99, "x": 1.0, "y": 1.0},
                     "set vertex index 99 is outside the valid range 0..3"),
+            # #825: the GUI's vertex drag would bend a held vertex; the agent is refused
+            Refusal(lambda bag: {"item_id": bag["poly"], "index": 0, "x": 100.0, "y": 160.0},
+                    "a constraint on it", setup=corner_held_polygon),
+            # #825: the GUI never moves a partner after a vertex edit; a DISTANCE to the
+            # shape's centre would break
+            Refusal(lambda bag: {"item_id": bag["poly"], "index": 2, "x": 360.0, "y": 300.0},
+                    "would break constraint", setup=held_polygon),
         ),
     ),
     "add_vertex": Scenario(
@@ -212,7 +215,7 @@ SCENARIOS: dict[str, Scenario] = {
             Variant(lambda bag: {"item_id": bag["line"], "index": 1, "x": 150.0, "y": 150.0},
                     setup=_polyline),
             Variant(lambda bag: {"item_id": bag["poly"], "index": 2, "x": 360.0, "y": 180.0},
-                    setup=held_polygon, check=_check_rect_followed),
+                    setup=corner_held_polygon),
         ),
         refusals=(
             Refusal(lambda bag: {"item_id": bag["poly"], "index": 99, "x": 1.0, "y": 1.0},
@@ -224,9 +227,9 @@ SCENARIOS: dict[str, Scenario] = {
         call=lambda bag: {"item_id": bag["poly"], "index": 0},
         variants=(
             Variant(lambda bag: {"item_id": bag["line"], "index": 1}, setup=_polyline),
-            # a constrained shape loses a vertex in one step (its centre, and so its
-            # partner, happen to stay)
-            Variant(lambda bag: {"item_id": bag["poly"], "index": 2}, setup=held_polygon),
+            # a constrained shape loses a vertex in one step (#825)
+            Variant(lambda bag: {"item_id": bag["poly"], "index": 2},
+                    setup=corner_held_polygon),
         ),
         refusals=(Refusal(lambda bag: {"item_id": bag["poly"], "index": 99},
                           "delete vertex index 99 is outside the valid range 0..3"),),

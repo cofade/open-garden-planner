@@ -296,20 +296,19 @@ def test_a_rotation_the_solver_cannot_satisfy_changes_nothing(
 
 # --------------------------------------------------------------------------- vertices
 
-def test_a_constrained_vertex_moves_its_partner_in_one_step(ctx: OpContext) -> None:
+def test_a_vertex_held_by_a_partner_is_refused_not_bent(ctx: OpContext) -> None:
+    """The GUI's vertex drag holds every other object still and projects the cursor onto
+    the point the constraint allows (here: A's corner, so the vertex cannot move). The
+    agent asked for an exact point: refused with the nearest allowed point named, never
+    bent, never pulling the partner along (test_constrained_vertex_equivalence)."""
     from open_garden_planner.ui.operations import geometry as geometry_ops
 
     a, poly = deformable_partner(ctx)
     vertex = poly.mapToScene(poly.polygon().at(0))
-    a_pos, depth = QPointF(a.pos()), ctx.command_manager.undo_depth
-    result = geometry_ops.set_vertex(ctx, item_id=str(poly.item_id), index=0,
-                                     x=vertex.x() - 40.0, y=vertex.y())
-    assert result["vertex_x_cm"] == pytest.approx(vertex.x() - 40.0)
-    assert a.pos().x() == pytest.approx(a_pos.x() - 40.0, abs=0.05)
-    assert str(a.item_id) in moved_ids(result)
-    assert all_satisfied(ctx) and ctx.command_manager.undo_depth == depth + 1
-    ctx.command_manager.undo()
-    assert a.pos() == a_pos
+    with_redo(ctx, {"C": a})
+    refusal = refuses(ctx, "vertex_not_feasible", lambda: geometry_ops.set_vertex(
+        ctx, item_id=str(poly.item_id), index=0, x=vertex.x() - 40.0, y=vertex.y()))
+    assert "COINCIDENT" in str(refusal)
 
 
 def test_a_vertex_write_that_breaks_an_edge_length_is_refused(ctx: OpContext) -> None:
@@ -323,8 +322,8 @@ def test_a_vertex_write_that_breaks_an_edge_length_is_refused(ctx: OpContext) ->
     assert all_satisfied(ctx)
     vertex = poly.mapToScene(poly.polygon().at(2))
     with_redo(ctx, {"C": a})
-    # The shape is held where it was asked, so its own edge length cannot be restored.
-    refuses(ctx, "constraints_unsatisfiable", lambda: geometry_ops.set_vertex(
+    # The vertex is held by its COINCIDENT and the edge length: the GUI would bend it.
+    refuses(ctx, "vertex_not_feasible", lambda: geometry_ops.set_vertex(
         ctx, item_id=str(poly.item_id), index=2, x=vertex.x(), y=vertex.y() + 80.0))
 
 
@@ -578,9 +577,10 @@ def test_a_vertex_added_before_an_anchored_corner_keeps_the_constraint(ctx: OpCo
         ctx, item_id=str(poly.item_id), index=1, x=1150.0, y=950.0), expect="ok")
 
 
-def test_deleting_an_anchored_corner_is_refused(ctx: OpContext) -> None:
-    """TD-007: deleting the very corner a COINCIDENT holds leaves the constraint without
-    its anchor: the relation cannot hold, so the call is refused with nothing changed."""
+def test_deleting_an_anchored_corner_drops_its_constraint(ctx: OpContext) -> None:
+    """TD-007: deleting the very corner a COINCIDENT holds drops that constraint in the
+    same step, as the GUI's Delete Vertex does (``apply_vertex_delete``); one undo
+    restores the vertex and the constraint."""
     from open_garden_planner.ui.operations import constraints as constraint_ops
     from open_garden_planner.ui.operations import geometry as geometry_ops
     from tests.integration.constrained_cases import rect
@@ -591,13 +591,11 @@ def test_deleting_an_anchored_corner_is_refused(ctx: OpContext) -> None:
         ctx, constraint_type="COINCIDENT", a_item_id=str(a.item_id), a_anchor_type="CORNER",
         a_anchor_index=0, b_item_id=str(poly.item_id), b_anchor_type="CORNER",
         b_anchor_index=2)
-    with_redo(ctx, {"C": a})
-    _holds_or_refused(ctx, lambda: geometry_ops.delete_vertex(
-        ctx, item_id=str(poly.item_id), index=2), expect=DELETE_ANCHORED_CORNER)
-
-
-#: What deleting the anchored corner does (measured; see the test).
-DELETE_ANCHORED_CORNER = "constraint_broken"
+    before = plan_state(ctx)
+    geometry_ops.delete_vertex(ctx, item_id=str(poly.item_id), index=2)
+    assert ctx.scene.constraint_graph.constraints == {}
+    ctx.command_manager.undo()
+    assert plan_state(ctx)[:3] == before[:3]
 
 
 def test_the_agent_resize_sizes_an_equal_pair_as_the_handle_does(ctx: OpContext) -> None:

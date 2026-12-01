@@ -3555,6 +3555,12 @@ class CanvasView(QGraphicsView):
     def _reenforce_parallel_after_vertex_move(self, item: object, vertex_index: int) -> None:
         return self._drag_constraints._reenforce_parallel_after_vertex_move(item, vertex_index)
 
+    def apply_vertex_release_corrections(
+        self, item: object, vertex_index: int
+    ) -> list[tuple[Any, int, QPointF, QPointF]]:
+        """The corrections a vertex drag's release applies, applied; see DragConstraints."""
+        return self._drag_constraints.apply_vertex_release_corrections(item, vertex_index)
+
     def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
         """Handle mouse double click for tool operations and constraint editing."""
         scene_pos = self.mapToScene(event.position().toPoint())

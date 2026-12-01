@@ -188,13 +188,15 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             back only after changing its x/y, otherwise the call adds no command
             and reports nothing to change.
 
-            A constrained shape keeps the vertex exactly where it was asked:
-            the shape is held still and every constraint partner the solver
-            must move follows, in the SAME undo step (moved_objects lists every
-            object changed). A request the constraints do not allow is refused,
-            never bent to the nearest allowed point; so is a shape locked in
-            place (unlock_object_position) and a constraint that reaches into a
-            group. Rectangles are rect-backed and use ``resize_object`` instead.
+            A constrained shape is edited as the app's vertex editing edits it:
+            no other object moves, and the shape's own vertices may be corrected
+            by its constraints in the SAME undo step (moved_objects lists every
+            object changed). A point the constraints on the vertex do not allow
+            is refused, naming the nearest point they allow (the app's drag would
+            bend the vertex there); so is a result that would break a constraint
+            that held, a shape locked in place (unlock_object_position) and a
+            constraint that reaches into a group. Rectangles are rect-backed and
+            use ``resize_object`` instead.
 
             Args:
                 item_id: Polygon or polyline UUID.
@@ -221,11 +223,11 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             the start, ``vertex_count`` appends, and values in between insert in
             the middle. Exactly one undo step removes it again.
 
-            A constrained shape is handled as set_vertex handles it: its
-            constraint anchors are renumbered with the vertices, its partners
-            follow in the same step, and a request that would break a
-            constraint is refused with nothing changed. Rectangles use
-            ``resize_object``, not vertex insertion.
+            A constrained shape is edited as in the app: its constraint anchors
+            are renumbered with the vertices, no other object moves, and an
+            insertion that would break a constraint that held is refused with
+            nothing changed. Rectangles use ``resize_object``, not vertex
+            insertion.
 
             Args:
                 item_id: Polygon or polyline UUID.
@@ -248,10 +250,11 @@ def register(r: Registrar, providers: AgentProviders) -> None:
 
             A polygon must retain at least three vertices and a polyline at
             least two; a deletion that would cross that minimum is refused with
-            no scene or history change. A constrained shape is handled as
-            set_vertex handles it: partners follow in the same step, and a
-            deletion that would break a constraint is refused with nothing
-            changed.
+            no scene or history change. On a constrained shape, as in the app,
+            a constraint that held the deleted vertex is removed in the same
+            step, the other anchors are renumbered, no other object moves, and a
+            deletion that would break a remaining constraint is refused with
+            nothing changed.
 
             Args:
                 item_id: Polygon or polyline UUID.

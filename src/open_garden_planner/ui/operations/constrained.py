@@ -31,7 +31,7 @@ from open_garden_planner.core.operations import OperationRefused
 from open_garden_planner.ui.operations.resolve import item_center, item_uuid
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Callable, Iterable
 
     from open_garden_planner.core.commands import Command
     from open_garden_planner.core.constraints import Constraint
@@ -212,6 +212,7 @@ def plan_constrained(
     pinned: set[UUID],
     scope: set[UUID],
     tool: str,
+    follow_up: Callable[[], Command | None] | None = None,
 ) -> tuple[Command, list[Any]]:
     """``primary`` and the constraint solve it asks for as ONE command, or refuse.
 
@@ -220,6 +221,13 @@ def plan_constrained(
     solve. Returns the command to execute (``primary`` alone when the solver moves
     nothing, else one ``CompoundCommand`` named after it) and the objects the solver
     moves. Nothing is left changed: the caller executes the command.
+
+    ``follow_up`` replaces the component solve with what the GUI path itself does after
+    the edit (the vertex tools: the release corrections of a vertex drag, or nothing
+    for an inserted or deleted vertex). It runs after ``primary`` and returns a command
+    it has ALREADY applied, or ``None``. A constraint the edit itself removed (a vertex
+    deletion drops the constraints of the vanished anchor, as the GUI does) is not
+    required to hold.
 
     Raises ``OperationRefused`` (nothing changed, both stacks untouched):
     ``constraint_unverifiable`` when a constraint of the component holds an object the
@@ -240,13 +248,20 @@ def plan_constrained(
     # Every addressable item's position, so the trial is reverted bit-exactly whatever
     # the commands' own undo does with floating-point deltas.
     saved = [(item, item.pos()) for item in scene.items() if item_uuid(item) is not None]
-    follow: ConstraintFollowCommand | None = None
+    follow: Command | None = None
     refusal: OperationRefused | None = None
     primary.execute()
     try:
-        moves, vertex_moves, converged = ctx.view.constraint_solve(
-            extra_pinned=set(pinned), scope_ids=set(scope)
-        )
+        moves: list[Any] = []
+        vertex_moves: list[Any] = []
+        converged = True
+        if follow_up is not None:
+            applied = follow_up()
+        else:
+            applied = None
+            moves, vertex_moves, converged = ctx.view.constraint_solve(
+                extra_pinned=set(pinned), scope_ids=set(scope)
+            )
         if not converged:
             refusal = OperationRefused(
                 "constraints_unsatisfiable",
@@ -256,13 +271,19 @@ def plan_constrained(
                 "them).",
             )
         else:
-            if moves or vertex_moves:
+            if applied is not None:
+                follow = applied
+            elif moves or vertex_moves:
                 follow = ConstraintFollowCommand(moves, vertex_moves)
                 follow.execute()
             moved_lock = next(
                 (item for item, pose in locked.items() if item_pose(item) != pose), None
             )
-            broken = [c for c in held if not constraint_satisfied(scene, c)]
+            graph = scene.constraint_graph
+            broken = [
+                c for c in held
+                if c.constraint_id in graph.constraints and not constraint_satisfied(scene, c)
+            ]
             if moved_lock is not None:
                 subject = str(item_uuid(moved_lock))
                 refusal = OperationRefused(
@@ -293,7 +314,7 @@ def plan_constrained(
     final = primary if follow is None else CompoundCommand(
         [primary, follow], primary.description
     )
-    return final, (follow.moved_items if follow is not None else [])
+    return final, list(getattr(follow, "moved_items", []))
 
 
 def register_live_edit_with_solve(

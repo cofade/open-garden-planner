@@ -21,9 +21,7 @@
     "GuildMembershipCommand"
   ],
   "add_vertex": [
-    "AddVertexCommand",
-    "CompoundCommand",
-    "ConstraintFollowCommand"
+    "AddVertexCommand"
   ],
   "align_objects": [
     "AlignItemsCommand"
@@ -393,8 +391,6 @@
     "SetTaskStatusCommand"
   ],
   "set_vertex": [
-    "CompoundCommand",
-    "ConstraintFollowCommand",
     "MoveVertexCommand"
   ],
   "site_extents": [],

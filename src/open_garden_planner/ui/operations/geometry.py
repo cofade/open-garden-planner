@@ -477,9 +477,13 @@ def set_vertex(ctx: OpContext, *, item_id: str, index: int, x: float, y: float) 
             f"vertex {index} of {item_id} is already at "
             f"({target_x:g}, {target_y:g}); nothing to change."
         )
+    if item_constraints(ctx, item):
+        require_feasible_vertex(ctx, item, item_id, index, target_x, target_y)
     command = build_move_vertex_command(item, index, old_local, new_local)
     report: list[dict[str, Any]] = []
-    command = execute_vertex_command(ctx, item, command, "set_vertex", report)
+    command = execute_vertex_command(
+        ctx, item, command, "set_vertex", report, moved_vertex=index
+    )
     actual = item.mapToScene(item._get_vertex_position(index))
     return vertex_result(
         ctx,
@@ -499,6 +503,7 @@ def execute_vertex_command(
     command: Command,
     tool: str = "set_vertex",
     report: list[dict[str, Any]] | None = None,
+    moved_vertex: int | None = None,
 ) -> Command:
     """Execute one agent vertex write, membership corrections in the same step.
 
@@ -507,10 +512,16 @@ def execute_vertex_command(
     geometry decides must ride in the SAME undo entry (#443 (i)). The
     returned command is what the response reports.
 
-    A constrained shape (#825) is held still with the vertex where it was asked (a
-    request the constraints do not allow is refused, never bent to the nearest
-    feasible point) while the solver moves its partners, in the same step.
-    ``report`` receives every object the write changed, with its old and new centre.
+    A constrained shape (#825) gets exactly what the GUI's vertex editing does: a
+    moved vertex (``moved_vertex``) is followed by the corrections a vertex drag's
+    release applies (``CanvasView.apply_vertex_release_corrections``: the component
+    solved, vertex corrections only, intra-object PARALLEL re-aligned), recorded in the
+    same step; an inserted or deleted vertex is followed by nothing (the GUI renumbers
+    the anchors and solves nothing). Partner OBJECTS never move, as in the GUI, where
+    every other object is held still. ``set_vertex`` has already refused a target the
+    constraints do not allow (``vertex_not_feasible``); here a result that would break
+    a constraint that held is refused. ``report`` receives every object the write
+    changed, with its old and new centre.
     """
     from open_garden_planner.core.commands import (
         CompoundCommand,
@@ -532,12 +543,80 @@ def execute_vertex_command(
         command = CompoundCommand([command, reconcile], command.description)
     partners: list[Any] = []
     if item_constraints(ctx, item):
-        command, partners = solve_constrained_edit(ctx, command, [item], tool)
+        command, partners = plan_vertex_edit(ctx, item, command, tool, moved_vertex)
     before = centres(ctx, unique([item, *partners]))
     manager.execute(command)
     if report is not None:
         report.extend(moved_objects(ctx, before))
     return command
+
+
+def plan_vertex_edit(
+    ctx: OpContext, item: Any, command: Command, tool: str, moved_vertex: int | None
+) -> tuple[Command, list[Any]]:
+    """A constrained shape's vertex write as the GUI's vertex editing makes it (#825)."""
+    from open_garden_planner.core.commands import MultiVertexMoveCommand
+    from open_garden_planner.ui.operations.constrained import (
+        component_ids,
+        plan_constrained,
+        require_outside_groups,
+    )
+
+    scope = component_ids(ctx, [item])
+    require_outside_groups(ctx, scope, tool)
+    shapes: list[Any] = []
+
+    def release() -> Command | None:
+        if moved_vertex is None:
+            return None
+        corrections = ctx.view.apply_vertex_release_corrections(item, moved_vertex)
+        if not corrections:
+            return None
+        shapes.extend(shape for shape, *_rest in corrections if shape is not item)
+        return MultiVertexMoveCommand(corrections)
+
+    final, _followers = plan_constrained(
+        ctx, command, pinned={item.item_id}, scope=scope, tool=tool, follow_up=release
+    )
+    return final, shapes
+
+
+def require_feasible_vertex(
+    ctx: OpContext, item: Any, item_id: str, index: int, x: float, y: float
+) -> None:
+    """Refuse (``vertex_not_feasible``) a target the constraints on the vertex do not
+    allow. The GUI's vertex drag projects the cursor onto the feasible set with every
+    other object held still (``CanvasScene.project_vertex_drag``); the agent asked for
+    an exact point, so a target the projection would move is refused, never bent."""
+    import math
+
+    from PyQt6.QtCore import QPointF
+
+    from open_garden_planner.ui.operations.constrained import blocking_constraint_sentence
+
+    projected = ctx.scene.project_vertex_drag(item, index, QPointF(x, y))
+    if math.hypot(projected.x() - x, projected.y() - y) <= FEASIBLE_VERTEX_CM:
+        return
+    touching = [
+        c for c in item_constraints(ctx, item)
+        if any(anchor is not None and anchor.item_id == item.item_id
+               and anchor.anchor_index == index
+               and anchor.anchor_type.name in ("CORNER", "ENDPOINT")
+               for anchor in (c.anchor_a, c.anchor_b, c.anchor_c))
+    ]
+    named = f" ({blocking_constraint_sentence(touching[0])})" if touching else ""
+    raise OperationRefused(
+        "vertex_not_feasible",
+        f"Vertex {index} of {item_id} cannot go to ({x:g}, {y:g}): a constraint on it"
+        f"{named} holds it, and the nearest point it allows is "
+        f"({projected.x():.2f}, {projected.y():.2f}); the app's vertex editing would "
+        "move it there instead. Ask for that point, or remove the constraint with "
+        "remove_constraints(constraint_ids=[...]) first. Nothing changed.",
+    )
+
+
+#: How far a requested vertex target may lie from the point the constraints allow (cm).
+FEASIBLE_VERTEX_CM = 0.01
 
 
 @operation(domain="geometry", effect="plan_write", gate="write_token")

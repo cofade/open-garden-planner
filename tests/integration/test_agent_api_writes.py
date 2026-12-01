@@ -1476,9 +1476,11 @@ def test_geometry_frames_and_vertex_commands_have_exact_undo_semantics(
 def test_constrained_geometry_read_and_every_d26_write_keep_the_constraint(
     canvas: Any, qtbot: Any
 ) -> None:
-    """US-D2.6 refused these writes on a constrained shape; #825 lets them through under
-    the GUI's rules: the shape goes where it was asked, its DISTANCE partner follows in
-    the same undo step and is listed, and the constraint holds after every call."""
+    """US-D2.6 refused these writes on a constrained shape; #825 follows the GUI's rules.
+    A move places the shape and its DISTANCE partner follows in the same step (listed).
+    The vertex writes do what the GUI's vertex editing does, which never moves another
+    object: each would move the shape's centre off its DISTANCE, so each is refused with
+    nothing changed, and the constraint still holds."""
     from open_garden_planner.core.constraints import AnchorRef
     from open_garden_planner.core.measure_snapper import AnchorType
 
@@ -1548,18 +1550,17 @@ def test_constrained_geometry_read_and_every_d26_write_keep_the_constraint(
         server.stop()
 
     assert body.read_error is False  # type: ignore[attr-defined]
-    assert body.errors == [False, False, False, False]  # type: ignore[attr-defined]
+    assert body.errors == [False, True, True, True]  # type: ignore[attr-defined]
     assert body.held == [[True]] * 4  # type: ignore[attr-defined]
     # The first write's solve places the partner (the pair starts farther apart than
-    # its DISTANCE), so it is listed; the shape is listed by every write.
-    assert all(str(polygon.item_id) in moved for moved in body.moved)  # type: ignore[attr-defined]
-    assert str(other.item_id) in body.moved[0]  # type: ignore[attr-defined]
+    # its DISTANCE), so it is listed with the shape.
+    assert {str(polygon.item_id), str(other.item_id)} <= body.moved[0]  # type: ignore[attr-defined]
     assert body.geometry["is_constrained"] is True  # type: ignore[attr-defined]
     assert body.geometry["constraints"][0]["constraint_id"] == str(  # type: ignore[attr-defined]
         constraint.constraint_id
     )
     assert scene.constraint_graph.to_list() == graph_before
-    assert view.command_manager.undo_depth == undo_before + 4
+    assert view.command_manager.undo_depth == undo_before + 1
 
 
 def test_unauthenticated_d26_writes_are_rejected_without_side_effects(

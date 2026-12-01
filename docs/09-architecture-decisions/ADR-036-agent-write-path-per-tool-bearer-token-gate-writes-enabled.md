@@ -243,6 +243,19 @@ whose operation now handles constraints: `move_object`, `set_object_position`,
   always reads as satisfied, so the pose of every locked object is compared instead.
   SYMMETRY_HORIZONTAL/VERTICAL, which the panel's test cannot judge, are covered by the
   solver's convergence (their residual is in its error) and checked by hand in the tests.
+- *The vertex writes follow the GUI's vertex editing, not the component solve*
+  (equivalence tests, `test_constrained_vertex_equivalence.py`, added after the first
+  review). The GUI's vertex drag projects the cursor onto what the constraints allow
+  with every other object held still (`CanvasScene.project_vertex_drag`), and its
+  release applies the solver's vertex corrections only
+  (`apply_vertex_release_corrections`, now shared); inserting and deleting a vertex
+  renumber the anchors (a deleted anchor's constraint is dropped) and solve nothing.
+  So a constraint partner never follows a vertex in the GUI. `set_vertex` therefore
+  refuses a point the projection would move (`vertex_not_feasible`, naming the
+  nearest allowed point) instead of bending it, applies and records the release
+  corrections, and the three vertex writes refuse a result that would break a
+  constraint that held. The first implementation, which held the shape and let
+  partners follow, was a real difference and was replaced.
 - *A plant with its own constraints is not carried by its bed*, as the nudge and the drag
   leave it (`bed_child_has_constraints`); before #825 the agent refused the whole move.
 - *A constraint that reaches into a group is refused* (`constrained_group_member`): the
@@ -271,7 +284,12 @@ a deformable partner's vertex corrections; the nudge moves a partner inside a tu
 in the wrong frame and does not propagate a moved group's member constraints; the
 Properties size fields do not resize an EQUAL partner and do not refuse a FIXED object.
 `set_species` refuses a plant with an EQUAL constraint when the species resizes it (the
-species command carries no partner resize; `resize_object` does). `set_curve_geometry`
+species command carries no partner resize; `resize_object` does). The GUI's own species
+assignment (`PlantDatabasePanel._apply_species_to_item`) ignores constraints: it resizes
+the plant and leaves an EQUAL partner as it was, breaking the EQUAL, a GUI defect pinned
+by `test_set_species_with_an_equal_partner`. A vertex drag's release applies a deformable
+PARTNER's vertex corrections but records only the dragged shape's (read in
+`_enforce_after_vertex_drag`, not reproduced by a test); the agent records all of them. `set_curve_geometry`
 keeps its refusal (#825 does not name it). No exemption was needed: every tool the issue
 names could be made correct.
 

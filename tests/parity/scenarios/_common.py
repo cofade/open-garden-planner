@@ -137,6 +137,18 @@ def held_polygon(h: Harness, bag: Bag) -> None:
     hold_distance(h, bag["poly"], bag["rect"])
 
 
+def corner_held_polygon(h: Harness, bag: Bag) -> None:
+    """A polygon (``poly``) whose corner 0 is held HORIZONTAL to a rectangle's centre
+    (``rect``): a write to another vertex keeps it, a move of corner 0 off its line is
+    one the GUI's vertex drag would bend."""
+    polygon(h, bag)
+    rectangle(h, bag, "rect", x=800.0, y=100.0)
+    h.setup("add_constraint", {
+        "constraint_type": "HORIZONTAL", "a_item_id": bag["poly"], "a_anchor_type": "CORNER",
+        "a_anchor_index": 0, "b_item_id": bag["rect"],
+    })
+
+
 def grouped_pair(h: Harness, bag: Bag) -> None:
     """A table (``a``) and a bench plant (``bench``) grouped (``group``), the group turned
     20 degrees: the members' own edits (the drill-down) happen in a turned frame."""
