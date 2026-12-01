@@ -211,22 +211,31 @@ def _child_stmt_blocks(stmt: ast.AST) -> list[list[ast.stmt]]:
     return blocks
 
 
+def _record_alias_binding(
+    target: ast.AST, rhs: ast.AST, a_aliases: set[str], bin_aliases: set[str]
+) -> None:
+    if not isinstance(target, ast.Name):
+        return
+    if isinstance(rhs, ast.Name) and rhs.id in a_aliases:
+        a_aliases.add(target.id)
+    elif _is_attr_of_any(rhs, a_aliases, "binaries") or (
+        isinstance(rhs, ast.Name) and rhs.id in bin_aliases
+    ):
+        bin_aliases.add(target.id)
+
+
 def _record_aliases_shallow(
     stmt: ast.AST, a_aliases: set[str], bin_aliases: set[str]
 ) -> None:
-    """Track simple aliases like ``b = a`` or ``bins = a.binaries`` on one statement."""
+    """Track simple aliases like ``b = a``, ``bins = a.binaries``, or annotated/walrus forms."""
     if isinstance(stmt, ast.Assign):
-        rhs = stmt.value
-        if isinstance(rhs, ast.Name) and rhs.id in a_aliases:
-            for t in stmt.targets:
-                if isinstance(t, ast.Name):
-                    a_aliases.add(t.id)
-        elif _is_attr_of_any(rhs, a_aliases, "binaries") or (
-            isinstance(rhs, ast.Name) and rhs.id in bin_aliases
-        ):
-            for t in stmt.targets:
-                if isinstance(t, ast.Name):
-                    bin_aliases.add(t.id)
+        for t in stmt.targets:
+            _record_alias_binding(t, stmt.value, a_aliases, bin_aliases)
+    elif isinstance(stmt, ast.AnnAssign) and stmt.value is not None:
+        _record_alias_binding(stmt.target, stmt.value, a_aliases, bin_aliases)
+    for node in _exprs_of_stmt(stmt):
+        if isinstance(node, ast.NamedExpr):
+            _record_alias_binding(node.target, node.value, a_aliases, bin_aliases)
 
 
 def _node_mutates_tracked(
@@ -377,6 +386,7 @@ def test_the_spec_pins_the_openssl_pair_at_the_right_place() -> None:
         "wrong_input",
         "restored_before_collect",
         "alias_mutated_before_collect",
+        "annotated_alias_mutated_before_collect",
         "nested_alias_mutated_before_collect",
         "collect_uses_other_binaries",
         "collect_extra_binaries_arg",
@@ -403,6 +413,11 @@ def test_the_call_site_check_fails_for_a_broken_spec(mutant: str) -> None:
             PIN_LINE,
             f"_orig_bins = list(a.binaries)\n{PIN_LINE}bins = a.binaries\nbins[:] = _orig_bins\n",
         )
+    elif mutant == "annotated_alias_mutated_before_collect":
+        broken = source.replace(
+            PIN_LINE,
+            f"_orig_bins = list(a.binaries)\n{PIN_LINE}bins: list = a.binaries\nbins[:] = _orig_bins\n",
+        )
     elif mutant == "nested_alias_mutated_before_collect":
         broken = source.replace(
             PIN_LINE,
@@ -425,10 +440,10 @@ def test_the_call_site_check_fails_for_a_broken_spec(mutant: str) -> None:
         check_openssl_pin_call_site(broken)
 
 
-def _minimal_pe_with_imports(dll_names: tuple[str, ...]) -> bytes:
-    """Build a minimal valid PE32+ image whose import directory lists ``dll_names``."""
+def _minimal_pe_with_imports(dll_names: tuple[str, ...], *, pe32: bool = False) -> bytes:
+    """Build a minimal valid PE32 or PE32+ image whose import directory lists ``dll_names``."""
     pe_off = 0x80
-    opt_size = 0xF0  # standard PE32+ optional header with 16 data directories
+    opt_size = 0xE0 if pe32 else 0xF0  # standard optional header with 16 data directories
     sec_rva = 0x1000
     sec_raw_ptr = 0x200
 
@@ -449,14 +464,18 @@ def _minimal_pe_with_imports(dll_names: tuple[str, ...]) -> bytes:
     image[0:2] = b"MZ"
     struct.pack_into("<I", image, 0x3C, pe_off)
     image[pe_off : pe_off + 4] = b"PE\x00\x00"
-    # COFF File Header: Machine=AMD64, NumberOfSections=1, SizeOfOptionalHeader=opt_size
-    struct.pack_into("<HHIIIHH", image, pe_off + 4, 0x8664, 1, 0, 0, 0, opt_size, 0x2022)
+    machine = 0x014C if pe32 else 0x8664
+    struct.pack_into("<HHIIIHH", image, pe_off + 4, machine, 1, 0, 0, 0, opt_size, 0x2022)
 
     opt_off = pe_off + 24
-    struct.pack_into("<H", image, opt_off, 0x20B)  # PE32+
-    struct.pack_into("<I", image, opt_off + 108, 16)  # NumberOfRvaAndSizes
-    # DataDirectory[1] = IMAGE_DIRECTORY_ENTRY_IMPORT
-    struct.pack_into("<II", image, opt_off + 112 + 8, sec_rva, len(descriptors))
+    if pe32:
+        struct.pack_into("<H", image, opt_off, 0x10B)  # PE32
+        struct.pack_into("<I", image, opt_off + 92, 16)  # NumberOfRvaAndSizes
+        struct.pack_into("<II", image, opt_off + 96 + 8, sec_rva, len(descriptors))
+    else:
+        struct.pack_into("<H", image, opt_off, 0x20B)  # PE32+
+        struct.pack_into("<I", image, opt_off + 108, 16)  # NumberOfRvaAndSizes
+        struct.pack_into("<II", image, opt_off + 112 + 8, sec_rva, len(descriptors))
 
     sec_off = opt_off + opt_size
     image[sec_off : sec_off + 8] = b".idata\x00\x00"
@@ -571,6 +590,23 @@ def test_pe_imported_dlls_rejects_oversized_import_directory(tmp_path: Path) -> 
     pe_path.write_bytes(pe_bytes)
     with pytest.raises(ValueError, match="exceeding file-backed section data"):
         pe_imported_dlls(pe_path)
+
+
+def test_the_pin_rejects_a_truncated_pe_image(tmp_path: Path) -> None:
+    toc, dlls, _stray = _openssl_toc(tmp_path, ("libssl-3.dll", "libcrypto-3.dll"))
+    ssl_path = dlls / "_ssl.pyd"
+    ssl_path.write_bytes(ssl_path.read_bytes()[:-16])
+    with pytest.raises(SystemExit, match="truncated section"):
+        pin_openssl_pair(toc)
+
+
+@pytest.mark.parametrize("pe32", [True, False], ids=["pe32", "pe32plus"])
+def test_pe_imported_dlls_parses_both_pe32_and_pe32_plus(tmp_path: Path, pe32: bool) -> None:
+    pe_path = tmp_path / "_ssl.pyd"
+    pe_path.write_bytes(
+        _minimal_pe_with_imports(("KERNEL32.dll", "libssl-3.dll", "libcrypto-3.dll"), pe32=pe32)
+    )
+    assert pe_imported_dlls(pe_path) == ["KERNEL32.dll", "libssl-3.dll", "libcrypto-3.dll"]
 
 
 def test_the_pin_ignores_vendored_ssl_pyd_in_subfolder(tmp_path: Path) -> None:

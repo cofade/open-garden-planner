@@ -72,6 +72,11 @@ def pe_imported_dlls(path: Path) -> list[str]:
     for i in range(num_sections):
         entry_off = sec_off + i * 40
         _vsize, vaddr, raw_size, raw_ptr = struct.unpack_from("<IIII", data, entry_off + 8)
+        if raw_size and raw_ptr + raw_size > len(data):
+            raise ValueError(
+                f"{path} has truncated section {i} "
+                f"(raw range {raw_ptr}+{raw_size} exceeds file size {len(data)})"
+            )
         sections.append((vaddr, raw_size, raw_ptr))
 
     def rva_to_slice(rva: int) -> tuple[int, int] | None:
