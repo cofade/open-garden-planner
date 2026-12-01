@@ -209,11 +209,12 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             scale. details.image carries its image_id. One Ctrl+Z removes it again; a
             second call adds a second image.
 
-            Fails if the file does not exist or is not a png, jpg, jpeg, tiff or bmp
+            Fails if the file does not exist or is not a png, jpg, jpeg, tif, tiff or bmp
             image, or if it cannot be decoded (too large or damaged).
 
             Args:
-                file_path: Absolute path of the image file on this computer.
+                file_path: Path of the image file on this computer; a relative path is
+                    taken from the plan's folder.
             """
             result = await anyio.to_thread.run_sync(
                 lambda: providers.call("import_background_image", file_path=file_path)
@@ -318,12 +319,14 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             file_path defaults to '<plan name>_<year>.ogp' next to the saved plan.
 
             Fails if the plan has never been saved (save_plan first), if year is not a whole
-            number from 2000 to 2100, if file_path does not end in .ogp, its folder does
-            not exist, it is the plan's own file, or it already exists.
+            number from 2000 to 2100, if the plan already is or already links a season of
+            that year, if file_path does not end in .ogp, its folder does not exist, it is
+            the plan's own file, or it already exists.
 
             Args:
                 year: The new season's year.
-                file_path: Where to write it; leave out for the default name.
+                file_path: Where to write it; leave out for the default name. A relative
+                    path is taken from the saved plan's folder.
                 keep_plants: True to carry annual plants over as well.
             """
             result = await anyio.to_thread.run_sync(

@@ -6475,7 +6475,7 @@ class GardenPlannerApp(QMainWindow):
             self,
             self.tr("Import Background Image"),
             str(self._default_dialog_dir()),
-            self.tr("Images (*.png *.jpg *.jpeg *.tiff *.bmp);;All Files (*)"),
+            self.tr("Images (*.png *.jpg *.jpeg *.tif *.tiff *.bmp);;All Files (*)"),
         )
         if file_path:
             from open_garden_planner.core.operations import OperationRefused

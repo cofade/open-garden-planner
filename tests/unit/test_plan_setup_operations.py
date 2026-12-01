@@ -560,6 +560,40 @@ def test_create_season_refusals(ctx: OpContext, tmp_path: Path) -> None:
     assert not (tmp_path / "Garden_2026.ogp").exists()
 
 
+def test_create_season_refuses_the_plans_own_or_a_linked_year(
+    ctx: OpContext, tmp_path: Path
+) -> None:
+    """r1 review: a second file for a year the plan is or links was written and never
+    reachable (the link is keyed by year)."""
+    _saved(ctx, tmp_path)
+    _refuses(ctx, "year_exists", ops.create_season, year=2025,
+             file_path=str(tmp_path / "again_2025.ogp"))
+    ops.create_season(ctx, year=2026)
+    _refuses(ctx, "year_exists", ops.create_season, year=2026,
+             file_path=str(tmp_path / "other_2026.ogp"))
+    assert not (tmp_path / "again_2025.ogp").exists()
+    assert not (tmp_path / "other_2026.ogp").exists()
+
+
+def test_relative_paths_are_taken_from_the_plans_folder_not_the_working_folder(
+    ctx: OpContext, tmp_path: Path, png: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """r1 review: a relative path resolved against the process's working folder (the
+    install folder in the frozen build, #199)."""
+    plan = _saved(ctx, tmp_path)
+    elsewhere = tmp_path / "cwd"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    picture = plan.parent / "relative.tif"
+    picture.write_bytes(png.read_bytes())
+    image = ops.import_background_image(ctx, file_path="relative.tif")["details"]["image"]
+    assert image["file_name"] == "relative.tif"
+    result = ops.create_season(ctx, year=2027, file_path="relative_2027.ogp")
+    assert result["details"]["new_file_path"] == str(plan.parent / "relative_2027.ogp")
+    assert (plan.parent / "relative_2027.ogp").exists()
+    assert not (elsewhere / "relative_2027.ogp").exists()
+
+
 def test_the_gui_may_overwrite_what_its_dialog_confirmed(ctx: OpContext, tmp_path: Path) -> None:
     _saved(ctx, tmp_path)
     target = tmp_path / "again.ogp"

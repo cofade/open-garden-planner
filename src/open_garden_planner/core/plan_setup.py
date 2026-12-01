@@ -269,21 +269,24 @@ def guide_view(is_horizontal: bool, position: float) -> dict[str, Any]:
 # --------------------------------------------------------------------------- background image
 
 #: The file types the Import Background Image dialog offers.
-IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".tiff", ".bmp")
+IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp")
 
 
-def check_image_path(file_path: Any) -> Path:
+def check_image_path(file_path: Any, *, base_dir: Path) -> Path:
     """The image file an import names, checked before any image is decoded.
+
+    A relative ``file_path`` is joined to ``base_dir`` (the plan's folder, where the
+    GUI's dialogs open), never to the process's working folder (#199, r1 review).
 
     Raises:
         OperationRefused: empty, no such file, not a file, or not one of
             :data:`IMAGE_EXTENSIONS`.
     """
     if not isinstance(file_path, str) or not file_path.strip():
-        raise OperationRefused("no_file", "file_path is required: the path of a png, jpg, jpeg, tiff or bmp image.")
+        raise OperationRefused("no_file", "file_path is required: the path of a png, jpg, jpeg, tif, tiff or bmp image.")
     path = Path(file_path.strip()).expanduser()
     if not path.is_absolute():
-        path = path.resolve()
+        path = base_dir / path
     if path.suffix.lower() not in IMAGE_EXTENSIONS:
         raise OperationRefused(
             "unsupported_image_type",

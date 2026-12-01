@@ -318,8 +318,9 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             Fails if the file does not exist or cannot be read as a DXF drawing.
 
             Args:
-                file_path: Path of the .dxf file. A relative path is taken next to
-                    the open plan.
+                file_path: Path of the DXF drawing, used as given (any extension, as
+                    the dialog's All Files filter allows). A relative path is taken
+                    from the open plan's folder.
             """
             result = await anyio.to_thread.run_sync(
                 lambda: providers.call("list_dxf_layers", file_path=file_path)
@@ -349,8 +350,9 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             nothing importable (the plan is then unchanged).
 
             Args:
-                file_path: Path of the .dxf file. A relative path is taken next to
-                    the open plan.
+                file_path: Path of the DXF drawing, used as given (any extension, as
+                    the dialog's All Files filter allows). A relative path is taken
+                    from the open plan's folder.
                 scale_factor: DXF units to centimetres: 1.0 for a drawing in
                     centimetres, 0.1 for millimetres, 100 for metres.
                 layers: Names of the DXF layers to import, from list_dxf_layers.
@@ -446,7 +448,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             Pass exactly one of name and file_path. Fails if both or neither is
             given, if name has a path separator or another character a file name
             cannot hold, if the target is the open plan's own file or lies inside the
-            bundled examples, or if the folder of file_path does not exist.
+            bundled examples, if the folder of file_path does not exist, or if the
+            template cannot be written.
 
             Args:
                 name: A template name; the file goes into the app's templates folder
@@ -480,7 +483,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             plan, or if the plan is dirty and force is not set.
 
             Args:
-                file_path: A path from list_plan_templates.
+                file_path: A path from list_plan_templates (a relative path is taken
+                    from the open plan's folder).
                 force: Discard unsaved changes instead of refusing.
             """
             result = await anyio.to_thread.run_sync(

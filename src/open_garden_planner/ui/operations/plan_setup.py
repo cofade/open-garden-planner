@@ -266,7 +266,11 @@ def import_background_image(ctx: OpContext, *, file_path: str) -> dict[str, Any]
     """
     from open_garden_planner.ui.canvas.items import BackgroundImageItem
 
-    path = check_image_path(file_path)
+    from open_garden_planner.config.paths import default_dialog_dir
+
+    path = check_image_path(
+        file_path, base_dir=default_dialog_dir(ctx.project_manager.current_file)
+    )
     try:
         item = BackgroundImageItem(str(path))
     except (ValueError, OSError) as error:
@@ -407,6 +411,17 @@ def create_season(
         )
     if not isinstance(keep_plants, bool):
         raise OperationRefused("invalid_keep_plants", "keep_plants must be true or false.")
+    taken = {pm.season_year} | {
+        season.get("year") for season in pm.linked_seasons if isinstance(season, dict)
+    }
+    if year in taken:
+        # The link is keyed by year: a second file for a year the plan already is, or
+        # already links, would be written and never reachable (r1 review).
+        raise OperationRefused(
+            "year_exists",
+            f"The plan already is, or already links, the {year} season (list_seasons shows "
+            "them). Pick another year, or open that season's file with open_plan.",
+        )
     current = pm.current_file
     if current is None:
         raise OperationRefused(
@@ -419,9 +434,10 @@ def create_season(
     elif not isinstance(file_path, str) or not file_path.strip():
         raise OperationRefused("no_file", "file_path is empty; leave it out to use the suggested name.")
     else:
-        target = Path(file_path.strip()).expanduser()
-    if not target.is_absolute():
-        target = target.resolve()
+        from open_garden_planner.services.agent.exports import resolve_plan_relative
+
+        # The base folder every tool path has (the plan's), never the working folder.
+        target = resolve_plan_relative(file_path.strip(), project_manager=pm)
     if target.suffix.lower() != ".ogp":
         raise OperationRefused(
             "not_ogp", f"A season file must end in .ogp, got {target.name!r}."
@@ -501,7 +517,7 @@ def set_permaculture_auto_assign(ctx: OpContext, *, enabled: bool) -> dict[str, 
 GUI_CODES = frozenset({
     "invalid_size", "unsupported_image_type", "no_such_file", "not_a_file", "unreadable_image",
     "invalid_distance", "same_points", "current_file", "no_folder", "write_failed",
-    "year_out_of_range", "unknown_image", "invalid_number",
+    "year_out_of_range", "unknown_image", "invalid_number", "year_exists",
 })
 
 
@@ -529,4 +545,7 @@ def refusal_messages() -> dict[str, str]:
         "year_out_of_range": QCoreApplication.translate(
             "PlanSetup", "The season year must be between {low} and {high}"
         ).format(low=SEASON_YEAR_MIN, high=SEASON_YEAR_MAX),
+        "year_exists": QCoreApplication.translate(
+            "PlanSetup", "This plan already is or already links a season of that year"
+        ),
     }

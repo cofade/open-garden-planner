@@ -34,6 +34,7 @@ from open_garden_planner.services.agent.exports import (
     export_png_file,
     export_svg_file,
     resolve_export_path,
+    resolve_input_path,
     save_plan_file,
     validate_open_plan,
 )
@@ -271,21 +272,20 @@ def export_svg(
 def _dxf_input(ctx: OpContext, file_path: Any) -> Path:
     """The DXF file ``file_path`` names, or a refusal.
 
-    The same resolver the exports use (a relative path is looked up where an export
-    would put it, ``~`` is expanded, the extension is ``.dxf``); an input must also
+    ``resolve_input_path``: a relative path is looked up in the plan's folder (where the
+    GUI's dialogs open), ``~`` is expanded, the name is used as given (File > Import DXF
+    offers All Files too; the parser refuses what is not a drawing), and the file must
     exist.
     """
     if not isinstance(file_path, str) or not file_path.strip():
         raise OperationRefused("path_required", "A DXF file path is required.")
-    path = _writing(lambda: resolve_export_path(
-        file_path.strip(), suffix=".dxf", project_manager=ctx.project_manager
-    ))
-    if not path.is_file():
+    try:
+        return resolve_input_path(file_path, project_manager=ctx.project_manager)
+    except ExportRefused as error:
         raise OperationRefused(
             "no_such_file",
-            f"No such DXF file: {path}. Pass the full path of an existing .dxf file.",
-        )
-    return path
+            f"{error} Pass the full path of an existing DXF file.",
+        ) from None
 
 
 def _dxf_layer_names(path: Path) -> list[str]:
@@ -600,14 +600,21 @@ def save_plan_as_template(
     state, nor the recent list.
     """
     target = _template_target(ctx, name, file_path)
-    try:
-        ctx.project_manager.save_template(ctx.scene, target)
-    except ValueError:
+    # The target rule is asked first, by itself: every other failure of the write (a
+    # plan that does not validate, a value JSON cannot hold, a disk error) is its own
+    # refusal, never "choose another file" (r1 review).
+    if ctx.project_manager.is_forbidden_template_target(target):
         raise OperationRefused(
             "template_target",
             "Choose a template file outside the open plan's own file and outside the "
             "bundled examples.",
-        ) from None
+        )
+    try:
+        ctx.project_manager.save_template(ctx.scene, target)
+    except Exception as error:  # a write or serialisation failure: reported, never raised into Qt
+        raise OperationRefused(
+            "write_failed", f"The template could not be written: {error}"
+        ) from error
     return {
         "file_path": str(target.with_suffix(".ogp")),
         "format": "ogp",
@@ -627,7 +634,10 @@ def new_plan_from_template(ctx: OpContext, *, file_path: str, force: bool = Fals
     """
     ctx.flush_pending_panel_edits()
     try:
-        resolved = validate_open_plan(file_path)
+        # The input resolver's base folder (the plan's, never the working folder),
+        # then the plan checks (.ogp, a file) open_plan makes too.
+        located = resolve_input_path(file_path, project_manager=ctx.project_manager)
+        resolved = validate_open_plan(str(located))
     except ValueError as error:
         raise OperationRefused("bad_template_path", str(error)) from None
     if ctx.project_manager.is_dirty and not force:

@@ -4187,6 +4187,9 @@ class AddImportedLayersCommand(Command):
         """
         self._scene = scene
         self._layers = tuple(layers)
+        #: The active layer when the layers came in (``execute``): the one undo returns
+        #: to when the user has since activated an imported layer.
+        self._active_at_execute: Layer | None = None
 
     @property
     def description(self) -> str:
@@ -4194,17 +4197,29 @@ class AddImportedLayersCommand(Command):
 
     def execute(self) -> None:
         """Append the layers, in order, that the scene does not hold yet."""
+        self._active_at_execute = self._scene.active_layer  # type: ignore[attr-defined]
         for layer in self._layers:
             if layer not in self._scene.layers:  # type: ignore[attr-defined]
                 self._scene.add_layer(layer)  # type: ignore[attr-defined]
 
     def undo(self) -> None:
-        """Take the layers out again."""
+        """Take the layers out again.
+
+        An imported layer the user made active meanwhile is not left active (the plan
+        would draw on, and save a ``layer_id`` of, a layer it no longer has): the
+        active layer goes back to the one active at the import, as
+        ``CanvasScene.remove_layer`` and ``AddLayerCommand.undo`` repair it (r1 review).
+        """
         layers = self._scene.layers  # type: ignore[attr-defined]
         for layer in self._layers:
             if layer in layers:
                 layers.remove(layer)
         self._scene.layers_changed.emit()  # type: ignore[attr-defined]
+        if self._scene.active_layer in self._layers:  # type: ignore[attr-defined]
+            fallback = self._active_at_execute
+            if fallback not in layers:
+                fallback = layers[0] if layers else None
+            self._scene.set_active_layer(fallback)  # type: ignore[attr-defined]
 
 
 class DeleteLayerCommand(Command):

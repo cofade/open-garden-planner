@@ -79,12 +79,47 @@ def resolve_export_path(
             raise ValueError("default_filename is required when requested is None.")
         path = Path(default_save_path(default_filename, project_manager.current_file))
     else:
-        path = Path(requested).expanduser()
-        if not path.is_absolute():
-            path = default_dialog_dir(project_manager.current_file) / path
+        path = resolve_plan_relative(requested, project_manager=project_manager)
     path = path.with_suffix(suffix)
     if not path.parent.is_dir():
         raise ExportRefused("bad_path", f"Parent directory does not exist: {path.parent}")
+    return path
+
+
+def resolve_plan_relative(requested: str, *, project_manager: ProjectManager) -> Path:
+    """``requested`` expanded and, when relative, joined to the folder the GUI's file
+    dialogs open in (``default_dialog_dir``: the plan's folder, or
+    ``<Documents>/Open Garden Planner`` for an unsaved plan). Never the process's
+    working folder, which in the frozen build is the install folder (#199).
+
+    The one base folder of every path a tool takes; :func:`resolve_export_path` and
+    :func:`resolve_input_path` add their own checks on top.
+    """
+    path = Path(requested).expanduser()
+    if not path.is_absolute():
+        path = default_dialog_dir(project_manager.current_file) / path
+    return path
+
+
+def resolve_input_path(requested: str | None, *, project_manager: ProjectManager) -> Path:
+    """Resolve a file a tool READS (a DXF drawing, an image, a template) — #823 review.
+
+    The input counterpart of :func:`resolve_export_path`: the same base folder
+    (:func:`resolve_plan_relative`), but the name is never rewritten (the GUI's open
+    dialogs offer All Files, so ``site.txt`` holding a DXF drawing is the user's
+    choice), and the file must exist.
+
+    Raises:
+        ExportRefused: ``path_required`` (empty), ``no_such_file`` or ``not_a_file``.
+    """
+    raw = requested.strip() if isinstance(requested, str) else ""
+    if not raw:
+        raise ExportRefused("path_required", "A file path is required.")
+    path = resolve_plan_relative(raw, project_manager=project_manager)
+    if not path.exists():
+        raise ExportRefused("no_such_file", f"No such file: {path}")
+    if not path.is_file():
+        raise ExportRefused("not_a_file", f"Not a file: {path}")
     return path
 
 

@@ -384,6 +384,41 @@ def test_import_dxf_scales_and_places_objects_and_undo_removes_all_of_it(
     assert len([i for i in ctx.scene.items() if isinstance(i, CircleItem)]) == 2
 
 
+def test_undoing_an_import_does_not_leave_an_imported_layer_active(
+    ctx: OpContext, tmp_path: Path
+) -> None:
+    """r1 review: the user activates an imported layer, then Ctrl+Z takes the layers
+    away; the active layer must not point at a layer the plan no longer has."""
+    active_before = ctx.scene.active_layer
+    files.import_dxf(ctx, file_path=str(_dxf(tmp_path / "site.dxf")))
+    beds = next(layer for layer in ctx.scene.layers if layer.name == "Beds")
+    ctx.scene.set_active_layer(beds)
+    ctx.command_manager.undo()
+    assert ctx.scene.active_layer in ctx.scene.layers
+    assert ctx.scene.active_layer is active_before
+    ctx.command_manager.redo()
+    assert ctx.scene.active_layer is active_before
+
+
+def test_import_dxf_reads_a_file_with_another_extension_and_a_relative_path(
+    ctx: OpContext, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """r1 review: the dialog offers All Files, so the input's name is never rewritten to
+    ``.dxf``; a relative path is looked up next to the plan (the dialogs' folder), never
+    in the process's working folder."""
+    from open_garden_planner.config.paths import default_dialog_dir
+
+    folder = default_dialog_dir(None)  # an unsaved plan: <Documents>/Open Garden Planner
+    folder.mkdir(parents=True, exist_ok=True)
+    drawing = _dxf(folder / "site.dxf").rename(folder / "site.txt")
+    elsewhere = tmp_path / "cwd"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    assert files.list_dxf_layers(ctx, file_path="site.txt")["file_path"] == str(drawing)
+    result = files.import_dxf(ctx, file_path="site.txt")
+    assert result["created_count"] == 3 and result["file_path"] == str(drawing)
+
+
 def test_import_dxf_layer_filter_and_an_existing_layer_is_reused(
     ctx: OpContext, tmp_path: Path
 ) -> None:
@@ -605,6 +640,39 @@ def test_save_plan_as_template_refuses_both_neither_and_the_two_forbidden_target
 
     _refuse(ctx, "save_plan_as_template", "template_target",
             file_path=str(BUNDLED_EXAMPLES / "raised-bed.ogp"))
+
+
+def test_a_failed_template_write_is_not_reported_as_a_forbidden_target(
+    ctx: OpContext, tmp_path: Path, templates_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """r1 review: ``except ValueError`` around the write turned every ValueError (a plan
+    validation error, a value JSON cannot hold) into "choose another file"."""
+    from open_garden_planner.core.plan_io import PlanValidationError
+
+    def failing(*_args: Any) -> None:
+        raise PlanValidationError("width_cm", "canvas")
+
+    monkeypatch.setattr(ctx.project_manager, "save_template", failing)
+    refused = _refuse(ctx, "save_plan_as_template", "write_failed", name="broken")
+    assert isinstance(refused.__cause__, PlanValidationError)
+
+
+def test_new_plan_from_template_reads_a_relative_path_from_the_plans_folder(
+    ctx: OpContext, tmp_path: Path, templates_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """r1 review: a relative template path was resolved against the working folder."""
+    from open_garden_planner.config.paths import default_dialog_dir
+
+    folder = default_dialog_dir(None)
+    folder.mkdir(parents=True, exist_ok=True)
+    _tree(ctx)
+    files.save_plan_as_template(ctx, file_path=str(folder / "starter.ogp"))
+    elsewhere = tmp_path / "cwd"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    ctx._source._load_project_file = lambda path, **_kw: setattr(ctx, "_loaded", path)
+    files.new_plan_from_template(ctx, file_path="starter.ogp", force=True)
+    assert ctx._loaded == str(folder / "starter.ogp")
 
 
 def test_new_plan_from_template_refusals_come_before_any_load(
