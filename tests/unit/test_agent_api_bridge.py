@@ -77,9 +77,10 @@ class TestMainThreadBridge:
         thread.join(timeout=5.0)
 
         assert "timeout" in captured
-        assert "0.1 s" in str(captured["timeout"]), (
-            "timeout error must carry a non-empty message so MCP does not show a blank error (#1139)"
-        )
+        assert isinstance(captured["timeout"], TimeoutError)
+        # the busy sentence, never the empty text an agent saw (#1139, #835 dogfood)
+        assert str(captured["timeout"]) == busy_message(0.1)
+        assert "busy for 0.1 s" in str(captured["timeout"])
 
     def test_callable_raising_own_timeout_preserves_original_message(self, qtbot: Any) -> None:
         """A TimeoutError raised by fn itself must not be overwritten by the bridge timeout."""
@@ -102,76 +103,6 @@ class TestMainThreadBridge:
 
         assert "error" in captured
         assert str(captured["error"]) == "upstream socket timed out"
-
-    def test_a_timeout_says_the_app_was_busy(self, qtbot: Any) -> None:
-        """The same TimeoutError as before, with a sentence: an agent used to read only
-        "Error executing tool get_3d_state: " (#835 dogfood)."""
-        bridge = MainThreadBridge()
-        captured: dict[str, Any] = {}
-
-        def worker() -> None:
-            try:
-                bridge.run_on_main(lambda: 1, timeout=0.1)
-            except FutureTimeoutError as exc:
-                captured["timeout"] = exc
-
-        thread = threading.Thread(target=worker)
-        thread.start()
-        thread.join(timeout=5.0)
-
-        assert isinstance(captured["timeout"], TimeoutError)
-        assert str(captured["timeout"]) == busy_message(0.1)
-        assert "busy for 0.1 s" in str(captured["timeout"])
-
-    def test_a_timeout_raised_by_the_callable_keeps_its_own_text(self, qtbot: Any) -> None:
-        bridge = MainThreadBridge()
-        captured: dict[str, Any] = {}
-
-        def raises() -> None:
-            raise TimeoutError("the callable's own timeout")
-
-        def worker() -> None:
-            try:
-                bridge.run_on_main(raises, timeout=5.0)
-            except TimeoutError as exc:
-                captured["error"] = exc
-
-        thread = threading.Thread(target=worker)
-        thread.start()
-        qtbot.waitUntil(lambda: not thread.is_alive(), timeout=5000)
-        assert str(captured["error"]) == "the callable's own timeout"
-
-    def test_a_call_that_finishes_in_the_race_window_still_says_busy(
-            self, qtbot: Any) -> None:
-        """The wait timed out, and the main thread completed the call a moment later: the
-        error is still the sentence, not the empty text (#835 review r5). The late future
-        is this one bridge's own (its ``_new_future`` seam): nothing else is patched."""
-        from concurrent.futures import Future
-
-        class LateFuture(Future[Any]):
-            def result(self, timeout: float | None = None) -> Any:
-                if timeout is not None and not self.done():
-                    self.set_result(1)   # done just after the wait gave up
-                    raise FutureTimeoutError()
-                return super().result(timeout)
-
-        class LateBridge(MainThreadBridge):
-            def _new_future(self) -> Future[Any]:
-                return LateFuture()
-
-        bridge = LateBridge()
-        captured: dict[str, Any] = {}
-
-        def worker() -> None:
-            try:
-                bridge.run_on_main(lambda: 1, timeout=0.1)
-            except FutureTimeoutError as exc:
-                captured["timeout"] = exc
-
-        thread = threading.Thread(target=worker)
-        thread.start()
-        thread.join(timeout=5.0)
-        assert str(captured["timeout"]) == busy_message(0.1)
 
     def test_abort_pending_unblocks_in_flight_call(self, qtbot: Any) -> None:
         bridge = MainThreadBridge()

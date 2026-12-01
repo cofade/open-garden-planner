@@ -164,8 +164,9 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             jump. Any other change of the plan date since (set_sun_clock, the user's sun
             toolbar, the year animation) ends the jump: there is nothing to return to then.
             A jump that would pass the clock's latest year, 2999, stops in 2999, as the
-            pane's +1/+3/+10 entries do; the result says so (clamped). The view may show a
-            before and after comparison. Not an undo step: use years=0, or set the plan
+            pane's +1/+3/+10 entries do; the result says so (clamped). A jump stops the sun
+            toolbar's running year animation (a day animation plays on). The view may show
+            a before and after comparison. Not an undo step: use years=0, or set the plan
             date.
 
             Fails if years is not 0, 1, 3 or 10, if years is 0 and the date has not been

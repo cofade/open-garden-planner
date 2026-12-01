@@ -883,7 +883,9 @@ def record_3d_tour(
         raise _blocked(blocker)   # first: a warming-up retry writes no probe file
     pixels = shown[size]
     writer: FrameSink
-    # the last check before a writer is built, after every refusal that writes nothing
+    # just before the writer is built. ``start_tour`` below can still refuse (memory, a
+    # blocker that came meanwhile, an encoder that cannot start); the probe's own file is
+    # removed at once, so a refusal there leaves nothing of the probe behind
     _require_writable(target if format == "png" and target.is_dir() else target.parent)
     if format == "mp4":
         writer = Mp4Writer(target, pixels, spec.fps, capture, quality=DEFAULT_VIDEO_QUALITY)
