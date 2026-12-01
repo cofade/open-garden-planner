@@ -1242,8 +1242,8 @@ switches are fifteen operations in a new domain `plan_setup` (`ui/operations/pla
 - **GUI refusal texts.** `plan_setup.refusal_messages()` maps the codes a dialog can still reach
   to translated sentences (`PlanSetup` context); an `unchanged` refusal is silent.
 - **Not here.** The satellite background (#834, a network request). `resize_canvas` stays a direct
-  call in the new-document path (`_new_project_document`) and the satellite import, which are not the
-  user's Canvas Size action.
+  call in the new-document path (`_new_project_document`), which is not the user's Canvas Size
+  action; the satellite import resizes inside its own `LoadSatelliteBackgroundCommand` (#834).
 - **Baselines lowered** (never raised): G1 `AutoAssignPermacultureCommand` 1 to 0,
   `FoodForestLayersCommand` 1 to 0, `execute` 57 to 55; G2 `ProjectManager.create_new_season` 1 to 0,
   `mark_dirty` 7 to 6, `set_location` 1 to 0; G7 `qaction` 97 to 93, `add_action_text` 64 to 60,
