@@ -101,10 +101,12 @@ MUTANTS: tuple[Mutant, ...] = (
            "    point = standing_point(item)\n    if point is not None:\n        return point\n",
            "    return item.mapToScene(item.boundingRect().center())\n",
            (STACKING,), "TestLinkAndLiftAskTheSamePoint"),
+    # Every command's reconcile and auto-parenting ask the scene's one decision at the
+    # plant's link point since the round-4 review (was core/commands.py).
     Mutant("auto-parenting (create, bulk create, paste) asks the bounding rect's centre",
-           SRC + "core/commands.py",
-           "    best_bed = find(bed_membership_point(item))\n",
-           f"    best_bed = find({_RECT_CENTRE})\n",
+           SRC + "ui/canvas/canvas_scene.py",
+           "        point = bed_membership_point(plant)\n",
+           "        point = plant.mapToScene(plant.boundingRect().center())\n",
            (STACKING,), "TestLinkAndLiftAskTheSamePoint"),
     # The drop after a drag and the agent's re-link after move_object are one
     # decision since #813 (ui/operations/objects.bed_link_change).
