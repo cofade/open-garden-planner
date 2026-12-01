@@ -5739,8 +5739,8 @@ the view, its tick and (for a saved setting) the setting, changed together by
 re-ticks the menu from the live state; (3) positions are scene centimetres with y north, and a
 fit rectangle is shown by `CanvasView.fit_rect_in_view`, after which `zoom_factor` is the
 transform's real scale; (4) the selection is read and written only in
-`ui/canvas/selection_controls.py` (the operation contract bars `ui/operations` otherwise), through
-`select_by_ids`; (5) the sun clock is written as one naive wall reading in the plan's zone and is
+`ui/canvas/selection_controls.py` (the operation contract bars `ui/operations` otherwise), built from
+the `select_by_id` pieces; (5) the sun clock is written as one naive wall reading in the plan's zone and is
 refused while a camera tour holds it. To test such a tool: assert the view, the menu tick and the
 saved setting after the tool AND after `action.trigger()`, centre on a known object and check the
 visible rectangle contains it (and that the y-mirrored point is outside), and run every registered

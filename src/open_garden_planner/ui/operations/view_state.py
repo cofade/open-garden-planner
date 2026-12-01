@@ -265,12 +265,14 @@ _SKIP_HINTS = {
     "not_selectable": "The object is hidden or cannot be selected.",
 }
 
-#: The most ids one call may name; a plan's whole object list fits well below it.
-MAX_SELECTION_IDS = 5000
+#: The most ids one call may name. Selecting is the canvas's own cost, which grows faster than
+#: the count (about 2 s for 1000 objects, 7 s for 2000 on the development machine), so the
+#: limit and the longer wait below keep one call well inside its deadline.
+MAX_SELECTION_IDS = 1000
 
 
 @operation(domain="view_state", effect="view", gate="write_token",
-           undo="not_undoable", reason=SELECTION_REASON)
+           undo="not_undoable", reason=SELECTION_REASON, timeout_s=20.0)
 def set_selection(ctx: OpContext, *, item_ids: list[str], center: bool = False) -> dict[str, Any]:
     """Make these objects the selection (an empty list clears it); optionally scroll to them."""
     from PyQt6.QtCore import QRectF

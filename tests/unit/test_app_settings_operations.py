@@ -195,6 +195,22 @@ def test_a_toggle_agrees_after_the_tool_and_after_the_menu_click(
     _agree(window, key, start)
 
 
+def test_the_ticked_theme_entry_still_reapplies_the_theme(
+    window: GardenPlannerApp, ctx: OpContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Re-clicking the theme in use re-applies it (System re-reads the OS scheme) and says
+    so, as the entry always did."""
+    import open_garden_planner.ui.theme as theme
+
+    set_app_setting(ctx, key="theme_mode", value="dark")
+    set_app_setting(ctx, key="theme_mode", value="system")
+    applied: list[object] = []
+    monkeypatch.setattr(theme, "apply_theme", lambda _app, mode: applied.append(mode))
+    window._system_theme_action.trigger()
+    assert len(applied) == 1 and window._system_theme_action.isChecked()
+    assert "Theme changed" in window.statusBar().currentMessage()
+
+
 def test_a_menu_click_that_changes_nothing_keeps_the_tick_true(
     window: GardenPlannerApp, ctx: OpContext
 ) -> None:

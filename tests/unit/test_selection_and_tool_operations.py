@@ -185,6 +185,24 @@ def test_a_refusal_leaves_the_selection_alone(
     assert _steady(ctx, window) == steady
 
 
+def test_a_long_list_of_ids_selects_in_time(ctx: OpContext) -> None:
+    """The most ids one call takes (1000), on a 1000-object plan: ids are resolved in one pass
+    over the scene and the whole call stays inside the operation's 20 s wait."""
+    import time
+
+    items = [_rect(ctx, 20.0 * (i % 100), 20.0 * (i // 100)) for i in range(1000)]
+    ids = [_id(item) for item in items]
+    started = time.perf_counter()
+    result = set_selection(ctx, item_ids=ids)
+    elapsed = time.perf_counter() - started
+    assert len(result["selected_ids"]) == 1000 and result["skipped"] == []
+    assert get_selection(ctx)["count"] == 1000
+    assert elapsed < OPERATIONS["set_selection"].timeout_s / 2, f"1000 ids took {elapsed:.2f} s"
+    with pytest.raises(OperationRefused) as caught:
+        set_selection(ctx, item_ids=[*ids, str(uuid4())])
+    assert caught.value.code == "too_many"
+
+
 # -- the active tool -------------------------------------------------------------------
 
 

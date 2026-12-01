@@ -136,14 +136,14 @@
   },
   "G3_constructions": {},
   "g7": {
-    "qaction": 35,
+    "qaction": 32,
     "qshortcut": 1,
     "add_action_text": 59,
     "connect:clicked": 113,
-    "connect:triggered": 50,
+    "connect:triggered": 47,
     "connect:toggled": 25,
     "connect:activated": 2,
-    "connect:currentIndexChanged": 48,
+    "connect:currentIndexChanged": 47,
     "connect:valueChanged": 45,
     "connect:editingFinished": 16,
     "connect:stateChanged": 6,
@@ -230,8 +230,7 @@
       "Key_Return"
     ],
     "key:GardenPlannerApp.keyPressEvent": [
-      "Key_Escape",
-      "Key_F11"
+      "Key_Escape"
     ],
     "key:GlobalSearchField.keyPressEvent": [
       "Key_Down",

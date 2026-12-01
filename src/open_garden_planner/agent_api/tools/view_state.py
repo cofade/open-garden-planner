@@ -158,10 +158,11 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             of the screen (the zoom is not changed; use set_view_state fit to frame it).
             The selection is NOT an undo step and not part of the plan.
 
-            Fails (nothing changes) only when an id is not a valid object id.
+            Fails (nothing changes) when an id is not a valid object id or more than 1000 ids
+            are given (to show many objects, frame them with set_view_state fit).
 
             Args:
-                item_ids: Object ids; at most 5000.
+                item_ids: Object ids; at most 1000.
                 center: Scroll the plan to the selection.
             """
             result = await anyio.to_thread.run_sync(

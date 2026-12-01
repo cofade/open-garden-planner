@@ -108,6 +108,20 @@ def test_no_known_name_lists_every_tool(mcp: Any) -> None:
     assert _listed(mcp, frozenset()) == every
 
 
+def test_a_known_but_empty_toolset_lists_nothing() -> None:
+    """With writes off every ``files`` tool is gone: asking for that toolset alone is a
+    valid, empty answer (it was ``settings`` until #824 gave that toolset its tools)."""
+    read_only = build_server(_inert(), writes_enabled=False)
+
+    def registered(*toolsets: str) -> set[str]:
+        return {x.name for x in read_only.registrations
+                if x.kind == "tool" and x.registered and x.toolset in toolsets}
+
+    assert registered("files") == set()  # every file tool needs the write token
+    assert _listed(read_only, frozenset({"files"})) == set()
+    assert _listed(read_only, frozenset({"files", "settings"})) == registered("settings")
+
+
 def test_the_settings_toolset_is_the_two_settings_tools(mcp: Any) -> None:
     """``settings`` was empty until #824; asking for it alone lists exactly its tools."""
     assert _listed(mcp, frozenset({"settings"})) == {"get_app_settings", "set_app_setting"}

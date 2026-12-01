@@ -18,8 +18,10 @@ later fails that test until someone decides where it belongs.
   (a tool's last value, a value the app writes itself, a setting nothing reads) or that
   this package leaves to its own surface. Each row says why.
 
-This module is Qt-free and never reads a stored value: validation works on the value an
-agent sends. The readers and writers are in ``ui/operations/settings.py``.
+This module never reads a stored value: validation works on the value an agent sends. It
+imports only constants (``AppSettings``' limits and choices, the supported languages), so
+building the table creates no settings store. The readers and writers are in
+``ui/operations/settings.py``.
 """
 
 from __future__ import annotations

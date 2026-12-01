@@ -4,10 +4,12 @@
 contract.py``): an operation that acts on objects receives their ids. ``get_selection`` and
 ``set_selection`` are the exception by their purpose, so the selection accessors live HERE,
 in the canvas package, and only ``ui/operations/view_state.py`` may import this module
-(a test pins that). Setting goes through ``select_by_id.select_by_ids``, THE path from ids
-to the canvas selection, which selects the outermost group of a member and leaves an object
-on a locked layer unselected; this module adds the answer an agent needs: what ended up
-selected, and why an id did not.
+(a test pins that). Setting is built from the pieces of ``select_by_id``, the one path from
+ids to the canvas selection (``click_target``: a member selects its outermost group;
+``is_selectable``: an object on a locked layer stays unselected; ``replace_selection``), and
+adds the answer an agent needs: what ended up selected, and why an id did not. It resolves
+every id from ONE pass over the scene, because ``select_by_ids`` rescans the scene for each
+id, which is quadratic for a long list.
 
 Nothing here is an undo step: a selection is not part of the plan.
 """
@@ -24,7 +26,6 @@ from open_garden_planner.ui.canvas.select_by_id import (
     click_target,
     is_selectable,
     replace_selection,
-    select_by_ids,
 )
 
 #: The reasons an id was named and not selected.
@@ -88,10 +89,8 @@ def select_ids(scene: Any, item_ids: list[str]) -> SelectionOutcome:
         if target is not item:
             outcome.substituted.append((requested, _id_text(target)))
         chosen.setdefault(id(target), target)
-    found = select_by_ids(scene, [_id_text(item) for item in chosen.values()])
-    if not found:
-        replace_selection(scene, [])
-    outcome.selected = [item for item in found if is_selectable(item)]
+    outcome.selected = list(chosen.values())
+    replace_selection(scene, outcome.selected)  # an empty list clears
     return outcome
 
 

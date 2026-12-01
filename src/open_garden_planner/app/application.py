@@ -73,7 +73,7 @@ from open_garden_planner.services.soil_service import (
 from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
 from open_garden_planner.ui.canvas.canvas_view import CanvasView
 from open_garden_planner.ui.icons import get_icon, get_pixmap
-from open_garden_planner.ui.operations.binding import bind_action, bind_signal
+from open_garden_planner.ui.operations.binding import bind_action, bind_signal, declare_key
 from open_garden_planner.ui.panels import (
     CompanionPanel,
     ConstraintsPanel,
@@ -2721,17 +2721,23 @@ class GardenPlannerApp(QMainWindow):
         # (The "Layout / Paper Space" tab was dropped — `pdf_report_service`
         # already produces multi-page PDFs at chosen paper sizes, so a
         # second-space CAD-style print workflow added no value on top.)
-        tab0_shortcut = QAction(self)
+        tab0_shortcut = bind_action(
+            "", op="set_view_state", parent=self,
+            triggered=lambda: self._run_set_view_state(tab="plan"),
+        )
         tab0_shortcut.setShortcut(QKeySequence("Ctrl+1"))
-        tab0_shortcut.triggered.connect(lambda: self._tab_widget.setCurrentIndex(0))
         self.addAction(tab0_shortcut)
-        tab1_shortcut = QAction(self)
+        tab1_shortcut = bind_action(
+            "", op="set_view_state", parent=self,
+            triggered=lambda: self._run_set_view_state(tab="calendar"),
+        )
         tab1_shortcut.setShortcut(QKeySequence("Ctrl+2"))
-        tab1_shortcut.triggered.connect(lambda: self._tab_widget.setCurrentIndex(1))
         self.addAction(tab1_shortcut)
-        tab2_shortcut = QAction(self)
+        tab2_shortcut = bind_action(
+            "", op="set_view_state", parent=self,
+            triggered=lambda: self._run_set_view_state(tab="seeds"),
+        )
         tab2_shortcut.setShortcut(QKeySequence("Ctrl+3"))
-        tab2_shortcut.triggered.connect(lambda: self._tab_widget.setCurrentIndex(2))
         self.addAction(tab2_shortcut)
 
         # Refresh calendar on tab switch and on canvas/location/status changes.
@@ -5012,8 +5018,10 @@ class GardenPlannerApp(QMainWindow):
             (PARAM_K, self.tr("Potassium (K)")),
         ):
             self._soil_param_combo.addItem(label, key)
-        self._soil_param_combo.currentIndexChanged.connect(
-            self._on_soil_overlay_param_changed
+        bind_signal(
+            self._soil_param_combo.currentIndexChanged,
+            self._on_soil_overlay_param_changed,
+            op="set_view_state",
         )
         self.soil_overlay_toolbar.addWidget(self._soil_param_combo)
         # The key to the tints, beside the picker: there while the overlay is (#796).
@@ -5627,11 +5635,10 @@ class GardenPlannerApp(QMainWindow):
 
     def keyPressEvent(self, event) -> None:
         """Handle preview-mode keys and an Esc nothing else consumed."""
-        if event.key() == Qt.Key.Key_F11:
-            if self._preview_mode:
-                self._exit_preview_mode()
-            else:
-                self._enter_preview_mode()
+        if event.key() == declare_key(
+            "GardenPlannerApp.keyPressEvent", Qt.Key.Key_F11, op="set_view_state"
+        ):
+            self._run_set_view_state(fullscreen_preview=not self._preview_mode)
             event.accept()
             return
         if self._preview_mode and event.key() == Qt.Key.Key_Escape:
@@ -5785,9 +5792,11 @@ class GardenPlannerApp(QMainWindow):
         Args:
             mode: New theme mode to apply
         """
-        # The operation stores the mode, applies the theme and ticks the three entries.
+        # The operation stores the mode, applies the theme and ticks the three entries. The
+        # entry that is already ticked still re-applies the theme (System re-reads the
+        # operating system's scheme), as it always did.
         if not self._run_set_app_setting("theme_mode", mode.value):
-            return
+            self._view_controls.apply_setting("theme_mode")
 
         # Show feedback
         # The menu entry's own (translated) name, without its mnemonic marker —

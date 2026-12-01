@@ -130,8 +130,8 @@ SCENARIOS: dict[str, Scenario] = {
         ),
         refusals=(
             Refusal({"item_ids": ["not-a-uuid"]}, "Not a valid object id", redo=True),
-            Refusal({"item_ids": ["00000000-0000-0000-0000-000000000000"] * 5001},
-                    "Name at most 5000 objects"),
+            Refusal({"item_ids": ["00000000-0000-0000-0000-000000000000"] * 1001},
+                    "Name at most 1000 objects"),
         ),
     ),
     "set_active_tool": Scenario(

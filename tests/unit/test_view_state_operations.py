@@ -125,6 +125,28 @@ def test_fit_plan_is_what_fit_to_window_does(ctx: OpContext) -> None:
     assert (ctx.view.zoom_factor, state["visible_rect"]) == expected
 
 
+def test_the_zoom_entries_move_the_view_as_zoom_in_and_out_always_did(
+    window: GardenPlannerApp, ctx: OpContext
+) -> None:
+    """Zoom In from a scrolled-off-centre view: the visible centre is what the view's own
+    ``zoom_in`` leaves, not a re-centred one."""
+    view = ctx.view
+    for method, handler, factor in (("zoom_in", window._on_zoom_in, 1.1),
+                                    ("zoom_out", window._on_zoom_out, 1 / 1.1)):
+        set_view_state(ctx, zoom=1.0, center_x=1900.0, center_y=300.0)
+        start = get_view_state(ctx)
+        getattr(view, method)()
+        expected = get_view_state(ctx)
+        set_view_state(ctx, zoom=1.0, center_x=1900.0, center_y=300.0)
+        assert get_view_state(ctx)["center"] == start["center"]
+        handler()
+        actual = get_view_state(ctx)
+        assert actual["zoom_factor"] == pytest.approx(expected["zoom_factor"])
+        assert actual["zoom_factor"] == pytest.approx(factor)
+        assert actual["center"]["x"] == pytest.approx(expected["center"]["x"], abs=1.0)
+        assert actual["center"]["y"] == pytest.approx(expected["center"]["y"], abs=1.0)
+
+
 def test_the_zoom_menu_entries_run_the_operation(window: GardenPlannerApp, ctx: OpContext) -> None:
     before = ctx.view.zoom_factor
     window._on_zoom_in()
@@ -141,13 +163,49 @@ def test_the_zoom_menu_entries_run_the_operation(window: GardenPlannerApp, ctx: 
 # -- tabs ---------------------------------------------------------------------------------
 
 
+def _tab_widgets(window: GardenPlannerApp) -> dict[str, Any]:
+    return {
+        "plan": window._tab_widget.widget(0),
+        "calendar": window.calendar_view,
+        "seeds": window.seed_inventory_view,
+        "tasks": window.tasks_view,
+        "harvest": window.harvest_view,
+    }
+
+
+def test_the_names_are_pinned_to_their_sources(window: GardenPlannerApp) -> None:
+    from open_garden_planner.core.view_state import MAX_ZOOM, MIN_ZOOM, SOIL_PARAMETERS
+    from open_garden_planner.services.soil_service import ALL_PARAMS
+    from open_garden_planner.ui.canvas.canvas_view import CanvasView
+
+    assert SOIL_PARAMETERS == ALL_PARAMS
+    assert (CanvasView.min_zoom, CanvasView.max_zoom) == (MIN_ZOOM, MAX_ZOOM)
+    assert [window._tab_widget.indexOf(w) for w in _tab_widgets(window).values()] == [0, 1, 2, 3, 4]
+    assert tuple(_tab_widgets(window)) == TAB_NAMES
+    assert window._tab_widget.count() == len(TAB_NAMES)
+
+
 @pytest.mark.parametrize("name", TAB_NAMES)
 def test_every_tab(window: GardenPlannerApp, ctx: OpContext, name: str) -> None:
     result = set_view_state(ctx, tab=name)
     assert result["tab"] == name
-    assert window._tab_widget.currentIndex() == TAB_NAMES.index(name)
+    assert window._tab_widget.currentWidget() is _tab_widgets(window)[name]
     assert "tab" in result["changed"]
+    assert get_view_state(ctx)["tab"] == name
     set_view_state(ctx, tab="plan")
+
+
+@pytest.mark.parametrize(("shortcut", "name"), [("Ctrl+1", "plan"), ("Ctrl+2", "calendar"),
+                                                ("Ctrl+3", "seeds")])
+def test_the_tab_shortcuts_run_the_operation(
+    window: GardenPlannerApp, ctx: OpContext, shortcut: str, name: str
+) -> None:
+    from PyQt6.QtGui import QKeySequence
+
+    action = next(a for a in window.actions() if a.shortcut() == QKeySequence(shortcut))
+    set_view_state(ctx, tab="harvest")
+    action.trigger()
+    assert get_view_state(ctx)["tab"] == name
 
 
 # -- the toggles that are not settings ----------------------------------------------------
@@ -242,24 +300,47 @@ def test_the_preview_holds_the_toggles_it_forces_off(window: GardenPlannerApp, c
     assert window.canvas_view.grid_visible and window.grid_action.isChecked()
 
 
+@pytest.mark.parametrize(
+    ("key", "live", "action"),
+    [
+        ("show_scale_bar", lambda w: w.canvas_view.scale_bar_visible, "_scale_bar_action"),
+        ("show_labels", lambda w: w.canvas_scene.labels_enabled, "_labels_action"),
+        ("show_constraints", lambda w: w.canvas_scene.constraints_visible, "_constraints_action"),
+    ],
+)
 def test_a_setting_changed_in_the_preview_shows_when_it_ends(
-    window: GardenPlannerApp, ctx: OpContext
+    window: GardenPlannerApp, ctx: OpContext, key: str, live: Any, action: str
 ) -> None:
     from open_garden_planner.ui.operations.settings import set_app_setting
 
     set_view_state(ctx, fullscreen_preview=True)
-    set_app_setting(ctx, key="show_scale_bar", value=False)
-    assert not window.canvas_view.scale_bar_visible
+    assert not live(window)  # forced off by the preview
+    assert get_view_state(ctx)["toggles"][key] is True  # what it will be
+    set_app_setting(ctx, key=key, value=False)
+    assert not live(window)
+    assert get_view_state(ctx)["toggles"][key] is False
     set_view_state(ctx, fullscreen_preview=False)
-    assert not window.canvas_view.scale_bar_visible and not window._scale_bar_action.isChecked()
-    assert get_settings().show_scale_bar is False
+    assert not live(window) and not getattr(window, action).isChecked()
+    assert getattr(get_settings(), key) is False
+    set_app_setting(ctx, key=key, value=True)
+    assert live(window) and getattr(window, action).isChecked()
 
 
-def test_the_f11_menu_entry_runs_the_operation(window: GardenPlannerApp, ctx: OpContext) -> None:
+def test_the_f11_menu_entry_and_key_run_the_operation(window: GardenPlannerApp, ctx: OpContext) -> None:
+    from PyQt6.QtCore import QEvent, Qt
+    from PyQt6.QtGui import QKeyEvent
+
     window._preview_action.trigger()
     assert get_view_state(ctx)["fullscreen_preview"] is True
     window._preview_action.trigger()
     assert get_view_state(ctx)["fullscreen_preview"] is False
+    window.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_F11,
+                                   Qt.KeyboardModifier.NoModifier))
+    assert get_view_state(ctx)["fullscreen_preview"] is True and window._preview_action.isChecked()
+    window.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_F11,
+                                   Qt.KeyboardModifier.NoModifier))
+    assert get_view_state(ctx)["fullscreen_preview"] is False
+    assert not window._preview_action.isChecked()
 
 
 # -- refusals ---------------------------------------------------------------------------------
