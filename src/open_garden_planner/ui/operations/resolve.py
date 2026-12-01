@@ -103,9 +103,10 @@ def resolve_item(
 
     A member of a group is refused unless ``allow_group_member``: since #825 the tools
     whose edit a user can make on a drilled-down member (FR-DRILL-02: move, resize,
-    rotate, the vertex writes, its appearance, species and notes) pass it, and each keeps
-    the drill-down's own limits (a constrained member does not move; its layer does not
-    change). Every other write tool still refuses a member.
+    rotate, its appearance, species and notes) pass it, and each keeps the drill-down's
+    own limits (a constrained member does not move; its layer does not change). Every
+    other write tool still refuses a member, the vertex writes included (the drill-down
+    offers no vertex editing).
     """
     from uuid import UUID
 

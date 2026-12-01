@@ -420,9 +420,20 @@ def get_object(
     for group in reversed(chain):  # the innermost group first
         cx, cy = _group_to_parent(group, cx, cy)
         turn += float(group.get("rotation", 0.0) or 0.0)
+    # outside_canvas is decided on the scene-frame box: the record's own box is in its
+    # group's frame (#825 review). width/height are the object's own extents, as for
+    # a top-level object, so they need no mapping.
+    from open_garden_planner.core.canvas_bounds import rect_intersects_canvas
+
+    width, height = detail.width_cm, detail.height_cm
+    canvas_w, canvas_h = _canvas_size(snapshot)
+    outside = not rect_intersects_canvas(
+        (cx - width / 2.0, cy - height / 2.0, cx + width / 2.0, cy + height / 2.0),
+        canvas_w, canvas_h,
+    )
     return detail.model_copy(update={
         "center_x_cm": cx, "center_y_cm": cy, "rotation_deg": turn,
-        "stack_index": None,
+        "stack_index": None, "outside_canvas": outside,
     })
 
 

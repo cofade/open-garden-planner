@@ -2151,13 +2151,19 @@ class ApplySpeciesCommand(Command):
         self._old_species_name = old_species_name
         self._new_species_name = new_species_name
 
+    @property
+    def resizes_footprint(self) -> bool:
+        """Whether running the command changes the plant's drawn footprint radius (a
+        geometry change: the agent's set_species then follows the resize rules, #825)."""
+        return self._new_radius is not None and (
+            self._old_radius is None or abs(self._new_radius - self._old_radius) > 1e-9
+        )
+
     def changes_anything(self) -> bool:
         """Whether running the command would change the plant: its species record, its
         spacing override, its footprint or its species name (re-applying
         the same record still resets a resized footprint)."""
-        radius_changes = self._new_radius is not None and (
-            self._old_radius is None or abs(self._new_radius - self._old_radius) > 1e-9
-        )
+        radius_changes = self.resizes_footprint
         return bool(
             self._old_species != self._new_species
             or self._old_spacing_override != self._new_spacing_override
@@ -2997,12 +3003,14 @@ class ConstraintFollowCommand(Command):
     def moved_items(self) -> list[QGraphicsItem]:
         """Every item this command moves or reshapes, the carried children included."""
         items: list[QGraphicsItem] = []
+        seen: set[int] = set()
         for item in (
             [item for item, _old, _new in self._moves]
             + [item for item, _index, _old, _new in self._vertex_moves]
             + [child for child, _old, _new in self._child_moves]
         ):
-            if item not in items:
+            if id(item) not in seen:
+                seen.add(id(item))
                 items.append(item)
         return items
 

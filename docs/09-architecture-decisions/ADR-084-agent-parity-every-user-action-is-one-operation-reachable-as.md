@@ -1487,9 +1487,11 @@ operations layer:
 
 - **One body for a constrained edit.** `ui/operations/constrained.py` holds the shared
   preflight (`require_not_fixed`, `require_outside_groups`, `component_ids`) and
-  `plan_constrained(ctx, primary, pinned=, scope=, tool=)`, which tries the edit and the
-  committed solve, checks every constraint of the component with the Constraints panel's
-  test, puts the plan back exactly, and returns ONE command (the edit, plus a
+  `plan_constrained(ctx, primary, pinned=, scope=, tool=, follow_up=)`, which tries the
+  edit and the committed solve (or, for the vertex writes, what the GUI's vertex editing
+  does), measures every constraint of the component with one per-constraint residual
+  (`constraint_presentation.constraint_residual`, every type) before and after, puts the
+  plan back and verifies that it did, and returns ONE command (the edit, plus a
   `ConstraintFollowCommand` when the solver moved anything) for the caller to execute.
   The moves, the resize, the rotation, the vertex writes and `set_species` all go through
   it; a refusal leaves the plan and both stacks untouched.
@@ -1498,7 +1500,8 @@ operations layer:
   their remaining defects are pinned in `tests/integration/test_constrained_gui_matrix.py`
   and listed in the ADR-036 addendum, not copied. The Properties size fields now register
   their solve through `register_live_edit_with_solve`, the same `ConstraintFollowCommand`.
-  `CanvasView.constraint_solve` exposes the committed solve's verdict (converged or not).
+  `CanvasView.constraint_solve` exposes the committed solve's moves (its global
+  convergence verdict is not a refusal criterion: it also counts pre-existing violations).
 - **Results.** The nine tools return their own models, `EditWriteResult` and
   `ObjectsMoveResult` (subclasses of `WriteResult` / `ObjectsWriteResult` with
   `moved_objects`), so no other tool's published output schema changed. A known

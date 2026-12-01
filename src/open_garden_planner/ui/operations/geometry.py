@@ -73,9 +73,10 @@ def resize_object(
     Refuses (raises) rather than guessing: a vertex-backed object
     (polygon/polyline — US-D2.6's vertex tools own those), a dimension that
     doesn't fit the shape, a missing dimension, a non-finite/non-positive
-    or implausible extent, and — like every D2 geometry tool — a
-    constrained object. ``_resolve_agent_item`` supplies the shared
-    group-member / journal-pin / locked-layer refusals.
+    or implausible extent, and what the resize handle refuses on a
+    constrained object (#825: ``require_constrained_edit``,
+    ``require_resizable``). ``resolve_item`` supplies the shared
+    journal-pin / locked-layer refusals; a group member is accepted.
     """
     from open_garden_planner.core.agent import edits
     from open_garden_planner.core.commands import ResizeItemCommand
@@ -291,7 +292,7 @@ def rotate_object(ctx: OpContext, *, item_id: str, angle: float, relative: bool)
     from open_garden_planner.core.angles import is_zero_angle, normalize_angle_deg
     from open_garden_planner.core.commands import RotateItemCommand
     from open_garden_planner.ui.canvas.geometry_apply import apply_rotation
-    from open_garden_planner.ui.canvas.items.group_item import GroupItem
+    from open_garden_planner.ui.canvas.items.group_item import GroupItem, group_frame_turn
     from open_garden_planner.ui.operations.constrained import (
         centres,
         moved_objects,
@@ -319,19 +320,24 @@ def rotate_object(ctx: OpContext, *, item_id: str, angle: float, relative: bool)
             f"{object_type_name(item)}, which cannot be "
             "rotated."
         )
-    new_angle = edits.validate_rotation(
-        angle, relative=relative, current_angle=current_angle
+    # The angle an agent speaks is the SCENE angle (#825): a group member's own angle
+    # plus its groups' turns, as get_object and get_geometry report it. For a
+    # top-level object the frame's turn is 0 and nothing changes.
+    frame_turn = group_frame_turn(item)
+    scene_angle = edits.validate_rotation(
+        angle, relative=relative, current_angle=current_angle + frame_turn
     )
-    if is_zero_angle(new_angle):
+    if is_zero_angle(scene_angle):
         # The same tolerance that decides persistence and Ungroup also
         # canonicalizes the target, so an accepted turn can never leave a
         # sub-tolerance live angle that save would omit (#1022 review).
-        new_angle = 0.0
+        scene_angle = 0.0
+    new_angle = scene_angle - frame_turn if frame_turn else scene_angle
     if is_zero_angle(new_angle - current_angle):
         # A zero turn must not fix a pivot, reconcile links or add an undo
         # step (#1022 review); the object is already where it was asked.
         # The API reports [0, 360) even when the stored angle is negative.
-        normalized = normalize_angle_deg(current_angle)
+        normalized = normalize_angle_deg(current_angle + frame_turn)
         cx, cy = item_center(ctx, item)
         return {
             "item_id": item_id,
@@ -358,7 +364,7 @@ def rotate_object(ctx: OpContext, *, item_id: str, angle: float, relative: bool)
             "undo_description": turn.description,
             "x": cx,
             "y": cy,
-            "rotation_deg": new_angle,
+            "rotation_deg": scene_angle,
             "moved_objects": moved_objects(ctx, before),
         }
     plan = getattr(item, "begin_rotation_plan", None)
@@ -395,7 +401,7 @@ def rotate_object(ctx: OpContext, *, item_id: str, angle: float, relative: bool)
         "undo_description": cmd.description,
         "x": cx,
         "y": cy,
-        "rotation_deg": new_angle,
+        "rotation_deg": scene_angle,
         "moved_objects": moved_objects(ctx, before),
     }
 

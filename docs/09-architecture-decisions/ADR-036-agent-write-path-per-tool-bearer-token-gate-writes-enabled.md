@@ -225,24 +225,42 @@ whose operation now handles constraints: `move_object`, `set_object_position`,
   EQUAL partners as the handle does (`ResizeItemCommand(partner_resizes=...)`). Each
   result lists every object it changed with its old and new centre (`moved_objects`;
   `EditWriteResult`, `ObjectsMoveResult`, so other write tools' schemas are unchanged).
-- *A solve that does not converge, or that would break a constraint that held before,
-  is refused with nothing changed* (`constraints_unsatisfiable`, `constraint_broken`).
-  Satisfaction is the Constraints panel's own test (`constraint_satisfied`), asked of
-  every constraint of the component. A constraint already violated before the call is
-  not required to hold afterwards (the strict reading would refuse every edit of a plan
-  with one red row, which the GUI does not). The check runs on a trial: the change and
-  the solve are applied directly, checked, and every addressable item's position is put
-  back exactly; only then does the one command run through the stack, so a refusal
-  leaves the plan and BOTH stacks untouched (an `execute` and a roll-back would have
-  cleared the redo stack).
+- *An edit that would leave a held constraint out of tolerance is refused with nothing
+  changed* (`constraints_unsatisfiable` after the component solve, `constraint_broken`
+  after a vertex write, which solves no partner). Corrected after review round 1: the
+  first version gated on the solver's global convergence, which also counted
+  pre-existing violations and pairs the edit holds still (it refused a move of two
+  objects whose DISTANCE was 0.2 cm off), and judged the vertex writes only with the
+  panel's display tolerances (1 cm, 0.5 degrees, no SYMMETRY). Now ONE per-constraint
+  measure, `constraint_presentation.constraint_residual`, covers every type (the
+  solver's own residual for the positional types and SYMMETRY_*, the edge angles for
+  PARALLEL/PERPENDICULAR, the compared dimensions for EQUAL, the stored target for
+  FIXED; angles weigh 100 cm per degree, as in the solver), and is taken before and
+  after the trial on the solve path and the three vertex paths alike. A constraint that
+  held before (within `APPLY_TOLERANCE_CM`, or satisfied by the panel's test, so a
+  relation a live drag left a fraction of a centimetre off still counts) must afterwards
+  be within the larger of `APPLY_TOLERANCE_CM` and its residual before: a held relation
+  may not get worse. A constraint already broken, or removed by the edit itself (a
+  deleted vertex's), is not judged; the strict reading would refuse every edit of a plan
+  with one red row, which the GUI does not. The check runs on a trial: the change and
+  the solve are applied directly, measured, and put back; the restore verifies itself
+  against every item's pose and the saved constraint list and raises rather than leave
+  a drifted plan, and an error anywhere in the trial restores the plan before it
+  propagates. Only then does the one command run through the stack, so a refusal leaves
+  the plan and BOTH stacks untouched (an `execute` and a roll-back would have cleared
+  the redo stack). A vertex write's topology undo re-adds a dropped constraint at its
+  place in the saved order (`capture_topology_state` records it; before the review the
+  constraint came back at the end, so a refused insertion or deletion changed the list,
+  and so did the GUI's own undo of Delete Vertex).
 - *What the trial cannot see is refused.* A constraint whose anchor names an object the
   solver does not place (a missing object; an arc or a bezier curve takes only a lock,
   alone in its component) is refused up front (`constraint_unverifiable`): neither the
   solve nor the panel's test could keep or read it. An object locked in place that the
   edit would change (an EQUAL partner a resize carries) is refused (`fixed`): a FIXED
   always reads as satisfied, so the pose of every locked object is compared instead.
-  SYMMETRY_HORIZONTAL/VERTICAL, which the panel's test cannot judge, are covered by the
-  solver's convergence (their residual is in its error) and checked by hand in the tests.
+  SYMMETRY_HORIZONTAL/VERTICAL, which the panel's test cannot judge, are measured by
+  `constraint_residual` like every other type (the first version claimed the solver's
+  convergence covered them; on the vertex paths nothing did).
 - *The vertex writes follow the GUI's vertex editing, not the component solve*
   (equivalence tests, `test_constrained_vertex_equivalence.py`, added after the first
   review). The GUI's vertex drag projects the cursor onto what the constraints allow
@@ -307,3 +325,13 @@ in the GUI: a member whose own id or any grouped ancestor's takes part in a cons
 (`constrained_in_group_frame`, the rule `drill_down_movement_reason` now shares), a member
 of a scaled or sheared group (a pose the plan cannot save), and every other write
 (`delete_object`, `set_object_layer`, `change_object_type`, the vertex writes, ...).
+
+**Review round 1 of #825 (corrections).** Besides the residual rule above: a group
+member's angle is the PLAN's angle in `rotate_object` (absolute and relative, and its
+`rotation_deg`), `get_geometry` and `get_object` (the member's own angle plus its groups'
+turns, `group_frame_turn`); the stored angle stays the member's own. `get_object` decides a
+member's `outside_canvas` on its scene-frame box. The release corrections of a vertex
+edit record every vertex that changed at all (a PARALLEL re-alignment can be smaller than
+the former 0.01 cm threshold and survived an undo) and restore every vertex if they raise
+(both also for the GUI's drag). `moved_objects` reports a moved object's new centre from
+its scene displacement instead of serializing it twice.

@@ -573,16 +573,19 @@ class ConstraintGraph:
 
     def capture_topology_state(
         self, item_id: UUID
-    ) -> tuple[UUID, dict[UUID, tuple[Constraint, dict[str, int]]]]:
-        """Snapshot every constraint touching *item_id* and its anchor indices.
+    ) -> tuple[UUID, dict[UUID, tuple[Constraint, dict[str, int], int]]]:
+        """Snapshot every constraint touching *item_id*, its anchor indices and its
+        position in the graph's order.
 
         The vertex commands store this before their first application and write
-        it back on undo, so a dropped edge constraint is restored and shifted
-        indices return to their previous values (round-4 review P1).
+        it back on undo, so a dropped edge constraint is restored AT ITS PLACE in
+        the graph's (saved) order and shifted indices return to their previous
+        values (round-4 review P1; the place since #825's review).
         """
         import copy
 
-        state: dict[UUID, tuple[Constraint, dict[str, int]]] = {}
+        order = {cid: position for position, cid in enumerate(self._constraints)}
+        state: dict[UUID, tuple[Constraint, dict[str, int], int]] = {}
         for cid in self._adjacency.get(item_id, set()):
             constraint = self._constraints.get(cid)
             if constraint is None:
@@ -595,20 +598,24 @@ class ConstraintGraph:
             ):
                 if anchor is not None and anchor.item_id == item_id:
                     indices[slot] = anchor.anchor_index
-            state[cid] = (copy.deepcopy(constraint), indices)
+            state[cid] = (copy.deepcopy(constraint), indices, order[cid])
         return item_id, state
 
     def restore_topology_state(
         self,
-        snapshot: tuple[UUID, dict[UUID, tuple[Constraint, dict[str, int]]]],
+        snapshot: tuple[UUID, dict[UUID, tuple[Constraint, dict[str, int], int]]],
     ) -> None:
         """Write a :py:meth:`capture_topology_state` snapshot back.
 
         Constraints that still exist get the stored indices; constraints that
-        were dropped by a topology edit are re-added from the stored copy.
+        were dropped by a topology edit are re-added from the stored copy at
+        their stored position, lowest first, so the graph's order (what
+        ``to_list`` saves) is the order before the edit.
         """
         item_id, state = snapshot
-        for cid, (constraint, indices) in state.items():
+        for cid, (constraint, indices, position) in sorted(
+            state.items(), key=lambda entry: entry[1][2]
+        ):
             current = self._constraints.get(cid)
             if current is None:
                 import copy
@@ -629,6 +636,7 @@ class ConstraintGraph:
                     ),
                     target_x=constraint.target_x,
                     target_y=constraint.target_y,
+                    index=position,
                 )
                 continue
             for slot, index in indices.items():

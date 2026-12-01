@@ -247,7 +247,7 @@ SCENARIOS: dict[str, Scenario] = {
             Refusal(lambda bag: {"item_id": bag["rect"], "dx": 10.0, "dy": 0.0},
                     "is locked in place (FIXED constraint", setup=locked_rect),
             Refusal(lambda bag: {"item_id": bag["a"], "dx": 10.0, "dy": 30.0},
-                    "the solver did not converge", setup=locked_partner),
+                    "the solver could not restore constraint", setup=locked_partner),
             Refusal(lambda bag: {"item_id": bag["a"], "dx": 10.0, "dy": 0.0},
                     "or a group around it takes part in", setup=locked_group),
         ),

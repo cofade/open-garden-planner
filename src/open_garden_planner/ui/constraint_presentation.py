@@ -282,3 +282,87 @@ def constraint_satisfied(scene: CanvasScene | None, constraint: Constraint) -> b
 
     current_dist = QLineF(pos_a, pos_b).length()
     return abs(current_dist - constraint.target_distance) < 1.0
+
+
+#: Degrees are weighed as the solver weighs an ANGLE residual (``_static_self_residual``):
+#: one degree counts as 100 cm, so 0.05 at ``APPLY_TOLERANCE_CM`` is 0.0005 degrees.
+ANGLE_RESIDUAL_SCALE = 100.0
+
+
+def constraint_residual(scene: CanvasScene | None, constraint: Constraint) -> float | None:
+    """How far ``constraint`` is from holding now, in cm (angles: degrees x 100).
+
+    The ONE measure an agent's constrained edit compares before and after its trial
+    (#825), at the committed solve's precision (``APPLY_TOLERANCE_CM``), for EVERY
+    constraint type: the positional types and SYMMETRY_* through the solver's own
+    residual (``_static_self_residual``), PARALLEL/PERPENDICULAR through the edge angles
+    and EQUAL through the compared dimensions the panel reads, FIXED as the distance of
+    the object's ``pos()`` from its stored target. ``None`` when an anchor cannot be
+    resolved (the measure has nothing to compare). :func:`constraint_satisfied` is the
+    panel's coarser display test.
+    """
+    import math
+
+    from open_garden_planner.core.constraints import ConstraintType, _static_self_residual
+
+    if scene is None:
+        return None
+    kind = constraint.constraint_type
+    if kind == ConstraintType.FIXED:
+        item_id = constraint.anchor_a.item_id
+        item = next(
+            (it for it in scene.items() if getattr(it, "item_id", None) == item_id), None
+        )
+        if item is None:
+            return None
+        if constraint.target_x is None or constraint.target_y is None:
+            return 0.0
+        return math.hypot(item.pos().x() - constraint.target_x,
+                          item.pos().y() - constraint.target_y)
+    dlm = scene.dimension_line_manager
+    if kind in (ConstraintType.PARALLEL, ConstraintType.PERPENDICULAR):
+        alpha_a = dlm._compute_edge_angle_for_anchor(
+            constraint.anchor_a.item_id, constraint.anchor_a.anchor_type,
+            constraint.anchor_a.anchor_index)
+        alpha_b = dlm._compute_edge_angle_for_anchor(
+            constraint.anchor_b.item_id, constraint.anchor_b.anchor_type,
+            constraint.anchor_b.anchor_index)
+        if alpha_a is None or alpha_b is None:
+            return None
+        if kind == ConstraintType.PARALLEL:
+            off = abs((alpha_a - alpha_b + 90.0) % 180.0 - 90.0)
+        else:
+            off = abs(abs(alpha_a - alpha_b) % 180.0 - 90.0)
+        return float(off) * ANGLE_RESIDUAL_SCALE
+    if kind == ConstraintType.EQUAL:
+        dim_a = dlm._compute_equal_dim_for_anchor(
+            constraint.anchor_a.item_id, constraint.anchor_a.anchor_type,
+            constraint.anchor_a.anchor_index)
+        dim_b = dlm._compute_equal_dim_for_anchor(
+            constraint.anchor_b.item_id, constraint.anchor_b.anchor_type,
+            constraint.anchor_b.anchor_index)
+        if dim_a is None or dim_b is None:
+            return None
+        return float(abs(dim_a - dim_b))
+
+    def resolve(anchor: object) -> tuple[float, float] | None:
+        point = dlm._resolve_anchor_position(
+            anchor.item_id, anchor.anchor_type, anchor.anchor_index,  # type: ignore[attr-defined]
+            fallback_to_center=False,
+        )
+        return None if point is None else (point.x(), point.y())
+
+    pos_a = resolve(constraint.anchor_a)
+    pos_b = resolve(constraint.anchor_b)
+    if pos_a is None or pos_b is None:
+        return None
+    pos_c = None
+    if constraint.anchor_c is not None:
+        pos_c = resolve(constraint.anchor_c)
+        if pos_c is None:
+            return None
+    residual = _static_self_residual(
+        constraint, pos_a[0], pos_a[1], pos_b[0], pos_b[1],
+        pos_c[0] if pos_c else None, pos_c[1] if pos_c else None,
+    )
+    return None if residual is None else float(residual)

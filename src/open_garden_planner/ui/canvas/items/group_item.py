@@ -96,6 +96,20 @@ def constrained_in_group_frame(graph: Any, item: QGraphicsItem) -> bool:
     return isinstance(item.parentItem(), GroupItem) and constrained_frame_chain(graph, item)
 
 
+def group_frame_turn(item: QGraphicsItem) -> float:
+    """The turn, in degrees, of the frame ``item`` lives in: the sum of the rotations
+    of every group around it (0 for a top-level object). A member's angle in the scene
+    is its own ``rotation_angle`` plus this (#825: ``rotate_object``, ``get_geometry``
+    and ``get_object`` all speak in the scene frame). A group's base transform carries
+    only its nesting offset; a turn or scale there is refused by every member edit."""
+    turn = 0.0
+    node = item.parentItem()
+    while isinstance(node, GroupItem):
+        turn += float(node.rotation())
+        node = node.parentItem()
+    return turn
+
+
 def constrained_frame_chain(graph: Any, item: QGraphicsItem) -> bool:
     """Whether ``item`` or any of its Qt ancestors takes part in a constraint."""
     node: QGraphicsItem | None = item

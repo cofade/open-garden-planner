@@ -599,16 +599,25 @@ class DragConstraints:
             for shape in shapes
             for i, p in enumerate(host._iter_item_vertices(shape))
         ]
-        _item_moves, vertex_corrections = host._compute_constraint_solve_moves(
-            scope_ids=scope_ids
-        )
-        for gitem, idx, _old_local, new_local in vertex_corrections:
-            if hasattr(gitem, '_move_vertex_to'):
-                gitem._move_vertex_to(idx, new_local)
+        try:
+            _item_moves, vertex_corrections = host._compute_constraint_solve_moves(
+                scope_ids=scope_ids
+            )
+            for gitem, idx, _old_local, new_local in vertex_corrections:
+                if hasattr(gitem, '_move_vertex_to'):
+                    gitem._move_vertex_to(idx, new_local)
 
-        # Re-enforce intra-object PARALLEL constraints.
-        host._reenforce_parallel_after_vertex_move(item, vertex_index)
+            # Re-enforce intra-object PARALLEL constraints.
+            host._reenforce_parallel_after_vertex_move(item, vertex_index)
+        except Exception:
+            # Leave nothing half-corrected behind an error (#825 review).
+            for shape, i, old_v in snapshots:
+                if hasattr(shape, '_move_vertex_to'):
+                    shape._move_vertex_to(i, old_v)
+            raise
 
+        # Every vertex that changed AT ALL is recorded: a PARALLEL re-alignment can be
+        # smaller than any threshold and would otherwise survive an undo (#825 review).
         changes: list[tuple[Any, int, QPointF, QPointF]] = []
         current = {
             id(shape): host._iter_item_vertices(shape) for shape in shapes
@@ -618,7 +627,7 @@ class DragConstraints:
             if i >= len(vertices):
                 continue
             new_v = vertices[i]
-            if abs(new_v.x() - old_v.x()) > 0.01 or abs(new_v.y() - old_v.y()) > 0.01:
+            if new_v.x() != old_v.x() or new_v.y() != old_v.y():
                 changes.append((shape, i, old_v, QPointF(new_v)))
         return changes
 

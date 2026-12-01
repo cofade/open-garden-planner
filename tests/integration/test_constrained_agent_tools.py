@@ -352,9 +352,10 @@ def test_a_constraint_the_solve_would_break_refuses_with_nothing_changed(
     ctx: OpContext, tool: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Convergence is not satisfaction (Newton skips PARALLEL, PERPENDICULAR, EQUAL and
-    FIXED): the trial asks the Constraints panel's own test of every constraint that held,
-    and a broken one refuses the call with the plan and both stacks untouched. The test
-    is forced here, so the refusal path itself is pinned."""
+    FIXED, and the global gate also counts pairs the edit holds still): the trial measures
+    every held constraint's own residual before and after, and one the solve leaves out
+    of tolerance refuses the call with the plan and both stacks untouched. The measure is
+    forced here, so the refusal path itself is pinned."""
     from open_garden_planner.ui import constraint_presentation
     from open_garden_planner.ui.operations import geometry as geometry_ops
 
@@ -369,18 +370,18 @@ def test_a_constraint_the_solve_would_break_refuses_with_nothing_changed(
             ctx, item_id=str(items["A"].item_id), width=260.0, height=None, radius=None),
     }
     before = plan_state(ctx)
-    held = {"calls": 0}
-    real = constraint_presentation.constraint_satisfied
+    measured = {"calls": 0}
+    real = constraint_presentation.constraint_residual
 
-    def flaky(scene: Any, constraint: Any) -> bool:
-        # The first ask (before the trial) is truthful; every later one says "broken".
-        held["calls"] += 1
-        return real(scene, constraint) if held["calls"] == 1 else False
+    def flaky(scene: Any, constraint: Any) -> float | None:
+        # The first measure (before the trial) is truthful; every later one is 5 cm off.
+        measured["calls"] += 1
+        return real(scene, constraint) if measured["calls"] == 1 else 5.0
 
-    monkeypatch.setattr(constraint_presentation, "constraint_satisfied", flaky)
+    monkeypatch.setattr(constraint_presentation, "constraint_residual", flaky)
     with pytest.raises(OperationRefused) as caught:
         calls[tool]()
-    assert caught.value.code == "constraint_broken"
+    assert caught.value.code == "constraints_unsatisfiable"
     assert "HORIZONTAL" in str(caught.value)
     assert plan_state(ctx) == before
 
@@ -644,3 +645,198 @@ def test_the_agent_rotation_ends_where_the_handle_ends(ctx: OpContext, qtbot: An
     for name in gui:
         assert all(abs(g - x) <= 1.0 for g, x in zip(gui[name], agent[name], strict=True)), (
             name, gui[name], agent[name])
+
+
+# --------------------------------------------------------------------------- review round 1
+
+def _spike(ctx: OpContext) -> Any:
+    """A pentagon whose vertex 1 is a spike below the square: deleting it shrinks the
+    box, so the centre moves."""
+    from open_garden_planner.ui.canvas.items import PolygonItem
+
+    poly = PolygonItem([QPointF(0, 0), QPointF(150, -100), QPointF(300, 0),
+                        QPointF(300, 300), QPointF(0, 300)],
+                       layer_id=ctx.scene.active_layer.id)
+    poly.setPos(1000.0, 1000.0)
+    ctx.scene.addItem(poly)
+    return poly
+
+
+def _held_to(ctx: OpContext, poly: Any, kind: str = "DISTANCE") -> Any:
+    """A rectangle whose centre is held to the polygon's centre by ``kind``, as drawn."""
+    from open_garden_planner.ui.operations import constraints as constraint_ops
+    from tests.integration.constrained_cases import rect
+
+    other = rect(ctx, 1700.0, 1100.0, 200.0, 100.0)
+    params: dict[str, Any] = {"constraint_type": kind, "a_item_id": str(poly.item_id),
+                              "b_item_id": str(other.item_id)}
+    if kind == "DISTANCE":
+        anchors = {a["anchor_type"]: a for a in constraint_ops.list_anchors(
+            ctx, item_id=str(poly.item_id))["anchors"]}
+        assert "CENTER" in anchors
+        params["value"] = 650.0
+    constraint_ops.add_constraint(ctx, **params)
+    return other
+
+
+def test_a_refused_vertex_delete_keeps_the_constraint_order(ctx: OpContext) -> None:
+    """Review P1-1: deleting vertex 1 drops the EDGE_LENGTH of edge 0 and moves the centre
+    off its DISTANCE, so the call is refused. The trial's undo re-adds the dropped
+    constraint; it must come back at its place, or the saved constraint list changes
+    although "nothing changed"."""
+    from open_garden_planner.ui.operations import constraints as constraint_ops
+    from open_garden_planner.ui.operations import geometry as geometry_ops
+
+    poly = _spike(ctx)
+    anchors = constraint_ops.list_anchors(ctx, item_id=str(poly.item_id))["anchors"]
+    edge = next(a for a in anchors if a["anchor_type"].startswith("EDGE")
+                and a["anchor_index"] == 0)
+    length = (150.0 ** 2 + 100.0 ** 2) ** 0.5
+    constraint_ops.add_constraint(
+        ctx, constraint_type="EDGE_LENGTH", a_item_id=str(poly.item_id),
+        a_anchor_type=edge["anchor_type"], a_anchor_index=0, value=length)
+    _held_to(ctx, poly)
+    assert all_satisfied(ctx)
+    with_redo(ctx, {"C": poly})
+    refuses(ctx, "constraint_broken", lambda: geometry_ops.delete_vertex(
+        ctx, item_id=str(poly.item_id), index=1))
+
+
+def test_the_gui_vertex_delete_undo_keeps_the_constraint_order(ctx: OpContext) -> None:
+    """The same order on the GUI's own Delete Vertex: one undo gives back the saved
+    constraint list exactly (GUI behaviour change of #825's review)."""
+    from open_garden_planner.ui.operations import constraints as constraint_ops
+
+    poly = _spike(ctx)
+    anchors = constraint_ops.list_anchors(ctx, item_id=str(poly.item_id))["anchors"]
+    edge = next(a for a in anchors if a["anchor_type"].startswith("EDGE")
+                and a["anchor_index"] == 0)
+    constraint_ops.add_constraint(
+        ctx, constraint_type="EDGE_LENGTH", a_item_id=str(poly.item_id),
+        a_anchor_type=edge["anchor_type"], a_anchor_index=0, value=180.0)
+    _held_to(ctx, poly)
+    before = ctx.scene.constraint_graph.to_list()
+    poly._delete_vertex(1)
+    assert len(ctx.scene.constraint_graph.to_list()) == len(before) - 1
+    ctx.command_manager.undo()
+    assert ctx.scene.constraint_graph.to_list() == before
+
+
+@pytest.mark.parametrize("tool", ["move_objects", "move_object"])
+def test_a_constraint_slightly_off_does_not_block_a_move(ctx: OpContext, tool: str) -> None:
+    """Review P1-2: a DISTANCE 0.2 cm off (as a live drag leaves it; the panel shows it
+    held) between two objects moved together, and a self EDGE_LENGTH 0.3 cm off, are not
+    made worse by the move, so it goes through. The old global convergence gate refused
+    it because it counted those residuals."""
+    from open_garden_planner.core.constraints import AnchorRef
+    from open_garden_planner.core.measure_snapper import AnchorType
+    from tests.integration.constrained_cases import rect
+
+    a = rect(ctx, 1000.0, 1000.0, 200.0, 100.0)
+    b = rect(ctx, 1500.0, 1000.0, 200.0, 100.0)
+    graph = ctx.scene.constraint_graph
+    graph.add_constraint(AnchorRef(a.item_id, AnchorType.CENTER),
+                         AnchorRef(b.item_id, AnchorType.CENTER), 500.2)
+    from open_garden_planner.ui.operations import constraints as constraint_ops
+
+    added = constraint_ops.add_constraint(
+        ctx, constraint_type="EDGE_LENGTH", a_item_id=str(a.item_id),
+        a_anchor_type="EDGE_TOP", value=200.0)
+    graph.constraints[__import__("uuid").UUID(added["constraint_id"])].target_distance = 200.3
+    assert all_satisfied(ctx)
+    depth = ctx.command_manager.undo_depth
+    if tool == "move_objects":
+        selection_ops.move_objects(ctx, item_ids=[str(a.item_id), str(b.item_id)],
+                                   dx=30.0, dy=10.0)
+    else:
+        b_before = QPointF(b.pos())
+        object_ops.move_object(ctx, item_id=str(a.item_id), dx=30.0, dy=10.0)
+        assert b.pos() != b_before, "the partner followed"
+    assert ctx.command_manager.undo_depth == depth + 1
+    assert all_satisfied(ctx)
+
+
+@pytest.mark.parametrize("kind", ["SYMMETRY_VERTICAL", "DISTANCE"])
+def test_a_vertex_insert_that_shifts_a_held_relation_is_refused(
+    ctx: OpContext, kind: str
+) -> None:
+    """Review P1-3: the vertex writes are judged at the committed precision for every
+    type: an insertion that moves the shape's centre breaks a SYMMETRY (which the panel's
+    test cannot judge) and shifts a DISTANCE by less than the panel's 1 cm (which it
+    would still paint as held). Both are refused with nothing changed."""
+    from open_garden_planner.ui.operations import geometry as geometry_ops
+
+    poly = square_poly(ctx)
+    _held_to(ctx, poly, kind)
+    start = poly.mapToScene(poly.polygon().at(1))
+    with_redo(ctx, {"C": poly})
+    # A vertex 1.6 cm outside the right edge: the box grows by 1.6 cm, the centre by 0.8.
+    refuses(ctx, "constraint_broken", lambda: geometry_ops.add_vertex(
+        ctx, item_id=str(poly.item_id), index=2, x=start.x() + 1.6, y=start.y() + 150.0))
+
+
+def square_poly(ctx: OpContext) -> Any:
+    from open_garden_planner.ui.canvas.items import PolygonItem
+
+    poly = PolygonItem([QPointF(0, 0), QPointF(300, 0), QPointF(300, 300), QPointF(0, 300)],
+                       layer_id=ctx.scene.active_layer.id)
+    poly.setPos(1000.0, 1000.0)
+    ctx.scene.addItem(poly)
+    return poly
+
+
+def test_an_error_in_the_solve_leaves_the_plan_as_it_was(
+    ctx: OpContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review P2: the trial is exception-safe: an error after the edit was applied puts
+    the plan back (and propagates) instead of leaving half an edit behind."""
+    items = build_case(ctx, "DISTANCE")
+    before = plan_state(ctx)
+
+    def broken(*_a: Any, **_k: Any) -> Any:
+        raise ZeroDivisionError("solver exploded")
+
+    monkeypatch.setattr(ctx.view, "constraint_solve", broken)
+    with pytest.raises(ZeroDivisionError):
+        object_ops.move_object(ctx, item_id=str(items["A"].item_id), dx=30.0, dy=0.0)
+    assert plan_state(ctx) == before
+
+
+def test_a_release_correction_error_leaves_no_vertex_corrected(
+    ctx: OpContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review P2: an error after the release corrections were applied restores every
+    vertex (the shared helper the GUI drag uses too) and the set_vertex trial restores
+    the edit."""
+    from open_garden_planner.ui.operations import geometry as geometry_ops
+
+    poly = square_poly(ctx)
+    _held_to(ctx, poly, "HORIZONTAL")
+    before = plan_state(ctx)
+
+    def broken(*_a: Any, **_k: Any) -> None:
+        raise ZeroDivisionError("re-alignment exploded")
+
+    monkeypatch.setattr(ctx.view._drag_constraints, "_reenforce_parallel_after_vertex_move",
+                        broken)
+    monkeypatch.setattr(ctx.view, "_reenforce_parallel_after_vertex_move", broken)
+    vertex = poly.mapToScene(poly.polygon().at(2))
+    with pytest.raises(ZeroDivisionError):
+        geometry_ops.set_vertex(ctx, item_id=str(poly.item_id), index=2,
+                                x=vertex.x() + 20.0, y=vertex.y())
+    assert plan_state(ctx) == before
+
+
+def test_a_trial_that_does_not_restore_fails_loudly(
+    ctx: OpContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review smell: the trial's restore checks itself; an undo that leaves a turn behind
+    raises instead of leaving a silently drifted plan."""
+    from open_garden_planner.core.commands import RotateItemCommand
+    from open_garden_planner.ui.operations import geometry as geometry_ops
+
+    items = build_case(ctx, "COINCIDENT")
+    monkeypatch.setattr(RotateItemCommand, "undo", lambda _self: None)
+    with pytest.raises(RuntimeError, match="did not restore the plan exactly"):
+        geometry_ops.rotate_object(ctx, item_id=str(items["A"].item_id), angle=30.0,
+                                   relative=True)
