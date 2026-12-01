@@ -39,7 +39,7 @@
   "change_object_type": [
     "ChangeObjectTypeCommand",
     "ChangePropertyCommand",
-    "CompoundCommand"
+    "ZBatchedCompoundCommand"
   ],
   "check_placement": [],
   "copy_objects": [],
