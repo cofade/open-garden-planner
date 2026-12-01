@@ -407,6 +407,7 @@ def test_a_hand_edited_symbol_fails_the_check_against_the_extract(
     assert imp.main(["--plants-csv", str(EXTRACT), "--species-json", str(temp), "--check"]) == 1
 
 
+@pytest.mark.guard
 def test_the_shipped_parsnip_strawberry_and_apple_symbols_come_from_the_extract(
     imp: ModuleType,
 ) -> None:
