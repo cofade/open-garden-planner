@@ -116,6 +116,16 @@ def test_require_write_auth_rejects_when_no_token_configured() -> None:
 #: write tool registered outside the gate would have gone unnoticed.
 WRITE_TOOL_NAMES = frozenset(
     {
+        "set_workspace_mode",
+        "reset_3d_view",
+        "set_3d_walk",
+        "set_3d_analysis",
+        "set_3d_years_ahead",
+        "set_3d_weather",
+        "set_3d_photo_mode",
+        "save_3d_photo",
+        "record_3d_tour",
+        "cancel_3d_recording",
         "create_object",
         "duplicate_objects",
         "copy_objects",
@@ -342,17 +352,17 @@ def test_registry_gates_exactly_the_hand_written_write_tools() -> None:
 
 
 def test_write_tool_names_count() -> None:
-    # 133 in all: 115 scene, document, plan-data, library and network writes (among them
+    # 143 in all: 115 scene, document, plan-data, library and network writes (among them
     # reorder_layers since #813, three property writes since #816, set_object_height since
     # #1043, seven multi-object tools since #817, eleven copy-and-repeat tools since #832,
     # twelve drawing-board tools since #818, five constraint writes since #819, eleven
     # record writes since #820, six plan-data writes since #821, eleven plan-setup writes
     # since #833, sixteen library and guild writes since #822, four network tools since
-    # #834), the four file tools (#812), the eleven File-menu tools (#823) and the three
+    # #834), the ten 3D workspace tools (#835), the four file tools (#812), the eleven File-menu tools (#823) and the three
     # reads that name files on the owner's machine (list_seasons, list_background_images,
     # list_guild_templates) and the five writes of #824 (settings, view state, selection,
     # tool and sun clock).
-    assert len(WRITE_TOOL_NAMES) == 138
+    assert len(WRITE_TOOL_NAMES) == 148
 
 
 @pytest.mark.parametrize("name", FILE_TOOL_NAMES)

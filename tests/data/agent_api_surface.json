@@ -164,7 +164,8 @@
         "get_app_settings",
         "get_view_state",
         "get_selection",
-        "get_sun_clock"
+        "get_sun_clock",
+        "get_3d_state"
       ],
       "tools": [
         {
@@ -791,6 +792,312 @@
               "result"
             ],
             "title": "find_succession_gapsOutput",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "Read the 3D workspace: its mode, whether a picture can be taken, every switch.\n\n        Reports the mode (plan, 3d, split) and whether the Garden Plan tab is in front,\n        the 3D engine's state, whether a picture can be taken now and, if not, the\n        blocker code and its sentence (not_open, warming_up, recording, unavailable);\n        walking and the eye height; the ground overlay, sun path, day sweep and cutaway;\n        the plan date, the start date and the years ahead; the weather and wildlife; photo\n        mode and its settings; and whether a camera tour is running with its progress and,\n        once over, how the last one ended. Read-only; it never starts the 3D view, and a\n        value that needs the running engine is null until it runs.\n\n        After set_workspace_mode the engine takes seconds to start: poll this until\n        engine_state is 'running' and picture_ready is true. After record_3d_tour poll it\n        until recording is false: last_recording then says how it ended.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_3d_stateArguments",
+            "type": "object"
+          },
+          "name": "get_3d_state",
+          "outputSchema": {
+            "$defs": {
+              "LastRecording": {
+                "description": "How the last camera tour ended (``get_3d_state``).",
+                "properties": {
+                  "frames_written": {
+                    "description": "Frames rendered before it ended.",
+                    "title": "Frames Written",
+                    "type": "integer"
+                  },
+                  "outcome": {
+                    "description": "'finished': the file is complete. 'cancelled': it was stopped, and the file holds the frames done so far or was removed. 'failed': the recording stopped on an error (the reason is in the app's log); try format 'png' or another path.",
+                    "enum": [
+                      "finished",
+                      "cancelled",
+                      "failed"
+                    ],
+                    "title": "Outcome",
+                    "type": "string"
+                  },
+                  "unsettled_frames": {
+                    "description": "Frames rendered before the 3D view had caught up with their date (0 is the clean case).",
+                    "title": "Unsettled Frames",
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "outcome",
+                  "frames_written",
+                  "unsettled_frames"
+                ],
+                "title": "LastRecording",
+                "type": "object"
+              }
+            },
+            "description": "What ``get_3d_state`` reports: the 3D workspace's whole remote-controllable state.\n\nA value that needs the 3D engine is null while it is not running.",
+            "properties": {
+              "blocker": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Why no picture can be taken now: 'not_open', 'warming_up', 'recording' or 'unavailable'; null when picture_ready.",
+                "title": "Blocker"
+              },
+              "blocker_sentence": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The sentence for that blocker.",
+                "title": "Blocker Sentence"
+              },
+              "blur": {
+                "description": "Photo mode's background blur, 0 to 1.",
+                "title": "Blur",
+                "type": "number"
+              },
+              "cutaway": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Roofs are hidden (cutaway).",
+                "title": "Cutaway"
+              },
+              "engine_state": {
+                "description": "The 3D view's life: 'not_started' until the first switch to 3D or split, 'starting' while it builds, 'running' when it can be controlled.",
+                "enum": [
+                  "not_started",
+                  "starting",
+                  "running",
+                  "unavailable",
+                  "failed"
+                ],
+                "title": "Engine State",
+                "type": "string"
+              },
+              "exposure_ev": {
+                "description": "Photo mode's exposure, stops (-2 to 1.5).",
+                "title": "Exposure Ev",
+                "type": "number"
+              },
+              "eye_height_cm": {
+                "description": "Walking eye height: 165, 150 or 110.",
+                "title": "Eye Height Cm",
+                "type": "number"
+              },
+              "frames_done": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Frames rendered so far; null when idle.",
+                "title": "Frames Done"
+              },
+              "frames_total": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Frames the tour has in all; null when idle.",
+                "title": "Frames Total"
+              },
+              "garden_plan_tab_showing": {
+                "description": "False when another tab (Tasks, Calendar, ...) is in front of the Garden Plan tab: the 3D view is then not visible and pictures are refused.",
+                "title": "Garden Plan Tab Showing",
+                "type": "boolean"
+              },
+              "grade": {
+                "description": "Photo mode's colour grade; 'none' is no grade.",
+                "title": "Grade",
+                "type": "string"
+              },
+              "ground_overlay": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "none",
+                      "shadows",
+                      "sun_hours"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "What lies on the 3D ground.",
+                "title": "Ground Overlay"
+              },
+              "last_recording": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/LastRecording"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "How the last recording ended; null before one. Poll this after record_3d_tour: recording false and a last_recording means it is over."
+              },
+              "mode": {
+                "description": "The workspace mode.",
+                "enum": [
+                  "plan",
+                  "3d",
+                  "split"
+                ],
+                "title": "Mode",
+                "type": "string"
+              },
+              "photo_mode": {
+                "description": "Photo mode is on.",
+                "title": "Photo Mode",
+                "type": "boolean"
+              },
+              "picture_ready": {
+                "description": "True when a picture can be taken now (save_3d_photo, record_3d_tour, render_3d_view).",
+                "title": "Picture Ready",
+                "type": "boolean"
+              },
+              "plan_date": {
+                "description": "The plan date (the sun clock's), ISO.",
+                "title": "Plan Date",
+                "type": "string"
+              },
+              "recording": {
+                "description": "A camera tour is running (recording or previewing).",
+                "title": "Recording",
+                "type": "boolean"
+              },
+              "recording_to_file": {
+                "description": "The running tour writes a file.",
+                "title": "Recording To File",
+                "type": "boolean"
+              },
+              "start_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The plan date before the first years-ahead jump since the last return; null when not ahead.",
+                "title": "Start Date"
+              },
+              "sun_path": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The sun path and compass are shown.",
+                "title": "Sun Path"
+              },
+              "sweeping_day": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "A day sweep is playing.",
+                "title": "Sweeping Day"
+              },
+              "vignette": {
+                "description": "Photo mode's vignette, 0 to 1.",
+                "title": "Vignette",
+                "type": "number"
+              },
+              "walking": {
+                "description": "Walk mode is on.",
+                "title": "Walking",
+                "type": "boolean"
+              },
+              "weather": {
+                "description": "'clear', 'partly_cloudy', 'overcast', 'rain', 'snow' or 'today'.",
+                "title": "Weather",
+                "type": "string"
+              },
+              "wildlife": {
+                "description": "Butterflies, fireflies and falling leaves show.",
+                "title": "Wildlife",
+                "type": "boolean"
+              },
+              "years_ahead": {
+                "description": "Whole years the plan date is ahead of start_date.",
+                "title": "Years Ahead",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "mode",
+              "garden_plan_tab_showing",
+              "engine_state",
+              "picture_ready",
+              "blocker",
+              "blocker_sentence",
+              "walking",
+              "eye_height_cm",
+              "ground_overlay",
+              "sun_path",
+              "sweeping_day",
+              "cutaway",
+              "plan_date",
+              "start_date",
+              "years_ahead",
+              "weather",
+              "wildlife",
+              "photo_mode",
+              "exposure_ev",
+              "vignette",
+              "grade",
+              "blur",
+              "recording",
+              "recording_to_file",
+              "frames_done",
+              "frames_total",
+              "last_recording"
+            ],
+            "title": "ThreeDState",
             "type": "object"
           }
         },
@@ -9071,7 +9378,18 @@
         "set_selection",
         "set_active_tool",
         "get_sun_clock",
-        "set_sun_clock"
+        "set_sun_clock",
+        "get_3d_state",
+        "set_workspace_mode",
+        "reset_3d_view",
+        "set_3d_walk",
+        "set_3d_analysis",
+        "set_3d_years_ahead",
+        "set_3d_weather",
+        "set_3d_photo_mode",
+        "save_3d_photo",
+        "record_3d_tour",
+        "cancel_3d_recording"
       ],
       "tools": [
         {
@@ -11119,6 +11437,345 @@
               "details"
             ],
             "title": "SetupWriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Stop the camera tour that is being recorded.\n\n            The recording stops at its next frame; get_3d_state reports recording false\n            and last_recording 'cancelled' when it has. Files written so far are not\n            deleted by this call. Not an undo step.\n\n            Fails if no tour is being recorded, or if its last frame is already out and\n            the file is closing (it then finishes; get_3d_state says how it ended).\n            ",
+          "inputSchema": {
+            "properties": {},
+            "title": "cancel_3d_recordingArguments",
+            "type": "object"
+          },
+          "name": "cancel_3d_recording",
+          "outputSchema": {
+            "description": "Result of the 3D control tools (everything but the photo and the tour).\n\nEach tool fills what it reports and leaves the rest null; ``get_3d_state`` reports\neverything.",
+            "properties": {
+              "action": {
+                "description": "The tool that ran.",
+                "enum": [
+                  "set_workspace_mode",
+                  "reset_3d_view",
+                  "set_3d_walk",
+                  "set_3d_analysis",
+                  "set_3d_years_ahead",
+                  "set_3d_weather",
+                  "set_3d_photo_mode",
+                  "cancel_3d_recording"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "blur": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo blur, 0 to 1.",
+                "title": "Blur"
+              },
+              "cancelling": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The recording is stopping; get_3d_state says when it has.",
+                "title": "Cancelling"
+              },
+              "cutaway": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Roofs are hidden.",
+                "title": "Cutaway"
+              },
+              "engine_state": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The 3D view's state right after: poll get_3d_state until it is 'running' and picture_ready is true before using the other 3D tools.",
+                "title": "Engine State"
+              },
+              "exposure_ev": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo exposure, stops.",
+                "title": "Exposure Ev"
+              },
+              "eye_height_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Walking eye height now.",
+                "title": "Eye Height Cm"
+              },
+              "focus_set": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo mode has a focused point.",
+                "title": "Focus Set"
+              },
+              "garden_plan_tab_switched": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Another tab was in front and the Garden Plan tab was brought up.",
+                "title": "Garden Plan Tab Switched"
+              },
+              "grade": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo colour grade.",
+                "title": "Grade"
+              },
+              "ground_overlay": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The ground overlay now.",
+                "title": "Ground Overlay"
+              },
+              "mode": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The workspace mode now.",
+                "title": "Mode"
+              },
+              "mode_changed": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The mode was changed.",
+                "title": "Mode Changed"
+              },
+              "photo_mode": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo mode is on.",
+                "title": "Photo Mode"
+              },
+              "picture_ready": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "A picture can be taken now.",
+                "title": "Picture Ready"
+              },
+              "plan_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The plan date now, ISO.",
+                "title": "Plan Date"
+              },
+              "start_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The date before the jump, or null.",
+                "title": "Start Date"
+              },
+              "sun_path": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The sun path is shown.",
+                "title": "Sun Path"
+              },
+              "sweeping_day": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "A day sweep is playing.",
+                "title": "Sweeping Day"
+              },
+              "vignette": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo vignette, 0 to 1.",
+                "title": "Vignette"
+              },
+              "walking": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Walk mode is on.",
+                "title": "Walking"
+              },
+              "weather": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The weather now.",
+                "title": "Weather"
+              },
+              "wildlife": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Wildlife shows.",
+                "title": "Wildlife"
+              },
+              "years_ahead": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Whole years ahead of the start date.",
+                "title": "Years Ahead"
+              }
+            },
+            "required": [
+              "action"
+            ],
+            "title": "ThreeDChange",
             "type": "object"
           }
         },
@@ -18384,6 +19041,312 @@
               "result"
             ],
             "title": "find_succession_gapsOutput",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "Read the 3D workspace: its mode, whether a picture can be taken, every switch.\n\n        Reports the mode (plan, 3d, split) and whether the Garden Plan tab is in front,\n        the 3D engine's state, whether a picture can be taken now and, if not, the\n        blocker code and its sentence (not_open, warming_up, recording, unavailable);\n        walking and the eye height; the ground overlay, sun path, day sweep and cutaway;\n        the plan date, the start date and the years ahead; the weather and wildlife; photo\n        mode and its settings; and whether a camera tour is running with its progress and,\n        once over, how the last one ended. Read-only; it never starts the 3D view, and a\n        value that needs the running engine is null until it runs.\n\n        After set_workspace_mode the engine takes seconds to start: poll this until\n        engine_state is 'running' and picture_ready is true. After record_3d_tour poll it\n        until recording is false: last_recording then says how it ended.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_3d_stateArguments",
+            "type": "object"
+          },
+          "name": "get_3d_state",
+          "outputSchema": {
+            "$defs": {
+              "LastRecording": {
+                "description": "How the last camera tour ended (``get_3d_state``).",
+                "properties": {
+                  "frames_written": {
+                    "description": "Frames rendered before it ended.",
+                    "title": "Frames Written",
+                    "type": "integer"
+                  },
+                  "outcome": {
+                    "description": "'finished': the file is complete. 'cancelled': it was stopped, and the file holds the frames done so far or was removed. 'failed': the recording stopped on an error (the reason is in the app's log); try format 'png' or another path.",
+                    "enum": [
+                      "finished",
+                      "cancelled",
+                      "failed"
+                    ],
+                    "title": "Outcome",
+                    "type": "string"
+                  },
+                  "unsettled_frames": {
+                    "description": "Frames rendered before the 3D view had caught up with their date (0 is the clean case).",
+                    "title": "Unsettled Frames",
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "outcome",
+                  "frames_written",
+                  "unsettled_frames"
+                ],
+                "title": "LastRecording",
+                "type": "object"
+              }
+            },
+            "description": "What ``get_3d_state`` reports: the 3D workspace's whole remote-controllable state.\n\nA value that needs the 3D engine is null while it is not running.",
+            "properties": {
+              "blocker": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Why no picture can be taken now: 'not_open', 'warming_up', 'recording' or 'unavailable'; null when picture_ready.",
+                "title": "Blocker"
+              },
+              "blocker_sentence": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The sentence for that blocker.",
+                "title": "Blocker Sentence"
+              },
+              "blur": {
+                "description": "Photo mode's background blur, 0 to 1.",
+                "title": "Blur",
+                "type": "number"
+              },
+              "cutaway": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Roofs are hidden (cutaway).",
+                "title": "Cutaway"
+              },
+              "engine_state": {
+                "description": "The 3D view's life: 'not_started' until the first switch to 3D or split, 'starting' while it builds, 'running' when it can be controlled.",
+                "enum": [
+                  "not_started",
+                  "starting",
+                  "running",
+                  "unavailable",
+                  "failed"
+                ],
+                "title": "Engine State",
+                "type": "string"
+              },
+              "exposure_ev": {
+                "description": "Photo mode's exposure, stops (-2 to 1.5).",
+                "title": "Exposure Ev",
+                "type": "number"
+              },
+              "eye_height_cm": {
+                "description": "Walking eye height: 165, 150 or 110.",
+                "title": "Eye Height Cm",
+                "type": "number"
+              },
+              "frames_done": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Frames rendered so far; null when idle.",
+                "title": "Frames Done"
+              },
+              "frames_total": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Frames the tour has in all; null when idle.",
+                "title": "Frames Total"
+              },
+              "garden_plan_tab_showing": {
+                "description": "False when another tab (Tasks, Calendar, ...) is in front of the Garden Plan tab: the 3D view is then not visible and pictures are refused.",
+                "title": "Garden Plan Tab Showing",
+                "type": "boolean"
+              },
+              "grade": {
+                "description": "Photo mode's colour grade; 'none' is no grade.",
+                "title": "Grade",
+                "type": "string"
+              },
+              "ground_overlay": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "none",
+                      "shadows",
+                      "sun_hours"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "What lies on the 3D ground.",
+                "title": "Ground Overlay"
+              },
+              "last_recording": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/LastRecording"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "How the last recording ended; null before one. Poll this after record_3d_tour: recording false and a last_recording means it is over."
+              },
+              "mode": {
+                "description": "The workspace mode.",
+                "enum": [
+                  "plan",
+                  "3d",
+                  "split"
+                ],
+                "title": "Mode",
+                "type": "string"
+              },
+              "photo_mode": {
+                "description": "Photo mode is on.",
+                "title": "Photo Mode",
+                "type": "boolean"
+              },
+              "picture_ready": {
+                "description": "True when a picture can be taken now (save_3d_photo, record_3d_tour, render_3d_view).",
+                "title": "Picture Ready",
+                "type": "boolean"
+              },
+              "plan_date": {
+                "description": "The plan date (the sun clock's), ISO.",
+                "title": "Plan Date",
+                "type": "string"
+              },
+              "recording": {
+                "description": "A camera tour is running (recording or previewing).",
+                "title": "Recording",
+                "type": "boolean"
+              },
+              "recording_to_file": {
+                "description": "The running tour writes a file.",
+                "title": "Recording To File",
+                "type": "boolean"
+              },
+              "start_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The plan date before the first years-ahead jump since the last return; null when not ahead.",
+                "title": "Start Date"
+              },
+              "sun_path": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The sun path and compass are shown.",
+                "title": "Sun Path"
+              },
+              "sweeping_day": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "A day sweep is playing.",
+                "title": "Sweeping Day"
+              },
+              "vignette": {
+                "description": "Photo mode's vignette, 0 to 1.",
+                "title": "Vignette",
+                "type": "number"
+              },
+              "walking": {
+                "description": "Walk mode is on.",
+                "title": "Walking",
+                "type": "boolean"
+              },
+              "weather": {
+                "description": "'clear', 'partly_cloudy', 'overcast', 'rain', 'snow' or 'today'.",
+                "title": "Weather",
+                "type": "string"
+              },
+              "wildlife": {
+                "description": "Butterflies, fireflies and falling leaves show.",
+                "title": "Wildlife",
+                "type": "boolean"
+              },
+              "years_ahead": {
+                "description": "Whole years the plan date is ahead of start_date.",
+                "title": "Years Ahead",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "mode",
+              "garden_plan_tab_showing",
+              "engine_state",
+              "picture_ready",
+              "blocker",
+              "blocker_sentence",
+              "walking",
+              "eye_height_cm",
+              "ground_overlay",
+              "sun_path",
+              "sweeping_day",
+              "cutaway",
+              "plan_date",
+              "start_date",
+              "years_ahead",
+              "weather",
+              "wildlife",
+              "photo_mode",
+              "exposure_ev",
+              "vignette",
+              "grade",
+              "blur",
+              "recording",
+              "recording_to_file",
+              "frames_done",
+              "frames_total",
+              "last_recording"
+            ],
+            "title": "ThreeDState",
             "type": "object"
           }
         },
@@ -28122,6 +29085,225 @@
         },
         {
           "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Start recording a camera tour of the 3D view to a video or PNG frames.\n\n            RETURNS AT ONCE with 'started': the recording runs in the background, from\n            seconds to many minutes. Poll get_3d_state: frames_done / frames_total show the\n            progress, and recording false with last_recording says how it ended\n            (cancel_3d_recording stops it). While it runs the plan's date and the camera\n            are driven by the recording and every other 3D tool is refused.\n\n            motion 'orbit' circles a point on the ground: give ONE key whose eye is where\n            the camera starts and whose target is the point circled (its height 0); turns\n            and clockwise shape it. With no keys it orbits what the owner's view looks at.\n            motion 'path' flies a smooth path through two or more keys in order (closed\n            returns to the first). motion 'held' keeps one camera still (one key, or the\n            owner's view). Positions are scene centimetres: east, north (+y), height.\n\n            An mp4 file_path gets the .mp4 suffix and replaces an existing file; for\n            'png' it is a FOLDER (created, and refused when it already holds another\n            tour's frames). A relative path is taken next to the open plan. Not an undo\n            step. The video is rendered at the plan's date, time and weather as they are.\n\n            Fails with the blocker's sentence (not_open, warming_up, unavailable, memory)\n            when the 3D view cannot render now, if a recording already runs, if a value is\n            outside its limits (duration_s 1 to 600, turns 0.25 to 4, fps and size as\n            listed), if the keys do not fit the motion, if an orbit's target is not on the\n            ground, or if the file or folder cannot be written (no MP4 encoder: use 'png').\n\n            Args:\n                file_path: Optional output path or folder; omit for a default name next to\n                    the plan.\n                format: 'mp4' (video) or 'png' (a numbered frame per picture).\n                motion: 'orbit', 'path' or 'held'.\n                keys: Camera keys, each {eye: [e, n, h], target: [e, n, h], fov_deg}.\n                duration_s: Length in seconds, 1 to 600. Default: 30 s per turn for an\n                    orbit, 12 s otherwise.\n                fps: Frames per second.\n                size: Picture size in pixels.\n                turns: Orbit turns, 0.25 to 4 (orbit only).\n                clockwise: Orbit direction (orbit only).\n                closed: A path returns to its first key (path only).\n            ",
+          "inputSchema": {
+            "$defs": {
+              "TourCameraKey": {
+                "description": "One camera placement of a tour (``record_3d_tour``'s ``keys``).",
+                "properties": {
+                  "eye": {
+                    "description": "Where the camera stands: [east, north, height] in scene centimetres (north is +y, height is above the ground).",
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "title": "Eye",
+                    "type": "array"
+                  },
+                  "fov_deg": {
+                    "default": 40.0,
+                    "description": "Vertical field of view in degrees, 5 to 120.",
+                    "title": "Fov Deg",
+                    "type": "number"
+                  },
+                  "target": {
+                    "description": "The point looked at: [east, north, height], scene centimetres. For motion 'orbit' the height must be 0 (the orbit circles a point on the ground).",
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "title": "Target",
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "eye",
+                  "target"
+                ],
+                "title": "TourCameraKey",
+                "type": "object"
+              }
+            },
+            "properties": {
+              "clockwise": {
+                "default": true,
+                "title": "Clockwise",
+                "type": "boolean"
+              },
+              "closed": {
+                "default": false,
+                "title": "Closed",
+                "type": "boolean"
+              },
+              "duration_s": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Duration S"
+              },
+              "file_path": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "File Path"
+              },
+              "format": {
+                "default": "mp4",
+                "enum": [
+                  "mp4",
+                  "png"
+                ],
+                "title": "Format",
+                "type": "string"
+              },
+              "fps": {
+                "default": 30,
+                "enum": [
+                  24,
+                  25,
+                  30,
+                  50,
+                  60
+                ],
+                "title": "Fps",
+                "type": "integer"
+              },
+              "keys": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "$ref": "#/$defs/TourCameraKey"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Keys"
+              },
+              "motion": {
+                "default": "orbit",
+                "enum": [
+                  "orbit",
+                  "path",
+                  "held"
+                ],
+                "title": "Motion",
+                "type": "string"
+              },
+              "size": {
+                "default": "1920x1080",
+                "enum": [
+                  "1280x720",
+                  "1920x1080",
+                  "2560x1440",
+                  "3840x2160"
+                ],
+                "title": "Size",
+                "type": "string"
+              },
+              "turns": {
+                "default": 1.0,
+                "title": "Turns",
+                "type": "number"
+              }
+            },
+            "title": "record_3d_tourArguments",
+            "type": "object"
+          },
+          "name": "record_3d_tour",
+          "outputSchema": {
+            "description": "Result of ``record_3d_tour``: the recording has STARTED, it is not finished.",
+            "properties": {
+              "action": {
+                "const": "record_3d_tour",
+                "description": "The tool that ran.",
+                "title": "Action",
+                "type": "string"
+              },
+              "duration_s": {
+                "description": "The tour's length in seconds.",
+                "title": "Duration S",
+                "type": "number"
+              },
+              "file_path": {
+                "description": "The video file, or the folder of the PNG frames.",
+                "title": "File Path",
+                "type": "string"
+              },
+              "format": {
+                "description": "The output format.",
+                "enum": [
+                  "mp4",
+                  "png"
+                ],
+                "title": "Format",
+                "type": "string"
+              },
+              "fps": {
+                "description": "Frames per second.",
+                "title": "Fps",
+                "type": "integer"
+              },
+              "frames": {
+                "description": "Frames the recording will render.",
+                "title": "Frames",
+                "type": "integer"
+              },
+              "motion": {
+                "description": "The camera motion.",
+                "title": "Motion",
+                "type": "string"
+              },
+              "size": {
+                "description": "Picture size in pixels, like '1920x1080'.",
+                "title": "Size",
+                "type": "string"
+              },
+              "started": {
+                "description": "Always true: the recording runs in the background.",
+                "title": "Started",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "action",
+              "started",
+              "format",
+              "file_path",
+              "motion",
+              "frames",
+              "duration_s",
+              "fps",
+              "size"
+            ],
+            "title": "TourStarted",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
             "destructiveHint": false,
             "idempotentHint": false,
             "openWorldHint": false,
@@ -29699,6 +30881,345 @@
             "openWorldHint": false,
             "readOnlyHint": false
           },
+          "description": "Frame the whole plan again in the 3D view, as View > Workspace > Reset 3D View.\n\n            The camera glides to the view that shows the whole garden; walk mode, if on,\n            is left. Not an undo step.\n\n            Fails with the blocker's sentence (not_open, warming_up, unavailable) when the\n            3D view is not running and showing: open it with set_workspace_mode first and\n            wait for get_3d_state's picture_ready. Fails while a camera tour is recorded.\n            ",
+          "inputSchema": {
+            "properties": {},
+            "title": "reset_3d_viewArguments",
+            "type": "object"
+          },
+          "name": "reset_3d_view",
+          "outputSchema": {
+            "description": "Result of the 3D control tools (everything but the photo and the tour).\n\nEach tool fills what it reports and leaves the rest null; ``get_3d_state`` reports\neverything.",
+            "properties": {
+              "action": {
+                "description": "The tool that ran.",
+                "enum": [
+                  "set_workspace_mode",
+                  "reset_3d_view",
+                  "set_3d_walk",
+                  "set_3d_analysis",
+                  "set_3d_years_ahead",
+                  "set_3d_weather",
+                  "set_3d_photo_mode",
+                  "cancel_3d_recording"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "blur": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo blur, 0 to 1.",
+                "title": "Blur"
+              },
+              "cancelling": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The recording is stopping; get_3d_state says when it has.",
+                "title": "Cancelling"
+              },
+              "cutaway": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Roofs are hidden.",
+                "title": "Cutaway"
+              },
+              "engine_state": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The 3D view's state right after: poll get_3d_state until it is 'running' and picture_ready is true before using the other 3D tools.",
+                "title": "Engine State"
+              },
+              "exposure_ev": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo exposure, stops.",
+                "title": "Exposure Ev"
+              },
+              "eye_height_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Walking eye height now.",
+                "title": "Eye Height Cm"
+              },
+              "focus_set": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo mode has a focused point.",
+                "title": "Focus Set"
+              },
+              "garden_plan_tab_switched": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Another tab was in front and the Garden Plan tab was brought up.",
+                "title": "Garden Plan Tab Switched"
+              },
+              "grade": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo colour grade.",
+                "title": "Grade"
+              },
+              "ground_overlay": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The ground overlay now.",
+                "title": "Ground Overlay"
+              },
+              "mode": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The workspace mode now.",
+                "title": "Mode"
+              },
+              "mode_changed": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The mode was changed.",
+                "title": "Mode Changed"
+              },
+              "photo_mode": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo mode is on.",
+                "title": "Photo Mode"
+              },
+              "picture_ready": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "A picture can be taken now.",
+                "title": "Picture Ready"
+              },
+              "plan_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The plan date now, ISO.",
+                "title": "Plan Date"
+              },
+              "start_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The date before the jump, or null.",
+                "title": "Start Date"
+              },
+              "sun_path": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The sun path is shown.",
+                "title": "Sun Path"
+              },
+              "sweeping_day": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "A day sweep is playing.",
+                "title": "Sweeping Day"
+              },
+              "vignette": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo vignette, 0 to 1.",
+                "title": "Vignette"
+              },
+              "walking": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Walk mode is on.",
+                "title": "Walking"
+              },
+              "weather": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The weather now.",
+                "title": "Weather"
+              },
+              "wildlife": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Wildlife shows.",
+                "title": "Wildlife"
+              },
+              "years_ahead": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Whole years ahead of the start date.",
+                "title": "Years Ahead"
+              }
+            },
+            "required": [
+              "action"
+            ],
+            "title": "ThreeDChange",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
           "description": "Remove a propagation step's date override, so its calculated dates apply.\n\n            The reverse of set_propagation_dates, like the Reset button of the\n            planting calendar's date editor.\n\n            Fails, leaving the plan and the undo stack untouched, when step_id is not a\n            propagation step, no plant of the plan has propagation data for\n            species_key, or the step has no override (nothing to reset).\n\n            ONE call is ONE undo step: a single Ctrl+Z puts the override back. This is\n            a write tool and requires the Agent API token.\n\n            Args:\n                species_key: The species' key, as in set_propagation_dates.\n                step_id: indoor_sow, germination, prick_out, harden_off or transplant.\n            ",
           "inputSchema": {
             "properties": {
@@ -30446,6 +31967,97 @@
               "undo_description"
             ],
             "title": "WriteResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Save a picture of the 3D view to a file, as photo mode's Save Photo.\n\n            The picture is the owner's current view at the plan's date and time, in the\n            view's weather, developed with photo mode's settings while photo mode is on\n            (set_3d_photo_mode). It never moves the camera. An existing file at the path\n            is replaced. Not an undo step: it writes a file. A 4K picture needs graphics\n            memory: if there is not enough it is saved smaller and size_saved says so.\n            Unlike render_3d_view this needs the owner's own 3D view open and showing.\n\n            Fails with the blocker's sentence (not_open, warming_up, recording,\n            unavailable, memory, device_lost) when no picture can be taken, if size is\n            unknown, or if the folder of file_path does not exist.\n\n            Args:\n                file_path: Optional destination; .png, .jpg or .jpeg (else .png), a\n                    relative path is taken next to the open plan. Omit for a default name\n                    there (or in the Documents folder).\n                size: '4k' (3840x2160, default), '1440p', '1080p' or 'window' (the size\n                    of the 3D pane in device pixels).\n            ",
+          "inputSchema": {
+            "properties": {
+              "file_path": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "File Path"
+              },
+              "size": {
+                "default": "4k",
+                "enum": [
+                  "window",
+                  "1080p",
+                  "1440p",
+                  "4k"
+                ],
+                "title": "Size",
+                "type": "string"
+              }
+            },
+            "title": "save_3d_photoArguments",
+            "type": "object"
+          },
+          "name": "save_3d_photo",
+          "outputSchema": {
+            "description": "Result of ``save_3d_photo``.",
+            "properties": {
+              "action": {
+                "const": "save_3d_photo",
+                "description": "The tool that ran.",
+                "title": "Action",
+                "type": "string"
+              },
+              "file_path": {
+                "description": "Where the picture was written (absolute).",
+                "title": "File Path",
+                "type": "string"
+              },
+              "height_px": {
+                "description": "Its height in pixels.",
+                "title": "Height Px",
+                "type": "integer"
+              },
+              "photo_mode": {
+                "description": "The picture was developed with photo mode's settings.",
+                "title": "Photo Mode",
+                "type": "boolean"
+              },
+              "size_asked": {
+                "description": "The size key asked for.",
+                "title": "Size Asked",
+                "type": "string"
+              },
+              "size_saved": {
+                "description": "The size key written. A smaller one than asked means the graphics memory could not hold the asked size.",
+                "title": "Size Saved",
+                "type": "string"
+              },
+              "width_px": {
+                "description": "The saved picture's width in pixels.",
+                "title": "Width Px",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "action",
+              "file_path",
+              "width_px",
+              "height_px",
+              "size_asked",
+              "size_saved",
+              "photo_mode"
+            ],
+            "title": "PhotoSaved",
             "type": "object"
           }
         },
@@ -32251,6 +33863,1886 @@
               "results"
             ],
             "title": "OnlinePlantSearchResult",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Switch the 3D view's analysis layers, as the pane's Analyze menu.\n\n            Give any of the four; the others stay as they are. ground_overlay lays the\n            plan's 2D shadows or its hours-of-sun map on the 3D ground. sun_path shows the\n            sun's paths and a compass. cutaway takes the roofs off. sweep_day plays the\n            plan date from sunrise to sunset: it lays the hours-of-sun map on the ground\n            and MOVES THE PLAN'S TIME OF DAY (the sun clock) while it plays, putting it\n            back when it ends or is switched off. Not an undo step.\n\n            Fails if nothing is given, if a value is unknown, if sweep_day is asked\n            together with ground_overlay 'none' or 'shadows' (a sweep always shows the\n            hours of sun), if there is no daylight to sweep or the garden has no location,\n            if every switch is already as asked, if the 3D view is not running and showing\n            (the blocker's sentence), or while a camera tour is recorded.\n\n            Args:\n                ground_overlay: 'none', 'shadows' or 'sun_hours'.\n                sun_path: True to show the sun path and compass, False to hide them.\n                sweep_day: True to start the day sweep, False to stop it.\n                cutaway: True to hide the roofs, False to show them.\n            ",
+          "inputSchema": {
+            "properties": {
+              "cutaway": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Cutaway"
+              },
+              "ground_overlay": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "none",
+                      "shadows",
+                      "sun_hours"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Ground Overlay"
+              },
+              "sun_path": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Sun Path"
+              },
+              "sweep_day": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Sweep Day"
+              }
+            },
+            "title": "set_3d_analysisArguments",
+            "type": "object"
+          },
+          "name": "set_3d_analysis",
+          "outputSchema": {
+            "description": "Result of the 3D control tools (everything but the photo and the tour).\n\nEach tool fills what it reports and leaves the rest null; ``get_3d_state`` reports\neverything.",
+            "properties": {
+              "action": {
+                "description": "The tool that ran.",
+                "enum": [
+                  "set_workspace_mode",
+                  "reset_3d_view",
+                  "set_3d_walk",
+                  "set_3d_analysis",
+                  "set_3d_years_ahead",
+                  "set_3d_weather",
+                  "set_3d_photo_mode",
+                  "cancel_3d_recording"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "blur": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo blur, 0 to 1.",
+                "title": "Blur"
+              },
+              "cancelling": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The recording is stopping; get_3d_state says when it has.",
+                "title": "Cancelling"
+              },
+              "cutaway": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Roofs are hidden.",
+                "title": "Cutaway"
+              },
+              "engine_state": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The 3D view's state right after: poll get_3d_state until it is 'running' and picture_ready is true before using the other 3D tools.",
+                "title": "Engine State"
+              },
+              "exposure_ev": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo exposure, stops.",
+                "title": "Exposure Ev"
+              },
+              "eye_height_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Walking eye height now.",
+                "title": "Eye Height Cm"
+              },
+              "focus_set": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo mode has a focused point.",
+                "title": "Focus Set"
+              },
+              "garden_plan_tab_switched": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Another tab was in front and the Garden Plan tab was brought up.",
+                "title": "Garden Plan Tab Switched"
+              },
+              "grade": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo colour grade.",
+                "title": "Grade"
+              },
+              "ground_overlay": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The ground overlay now.",
+                "title": "Ground Overlay"
+              },
+              "mode": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The workspace mode now.",
+                "title": "Mode"
+              },
+              "mode_changed": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The mode was changed.",
+                "title": "Mode Changed"
+              },
+              "photo_mode": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo mode is on.",
+                "title": "Photo Mode"
+              },
+              "picture_ready": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "A picture can be taken now.",
+                "title": "Picture Ready"
+              },
+              "plan_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The plan date now, ISO.",
+                "title": "Plan Date"
+              },
+              "start_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The date before the jump, or null.",
+                "title": "Start Date"
+              },
+              "sun_path": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The sun path is shown.",
+                "title": "Sun Path"
+              },
+              "sweeping_day": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "A day sweep is playing.",
+                "title": "Sweeping Day"
+              },
+              "vignette": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo vignette, 0 to 1.",
+                "title": "Vignette"
+              },
+              "walking": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Walk mode is on.",
+                "title": "Walking"
+              },
+              "weather": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The weather now.",
+                "title": "Weather"
+              },
+              "wildlife": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Wildlife shows.",
+                "title": "Wildlife"
+              },
+              "years_ahead": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Whole years ahead of the start date.",
+                "title": "Years Ahead"
+              }
+            },
+            "required": [
+              "action"
+            ],
+            "title": "ThreeDChange",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Turn photo mode on or off and set how its pictures are developed.\n\n            Photo mode changes how a picture is developed, never what stands in the\n            garden. The settings given are kept (also with photo mode off, for next time);\n            the others stay. A blur above 0 focuses on what the camera looks at (the\n            owner can click the view to choose the point). save_3d_photo develops its\n            picture with these settings while photo mode is on. Not an undo step.\n\n            Fails if the 3D view is not running and showing (the blocker's sentence), if a\n            value is out of range or the grade unknown, or while a camera tour is\n            recorded.\n\n            Args:\n                on: True for photo mode, False to leave it.\n                exposure_ev: Brightness in stops, -2 to 1.5 (0 is as the view).\n                vignette: Darkened corners, 0 to 1.\n                grade: Colour grade: 'none', 'golden', 'crisp', 'cool', 'film' or 'mono'.\n                blur: Out-of-focus background, 0 to 1.\n            ",
+          "inputSchema": {
+            "properties": {
+              "blur": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Blur"
+              },
+              "exposure_ev": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Exposure Ev"
+              },
+              "grade": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "none",
+                      "golden",
+                      "crisp",
+                      "cool",
+                      "film",
+                      "mono"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Grade"
+              },
+              "on": {
+                "title": "On",
+                "type": "boolean"
+              },
+              "vignette": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Vignette"
+              }
+            },
+            "required": [
+              "on"
+            ],
+            "title": "set_3d_photo_modeArguments",
+            "type": "object"
+          },
+          "name": "set_3d_photo_mode",
+          "outputSchema": {
+            "description": "Result of the 3D control tools (everything but the photo and the tour).\n\nEach tool fills what it reports and leaves the rest null; ``get_3d_state`` reports\neverything.",
+            "properties": {
+              "action": {
+                "description": "The tool that ran.",
+                "enum": [
+                  "set_workspace_mode",
+                  "reset_3d_view",
+                  "set_3d_walk",
+                  "set_3d_analysis",
+                  "set_3d_years_ahead",
+                  "set_3d_weather",
+                  "set_3d_photo_mode",
+                  "cancel_3d_recording"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "blur": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo blur, 0 to 1.",
+                "title": "Blur"
+              },
+              "cancelling": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The recording is stopping; get_3d_state says when it has.",
+                "title": "Cancelling"
+              },
+              "cutaway": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Roofs are hidden.",
+                "title": "Cutaway"
+              },
+              "engine_state": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The 3D view's state right after: poll get_3d_state until it is 'running' and picture_ready is true before using the other 3D tools.",
+                "title": "Engine State"
+              },
+              "exposure_ev": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo exposure, stops.",
+                "title": "Exposure Ev"
+              },
+              "eye_height_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Walking eye height now.",
+                "title": "Eye Height Cm"
+              },
+              "focus_set": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo mode has a focused point.",
+                "title": "Focus Set"
+              },
+              "garden_plan_tab_switched": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Another tab was in front and the Garden Plan tab was brought up.",
+                "title": "Garden Plan Tab Switched"
+              },
+              "grade": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo colour grade.",
+                "title": "Grade"
+              },
+              "ground_overlay": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The ground overlay now.",
+                "title": "Ground Overlay"
+              },
+              "mode": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The workspace mode now.",
+                "title": "Mode"
+              },
+              "mode_changed": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The mode was changed.",
+                "title": "Mode Changed"
+              },
+              "photo_mode": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo mode is on.",
+                "title": "Photo Mode"
+              },
+              "picture_ready": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "A picture can be taken now.",
+                "title": "Picture Ready"
+              },
+              "plan_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The plan date now, ISO.",
+                "title": "Plan Date"
+              },
+              "start_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The date before the jump, or null.",
+                "title": "Start Date"
+              },
+              "sun_path": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The sun path is shown.",
+                "title": "Sun Path"
+              },
+              "sweeping_day": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "A day sweep is playing.",
+                "title": "Sweeping Day"
+              },
+              "vignette": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo vignette, 0 to 1.",
+                "title": "Vignette"
+              },
+              "walking": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Walk mode is on.",
+                "title": "Walking"
+              },
+              "weather": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The weather now.",
+                "title": "Weather"
+              },
+              "wildlife": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Wildlife shows.",
+                "title": "Wildlife"
+              },
+              "years_ahead": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Whole years ahead of the start date.",
+                "title": "Years Ahead"
+              }
+            },
+            "required": [
+              "action"
+            ],
+            "title": "ThreeDChange",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Walk through the garden at eye height in the 3D view, or stop walking.\n\n            Walk mode puts the camera on the ground where the orbit camera looks. The eye\n            height is the adult's 165 cm, a smaller adult's 150 cm or a child's 110 cm;\n            giving it changes the height for this and the next walk. Not an undo step.\n\n            Fails if the 3D view is not running and showing (the blocker's sentence), if\n            there is no free ground to stand on, if the eye height is not one of the three,\n            if nothing would change, or while a camera tour is recorded.\n\n            Args:\n                on: True to start walking, False to stop.\n                eye_height_cm: Optional: 165, 150 or 110.\n            ",
+          "inputSchema": {
+            "properties": {
+              "eye_height_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Eye Height Cm"
+              },
+              "on": {
+                "title": "On",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "on"
+            ],
+            "title": "set_3d_walkArguments",
+            "type": "object"
+          },
+          "name": "set_3d_walk",
+          "outputSchema": {
+            "description": "Result of the 3D control tools (everything but the photo and the tour).\n\nEach tool fills what it reports and leaves the rest null; ``get_3d_state`` reports\neverything.",
+            "properties": {
+              "action": {
+                "description": "The tool that ran.",
+                "enum": [
+                  "set_workspace_mode",
+                  "reset_3d_view",
+                  "set_3d_walk",
+                  "set_3d_analysis",
+                  "set_3d_years_ahead",
+                  "set_3d_weather",
+                  "set_3d_photo_mode",
+                  "cancel_3d_recording"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "blur": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo blur, 0 to 1.",
+                "title": "Blur"
+              },
+              "cancelling": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The recording is stopping; get_3d_state says when it has.",
+                "title": "Cancelling"
+              },
+              "cutaway": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Roofs are hidden.",
+                "title": "Cutaway"
+              },
+              "engine_state": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The 3D view's state right after: poll get_3d_state until it is 'running' and picture_ready is true before using the other 3D tools.",
+                "title": "Engine State"
+              },
+              "exposure_ev": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo exposure, stops.",
+                "title": "Exposure Ev"
+              },
+              "eye_height_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Walking eye height now.",
+                "title": "Eye Height Cm"
+              },
+              "focus_set": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo mode has a focused point.",
+                "title": "Focus Set"
+              },
+              "garden_plan_tab_switched": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Another tab was in front and the Garden Plan tab was brought up.",
+                "title": "Garden Plan Tab Switched"
+              },
+              "grade": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo colour grade.",
+                "title": "Grade"
+              },
+              "ground_overlay": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The ground overlay now.",
+                "title": "Ground Overlay"
+              },
+              "mode": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The workspace mode now.",
+                "title": "Mode"
+              },
+              "mode_changed": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The mode was changed.",
+                "title": "Mode Changed"
+              },
+              "photo_mode": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo mode is on.",
+                "title": "Photo Mode"
+              },
+              "picture_ready": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "A picture can be taken now.",
+                "title": "Picture Ready"
+              },
+              "plan_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The plan date now, ISO.",
+                "title": "Plan Date"
+              },
+              "start_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The date before the jump, or null.",
+                "title": "Start Date"
+              },
+              "sun_path": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The sun path is shown.",
+                "title": "Sun Path"
+              },
+              "sweeping_day": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "A day sweep is playing.",
+                "title": "Sweeping Day"
+              },
+              "vignette": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo vignette, 0 to 1.",
+                "title": "Vignette"
+              },
+              "walking": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Walk mode is on.",
+                "title": "Walking"
+              },
+              "weather": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The weather now.",
+                "title": "Weather"
+              },
+              "wildlife": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Wildlife shows.",
+                "title": "Wildlife"
+              },
+              "years_ahead": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Whole years ahead of the start date.",
+                "title": "Years Ahead"
+              }
+            },
+            "required": [
+              "action"
+            ],
+            "title": "ThreeDChange",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Choose the 3D view's weather and whether wildlife shows, as the Weather menu.\n\n            'today' follows the forecast while the plan date is today and is a clear sky\n            on any other date. A concrete weather is also kept with the plan (as the menu\n            always did: the plan counts as changed and the weather is saved with it); it is\n            not an undo step. wildlife switches butterflies, fireflies and falling leaves.\n            It needs no running 3D view: the choice is stored and applied when it runs.\n\n            Fails if neither is given, if weather is unknown, if both are already as asked,\n            or while a camera tour is recorded.\n\n            Args:\n                weather: 'clear', 'partly_cloudy', 'overcast', 'rain', 'snow' or 'today'.\n                wildlife: True to show wildlife and falling leaves, False to hide them.\n            ",
+          "inputSchema": {
+            "properties": {
+              "weather": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "clear",
+                      "partly_cloudy",
+                      "overcast",
+                      "rain",
+                      "snow",
+                      "today"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Weather"
+              },
+              "wildlife": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Wildlife"
+              }
+            },
+            "title": "set_3d_weatherArguments",
+            "type": "object"
+          },
+          "name": "set_3d_weather",
+          "outputSchema": {
+            "description": "Result of the 3D control tools (everything but the photo and the tour).\n\nEach tool fills what it reports and leaves the rest null; ``get_3d_state`` reports\neverything.",
+            "properties": {
+              "action": {
+                "description": "The tool that ran.",
+                "enum": [
+                  "set_workspace_mode",
+                  "reset_3d_view",
+                  "set_3d_walk",
+                  "set_3d_analysis",
+                  "set_3d_years_ahead",
+                  "set_3d_weather",
+                  "set_3d_photo_mode",
+                  "cancel_3d_recording"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "blur": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo blur, 0 to 1.",
+                "title": "Blur"
+              },
+              "cancelling": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The recording is stopping; get_3d_state says when it has.",
+                "title": "Cancelling"
+              },
+              "cutaway": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Roofs are hidden.",
+                "title": "Cutaway"
+              },
+              "engine_state": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The 3D view's state right after: poll get_3d_state until it is 'running' and picture_ready is true before using the other 3D tools.",
+                "title": "Engine State"
+              },
+              "exposure_ev": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo exposure, stops.",
+                "title": "Exposure Ev"
+              },
+              "eye_height_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Walking eye height now.",
+                "title": "Eye Height Cm"
+              },
+              "focus_set": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo mode has a focused point.",
+                "title": "Focus Set"
+              },
+              "garden_plan_tab_switched": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Another tab was in front and the Garden Plan tab was brought up.",
+                "title": "Garden Plan Tab Switched"
+              },
+              "grade": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo colour grade.",
+                "title": "Grade"
+              },
+              "ground_overlay": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The ground overlay now.",
+                "title": "Ground Overlay"
+              },
+              "mode": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The workspace mode now.",
+                "title": "Mode"
+              },
+              "mode_changed": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The mode was changed.",
+                "title": "Mode Changed"
+              },
+              "photo_mode": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo mode is on.",
+                "title": "Photo Mode"
+              },
+              "picture_ready": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "A picture can be taken now.",
+                "title": "Picture Ready"
+              },
+              "plan_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The plan date now, ISO.",
+                "title": "Plan Date"
+              },
+              "start_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The date before the jump, or null.",
+                "title": "Start Date"
+              },
+              "sun_path": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The sun path is shown.",
+                "title": "Sun Path"
+              },
+              "sweeping_day": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "A day sweep is playing.",
+                "title": "Sweeping Day"
+              },
+              "vignette": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo vignette, 0 to 1.",
+                "title": "Vignette"
+              },
+              "walking": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Walk mode is on.",
+                "title": "Walking"
+              },
+              "weather": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The weather now.",
+                "title": "Weather"
+              },
+              "wildlife": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Wildlife shows.",
+                "title": "Wildlife"
+              },
+              "years_ahead": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Whole years ahead of the start date.",
+                "title": "Years Ahead"
+              }
+            },
+            "required": [
+              "action"
+            ],
+            "title": "ThreeDChange",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Look 1, 3 or 10 years ahead in the 3D view, or go back to the start date.\n\n            THIS MOVES THE APP'S SUN CLOCK DATE: the plan date everywhere (the planting\n            calendar, the sun study, other views) becomes the date that many years later,\n            and plants grow to that age. Each call adds to the CURRENT plan date, so\n            years=1 twice is two years ahead; years=0 returns to the date before the first\n            jump. The view may show a before and after comparison. Not an undo step: use\n            years=0, or set the plan date.\n\n            Fails if years is not 0, 1, 3 or 10, if years is 0 and the date has not been\n            moved by a jump, if the date is already at the clock's latest, if the 3D view\n            is not running and showing (the blocker's sentence), or while a camera tour is\n            recorded.\n\n            Args:\n                years: 1, 3 or 10 to jump ahead; 0 to return to the start date.\n            ",
+          "inputSchema": {
+            "properties": {
+              "years": {
+                "enum": [
+                  0,
+                  1,
+                  3,
+                  10
+                ],
+                "title": "Years",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "years"
+            ],
+            "title": "set_3d_years_aheadArguments",
+            "type": "object"
+          },
+          "name": "set_3d_years_ahead",
+          "outputSchema": {
+            "description": "Result of the 3D control tools (everything but the photo and the tour).\n\nEach tool fills what it reports and leaves the rest null; ``get_3d_state`` reports\neverything.",
+            "properties": {
+              "action": {
+                "description": "The tool that ran.",
+                "enum": [
+                  "set_workspace_mode",
+                  "reset_3d_view",
+                  "set_3d_walk",
+                  "set_3d_analysis",
+                  "set_3d_years_ahead",
+                  "set_3d_weather",
+                  "set_3d_photo_mode",
+                  "cancel_3d_recording"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "blur": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo blur, 0 to 1.",
+                "title": "Blur"
+              },
+              "cancelling": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The recording is stopping; get_3d_state says when it has.",
+                "title": "Cancelling"
+              },
+              "cutaway": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Roofs are hidden.",
+                "title": "Cutaway"
+              },
+              "engine_state": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The 3D view's state right after: poll get_3d_state until it is 'running' and picture_ready is true before using the other 3D tools.",
+                "title": "Engine State"
+              },
+              "exposure_ev": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo exposure, stops.",
+                "title": "Exposure Ev"
+              },
+              "eye_height_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Walking eye height now.",
+                "title": "Eye Height Cm"
+              },
+              "focus_set": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo mode has a focused point.",
+                "title": "Focus Set"
+              },
+              "garden_plan_tab_switched": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Another tab was in front and the Garden Plan tab was brought up.",
+                "title": "Garden Plan Tab Switched"
+              },
+              "grade": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo colour grade.",
+                "title": "Grade"
+              },
+              "ground_overlay": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The ground overlay now.",
+                "title": "Ground Overlay"
+              },
+              "mode": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The workspace mode now.",
+                "title": "Mode"
+              },
+              "mode_changed": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The mode was changed.",
+                "title": "Mode Changed"
+              },
+              "photo_mode": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo mode is on.",
+                "title": "Photo Mode"
+              },
+              "picture_ready": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "A picture can be taken now.",
+                "title": "Picture Ready"
+              },
+              "plan_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The plan date now, ISO.",
+                "title": "Plan Date"
+              },
+              "start_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The date before the jump, or null.",
+                "title": "Start Date"
+              },
+              "sun_path": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The sun path is shown.",
+                "title": "Sun Path"
+              },
+              "sweeping_day": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "A day sweep is playing.",
+                "title": "Sweeping Day"
+              },
+              "vignette": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo vignette, 0 to 1.",
+                "title": "Vignette"
+              },
+              "walking": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Walk mode is on.",
+                "title": "Walking"
+              },
+              "weather": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The weather now.",
+                "title": "Weather"
+              },
+              "wildlife": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Wildlife shows.",
+                "title": "Wildlife"
+              },
+              "years_ahead": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Whole years ahead of the start date.",
+                "title": "Years Ahead"
+              }
+            },
+            "required": [
+              "action"
+            ],
+            "title": "ThreeDChange",
             "type": "object"
           }
         },
@@ -37367,6 +40859,358 @@
         },
         {
           "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": false
+          },
+          "description": "Switch the workspace between plan, 3D and split view, as View > Workspace.\n\n            Also brings the Garden Plan tab to the front (the 3D view lives in it), as the\n            menu does: with another tab in front every picture is refused as not_open. The\n            3D engine starts the first time 3d or split is chosen and takes a few seconds:\n            the result reports engine_state, and you must poll get_3d_state until it is\n            'running' and picture_ready is true before using the other 3D tools. Not an\n            undo step: it changes what is shown, not the plan.\n\n            Fails if mode is unknown, if the workspace is already in that mode with the\n            Garden Plan tab in front (nothing to change), or while a camera tour is being\n            recorded (wait, or cancel_3d_recording).\n\n            Args:\n                mode: 'plan' (the plan only), '3d' (the 3D view only) or 'split' (both).\n            ",
+          "inputSchema": {
+            "properties": {
+              "mode": {
+                "enum": [
+                  "plan",
+                  "3d",
+                  "split"
+                ],
+                "title": "Mode",
+                "type": "string"
+              }
+            },
+            "required": [
+              "mode"
+            ],
+            "title": "set_workspace_modeArguments",
+            "type": "object"
+          },
+          "name": "set_workspace_mode",
+          "outputSchema": {
+            "description": "Result of the 3D control tools (everything but the photo and the tour).\n\nEach tool fills what it reports and leaves the rest null; ``get_3d_state`` reports\neverything.",
+            "properties": {
+              "action": {
+                "description": "The tool that ran.",
+                "enum": [
+                  "set_workspace_mode",
+                  "reset_3d_view",
+                  "set_3d_walk",
+                  "set_3d_analysis",
+                  "set_3d_years_ahead",
+                  "set_3d_weather",
+                  "set_3d_photo_mode",
+                  "cancel_3d_recording"
+                ],
+                "title": "Action",
+                "type": "string"
+              },
+              "blur": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo blur, 0 to 1.",
+                "title": "Blur"
+              },
+              "cancelling": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The recording is stopping; get_3d_state says when it has.",
+                "title": "Cancelling"
+              },
+              "cutaway": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Roofs are hidden.",
+                "title": "Cutaway"
+              },
+              "engine_state": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The 3D view's state right after: poll get_3d_state until it is 'running' and picture_ready is true before using the other 3D tools.",
+                "title": "Engine State"
+              },
+              "exposure_ev": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo exposure, stops.",
+                "title": "Exposure Ev"
+              },
+              "eye_height_cm": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Walking eye height now.",
+                "title": "Eye Height Cm"
+              },
+              "focus_set": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo mode has a focused point.",
+                "title": "Focus Set"
+              },
+              "garden_plan_tab_switched": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Another tab was in front and the Garden Plan tab was brought up.",
+                "title": "Garden Plan Tab Switched"
+              },
+              "grade": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo colour grade.",
+                "title": "Grade"
+              },
+              "ground_overlay": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The ground overlay now.",
+                "title": "Ground Overlay"
+              },
+              "mode": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The workspace mode now.",
+                "title": "Mode"
+              },
+              "mode_changed": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The mode was changed.",
+                "title": "Mode Changed"
+              },
+              "photo_mode": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo mode is on.",
+                "title": "Photo Mode"
+              },
+              "picture_ready": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "A picture can be taken now.",
+                "title": "Picture Ready"
+              },
+              "plan_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The plan date now, ISO.",
+                "title": "Plan Date"
+              },
+              "start_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The date before the jump, or null.",
+                "title": "Start Date"
+              },
+              "sun_path": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The sun path is shown.",
+                "title": "Sun Path"
+              },
+              "sweeping_day": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "A day sweep is playing.",
+                "title": "Sweeping Day"
+              },
+              "vignette": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Photo vignette, 0 to 1.",
+                "title": "Vignette"
+              },
+              "walking": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Walk mode is on.",
+                "title": "Walking"
+              },
+              "weather": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The weather now.",
+                "title": "Weather"
+              },
+              "wildlife": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Wildlife shows.",
+                "title": "Wildlife"
+              },
+              "years_ahead": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "Whole years ahead of the start date.",
+                "title": "Years Ahead"
+              }
+            },
+            "required": [
+              "action"
+            ],
+            "title": "ThreeDChange",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
             "destructiveHint": false,
             "idempotentHint": true,
             "openWorldHint": false,
@@ -38831,7 +42675,8 @@
         "get_app_settings",
         "get_view_state",
         "get_selection",
-        "get_sun_clock"
+        "get_sun_clock",
+        "get_3d_state"
       ],
       "tools": [
         {
@@ -39458,6 +43303,312 @@
               "result"
             ],
             "title": "find_succession_gapsOutput",
+            "type": "object"
+          }
+        },
+        {
+          "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true
+          },
+          "description": "Read the 3D workspace: its mode, whether a picture can be taken, every switch.\n\n        Reports the mode (plan, 3d, split) and whether the Garden Plan tab is in front,\n        the 3D engine's state, whether a picture can be taken now and, if not, the\n        blocker code and its sentence (not_open, warming_up, recording, unavailable);\n        walking and the eye height; the ground overlay, sun path, day sweep and cutaway;\n        the plan date, the start date and the years ahead; the weather and wildlife; photo\n        mode and its settings; and whether a camera tour is running with its progress and,\n        once over, how the last one ended. Read-only; it never starts the 3D view, and a\n        value that needs the running engine is null until it runs.\n\n        After set_workspace_mode the engine takes seconds to start: poll this until\n        engine_state is 'running' and picture_ready is true. After record_3d_tour poll it\n        until recording is false: last_recording then says how it ended.\n        ",
+          "inputSchema": {
+            "properties": {},
+            "title": "get_3d_stateArguments",
+            "type": "object"
+          },
+          "name": "get_3d_state",
+          "outputSchema": {
+            "$defs": {
+              "LastRecording": {
+                "description": "How the last camera tour ended (``get_3d_state``).",
+                "properties": {
+                  "frames_written": {
+                    "description": "Frames rendered before it ended.",
+                    "title": "Frames Written",
+                    "type": "integer"
+                  },
+                  "outcome": {
+                    "description": "'finished': the file is complete. 'cancelled': it was stopped, and the file holds the frames done so far or was removed. 'failed': the recording stopped on an error (the reason is in the app's log); try format 'png' or another path.",
+                    "enum": [
+                      "finished",
+                      "cancelled",
+                      "failed"
+                    ],
+                    "title": "Outcome",
+                    "type": "string"
+                  },
+                  "unsettled_frames": {
+                    "description": "Frames rendered before the 3D view had caught up with their date (0 is the clean case).",
+                    "title": "Unsettled Frames",
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "outcome",
+                  "frames_written",
+                  "unsettled_frames"
+                ],
+                "title": "LastRecording",
+                "type": "object"
+              }
+            },
+            "description": "What ``get_3d_state`` reports: the 3D workspace's whole remote-controllable state.\n\nA value that needs the 3D engine is null while it is not running.",
+            "properties": {
+              "blocker": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Why no picture can be taken now: 'not_open', 'warming_up', 'recording' or 'unavailable'; null when picture_ready.",
+                "title": "Blocker"
+              },
+              "blocker_sentence": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The sentence for that blocker.",
+                "title": "Blocker Sentence"
+              },
+              "blur": {
+                "description": "Photo mode's background blur, 0 to 1.",
+                "title": "Blur",
+                "type": "number"
+              },
+              "cutaway": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Roofs are hidden (cutaway).",
+                "title": "Cutaway"
+              },
+              "engine_state": {
+                "description": "The 3D view's life: 'not_started' until the first switch to 3D or split, 'starting' while it builds, 'running' when it can be controlled.",
+                "enum": [
+                  "not_started",
+                  "starting",
+                  "running",
+                  "unavailable",
+                  "failed"
+                ],
+                "title": "Engine State",
+                "type": "string"
+              },
+              "exposure_ev": {
+                "description": "Photo mode's exposure, stops (-2 to 1.5).",
+                "title": "Exposure Ev",
+                "type": "number"
+              },
+              "eye_height_cm": {
+                "description": "Walking eye height: 165, 150 or 110.",
+                "title": "Eye Height Cm",
+                "type": "number"
+              },
+              "frames_done": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Frames rendered so far; null when idle.",
+                "title": "Frames Done"
+              },
+              "frames_total": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Frames the tour has in all; null when idle.",
+                "title": "Frames Total"
+              },
+              "garden_plan_tab_showing": {
+                "description": "False when another tab (Tasks, Calendar, ...) is in front of the Garden Plan tab: the 3D view is then not visible and pictures are refused.",
+                "title": "Garden Plan Tab Showing",
+                "type": "boolean"
+              },
+              "grade": {
+                "description": "Photo mode's colour grade; 'none' is no grade.",
+                "title": "Grade",
+                "type": "string"
+              },
+              "ground_overlay": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "none",
+                      "shadows",
+                      "sun_hours"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "What lies on the 3D ground.",
+                "title": "Ground Overlay"
+              },
+              "last_recording": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/LastRecording"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "How the last recording ended; null before one. Poll this after record_3d_tour: recording false and a last_recording means it is over."
+              },
+              "mode": {
+                "description": "The workspace mode.",
+                "enum": [
+                  "plan",
+                  "3d",
+                  "split"
+                ],
+                "title": "Mode",
+                "type": "string"
+              },
+              "photo_mode": {
+                "description": "Photo mode is on.",
+                "title": "Photo Mode",
+                "type": "boolean"
+              },
+              "picture_ready": {
+                "description": "True when a picture can be taken now (save_3d_photo, record_3d_tour, render_3d_view).",
+                "title": "Picture Ready",
+                "type": "boolean"
+              },
+              "plan_date": {
+                "description": "The plan date (the sun clock's), ISO.",
+                "title": "Plan Date",
+                "type": "string"
+              },
+              "recording": {
+                "description": "A camera tour is running (recording or previewing).",
+                "title": "Recording",
+                "type": "boolean"
+              },
+              "recording_to_file": {
+                "description": "The running tour writes a file.",
+                "title": "Recording To File",
+                "type": "boolean"
+              },
+              "start_date": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The plan date before the first years-ahead jump since the last return; null when not ahead.",
+                "title": "Start Date"
+              },
+              "sun_path": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The sun path and compass are shown.",
+                "title": "Sun Path"
+              },
+              "sweeping_day": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "A day sweep is playing.",
+                "title": "Sweeping Day"
+              },
+              "vignette": {
+                "description": "Photo mode's vignette, 0 to 1.",
+                "title": "Vignette",
+                "type": "number"
+              },
+              "walking": {
+                "description": "Walk mode is on.",
+                "title": "Walking",
+                "type": "boolean"
+              },
+              "weather": {
+                "description": "'clear', 'partly_cloudy', 'overcast', 'rain', 'snow' or 'today'.",
+                "title": "Weather",
+                "type": "string"
+              },
+              "wildlife": {
+                "description": "Butterflies, fireflies and falling leaves show.",
+                "title": "Wildlife",
+                "type": "boolean"
+              },
+              "years_ahead": {
+                "description": "Whole years the plan date is ahead of start_date.",
+                "title": "Years Ahead",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "mode",
+              "garden_plan_tab_showing",
+              "engine_state",
+              "picture_ready",
+              "blocker",
+              "blocker_sentence",
+              "walking",
+              "eye_height_cm",
+              "ground_overlay",
+              "sun_path",
+              "sweeping_day",
+              "cutaway",
+              "plan_date",
+              "start_date",
+              "years_ahead",
+              "weather",
+              "wildlife",
+              "photo_mode",
+              "exposure_ev",
+              "vignette",
+              "grade",
+              "blur",
+              "recording",
+              "recording_to_file",
+              "frames_done",
+              "frames_total",
+              "last_recording"
+            ],
+            "title": "ThreeDState",
             "type": "object"
           }
         },

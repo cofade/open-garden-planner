@@ -866,6 +866,10 @@ _OWN_TESTS: set[str] = {
     "delete_custom_plant", "save_guild_template", "add_to_guild", "remove_from_guild",
     # #824: view and setting state, repeated in tests/integration/test_agent_view_and_settings.py
     "set_app_setting", "set_view_state", "set_selection", "set_active_tool",
+    # #835: the 3D view's setters change no plan state; their repeats are run (and compared
+    # against get_3d_state and the files) in tests/integration/test_agent_3d_control.py.
+    "set_workspace_mode", "reset_3d_view", "set_3d_walk", "set_3d_analysis", "set_3d_weather",
+    "set_3d_photo_mode", "save_3d_photo", "cancel_3d_recording",
 }
 
 

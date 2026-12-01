@@ -423,6 +423,17 @@ IDEMPOTENT_WRITES = frozenset(
         "set_view_state",
         "set_selection",
         "set_active_tool",
+        # #835: the 3D view's setters leave the view as the first call left it (a repeat
+        # that changes nothing is refused); set_3d_years_ahead (moves on) and
+        # record_3d_tour (a second run) are not here
+        "set_workspace_mode",
+        "reset_3d_view",
+        "set_3d_walk",
+        "set_3d_analysis",
+        "set_3d_weather",
+        "set_3d_photo_mode",
+        "save_3d_photo",
+        "cancel_3d_recording",
     }
 )
 
@@ -434,7 +445,7 @@ def surface() -> Any:
 
 def test_every_tool_states_effect_gate_and_toolset(surface: Any) -> None:
     tools = [x for x in surface.registrations if x.kind == "tool"]
-    assert len(tools) == 198  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools, seven #819 tools, fifteen #820 tools, nine #821 tools, fifteen #833 tools, twenty-two #822 tools, eleven #823 tools, five #834 tools, nine #824 tools
+    assert len(tools) == 209  # reorder_layers (#813), five property tools (#816), ten #1043 tools, seven #817 tools, twelve #832 tools, twelve #818 tools, seven #819 tools, fifteen #820 tools, nine #821 tools, fifteen #833 tools, twenty-two #822 tools, eleven #823 tools, five #834 tools, nine #824 tools, eleven #835 tools
     for x in tools:
         assert x.effect in EFFECTS, x
         assert x.gate in GATES, x

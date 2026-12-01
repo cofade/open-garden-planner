@@ -1802,11 +1802,12 @@ class GardenPlannerApp(QMainWindow):
 
         # 3D view (US-E6; since Phase 17 L1.9 the workspace's 3D pane, ADR-060): it
         # opens no window any more — it shows the 3D view beside the plan (Split).
-        self._view3d_action = QAction(self.tr("&3D View"), self)
+        self._view3d_action = bind_action(
+            self.tr("&3D View"), op="set_workspace_mode", parent=self,
+            triggered=self._on_show_3d_view)
         self._view3d_action.setStatusTip(
             self.tr("Show the garden in 3D beside the plan, lit by the simulated sun")
         )
-        self._view3d_action.triggered.connect(self._on_show_3d_view)
         self._set_action_icon(self._view3d_action, "view3d")
         menu.addAction(self._view3d_action)
 
@@ -2607,15 +2608,10 @@ class GardenPlannerApp(QMainWindow):
         self._set_action_icon(self._workspace.capture.tour_action, "path")
         self._view_menu.insertMenu(self._preview_action, workspace_menu)
         # The workspace lives inside the Garden Plan tab, but the View menu is
-        # global (#539): its mode actions select the plan tab, so Alt+1/2/3 show
-        # the 3D view instead of switching a hidden workspace. This slot runs
-        # after the workspace's own set_mode connection (safe either way: the end
-        # state is tab 0 in the requested mode, and a first engine build that
-        # starts while hidden pauses and catches up on show by design). The
-        # lambda intentionally captures nothing — the tab switch is unconditional.
-        for _mode_action in self._workspace.mode_actions():
-            _mode_action.triggered.connect(
-                lambda _checked=False: self._tab_widget.setCurrentIndex(0))
+        # global (#539): a mode action selects the plan tab, so Alt+1/2/3 show the 3D
+        # view instead of switching a hidden workspace. Since #835 that is the
+        # operation's job (``set_workspace_mode`` switches the mode and the tab, for the
+        # menu and for the agent alike), through ``OpContext.show_plan_tab``.
 
         # ── Find & Replace panel (US-11.24) ──────────────────────────────────
         from open_garden_planner.ui.panels.find_replace_panel import FindReplacePanel
@@ -4877,11 +4873,15 @@ class GardenPlannerApp(QMainWindow):
         entry shows the 3D view from any dashboard tab instead of switching a
         hidden workspace.
         """
+        from open_garden_planner.core.operations import OperationRefused
         from open_garden_planner.ui.view3d.workspace import WorkspaceMode
 
-        self._tab_widget.setCurrentIndex(0)
-        if self._workspace.mode is WorkspaceMode.PLAN:
-            self._workspace.set_mode(WorkspaceMode.SPLIT)
+        mode = self._workspace.mode
+        target = WorkspaceMode.SPLIT if mode is WorkspaceMode.PLAN else mode
+        # the operation also brings the Garden Plan tab to the front (the agent's
+        # set_workspace_mode runs the same body, #835); a refusal: already showing
+        with contextlib.suppress(OperationRefused):
+            self._agent_host.run_operation("set_workspace_mode", mode=target.value)
 
     def _init_scale_bar_from_settings(self) -> None:
         """Initialize scale bar state from persisted settings."""

@@ -172,6 +172,22 @@ class OpContext:
             refresh()
 
     # -- app hooks (the same methods the menus run) -----------------------------
+    def plan_tab_showing(self) -> bool:
+        """Whether the Garden Plan tab (tab 0, which holds the 3D workspace) is in front.
+
+        True for a source without tabs (a workspace built on its own, a test)."""
+        tabs = getattr(self._source, "_tab_widget", None)
+        return tabs is None or bool(tabs.currentIndex() == 0)
+
+    def show_plan_tab(self) -> bool:
+        """Bring the Garden Plan tab to the front, as the View menu's workspace entries
+        do (#835). Returns whether the tab was changed; False for a source without tabs."""
+        tabs = getattr(self._source, "_tab_widget", None)
+        if tabs is None or tabs.currentIndex() == 0:
+            return False
+        tabs.setCurrentIndex(0)
+        return True
+
     def flush_pending_panel_edits(self) -> None:
         """Commit a half-typed edit in a side panel before the document changes."""
         self._source._flush_pending_panel_edits()
@@ -315,3 +331,21 @@ def library_context(widget: Any, **stores: Any) -> OpContext:
     """
     app = app_operation_context(widget) if widget is not None else None
     return OpContext(_Overlay(app._source if app is not None else None, stores))
+
+
+def workspace_context(workspace: Any, **overrides: Any) -> OpContext:
+    """The context a 3D workspace's own control runs its operation with (#835).
+
+    The app's own context when the workspace is in the app's window, so the mode switch
+    brings the Garden Plan tab to the front and an operation reads the app's clock; a
+    workspace built on its own gets a context over the workspace and ``overrides`` alone
+    (``clock=`` becomes the sim clock), whose tab hooks do nothing.
+    """
+    app = app_operation_context(workspace)
+    if app is not None:
+        return app
+    attributes: dict[str, Any] = {"_workspace": workspace}
+    if "clock" in overrides:
+        attributes["_sim_clock"] = overrides.pop("clock")
+    attributes.update(overrides)
+    return OpContext(_Overlay(None, attributes))

@@ -41,6 +41,7 @@
   "calibrate_background_image": [
     "SetBackgroundImageStateCommand"
   ],
+  "cancel_3d_recording": [],
   "chamfer_corner": [
     "ChamferCornerCommand",
     "CompoundCommand",
@@ -176,6 +177,7 @@
   "find_objects": [],
   "find_sets_for_bed": [],
   "find_succession_gaps": [],
+  "get_3d_state": [],
   "get_amendment_preferences": [],
   "get_app_settings": [],
   "get_diagnostics": [],
@@ -277,6 +279,7 @@
   "plants_in_bed": [],
   "print_plan": [],
   "recommend_amendments": [],
+  "record_3d_tour": [],
   "record_soil_test": [
     "AddSoilTestCommand"
   ],
@@ -305,6 +308,7 @@
     "ApplySpeciesCommand",
     "CompoundCommand"
   ],
+  "reset_3d_view": [],
   "reset_propagation_dates": [
     "SetPropagationOverrideCommand"
   ],
@@ -314,6 +318,7 @@
   "rotate_object": [
     "RotateItemCommand"
   ],
+  "save_3d_photo": [],
   "save_custom_plant": [],
   "save_guild_template": [],
   "save_plan": [],
@@ -321,6 +326,11 @@
   "save_seed_packet": [],
   "search_plant_catalog": [],
   "search_plants_online": [],
+  "set_3d_analysis": [],
+  "set_3d_photo_mode": [],
+  "set_3d_walk": [],
+  "set_3d_weather": [],
+  "set_3d_years_ahead": [],
   "set_active_layer": [],
   "set_active_tool": [],
   "set_amendment_preferences": [
@@ -395,6 +405,7 @@
     "MoveVertexCommand"
   ],
   "set_view_state": [],
+  "set_workspace_mode": [],
   "site_extents": [],
   "split_objects": [
     "CompoundCommand",

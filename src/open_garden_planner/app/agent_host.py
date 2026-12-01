@@ -43,6 +43,7 @@ from open_garden_planner.ui.operations import render as _render_operations  # no
 from open_garden_planner.ui.operations import selection as _selection_operations  # noqa: F401
 from open_garden_planner.ui.operations import settings as _settings_operations  # noqa: F401
 from open_garden_planner.ui.operations import sun_clock as _sun_clock_operations  # noqa: F401
+from open_garden_planner.ui.operations import view3d as _view3d_operations  # noqa: F401
 from open_garden_planner.ui.operations import view_state as _view_state_operations  # noqa: F401
 from open_garden_planner.ui.operations.context import OpContext
 
