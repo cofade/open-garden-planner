@@ -9,7 +9,7 @@ import contextlib
 import weakref
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING, Any, cast
 from uuid import UUID
@@ -49,6 +49,7 @@ from .item_cache import ensure_item_cache_budget
 from .roof_ridge_link import ridge_cap_is_active
 
 if TYPE_CHECKING:
+    from open_garden_planner.ui.canvas.footprints import PlantLinkContext
     from open_garden_planner.ui.canvas.items.garden_item import GardenItemMixin
     from open_garden_planner.ui.canvas.plan_labels import LabelPass, ShownLabel
 
@@ -205,27 +206,6 @@ class GuideLine:
     position: float
 
 
-
-@dataclass
-class PlantLinkContext:
-    """One walk of the scene for a batch of plant-link decisions (one reconcile).
-
-    ``by_id``: every garden item by id. ``parents``: the plant-parents, topmost first.
-    ``area``: a parent's ``footprints.plant_parent_area``, computed once per parent
-    (a polygon's is a pass over its vertices; a reconcile asks it per plant).
-    """
-
-    by_id: dict[UUID, Any]
-    parents: list[Any]
-    areas: dict[int, float] = field(default_factory=dict)
-
-    def area(self, parent: Any) -> float:
-        from open_garden_planner.ui.canvas.footprints import plant_parent_area
-
-        key = id(parent)
-        if key not in self.areas:
-            self.areas[key] = plant_parent_area(parent)
-        return self.areas[key]
 
 class CanvasScene(QGraphicsScene):
     """Graphics scene for the garden canvas.
@@ -2656,11 +2636,12 @@ class CanvasScene(QGraphicsScene):
                 return item
         return None
 
-    def plant_link_context(self) -> PlantLinkContext:
+    def plant_link_context(self) -> "PlantLinkContext":
         """The scene's plant-parents for a batch of link decisions, gathered in one walk
         (see :class:`PlantLinkContext`). Build one per reconcile: geometry and items may
         change between two."""
         from open_garden_planner.core.object_types import is_plant_parent_type
+        from open_garden_planner.ui.canvas.footprints import PlantLinkContext
         from open_garden_planner.ui.canvas.items import GardenItemMixin
 
         by_id: dict[UUID, Any] = {}
@@ -2690,7 +2671,7 @@ class CanvasScene(QGraphicsScene):
         )
 
     def find_smallest_bed_containing(
-        self, scene_point: QPointF, context: PlantLinkContext | None = None
+        self, scene_point: QPointF, context: "PlantLinkContext | None" = None
     ) -> QGraphicsItem | None:
         """Find the smallest plant-parent whose shape contains *scene_point*.
 
@@ -2728,7 +2709,7 @@ class CanvasScene(QGraphicsScene):
         self,
         scene_point: QPointF,
         held: UUID | None = None,
-        context: PlantLinkContext | None = None,
+        context: "PlantLinkContext | None" = None,
     ) -> UUID | None:
         """The ONE bed-link decision for a plant whose link point is ``scene_point``.
 
@@ -2762,7 +2743,7 @@ class CanvasScene(QGraphicsScene):
         self,
         plant: QGraphicsItem,
         held: UUID | None = None,
-        context: PlantLinkContext | None = None,
+        context: "PlantLinkContext | None" = None,
         delta: QPointF | None = None,
     ) -> UUID | None:
         """:meth:`decide_plant_link` at ``plant``'s link point

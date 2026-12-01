@@ -50,9 +50,10 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
+from uuid import UUID
 
 from PyQt6.QtCore import QPointF
 from PyQt6.QtGui import QPainterPath
@@ -302,6 +303,26 @@ def strictly_smaller_parent(
     a = plant_parent_area(first) if first_area is None else first_area
     b = plant_parent_area(second) if second_area is None else second_area
     return a < b * (1.0 - 1e-9)
+
+
+@dataclass
+class PlantLinkContext:
+    """One walk of the scene for a batch of plant-link decisions (one reconcile).
+
+    ``by_id``: every garden item by id. ``parents``: the plant-parents, topmost first.
+    ``area``: a parent's ``footprints.plant_parent_area``, computed once per parent
+    (a polygon's is a pass over its vertices; a reconcile asks it per plant).
+    """
+
+    by_id: dict[UUID, Any]
+    parents: list[Any]
+    areas: dict[int, float] = field(default_factory=dict)
+
+    def area(self, parent: Any) -> float:
+        key = id(parent)
+        if key not in self.areas:
+            self.areas[key] = plant_parent_area(parent)
+        return self.areas[key]
 
 
 def centre_is_inside(item: Any, parent: Any) -> bool:
