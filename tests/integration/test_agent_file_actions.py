@@ -239,7 +239,7 @@ def test_the_dxf_menu_entry_says_so_when_nothing_is_importable(
     document.saveas(str(path))
     shown: list[str] = []
     monkeypatch.setattr(QMessageBox, "information",
-                        lambda _parent, title, text, *_a: shown.append(title))
+                        lambda _parent, title, *_a: shown.append(title))
     _answer_open_dialog(monkeypatch, path)
     _accept(monkeypatch, DxfImportDialog)
     before, depth = h.plan(), h.depth()
@@ -377,7 +377,7 @@ def test_the_template_menu_entries_run_the_same_operations(
     _answer_open_dialog(monkeypatch, target)
     h.app._on_new_from_template()
     assert h.project.current_file is None and h.project.is_dirty
-    assert [o for o in h.plan()["objects"]], "the template's rectangle is in the new plan"
+    assert h.plan()["objects"], "the template's rectangle is in the new plan"
 
 
 # --------------------------------------------------------- recent and new plan

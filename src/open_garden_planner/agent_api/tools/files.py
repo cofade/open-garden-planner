@@ -188,7 +188,9 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 force: Discard unsaved changes instead of refusing.
                 garden_year: Optional garden year (2000-2100) the new plan's
                     season starts with, as the New Project dialog's year field.
-                    Omit for a plan without a season.
+                    Setting a season counts as a change, so the new plan is then
+                    marked as having unsaved changes. Omit for a plan without a
+                    season.
             """
             result = await anyio.to_thread.run_sync(
                 lambda: providers.call(
