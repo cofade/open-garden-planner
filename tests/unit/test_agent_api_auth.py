@@ -276,6 +276,10 @@ WRITE_TOOL_NAMES = frozenset(
         "new_plan_from_template",
         "list_recent_plans",
         "clear_recent_plans",
+        # P3 review (section 8.19): reads that name files on the owner's machine.
+        "list_seasons",
+        "list_background_images",
+        "list_guild_templates",
     }
 )
 
@@ -338,8 +342,10 @@ def test_write_tool_names_count() -> None:
     # constraint writes since #819, eleven record writes since #820, six plan-data writes
     # since #821, eleven plan-setup writes since #833, sixteen library and guild writes
     # since #822, four network tools since #834) plus the four file tools (#812) and the
-    # eleven File-menu tools (#823).
-    assert len(WRITE_TOOL_NAMES) == 130
+    # eleven File-menu tools (#823), and the three reads that name the owner's files and
+    # moved behind the token in the P3 review (list_seasons, list_background_images,
+    # list_guild_templates).
+    assert len(WRITE_TOOL_NAMES) == 133
 
 
 @pytest.mark.parametrize("name", FILE_TOOL_NAMES)
