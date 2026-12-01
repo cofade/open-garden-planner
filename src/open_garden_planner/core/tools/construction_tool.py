@@ -12,6 +12,8 @@ from PyQt6.QtCore import QT_TR_NOOP, QCoreApplication, QLineF, QPointF, Qt
 from PyQt6.QtGui import QBrush, QColor, QKeyEvent, QMouseEvent, QPen
 from PyQt6.QtWidgets import QGraphicsEllipseItem, QGraphicsLineItem
 
+from open_garden_planner.core.tools.refusal_messages import message_for
+
 from .base_tool import BaseTool, ToolType
 from .preview_z import PREVIEW_Z_LINE
 
@@ -111,11 +113,20 @@ class ConstructionLineTool(BaseTool):
             self._preview = None
 
         if self._start is not None and QLineF(self._start, end).length() > 0.5:
-            from open_garden_planner.ui.canvas.items.construction_item import (
-                ConstructionLineItem,
-            )
-            item = ConstructionLineItem(self._start, end)
-            self._view.add_item(item, "construction_line")
+            # The same operation the agent's create_construction_line runs (#818). A
+            # refusal is shown, never raised out of the mouse handler (a Qt slot).
+            try:
+                self._view.run_operation(
+                    "create_construction_line",
+                    x1=self._start.x(),
+                    y1=self._start.y(),
+                    x2=end.x(),
+                    y2=end.y(),
+                )
+            except ValueError as refused:
+                self._view.set_status_message(
+                    message_for(construction_refusal_messages(), refused)
+                )
 
         self._start = None
 
@@ -217,12 +228,35 @@ class ConstructionCircleTool(BaseTool):
         if self._center is not None:
             radius = QLineF(self._center, rim).length()
             if radius > 0.5:
-                from open_garden_planner.ui.canvas.items.construction_item import (
-                    ConstructionCircleItem,
-                )
-                item = ConstructionCircleItem(
-                    self._center.x(), self._center.y(), radius
-                )
-                self._view.add_item(item, "construction_circle")
+                # The same operation the agent's create_construction_circle runs (#818).
+                try:
+                    self._view.run_operation(
+                        "create_construction_circle",
+                        x=self._center.x(),
+                        y=self._center.y(),
+                        radius_cm=radius,
+                    )
+                except ValueError as refused:
+                    self._view.set_status_message(
+                        message_for(construction_refusal_messages(), refused)
+                    )
 
         self._center = None
+
+
+def construction_refusal_messages() -> dict[str, str]:
+    """The status text for every code of ``curve_edits.CONSTRUCTION_LINE_CODES`` and
+    ``CONSTRUCTION_CIRCLE_CODES``."""
+    from PyQt6.QtCore import QCoreApplication
+
+    from open_garden_planner.core.tools.refusal_messages import common_messages
+
+    return {
+        **common_messages(),
+        "too_short": QCoreApplication.translate(
+            "ConstructionTool", "The helper line is too short"
+        ),
+        "radius_too_small": QCoreApplication.translate(
+            "ConstructionTool", "The helper circle is too small"
+        ),
+    }

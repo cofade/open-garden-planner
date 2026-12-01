@@ -838,10 +838,11 @@ class TestMembershipIsReconciledAndTheLinkAloneNeverLifts:
         }
         assert users["bed_membership_point"] == {   # the LINK decisions' point
             "ui/canvas/footprints.py",      # inside centre_is_inside
-            "core/commands.py",             # auto-parenting: create, bulk create, paste
-            # the re-link after a drag AND the agent's after move_object: one
-            # bed_link_change since #813 (was canvas_view.py and app/agent_host.py)
-            "ui/operations/objects.py",
+            # CanvasScene.plant_link_target: every command's reconcile, auto-parenting
+            # (create, bulk create, paste) AND the re-link after a drag or an agent move
+            # (bed_link_change, with its delta) ask the scene's one decision at this one
+            # point (round-4/5 reviews; was core/commands.py and ui/operations/objects.py)
+            "ui/canvas/canvas_scene.py",
         }
         # set_parent_bed's link_is_geometric (moved from app/agent_host.py by #813)
         assert users["centre_is_inside"] == {"ui/operations/garden.py"}

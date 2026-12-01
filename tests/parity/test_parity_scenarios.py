@@ -22,7 +22,7 @@ import pytest
 from scripts.agent_parity_tools import scan_surface, tool_operation_map
 
 from tests.parity.harness import OBSERVED_PATH, harness
-from tests.parity.scenario import Scenario, coverage, run_scenario
+from tests.parity.scenario import Scenario, _static_map, coverage, run_scenario
 from tests.parity.scenarios import all_scenarios, domains
 
 REPO = Path(__file__).resolve().parents[2]
@@ -139,19 +139,65 @@ def _collector(request: pytest.FixtureRequest) -> dict[str, list[str]] | None:
     return None
 
 
-@pytest.mark.parametrize("domain", sorted(domains()))
+#: The most tools one case runs. A whole domain in one case outgrew the per-test
+#: duration budget (#1059: ``garden`` was charged 27.7 s with 34 tools), so a domain
+#: is cut into consecutive parts of at most this many tools, each with its own
+#: harness (about 0.4 s to build). Most of a case is MCP round trips, about 13 ms
+#: each: ``add_constraint``'s scenario alone makes 101 calls, 72 of them set-up.
+TOOLS_PER_CASE = 4
+
+
+def warm_shared_caches() -> None:
+    """The once-per-process cost of the first case, paid before it (#1059).
+
+    The imports of the app, the server and the client, and G4's static tool map (a
+    read of the source). Measured: the first case of a process cost 1.4 s more than
+    the same case after another. Pure: imports and a source read, no Qt object."""
+    import httpx  # noqa: F401
+    import mcp.client.streamable_http  # noqa: F401
+    import uvicorn  # noqa: F401
+
+    import open_garden_planner.agent_api.server
+    import open_garden_planner.app.application  # noqa: F401
+
+    _static_map()
+
+
+def _cases() -> list[Any]:
+    """One ``pytest.param(domain, tools)`` per part; every tool lands in exactly one."""
+    cases = []
+    for domain, scenarios in sorted(domains().items()):
+        tools = list(scenarios)
+        parts = [tools[i:i + TOOLS_PER_CASE] for i in range(0, len(tools), TOOLS_PER_CASE)]
+        for number, part in enumerate(parts, 1):
+            case_id = domain if len(parts) == 1 else f"{domain}-{number}"
+            cases.append(pytest.param(domain, tuple(part), id=case_id))
+    return cases
+
+
+def test_the_cases_run_every_scenario_exactly_once() -> None:
+    ran = [(case.values[0], tool) for case in _cases() for tool in case.values[1]]
+    assert len(ran) == len(set(ran))
+    assert sorted(ran) == sorted(
+        (domain, tool) for domain, scenarios in domains().items() for tool in scenarios
+    )
+    assert all(len(case.values[1]) <= TOOLS_PER_CASE for case in _cases())
+
+
+@pytest.mark.parametrize(("domain", "tools"), _cases())
 def test_domain_scenarios(
     domain: str,
+    tools: tuple[str, ...],
     qtbot: Any,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     subtests: Any,
     request: pytest.FixtureRequest,
 ) -> None:
-    scenarios = domains()[domain]
+    scenarios = {tool: domains()[domain][tool] for tool in tools}
     expected = _observed_file()
     collector = _collector(request)
-    static = tool_operation_map(scan_surface(REPO))
+    static = _static_map()
     with harness(qtbot, monkeypatch, tmp_path) as h:
         listed = h.client.tool_names()
         assert set(scenarios) <= listed, sorted(set(scenarios) - listed)

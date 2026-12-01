@@ -877,6 +877,22 @@ def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None):
     return (yield)
 
 
+@pytest.hookimpl(wrapper=True, tryfirst=True)
+def pytest_runtest_teardown(item: pytest.Item, nextitem: pytest.Item | None):
+    """No automatic collection during a test's teardown (``tests/teardown_gc.py``).
+
+    ``tryfirst`` makes this the outermost wrapper: the collector is paused before
+    pytest-qt's own teardown wrapper runs its first ``processEvents()`` and resumed after
+    every fixture finaliser, ``_reclaim_widgets`` included. Without it a collection that
+    started inside that ``processEvents()`` deleted a ``CanvasView`` (only cycle garbage
+    once the test returned) that Qt was delivering to.
+    """
+    from tests.teardown_gc import no_automatic_collection
+
+    with no_automatic_collection():
+        return (yield)
+
+
 def pytest_configure(config: pytest.Config) -> None:
     """Global test configuration hook.
 

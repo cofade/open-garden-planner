@@ -1,25 +1,90 @@
 {
+  "add_constraint": [
+    "AddConstraintCommand",
+    "CompoundCommand",
+    "RemoveConstraintCommand"
+  ],
+  "add_harvest_record": [
+    "AddHarvestRecordCommand"
+  ],
+  "add_journal_note": [
+    "AddJournalNoteCommand"
+  ],
   "add_manual_task": [
     "AddManualTaskCommand"
+  ],
+  "add_pest_log": [
+    "AddPestLogCommand"
   ],
   "add_vertex": [
     "AddVertexCommand"
   ],
+  "align_objects": [
+    "AlignItemsCommand"
+  ],
   "arrange_object": [
     "ArrangeItemsCommand"
+  ],
+  "arrange_objects": [
+    "ArrangeItemsCommand"
+  ],
+  "boolean_objects": [
+    "BooleanShapeCommand"
+  ],
+  "chamfer_corner": [
+    "ChamferCornerCommand",
+    "CompoundCommand",
+    "ReconcileBedMembershipCommand"
   ],
   "change_object_type": [
     "ChangeObjectTypeCommand",
     "ChangePropertyCommand",
-    "CompoundCommand"
+    "ZBatchedCompoundCommand"
   ],
   "check_placement": [],
+  "copy_objects": [],
+  "create_arc": [
+    "CreateItemCommand"
+  ],
+  "create_array_along_path": [
+    "ArrayAlongPathCommand"
+  ],
+  "create_bezier": [
+    "CreateItemCommand"
+  ],
+  "create_circular_array": [
+    "CircularArrayCommand"
+  ],
+  "create_construction_circle": [
+    "CreateItemCommand"
+  ],
+  "create_construction_line": [
+    "CreateItemCommand"
+  ],
+  "create_grid_array": [
+    "GridArrayCommand"
+  ],
   "create_layer": [
     "AddLayerCommand"
+  ],
+  "create_linear_array": [
+    "LinearArrayCommand"
   ],
   "create_object": [
     "CreateItemCommand",
     "CreateItemsCommand"
+  ],
+  "create_text": [
+    "CreateItemCommand"
+  ],
+  "cut_objects": [
+    "DeleteItemsCommand"
+  ],
+  "delete_harvest_record": [
+    "DeleteHarvestRecordCommand"
+  ],
+  "delete_journal_note": [
+    "DeleteJournalNoteCommand"
   ],
   "delete_layer": [
     "DeleteLayerCommand"
@@ -32,16 +97,57 @@
     "DeleteItemsCommand",
     "RemoveConstraintCommand"
   ],
+  "delete_objects": [
+    "CompoundCommand",
+    "DeleteItemsCommand",
+    "RemoveConstraintCommand"
+  ],
+  "delete_pest_log": [
+    "DeletePestLogCommand"
+  ],
+  "delete_soil_test": [
+    "DeleteSoilTestCommand"
+  ],
   "delete_vertex": [
     "DeleteVertexCommand"
+  ],
+  "distribute_objects": [
+    "AlignItemsCommand"
+  ],
+  "duplicate_objects": [
+    "CreateItemsCommand"
+  ],
+  "edit_constraint_value": [
+    "EditConstraintDistanceCommand"
+  ],
+  "edit_harvest_record": [
+    "EditHarvestRecordCommand"
+  ],
+  "edit_journal_note": [
+    "EditJournalNoteCommand"
   ],
   "edit_manual_task": [
     "EditManualTaskCommand"
   ],
+  "edit_pest_log": [
+    "EditPestLogCommand"
+  ],
+  "edit_soil_test": [
+    "EditSoilTestCommand"
+  ],
   "export_csv": [],
   "export_dxf": [],
   "export_pdf": [],
+  "extend_object": [
+    "ExtendPolylineCommand"
+  ],
+  "fillet_corner": [
+    "CompoundCommand",
+    "FilletCornerCommand",
+    "ReconcileBedMembershipCommand"
+  ],
   "find_compatible_sets": [],
+  "find_objects": [],
   "find_sets_for_bed": [],
   "find_succession_gaps": [],
   "get_diagnostics": [],
@@ -56,11 +162,23 @@
   "get_succession_plan": [],
   "get_task_calendar": [],
   "get_tasks": [],
+  "group_objects": [
+    "GroupCommand"
+  ],
+  "list_anchors": [],
+  "list_constraints": [],
   "list_creatable_types": [],
+  "list_harvest_records": [],
+  "list_journal_notes": [],
   "list_layers": [],
   "list_object_heights": [],
   "list_object_properties": [],
   "list_objects": [],
+  "list_pest_logs": [],
+  "list_soil_tests": [],
+  "lock_object_position": [
+    "AddConstraintCommand"
+  ],
   "measure_area": [],
   "measure_clearance": [],
   "measure_distance": [],
@@ -68,23 +186,39 @@
   "measure_path": [],
   "measure_points": [],
   "measure_to_object": [],
+  "mirror_objects": [
+    "MirrorItemsCommand"
+  ],
   "move_object": [
     "AlignItemsCommand",
     "CompoundCommand",
     "MoveItemsCommand",
     "SetParentBedCommand"
   ],
+  "move_objects": [
+    "MoveItemsCommand"
+  ],
   "nearest_objects": [],
   "new_plan": [],
   "objects_in": [],
   "objects_in_region": [],
+  "offset_object": [
+    "CreateItemCommand"
+  ],
   "open_plan": [],
+  "paste_objects": [
+    "CreateItemsCommand"
+  ],
   "plants_in_bed": [],
   "recommend_amendments": [],
   "record_soil_test": [
     "AddSoilTestCommand"
   ],
   "redo": [],
+  "remove_constraints": [
+    "CompoundCommand",
+    "RemoveConstraintCommand"
+  ],
   "rename_layer": [
     "RenameLayerCommand"
   ],
@@ -92,6 +226,10 @@
   "render_canvas_image": [],
   "reorder_layers": [
     "ReorderLayersCommand"
+  ],
+  "replace_species": [
+    "ApplySpeciesCommand",
+    "CompoundCommand"
   ],
   "resize_object": [
     "ResizeItemCommand"
@@ -101,6 +239,9 @@
   ],
   "save_plan": [],
   "set_active_layer": [],
+  "set_curve_geometry": [
+    "SetCurveGeometryCommand"
+  ],
   "set_layer_property": [
     "SetLayerPropertyCommand"
   ],
@@ -136,7 +277,24 @@
     "MoveVertexCommand"
   ],
   "site_extents": [],
+  "split_objects": [
+    "CompoundCommand",
+    "ReconcileBedMembershipCommand",
+    "SplitShapeCommand"
+  ],
   "suggest_companions": [],
   "suggest_succession": [],
-  "undo": []
+  "trim_object": [
+    "TrimPolygonCommand",
+    "TrimPolylineCommand",
+    "TrimRectangleCommand"
+  ],
+  "undo": [],
+  "ungroup_objects": [
+    "CompoundCommand",
+    "UngroupCommand"
+  ],
+  "unlock_object_position": [
+    "RemoveConstraintCommand"
+  ]
 }

@@ -485,8 +485,12 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             Fails if the object (or a plant it contains) participates in a
             geometric constraint. This refusal is permanent for one-shot agent
             moves: call get_geometry on the blocking object to inspect the
-            constraint, then remove/edit it in the app. Journal pins also remain
-            unsupported by scene writes.
+            constraint, then remove/edit it in the app.
+
+            A garden journal pin (its id is the pin_id of list_journal_notes) moves like
+            any object: its position is the pin's tip, one undo step, clamped to the
+            canvas. The note keeps its text; its stored position follows when the plan
+            is saved.
 
             Args:
                 item_id: The object's stable UUID (from list_objects/get_object).
@@ -521,7 +525,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             Call ``get_geometry`` first for a constrained object. This tool
             permanently refuses constrained geometry rather than silently
             skipping the GUI's multi-item live solver. It also refuses group
-            members, journal pins, and objects on locked layers.
+            members and objects on locked layers. A garden journal pin (the pin_id
+            of list_journal_notes) can be placed: its "centre" is the pin's tip.
 
             The resulting position is CLAMPED to the canvas, so the object
             cannot be placed fully off-plan.
@@ -547,7 +552,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             Deleting a bed/container detaches its contained plants (kept, not
             deleted); a HOUSE's linked roof ridge is deleted along with it; any
             geometric constraint referencing the object is removed. Undo
-            restores the object and all of the above together.
+            restores the object and all of the above together. A helper
+            (construction) line or circle, an arc or a bezier curve is deleted the same way.
 
             Fails if the object is a journal pin — not supported yet.
 

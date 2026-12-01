@@ -15,6 +15,7 @@ bed-capable shape exposes all bed actions
 """
 
 import contextlib
+import logging
 import uuid
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
@@ -532,6 +533,9 @@ def handle_item_change(
             refresh(item)
 
 
+_log = logging.getLogger(__name__)
+
+
 class PositionLockMixin:
     """Shared FIXED constraint actions and derived badge for every canvas item."""
 
@@ -599,13 +603,22 @@ class PositionLockMixin:
         try:
             from PyQt6.QtWidgets import QGraphicsItem as _QGI
 
-            locked = self.is_position_locked()
-            label = (
-                QCoreApplication.translate("GardenItem", "Unlock position")
-                if locked
-                else QCoreApplication.translate("GardenItem", "Lock position")
-            )
-            action = menu.addAction(label)
+            from open_garden_planner.ui.operations.binding import bind_action
+
+            # The entry runs the same operations as the agent's tools (#819).
+            if self.is_position_locked():
+                action = bind_action(
+                    QCoreApplication.translate("GardenItem", "Unlock position"),
+                    op="unlock_object_position",
+                    parent=menu,
+                )
+            else:
+                action = bind_action(
+                    QCoreApplication.translate("GardenItem", "Lock position"),
+                    op="lock_object_position",
+                    parent=menu,
+                )
+            menu.addAction(action)
             try:
                 scene = self.scene() if isinstance(self, _QGI) else None
                 locked_layer = False
@@ -624,7 +637,12 @@ class PositionLockMixin:
             return None
 
     def dispatch_lock_action(self, action: Any, lock_action: Any) -> bool:
-        """Execute the Lock/Unlock menu action via undoable constraint commands."""
+        """Run the Lock/Unlock menu action through the shared operations (#819).
+
+        Lock is ``ui.operations.constraints.lock_item`` (the agent's
+        ``lock_object_position`` body), with the view's conflict question around it;
+        unlock is ``unlock_object_position``. Each is one undo step.
+        """
         if action is None or lock_action is None or action is not lock_action:
             return False
         try:
@@ -633,59 +651,24 @@ class PositionLockMixin:
                 return False
             views = scene.views()
             view = views[0] if views else None
-            manager = getattr(view, "command_manager", None) if view else None
-            if manager is None:
-                manager = getattr(scene, "command_manager", None)
-            from open_garden_planner.core.commands import (
-                AddConstraintCommand,
-                RemoveConstraintCommand,
-            )
-            from open_garden_planner.core.constraints import AnchorRef, ConstraintType
-            from open_garden_planner.core.measure_snapper import AnchorType
-
             item_id = getattr(self, "item_id", None)
-            if item_id is None:
+            if item_id is None or view is None:
                 return False
+            from open_garden_planner.ui.operations.constraints import (
+                lock_item,
+                unlock_object_position,
+            )
+
             if self.is_position_locked():
-                graph = scene.constraint_graph
-                target = None
-                for c in graph.constraints.values():
-                    if (
-                        c.constraint_type == ConstraintType.FIXED
-                        and c.anchor_a.item_id == item_id
-                    ):
-                        target = c
-                        break
-                if target is None:
-                    return True
-                cmd = RemoveConstraintCommand(graph, target)
-                manager.execute(cmd) if manager is not None else cmd.execute()
+                refused = view.run_constraint_operation(
+                    unlock_object_position, item_id=str(item_id)
+                )
             else:
-                try:
-                    pos = self.pos()  # type: ignore[attr-defined]
-                except Exception:
-                    pos = None
-                anchor = AnchorRef(
-                    item_id=item_id,
-                    anchor_type=AnchorType.CENTER,
-                    anchor_index=0,
-                )
-                add_cmd = AddConstraintCommand(
-                    graph=scene.constraint_graph,
-                    anchor_a=anchor,
-                    anchor_b=anchor,
-                    target_distance=0.0,
-                    constraint_type=ConstraintType.FIXED,
-                    target_x=float(pos.x()) if pos is not None else None,
-                    target_y=float(pos.y()) if pos is not None else None,
-                )
-                if view is not None and hasattr(view, "_execute_constraint_with_solve"):
-                    try:
-                        view._execute_constraint_with_solve(add_cmd)
-                    except Exception:
-                        manager.execute(add_cmd) if manager is not None else add_cmd.execute()
-                else:
-                    manager.execute(add_cmd) if manager is not None else add_cmd.execute()
+                refused = view.run_constraint_operation(lock_item, item=self)
+            if refused is not None:
+                # Nothing changed and no step was pushed; never raised out of a menu.
+                _log.info("Lock position not changed: %s", refused)
+                return True
 
             with contextlib.suppress(Exception):
                 self.refresh_lock_badge()

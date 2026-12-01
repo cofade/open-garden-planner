@@ -244,6 +244,10 @@ async def _plan_state(session: Any, ids: list[str]) -> tuple[Any, ...]:
     tasks = await session.call_tool("get_tasks", {})
     assert not tasks.isError, tasks.content
     parts.append(tasks.structuredContent)
+    for records_read in ("list_pest_logs", "list_harvest_records", "list_soil_tests", "list_journal_notes"):  # the garden records (#820)
+        listed = await session.call_tool(records_read, {})
+        assert not listed.isError, listed.content
+        parts.append(listed.structuredContent)
     return tuple(parts)
 
 
@@ -290,6 +294,44 @@ async def _case_edit_manual_task(session: Any, _tmp: Path, _gui: Gui) -> Case:
 async def _case_delete_manual_task(session: Any, _tmp: Path, _gui: Gui) -> Case:
     task = (await _ok(session, "add_manual_task", {"title": "Order seed"}))["task_id"]
     return "delete_manual_task", {"task_id": task}, [], []
+
+
+async def _case_delete_pest_log(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    bed = await _create(
+        session, object_type="RAISED_BED", x=800.0, y=600.0, width=400.0, height=300.0
+    )
+    entry = await _ok(session, "add_pest_log", {"target_id": bed, "name": "Aphids"})
+    return "delete_pest_log", {"target_id": bed, "record_id": entry["record_id"]}, [bed], []
+
+
+async def _case_delete_harvest_record(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    bed = await _create(
+        session, object_type="RAISED_BED", x=800.0, y=600.0, width=400.0, height=300.0
+    )
+    entry = await _ok(session, "add_harvest_record", {"target_id": bed, "quantity": 2})
+    return "delete_harvest_record", {"target_id": bed, "record_id": entry["record_id"]}, [bed], []
+
+
+async def _case_edit_soil_test(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    bed = await _create(
+        session, object_type="RAISED_BED", x=800.0, y=600.0, width=400.0, height=300.0
+    )
+    await _ok(session, "record_soil_test", {"bed_id": bed, "ph": 6.5, "n_level": 2})
+    record = (await _ok(session, "list_soil_tests", {"bed_id": bed}))["records"][0]["record_id"]
+    args = {"bed_id": bed, "record_id": record, "ph": 7.2, "n_level": 3}
+    return "edit_soil_test", args, [bed], []
+
+
+async def _case_delete_soil_test(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    # the plan-wide default test: list_soil_tests() with no bed is part of the compared state
+    await _ok(session, "record_soil_test", {"ph": 6.5})
+    record = (await _ok(session, "list_soil_tests", {}))["records"][0]["record_id"]
+    return "delete_soil_test", {"record_id": record}, [], []
+
+
+async def _case_delete_journal_note(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    note = await _ok(session, "add_journal_note", {"x": 500.0, "y": 400.0, "text": "Frogs"})
+    return "delete_journal_note", {"note_id": note["record_id"]}, [], []
 
 
 async def _file_case(session: Any, tmp: Path, tool: str, name: str, **extra: Any) -> Case:
@@ -354,6 +396,88 @@ async def _case_set_object_height(session: Any, _tmp: Path, _gui: Gui) -> Case:
     return "set_object_height", {"item_id": house, "height_cm": 520}, [house], []
 
 
+async def _case_set_curve_geometry(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    arc = str((await _ok(session, "create_arc", {
+        "start_x": 600.0, "start_y": 500.0, "through_x": 500.0, "through_y": 600.0,
+        "end_x": 400.0, "end_y": 500.0}))["item_id"])
+    args = {"item_id": arc, "start": [1000.0, 1000.0], "through": [1100.0, 1100.0],
+            "end": [1200.0, 1000.0]}
+    return "set_curve_geometry", args, [arc], []
+async def _constrained_pair(session: Any) -> tuple[str, str, str]:
+    """Two rectangles 400 cm apart and a DISTANCE constraint of 300 cm between them."""
+    a = await _create(session, object_type="GENERIC_RECTANGLE", x=300.0, y=300.0,
+                      width=200.0, height=100.0)
+    b = await _create(session, object_type="GENERIC_RECTANGLE", x=700.0, y=300.0,
+                      width=200.0, height=100.0)
+    added = await _ok(session, "add_constraint", {
+        "constraint_type": "DISTANCE", "a_item_id": a, "b_item_id": b, "value": 300.0})
+    return a, b, str(added["constraint_id"])
+
+
+async def _case_edit_constraint_value(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    a, b, cid = await _constrained_pair(session)
+    return "edit_constraint_value", {"constraint_id": cid, "value": 500.0}, [a, b], []
+
+
+async def _case_remove_constraints(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    a, b, cid = await _constrained_pair(session)
+    return "remove_constraints", {"constraint_ids": [cid]}, [a, b], []
+
+
+async def _case_lock_object_position(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    rect = await _create(session, object_type="GENERIC_RECTANGLE", x=300.0, y=300.0,
+                         width=200.0, height=100.0)
+    return "lock_object_position", {"item_id": rect}, [rect], []
+
+
+async def _case_unlock_object_position(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    rect = await _create(session, object_type="GENERIC_RECTANGLE", x=300.0, y=300.0,
+                         width=200.0, height=100.0)
+    await _ok(session, "lock_object_position", {"item_id": rect})
+    return "unlock_object_position", {"item_id": rect}, [rect], []
+
+
+async def _case_replace_species(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    """Two trees take one species (#832); the repeat finds both already have it."""
+    trees = [await _create(session, object_type="TREE", x=x, y=600.0, radius=45.0)
+             for x in (800.0, 1100.0)]
+    return "replace_species", {"item_ids": trees, "species": "Tomato"}, trees, []
+
+
+async def _awkward_rects(session: Any, count: int, *, turned: bool) -> list[str]:
+    """Rectangles at fractional positions and sizes, optionally turned: the inputs whose
+    repeated align once pushed a ghost step of about 1e-13 cm (package-2 review)."""
+    spots = [(100.137, 200.71), (433.3331, 517.29), (812.07, 931.913), (1201.3, 77.1)]
+    ids = []
+    for i, (x, y) in enumerate(spots[:count]):
+        rect = await _create(session, object_type="GENERIC_RECTANGLE", x=x, y=y,
+                             width=123.457 + i, height=77.77 + i)
+        if turned:
+            await _ok(session, "rotate_object", {"item_id": rect, "angle": 33.3 + i})
+        ids.append(rect)
+    return ids
+
+
+async def _case_align_objects(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    ids = await _awkward_rects(session, 3, turned=False)
+    return "align_objects", {"item_ids": ids, "mode": "CENTER_H"}, ids, []
+
+
+async def _case_align_objects_turned(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    ids = await _awkward_rects(session, 3, turned=True)
+    return "align_objects", {"item_ids": ids, "mode": "LEFT"}, ids, []
+
+
+async def _case_distribute_objects(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    ids = await _awkward_rects(session, 4, turned=False)
+    return "distribute_objects", {"item_ids": ids, "mode": "VERTICAL"}, ids, []
+
+
+async def _case_distribute_objects_turned(session: Any, _tmp: Path, _gui: Gui) -> Case:
+    ids = await _awkward_rects(session, 4, turned=True)
+    return "distribute_objects", {"item_ids": ids, "mode": "HORIZONTAL"}, ids, []
+
+
 #: The cases, by ``tool`` or ``tool:variant`` (a tool may have several).
 _REST: dict[str, Setup] = {
     "set_species": _case_set_species,
@@ -362,6 +486,11 @@ _REST: dict[str, Setup] = {
     "set_vertex": _case_set_vertex,
     "edit_manual_task": _case_edit_manual_task,
     "delete_manual_task": _case_delete_manual_task,
+    "delete_pest_log": _case_delete_pest_log,
+    "delete_harvest_record": _case_delete_harvest_record,
+    "edit_soil_test": _case_edit_soil_test,
+    "delete_soil_test": _case_delete_soil_test,
+    "delete_journal_note": _case_delete_journal_note,
     "export_pdf": _case_export_pdf,
     "export_dxf": _case_export_dxf,
     "export_csv": _case_export_csv,
@@ -371,9 +500,22 @@ _REST: dict[str, Setup] = {
     "change_object_type": _case_change_object_type,
     "set_plant_details": _case_set_plant_details,
     "set_object_height": _case_set_object_height,
+    "set_curve_geometry": _case_set_curve_geometry,
+    "replace_species": _case_replace_species,
+    "align_objects": _case_align_objects,
+    "align_objects:turned": _case_align_objects_turned,
+    "distribute_objects": _case_distribute_objects,
+    "distribute_objects:turned": _case_distribute_objects_turned,
+    "edit_constraint_value": _case_edit_constraint_value,
+    "remove_constraints": _case_remove_constraints,
+    "lock_object_position": _case_lock_object_position,
+    "unlock_object_position": _case_unlock_object_position,
 }
 #: The property tools refuse a repeat as ``unchanged`` (ADR-084 addendum, #816).
-_REFUSES_REPEAT = {"set_object_properties", "change_object_type", "set_plant_details"}
+_REFUSES_REPEAT = {
+    "set_object_properties", "change_object_type", "set_plant_details", "set_curve_geometry",
+    "replace_species", "align_objects", "distribute_objects",
+}
 
 
 def _tool(case: str) -> str:
@@ -425,6 +567,38 @@ def test_every_other_idempotent_tool_changes_nothing_on_a_repeat(
     assert out["tool"] == tool
 
 
+def test_a_repeated_copy_leaves_the_clipboard_as_the_first_copy_did(
+    app: GardenPlannerApp, qtbot: Any
+) -> None:
+    """``copy_objects`` (#832) changes only the in-app clipboard, which no read tool
+    shows, so the generic plan comparison cannot see its first call. Here the
+    clipboard is read through a paste: after one copy and after a repeat of it, a
+    paste brings the same objects (two, not four: a copy replaces the clipboard), and
+    neither copy changes the plan."""
+
+    async def body(session: Any, out: dict[str, Any]) -> None:
+        ids = [await _create(session, object_type="TREE", x=x, y=600.0, radius=45.0)
+               for x in (800.0, 1100.0)]
+        before = await _plan_state(session, ids)
+        first = await _ok(session, "copy_objects", {"item_ids": ids})
+        assert await _plan_state(session, ids) == before, "a copy changed the plan"
+        pasted_once = await _ok(session, "paste_objects", {"dx": 0.0, "dy": 500.0})
+        await _ok(session, "undo", {})
+        repeat = await _ok(session, "copy_objects", {"item_ids": ids})
+        assert await _plan_state(session, ids) == before, "a repeated copy changed the plan"
+        pasted_twice = await _ok(session, "paste_objects", {"dx": 0.0, "dy": 500.0})
+        out["counts"] = (first["stored"], repeat["stored"],
+                         pasted_once["count"], pasted_twice["count"])
+        out["tool"] = "copy_objects"
+
+    out = _run(app, body, qtbot)
+    assert out["counts"] == (2, 2, 2, 2)
+
+
+#: Idempotent tools with a test of their own above (their effect is not plan state).
+_OWN_TESTS: set[str] = {"copy_objects"}
+
+
 def test_the_parametrised_cases_cover_every_remaining_idempotent_tool() -> None:
     """A tool declared idempotent in ANY tools module is exercised here or in the
     layer and object test above, so no hint is declared without a repeat being run.
@@ -434,4 +608,4 @@ def test_the_parametrised_cases_cover_every_remaining_idempotent_tool() -> None:
         "set_object_layer", "rename_layer", "set_layer_property", "set_active_layer",
         "reorder_layers", "set_object_position", "delete_layer", "delete_object",
     }
-    assert declared - layer_and_object == {_tool(case) for case in _REST}
+    assert declared - layer_and_object - _OWN_TESTS == {_tool(case) for case in _REST}

@@ -6,6 +6,8 @@ from PyQt6.QtCore import QCoreApplication
 from PyQt6.QtGui import QAction
 from PyQt6.QtWidgets import QGraphicsScene, QMenu
 
+from open_garden_planner.ui.operations.binding import bind_action
+
 
 def _labels(context: str) -> tuple[str, ...]:
     # Literal contexts retain the existing catalogs when menu code moves.
@@ -62,12 +64,18 @@ class RepeatActions:
 
 
 def build_repeat_actions(menu: QMenu, context: str) -> RepeatActions:
-    actions = []
-    for label in _labels(context):
-        action = menu.addAction(label)
-        assert action is not None  # the string overload constructs an action
-        actions.append(action)
-    return RepeatActions(tuple(actions))
+    duplicate, linear, grid, circular = _labels(context)
+    # Each entry runs the shared body of the operation it declares (the window's
+    # ``duplicate_selected`` and array dialogs call ``ui/operations/editing.py``).
+    actions = (
+        bind_action(duplicate, op="duplicate_objects", parent=menu),
+        bind_action(linear, op="create_linear_array", parent=menu),
+        bind_action(grid, op="create_grid_array", parent=menu),
+        bind_action(circular, op="create_circular_array", parent=menu),
+    )
+    for action in actions:
+        menu.addAction(action)
+    return RepeatActions(actions)
 
 
 def dispatch_delete_selection(scene: QGraphicsScene | None) -> bool:

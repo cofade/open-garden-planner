@@ -258,6 +258,74 @@ link surviving until the move, undo/redo of each; plus the updated pinned suite
 above. The full suite, ruff, bandit and the frozen exe gates ran before the
 draft PR.
 
+## ADR-037 addendum — parents rank by model area; a tie keeps the held link (#832, 2026-12-01)
+
+**Status:** On branch `feature/817-820-agent-parity-p2` (agent parity package 2), not
+yet merged.
+
+**Context.** The #443 rule ("the smallest plant-parent that contains the standing
+point") ranked parents by `boundingRect()` area, which carries the pen and a margin
+added only while the bed is selected, while the copy tie rule compared model areas.
+A paste and the next 1 cm nudge disagreed (a pasted triangle bed over a 173 cm
+square; a 95 cm square copied over a 100 cm round bed), and between two EQUAL beds
+the topmost one won: a mirror or array copy laid over its original took all of the
+original's plants, live on the exe.
+
+**Decision.**
+
+1. **One measure.** Parents rank by `footprints.plant_parent_area`: the model area
+   (`_compute_area_cm2`), or for a kind without one the area of the path
+   `shape_contains` tests. Never `boundingRect`.
+2. **One decision.** `CanvasScene.decide_plant_link(point, held, context)` (and
+   `plant_link_target` at a plant's `bed_membership_point`), next to
+   `find_smallest_bed_containing`: the smallest plant-parent holding the point wins;
+   an **exact tie keeps the held link, provided the holder is still a plant-parent on
+   the scene that holds the point** (`plant_parent_holds` asks all three). Every
+   command's reconcile (`BedMembershipChange`), auto-parenting (`held=None`) and the
+   drag, arrow-key and agent moves (`bed_link_change`) ask it.
+3. **What a plant holds.** An existing plant holds its current link. A plant a copy
+   created (paste, duplicate, mirror, the arrays, groups included) holds the copied
+   parent the copy linked it to, frozen before the add and re-stated on redo.
+
+**Consequences.** Intended GUI changes, pinned by tests: a round 110 cm bed
+(9503 cm²) outranks a 100 cm square (10000 cm²); a linked plant dragged into the
+overlap of two equal beds keeps its bed instead of going to the topmost; an equal
+copy over its original takes none of its plants; a pasted plant that lands in a
+strictly smaller existing bed goes there. A type change that makes an item a
+plant-parent or stops it being one re-decides links in the same undo step
+(`ChangeObjectTypeCommand` carries a `BedMembershipChange`; the links ride along in
+the step, and `change_object_type`'s result does not list them, since the issue does
+not name a result change): a bed turned into a plain shape lets its
+own plants go or hands them to a real bed around them; a shape turned into a bed
+takes a plant standing in it when it is that plant's smallest parent, **including a
+plant deliberately linked to an enclosing bed** (the #443 rule for a bed drawn around
+plants, as `CreateItemCommand` decides it). It never moves a plant to any OTHER
+parent (`BedMembershipChange(allowed_targets={the item})`): a plant standing in a
+smaller container inside the new bed keeps the link it has. A change between two
+plant-parent kinds (a raised bed into a garden bed or a container) touches no link,
+so a deliberate link to an outer bed survives it. A stale link to a non-parent (an
+older file, a direct write) is dropped on the plant's next move.
+
+**Cost.** A reconcile or a drag release builds one `PlantLinkContext`: one walk of the
+scene, each parent's area computed once. `set_parent_link` takes an id index, so a
+reconcile or an undo resolves parents without a scene walk per plant, and
+`_batched_z_refresh` re-derives each layer's stacking once per reconcile, undo or
+multi-item type change instead of once per relink. A type change tracks only its own
+plants (the item's, or those standing in it), never the whole plan: on 200 beds with
+2000 plants, turning 20 beds into shapes took 21 s (undo 22.6 s) in the first
+version and takes 0.19 s (0.06 s) now; `tests/perf/test_type_change_relink_ratio.py`
+bounds it at 15 times a 20-shape change (measured 2.5). A focused bed edit (a move,
+resize or turn of a bed) still re-decides every plant of the plan, as #443 decided,
+but with one walk and one index instead of one per plant.
+
+**Validation.** `tests/integration/test_bed_membership_reconciliation.py`
+(type change both ways, bed to bed, stale link, round vs square, equal beds),
+`tests/unit/test_editing_mirror_operation.py`, `tests/unit/test_editing_array_operations.py`
+and `tests/unit/test_editing_clipboard_operations.py` (mirror, arrays, paste/duplicate,
+nudge after a copy, undo order), and the bed golden gate in
+`tests/integration/test_bed_context_menu.py` (every plant-parent shape's
+`plant_parent_area` is its model area, selected or not).
+
 ## ADR-037 addendum — one resolver for (height, source) (#581, 2026-10-25)
 
 **Context.** L2's info card added `height_source_at` beside `effective_height_cm` and

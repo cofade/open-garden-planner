@@ -192,7 +192,7 @@ class ArcTool(BaseTool):
     # ------------------------------------------------------------------
 
     def _finalize(self, through: QPointF) -> None:
-        from open_garden_planner.ui.canvas.items import ArcItem, PolylineItem
+        from open_garden_planner.ui.canvas.items import PolylineItem
 
         if self._p1 is None or self._p2 is None:
             return
@@ -217,17 +217,30 @@ class ArcTool(BaseTool):
                 pass
             self._notify_collinear_fallback()
         else:
-            center, radius, start_deg, span_deg = result
-            item = ArcItem(
-                center=center,
-                radius=radius,
-                start_deg=start_deg,
-                span_deg=span_deg,
-                layer_id=layer_id,
-                through=QPointF(through),  # keep the user's bulge point for editing
-            )
-            self._view.add_item(item, "arc")
+            # The same operation the agent's create_arc runs (#818); the bulge point
+            # stays the arc's draggable handle.
+            try:
+                self._view.run_operation(
+                    "create_arc",
+                    start_x=self._p1.x(),
+                    start_y=self._p1.y(),
+                    through_x=through.x(),
+                    through_y=through.y(),
+                    end_x=self._p2.x(),
+                    end_y=self._p2.y(),
+                )
+            except ValueError as refused:
+                self._notify_refused(str(refused))
         self._reset_state()
+
+    def _notify_refused(self, _reason: str) -> None:
+        """Say that the arc was refused (a radius under 0.5 cm, a locked active layer)."""
+        self._view.set_status_message(
+            QCoreApplication.translate(
+                "ArcTool",
+                "The arc cannot be drawn here: it is too small, or the layer is locked",
+            )
+        )
 
     def _notify_collinear_fallback(self) -> None:
         """Show a transient status-bar message about the line fallback."""

@@ -2,6 +2,18 @@
 
 One entry per lesson, each under its permanent `PF-<AREA>-<NN>` ID. Each entry gives its rule, the test that pins it, its sources and its status. Index: [§11.4](../README.md#114-known-development-pitfalls).
 
+### PF-TST-44
+
+- **Rule:** No automatic garbage collection may start while pytest-qt's teardown delivers events: `qtbot.addWidget` holds only a weak reference, so a test's cycle-only `CanvasView` freed by a collection inside the teardown's `processEvents()` is a use-after-free (an access violation under `_process_events`). The conftest's teardown wrapper pauses automatic collection; never hold the widgets strongly instead.
+- **Pinned by:** `tests/unit/test_teardown_gc.py::test_a_registered_widget_in_a_cycle_dies_in_any_collection`; `tests/unit/test_teardown_gc.py::test_the_pause_stops_automatic_collection_and_restores_the_collector`; `tests/unit/test_teardown_gc.py::test_the_pause_wraps_pytest_qts_teardown`; `tests/unit/test_teardown_gc.py::test_the_view_survives_an_allocation_inside_a_teardown_delivery`
+- **Source:** package 2 of #810 (every full `-n 4` run lost worker gw2 at one teardown; replays never crashed); debug-verbose case study 302 (`302-case-study-gc-deleted-the-view-inside-teardown-processevents.md`).
+- **Status:** standing
+- **Legacy:** none (new entry)
+
+**Fix:** `tests/teardown_gc.py` `no_automatic_collection()`, applied by the `pytest_runtest_teardown` wrapper in `tests/conftest.py` (`wrapper=True, tryfirst=True`: outside pytest-qt's wrapper, so the pause spans its first `processEvents()` and `_reclaim_widgets`). Holding the widgets strongly was tried and failed: pytest-qt's weak reference is how it learns that Qt already deleted a dialog with its parent, and its `close()` then raised. See §8.10.20.
+
+The crash moves with the collector's allocation count, so a bisect finds the commit that shifts a collection into the teardown (the amplifier), not the cause, and a replay of one worker's test sequence passes. To find such a lifetime bug, ask in a teardown wrapper what is only cycle garbage (`weakref` + `gc.collect()`), and reproduce it by letting a collection start inside event delivery, not around it.
+
 ### PF-TST-43
 
 - **Rule:** A `Windows fatal exception: stack overflow` that kills an xdist worker inside an MCP test client thread (`httpcore` `is_socket_readable`, #812 round 3) and does not reproduce on `master` or on the branch (0/3 runs each) is recorded as an unexplained crash, not fixed by guesswork: measure it on `master` first (PF-TST-40) and change no code until a run reproduces it.

@@ -14,7 +14,7 @@ from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, cast
 
-from open_garden_planner.core.operations import operation
+from open_garden_planner.core.operations import OperationRefused, operation
 from open_garden_planner.ui.operations.resolve import (
     clamp_items_to_canvas,
     creation_target_layer,
@@ -203,7 +203,7 @@ def move_object(ctx: OpContext, *, item_id: str, dx: float, dy: float) -> dict[s
     """Main-thread body of ``move_object`` (US-D2.0)."""
     from PyQt6.QtCore import QPointF
 
-    item = resolve_item(ctx, item_id)
+    item = resolve_item(ctx, item_id, allow_journal_pin=True)
     return apply_object_move(
         ctx,
         item,
@@ -231,7 +231,7 @@ def set_object_position(ctx: OpContext, *, item_id: str, x: float, y: float) -> 
         canvas_width_cm=canvas.width(),
         canvas_height_cm=canvas.height(),
     )
-    item = resolve_item(ctx, item_id)
+    item = resolve_item(ctx, item_id, allow_journal_pin=True)
     require_unique_items(ctx, [item], action="set_object_position")
     current_x, current_y = item_center(ctx, item)
     delta = QPointF(target_x - current_x, target_y - current_y)
@@ -306,12 +306,11 @@ def apply_object_move(
     from PyQt6.QtCore import QPointF as _QPointF
 
     from open_garden_planner.core.canvas_bounds import clamp_delta_within_canvas
-    from open_garden_planner.core.item_geometry import scene_frame_tuple
     from open_garden_planner.ui.canvas.items import BackgroundImageItem
 
     canvas = ctx.scene.canvas_rect
     clampable_rects = [
-        scene_frame_tuple(moved_item)
+        clamp_frame(moved_item)
         for moved_item, _ in item_deltas
         if not isinstance(moved_item, BackgroundImageItem)
     ]
@@ -385,6 +384,19 @@ def apply_object_move(
     }
 
 
+def clamp_frame(item: Any) -> tuple[float, float, float, float]:
+    """The scene rectangle the canvas clamp keeps inside the plan for ``item``.
+
+    A journal pin is a point: its tip, ``pos()``. Its bounding rect is in screen pixels
+    (it ignores transformations), so the frame every other object uses would be wrong."""
+    from open_garden_planner.core.item_geometry import scene_frame_tuple
+    from open_garden_planner.ui.canvas.items.journal_pin_item import JournalPinItem
+
+    if isinstance(item, JournalPinItem):
+        return (item.pos().x(), item.pos().y(), item.pos().x(), item.pos().y())
+    return scene_frame_tuple(item)
+
+
 def move_item_deltas(ctx: OpContext, item: Any, delta: Any) -> list[tuple[Any, Any]]:
     """``(item, delta)`` pairs for one move: the item plus every contained
     plant, uniformly offset — the release-time equivalent of
@@ -432,7 +444,9 @@ def contained_plants(
         yield child
 
 
-def bed_link_change(scene: Any, item: Any, *, delta: Any | None = None) -> tuple[Any, Any] | None:
+def bed_link_change(
+    scene: Any, item: Any, *, delta: Any | None = None, context: Any | None = None
+) -> tuple[Any, Any] | None:
     """The bed link a plant's position asks for: ``(old_parent_id, new_parent_id)`` (#813).
 
     The ONE re-link decision of a move, shared by the GUI drag (asked where the drag
@@ -440,35 +454,34 @@ def bed_link_change(scene: Any, item: Any, *, delta: Any | None = None) -> tuple
     point plus ``delta``). The point is ``bed_membership_point`` (the standing point
     since #443), so the link agrees with where the sun study and the 3D scene stand
     the plant. ``None`` for a non-plant or when the link would not change.
+    ``context``: one ``scene.plant_link_context()`` for a loop of decisions (a drag
+    release over a selection), so the scene is walked once, not once per plant.
     """
     from open_garden_planner.core.plant_renderer import is_plant_type
-    from open_garden_planner.ui.canvas.footprints import bed_membership_point
     from open_garden_planner.ui.canvas.items import GardenItemMixin
 
     if not isinstance(item, GardenItemMixin) or not is_plant_type(item.object_type):
         return None
 
-    plant_center = bed_membership_point(item)
-    if delta is not None:
-        plant_center = plant_center + delta
-
     current_parent_id = item.parent_bed_id
-    new_bed = scene.find_smallest_bed_containing(plant_center)
-    new_parent_id = (
-        new_bed.item_id
-        if new_bed is not None and isinstance(new_bed, GardenItemMixin)
-        else None
+    # The one decision every command's reconcile asks too: smallest wins, an exact tie
+    # keeps the current bed, so an equal bed over the plant (a mirror or array copy)
+    # does not take it on the next nudge.
+    new_parent_id = scene.plant_link_target(
+        item, current_parent_id, context=context, delta=delta
     )
     if new_parent_id == current_parent_id:
         return None
     return current_parent_id, new_parent_id
 
 
-def bed_link_command(scene: Any, item: Any, *, delta: Any | None = None) -> Command | None:
+def bed_link_command(
+    scene: Any, item: Any, *, delta: Any | None = None, context: Any | None = None
+) -> Command | None:
     """:func:`bed_link_change` as a ``SetParentBedCommand`` - NOT run; ``None`` if no change."""
     from open_garden_planner.core.commands import SetParentBedCommand
 
-    change = bed_link_change(scene, item, delta=delta)
+    change = bed_link_change(scene, item, delta=delta, context=context)
     if change is None:
         return None
     return SetParentBedCommand(scene, cast(Any, item), *change)
@@ -553,6 +566,27 @@ class DeleteOutcome:
     ridges: list[Any]
     constraints: list[Any]
     pins: list[Any]
+
+
+#: The answers to the GUI's "Delete Bed" question ("Keep plants", "Delete bed and
+#: plants"), as ``delete_objects`` (#817) and ``cut_objects`` (#832) take them.
+CONTAINED_PLANT_ANSWERS = ("keep", "delete")
+
+
+def delete_contained_plants_answer(contained_plants: str) -> bool:
+    """``delete_items``' ``delete_contained_plants`` for a tool's ``contained_plants``.
+
+    One reading of the answer for every tool whose body is :func:`delete_items`.
+
+    Raises:
+        OperationRefused: ``bad_contained_plants`` for anything but ``"keep"``/``"delete"``.
+    """
+    if contained_plants not in CONTAINED_PLANT_ANSWERS:
+        raise OperationRefused(
+            "bad_contained_plants",
+            f"contained_plants must be 'keep' or 'delete', not {contained_plants!r}.",
+        )
+    return contained_plants == "delete"
 
 
 def delete_items(
@@ -644,6 +678,11 @@ def delete_items(
     # in the scene), then the delete, then the notes. The graph is read from the
     # scene now: opening a plan replaces it.
     graph = scene.constraint_graph
+    # The graph finds an item's constraints through a set, whose order changes from run
+    # to run. Newest first, so that the undo (which re-adds in reverse) puts them back in
+    # the graph's own order and one undo restores the plan exactly.
+    position = {cid: n for n, cid in enumerate(graph.constraints)}
+    constraints.sort(key=lambda c: position.get(c.constraint_id, len(position)), reverse=True)
     commands: list[Command] = [RemoveConstraintCommand(graph, c) for c in constraints]
     delete_command: Command | None = DeleteItemsCommand(scene, deleted) if deleted else None
     if delete_command is not None:
@@ -688,7 +727,7 @@ def delete_object(
     dialog; the default is "Keep plants" (contained plants are detached, not
     deleted), the only sensible default for a programmatic delete that cannot ask.
     """
-    item = resolve_item(ctx, item_id)
+    item = resolve_item(ctx, item_id, include_curves=True)
     targets = [item, *linked_roof_ridge(item)]
     require_unique_items(ctx, targets)
     target_ids = {item_uuid(candidate) for candidate in targets}

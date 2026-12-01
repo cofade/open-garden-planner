@@ -38,6 +38,7 @@ from open_garden_planner.core.object_types import (
     is_ridge_bearing_type,
 )
 from open_garden_planner.core.string_lights import Layout
+from open_garden_planner.ui.operations.binding import bind_action
 
 from .garden_item import GardenItemMixin, is_interactive_paint
 from .path_style_paint import (
@@ -899,7 +900,10 @@ class PolylineItem(PolylineVertexEditMixin, RotationHandleMixin, GardenItemMixin
         array_along_path_action = None
         selected = self.scene().selectedItems()
         if len(selected) == 2:
-            array_along_path_action = menu.addAction(_("PolylineItem", "Array Along Path..."))
+            array_along_path_action = bind_action(
+                _("PolylineItem", "Array Along Path..."), op="create_array_along_path", parent=menu
+            )
+            menu.addAction(array_along_path_action)
 
         # Execute menu and handle result
         lock_action = self.build_lock_context_menu(menu)

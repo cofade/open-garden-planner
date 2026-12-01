@@ -35,7 +35,8 @@ def _anchor(anchor: Any) -> dict[str, Any]:
     }
 
 
-def _constraint(constraint: Any) -> dict[str, Any]:
+def constraint_record(constraint: Any) -> dict[str, Any]:
+    """One constraint as plain data (``get_geometry`` and ``list_constraints``)."""
     return {
         "constraint_id": str(constraint.constraint_id),
         "constraint_type": constraint.constraint_type.name,
@@ -224,14 +225,18 @@ def describe_geometry(
     elif isinstance(item, ConstructionCircleItem):
         payload["radius_cm"] = float(item.radius)
     elif isinstance(item, GroupItem):
-        payload["child_count"] = len(item.childItems())
+        from open_garden_planner.ui.canvas.group_poses import document_members
+
+        # The members only: a fresh, selected group also holds its runtime selection
+        # frame/handles as Qt children, which counted one too many (dogfood F).
+        payload["child_count"] = len(document_members(item))
     elif isinstance(item, BackgroundImageItem):
         scene_rect = item.mapRectToScene(item.boundingRect())
         payload["width_cm"] = float(scene_rect.width())
         payload["height_cm"] = float(scene_rect.height())
 
     ordered_constraints = sorted(
-        (_constraint(constraint) for constraint in constraints),
+        (constraint_record(constraint) for constraint in constraints),
         key=lambda value: (value["constraint_type"], value["constraint_id"]),
     )
     payload["constraints"] = ordered_constraints

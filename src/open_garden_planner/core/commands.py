@@ -5,12 +5,12 @@ executed, undone, and redone.
 """
 
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Sequence
-from contextlib import AbstractContextManager, nullcontext, suppress
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import AbstractContextManager, contextmanager, nullcontext, suppress
 from copy import deepcopy
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, Literal, cast
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from PyQt6.QtCore import QCoreApplication, QObject, QPointF, pyqtSignal
 from PyQt6.QtGui import QTransform
@@ -342,6 +342,11 @@ def _refresh_z_after_relink(scene: QGraphicsScene, item: QGraphicsItem) -> None:
     ``ensure_z_above_parent`` helper.
     """
     layer_id = getattr(item, "layer_id", None)
+    pending = _Z_REFRESH_BATCHES.get(id(scene))
+    if pending is not None:
+        # Inside ``_batched_z_refresh``: one refresh per layer when the batch ends.
+        pending.add(layer_id)
+        return
     refresh_layer = getattr(scene, "_refresh_layer_z", None)
     if layer_id is not None and callable(refresh_layer):
         refresh_layer(layer_id)
@@ -349,6 +354,39 @@ def _refresh_z_after_relink(scene: QGraphicsScene, item: QGraphicsItem) -> None:
     refresh_all = getattr(scene, "_update_items_z_order", None)
     if callable(refresh_all):
         refresh_all()
+
+
+#: The layers each scene's open ``_batched_z_refresh`` still owes a refresh (``None``
+#: stands for an item without a layer: the whole-scene sweep).
+_Z_REFRESH_BATCHES: dict[int, set[Any]] = {}
+
+
+@contextmanager
+def _batched_z_refresh(scene: QGraphicsScene) -> Iterator[None]:
+    """Collect the z refreshes of many relinks and run each layer's once at the end.
+
+    A relink re-derives its layer's stacking (``_refresh_z_after_relink``); a
+    reconcile or an undo that relinks hundreds of plants did that hundreds of times
+    (round-6 review: seconds per type change on a 2000-plant plan). Nested batches
+    on one scene fold into the outermost.
+    """
+    key = id(scene)
+    if key in _Z_REFRESH_BATCHES:
+        yield
+        return
+    _Z_REFRESH_BATCHES[key] = set()
+    try:
+        yield
+    finally:
+        pending = _Z_REFRESH_BATCHES.pop(key)
+        refresh_layer = getattr(scene, "_refresh_layer_z", None)
+        refresh_all = getattr(scene, "_update_items_z_order", None)
+        if None in pending and callable(refresh_all):
+            refresh_all()
+        elif callable(refresh_layer):
+            for layer_id in pending:
+                if layer_id is not None:
+                    refresh_layer(layer_id)
 
 
 def _bulk_add_scope(scene: QGraphicsScene) -> AbstractContextManager[None]:
@@ -438,23 +476,15 @@ def plants_in_items(items: Sequence[QGraphicsItem]) -> list[QGraphicsItem]:
 def plant_membership_target(
     scene: QGraphicsScene, item: QGraphicsItem
 ) -> UUID | None:
-    """The plant-parent whose shape contains *item*'s link point, else None.
+    """The plant-parent *item*'s link point asks for, holding no link (auto-parenting).
 
-    One predicate, one point: ``find_smallest_bed_containing`` over
-    ``footprints.bed_membership_point``. That point is the plant's stable
-    geometric centre (issue #443 (iii)), so link decisions and the L1 lift
-    (``item_base_cm``) can no longer disagree about which plants a bed holds.
+    The scene's one decision (``CanvasScene.plant_link_target``, ADR-037 addendum):
+    the smallest plant-parent holding ``footprints.bed_membership_point``, the plant's
+    stable geometric centre (#443 (iii)), so the link and the L1 lift agree. A scene
+    double without it links nothing.
     """
-    from open_garden_planner.ui.canvas.footprints import bed_membership_point
-    from open_garden_planner.ui.canvas.items import GardenItemMixin
-
-    find = getattr(scene, "find_smallest_bed_containing", None)
-    if not callable(find):
-        return None
-    best_bed = find(bed_membership_point(item))
-    if isinstance(best_bed, GardenItemMixin):
-        return best_bed.item_id
-    return None
+    decide = getattr(scene, "plant_link_target", None)
+    return decide(item) if callable(decide) else None
 
 
 def set_parent_link(
@@ -463,6 +493,7 @@ def set_parent_link(
     parent_id: UUID | None,
     *,
     refresh_soil: bool = True,
+    index: "dict[UUID, Any] | None" = None,
 ) -> bool:
     """Set *item*'s parent bed, keeping BOTH sides of the link in step.
 
@@ -476,17 +507,21 @@ def set_parent_link(
     ``_remap_parent_links`` / ``_stamp_identity``.) Returns whether anything
     changed. This docstring is the authoritative direct-writer list; prose
     elsewhere points here.
+
+    ``index``: the scene's garden items by id, for a caller that links many plants
+    in one batch (a reconcile, an undo); without it each lookup walks the scene
+    (``find_item_by_id``), which a batch of thousands of plants cannot afford.
     """
     from open_garden_planner.ui.canvas.items import GardenItemMixin
 
     if not isinstance(item, GardenItemMixin):
         return False
     current = item.parent_bed_id
+    finder = index.get if index is not None else getattr(scene, "find_item_by_id", None)
     if current == parent_id:
         # A stale state can carry the right id with a child list that never got
         # it (an array copy restored its source's link; a pre-#443 file). Heal
         # that instead of treating the link as done.
-        finder = getattr(scene, "find_item_by_id", None)
         if parent_id is not None and callable(finder):
             parent = finder(parent_id)
             if isinstance(parent, GardenItemMixin) and item.item_id not in parent.child_item_ids:
@@ -497,7 +532,6 @@ def set_parent_link(
                 return True
         return False
 
-    finder = getattr(scene, "find_item_by_id", None)
     if current is not None and callable(finder):
         old_parent = finder(current)
         if isinstance(old_parent, GardenItemMixin):
@@ -511,6 +545,22 @@ def set_parent_link(
     if refresh_soil:
         trigger_soil_mismatch_refresh(scene)
     return True
+
+
+def _garden_index(scene: QGraphicsScene) -> dict[UUID, Any]:
+    """The scene's garden items by id, in one walk (``set_parent_link``'s ``index``)."""
+    from open_garden_planner.ui.canvas.items import GardenItemMixin
+
+    try:
+        items = list(scene.items())
+    except TypeError:  # a command/scene double, not a real QGraphicsScene
+        return {}
+    index: dict[UUID, Any] = {}
+    for item in items:
+        if isinstance(item, GardenItemMixin):
+            # the FIRST item with an id, as ``find_item_by_id`` answers (round-7 review)
+            index.setdefault(item.item_id, item)
+    return index
 
 
 def _detach_from_parent(scene: QGraphicsScene, item: QGraphicsItem) -> None:
@@ -540,9 +590,21 @@ class BedMembershipChange:
         plants: "Sequence[Any] | None" = None,
         *,
         focus_parents: "set[UUID] | None" = None,
+        copied_parents: "set[UUID] | None" = None,
+        allowed_targets: "set[UUID] | None" = None,
     ) -> None:
         self._scene = scene
         self._focus: set[UUID] = set(focus_parents or ())
+        # The only parents a plant may be moved TO (None: any). A shape turned into a
+        # bed passes itself: it may take a plant standing in it, as a bed drawn there
+        # would, but never hand one to a third bed (round-7 review P1-1).
+        self._allowed: set[UUID] | None = (
+            set(allowed_targets) if allowed_targets is not None else None
+        )
+        # A copy (paste, duplicate, mirror, array): the parents created as copies. A
+        # plant the copy linked to one of them holds that link in a tie (``CanvasScene.decide_plant_link``;
+        # dogfood D: at the default offset the copy overlaps its original).
+        self._copied: set[UUID] = set(copied_parents or ())
         self._always: set[QGraphicsItem] = set(plants or ())
         if plants is not None:
             self._plants = list(plants)
@@ -558,6 +620,27 @@ class BedMembershipChange:
             plant: plant.parent_bed_id
             for plant in self._plants
         }
+        # What the copy stated: each created plant whose (remapped) link names a parent
+        # created in the same step. Frozen here, before the items are added, so a redo
+        # (after undo detached the plant) re-applies the same link.
+        self._copied_links: dict[Any, UUID] = {
+            plant: parent
+            for plant in self._always
+            if (parent := self._before.get(plant)) is not None and parent in self._copied
+        }
+        # Each parent's child order before the change, so an undo that re-links plants
+        # gives them back in their order (a re-link appends). Taken HERE, when the
+        # tracker is built: a command may detach a plant before it reconciles (a
+        # Mirror-Move detaches the original first), and a later snapshot would miss it.
+        self._child_order: dict[UUID, list[UUID]] = {}
+        parent_ids = {p for p in self._before.values() if p is not None}
+        if parent_ids:
+            # _garden_index: a duplicate id resolves to the first item, as everywhere
+            self._child_order = {
+                parent_id: parent.child_item_ids
+                for parent_id, parent in _garden_index(scene).items()
+                if parent_id in parent_ids
+            }
         self.changed = False
 
     def _affects(self, plant: QGraphicsItem, target: UUID | None) -> bool:
@@ -571,22 +654,45 @@ class BedMembershipChange:
         )
 
     def reconcile(self) -> bool:
-        """Point the affected plants at the bed their CURRENT position asks for."""
-        targets = {
-            plant: plant_membership_target(self._scene, plant)
-            for plant in self._plants
-        }
-        moved = False
-        for plant, target in targets.items():
-            if not self._affects(plant, target):
-                continue
-            if plant.scene() is not self._scene:
-                continue
-            if set_parent_link(self._scene, plant, target, refresh_soil=False):
-                moved = True
+        """Point the affected plants at the bed their CURRENT position asks for.
+
+        The decision is the scene's one (``CanvasScene.decide_plant_link``): the
+        smallest plant-parent that holds a plant's point wins (#443), and an exact tie
+        keeps the link the plant holds while that parent is still a plant-parent
+        holding it. A plant the copy created holds the copied parent the copy linked it
+        to (``_copied_links``, frozen before the add, so a redo after undo detached the
+        plant states it again); every other plant holds its current link. So an equal
+        copy laid over its original (paste, duplicate, mirror, an array) takes none of
+        its plants. One scene walk and one area per parent serve the whole reconcile.
+        """
+        decide = getattr(self._scene, "plant_link_target", None)
+        make_context = getattr(self._scene, "plant_link_context", None)
+        if not callable(decide) or not callable(make_context):
+            return False
+        context = make_context()
+        with _batched_z_refresh(self._scene):
+            moved = self._reconcile_in(decide, context)
         if moved:
             trigger_soil_mismatch_refresh(self._scene)
         self.changed = self.changed or moved
+        return moved
+
+    def _reconcile_in(self, decide: Any, context: Any) -> bool:
+        """``reconcile``'s loop: re-decide every affected plant; whether any moved."""
+        moved = False
+        for plant in self._plants:
+            if plant.scene() is not self._scene:
+                continue
+            held = self._copied_links.get(plant, plant.parent_bed_id)
+            target = decide(plant, held, context)
+            if not self._affects(plant, target):
+                continue
+            if self._allowed is not None and target not in self._allowed:
+                continue
+            if set_parent_link(
+                self._scene, plant, target, refresh_soil=False, index=context.by_id
+            ):
+                moved = True
         return moved
 
     def restore(self) -> None:
@@ -598,16 +704,40 @@ class BedMembershipChange:
         Mirror-Move replaces the plant OBJECT while reusing its id, so the
         object that carries the new link is not the one restored here — the
         re-added original must get its parent's child id back (and the heal path
-        does exactly that).
+        does exactly that). One id index serves the whole restore: the heal path
+        looks a parent up per plant, and a scene walk per plant made an undo over a
+        large plan cost seconds (round-6 review).
         """
+        index = _garden_index(self._scene)
         moved = False
-        for plant, old_parent in self._before.items():
-            if plant.scene() is self._scene and set_parent_link(
-                self._scene, plant, old_parent, refresh_soil=False
-            ):
-                moved = True
+        with _batched_z_refresh(self._scene):
+            for plant, old_parent in self._before.items():
+                if plant.scene() is self._scene and set_parent_link(
+                    self._scene, plant, old_parent, refresh_soil=False, index=index
+                ):
+                    moved = True
         if moved:
+            self._restore_child_order()
             trigger_soil_mismatch_refresh(self._scene)
+
+    def _restore_child_order(self) -> None:
+        """Put each parent's children back in their pre-change order: the ids it held
+        then come first, in that order; any other id keeps its place after them."""
+        if not self._child_order:
+            return
+        index = _garden_index(self._scene)
+        for parent_id, order in self._child_order.items():
+            parent = index.get(parent_id)
+            if parent is None:
+                continue
+            current = parent.child_item_ids
+            ranked = [cid for cid in order if cid in current]
+            if current[: len(ranked)] == ranked:
+                continue
+            for cid in current:
+                parent.remove_child_id(cid)
+            for cid in ranked + [cid for cid in current if cid not in ranked]:
+                parent.add_child_id(cid)
 
 
 class ReconcileBedMembershipCommand(Command):
@@ -719,6 +849,28 @@ def register_applied_with_membership(
         command_manager.register_applied(command)
 
 
+def _walk_groups(items: Sequence[QGraphicsItem]) -> list[QGraphicsItem]:
+    """``items`` and, depth first, every item inside a ``QGraphicsItemGroup`` among
+    them: the walk ``iter_plant_parents`` filters, in the items' own order."""
+    from PyQt6.QtWidgets import QGraphicsItemGroup
+
+    result: list[QGraphicsItem] = []
+    seen: set[int] = set()
+
+    def visit(item: QGraphicsItem) -> None:
+        if id(item) in seen:
+            return
+        seen.add(id(item))
+        result.append(item)
+        if isinstance(item, QGraphicsItemGroup):
+            for child in item.childItems():
+                visit(child)
+
+    for item in items:
+        visit(item)
+    return result
+
+
 def iter_plant_parents(items: Sequence[QGraphicsItem]) -> list[Any]:
     """Return all plant-parent items in *items*, descending into item groups.
 
@@ -746,6 +898,33 @@ def iter_plant_parents(items: Sequence[QGraphicsItem]) -> list[Any]:
         if isinstance(current, QGraphicsItemGroup):
             stack.extend(current.childItems())
     return result
+
+
+def item_type_label(item_type: str) -> str:
+    """The UI-language name of a creation label an operation passes (package-2 review).
+
+    The labels of the create commands are stable keys; these, which the agent's tools and
+    the drawing tools pass, used to reach the undo text untranslated ("duplicated objects
+    erstellen", "construction_line erstellen"). Literal ``translate`` calls, so the
+    catalog scanner sees every key; an unknown label is shown as it is.
+    """
+    if item_type == "duplicated objects":
+        return QCoreApplication.translate("Commands", "duplicated objects")
+    if item_type == "pasted objects":
+        return QCoreApplication.translate("Commands", "pasted objects")
+    if item_type == "construction_line":
+        return QCoreApplication.translate("Commands", "helper line")
+    if item_type == "construction_circle":
+        return QCoreApplication.translate("Commands", "helper circle")
+    if item_type == "arc":
+        return QCoreApplication.translate("Commands", "arc")
+    if item_type == "bezier":
+        return QCoreApplication.translate("Commands", "Bezier curve")
+    if item_type == "offset":
+        return QCoreApplication.translate("Commands", "offset shape")
+    if item_type == "text":
+        return QCoreApplication.translate("Commands", "text")
+    return item_type
 
 
 class CreateItemCommand(Command):
@@ -783,7 +962,7 @@ class CreateItemCommand(Command):
     def description(self) -> str:
         """Human-readable description."""
         return QCoreApplication.translate("Commands", "Create {item_type}").format(
-            item_type=self._item_type
+            item_type=item_type_label(self._item_type)
         )
 
     def _membership_change(self) -> BedMembershipChange | None:
@@ -847,9 +1026,11 @@ class CreateItemsCommand(Command):
         from open_garden_planner.core.plant_renderer import is_plant_type
         from open_garden_planner.ui.canvas.items import GardenItemMixin
 
+        # Plants inside a copied group count too (walked like ``iter_plant_parents``), so
+        # a grouped bed's copied plants get their frozen copied links as well.
         created_plants: list[QGraphicsItem] = [
             item
-            for item in self._items
+            for item in _walk_groups(self._items)
             if isinstance(item, GardenItemMixin) and is_plant_type(item.object_type)
         ]
         parents = {p.item_id for p in iter_plant_parents(self._items)}
@@ -858,6 +1039,7 @@ class CreateItemsCommand(Command):
                 self._scene,
                 created_plants,
                 focus_parents=parents,
+                copied_parents=parents,
             )
         if created_plants:
             return BedMembershipChange(self._scene, created_plants)
@@ -869,10 +1051,10 @@ class CreateItemsCommand(Command):
         count = len(self._items)
         if count == 1:
             return QCoreApplication.translate("Commands", "Create {item_type}").format(
-                item_type=self._item_type
+                item_type=item_type_label(self._item_type)
             )
         return QCoreApplication.translate("Commands", "Create {count} {item_type}").format(
-            count=count, item_type=self._item_type
+            count=count, item_type=item_type_label(self._item_type)
         )
 
     def execute(self) -> None:
@@ -890,8 +1072,12 @@ class CreateItemsCommand(Command):
                 _auto_parent_plant(self._scene, item)
 
     def undo(self) -> None:
-        """Remove the items and restore the links they displaced."""
-        for item in self._items:
+        """Remove the items and restore the links they displaced.
+
+        The members of a created group are detached too: they leave the scene with it,
+        so a bed outside the copy (one that took a copied plant) must lose the id.
+        """
+        for item in _walk_groups(self._items):
             _detach_from_parent(self._scene, item)
         for item in self._items:
             if item.scene() is not None:
@@ -1124,31 +1310,30 @@ def _membership_for_added_items(
 
     plants: list[QGraphicsItem] = []
     parents = iter_plant_parents(items)
-    # Copies are not in the scene yet, so a copied bed cannot be found through
-    # the scene when its plant's inherited link is dropped.
-    by_id = {
-        item.item_id: item
-        for item in [*items, *parents]
-        if isinstance(item, GardenItemMixin)
-    }
-    for item in items:
+    copied_ids = {p.item_id for p in parents}
+    # Plants inside a copied group too (an array of a grouped bed), as CreateItemsCommand.
+    for item in _walk_groups(items):
         if not isinstance(item, GardenItemMixin):
             continue
         if is_plant_type(item.object_type):
-            # A copy of a PLANT is a new plant: its source's link must not ride
-            # along. Non-plant children keep a deliberate remap (the mirror
-            # tool re-parents a copied bed's children onto the copy).
-            if clear_inherited and item.parent_bed_id is not None:
-                copied_parent = by_id.get(item.parent_bed_id)
-                if isinstance(copied_parent, GardenItemMixin):
-                    copied_parent.remove_child_id(item.item_id)
+            # A copy of a PLANT is a new plant: its SOURCE's link must not ride
+            # along. A link the copy remapped onto a parent copied in the same
+            # step (the mirror tool re-parents a copied bed's plants onto the
+            # copy, as paste does) is the copy's own and is kept: it wins a tie
+            # with the original bed (``CanvasScene.decide_plant_link``).
+            if (
+                clear_inherited
+                and item.parent_bed_id is not None
+                and item.parent_bed_id not in copied_ids
+            ):
                 set_parent_link(scene, item, None, refresh_soil=False)
             plants.append(item)
     if parents:
         # A new bed can change the link of plants that did not move — but only
         # the plants that link to it, not a deliberate link to another bed.
+        ids = {p.item_id for p in parents}
         return BedMembershipChange(
-            scene, plants, focus_parents={p.item_id for p in parents}
+            scene, plants, focus_parents=ids, copied_parents=ids if clear_inherited else None
         )
     if plants:
         return BedMembershipChange(scene, plants)
@@ -1574,6 +1759,32 @@ class CompoundCommand(Command):
             command.undo()
 
 
+class ZBatchedCompoundCommand(CompoundCommand):
+    """A ``CompoundCommand`` whose bed relinks refresh each layer's stacking ONCE, when
+    the whole step ends (``_batched_z_refresh``), not once per step.
+
+    For a batch of type changes (round-6 review): twenty beds turned into plain shapes
+    re-derived the layer's z twenty times. Only z, which is derived, waits.
+    """
+
+    def __init__(
+        self,
+        scene: QGraphicsScene | None,
+        commands: Sequence[Command],
+        description: str | None = None,
+    ) -> None:
+        super().__init__(commands, description)
+        self._scene = scene
+
+    def execute(self) -> None:
+        with _batched_z_refresh(self._scene) if self._scene is not None else nullcontext():
+            super().execute()
+
+    def undo(self) -> None:
+        with _batched_z_refresh(self._scene) if self._scene is not None else nullcontext():
+            super().undo()
+
+
 class ChangePropertyCommand(Command):
     """Command for changing a property on an item."""
 
@@ -1710,6 +1921,44 @@ class ChangeObjectTypeCommand(Command):
         self._old_ridge_id = (
             metadata.get("ridge_item_id") if isinstance(metadata, dict) else None
         )
+        # Bed membership rides in the same undo step (round-5 review): a bed turned
+        # into a plain shape lets its plants go (or hands them to a real bed around
+        # them), and a shape turned into a bed takes the plants standing in it, as a
+        # bed drawn around them does (#443). Built on the first execute, before the
+        # type changes, so its "before" and child order are the pre-command state.
+        self._membership: BedMembershipChange | None = None
+        self._membership_built = False
+
+    def _membership_change(self) -> BedMembershipChange | None:
+        """The links this change re-decides, or None: only a change that makes the item
+        a plant-parent or stops it being one (round-6 review: a bed-to-bed change such
+        as RAISED_BED to GARDEN_BED must not touch a deliberate link).
+
+        Bed to shape: the plants linked to the item. Shape to bed: the plants whose
+        link point it holds (``CanvasScene.plants_standing_in``). Never every plant of
+        the plan, so a type change costs what its own plants cost.
+        """
+        from open_garden_planner.core.object_types import is_plant_parent_type
+
+        scene = self._item.scene() or self._scene
+        item_id = getattr(self._item, "item_id", None)
+        if scene is None or item_id is None:
+            return None
+        was_parent = is_plant_parent_type(self._old_state.get("object_type"))
+        if was_parent == is_plant_parent_type(self._new_state.get("object_type")):
+            return None
+        if was_parent:
+            plants = [p for p in scene_plants(scene) if p.parent_bed_id == item_id]  # type: ignore[attr-defined]
+        else:
+            standing = getattr(scene, "plants_standing_in", None)
+            plants = list(standing(self._item)) if callable(standing) else []
+        if not plants:
+            return None
+        # Shape to bed: the new bed may take a plant standing in it (where the smallest
+        # rule says so), and nothing else changes, as when a bed is drawn there.
+        return BedMembershipChange(
+            scene, plants, allowed_targets=None if was_parent else {item_id}
+        )
 
     @property
     def item(self) -> QGraphicsItem:
@@ -1751,6 +2000,19 @@ class ChangeObjectTypeCommand(Command):
         self._link(None)
 
     def execute(self) -> None:
+        if not self._membership_built:
+            self._membership_built = True
+            self._membership = self._membership_change()
+        self._execute_type()
+        if self._membership is not None:
+            self._membership.reconcile()
+
+    def undo(self) -> None:
+        self._undo_type()
+        if self._membership is not None:
+            self._membership.restore()
+
+    def _execute_type(self) -> None:
         from open_garden_planner.ui.canvas.roof_ridge_link import (
             apply_ridge_look,
             build_linked_ridge,
@@ -1792,7 +2054,7 @@ class ChangeObjectTypeCommand(Command):
             # leftover key makes the scene treat it as a ridge owner).
             self._link(None)
 
-    def undo(self) -> None:
+    def _undo_type(self) -> None:
         from open_garden_planner.core.object_types import is_ridge_bearing_type
         from open_garden_planner.ui.canvas.roof_ridge_link import (
             apply_ridge_look,
@@ -2805,13 +3067,20 @@ class RemoveConstraintCommand(Command):
     ) -> None:
         self._graph = graph
         self._constraint = constraint
+        self._index: int | None = None
 
     @property
     def description(self) -> str:
         return QCoreApplication.translate("Commands", "Remove constraint")
 
     def execute(self) -> None:
-        self._graph.remove_constraint(self._constraint.constraint_id)
+        # Remember the place in the graph's (saved) order: undo puts the constraint
+        # back there, so one undo of a multi-constraint removal restores the plan
+        # exactly, not with its constraints reordered (#819).
+        order = list(self._graph.constraints)
+        cid = self._constraint.constraint_id
+        self._index = order.index(cid) if cid in order else None
+        self._graph.remove_constraint(cid)
 
     def undo(self) -> None:
         self._graph.add_constraint(
@@ -2827,6 +3096,7 @@ class RemoveConstraintCommand(Command):
             anchor_c=self._constraint.anchor_c,
             target_x=self._constraint.target_x,
             target_y=self._constraint.target_y,
+            index=self._index,
         )
 
 
@@ -2858,6 +3128,9 @@ class LinearArrayCommand(Command):
         self._constraint_pairs = constraint_pairs or []
         self._graph = graph
         self._constraint_ids: list[UUID] = []
+        # The ids the constraints get, fixed on the first execute so a redo restores the
+        # SAME constraints (a fresh id per execute made redo differ from the first run).
+        self._planned_constraint_ids: list[UUID] = []
         self._membership: BedMembershipChange | None = None
         self._copy_ridges: list[QGraphicsItem] = []
         self._copy_ridges_built = False
@@ -2879,9 +3152,13 @@ class LinearArrayCommand(Command):
                 if item.scene() is None:
                     self._scene.addItem(item)
         if self._graph and self._constraint_pairs:
+            if not self._planned_constraint_ids:
+                self._planned_constraint_ids = [uuid4() for _ in self._constraint_pairs]
             self._constraint_ids = []
-            for anchor_a, anchor_b, dist in self._constraint_pairs:
-                c = self._graph.add_constraint(anchor_a, anchor_b, dist)
+            for (anchor_a, anchor_b, dist), cid in zip(
+                self._constraint_pairs, self._planned_constraint_ids, strict=True
+            ):
+                c = self._graph.add_constraint(anchor_a, anchor_b, dist, constraint_id=cid)
                 self._constraint_ids.append(c.constraint_id)
         from open_garden_planner.ui.canvas.roof_ridge_link import build_copy_ridges
 
@@ -2904,8 +3181,10 @@ class LinearArrayCommand(Command):
         for ridge in self._copy_ridges:
             if ridge.scene() is self._scene:
                 self._scene.removeItem(ridge)
-        for item in self._items:
+        # Members of a copied group leave with it (see CreateItemsCommand.undo).
+        for item in _walk_groups(self._items):
             _detach_from_parent(self._scene, item)
+        for item in self._items:
             if item.scene() is not None:
                 self._scene.removeItem(item)
         if self._membership is not None:
@@ -2940,6 +3219,9 @@ class GridArrayCommand(Command):
         self._constraint_pairs = constraint_pairs or []
         self._graph = graph
         self._constraint_ids: list[UUID] = []
+        # The ids the constraints get, fixed on the first execute so a redo restores the
+        # SAME constraints (a fresh id per execute made redo differ from the first run).
+        self._planned_constraint_ids: list[UUID] = []
         self._membership: BedMembershipChange | None = None
         self._copy_ridges: list[QGraphicsItem] = []
         self._copy_ridges_built = False
@@ -2961,9 +3243,13 @@ class GridArrayCommand(Command):
                 if item.scene() is None:
                     self._scene.addItem(item)
         if self._graph and self._constraint_pairs:
+            if not self._planned_constraint_ids:
+                self._planned_constraint_ids = [uuid4() for _ in self._constraint_pairs]
             self._constraint_ids = []
-            for anchor_a, anchor_b, dist in self._constraint_pairs:
-                c = self._graph.add_constraint(anchor_a, anchor_b, dist)
+            for (anchor_a, anchor_b, dist), cid in zip(
+                self._constraint_pairs, self._planned_constraint_ids, strict=True
+            ):
+                c = self._graph.add_constraint(anchor_a, anchor_b, dist, constraint_id=cid)
                 self._constraint_ids.append(c.constraint_id)
         from open_garden_planner.ui.canvas.roof_ridge_link import build_copy_ridges
 
@@ -2986,8 +3272,10 @@ class GridArrayCommand(Command):
         for ridge in self._copy_ridges:
             if ridge.scene() is self._scene:
                 self._scene.removeItem(ridge)
-        for item in self._items:
+        # Members of a copied group leave with it (see CreateItemsCommand.undo).
+        for item in _walk_groups(self._items):
             _detach_from_parent(self._scene, item)
+        for item in self._items:
             if item.scene() is not None:
                 self._scene.removeItem(item)
         if self._membership is not None:
@@ -3050,8 +3338,10 @@ class CircularArrayCommand(Command):
         for ridge in self._copy_ridges:
             if ridge.scene() is self._scene:
                 self._scene.removeItem(ridge)
-        for item in self._items:
+        # Members of a copied group leave with it (see CreateItemsCommand.undo).
+        for item in _walk_groups(self._items):
             _detach_from_parent(self._scene, item)
+        for item in self._items:
             if item.scene() is not None:
                 self._scene.removeItem(item)
         if self._membership is not None:
@@ -3314,6 +3604,11 @@ class GroupCommand(Command):
         self._original_layers: list[tuple[QGraphicsItem, UUID | None]] = []
 
     @property
+    def group(self) -> QGraphicsItem | None:
+        """The group this command made; ``None`` until the first ``execute`` (#817)."""
+        return self._group
+
+    @property
     def description(self) -> str:
         return QCoreApplication.translate("Commands", "Group {count} items").format(
             count=len(self._items)
@@ -3421,6 +3716,36 @@ class UngroupCommand(Command):
         self._member_layers = {
             item: getattr(item, "layer_id", None) for item in self._items
         }
+        # The members' ranks before the ungroup, and the order they are drawn in the
+        # group: a member drawn on ANOTHER layer joins the group's layer with its old
+        # rank, which can tie with a member already there. The first execute breaks the
+        # ties in the drawn order and every redo reuses those ranks (dogfood G: each
+        # redo alternated between two stacking orders).
+        self._ranks_before = {item: getattr(item, "stack_order", None) for item in self._items}
+        self._drawn = {item: item.zValue() for item in self._items}
+        self._ranks_after: dict[QGraphicsItem, int | None] | None = None
+
+    def _settle_ranks(self) -> None:
+        """Give the members on the group's layer distinct ranks, once; reuse them after."""
+        if self._ranks_after is None:
+            ranked = sorted(
+                (item for item in self._items if getattr(item, "stack_order", None) is not None),
+                key=lambda item: (item.stack_order, self._drawn[item]),  # type: ignore[attr-defined]
+            )
+            previous: int | None = None
+            for item in ranked:
+                rank = item.stack_order  # type: ignore[attr-defined]
+                if previous is not None and rank <= previous:
+                    rank = previous + 1
+                    item.stack_order = rank  # type: ignore[attr-defined]
+                previous = rank
+            self._ranks_after = {
+                item: getattr(item, "stack_order", None) for item in self._items
+            }
+        else:
+            for item, rank in self._ranks_after.items():
+                if hasattr(item, "stack_order"):
+                    item.stack_order = rank
 
     @property
     def description(self) -> str:
@@ -3451,6 +3776,7 @@ class UngroupCommand(Command):
                     for ridge in linked_ridges_under(item):
                         if hasattr(ridge, "layer_id"):
                             ridge.layer_id = group_layer
+                self._settle_ranks()
             self._scene.removeItem(self._group)
         self._scene._update_items_visibility()  # type: ignore[attr-defined]
         refresh_all = getattr(self._scene, "_update_items_z_order", None)
@@ -3467,6 +3793,8 @@ class UngroupCommand(Command):
                 self._before[item].apply(item)
                 if hasattr(item, "layer_id"):
                     item.layer_id = self._member_layers[item]
+                if hasattr(item, "stack_order"):
+                    item.stack_order = self._ranks_before[item]
             self._group.setSelected(True)
         self._scene._update_items_visibility()  # type: ignore[attr-defined]
         refresh_all = getattr(self._scene, "_update_items_z_order", None)
@@ -3633,8 +3961,10 @@ class ArrayAlongPathCommand(Command):
         for ridge in self._copy_ridges:
             if ridge.scene() is self._scene:
                 self._scene.removeItem(ridge)
-        for item in self._items:
+        # Members of a copied group leave with it (see CreateItemsCommand.undo).
+        for item in _walk_groups(self._items):
             _detach_from_parent(self._scene, item)
+        for item in self._items:
             if item.scene() is not None:
                 self._scene.removeItem(item)
         if self._membership is not None:

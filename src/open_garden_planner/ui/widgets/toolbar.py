@@ -15,6 +15,7 @@ from PyQt6.QtWidgets import (
 
 from open_garden_planner.core.tools import ToolType
 from open_garden_planner.ui.icons import get_icon
+from open_garden_planner.ui.operations.binding import bind_signal
 
 
 class MainToolbar(QToolBar):
@@ -107,9 +108,19 @@ class MainToolbar(QToolBar):
 
     def _connect_signals(self) -> None:
         for tool_type, button in self._buttons.items():
-            button.clicked.connect(
-                lambda _checked, tt=tool_type: self.tool_selected.emit(tt)
-            )
+            def select(_checked: bool, tt: ToolType = tool_type) -> None:
+                self.tool_selected.emit(tt)
+
+            if tool_type == ToolType.MEASURE:
+                # The Measure tool changes nothing: it reports the distance between two
+                # points, which the agent reads with measure_distance (#818).
+                bind_signal(
+                    button.clicked,
+                    select,
+                    view_only="The Measure tool only reports a distance and changes no data",
+                )
+            else:
+                button.clicked.connect(select)
 
     def set_active_tool(self, tool_type: ToolType) -> None:
         if tool_type in self._buttons:

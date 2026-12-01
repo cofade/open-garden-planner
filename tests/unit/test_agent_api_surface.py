@@ -87,16 +87,25 @@ def test_every_type_name_a_description_mentions_is_a_real_one(live: dict[str, An
     It looks like one when it holds an underscore, is quoted, or is one word of an
     ``ObjectType`` member's name (TERRACE of TERRACE_PATIO). It must then be a member
     of ``ObjectType`` or of the published choice lists (fill pattern, stroke style,
-    path/fence style), or be one of the few listed exceptions.
+    path/fence style, constraint type, anchor type), or be one of the few listed
+    exceptions.
 
     Not caught: an invented word that is unquoted, has no underscore and is no word
     of a member's name (a made-up "SHEDLET" in prose passes).
     """
     from open_garden_planner.core import object_properties as op
+    from open_garden_planner.core.alignment import AlignMode, DistributeMode
+    from open_garden_planner.core.constraints import ConstraintType
+    from open_garden_planner.core.measure_snapper import AnchorType
     from open_garden_planner.core.object_types import ObjectType
 
     members = set(ObjectType.__members__)
     known = members | set(op.FILL_PATTERNS) | set(op.STROKE_STYLES) | set(op.PATH_FENCE_STYLES)
+    # the fixed choices of align_objects and distribute_objects (#817): AlignMode and
+    # DistributeMode member names, which the tool descriptions quote
+    known |= {m.name for m in AlignMode} | {m.name for m in DistributeMode}
+    # The constraint tools' published choice lists (#819).
+    known |= set(ConstraintType.__members__) | set(AnchorType.__members__)
     words = {part for name in members for part in name.split("_")}
     wrong = set()
     for text in set(_descriptions(live)):

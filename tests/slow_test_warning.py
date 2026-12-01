@@ -28,7 +28,8 @@ collection, budget or not: the reason must say why the test cannot be faster.
 Under xdist the worker, the only place that sees the marker, sends it to the
 controller in ``user_properties`` with each report, beside the hang guard; the
 controller sums the three phase durations of the reports it receives, so ``-n 2``
-and ``-n 0`` decide alike for a test's own work. A cost that several tests of a
+and ``-n 0`` decide alike for a test's own work. A subtest's report is not summed:
+its time is already inside the call of the test that runs it. A cost that several tests of a
 process share is not a test's own: a per-process cache, or a module or session
 fixture, lands on whichever test reaches it first in its worker, and that test
 changes with the worker count and with work stealing. So a budgeted run fills the
@@ -49,6 +50,11 @@ from collections.abc import Generator
 from typing import Any
 
 import pytest
+
+try:  # pytest 9's built-in subtests; xdist restores the class on the controller
+    from _pytest.subtests import SubtestReport
+except ImportError:  # pragma: no cover - a pytest without built-in subtests
+    SubtestReport = None  # type: ignore[assignment,misc]
 
 #: The share of the hang guard above which a test is named.
 SHARE = 0.5
@@ -306,6 +312,11 @@ class SlowTestWarning:
                 allowed = True
             elif key == WARM_PROPERTY:
                 self._warm_up(*value)
+        if SubtestReport is not None and isinstance(report, SubtestReport):
+            # A subtest's time is already inside the call report of the test that runs
+            # it: summed as well, a test of subtests was charged about twice its wall
+            # time (test_domain_scenarios[selection]: a 7.7 s call charged 14.3 s).
+            return
         seconds += report.duration
         if report.when != "teardown":
             self._running[report.nodeid] = (seconds, guard, allowed)

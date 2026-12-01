@@ -1297,39 +1297,55 @@ class GardenPlannerApp(QMainWindow):
         menu.addSeparator()
 
         # Cut
-        cut_action = QAction(self.tr("Cu&t"), self)
-        cut_action.setShortcut(QKeySequence("Ctrl+X"))
+        cut_action = bind_action(
+            self.tr("Cu&t"),
+            op="cut_objects",
+            shortcut="Ctrl+X",
+            parent=self,
+            triggered=self._on_cut,
+        )
         cut_action.setStatusTip(self.tr("Cut selected objects"))
-        cut_action.triggered.connect(self._on_cut)
         self._set_action_icon(cut_action, "cut")
         menu.addAction(cut_action)
 
         # Copy
-        copy_action = QAction(self.tr("&Copy"), self)
-        copy_action.setShortcut(QKeySequence("Ctrl+C"))
+        copy_action = bind_action(
+            self.tr("&Copy"),
+            op="copy_objects",
+            shortcut="Ctrl+C",
+            parent=self,
+            triggered=self._on_copy,
+        )
         copy_action.setStatusTip(self.tr("Copy selected objects"))
-        copy_action.triggered.connect(self._on_copy)
         self._set_action_icon(copy_action, "copy")
         menu.addAction(copy_action)
 
         # Paste
-        paste_action = QAction(self.tr("&Paste"), self)
-        paste_action.setShortcut(QKeySequence("Ctrl+V"))
+        paste_action = bind_action(
+            self.tr("&Paste"),
+            op="paste_objects",
+            shortcut="Ctrl+V",
+            parent=self,
+            triggered=self._on_paste,
+        )
         paste_action.setStatusTip(self.tr("Paste objects from clipboard"))
-        paste_action.triggered.connect(self._on_paste)
         self._set_action_icon(paste_action, "paste")
         menu.addAction(paste_action)
 
         # Duplicate
-        duplicate_action = QAction(self.tr("Dupl&icate"), self)
-        duplicate_action.setShortcut(QKeySequence("Ctrl+D"))
+        duplicate_action = bind_action(
+            self.tr("Dupl&icate"),
+            op="duplicate_objects",
+            shortcut="Ctrl+D",
+            parent=self,
+            triggered=self._on_duplicate,
+        )
         duplicate_action.setStatusTip(self.tr("Duplicate selected objects"))
-        duplicate_action.triggered.connect(self._on_duplicate)
         self._set_action_icon(duplicate_action, "duplicate")
         menu.addAction(duplicate_action)
 
         # Delete
-        self._delete_action = QAction(self.tr("&Delete"), self)
+        self._delete_action = bind_action(self.tr("&Delete"), op="delete_objects", parent=self)
         self._delete_action.setShortcut(QKeySequence("Delete"))
         self._delete_action.setStatusTip(self.tr("Delete selected objects"))
         self._set_action_icon(self._delete_action, "delete")
@@ -1346,10 +1362,17 @@ class GardenPlannerApp(QMainWindow):
         menu.addAction(select_all_action)
 
         # Find & Replace
-        find_replace_action = QAction(self.tr("&Find && Replace…"), self)
-        find_replace_action.setShortcut(QKeySequence("Ctrl+H"))
+        find_replace_action = bind_action(
+            self.tr("&Find && Replace…"),
+            view_only=(
+                "Shows or hides the Find & Replace window; its own buttons declare their "
+                "writes (replace_species) and the search is find_objects."
+            ),
+            shortcut="Ctrl+H",
+            parent=self,
+            triggered=self._on_toggle_find_replace,
+        )
         find_replace_action.setStatusTip(self.tr("Find and replace objects by name, type, layer or species"))
-        find_replace_action.triggered.connect(self._on_toggle_find_replace)
         self._set_action_icon(find_replace_action, "find_replace")
         self._find_replace_action = find_replace_action
         menu.addAction(find_replace_action)
@@ -1360,53 +1383,69 @@ class GardenPlannerApp(QMainWindow):
         align_menu = menu.addMenu(self.tr("Ali&gn && Distribute"))
         self._set_action_icon(align_menu.menuAction(), "align")
 
-        align_left = QAction(self.tr("Align &Left"), self)
+        align_left = bind_action(
+            self.tr("Align &Left"), op="align_objects", parent=self,
+            triggered=self._on_align_left,
+        )
         align_left.setStatusTip(self.tr("Align selected objects to the left edge"))
-        align_left.triggered.connect(self._on_align_left)
         self._set_action_icon(align_left, "align_left")
         align_menu.addAction(align_left)
 
-        align_right = QAction(self.tr("Align &Right"), self)
+        align_right = bind_action(
+            self.tr("Align &Right"), op="align_objects", parent=self,
+            triggered=self._on_align_right,
+        )
         align_right.setStatusTip(self.tr("Align selected objects to the right edge"))
-        align_right.triggered.connect(self._on_align_right)
         self._set_action_icon(align_right, "align_right")
         align_menu.addAction(align_right)
 
-        align_top = QAction(self.tr("Align &Top"), self)
+        align_top = bind_action(
+            self.tr("Align &Top"), op="align_objects", parent=self,
+            triggered=self._on_align_top,
+        )
         align_top.setStatusTip(self.tr("Align selected objects to the top edge"))
-        align_top.triggered.connect(self._on_align_top)
         self._set_action_icon(align_top, "align_top")
         align_menu.addAction(align_top)
 
-        align_bottom = QAction(self.tr("Align &Bottom"), self)
+        align_bottom = bind_action(
+            self.tr("Align &Bottom"), op="align_objects", parent=self,
+            triggered=self._on_align_bottom,
+        )
         align_bottom.setStatusTip(self.tr("Align selected objects to the bottom edge"))
-        align_bottom.triggered.connect(self._on_align_bottom)
         self._set_action_icon(align_bottom, "align_bottom")
         align_menu.addAction(align_bottom)
 
-        align_center_h = QAction(self.tr("Align Center &Horizontally"), self)
+        align_center_h = bind_action(
+            self.tr("Align Center &Horizontally"), op="align_objects", parent=self,
+            triggered=self._on_align_center_h,
+        )
         align_center_h.setStatusTip(self.tr("Align selected objects to horizontal center"))
-        align_center_h.triggered.connect(self._on_align_center_h)
         self._set_action_icon(align_center_h, "align_center_h")
         align_menu.addAction(align_center_h)
 
-        align_center_v = QAction(self.tr("Align Center &Vertically"), self)
+        align_center_v = bind_action(
+            self.tr("Align Center &Vertically"), op="align_objects", parent=self,
+            triggered=self._on_align_center_v,
+        )
         align_center_v.setStatusTip(self.tr("Align selected objects to vertical center"))
-        align_center_v.triggered.connect(self._on_align_center_v)
         self._set_action_icon(align_center_v, "align_center_v")
         align_menu.addAction(align_center_v)
 
         align_menu.addSeparator()
 
-        dist_h = QAction(self.tr("&Distribute Horizontal"), self)
+        dist_h = bind_action(
+            self.tr("&Distribute Horizontal"), op="distribute_objects", parent=self,
+            triggered=self._on_distribute_horizontal,
+        )
         dist_h.setStatusTip(self.tr("Distribute selected objects with equal horizontal spacing"))
-        dist_h.triggered.connect(self._on_distribute_horizontal)
         self._set_action_icon(dist_h, "distribute_h")
         align_menu.addAction(dist_h)
 
-        dist_v = QAction(self.tr("D&istribute Vertical"), self)
+        dist_v = bind_action(
+            self.tr("D&istribute Vertical"), op="distribute_objects", parent=self,
+            triggered=self._on_distribute_vertical,
+        )
         dist_v.setStatusTip(self.tr("Distribute selected objects with equal vertical spacing"))
-        dist_v.triggered.connect(self._on_distribute_vertical)
         self._set_action_icon(dist_v, "distribute_v")
         align_menu.addAction(dist_v)
 
@@ -1414,47 +1453,55 @@ class GardenPlannerApp(QMainWindow):
         arrange_menu = menu.addMenu(self.tr("Arra&nge"))
         self._set_action_icon(arrange_menu.menuAction(), "arrange")
 
-        self._arrange_front_action = QAction(self.tr("Bring to &Front"), self)
+        self._arrange_front_action = bind_action(
+            self.tr("Bring to &Front"), op="arrange_objects", parent=self,
+            triggered=self._on_arrange_front,
+        )
         self._arrange_front_action.setShortcuts(
             [QKeySequence("Ctrl+Shift+]"), QKeySequence("Ctrl+Shift+Up")]
         )
         self._arrange_front_action.setStatusTip(
             self.tr("Bring the selected objects to the front of their layer")
         )
-        self._arrange_front_action.triggered.connect(self._on_arrange_front)
         self._set_action_icon(self._arrange_front_action, "arrange_front")
         arrange_menu.addAction(self._arrange_front_action)
 
-        self._arrange_forward_action = QAction(self.tr("Bring F&orward"), self)
+        self._arrange_forward_action = bind_action(
+            self.tr("Bring F&orward"), op="arrange_objects", parent=self,
+            triggered=self._on_arrange_forward,
+        )
         self._arrange_forward_action.setShortcuts(
             [QKeySequence("Ctrl+]"), QKeySequence("Ctrl+Up")]
         )
         self._arrange_forward_action.setStatusTip(
             self.tr("Bring the selected objects one step forward")
         )
-        self._arrange_forward_action.triggered.connect(self._on_arrange_forward)
         self._set_action_icon(self._arrange_forward_action, "arrange_forward")
         arrange_menu.addAction(self._arrange_forward_action)
 
-        self._arrange_backward_action = QAction(self.tr("Send Back&ward"), self)
+        self._arrange_backward_action = bind_action(
+            self.tr("Send Back&ward"), op="arrange_objects", parent=self,
+            triggered=self._on_arrange_backward,
+        )
         self._arrange_backward_action.setShortcuts(
             [QKeySequence("Ctrl+["), QKeySequence("Ctrl+Down")]
         )
         self._arrange_backward_action.setStatusTip(
             self.tr("Send the selected objects one step backward")
         )
-        self._arrange_backward_action.triggered.connect(self._on_arrange_backward)
         self._set_action_icon(self._arrange_backward_action, "arrange_backward")
         arrange_menu.addAction(self._arrange_backward_action)
 
-        self._arrange_back_action = QAction(self.tr("Send to &Back"), self)
+        self._arrange_back_action = bind_action(
+            self.tr("Send to &Back"), op="arrange_objects", parent=self,
+            triggered=self._on_arrange_back,
+        )
         self._arrange_back_action.setShortcuts(
             [QKeySequence("Ctrl+Shift+["), QKeySequence("Ctrl+Shift+Down")]
         )
         self._arrange_back_action.setStatusTip(
             self.tr("Send the selected objects to the back of their layer")
         )
-        self._arrange_back_action.triggered.connect(self._on_arrange_back)
         self._set_action_icon(self._arrange_back_action, "arrange_back")
         arrange_menu.addAction(self._arrange_back_action)
 
@@ -2767,6 +2814,9 @@ class GardenPlannerApp(QMainWindow):
         )
         self.constraints_panel.constraint_delete_requested.connect(
             self._on_constraint_delete_requested
+        )
+        self.constraints_panel.constraints_delete_requested.connect(
+            self._on_constraints_delete_requested
         )
         constraints_collapsible = CollapsiblePanel(
             self.tr("Constraints"), self.constraints_panel, expanded=False
@@ -5093,24 +5143,40 @@ class GardenPlannerApp(QMainWindow):
         self.constraints_panel.refresh()
 
     def _on_constraint_delete_requested(self, constraint_id: object) -> None:
-        """Handle constraint delete from constraints panel.
+        """Handle a row's delete in the constraints panel (one undo step).
 
         Args:
             constraint_id: UUID of the constraint to delete
         """
+        self._on_constraints_delete_requested([constraint_id])
+
+    def _on_constraints_delete_requested(self, constraint_ids: list[object]) -> None:
+        """Remove constraints from the panel as ONE undo step (#819).
+
+        The body is the agent's ``remove_constraints`` operation; the panel's
+        "delete all" sends every id in one request.
+        """
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.constraints import remove_constraints
+
+        graph = self.canvas_scene.constraint_graph
+        ids = [str(cid) for cid in constraint_ids if self._as_uuid(cid) in graph.constraints]
+        if not ids:
+            return
+        try:
+            remove_constraints(self._agent_host.op_context, constraint_ids=ids)
+        except OperationRefused as refused:
+            # Never raised out of a Qt slot: an escaping exception aborts the app.
+            logger.warning("Constraint removal refused: %s", refused)
+
+    @staticmethod
+    def _as_uuid(value: object) -> object:
         from uuid import UUID
 
-        from open_garden_planner.core.commands import RemoveConstraintCommand
-
-        cid = constraint_id if isinstance(constraint_id, UUID) else UUID(str(constraint_id))
-        graph = self.canvas_scene.constraint_graph
-        constraint = graph.constraints.get(cid)
-        if constraint is None:
-            return
-
-        cmd = RemoveConstraintCommand(graph, constraint)
-        self.canvas_view.command_manager.execute(cmd)
-        self.canvas_scene.update_dimension_lines()
+        try:
+            return value if isinstance(value, UUID) else UUID(str(value))
+        except ValueError:
+            return None
 
     def _init_object_snap_from_settings(self) -> None:
         """Initialize object snap state from persisted settings."""
@@ -6471,8 +6537,8 @@ class GardenPlannerApp(QMainWindow):
         """Open the soil test dialog and execute AddSoilTestCommand on accept."""
         from PyQt6.QtWidgets import QDialog
 
-        from open_garden_planner.core import AddSoilTestCommand
         from open_garden_planner.ui.dialogs import SoilTestDialog
+        from open_garden_planner.ui.operations.records import add_soil_record
 
         history = self._soil_service.get_history(target_id)
         existing = history.latest
@@ -6497,7 +6563,7 @@ class GardenPlannerApp(QMainWindow):
             existing_default_history=default_history,
             bed_area_m2=bed_area_m2,
             project_manager=self._project_manager,
-            command_manager=self.canvas_view.command_manager,
+            operation_context=self._agent_host.op_context,
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
@@ -6507,17 +6573,10 @@ class GardenPlannerApp(QMainWindow):
         if _should_skip_add_after_dialog(record, existing, latest_after):
             self.statusBar().showMessage(self.tr("No changes"), 3000)
             return
-        cmd = AddSoilTestCommand(self._project_manager, target_id, record)
-        self.canvas_view.command_manager.execute(cmd)
+        # One undo step; the helper also repaints the soil overlay and refreshes the
+        # mismatch borders, the reminder badges, the calendar and the Tasks tab.
+        add_soil_record(self._agent_host.op_context, target_id, record)
         self.statusBar().showMessage(self.tr("Soil test recorded"), 3000)
-        # Refresh the soil overlay if it's currently visible.
-        if self.canvas_view.soil_overlay_visible:
-            self.canvas_view.viewport().update()
-        # Recompute mismatch borders and dashboard cards (US-12.10d).
-        self.canvas_view.refresh_soil_mismatches()
-        # Recompute seasonal reminder badges (US-12.10e).
-        self.canvas_view.refresh_soil_badges()
-        self.calendar_view.refresh()
 
     def _on_pest_log_requested(self, target_id: str, display_name: str) -> None:
         """Open PestLogDialog for a bed/plant (US-12.7)."""
@@ -6528,11 +6587,11 @@ class GardenPlannerApp(QMainWindow):
         self._refresh_pest_overview()
 
     def _open_pest_log_dialog(self, target_id: str, display_name: str) -> None:
-        """Open the pest/disease dialog and execute AddPestLogCommand on accept."""
+        """Open the pest/disease dialog and add the entry on accept (one undo step)."""
         from PyQt6.QtWidgets import QDialog
 
-        from open_garden_planner.core import AddPestLogCommand
         from open_garden_planner.ui.dialogs import PestLogDialog
+        from open_garden_planner.ui.operations.records import add_pest_record
 
         if not display_name:
             display_name = self._lookup_bed_display_name(target_id) or self._lookup_item_name(target_id)
@@ -6543,7 +6602,7 @@ class GardenPlannerApp(QMainWindow):
             target_name=display_name,
             existing_history=history,
             project_manager=self._project_manager,
-            command_manager=self.canvas_view.command_manager,
+            operation_context=self._agent_host.op_context,
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
@@ -6554,8 +6613,7 @@ class GardenPlannerApp(QMainWindow):
             return
 
         record = dialog.result_record()
-        cmd = AddPestLogCommand(self._project_manager, target_id, record)
-        self.canvas_view.command_manager.execute(cmd)
+        add_pest_record(self._agent_host.op_context, target_id, record)
         self.statusBar().showMessage(self.tr("Pest/disease log recorded"), 3000)
         self._refresh_pest_overview()
 
@@ -6565,55 +6623,12 @@ class GardenPlannerApp(QMainWindow):
         """Open HarvestLogDialog for a bed/plant (US-C1)."""
         self._open_harvest_dialog(target_id, display_name)
 
-    def _harvest_species_for_target(
-        self, target_id: str, display_name: str
-    ) -> tuple[str, str]:
-        """Return ``(species_key, species_name)`` cached on a harvest history.
-
-        Reads the target item's ``plant_species`` metadata; falls back to the
-        display name, then to the item's localized object-type name (e.g. "Bed")
-        so an unnamed bed/plant never caches an empty name (which would surface
-        as the internal ``target:<uuid>`` key on the dashboard).
-        """
-        from open_garden_planner.core.object_types import (
-            get_translated_display_name,
-        )
-        from open_garden_planner.models.plant_data import (
-            species_key as _species_key,
-        )
-
-        scene = (
-            getattr(self.canvas_view, "_canvas_scene", None) or self.canvas_view.scene()
-        )
-        species: dict = {}
-        type_fallback = ""
-        if scene is not None:
-            for item in scene.items():
-                if str(getattr(item, "item_id", "")) == target_id:
-                    meta = getattr(item, "metadata", {}) or {}
-                    species = meta.get("plant_species", {}) or {}
-                    obj_type = getattr(item, "object_type", None)
-                    if obj_type is not None:
-                        try:
-                            type_fallback = get_translated_display_name(obj_type)
-                        except Exception:
-                            type_fallback = ""
-                    break
-        key = _species_key(species) if species else ""
-        name = (
-            species.get("common_name")
-            or species.get("scientific_name")
-            or display_name
-            or type_fallback
-        )
-        return key, name
-
     def _open_harvest_dialog(self, target_id: str, display_name: str) -> None:
-        """Open the harvest dialog and execute AddHarvestRecordCommand on accept."""
+        """Open the harvest dialog and add the entry on accept (one undo step)."""
         from PyQt6.QtWidgets import QDialog
 
-        from open_garden_planner.core import AddHarvestRecordCommand
         from open_garden_planner.ui.dialogs import HarvestLogDialog
+        from open_garden_planner.ui.operations.records import add_harvest_record
 
         if not display_name:
             display_name = (
@@ -6627,7 +6642,7 @@ class GardenPlannerApp(QMainWindow):
             target_name=display_name,
             existing_history=history,
             project_manager=self._project_manager,
-            command_manager=self.canvas_view.command_manager,
+            operation_context=self._agent_host.op_context,
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
@@ -6636,18 +6651,10 @@ class GardenPlannerApp(QMainWindow):
             # User managed history (edit/delete) without adding a new entry.
             return
 
-        species_key, species_name = self._harvest_species_for_target(
-            target_id, display_name
+        # The species is derived by the one function the agent's add_harvest_record uses.
+        add_harvest_record(
+            self._agent_host.op_context, target_id, dialog.result_record(), display_name
         )
-        record = dialog.result_record()
-        cmd = AddHarvestRecordCommand(
-            self._project_manager,
-            target_id,
-            record,
-            species_key=species_key,
-            species_name=species_name,
-        )
-        self.canvas_view.command_manager.execute(cmd)
         self.statusBar().showMessage(self.tr("Harvest recorded"), 3000)
 
     def _on_succession_plan_requested(self, bed_id: str, display_name: str) -> None:
@@ -6762,15 +6769,22 @@ class GardenPlannerApp(QMainWindow):
         """Open dialog for a new pin placed at ``(scene_x, scene_y)``."""
         from PyQt6.QtWidgets import QDialog
 
-        from open_garden_planner.core import AddJournalNoteCommand
+        from open_garden_planner.core.operations import OperationRefused
         from open_garden_planner.models.journal_note import JournalNote
-        from open_garden_planner.ui.canvas.items.journal_pin_item import (
-            JournalPinItem,
-        )
         from open_garden_planner.ui.dialogs.journal_note_dialog import (
             JournalNoteDialog,
         )
+        from open_garden_planner.ui.operations import records
 
+        locked = self.tr("The active layer is locked; unlock it to add a journal note")
+        layer = self.canvas_scene.active_layer
+        if layer is not None and layer.locked:
+            # Checked BEFORE the dialog: the user types nothing that is then thrown
+            # away, and no photo is copied for a note that is never added.
+            bar = self.statusBar()
+            if bar is not None:
+                bar.showMessage(locked, 5000)
+            return
         note = JournalNote(scene_x=scene_x, scene_y=scene_y)
         dialog = JournalNoteDialog(
             parent=self,
@@ -6780,36 +6794,31 @@ class GardenPlannerApp(QMainWindow):
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
-        result = dialog.result_note()
-        scene = (
-            getattr(self.canvas_view, "_canvas_scene", None)
-            or self.canvas_view.scene()
-        )
-        if scene is None:
+        try:
+            # One undo step: the pin on the active layer and its note (the operation the
+            # agent's add_journal_note runs). The layer can still be locked meanwhile.
+            records.add_journal_note(self._agent_host.op_context, dialog.result_note())
+        except OperationRefused as refused:
+            # Nothing changed, so the photos the dialog copied belong to no note.
+            dialog.discard_copied_photos()
+            message = (
+                locked
+                if refused.code == "locked_layer"
+                else self.tr("The journal note could not be added; nothing changed")
+            )
+            self._show_status_message(message, 5000)
             return
-        layer_id = (
-            scene.active_layer.id
-            if hasattr(scene, "active_layer") and scene.active_layer
-            else None
-        )
-        pin = JournalPinItem(
-            x=result.scene_x,
-            y=result.scene_y,
-            note_id=result.id,
-            layer_id=layer_id,
-        )
-        cmd = AddJournalNoteCommand(self._project_manager, scene, pin, result)
-        self.canvas_view.command_manager.execute(cmd)
         self.statusBar().showMessage(self.tr("Journal note added"), 3000)
 
     def _on_journal_note_edit(self, note_id: str) -> None:
         """Open the dialog to edit an existing journal note."""
         from PyQt6.QtWidgets import QDialog
 
-        from open_garden_planner.core import EditJournalNoteCommand
+        from open_garden_planner.core.operations import OperationRefused
         from open_garden_planner.ui.dialogs.journal_note_dialog import (
             JournalNoteDialog,
         )
+        from open_garden_planner.ui.operations.records import edit_journal_note
 
         note = self._project_manager.get_journal_note(note_id)
         if note is None:
@@ -6822,18 +6831,23 @@ class GardenPlannerApp(QMainWindow):
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
-        updated = dialog.result_note()
-        cmd = EditJournalNoteCommand(self._project_manager, updated)
-        self.canvas_view.command_manager.execute(cmd)
+        # A note deleted while the dialog was open is refused: nothing to save, and the
+        # photos this dialog copied belong to no note (the note's earlier photo is kept).
+        try:
+            edit_journal_note(self._agent_host.op_context, dialog.result_note())
+        except OperationRefused:
+            dialog.discard_copied_photos()
+            # Said, as the add path says it: the dialog closed as if saved.
+            self._show_status_message(
+                self.tr("The journal note could not be saved; nothing changed"), 5000
+            )
 
     def _on_journal_note_delete(self, note_id: str) -> None:
         """Confirm + remove the pin and its note."""
         from PyQt6.QtWidgets import QMessageBox
 
-        from open_garden_planner.core import DeleteJournalNoteCommand
-        from open_garden_planner.ui.canvas.items.journal_pin_item import (
-            JournalPinItem,
-        )
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.garden import delete_journal_note
 
         reply = QMessageBox.question(
             self,
@@ -6844,55 +6858,27 @@ class GardenPlannerApp(QMainWindow):
         )
         if reply != QMessageBox.StandardButton.Yes:
             return
-        scene = (
-            getattr(self.canvas_view, "_canvas_scene", None)
-            or self.canvas_view.scene()
-        )
-        if scene is None:
-            return
-        for item in scene.items():
-            if isinstance(item, JournalPinItem) and item.note_id == note_id:
-                cmd = DeleteJournalNoteCommand(self._project_manager, scene, item)
-                self.canvas_view.command_manager.execute(cmd)
+        try:
+            delete_journal_note(self._agent_host.op_context, note_id=note_id)
+        except OperationRefused as refused:
+            logger.warning("Journal note delete refused: %s", refused)
+            if refused.code == "pin_in_group":
+                text = self.tr("This journal pin is part of a group; ungroup it first")
+            elif refused.code == "locked_layer":
+                text = self.tr("This journal pin is on a locked layer; unlock the layer first")
+            else:
                 return
+            self._show_status_message(text, 5000)
 
     def _journal_note_commands_for(self, note_ids: list[str]) -> list[Any]:
         """Build (but do not execute) the ProjectData-linked delete commands.
 
-        The canvas view wraps these with the item delete in one compound, so a
-        grouped pin and its note undo together. ``remove_pin=False`` for a
-        nested pin: the group's own delete owns its placement.
+        The canvas view wraps these with the item delete in one compound, so a grouped pin
+        and its note undo together (the builder lives in ``ui/operations/records.py``).
         """
-        from open_garden_planner.core import DeleteJournalNoteCommand
-        from open_garden_planner.ui.canvas.items.journal_pin_item import (
-            JournalPinItem,
-        )
+        from open_garden_planner.ui.operations.records import journal_delete_commands
 
-        scene = (
-            getattr(self.canvas_view, "_canvas_scene", None)
-            or self.canvas_view.scene()
-        )
-        if scene is None:
-            return []
-        pins_by_id: dict[str, JournalPinItem] = {
-            item.note_id: item
-            for item in scene.items()
-            if isinstance(item, JournalPinItem)
-        }
-        commands: list[Any] = []
-        for note_id in note_ids:
-            pin = pins_by_id.get(note_id)
-            if pin is None:
-                continue
-            commands.append(
-                DeleteJournalNoteCommand(
-                    self._project_manager,
-                    scene,
-                    pin,
-                    remove_pin=pin.parentItem() is None,
-                )
-            )
-        return commands
+        return journal_delete_commands(self._agent_host.op_context, note_ids)
 
     def _on_journal_notes_batch_delete(self, note_ids: list[str]) -> None:
         """Fallback for a view with no command factory: execute note commands.

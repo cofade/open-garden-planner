@@ -20,6 +20,13 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
+#: The values ``PestLogRecord.entry_type`` and ``.severity`` may hold: stable English keys,
+#: never translated. The dialog's combo boxes offer exactly these
+#: (``tests/unit/test_pest_log_operations.py`` pins that), and the agent's
+#: ``add_pest_log`` checks against the same tuples.
+ENTRY_TYPES: tuple[str, ...] = ("pest", "disease")
+SEVERITIES: tuple[str, ...] = ("low", "medium", "high")
+
 
 @dataclass
 class PestLogRecord:

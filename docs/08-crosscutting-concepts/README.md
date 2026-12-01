@@ -3897,6 +3897,26 @@ on the shared dev box: the sun-stepping file went from 24.4 s to 9.3 s (-62 %,
 from 42.0 s to 31.6 s (-25 %, 57 windows to 33), because its other tests read
 the window's clock, sun controller, diagnostics or 3D pane.
 
+### 8.10.20 No automatic collection during a test's teardown (PF-TST-44)
+
+`qtbot.addWidget` keeps only a weak reference, so once a test returns, its
+`CanvasView` (a cycle through its tools, scene and slots) is cycle-only garbage. If
+an automatic collection starts inside pytest-qt's teardown `processEvents()`, sip
+deletes the view while Qt is delivering an event to it, and the xdist worker dies
+with an access violation under `_process_events`, at whichever test the
+collector's allocation count happens to land (debug-verbose case study 302). The
+`pytest_runtest_teardown` wrapper in `tests/conftest.py` (`wrapper=True,
+tryfirst=True`, outside pytest-qt's) runs the whole teardown inside
+`tests/teardown_gc.no_automatic_collection()`. By the time the pause ends,
+pytest-qt has closed the widgets and `_reclaim_widgets` has flushed their deferred
+deletions. A full `gc.collect()` at the end of every teardown was measured and
+left out: it made 1 255 unit tests at `-n 2` take about 4 times as long (152.6 s
+against 37.7 s). Do not hold the widgets strongly instead: pytest-qt then closes a
+dialog that Qt already deleted with its parent. `tests/unit/test_teardown_gc.py`
+pins the hazard, the pause, the order of the hook implementations and the probe:
+an allocation-triggered collection inside a delivery to a cycle-only view's
+viewport leaves the view alive.
+
 ## 8.11 Security Scanning (SAST)
 
 **Tool:** [Bandit](https://bandit.readthedocs.io/) — a Python SAST tool that detects common security anti-patterns (subprocess injection, unsafe deserialization, weak cryptography, hardcoded secrets, etc.).
@@ -4694,9 +4714,31 @@ like); no `agent_api`/`app` import at any scope. The GUI calls the same bodies: 
 `objects.delete_items` (constraint removals, the delete and the note commands in
 ONE compound, so one Ctrl+Z restores the object with every constraint id), the
 drag, the nudge and the agent's moves share `contained_plants`, `bed_link_change`
-and `move_command`, and the Layers panel's drag runs `reorder_layers`. A new
+and `move_command`, the Layers panel's drag runs `reorder_layers`, and the 13
+constraint tools, a dimension's double-click, the Constraints panel's deletes and the
+Lock position entry run `ui/operations/constraints.py` (#819: one body per type, the
+conflict dialog's Override and "delete all" each one undo step; the GUI keeps its
+dialogs through `CanvasView.run_constraint_operation`). A new
 action follows the `ogp-agent-parity` skill: operation, GUI handler, tool, tests,
 snapshot, docs — no provider field and no `AgentHost` shim.
+
+**Copy, repeat, mirror, boolean, find and replace (#832, ADR-084 addendum).** `ui/operations/editing.py` holds each action as a shared body that takes live items (the window's selection, the array dialogs, the Mirror tool, the Boolean preview) and an operation that takes ids; the in-app clipboard is the view's, shared by Ctrl+C/V and the tools. The array arithmetic is `core/array_layout.py` (directions in compass words, ranges pinned to the dialogs), a boolean is `plan_boolean` then `apply_boolean` with a sentence per refusal, and `find_objects` is a query over the snapshot with the matching rules of `core/item_search.py`.
+
+**The drawing-board tools (#818, ADR-084 addendum).** Trim, extend, split, offset, fillet,
+chamfer, arc, bezier, curve reshape, helper lines and circles and text are twelve operations
+in the `geometry` domain (toolset `cad`). The GUI tools build no command of their own: a
+click reaches the operation through `CanvasView.run_operation`, so the tool and the agent
+share one body, one set of refusals and one undo step (the G1 baseline lost the Trim, Split,
+Extend, Fillet and Chamfer commands). Everything is in the SCENE frame (cm, +y north); the
+commands take item-local points, so a body maps with the item's own `mapFromScene` and is
+tested on a rotated item. A fillet or chamfer keeps the object's id, so its corner numbering
+is the one `get_geometry` shows (a rectangle, which it lists without vertices, counts 0
+south-west, 1 south-east, 2 north-east, 3 north-west before it turns). Arcs, bezier curves and
+the helper lines and circles are not `GardenItemMixin` items; `resolve_item(...,
+include_curves=True)` finds them for `delete_object`, `get_geometry`, `set_curve_geometry` and
+the drawing-board tools (which refuse a kind they cannot edit by name), and
+`resolve.resolve_ids(..., include_curves=True)` for every package-2 list tool (the package-2
+review: the master single-object tools such as `move_object` still do not find them).
 
 **The object property table (#816, ADR-084).** Every property the Properties panel
 edits is one `PropertySpec` row in the Qt-free `core/object_properties.py` (tool key,
@@ -4719,6 +4761,30 @@ context menu's Change Type and `change_object_type`: a shape's fill and stroke r
 the new type's style, a ridge-bearing building's ridge in the same step, several lines
 one step) and `plant_details_command` (instance fields, lifetime dates and traits of
 one plant as one step; species fields wait for #822).
+
+**The garden records (#820, ADR-084).** Soil tests, pest and disease logs, harvest entries and
+journal notes with their pins have fifteen tools in the `garden` toolset (`list_*`, then `add_*`
+or `record_soil_test`, `edit_*`, `delete_*` for each kind). A record has two writers, a dialog
+and an agent, and the dialog may hold what a tool must refuse (a lab-mode soil test, a pest entry
+without a name or a harvest of zero that the user confirmed). So each kind has TWO layers:
+`ui/operations/records.py` holds the record-level helpers (`add_pest_record`, `edit_soil_record`,
+...), the one place that constructs the twelve commands, and the operations in
+`ui/operations/garden.py` take the tool's flat values, refuse what an agent must not do, build the
+record and call the same helper. The dialogs call the helper with the record they built; their
+History tabs' Edit and Delete run through the `OpContext` the main window hands them
+(`operation_context=`, which replaced `command_manager=`). Rules a new record tool follows: an
+edit changes only the fields given, except `edit_soil_test`, which REPLACES the kit readings; a
+call that changes nothing is refused (`unchanged`); the target of a pest or harvest entry is a bed
+(`is_plant_parent_type`) or a plant (`is_plant_type`); a list, an edit and a delete are resolved
+against the STORED histories, so a deleted plant's entries stay readable and editable; and a photo
+is named by absolute path in `photo_file`, checked (an existing file, an image extension the
+dialogs offer AND an image `QImageReader` can read, a plan that has been saved), and copied next
+to the plan by `core/record_photos.copy_photo_into_project` as the LAST step, so a refusal leaves
+no file. Only soil needs explicit refreshes (`records.refresh_after_soil_write`: overlay,
+mismatch borders, badges, calendar, Tasks tab); the other kinds refresh through the
+`ProjectManager` signals. A journal pin moves with `move_object` and `set_object_position`
+(`resolve_item(..., allow_journal_pin=True)`): its anchor is its tip, `pos()`, not its
+screen-pixel bounding rect.
 
 **Lifecycle.** `AgentApiServer` builds a `FastMCP`, takes its
 `streamable_http_app()` ASGI app, and runs a `uvicorn.Server` we own on a
@@ -5121,6 +5187,20 @@ documented as returning/reading objects **bottom→top in stacking order**
 (`reversed(scene.items())`, ADR-043) and the same order `stack_index` is
 computed from. `get_diagnostics` is explicitly **not** in that order — it
 walks the live scene's badge state directly and was not changed by #338.
+
+**Several objects at once (#817, ADR-084 addendum, FR-AGENT-42).** `delete_objects`,
+`move_objects`, `group_objects`, `ungroup_objects`, `align_objects`, `distribute_objects` and
+`arrange_objects` take a list of ids and are ONE undo step each (`ui/operations/selection.py`,
+`agent_api/tools/selection.py`, result `ObjectsWriteResult`). The id list goes through one
+resolver (`resolve.resolve_ids`, shared with every package-2 list tool: a list, not empty, no
+id twice compared as UUIDs, then `resolve_item`'s group-member, journal-pin and locked-layer
+refusals and the duplicate-UUID guard); the body under each operation takes live items and is
+the one the GUI's Group, Ungroup, Align, Distribute, Arrange and Delete entries and the nudge
+share. A GUI selection can hold items without an id and, in drill-down, group members, so the
+GUI never passes ids. Compass facts an agent needs, pinned by
+`tests/unit/test_selection_operations.py`: `align_objects` mode `TOP` aligns the SOUTH edges and
+`BOTTOM` the NORTH edges (the scene is Y-up and the menu works on the smallest y), `LEFT` and
+`RIGHT` the west and east edges; `distribute_objects` keeps the two outermost objects.
 
 **i18n.** MCP tool/resource/prompt descriptions are an English API contract
 (exempt). Only the Settings UI strings go through `tr()`.
@@ -11527,9 +11607,10 @@ operation once per assertion and proves the harness fails. Two snapshot keys are
 `tests/parity/observed_commands.json`; regenerate it with
 `python -m tests.parity.regenerate_observed` and review the diff. Why one app per domain test
 and not per session: the root conftest deletes every top-level widget after each test and
-`--dist worksteal` interleaves other tests on the worker. The suite (18 tests: the 9 domain
-tests, `properties` added by #816, the harness self-test and the guards) took 10 s under `-n 6`
-on 2026-11-30 (64 tools); with 8 domains before #816 it took 10-18 s.
+`--dist worksteal` interleaves other tests on the worker. The suite (21 tests: the 12 domain
+tests, the harness self-tests and the guards) took 53 s under `-n 0` on 2026-11-30 after
+package 2 (#817-#820, #832; 127 tools). Before it, 18 tests with 9 domain tests (64 tools) took
+10 s under `-n 6`; with 8 domains before #816 it took 10-18 s.
 
 **Known holes.** Each is planted as an `xfail(strict=True)` test in
 `tests/unit/test_agent_parity.py`; the day one closes, its test fails and this list is updated

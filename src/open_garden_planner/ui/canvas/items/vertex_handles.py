@@ -2651,13 +2651,11 @@ class CurveEditMixin(PositionLockMixin):
         command_manager = scene.get_command_manager()
         if command_manager is None:
             return
-        from open_garden_planner.core.commands import SetCurveGeometryCommand
+        from open_garden_planner.ui.operations.curve_edits import register_curve_edit
 
-        command = SetCurveGeometryCommand(self, old, new)  # type: ignore[arg-type]
-        # Geometry is already applied by the live drag — register without re-exec.
-        from open_garden_planner.core.commands import register_applied_with_membership
-
-        register_applied_with_membership(scene, command_manager, command, self)
+        # Geometry is already applied by the live drag — registered without re-exec;
+        # the command is built beside the agent's set_curve_geometry (#818).
+        register_curve_edit(scene, command_manager, self, old, new)
 
 
 # Selection dispatch and the view's dropped-grab recovery must recognise the

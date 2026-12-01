@@ -26,6 +26,8 @@ from open_garden_planner.core.operations import OPERATIONS
 
 # Every operation module is imported here, so its operations register (and
 # PyInstaller bundles them); the dispatcher finds them by name in OPERATIONS.
+from open_garden_planner.ui.operations import constraints as _constraint_operations  # noqa: F401
+from open_garden_planner.ui.operations import editing as _editing_operations  # noqa: F401
 from open_garden_planner.ui.operations import files as _file_operations  # noqa: F401
 from open_garden_planner.ui.operations import garden, geometry, objects, resolve
 from open_garden_planner.ui.operations import history as _history_operations  # noqa: F401
@@ -33,6 +35,7 @@ from open_garden_planner.ui.operations import layers as _layer_operations  # noq
 from open_garden_planner.ui.operations import plan as _plan_operations  # noqa: F401
 from open_garden_planner.ui.operations import properties as _property_operations  # noqa: F401
 from open_garden_planner.ui.operations import render as _render_operations  # noqa: F401
+from open_garden_planner.ui.operations import selection as _selection_operations  # noqa: F401
 from open_garden_planner.ui.operations.context import OpContext
 
 # Re-exported for GardenPlannerApp's imports (moved to ui/operations/garden.py).

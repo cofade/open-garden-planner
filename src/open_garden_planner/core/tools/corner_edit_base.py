@@ -58,6 +58,29 @@ class CornerEditRefusal(Enum):
     CONSTRAINT = "constraint"
 
 
+def corner_refusal_messages(
+    *, grouped: str, unsupported: str, constraint: str, too_large: tuple[str, str]
+) -> dict[str, str]:
+    """The status text for every code of ``cad_edits.FILLET_CODES`` / ``CHAMFER_CODES``.
+
+    The tools pass their own translated sentences (they live under ``FilletTool`` /
+    ``ChamferTool``, where they always have); ``too_large`` is ``(code, text)``.
+    """
+    from open_garden_planner.core.tools.refusal_messages import common_messages
+
+    code, text = too_large
+    return {
+        **common_messages(),
+        "grouped": grouped,
+        "group_member": grouped,
+        "unsupported_type": unsupported,
+        "invalid_vertex_index": unsupported,
+        "not_a_corner": unsupported,
+        "constraint": constraint,
+        code: text,
+    }
+
+
 def _is_corner_editable(item: object) -> bool:
     from open_garden_planner.ui.canvas.items.polygon_item import PolygonItem
     from open_garden_planner.ui.canvas.items.polyline_item import PolylineItem

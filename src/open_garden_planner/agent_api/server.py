@@ -49,6 +49,8 @@ from mcp.types import Tool as MCPTool
 
 from open_garden_planner.agent_api.providers import AgentProviders
 from open_garden_planner.agent_api.registry import TOOLSETS, Registrar, Registration
+from open_garden_planner.agent_api.tools import constraints as constraints_tools
+from open_garden_planner.agent_api.tools import editing as editing_tools
 from open_garden_planner.agent_api.tools import files as files_tools
 from open_garden_planner.agent_api.tools import garden as garden_tools
 from open_garden_planner.agent_api.tools import geometry as geometry_tools
@@ -60,6 +62,7 @@ from open_garden_planner.agent_api.tools import prompts as prompts_tools
 from open_garden_planner.agent_api.tools import properties as properties_tools
 from open_garden_planner.agent_api.tools import render as render_tools
 from open_garden_planner.agent_api.tools import resources as resources_tools
+from open_garden_planner.agent_api.tools import selection as selection_tools
 
 if TYPE_CHECKING:
     import uvicorn
@@ -397,13 +400,16 @@ def build_server(
     )
     plan_tools.register(r, providers)
     objects_tools.register(r, providers)
+    selection_tools.register(r, providers)
     geometry_tools.register(r, providers)
+    constraints_tools.register(r, providers)
     properties_tools.register(r, providers)
     layers_tools.register(r, providers)
     history_tools.register(r, providers)
     garden_tools.register(r, providers)
     files_tools.register(r, providers)
     render_tools.register(r, providers)
+    editing_tools.register(r, providers)
     resources_tools.register(r, providers)
     prompts_tools.register(r, providers)
     mcp.registrations = r.registrations

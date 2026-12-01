@@ -943,7 +943,7 @@ def test_delete_object_removes_a_group_childs_constraint(
         win._stop_agent_api()
 
 
-def test_move_and_delete_reject_journal_pin(qtbot: Any, monkeypatch: Any) -> None:
+def test_delete_refuses_a_journal_pin_but_move_and_place_take_it(qtbot: Any, monkeypatch: Any) -> None:
     """Journal pins have a ProjectData-linked delete path (pruning the note
     dict) that DeleteItemsCommand alone doesn't replicate — must be refused,
     not silently mishandled."""
@@ -957,11 +957,16 @@ def test_move_and_delete_reject_journal_pin(qtbot: Any, monkeypatch: Any) -> Non
         win.canvas_scene.addItem(pin)
 
         with pytest.raises(ValueError, match="journal pin"):
-            win._do_agent_move_object(str(pin.item_id), 10.0, 10.0)
-        with pytest.raises(ValueError, match="journal pin"):
             win._do_agent_delete_object(str(pin.item_id))
 
         assert win.canvas_view.command_manager.can_undo is False
+        # #820: a journal pin may be MOVED (every other write still refuses it)
+        moved = win._do_agent_move_object(str(pin.item_id), 10.0, 10.0)
+        assert (moved["x"], moved["y"]) == (110.0, 110.0)
+        assert win.canvas_view.command_manager.undo_depth == 1
+        placed = win._do_agent_set_object_position(str(pin.item_id), 400.0, 400.0)
+        assert (placed["x"], placed["y"]) == (400.0, 400.0)
+        assert win.canvas_view.command_manager.undo_depth == 2
     finally:
         win._stop_agent_api()
 
@@ -2127,7 +2132,7 @@ def test_arrange_object_refuses_locked_layer_before_any_change(
 
 def test_arrange_object_refuses_journal_pin(qtbot: Any, monkeypatch: Any) -> None:
     """FR-STACK-07: arrange_object refuses a journal pin by name, the same
-    way move_object/delete_object do (test_move_and_delete_reject_journal_pin)
+    way delete_object does (test_delete_refuses_a_journal_pin_but_move_and_place_take_it)
     -- _resolve_agent_item is the shared chokepoint, but the refusal wasn't
     separately pinned for arrange_object until this test (#338 final review)."""
     from open_garden_planner.ui.canvas.items.journal_pin_item import JournalPinItem
@@ -2963,8 +2968,7 @@ def test_d26_group_journal_and_lock_protection_is_read_write_asymmetric(
         pin = JournalPinItem(300.0, 300.0, "note-1")
         scene.addItem(pin)
         assert win._do_agent_get_geometry(str(pin.item_id))["type"] == "journal_pin"
-        with pytest.raises(ValueError, match="journal pin"):
-            win._do_agent_set_object_position(str(pin.item_id), 400.0, 400.0)
+        # (a pin may be placed by set_object_position since #820: see the move test above)
         with pytest.raises(ValueError, match="journal pin"):
             win._do_agent_add_vertex(str(pin.item_id), 0, 400.0, 400.0)
 

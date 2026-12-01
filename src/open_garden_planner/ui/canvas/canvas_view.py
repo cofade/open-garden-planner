@@ -62,15 +62,12 @@ from PyQt6.QtWidgets import (
 
 from open_garden_planner.core import (
     AddConstraintCommand,
-    AlignItemsCommand,
     CommandManager,
     CreateItemCommand,
 )
 from open_garden_planner.core.alignment import (
     AlignMode,
     DistributeMode,
-    align_items,
-    distribute_items,
 )
 from open_garden_planner.core.commands import (
     iter_plant_parents,
@@ -82,6 +79,7 @@ from open_garden_planner.core.object_types import (
     ObjectType,
     is_bed_type,
 )
+from open_garden_planner.core.operations import OperationRefused
 from open_garden_planner.core.snap import (
     PointSnapper,
     SnapCandidate,
@@ -185,12 +183,19 @@ from open_garden_planner.ui.canvas.sun_legend import (
     sun_legend_picture,
     sun_legend_size,
 )
+from open_garden_planner.ui.operations.binding import declare_key
 from open_garden_planner.ui.operations.context import OpContext
 from open_garden_planner.ui.operations.objects import (
     bed_link_command,
     contained_plants,
     delete_items,
     move_command,
+)
+from open_garden_planner.ui.operations.selection import (
+    align_selection,
+    arrange_items,
+    carried_plants,
+    distribute_selection,
 )
 from open_garden_planner.ui.theme import theme_qcolor
 from open_garden_planner.ui.units_notifier import units_notifier
@@ -2153,156 +2158,83 @@ class CanvasView(QGraphicsView):
     def _execute_constraint_with_solve(
         self, command: AddConstraintCommand, *, conflicts_checked: bool = False
     ) -> None:
-        """Execute a constraint command with solver moves bundled in one undo step.
+        """Commit a hand-built constraint command with its solver moves, one undo step.
 
-        Temporarily adds the constraint, computes what the solver would do,
-        removes it again, stores the moves on the command, then executes the
-        command through the command manager so the full operation (constraint
-        addition + position changes) is a single Ctrl+Z step.
+        Kept for callers that build an ``AddConstraintCommand`` themselves; its fields
+        go through the shared body (``ui.operations.constraints.commit_command``,
+        #819), with the GUI's conflict question and status message around it.
         """
-        from open_garden_planner.core.constraints import ConstraintType as _CT
+        from open_garden_planner.ui.operations.constraints import commit_command
 
-        if command._constraint_type != _CT.FIXED and self._constraint_uses_attached_datum(
-            command._anchor_a, command._anchor_b, command._anchor_c,
-        ):
+        self.run_constraint_operation(
+            commit_command, command=command, conflicts_checked=conflicts_checked
+        )
+
+    def apply_constraint(
+        self,
+        constraint_type: object,
+        a: object,
+        b: object = None,
+        c: object = None,
+        *,
+        value: float | None = None,
+    ) -> OperationRefused | None:
+        """Create one constraint from picked anchors, for a constraint tool (#819).
+
+        Runs ``ui.operations.constraints.apply_constraint`` (the agent's
+        ``add_constraint`` body) through :meth:`run_constraint_operation`. Returns
+        the refusal the tool must report in its own words, or ``None``.
+        """
+        from open_garden_planner.ui.operations.constraints import apply_constraint
+
+        return self.run_constraint_operation(
+            apply_constraint, constraint_type=constraint_type, a=a, b=b, c=c, value=value
+        )
+
+    def run_constraint_operation(
+        self, body: Callable[..., object], /, **params: object
+    ) -> OperationRefused | None:
+        """Run a constraint operation body for the GUI, with the GUI's answers.
+
+        A conflict asks the user (``ConstraintConflictDialog``); Override calls the
+        body again with the chosen ids, whose removals then join the new constraint
+        in ONE undo step (#819; before, they were removed outside any command). An
+        attached reference point shows the status message. Every other refusal is
+        returned for the caller to report; ``None`` means done or cancelled.
+        """
+        from open_garden_planner.ui.operations.constraints import ConstraintConflict
+
+        context = self.operation_context
+        try:
+            body(context, **params)
+        except ConstraintConflict as conflict:
+            selected = self._ask_constraint_override(conflict.conflict_ids)
+            if selected is None:
+                return None  # The user cancelled.
+            try:
+                body(context, **params, remove_constraint_ids=selected)
+            except OperationRefused as refused:
+                return self._report_constraint_refusal(refused)
+        except OperationRefused as refused:
+            return self._report_constraint_refusal(refused)
+        return None
+
+    def _report_constraint_refusal(self, refused: OperationRefused) -> OperationRefused | None:
+        if refused.code == "attached_reference_point":
             from open_garden_planner.ui.reference_points import attachment_constraint_message
 
             self.set_status_message(attachment_constraint_message())
-            return
+            return None
+        return refused
 
-        # PARALLEL / PERPENDICULAR / EQUAL are rotation-only: the solver skips them.
-        # Bundling solver moves from OTHER constraints would shift polygon vertices and
-        # make the freshly applied rotation appear violated. Execute cleanly instead.
-        _rotation_only = (_CT.PARALLEL, _CT.PERPENDICULAR, _CT.EQUAL)
-        if command._constraint_type in _rotation_only:
-            self.command_manager.execute(command)
-            self._canvas_scene.update_dimension_lines()
-            return
-
-        # Pre-flight feasibility: if this constraint would force the solver to
-        # violate an existing one, offer the user an Override/Cancel dialog.
-        # Size tools may validate against a synchronous proposed-geometry probe.
-        # Its snapshot is restored before this method can enter a modal loop.
-        if not conflicts_checked and not self._resolve_constraint_conflicts(command):
-            return
-
-        # CAD convention: A is constrained to B → A moves, B stays (reference).
-        # The same rule decides what the feasibility trial pins.
-        extra_pinned = (
-            self._constraint_reference_pins(command._anchor_a, command._anchor_b)
-            or None
-        )
-
-        # 1. Add the constraint temporarily so the solver can compute moves.
-        command.execute()
-        # #670 review P0: the application solve must be scoped to the same
-        # component the feasibility trial answered for.  Solving the whole plan
-        # here let an accepted link move items in an unrelated, broken component.
-        graph = self._canvas_scene.constraint_graph
-        component = graph.get_connected_component(command._anchor_a.item_id)
-        if command._constraint_type == _CT.EDGE_LENGTH:
-            moves, vertex_moves = self._compute_edge_length_constraint_moves(command)
-        else:
-            moves, vertex_moves = self._compute_constraint_solve_moves(
-                extra_pinned=extra_pinned, scope_ids=component
-            )
-        # 2. Remove temporarily — we want the official execute() below to do it.
-        command.undo()
-        # 3. Embed the moves into the command so execute() + undo() handle them.
-        command._item_moves = moves
-        command._vertex_moves = vertex_moves
-        # 4. Execute via command_manager (adds constraint + applies moves; one undo unit).
-        self.command_manager.execute(command)
-        if moves or vertex_moves:
-            self._canvas_scene.update_dimension_lines()
-
-    def _resolve_constraint_conflicts(
-        self, command: AddConstraintCommand, *, allow_override: bool = True
-    ) -> bool:
-        """Return True if ``command`` can proceed, False if the user cancelled.
-
-        Runs a trial solve with the proposed constraint.  If existing
-        constraints would be forced out of tolerance, shows a dialog letting
-        the user delete conflicting constraints (Override) or back out.
-        """
-        import uuid as _uuid
-
-        from open_garden_planner.core.constraints import (
-            Constraint,
-            ConstraintType,
-        )
-        from open_garden_planner.core.measure_snapper import (
-            anchor_offset_table,
-        )
-        from open_garden_planner.core.reference_points import constraint_pins
-        from open_garden_planner.ui.canvas.items import GardenItemMixin
-        from open_garden_planner.ui.canvas.items.construction_item import (
-            ConstructionCircleItem,
-            ConstructionLineItem,
-        )
+    def _ask_constraint_override(self, conflict_ids: list) -> list | None:
+        """Ask which conflicting constraints to remove; ``None`` when cancelled."""
+        from open_garden_planner.core.constraints import ConstraintType
         from open_garden_planner.ui.dialogs.constraint_conflict_dialog import (
             ConstraintConflictDialog,
         )
 
         graph = self._canvas_scene.constraint_graph
-        if not graph.constraints:
-            return True
-
-        trial = Constraint(
-            constraint_id=_uuid.uuid4(),
-            anchor_a=command._anchor_a,
-            anchor_b=command._anchor_b,
-            target_distance=command._target_distance,
-            constraint_type=command._constraint_type,
-            anchor_c=command._anchor_c,
-            target_x=command._target_x,
-            target_y=command._target_y,
-        )
-
-        item_positions: dict = {}
-        item_map: dict = {}
-        anchor_offsets: dict = {}
-        construction_ids: set = set()
-        for item in self.scene().items():
-            is_garden = isinstance(item, GardenItemMixin)
-            is_construction = isinstance(
-                item, (ConstructionLineItem, ConstructionCircleItem)
-            )
-            if not (is_garden or is_construction):
-                continue
-            uid = item.item_id
-            item_map[uid] = item
-            pos = item.pos()
-            item_positions[uid] = (pos.x(), pos.y())
-            for (anchor_type, anchor_index), offset in anchor_offset_table(item).items():
-                anchor_offsets[(uid, anchor_type, anchor_index)] = offset
-            if is_construction:
-                construction_ids.add(uid)
-
-        deformable_items, deformable_vertices = self._gather_deformable_info(item_map)
-
-        try:
-            conflict_ids = graph.find_conflicting_constraints(
-                trial_constraint=trial,
-                item_positions=item_positions,
-                anchor_offsets=anchor_offsets,
-                deformable_items=deformable_items,
-                deformable_vertices=deformable_vertices,
-                tolerance=1.0,
-                # #670 review P1: the scan must pin what the application pins,
-                # or it reports a conflict the applied solve would not create.
-                pinned_items=construction_ids | constraint_pins(item_map)
-                | self._constraint_reference_pins(command._anchor_a, command._anchor_b),
-            )
-        except Exception:
-            return allow_override  # A non-interactive size probe fails closed.
-
-        if not conflict_ids:
-            return True
-
-        if not allow_override:
-            return False
-
         type_names: dict = {
             ConstraintType.DISTANCE: self.tr("Distance"),
             ConstraintType.EDGE_LENGTH: self.tr("Edge length"),
@@ -2343,13 +2275,7 @@ class CanvasView(QGraphicsView):
             else:
                 rows.append((cid, name))
 
-        selected = ConstraintConflictDialog.ask(rows, parent=self)
-        if selected is None:
-            return False  # User cancelled
-        for cid in selected:
-            graph.remove_constraint(cid)
-        self._canvas_scene.update_dimension_lines()
-        return True
+        return ConstraintConflictDialog.ask(rows, parent=self)
 
     def is_constraint_feasible(
         self,
@@ -3714,7 +3640,8 @@ class CanvasView(QGraphicsView):
 
         # Handle Copy (Ctrl+C)
         if (
-            event.key() == Qt.Key.Key_C
+            event.key()
+            == declare_key("CanvasView.keyPressEvent", Qt.Key.Key_C, op="copy_objects")
             and event.modifiers() & Qt.KeyboardModifier.ControlModifier
         ):
             self.copy_selected()
@@ -3723,7 +3650,8 @@ class CanvasView(QGraphicsView):
 
         # Handle Cut (Ctrl+X)
         if (
-            event.key() == Qt.Key.Key_X
+            event.key()
+            == declare_key("CanvasView.keyPressEvent", Qt.Key.Key_X, op="cut_objects")
             and event.modifiers() & Qt.KeyboardModifier.ControlModifier
         ):
             self.cut_selected()
@@ -3732,7 +3660,8 @@ class CanvasView(QGraphicsView):
 
         # Handle Paste (Ctrl+V)
         if (
-            event.key() == Qt.Key.Key_V
+            event.key()
+            == declare_key("CanvasView.keyPressEvent", Qt.Key.Key_V, op="paste_objects")
             and event.modifiers() & Qt.KeyboardModifier.ControlModifier
         ):
             self.paste()
@@ -3741,7 +3670,8 @@ class CanvasView(QGraphicsView):
 
         # Handle Duplicate (Ctrl+D)
         if (
-            event.key() == Qt.Key.Key_D
+            event.key()
+            == declare_key("CanvasView.keyPressEvent", Qt.Key.Key_D, op="duplicate_objects")
             and event.modifiers() & Qt.KeyboardModifier.ControlModifier
         ):
             self.duplicate_selected()
@@ -3749,8 +3679,10 @@ class CanvasView(QGraphicsView):
             return
 
         # Handle Group (Ctrl+G) / Ungroup (Ctrl+Shift+G)
+        # (Ctrl+Shift+G is ungroup_objects: the same key with Shift.)
         if (
-            event.key() == Qt.Key.Key_G
+            event.key() == declare_key("CanvasView.keyPressEvent", Qt.Key.Key_G,
+                                       op="group_objects")
             and event.modifiers() & Qt.KeyboardModifier.ControlModifier
         ):
             if event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
@@ -3828,17 +3760,18 @@ class CanvasView(QGraphicsView):
             return
 
         # Handle Delete key
-        if event.key() == Qt.Key.Key_Delete:
+        if event.key() == declare_key("CanvasView.keyPressEvent", Qt.Key.Key_Delete,
+                                      op="delete_objects"):
             self._delete_selected_items()
             event.accept()
             return
 
         # Handle arrow keys for moving selected items
         if event.key() in (
-            Qt.Key.Key_Left,
-            Qt.Key.Key_Right,
-            Qt.Key.Key_Up,
-            Qt.Key.Key_Down,
+            declare_key("CanvasView.keyPressEvent", Qt.Key.Key_Left, op="move_objects"),
+            declare_key("CanvasView.keyPressEvent", Qt.Key.Key_Right, op="move_objects"),
+            declare_key("CanvasView.keyPressEvent", Qt.Key.Key_Up, op="move_objects"),
+            declare_key("CanvasView.keyPressEvent", Qt.Key.Key_Down, op="move_objects"),
         ):
             self._move_selected_items(event)
             event.accept()
@@ -3849,17 +3782,21 @@ class CanvasView(QGraphicsView):
     def _edit_constraint_distance(self, constraint_id) -> None:
         """Open dialog to edit a constraint's target distance.
 
-        After the user confirms a new distance, the constraint solver is run
-        immediately so objects move to satisfy the new value.  Both the
-        distance change and the resulting item moves are bundled into a single
-        undo step.
+        After the user confirms a new distance, the shared body
+        (``ui.operations.constraints.edit_constraint_value``, the agent's tool too,
+        #819) runs the solver so objects move to satisfy the new value; the change
+        and the moves are a single undo step.
 
         Args:
             constraint_id: UUID of the constraint to edit
         """
-        from open_garden_planner.core.commands import EditConstraintDistanceCommand
         from open_garden_planner.core.constraints import ConstraintType
+        from open_garden_planner.core.measure_snapper import is_vertex_deformable
         from open_garden_planner.core.tools.constraint_tool import DistanceInputDialog
+        from open_garden_planner.ui.operations.constraints import (
+            EDITABLE_TYPES,
+            edit_constraint_value,
+        )
 
         graph = self._canvas_scene.constraint_graph
         constraint = graph.constraints.get(constraint_id)
@@ -3867,12 +3804,7 @@ class CanvasView(QGraphicsView):
             return
         if constraint.constraint_type == ConstraintType.EDGE_LENGTH:
             # A rigid shape cannot change its own edge length through the
-            # positional solver: moving one corner translates the whole item
-            # (round-4 review P0).  A rectangle's edge length is changed by
-            # resizing it, which the edge-length tool does through the canonical
-            # rect-resize command — this dialog would fight that path.
-            from open_garden_planner.core.measure_snapper import is_vertex_deformable
-
+            # positional solver (round-4 review P0): asked before the dialog.
             item = self._find_any_item(constraint.anchor_a.item_id)
             if item is None or not is_vertex_deformable(item):
                 self.set_status_message(
@@ -3881,50 +3813,22 @@ class CanvasView(QGraphicsView):
                     )
                 )
                 return
-        if constraint.constraint_type not in {
-            ConstraintType.DISTANCE,
-            ConstraintType.EDGE_LENGTH,
-            ConstraintType.HORIZONTAL_DISTANCE,
-            ConstraintType.VERTICAL_DISTANCE,
-        }:
+        if constraint.constraint_type not in EDITABLE_TYPES:
             return
 
         dialog = DistanceInputDialog(constraint.target_distance, self)
-        if dialog.exec():
-            new_distance = dialog.distance_cm()
-            if abs(new_distance - constraint.target_distance) > 0.01:
-                old_distance = constraint.target_distance
-
-                # #670 round-3 P1: this is an application surface too — scope it
-                # to the edited constraint's component and use the ONE pin rule.
-                extra_pinned = (
-                    self._constraint_reference_pins(
-                        constraint.anchor_a, constraint.anchor_b
-                    )
-                    or None
-                )
-                scope_ids = graph.get_connected_component(
-                    constraint.anchor_a.item_id
-                )
-
-                # Temporarily apply new distance so solver can compute moves
-                constraint.target_distance = new_distance
-                try:
-                    item_moves, vertex_moves = self._compute_constraint_solve_moves(
-                        extra_pinned=extra_pinned, scope_ids=scope_ids
-                    )
-                finally:
-                    constraint.target_distance = old_distance  # command will set it
-
-                command = EditConstraintDistanceCommand(
-                    graph=graph,
-                    constraint_id=constraint_id,
-                    old_distance=old_distance,
-                    new_distance=new_distance,
-                    item_moves=item_moves,
-                )
-                command._vertex_moves = vertex_moves
-                self._command_manager.execute(command)
+        if not dialog.exec():
+            return
+        try:
+            edit_constraint_value(
+                self.operation_context,
+                constraint_id=str(constraint_id),
+                value=dialog.distance_cm(),
+            )
+        except OperationRefused as refused:
+            # An unchanged value pushes nothing, silently, as before #819.
+            if refused.code != "unchanged":
+                _log.warning("Constraint edit refused: %s", refused)
 
     @staticmethod
     def _get_vertex_local(item: QGraphicsItem, index: int) -> QPointF | None:
@@ -4000,41 +3904,9 @@ class CanvasView(QGraphicsView):
         if not selected:
             return
 
-        # Check for plant-parents (beds/containers/trellises) with children
-        beds_with_children = [
-            item
-            for item in iter_plant_parents(selected)
-            if item.has_children
-        ]
-
-        delete_contained_plants = False
-        if beds_with_children:
-            from PyQt6.QtWidgets import QMessageBox
-
-            msg = QMessageBox(self)
-            msg.setWindowTitle(self.tr("Delete Bed"))
-            msg.setText(
-                self.tr(
-                    "The selected bed(s) contain plants. What would you like to do?"
-                )
-            )
-            delete_all_btn = msg.addButton(
-                self.tr("Delete bed and plants"),
-                QMessageBox.ButtonRole.DestructiveRole,
-            )
-            msg.addButton(
-                self.tr("Keep plants"),
-                QMessageBox.ButtonRole.AcceptRole,
-            )
-            cancel_btn = msg.addButton(QMessageBox.StandardButton.Cancel)
-            msg.exec()
-
-            clicked = msg.clickedButton()
-            if clicked == cancel_btn:
-                return
-            # "Keep plants": DeleteItemsCommand detaches the children on execute
-            # and reattaches them on undo.
-            delete_contained_plants = clicked == delete_all_btn
+        delete_contained_plants = self._ask_delete_contained_plants(selected)
+        if delete_contained_plants is None:
+            return
 
         delete_items(
             self.operation_context,
@@ -4042,6 +3914,45 @@ class CanvasView(QGraphicsView):
             delete_contained_plants=delete_contained_plants,
             note_commands=self._journal_note_commands,
         )
+
+    def _ask_delete_contained_plants(self, selected: list[Any]) -> bool | None:
+        """The "Delete Bed" question for a delete or a cut: ``True`` deletes the plants too.
+
+        Asked only when a selected plant-parent (bed, container, trellis) holds plants.
+        Returns ``False`` for "Keep plants" (``DeleteItemsCommand`` detaches the children
+        on execute and reattaches them on undo), and ``None`` when the user cancels.
+        """
+        beds_with_children = [
+            item
+            for item in iter_plant_parents(selected)
+            if item.has_children
+        ]
+        if not beds_with_children:
+            return False
+        from PyQt6.QtWidgets import QMessageBox
+
+        msg = QMessageBox(self)
+        msg.setWindowTitle(self.tr("Delete Bed"))
+        msg.setText(
+            self.tr(
+                "The selected bed(s) contain plants. What would you like to do?"
+            )
+        )
+        delete_all_btn = msg.addButton(
+            self.tr("Delete bed and plants"),
+            QMessageBox.ButtonRole.DestructiveRole,
+        )
+        msg.addButton(
+            self.tr("Keep plants"),
+            QMessageBox.ButtonRole.AcceptRole,
+        )
+        cancel_btn = msg.addButton(QMessageBox.StandardButton.Cancel)
+        msg.exec()
+
+        clicked = msg.clickedButton()
+        if clicked == cancel_btn:
+            return None
+        return bool(clicked == delete_all_btn)
 
     def _journal_note_commands(self, pins: list[Any]) -> list[Any]:
         """The ProjectData-linked note commands for deleted journal pins.
@@ -4070,6 +3981,19 @@ class CanvasView(QGraphicsView):
         if self.op_context is not None:
             return self.op_context
         return OpContext(SimpleNamespace(canvas_scene=self._canvas_scene, canvas_view=self))
+
+    def run_operation(self, name: str, **params: Any) -> dict[str, Any]:
+        """Run the registered operation ``name`` with this view's context (#818).
+
+        The way a drawing tool (``core/tools``, which may not import ``ui`` at module
+        level) reaches the SAME operation the agent's MCP tool of that name runs: one
+        undo step, one set of refusals. Raises ``OperationRefused`` (a ``ValueError``)
+        when the operation refuses; the plan is then untouched.
+        """
+        from open_garden_planner.core.operations import OPERATIONS
+        from open_garden_planner.ui.operations import geometry  # noqa: F401  (registers them)
+
+        return OPERATIONS[name].fn(self.operation_context, **params)  # type: ignore[no-any-return]
 
     def _move_selected_items(self, event: QKeyEvent) -> None:
         """Move selected items based on arrow key with undo support.
@@ -4115,18 +4039,9 @@ class CanvasView(QGraphicsView):
 
         # Include child plants of any selected beds (including group child beds):
         # the same answer the drag and the agent's moves use (#813).
-        selected_set = {id(i) for i in selected}
-        moved_items = set(selected)
-        extra_children: list[QGraphicsItem] = []
-        for parent in iter_plant_parents(selected):
-            for child in contained_plants(
-                self._canvas_scene, parent, moved=moved_items, skip_constrained=True
-            ):
-                if id(child) not in selected_set:
-                    extra_children.append(child)
-                    selected_set.add(id(child))
-                    moved_items.add(child)
-        selected.extend(extra_children)
+        selected.extend(
+            carried_plants(self.operation_context, selected, skip_constrained=True)
+        )
 
         # Determine move distance: 1cm precision with Shift, otherwise grid size
         distance = (
@@ -4138,13 +4053,21 @@ class CanvasView(QGraphicsView):
         # Determine direction (scene Y increases downward, but we want
         # Up arrow to move items up visually, which means negative Y)
         dx, dy = 0.0, 0.0
-        if event.key() == Qt.Key.Key_Left:
+        if event.key() == declare_key(
+            "CanvasView._move_selected_items", Qt.Key.Key_Left, op="move_objects"
+        ):
             dx = -distance
-        elif event.key() == Qt.Key.Key_Right:
+        elif event.key() == declare_key(
+            "CanvasView._move_selected_items", Qt.Key.Key_Right, op="move_objects"
+        ):
             dx = distance
-        elif event.key() == Qt.Key.Key_Up:
+        elif event.key() == declare_key(
+            "CanvasView._move_selected_items", Qt.Key.Key_Up, op="move_objects"
+        ):
             dy = distance  # Up arrow = positive Y (up in our flipped view)
-        elif event.key() == Qt.Key.Key_Down:
+        elif event.key() == declare_key(
+            "CanvasView._move_selected_items", Qt.Key.Key_Down, op="move_objects"
+        ):
             dy = -distance  # Down arrow = negative Y (down in our flipped view)
 
         # Clamp delta to keep items inside the canvas
@@ -4447,8 +4370,9 @@ class CanvasView(QGraphicsView):
         decision per plant is ``bed_link_command``, the agent's moves' too (#813).
         """
         commands: list[Command] = []
+        context = self._canvas_scene.plant_link_context()  # one scene walk per release
         for item in self.scene().selectedItems():
-            command = bed_link_command(self._canvas_scene, item)
+            command = bed_link_command(self._canvas_scene, item, context=context)
             if command is not None:
                 commands.append(command)
         return commands
@@ -5788,8 +5712,8 @@ class CanvasView(QGraphicsView):
         one every context menu asks — so the shortcut and the menu can never
         disagree about whether Group is available (issue #674).
         """
-        from open_garden_planner.core.commands import GroupCommand
         from open_garden_planner.ui.canvas.items.group_item import groupable_selection
+        from open_garden_planner.ui.operations.selection import group_items
 
         selected = groupable_selection(list(self.scene().selectedItems()))
         # Need at least 2 items (or 1 group child) — sensible minimum is 2
@@ -5797,8 +5721,8 @@ class CanvasView(QGraphicsView):
             self.set_status_message(self.tr("Select 2 or more items to group"))
             return
 
-        command = GroupCommand(self.scene(), selected)
-        self._command_manager.execute(command)
+        # The one body Ctrl+G and the agent's group_objects share (#817).
+        group_items(self.operation_context, selected)
         self.set_status_message(self.tr("Grouped {n} items").format(n=len(selected)))
 
     def ungroup_selected(self) -> None:
@@ -5810,8 +5734,8 @@ class CanvasView(QGraphicsView):
         a single group still uses the plain command so its undo label and
         stack entry are unchanged.
         """
-        from open_garden_planner.core.commands import CompoundCommand, UngroupCommand
         from open_garden_planner.ui.canvas.items.group_item import ungroupable_groups
+        from open_garden_planner.ui.operations.selection import ungroup_groups
 
         groups = ungroupable_groups(list(self.scene().selectedItems()))
         if not groups:
@@ -5833,20 +5757,12 @@ class CanvasView(QGraphicsView):
             else:
                 self.set_status_message(self.tr("No group selected"))
             return
-        commands = [UngroupCommand(self.scene(), group) for group in groups]
-        command = (
-            commands[0]
-            if len(commands) == 1
-            else CompoundCommand(
-                commands,
-                description=self.tr("Ungroup {n} groups").format(n=len(commands)),
-            )
-        )
-        self._command_manager.execute(command)
+        # The one body Ctrl+Shift+G and the agent's ungroup_objects share (#817).
+        ungroup_groups(self.operation_context, groups)
         self.set_status_message(
             self.tr("Ungrouped")
-            if len(commands) == 1
-            else self.tr("Ungrouped {n} groups").format(n=len(commands))
+            if len(groups) == 1
+            else self.tr("Ungrouped {n} groups").format(n=len(groups))
         )
 
     def copy_selected(self) -> None:
@@ -5881,6 +5797,35 @@ class CanvasView(QGraphicsView):
     def split_refusal_reason(self, item: QGraphicsItem) -> str | None:
         """Why *item* cannot be split along a line, or None when it can (#664).
 
+        The translated sentence for :meth:`split_refusal_code`'s code: the status bar
+        shows it. The ``split_objects`` operation maps the SAME codes to English
+        sentences for an agent (``ui/operations/cad_edits.SPLIT_REFUSALS``), so a
+        refusal reads in the app's language here and in English there (#818).
+        """
+        code = self.split_refusal_code(item)
+        if code is None:
+            return None
+        return {
+            "not_closed_shape": self.tr(
+                "Only closed shapes (polygon, rectangle, circle, or ellipse) can be split"
+            ),
+            "not_in_plan": self.tr("The shape is no longer in this plan"),
+            "grouped": self.tr("Ungroup the shape before splitting it"),
+            "no_outline": self.tr("This shape has no closed outline to split"),
+            "locked_layer": self.tr("The shape is on a locked layer"),
+            "constrained": self.tr("A constrained shape cannot be split"),
+            "plant_or_linked": self.tr("Plants and linked objects cannot be split"),
+            "ridge_locked_layer": self.tr("The roof ridge is on a locked layer"),
+            "links": self.tr("The shape carries links that a split cannot preserve"),
+            "no_polygon_form": self.tr("This shape type has no polygonal form to split into"),
+            "tracking_records": self.tr(
+                "The shape has tracking records that a split cannot preserve"
+            ),
+        }[code]
+
+    def split_refusal_code(self, item: QGraphicsItem) -> str | None:
+        """Why *item* cannot be split along a line, as a stable code, or None (#664, #818).
+
         The split replaces the source by ordinary polygons, so anything keyed to
         the source's UUID (soil/pest/harvest history, succession, crop rotation,
         journal/task links) would be orphaned. Those references, plus a plant
@@ -5905,15 +5850,13 @@ class CanvasView(QGraphicsView):
         from open_garden_planner.ui.canvas.roof_ridge_link import linked_ridges_under
 
         if not isinstance(item, (PolygonItem, RectangleItem, CircleItem, EllipseItem)):
-            return self.tr(
-                "Only closed shapes (polygon, rectangle, circle, or ellipse) can be split"
-            )
+            return "not_closed_shape"
         if item.scene() is not self._canvas_scene:
-            return self.tr("The shape is no longer in this plan")
+            return "not_in_plan"
         if item.parentItem() is not None:
-            return self.tr("Ungroup the shape before splitting it")
+            return "grouped"
         if item_to_local_painter_path(item) is None:
-            return self.tr("This shape has no closed outline to split")
+            return "no_outline"
 
         layer = (
             self._canvas_scene.get_layer_by_id(item.layer_id)
@@ -5921,27 +5864,27 @@ class CanvasView(QGraphicsView):
             else None
         )
         if layer is not None and layer.locked:
-            return self.tr("The shape is on a locked layer")
+            return "locked_layer"
         if (
             item.item_id is not None
             and self._canvas_scene.constraint_graph.get_item_constraints(item.item_id)
         ):
-            return self.tr("A constrained shape cannot be split")
+            return "constrained"
         if is_plant_type(item.object_type) or item.parent_bed_id is not None:
-            return self.tr("Plants and linked objects cannot be split")
+            return "plant_or_linked"
         # The split removes the building's linked ridge with it, so the ridge
         # is held to the same two rules as the shape itself.
         for ridge in linked_ridges_under(item):
             if self._layer_is_locked_for(ridge):
                 # The shape itself is editable; it is the derived ridge that
                 # keeps the building whole (#829).
-                return self.tr("The roof ridge is on a locked layer")
+                return "ridge_locked_layer"
             ridge_id = getattr(ridge, "item_id", None)
             if (
                 ridge_id is not None
                 and self._canvas_scene.constraint_graph.get_item_constraints(ridge_id)
             ):
-                return self.tr("A constrained shape cannot be split")
+                return "constrained"
         metadata = item.metadata
         if any(
             key in metadata
@@ -5952,9 +5895,9 @@ class CanvasView(QGraphicsView):
                 "owner_polygon_id",
             )
         ):
-            return self.tr("The shape carries links that a split cannot preserve")
+            return "links"
         if polygon_type_for_split(item.object_type) is None:
-            return self.tr("This shape type has no polygonal form to split into")
+            return "no_polygon_form"
 
         manager = getattr(self.window(), "_project_manager", None)
         if (
@@ -5962,7 +5905,7 @@ class CanvasView(QGraphicsView):
             and item.item_id is not None
             and manager.has_item_references(item.item_id)
         ):
-            return self.tr("The shape has tracking records that a split cannot preserve")
+            return "tracking_records"
         return None
 
     def start_split_shape(self, item: QGraphicsItem) -> bool:
@@ -5988,40 +5931,32 @@ class CanvasView(QGraphicsView):
     def boolean_operation(self, operation: str) -> None:
         """Apply union (any count) or intersect/subtract (exactly two) shapes.
 
-        Union also accepts shapes that merely touch: a fence line of three beds
-        laid edge to edge is the ordinary case. Intersection and subtraction
-        keep requiring a real overlap because their result is ambiguous for a
-        contact-only pair (#550).
-        """
-        from copy import deepcopy
+        The validation, the maths and the change are the shared bodies
+        ``plan_boolean`` and ``apply_boolean`` of ``ui/operations/editing.py`` (the agent's
+        ``boolean_objects`` runs the same two); this method keeps what is GUI-only: the
+        selection, the preview and the confirmation.
 
+        Qt does not define the order of ``selectedItems()``, and subtract cuts the SECOND
+        shape out of the FIRST, so the selection is ordered by stacking order, bottom
+        first: the shape in front is the one that cuts into the one behind it.
+        """
         from PyQt6.QtGui import QColor, QPen
         from PyQt6.QtWidgets import QMessageBox
 
-        from open_garden_planner.core.item_look import copy_visual_style
-        from open_garden_planner.core.object_types import (
-            get_valid_types_for_shape,
-            is_plant_type,
-        )
-        from open_garden_planner.core.shape_boolean import (
-            all_paths_connected,
-            boolean_intersect,
-            boolean_subtract,
-            item_to_painter_path,
-            path_has_hole,
-            paths_overlap,
-            union_outline_many,
-        )
-        from open_garden_planner.ui.canvas.items import GardenItemMixin
-        from open_garden_planner.ui.canvas.items.polygon_item import (
-            MAX_POLYGON_VERTICES,
-            PolygonItem,
+        from open_garden_planner.core.operations import OperationRefused
+        from open_garden_planner.ui.operations.editing import (
+            BOOLEAN_OPERATIONS,
+            apply_boolean,
+            plan_boolean,
         )
 
-        if operation not in ("union", "intersect", "subtract"):
+        if operation not in BOOLEAN_OPERATIONS:
             return
 
-        selected = self.scene().selectedItems()
+        selected = sorted(
+            self.scene().selectedItems(),
+            key=lambda item: (item.zValue(), str(getattr(item, "item_id", ""))),
+        )
         if len(selected) < 2 or (operation != "union" and len(selected) != 2):
             self.set_status_message(
                 self.tr(
@@ -6031,142 +5966,16 @@ class CanvasView(QGraphicsView):
             )
             return
 
-        # Refuse before anything is mutated. A linked subject would lose its
-        # botanical identity, a constrained one would silently break the
-        # relation, and a sprite's picture cannot survive flattening to a
-        # polygon.
-        for item in selected:
-            if not isinstance(item, GardenItemMixin):
-                continue
-            layer = (
-                self._canvas_scene.get_layer_by_id(item.layer_id)
-                if item.layer_id
-                else None
-            )
-            constraints = (
-                self._canvas_scene.constraint_graph.get_item_constraints(item.item_id)
-                if item.item_id is not None
-                else []
-            )
-            if (
-                is_plant_type(item.object_type)
-                or item.paints_sprite
-                or item.parent_bed_id is not None
-                or item.has_children
-                or item.parentItem() is not None  # type: ignore[attr-defined]
-                or constraints
-                or (layer is not None and layer.locked)
-                or any(
-                    key in item.metadata
-                    for key in ("plant_species", "guild", "ridge_item_id")
-                )
-            ):
-                self.set_status_message(
-                    self.tr(
-                        "Boolean operations refuse plants, linked objects, "
-                        "constraints, and locked layers"
-                    )
-                )
-                return
-
-        # A union produces ONE item, so every subject must already agree on the
-        # layer it will live on. Picking one arbitrarily (Qt does not define
-        # selectedItems() order) would move objects across layers unannounced.
-        # After the per-item refusals, so a plant on another layer reports the
-        # more specific reason.
-        layer_ids = {
-            getattr(item, "layer_id", None)
-            for item in selected
-            if isinstance(item, GardenItemMixin)
-        }
-        if len(layer_ids) > 1:
-            self.set_status_message(
-                self.tr("All shapes must be on the same layer")
-            )
-            return
-
-        # Whose opaque data wins when two subjects disagree is a product
-        # decision; refuse rather than silently pick one.
-        payloads = [
-            item.metadata
-            for item in selected
-            if isinstance(item, GardenItemMixin) and item.metadata
-        ]
-        if payloads and any(payload != payloads[0] for payload in payloads[1:]):
-            self.set_status_message(
-                self.tr(
-                    "The shapes contain different data; keep them separate or "
-                    "make their data consistent"
-                )
-            )
-            return
-
-        paths = [item_to_painter_path(item) for item in selected]
-        if any(path is None for path in paths):
-            self.set_status_message(
-                self.tr(
-                    "Boolean operations require closed shapes "
-                    "(polygon, rectangle, circle, or ellipse)"
-                )
-            )
-            return
-        checked_paths = [path for path in paths if path is not None]
-
-        if operation == "union":
-            if not all_paths_connected(checked_paths):
-                self.set_status_message(
-                    self.tr("Shapes must touch or overlap")
-                )
-                return
-            # ONE union pass: its contour answers the hole test and its
-            # flattened polygon is the result (#550 review).
-            union = union_outline_many(checked_paths)
-            if union is not None:
-                result_path, result_poly = union
-                if path_has_hole(result_path):
-                    self.set_status_message(
-                        self.tr(
-                            "The merged outline would contain a hole; "
-                            "keep the shapes separate"
-                        )
-                    )
-                    return
-            else:
-                result_poly = None
-        else:
-            if not paths_overlap(checked_paths[0], checked_paths[1]):
-                self.set_status_message(
-                    self.tr("Shapes must overlap for this operation")
-                )
-                return
-            if operation == "intersect":
-                result_poly = boolean_intersect(checked_paths[0], checked_paths[1])
-            else:
-                result_poly = boolean_subtract(checked_paths[0], checked_paths[1])
-
-        if result_poly is None:
-            self.set_status_message(
-                self.tr("Boolean {op} produced an empty result").format(op=operation)
-            )
-            return
-
-        # A flattening can multiply the vertex count of curved inputs; the plan
-        # loader refuses a polygon above MAX_POLYGON_VERTICES, so an over-cap
-        # result would be created, saved and then silently dropped on reopen.
-        # Refuse it here, where the user can still split the selection (#550).
-        if result_poly.count() > MAX_POLYGON_VERTICES:
-            self.set_status_message(
-                self.tr(
-                    "The result would have {count} vertices; the plan supports "
-                    "at most {limit}. Keep the shapes separate."
-                ).format(count=result_poly.count(), limit=MAX_POLYGON_VERTICES)
-            )
+        try:
+            plan = plan_boolean(self.operation_context, selected, operation)
+        except OperationRefused as refused:
+            self.set_status_message(self._boolean_refusal_text(refused, operation))
             return
 
         # Preview
         from PyQt6.QtWidgets import QGraphicsPolygonItem as QGPolyItem
 
-        preview = QGPolyItem(result_poly)
+        preview = QGPolyItem(plan.result_polygon)
         preview.setPen(QPen(QColor(60, 130, 200), 2.0, Qt.PenStyle.DashLine))
         preview.setBrush(QColor(60, 130, 200, 50))
         preview.setZValue(9999)
@@ -6184,43 +5993,81 @@ class CanvasView(QGraphicsView):
         if answer != QMessageBox.StandardButton.Ok:
             return
 
-        # Carry the source's appearance through the one look-copy path and its
-        # opaque metadata through a copy, so the result survives save/reopen.
-        result_item = PolygonItem.from_polygon(result_poly)
-        source = next(
-            (
-                item
-                for item in selected
-                if isinstance(item, GardenItemMixin) and item.metadata
-            ),
-            selected[0],
-        )
-        if isinstance(source, GardenItemMixin):
-            if source.object_type in get_valid_types_for_shape("polygon"):
-                result_item.object_type = source.object_type
-            result_item.name = source.name
-            result_item.layer_id = source.layer_id
-            result_item.metadata.update(deepcopy(source.metadata))
-            copy_visual_style(source, result_item)
-            result_item.update()
-
-        from open_garden_planner.core import BooleanShapeCommand
-
-        command = BooleanShapeCommand(
-            self.scene(),
-            selected[0],
-            selected[1],
-            result_item,
-            operation,
-            additional_items=selected[2:],
-        )
-        self._command_manager.execute(command)
-
-        result_item.setSelected(True)
+        outcome = apply_boolean(self.operation_context, plan)
+        outcome.result.setSelected(True)
         self.set_status_message(self.tr("Applied boolean {op}").format(op=operation))
+
+    def _boolean_refusal_text(self, refused: Any, operation: str) -> str:
+        """The translated status text for one refusal of ``plan_boolean``.
+
+        The agent gets a sentence per cause; the window keeps the sentences it always showed
+        (the eight "linked" causes share one).
+        """
+        from open_garden_planner.ui.operations.editing import BOOLEAN_LINKED_CODES
+
+        code = refused.code
+        if code in BOOLEAN_LINKED_CODES:
+            return self.tr(
+                "Boolean operations refuse plants, linked objects, "
+                "constraints, and locked layers"
+            )
+        if code == "different_layers":
+            return self.tr("All shapes must be on the same layer")
+        if code == "different_data":
+            return self.tr(
+                "The shapes contain different data; keep them separate or "
+                "make their data consistent"
+            )
+        if code == "not_closed":
+            return self.tr(
+                "Boolean operations require closed shapes "
+                "(polygon, rectangle, circle, or ellipse)"
+            )
+        if code == "not_connected":
+            return self.tr("Shapes must touch or overlap")
+        if code == "has_hole" and operation == "subtract":
+            return self.tr(
+                "The second shape lies inside the first; subtracting it would leave "
+                "a hole, so keep the shapes separate"
+            )
+        if code == "has_hole":
+            return self.tr(
+                "The merged outline would contain a hole; "
+                "keep the shapes separate"
+            )
+        if code == "no_overlap":
+            return self.tr("Shapes must overlap for this operation")
+        if code == "empty_result":
+            return self.tr("Boolean {op} produced an empty result").format(op=operation)
+        if code == "too_many_vertices":
+            return self.tr(
+                "The result would have {count} vertices; the plan supports "
+                "at most {limit}. Keep the shapes separate."
+            ).format(**refused.details)
+        return str(refused)
 
     def create_array_along_path(self) -> None:
         return self._clipboard_operations.create_array_along_path()
+
+    def mirror_items(self, sources: list[QGraphicsItem], a: QPointF, b: QPointF, copy: bool) -> Any:
+        """Reflect ``sources`` across the axis ``a`` to ``b`` as ONE undo step (the Mirror tool).
+
+        The shared body of the tool and of ``mirror_objects``
+        (``ui.operations.editing.mirror_items``); the tool lives in ``core/`` and reaches it
+        through the view. A shape the reflection cannot build is skipped and reported.
+
+        Raises:
+            OperationRefused: nothing could be mirrored.
+        """
+        from open_garden_planner.ui.operations.editing import mirror_items
+
+        return mirror_items(
+            self.operation_context,
+            sources,
+            (a.x(), a.y(), b.x(), b.y()),
+            copy=copy,
+            skip_unsupported=True,
+        )
 
     def _serialize_item(self, item: QGraphicsItem) -> dict | None:
         return self._clipboard_operations._serialize_item(item)
@@ -6280,37 +6127,6 @@ class CanvasView(QGraphicsView):
                 else self.tr("Invalid distance. Enter a length such as 12' 6\" or 150 in.")
             )
 
-    def _clamp_individual_deltas(
-        self,
-        item_deltas: list[tuple[QGraphicsItem, QPointF]],
-    ) -> list[tuple[QGraphicsItem, QPointF]]:
-        """Clamp per-item deltas so each item stays inside the canvas.
-
-        Uses the same shared math as ``_clamp_delta_to_canvas`` so the two GUI
-        paths and the agent path cannot drift (issue #380; review P2-1).
-
-        Args:
-            item_deltas: List of (item, delta) tuples.
-
-        Returns:
-            Clamped list of (item, delta) tuples.
-        """
-        from open_garden_planner.core.canvas_bounds import clamp_delta_within_canvas
-        from open_garden_planner.core.item_geometry import scene_frame_tuple
-
-        canvas = self._canvas_scene.canvas_rect
-        result: list[tuple[QGraphicsItem, QPointF]] = []
-        for item, delta in item_deltas:
-            dx, dy = clamp_delta_within_canvas(
-                [scene_frame_tuple(item)],
-                delta.x(),
-                delta.y(),
-                canvas.width(),
-                canvas.height(),
-            )
-            result.append((item, QPointF(dx, dy)))
-        return result
-
     def align_selected(self, mode: AlignMode) -> None:
         """Align selected items using the given mode.
 
@@ -6322,27 +6138,11 @@ class CanvasView(QGraphicsView):
             self.set_status_message(self.tr("Select at least 2 objects to align"))
             return
 
-        deltas = align_items(selected, mode)
-        deltas = self._clamp_individual_deltas(deltas)
-        # Filter out zero-movement items
-        non_zero = [(item, d) for item, d in deltas if d.x() != 0 or d.y() != 0]
-        if not non_zero:
-            return
-
-        align_labels = {
-            "LEFT": QCoreApplication.translate("Commands", "Align left"),
-            "RIGHT": QCoreApplication.translate("Commands", "Align right"),
-            "TOP": QCoreApplication.translate("Commands", "Align top"),
-            "BOTTOM": QCoreApplication.translate("Commands", "Align bottom"),
-            "CENTER_H": QCoreApplication.translate("Commands", "Align center horizontally"),
-            "CENTER_V": QCoreApplication.translate("Commands", "Align center vertically"),
-        }
-        desc = align_labels.get(
-            mode.name, QCoreApplication.translate("Commands", "Align items")
-        )
-        command = AlignItemsCommand(non_zero, desc, delta_frame="scene")
-        self._command_manager.execute(command)
-        self.set_status_message(desc)
+        # The one body the Align menu and the agent's align_objects share (#817);
+        # nothing to move is a silent no-op here, a refusal for the agent.
+        command = align_selection(self.operation_context, list(selected), mode)
+        if command is not None:
+            self.set_status_message(command.description)
 
     def arrange_selected(self, mode: ArrangeMode) -> None:
         """Arrange the selected items' stacking order within their layer(s).
@@ -6351,10 +6151,11 @@ class CanvasView(QGraphicsView):
             mode: Which of the four arrange gestures to perform (bring to
                 front/forward, send backward/to back).
         """
-        from open_garden_planner.ui.canvas.arrange import build_arrange_command
-
-        selected = self.scene().selectedItems()
-        command, outcome = build_arrange_command(self.scene(), selected, mode)
+        # The one body every arrange surface and the agent's arrange_objects share (#817).
+        result = arrange_items(
+            self.operation_context, list(self.scene().selectedItems()), mode
+        )
+        command, outcome = result.command, result.outcome
         if command is None:
             messages = {
                 ArrangeOutcome.NOTHING_SELECTED: self.tr("Select an object to arrange"),
@@ -6368,7 +6169,6 @@ class CanvasView(QGraphicsView):
             )
             return
 
-        self._command_manager.execute(command)
         self.set_status_message(command.description)
 
     def distribute_selected(self, mode: DistributeMode) -> None:
@@ -6382,22 +6182,9 @@ class CanvasView(QGraphicsView):
             self.set_status_message(self.tr("Select at least 3 objects to distribute"))
             return
 
-        deltas = distribute_items(selected, mode)
-        deltas = self._clamp_individual_deltas(deltas)
-        non_zero = [(item, d) for item, d in deltas if d.x() != 0 or d.y() != 0]
-        if not non_zero:
-            return
-
-        distribute_labels = {
-            "HORIZONTAL": QCoreApplication.translate("Commands", "Distribute horizontally"),
-            "VERTICAL": QCoreApplication.translate("Commands", "Distribute vertically"),
-        }
-        desc = distribute_labels.get(
-            mode.name, QCoreApplication.translate("Commands", "Distribute items")
-        )
-        command = AlignItemsCommand(non_zero, desc, delta_frame="scene")
-        self._command_manager.execute(command)
-        self.set_status_message(desc)
+        command = distribute_selection(self.operation_context, list(selected), mode)
+        if command is not None:
+            self.set_status_message(command.description)
 
     def set_status_message(self, message: str) -> None:
         """Ask the main window to show ``message`` in its status bar.

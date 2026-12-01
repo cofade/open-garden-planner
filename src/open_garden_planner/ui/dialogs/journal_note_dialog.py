@@ -8,7 +8,6 @@ in either :class:`AddJournalNoteCommand` or
 """
 from __future__ import annotations
 
-import shutil
 import uuid
 from datetime import date as _date
 from pathlib import Path
@@ -32,6 +31,7 @@ from PyQt6.QtWidgets import (
 )
 
 from open_garden_planner.app.paths import default_dialog_dir
+from open_garden_planner.core.record_photos import copy_photo_into_project
 from open_garden_planner.models.journal_note import JournalNote
 from open_garden_planner.ui.date_fields import as_date_field
 from open_garden_planner.ui.theme import theme_color
@@ -57,6 +57,9 @@ class JournalNoteDialog(QDialog):
         # edit through this dialog never silently strips them (US-C1).
         self._tags: list[str] = list(note.tags) if note is not None else []
         self._photo_path: str | None = note.photo_path if note is not None else None
+        # The files THIS dialog copied into journal_photos/ (unique names), so a note
+        # that is never stored can take them back (discard_copied_photos).
+        self._copied_photos: list[str] = []
 
         self.setWindowTitle(
             self.tr("Edit Journal Note") if edit_mode else self.tr("New Journal Note")
@@ -170,12 +173,8 @@ class JournalNoteDialog(QDialog):
         if not path_str:
             return
         src = Path(path_str)
-        photos_dir = project_dir / "journal_photos"
-        photos_dir.mkdir(parents=True, exist_ok=True)
-        dest_name = f"{uuid.uuid4().hex}_{src.name}"
-        dest = photos_dir / dest_name
         try:
-            shutil.copy2(src, dest)
+            rel = copy_photo_into_project(project_dir, src, "journal")
         except OSError as exc:
             QMessageBox.warning(
                 self,
@@ -183,7 +182,7 @@ class JournalNoteDialog(QDialog):
                 self.tr("Could not copy photo: {err}").format(err=str(exc)),
             )
             return
-        rel = dest.relative_to(project_dir).as_posix()
+        self._copied_photos.append(rel)
         self._photo_path = rel
         self._update_photo_thumbnail()
 
@@ -241,6 +240,50 @@ class JournalNoteDialog(QDialog):
         self._remove_photo_btn.setEnabled(True)
 
     # ── Public API ───────────────────────────────────────────────────────────
+
+    def accept(self) -> None:
+        """Close as saved; the copies this dialog made and then replaced or removed belong
+        to no note, so they are deleted now. The photo the note keeps stays a copy of this
+        dialog's, so a caller whose save is refused can still take it back."""
+        self._discard_copies([rel for rel in self._copied_photos if rel != self._photo_path])
+        super().accept()
+
+    def reject(self) -> None:
+        """Close unsaved (Cancel, Esc, the window's close): every photo this dialog copied
+        belongs to no note and is deleted."""
+        self.discard_copied_photos()
+        super().reject()
+
+    def discard_copied_photos(self) -> list[str]:
+        """Delete the photos this dialog copied into ``journal_photos/``; return them.
+
+        For a caller whose note was refused after the dialog closed: the copies belong to
+        no note. Only this dialog's own copies are touched (each has a fresh random name),
+        never a photo an existing note already links, and only inside the folder.
+        """
+        return self._discard_copies(list(self._copied_photos))
+
+    def _discard_copies(self, rels: list[str]) -> list[str]:
+        """Delete ``rels`` (copies this dialog made) inside ``journal_photos/``; forget
+        them; return the ones deleted."""
+        self._copied_photos = [rel for rel in self._copied_photos if rel not in rels]
+        project_dir = self._project_directory()
+        if project_dir is None:
+            return []
+        jail = (project_dir / "journal_photos").resolve()
+        removed: list[str] = []
+        for rel in rels:
+            path = (project_dir / rel).resolve()
+            try:
+                path.relative_to(jail)
+            except ValueError:
+                continue
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                continue
+            removed.append(rel)
+        return removed
 
     def result_note(self) -> JournalNote:
         """Return a populated ``JournalNote`` matching the dialog's state."""

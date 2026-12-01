@@ -880,17 +880,20 @@ DERIVING: dict[str, dict[str, str]] = {
         "_offset_ellipse": "offset (new shape)", "_offset_polygon": "offset", "_offset_polyline": "offset",
     },
     "core/tools/corner_edit_base.py": {"rebuild_with_corner_replaced": "chamfer / fillet"},
-    "core/tools/trim_tool.py": {
-        "_trim_polyline": "trim (clone_with_points)", "_trim_polygon": "trim", "_trim_rectangle": "trim",
+    # #818: trim and split build their pieces in the operations layer now
+    "ui/operations/cad_edits.py": {
+        "_trim_polyline": "trim (clone_with_points)", "_trim_closed": "trim",
+        "make_split_piece": "split (#664)",
     },
-    "core/tools/split_tool.py": {"_make_piece": "split (#664)"},
+    # #832: the Boolean result takes its source's look in the operations layer, and the
+    # clipboard's paste and duplicate and the four arrays (master's six entries of
+    # ui/canvas/clipboard_operations.py) derive their copies in two shared bodies
+    "ui/operations/editing.py": {
+        "apply_boolean": "boolean (copy_visual_style)",
+        "_create_copies": "clipboard: paste, duplicate",
+        "_array_copies": "arrays: linear, grid, circular, along a path",
+    },
     "ui/canvas/items/polyline_item.py": {"clone_with_points": "clone_with_points"},
-    "ui/canvas/canvas_view.py": {"boolean_operation": "boolean merge"},
-    "ui/canvas/clipboard_operations.py": {
-        "paste": "clipboard", "duplicate_selected": "duplicate", "create_linear_array": "arrays",
-        "create_grid_array": "arrays", "create_circular_array": "arrays",
-        "create_array_along_path": "arrays",
-    },
 }
 
 _ITEM_CLASSES = {"RectangleItem", "PolygonItem", "PolylineItem", "CircleItem", "EllipseItem", "ArcItem",
@@ -922,7 +925,11 @@ def _derives_an_item(function: ast.AST) -> bool:
             continue
         callee = node.func
         name = callee.id if isinstance(callee, ast.Name) else getattr(callee, "attr", "")
-        if name in ("clone_with_points", "_deserialize_item", "copy_visual_style", "_copy_visual_style"):
+        # ``_deserialize`` is ``ui/operations/editing.py``'s one-line wrapper of the
+        # loader's ``_deserialize_item`` (#832): paste, duplicate and the four arrays
+        # derive their copies through it now.
+        if name in ("clone_with_points", "_deserialize_item", "_deserialize",
+                    "copy_visual_style", "_copy_visual_style"):
             return True
         if name == "adopt_pen" and any(_reads_a_look(argument) for argument in node.args):
             return True
@@ -942,7 +949,7 @@ def test_no_brush_or_pen_is_copied_past_the_helper() -> None:
     """The raw copy — ``a.setBrush(QBrush(b.brush()))`` — exists in ONE place:
     ``core/item_look.py``. Everywhere else it is the defect of the finding."""
     raw = []
-    for folder in ("core", "ui/canvas"):
+    for folder in ("core", "ui/canvas", "ui/operations"):
         for path in sorted((SRC / folder).rglob("*.py")):
             relative = path.relative_to(SRC).as_posix()
             if relative == "core/item_look.py":
@@ -972,7 +979,7 @@ def test_the_map_of_item_from_item_operations_is_current() -> None:
     the scan knows four spellings (``_derives_an_item``). What holds an operation
     it cannot see to the rule is the teardown fixture in ``conftest.py``."""
     found: dict[str, set[str]] = {}
-    for folder in ("core", "ui/canvas"):
+    for folder in ("core", "ui/canvas", "ui/operations"):
         for path in sorted((SRC / folder).rglob("*.py")):
             relative = path.relative_to(SRC).as_posix()
             tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -982,6 +989,12 @@ def test_the_map_of_item_from_item_operations_is_current() -> None:
     # the loader, the wrapper that IS the primitive and the helper itself are not derivations
     found.get("ui/canvas/clipboard_operations.py", set()).discard("_deserialize_item")
     found.get("ui/canvas/canvas_view.py", set()).discard("_deserialize_item")
+    found.get("ui/operations/editing.py", set()).discard("_deserialize")  # #832's wrapper
     found.pop("core/project.py", None)
     found.pop("core/item_look.py", None)
+    # #832 moved their derivations into ui/operations/editing.py: only the discarded
+    # loader wrapper was left in these two, so they derive nothing now
+    for module in ("ui/canvas/clipboard_operations.py", "ui/canvas/canvas_view.py"):
+        if found.get(module) == set():
+            found.pop(module)
     assert {module: set(names) for module, names in DERIVING.items()} == found

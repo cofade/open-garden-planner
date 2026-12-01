@@ -119,6 +119,30 @@ def _parse_agent_date(
         ) from None
 
 
+def _today() -> datetime.date:
+    """Today's local date: the default date of a new soil, pest, harvest or journal record.
+
+    The record dialogs default to ``date.today()`` (the issue's "default today"), not to
+    the plan's simulated date, and the tools do the same (package-2 review). A seam so the
+    tests can pin "today" apart from the plan date.
+    """
+    return datetime.date.today()
+
+
+def _edit_date(value: str, field: str) -> str:
+    """The ISO date an EDIT sets: ``None`` is "keep" (handled by the caller), and an empty
+    text is refused instead of silently becoming some default (package-2 review)."""
+    from open_garden_planner.core.operations import OperationRefused
+
+    if isinstance(value, str) and not value.strip():
+        raise OperationRefused(
+            "empty_date",
+            f"{field} is empty. Pass a date as YYYY-MM-DD, or leave {field} out to keep "
+            "the record's date.",
+        )
+    return _parse_agent_date(value, _today(), field).isoformat()
+
+
 @operation(domain="garden", effect="read", gate="open")
 def suggest_companions(
     ctx: OpContext,
@@ -1024,11 +1048,11 @@ def record_soil_test(
     """
 
     from open_garden_planner.core.agent.schema import WriteResult
-    from open_garden_planner.core.commands import AddSoilTestCommand
     from open_garden_planner.services.agent.domain import (
         SoilTestError,
         build_soil_record_for_agent,
     )
+    from open_garden_planner.ui.operations.records import add_soil_record
 
     target_id, _name, _is_global = soil_target(ctx, bed_id)
     try:
@@ -1048,16 +1072,13 @@ def record_soil_test(
     except SoilTestError as exc:
         raise ValueError(str(exc)) from exc
 
-    ctx.command_manager.execute(
-        AddSoilTestCommand(ctx.project_manager, target_id, record)
-    )
-    ctx.view.refresh_soil_mismatches()
-    ctx.view.refresh_soil_badges()
-    ctx.calendar_view.refresh()
-    ctx.tasks_view.schedule_refresh()
+    # The one soil-add path (the Soil Test dialog's OK runs it too): the command, then
+    # the overlay, mismatch, badge, calendar and Tasks refreshes (#820).
+    command = add_soil_record(ctx, target_id, record)
     return WriteResult(
         action="record_soil_test",
-        undo_description=QCoreApplication.translate("GardenPlannerApp", "Remove soil test"),
+        # The command's own label, as get_history shows it (it said "Remove soil test").
+        undo_description=command.description,
     ).model_dump()
 
 
@@ -1333,3 +1354,512 @@ def set_parent_bed(ctx: OpContext, *, item_id: str, bed_id: str | None) -> dict[
         "new_parent_bed_id": str(new_parent_id) if new_parent_id else None,
         "link_is_geometric": link_is_geometric,
     }
+
+
+# -- garden records (#820): pest and disease, harvest, soil, journal -----------------
+#
+# Each operation takes the tool's flat values, refuses what an agent must not do and calls
+# the record-level helper of ``ui/operations/records.py`` that the dialogs call as well.
+
+
+@operation(domain="garden", effect="read", gate="open")
+def list_pest_logs(ctx: OpContext, *, target_id: str | None) -> dict[str, Any]:
+    """Main-thread body of the read-only ``list_pest_logs`` tool (#820)."""
+    from open_garden_planner.ui.operations import records
+
+    canonical = None if target_id is None else records.canonical_id(target_id)
+    if canonical is not None:
+        records.require_known_log_target(
+            ctx, canonical, ctx.project_manager.pest_logs, "pest or disease entry"
+        )
+    return {"target_id": canonical, "records": records.pest_entries(ctx, canonical)}
+
+
+@operation(domain="garden", effect="plan_write", gate="write_token")
+def add_pest_log(
+    ctx: OpContext,
+    *,
+    target_id: str,
+    name: str,
+    entry_type: str,
+    severity: str,
+    date: str | None,
+    treatment: str,
+    notes: str,
+    resolved: bool,
+    photo_file: str | None,
+) -> dict[str, Any]:
+    """Main-thread body of the token-gated ``add_pest_log`` tool (#820).
+
+    Everything is checked BEFORE the photo is copied and the command built, so a refused
+    call leaves the plan, the undo stack and the disk untouched. The empty name the
+    dialog lets a user confirm is refused here: an agent has no one to confirm with.
+    """
+    from open_garden_planner.core.operations import OperationRefused
+    from open_garden_planner.models.pest_log import ENTRY_TYPES, SEVERITIES, PestLogRecord
+    from open_garden_planner.ui.operations import records
+
+    item = records.require_record_target(ctx, target_id, "pest or disease entry")
+    clean_name = records.require_text(name, "name").strip()
+    if not clean_name:
+        raise OperationRefused(
+            "empty_name",
+            "name must say what was seen, for example 'Aphids' or 'Powdery mildew'.",
+        )
+    kind = records.require_choice(entry_type, "entry_type", ENTRY_TYPES)
+    level = records.require_choice(severity, "severity", SEVERITIES)
+    date_text = _parse_agent_date(date, _today(), "date").isoformat()
+    treatment_text = records.require_text(treatment, "treatment")
+    notes_text = records.require_text(notes, "notes")
+    solved = records.require_flag(resolved, "resolved")
+    photo = None if photo_file is None else records.check_photo_file(ctx, photo_file)
+    photo_path = None if photo is None else records.store_photo(ctx, photo, "pest")
+    record = PestLogRecord(
+        date=date_text, entry_type=kind, name=clean_name, severity=level,
+        treatment=treatment_text, notes=notes_text, photo_path=photo_path, resolved=solved,
+    )
+    return records.add_pest_record(ctx, str(item.item_id), record)
+
+
+@operation(domain="garden", effect="plan_write", gate="write_token")
+def edit_pest_log(
+    ctx: OpContext,
+    *,
+    target_id: str,
+    record_id: str,
+    name: str | None,
+    entry_type: str | None,
+    severity: str | None,
+    date: str | None,
+    treatment: str | None,
+    notes: str | None,
+    resolved: bool | None,
+    photo_file: str | None,
+    remove_photo: bool,
+) -> dict[str, Any]:
+    """Main-thread body of the token-gated ``edit_pest_log`` tool (#820).
+
+    Only the fields that are given change; the record keeps its id. A call that changes
+    nothing is refused, so no undo step is empty. The entry is found in the STORED history
+    of the target, so an entry on a plant that has since been deleted can still be edited.
+    """
+    import dataclasses
+
+    from open_garden_planner.core.operations import OperationRefused
+    from open_garden_planner.models.pest_log import ENTRY_TYPES, SEVERITIES
+    from open_garden_planner.ui.operations import records
+
+    target = records.canonical_id(target_id)
+    existing = records.find_record(
+        ctx.project_manager.get_pest_log_history(target).records, record_id
+    )
+    if existing is None:
+        raise records.no_pest_record(target, record_id)
+    changes: dict[str, Any] = {}
+    if name is not None:
+        clean_name = records.require_text(name, "name").strip()
+        if not clean_name:
+            raise OperationRefused(
+                "empty_name", "name must say what was seen, for example 'Aphids'."
+            )
+        changes["name"] = clean_name
+    if entry_type is not None:
+        changes["entry_type"] = records.require_choice(entry_type, "entry_type", ENTRY_TYPES)
+    if severity is not None:
+        changes["severity"] = records.require_choice(severity, "severity", SEVERITIES)
+    if date is not None:
+        changes["date"] = _edit_date(date, "date")
+    if treatment is not None:
+        changes["treatment"] = records.require_text(treatment, "treatment")
+    if notes is not None:
+        changes["notes"] = records.require_text(notes, "notes")
+    if resolved is not None:
+        changes["resolved"] = records.require_flag(resolved, "resolved")
+    photo = records.plan_photo_change(ctx, photo_file, remove_photo, existing.photo_path, changes)
+    if not changes and photo is None:
+        raise OperationRefused(
+            "nothing_to_change",
+            "Pass at least one field to change (name, entry_type, severity, date, "
+            "treatment, notes, resolved, photo_file or remove_photo).",
+        )
+    changed = dataclasses.replace(existing, **changes)
+    if photo is None and changed == existing:
+        raise OperationRefused(
+            "unchanged", "The entry already has those values; nothing to change."
+        )
+    if photo is not None:
+        changed = dataclasses.replace(changed, photo_path=records.store_photo(ctx, photo, "pest"))
+    return records.edit_pest_record(ctx, target, changed)
+
+
+@operation(domain="garden", effect="plan_write", gate="write_token")
+def delete_pest_log(ctx: OpContext, *, target_id: str, record_id: str) -> dict[str, Any]:
+    """Main-thread body of the token-gated ``delete_pest_log`` tool (#820).
+
+    Also what the dialog's History tab runs after its own confirmation question."""
+    from open_garden_planner.ui.operations import records
+
+    return records.delete_pest_record(ctx, records.canonical_id(target_id), record_id)
+
+
+@operation(domain="garden", effect="read", gate="open")
+def list_harvest_records(ctx: OpContext, *, target_id: str | None) -> dict[str, Any]:
+    """Main-thread body of the read-only ``list_harvest_records`` tool (#820)."""
+    from open_garden_planner.ui.operations import records
+
+    canonical = None if target_id is None else records.canonical_id(target_id)
+    if canonical is not None:
+        records.require_known_log_target(
+            ctx, canonical, ctx.project_manager.harvest_logs, "harvest entry"
+        )
+    return {"target_id": canonical, "records": records.harvest_entries(ctx, canonical)}
+
+
+@operation(domain="garden", effect="plan_write", gate="write_token")
+def add_harvest_record(
+    ctx: OpContext,
+    *,
+    target_id: str,
+    quantity: float,
+    unit: str,
+    date: str | None,
+    quality: str,
+    notes: str,
+    photo_file: str | None,
+) -> dict[str, Any]:
+    """Main-thread body of the token-gated ``add_harvest_record`` tool (#820).
+
+    The species is derived exactly as the harvest dialog derives it
+    (``records.harvest_species_for_target``), and the command makes the harvest's
+    pin-less journal note, so one undo removes both. A quantity of zero, which the
+    dialog lets a user confirm, is refused here.
+    """
+    from open_garden_planner.core.harvest_units import agent_unit_key
+    from open_garden_planner.core.operations import OperationRefused
+    from open_garden_planner.models.harvest_log import HarvestRecord
+    from open_garden_planner.ui.operations import records
+
+    item = records.require_record_target(ctx, target_id, "harvest entry")
+    amount = records.require_finite_quantity(quantity)
+    unit_text = records.require_text(unit, "unit").strip()
+    if not unit_text:
+        raise OperationRefused(
+            "empty_unit", "unit must name what the quantity is counted in, for example 'kg'."
+        )
+    date_text = _parse_agent_date(date, _today(), "date").isoformat()
+    quality_text = records.require_text(quality, "quality")
+    notes_text = records.require_text(notes, "notes")
+    photo = None if photo_file is None else records.check_photo_file(ctx, photo_file)
+    photo_path = None if photo is None else records.store_photo(ctx, photo, "harvest")
+    record = HarvestRecord(
+        date=date_text, quantity=amount, unit=agent_unit_key(unit_text), quality=quality_text,
+        notes=notes_text, photo_path=photo_path,
+    )
+    return records.add_harvest_record(ctx, str(item.item_id), record)
+
+
+@operation(domain="garden", effect="plan_write", gate="write_token")
+def edit_harvest_record(
+    ctx: OpContext,
+    *,
+    target_id: str,
+    record_id: str,
+    quantity: float | None,
+    unit: str | None,
+    date: str | None,
+    quality: str | None,
+    notes: str | None,
+    photo_file: str | None,
+    remove_photo: bool,
+) -> dict[str, Any]:
+    """Main-thread body of the token-gated ``edit_harvest_record`` tool (#820).
+
+    Only the fields given change. The command keeps the harvest's journal note in step
+    (its date and its summary text), inside the same undo step.
+    """
+    import dataclasses
+
+    from open_garden_planner.core.harvest_units import agent_unit_key
+    from open_garden_planner.core.operations import OperationRefused
+    from open_garden_planner.ui.operations import records
+
+    target = records.canonical_id(target_id)
+    existing = records.find_record(
+        ctx.project_manager.get_harvest_history(target).records, record_id
+    )
+    if existing is None:
+        raise records.no_harvest_record(target, record_id)
+    changes: dict[str, Any] = {}
+    if quantity is not None:
+        changes["quantity"] = records.require_finite_quantity(quantity)
+    if unit is not None:
+        unit_text = records.require_text(unit, "unit").strip()
+        if not unit_text:
+            raise OperationRefused(
+                "empty_unit", "unit must name what the quantity is counted in, for example 'kg'."
+            )
+        changes["unit"] = agent_unit_key(unit_text)
+    if date is not None:
+        changes["date"] = _edit_date(date, "date")
+    if quality is not None:
+        changes["quality"] = records.require_text(quality, "quality")
+    if notes is not None:
+        changes["notes"] = records.require_text(notes, "notes")
+    photo = records.plan_photo_change(ctx, photo_file, remove_photo, existing.photo_path, changes)
+    if not changes and photo is None:
+        raise OperationRefused(
+            "nothing_to_change",
+            "Pass at least one field to change (quantity, unit, date, quality, notes, "
+            "photo_file or remove_photo).",
+        )
+    changed = dataclasses.replace(existing, **changes)
+    if photo is None and changed == existing:
+        raise OperationRefused(
+            "unchanged", "The entry already has those values; nothing to change."
+        )
+    if photo is not None:
+        changed = dataclasses.replace(
+            changed, photo_path=records.store_photo(ctx, photo, "harvest")
+        )
+    return records.edit_harvest_record(ctx, target, changed)
+
+
+@operation(domain="garden", effect="plan_write", gate="write_token")
+def delete_harvest_record(ctx: OpContext, *, target_id: str, record_id: str) -> dict[str, Any]:
+    """Main-thread body of the token-gated ``delete_harvest_record`` tool (#820).
+
+    Also what the dialog's History tab runs after its own confirmation question. The
+    command removes the harvest's journal note with it; one undo brings both back."""
+    from open_garden_planner.ui.operations import records
+
+    return records.delete_harvest_record(ctx, records.canonical_id(target_id), record_id)
+
+
+def _record_soil_target(ctx: OpContext, bed_id: str | None) -> str:
+    """The soil-test target id in the form the plan stores it: ``"global"`` or the bed's
+    lower-case UUID (``soil_target`` refuses an unknown or soil-less object first)."""
+    target_id, _name, is_global = soil_target(ctx, bed_id)
+    if is_global:
+        return target_id
+    canonical = str(UUID(target_id))
+    # ``record_soil_test`` stores under the id as the agent wrote it, so a test recorded
+    # with an upper-case id sits under that spelling: stay reachable (it is unchanged).
+    stored = ctx.project_manager.soil_tests
+    return target_id if canonical not in stored and target_id in stored else canonical
+
+
+@operation(domain="garden", effect="read", gate="open")
+def list_soil_tests(ctx: OpContext, *, bed_id: str | None) -> dict[str, Any]:
+    """Main-thread body of the read-only ``list_soil_tests`` tool (#820)."""
+    from open_garden_planner.ui.operations import records
+
+    target_id = _record_soil_target(ctx, bed_id)
+    return {
+        "bed_id": None if bed_id is None else target_id,
+        "is_plan_default": bed_id is None,
+        "records": records.soil_entries(ctx, target_id),
+    }
+
+
+@operation(domain="garden", effect="plan_write", gate="write_token")
+def edit_soil_test(
+    ctx: OpContext,
+    *,
+    record_id: str,
+    bed_id: str | None,
+    ph: float | None,
+    n_level: int | None,
+    p_level: int | None,
+    k_level: int | None,
+    ca_level: int | None,
+    mg_level: int | None,
+    s_level: int | None,
+    soil_texture: str | None,
+    test_date: str | None,
+    notes: str | None,
+) -> dict[str, Any]:
+    """Main-thread body of the token-gated ``edit_soil_test`` tool (#820).
+
+    REPLACES the kit readings, the texture and the notes of one record with the values
+    given (a value left out is cleared, as when the test was recorded); the date stays
+    unless ``test_date`` is given. The checks are ``record_soil_test``'s own
+    (``build_soil_record_for_agent``). A laboratory test is refused: the ppm values stay
+    with the dialog (a recorded decision), and rewriting its kit levels would leave them
+    contradicting the ppm.
+    """
+    import dataclasses
+
+    from open_garden_planner.core.operations import OperationRefused
+    from open_garden_planner.services.agent.domain import (
+        SoilTestError,
+        build_soil_record_for_agent,
+    )
+    from open_garden_planner.ui.operations import records
+
+    target_id = _record_soil_target(ctx, bed_id)
+    existing = records.find_record(ctx.soil_service.get_history(target_id).records, record_id)
+    if existing is None:
+        raise records.no_soil_record(target_id, record_id)
+    if test_date is not None:
+        _edit_date(test_date, "test_date")
+    # A record from before the ``mode`` field defaults to "kit": one with any ppm value is
+    # a laboratory test whatever its mode says (package-2 review).
+    has_ppm = any(
+        getattr(existing, f"{name}_ppm", None) is not None
+        for name in ("n", "p", "k", "ca", "mg", "s")
+    )
+    if existing.mode == "lab" or has_ppm:
+        raise OperationRefused(
+            "lab_record",
+            "This soil test was entered from a laboratory report (mode 'lab'). Its ppm "
+            "values are edited in the Soil Test dialog's History tab; edit_soil_test only "
+            "changes kit readings. To replace it, delete_soil_test it and record_soil_test "
+            "the kit readings.",
+        )
+    try:
+        built = build_soil_record_for_agent(
+            ph=ph, n_level=n_level, p_level=p_level, k_level=k_level, ca_level=ca_level,
+            mg_level=mg_level, s_level=s_level, soil_texture=soil_texture,
+            test_date=test_date, notes=notes, today=datetime.date.today(),
+        )
+    except SoilTestError as exc:
+        raise ValueError(str(exc)) from exc
+    replacement = dataclasses.replace(
+        built,
+        id=existing.id,
+        date=built.date if test_date else existing.date,
+        n_ppm=existing.n_ppm, p_ppm=existing.p_ppm, k_ppm=existing.k_ppm,
+        ca_ppm=existing.ca_ppm, mg_ppm=existing.mg_ppm, s_ppm=existing.s_ppm,
+    )
+    if replacement.to_dict() == existing.to_dict():
+        raise OperationRefused(
+            "unchanged", "The soil test already has those values; nothing to change."
+        )
+    return records.edit_soil_record(ctx, target_id, replacement)
+
+
+@operation(domain="garden", effect="plan_write", gate="write_token")
+def delete_soil_test(ctx: OpContext, *, record_id: str, bed_id: str | None) -> dict[str, Any]:
+    """Main-thread body of the token-gated ``delete_soil_test`` tool (#820).
+
+    Also what the Soil Test dialog's History tab runs after its own confirmation."""
+    from open_garden_planner.ui.operations import records
+
+    return records.delete_soil_record(ctx, _record_soil_target(ctx, bed_id), record_id)
+
+
+@operation(domain="garden", effect="read", gate="open")
+def list_journal_notes(ctx: OpContext) -> dict[str, Any]:
+    """Main-thread body of the read-only ``list_journal_notes`` tool (#820).
+
+    A pin's position is read from the LIVE pin: the note's own ``scene_x``/``scene_y`` are
+    copied from the pin only when the plan is saved."""
+    from open_garden_planner.ui.operations import records
+
+    return {"notes": records.journal_entries(ctx)}
+
+
+@operation(domain="garden", effect="plan_write", gate="write_token")
+def add_journal_note(
+    ctx: OpContext,
+    *,
+    x: float,
+    y: float,
+    text: str,
+    date: str | None,
+    photo_file: str | None,
+) -> dict[str, Any]:
+    """Main-thread body of the token-gated ``add_journal_note`` tool (#820).
+
+    One ``AddJournalNoteCommand`` creates the pin on the active layer and stores the note.
+    Everything is checked before the photo is copied and the command built."""
+    from PyQt6.QtCore import QPointF
+
+    from open_garden_planner.core.agent import edits
+    from open_garden_planner.core.operations import OperationRefused
+    from open_garden_planner.models.journal_note import JournalNote
+    from open_garden_planner.ui.operations import records
+    from open_garden_planner.ui.operations.resolve import creation_target_layer
+
+    canvas = ctx.scene.canvas_rect
+    px, py = edits.validate_scene_point(
+        x, y, canvas_width_cm=canvas.width(), canvas_height_cm=canvas.height()
+    )
+    if not canvas.contains(QPointF(px, py)):
+        raise OperationRefused(
+            "outside_canvas",
+            f"({px:g}, {py:g}) is outside the canvas, which spans x 0 to "
+            f"{canvas.width():g} and y 0 to {canvas.height():g} cm (y grows to the north). "
+            "Pass a point on the plan.",
+        )
+    body = records.require_text(text, "text").rstrip()
+    if not body.strip():
+        raise OperationRefused("empty_text", "text must say what the note is about.")
+    date_text = _parse_agent_date(date, _today(), "date").isoformat()
+    try:
+        creation_target_layer(ctx)  # a locked active layer refuses before the photo is copied
+    except ValueError as exc:
+        raise OperationRefused("locked_layer", str(exc)) from exc
+    photo = None if photo_file is None else records.check_photo_file(ctx, photo_file)
+    photo_path = None if photo is None else records.store_photo(ctx, photo, "journal")
+    note = JournalNote(
+        date=date_text, text=body, photo_path=photo_path, scene_x=px, scene_y=py
+    )
+    return records.add_journal_note(ctx, note)
+
+
+@operation(domain="garden", effect="plan_write", gate="write_token")
+def edit_journal_note(
+    ctx: OpContext,
+    *,
+    note_id: str,
+    text: str | None,
+    date: str | None,
+    photo_file: str | None,
+    remove_photo: bool,
+) -> dict[str, Any]:
+    """Main-thread body of the token-gated ``edit_journal_note`` tool (#820).
+
+    Only the fields given change; the note keeps its id, tags and place. A call that
+    changes nothing is refused."""
+    import dataclasses
+
+    from open_garden_planner.core.operations import OperationRefused
+    from open_garden_planner.ui.operations import records
+
+    existing = ctx.project_manager.get_journal_note(records.require_text(note_id, "note_id"))
+    if existing is None:
+        raise records.no_journal_note(note_id)
+    changes: dict[str, Any] = {}
+    if text is not None:
+        body = records.require_text(text, "text").rstrip()
+        if not body.strip():
+            raise OperationRefused("empty_text", "text must say what the note is about.")
+        changes["text"] = body
+    if date is not None:
+        changes["date"] = _edit_date(date, "date")
+    photo = records.plan_photo_change(ctx, photo_file, remove_photo, existing.photo_path, changes)
+    if not changes and photo is None:
+        raise OperationRefused(
+            "nothing_to_change",
+            "Pass at least one field to change (text, date, photo_file or remove_photo).",
+        )
+    changed = dataclasses.replace(existing, **changes)
+    if photo is None and changed == existing:
+        raise OperationRefused("unchanged", "The note already has those values; nothing to change.")
+    if photo is not None:
+        changed = dataclasses.replace(
+            changed, photo_path=records.store_photo(ctx, photo, "journal")
+        )
+    return records.edit_journal_note(ctx, changed)
+
+
+@operation(domain="garden", effect="plan_write", gate="write_token")
+def delete_journal_note(ctx: OpContext, *, note_id: str) -> dict[str, Any]:
+    """Main-thread body of the token-gated ``delete_journal_note`` tool (#820).
+
+    One ``DeleteJournalNoteCommand`` removes the note and its pin. The main window's
+    delete runs it after its own confirmation question."""
+    from open_garden_planner.ui.operations import records
+
+    return records.delete_journal_pin_note(ctx, records.require_text(note_id, "note_id"))

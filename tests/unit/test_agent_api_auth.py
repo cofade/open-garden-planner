@@ -117,6 +117,17 @@ def test_require_write_auth_rejects_when_no_token_configured() -> None:
 WRITE_TOOL_NAMES = frozenset(
     {
         "create_object",
+        "duplicate_objects",
+        "copy_objects",
+        "cut_objects",
+        "paste_objects",
+        "create_linear_array",
+        "create_grid_array",
+        "create_circular_array",
+        "create_array_along_path",
+        "mirror_objects",
+        "boolean_objects",
+        "replace_species",
         "move_object",
         "set_object_position",
         "delete_object",
@@ -146,10 +157,50 @@ WRITE_TOOL_NAMES = frozenset(
         "set_layer_property",
         # #813: the worked example of the operations layer.
         "reorder_layers",
+        # #817: the seven tools that act on several objects at once.
+        "delete_objects",
+        "move_objects",
+        "group_objects",
+        "ungroup_objects",
+        "align_objects",
+        "distribute_objects",
+        "arrange_objects",
+        # #820: the garden records (soil, pest, harvest, journal); stored document state.
+        "edit_soil_test",
+        "delete_soil_test",
+        "add_pest_log",
+        "edit_pest_log",
+        "delete_pest_log",
+        "add_harvest_record",
+        "edit_harvest_record",
+        "delete_harvest_record",
+        "add_journal_note",
+        "edit_journal_note",
+        "delete_journal_note",
         # #816: the object property table, type change and plant details.
         "set_object_properties",
         "change_object_type",
         "set_plant_details",
+        # #818: curves, helper geometry and text.
+        "create_construction_line",
+        "create_construction_circle",
+        "create_text",
+        "create_arc",
+        "create_bezier",
+        "set_curve_geometry",
+        # #818: trim, extend, split, offset, fillet and chamfer.
+        "trim_object",
+        "extend_object",
+        "split_objects",
+        "offset_object",
+        "fillet_corner",
+        "chamfer_corner",
+        # #819: constraints and the position lock.
+        "add_constraint",
+        "edit_constraint_value",
+        "remove_constraints",
+        "lock_object_position",
+        "unlock_object_position",
         # issue #365: document lifecycle. These REPLACE the open document and
         # can discard unsaved work, so they are gated exactly like
         # delete_object rather than sitting ungated beside save_plan.
@@ -225,9 +276,12 @@ def test_registry_gates_exactly_the_hand_written_write_tools() -> None:
 
 
 def test_write_tool_names_count() -> None:
-    # 32 scene/document writes (reorder_layers since #813, three property writes since
-    # #816, set_object_height since #1043) plus the four file tools (#812).
-    assert len(WRITE_TOOL_NAMES) == 36
+    # 78 scene/document writes (reorder_layers since #813, three property writes since
+    # #816, set_object_height since #1043, seven multi-object tools since #817, eleven
+    # copy-and-repeat tools since #832, twelve drawing-board tools since #818, five
+    # constraint writes since #819, eleven record writes since #820) plus the four file
+    # tools (#812).
+    assert len(WRITE_TOOL_NAMES) == 82
 
 
 @pytest.mark.parametrize("name", FILE_TOOL_NAMES)

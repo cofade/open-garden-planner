@@ -1282,6 +1282,64 @@ class LayerOrderResult(BaseModel):
     )
 
 
+class ObjectsWriteResult(BaseModel):
+    """Result of a write tool that acts on SEVERAL objects at once (#817).
+
+    The seven selection tools (``delete_objects``, ``move_objects``, ``group_objects``,
+    ``ungroup_objects``, ``align_objects``, ``distribute_objects``, ``arrange_objects``)
+    return it. Its own model rather than ``WriteResult`` actions, so the shared write
+    result's schema (and every other write tool's published output schema) stays
+    unchanged; a field that does not apply to a tool keeps its zero or null default.
+    """
+
+    action: Literal[
+        "delete_objects",
+        "move_objects",
+        "group_objects",
+        "ungroup_objects",
+        "align_objects",
+        "distribute_objects",
+        "arrange_objects",
+    ] = Field(description="The mutation performed.")
+    undo_description: str = Field(
+        description="What one undo (Ctrl+Z, or the undo tool) reverses: the whole call, "
+        "every object together."
+    )
+    item_ids: list[str] = Field(
+        description="The objects acted on. For ungroup_objects, the members the groups "
+        "released (the group ids are gone); for every other tool, the ids that were "
+        "passed in."
+    )
+    created_ids: list[str] = Field(
+        default_factory=list,
+        description="Ids of objects the call created: group_objects returns the new "
+        "group's id here. Empty for every other tool.",
+    )
+    deleted_count: int = Field(
+        default=0,
+        description="delete_objects: how many objects were removed in all, counting the "
+        "ones it took along (contained plants when contained_plants='delete', a "
+        "house's linked roof ridge). 0 for every other tool.",
+    )
+    children_moved: int = Field(
+        default=0,
+        description="move_objects: how many EXTRA objects moved with the ones asked for "
+        "(the plants a moved bed, container or trellis carries). 0 for every other tool.",
+    )
+    constraints_removed: int = Field(
+        default=0,
+        description="delete_objects: how many geometric constraints were removed because "
+        "they referenced a deleted object (restored by the same undo). 0 otherwise.",
+    )
+    layer_id: str | None = Field(
+        default=None,
+        description="The layer the result ended on: group_objects moves every member onto "
+        "the new group's layer (the first member's) and returns it here; ungroup_objects "
+        "returns the layer the freed members were put on when all the groups shared it. "
+        "Null for the other tools.",
+    )
+
+
 class ObjectProperty(BaseModel):
     """One property of one object, from the object property table (#816)."""
 
@@ -1595,4 +1653,189 @@ class SoilMismatchBedsView(BaseModel):
     beds: dict[str, SoilMismatchListView] = Field(
         description="Per-bed results keyed by bed UUID; each carries its own "
         "coverage, total and mismatches. Sorted by bed UUID.",
+    )
+
+
+class ClipboardResult(BaseModel):
+    """Result of ``copy_objects`` and ``cut_objects`` (#832): what the clipboard now holds."""
+
+    action: Literal["copy_objects", "cut_objects"] = Field(description="The action performed.")
+    stored: int = Field(
+        description="How many top-level objects the clipboard holds now. The plants of a "
+        "copied bed travel with it and are counted in it, not separately."
+    )
+    dropped: int = Field(
+        description="How many of the asked-for objects (or the plants that travel with a bed) "
+        "were left out because their kind cannot be copied."
+    )
+    undo_description: str | None = Field(
+        description="What one undo reverses: the delete of a cut. Null for copy_objects, "
+        "which changes nothing in the plan and is not an undo step."
+    )
+
+
+class CopiesResult(BaseModel):
+    """Result of a tool that adds new objects: paste, duplicate, an array, a mirror (#832)."""
+
+    action: Literal[
+        "paste_objects",
+        "duplicate_objects",
+        "create_linear_array",
+        "create_grid_array",
+        "create_circular_array",
+        "create_array_along_path",
+        "mirror_objects",
+    ] = Field(description="The action performed.")
+    item_ids: list[str] = Field(
+        description="The ids of the NEW objects, in the order they were made (a mirror in "
+        "Move mode reports the originals' ids, which the reflected objects keep). A roof "
+        "ridge built beside a copied house is not listed."
+    )
+    count: int = Field(description="How many objects item_ids holds.")
+    undo_description: str = Field(description="What one undo reverses: the whole call.")
+    constraints_added: int = Field(
+        default=0,
+        description="Distance constraints created between the copies (arrays with "
+        "create_constraints only).",
+    )
+    skipped: int = Field(
+        default=0,
+        description="Objects left out because their kind cannot be mirrored (mirror_objects "
+        "refuses them instead; this is for the GUI's skip-and-report mode and stays 0 here).",
+    )
+
+
+class BooleanResult(BaseModel):
+    """Result of ``boolean_objects`` (#832): the one polygon that replaced the inputs."""
+
+    action: Literal["boolean_objects"] = Field(description="The action performed.")
+    operation: str = Field(description="'union', 'intersect' or 'subtract'.")
+    item_id: str = Field(description="The id of the new polygon.")
+    removed_item_ids: list[str] = Field(
+        description="The ids of the objects that were combined and are gone (undo brings "
+        "them back)."
+    )
+    vertex_count: int = Field(description="How many vertices the new polygon has.")
+    undo_description: str = Field(description="What one undo reverses: the whole call.")
+
+
+class ReplaceSpeciesResult(BaseModel):
+    """Result of ``replace_species`` (#832)."""
+
+    action: Literal["replace_species"] = Field(description="The action performed.")
+    species_key: str = Field(description="The species the plants now have (its scientific name).")
+    item_ids: list[str] = Field(description="The plants that were changed.")
+    skipped_item_ids: list[str] = Field(
+        description="Plants that already had that species and were left alone."
+    )
+    undo_description: str = Field(description="What one undo reverses: the whole call.")
+
+
+class ObjectAnchor(BaseModel):
+    """One anchor of an object, addressable by constraint tools (#819)."""
+
+    anchor_type: str = Field(
+        description="CENTER, EDGE_TOP, EDGE_BOTTOM, EDGE_LEFT, EDGE_RIGHT, CORNER or "
+        "ENDPOINT. A polygon's or polyline's edge kind follows the edge's CURRENT "
+        "direction and changes when the shape is edited: name such an edge by its "
+        "anchor_index."
+    )
+    anchor_index: int = Field(
+        description="Distinguishes anchors of one kind: the corner, endpoint or edge "
+        "number (0 for the single CENTER and a rectangle's or circle's edges)."
+    )
+    x: float = Field(description="Scene X in centimetres (east is positive).")
+    y: float = Field(description="Scene Y in centimetres (NORTH is positive, CAD Y-up).")
+    compass: str | None = Field(
+        default=None,
+        description="Direction of the anchor from the object's centre, measured in "
+        "the plan ('north', 'south-west', ...); null for the centre itself.",
+    )
+
+
+class AnchorListResult(BaseModel):
+    """Result of ``list_anchors`` (#819)."""
+
+    item_id: str = Field(description="The object the anchors belong to.")
+    anchors: list[ObjectAnchor] = Field(
+        description="Every anchor of the object, in the order the app computes them. "
+        "Empty for an object constraints cannot address (only FIXED takes it)."
+    )
+
+
+class ListedConstraint(GeometryConstraint):
+    """One constraint of the plan with its current state (#819)."""
+
+    satisfied: bool = Field(
+        description="Whether the relation holds now, by the Constraints panel's own "
+        "test (1 cm for lengths, 0.1 cm for coincidence and incidence, 0.5 degrees "
+        "for angles; a FIXED lock always counts as satisfied)."
+    )
+
+
+class ConstraintListResult(BaseModel):
+    """Result of ``list_constraints`` (#819)."""
+
+    constraints: list[ListedConstraint] = Field(
+        description="The constraints in the plan's saved order (oldest first)."
+    )
+
+
+class ConstraintAddResult(BaseModel):
+    """Result of ``add_constraint`` (#819)."""
+
+    action: Literal["add_constraint"] = Field(description="The mutation performed.")
+    undo_description: str = Field(
+        description="What one undo reverses: the new constraint, the moves it made "
+        "and any constraints it replaced, together."
+    )
+    constraint_id: str = Field(description="The new constraint's id.")
+    constraint_type: str = Field(description="The type created (a polygon's "
+                                 "PERPENDICULAR edge pair becomes ANGLE 90).")
+    anchor_a: GeometryAnchor = Field(description="The anchor actually bound as a.")
+    anchor_b: GeometryAnchor = Field(description="The anchor actually bound as b.")
+    anchor_c: GeometryAnchor | None = Field(
+        default=None, description="The anchor actually bound as c, if any."
+    )
+    value: float = Field(
+        description="The stored target: centimetres or degrees, the symmetry axis "
+        "coordinate, the circle radius, an EQUAL size or a rotation, by type."
+    )
+    moved_item_ids: list[str] = Field(
+        description="Objects the constraint moved, turned, resized or deformed."
+    )
+    removed_constraint_ids: list[str] = Field(
+        description="Constraints removed because replace_conflicting was true."
+    )
+
+
+class ConstraintEditResult(BaseModel):
+    """Result of ``edit_constraint_value`` (#819)."""
+
+    action: Literal["edit_constraint_value"] = Field(description="The mutation performed.")
+    undo_description: str = Field(description="What one undo reverses: the edit and its moves.")
+    constraint_id: str = Field(description="The edited constraint.")
+    constraint_type: str = Field(description="Its type.")
+    value: float = Field(description="The new target in centimetres.")
+    moved_item_ids: list[str] = Field(description="Objects the solver moved.")
+
+
+class ConstraintRemoveResult(BaseModel):
+    """Result of ``remove_constraints`` (#819)."""
+
+    action: Literal["remove_constraints"] = Field(description="The mutation performed.")
+    undo_description: str = Field(description="What one undo reverses: every removal.")
+    removed_constraint_ids: list[str] = Field(description="The constraints removed.")
+
+
+class PositionLockResult(BaseModel):
+    """Result of ``lock_object_position`` and ``unlock_object_position`` (#819)."""
+
+    action: Literal["lock_object_position", "unlock_object_position"] = Field(
+        description="The mutation performed."
+    )
+    undo_description: str = Field(description="What one undo reverses.")
+    item_id: str = Field(description="The object locked or unlocked.")
+    constraint_id: str = Field(
+        description="The FIXED constraint that was added (lock) or removed (unlock)."
     )

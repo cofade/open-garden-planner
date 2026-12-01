@@ -13,7 +13,8 @@ import importlib
 from tests.parity.scenario import Scenario
 
 DOMAIN_NAMES = (
-    "files", "garden", "geometry", "history", "layers", "objects", "plan", "properties", "render",
+    "constraints", "editing", "files", "garden", "geometry", "history", "layers", "objects",
+    "plan", "properties", "render", "selection",
 )
 
 

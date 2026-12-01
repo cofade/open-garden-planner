@@ -11,6 +11,13 @@ from typing import TYPE_CHECKING, Any
 import anyio
 from pydantic import StrictFloat, StrictInt
 
+from open_garden_planner.core.agent.records_schema import (
+    HarvestListView,
+    JournalNoteListView,
+    PestLogListView,
+    RecordWriteResult,
+    SoilTestListView,
+)
 from open_garden_planner.core.agent.schema import (
     AmendmentPlanView,
     CompanionSuggestion,
@@ -555,6 +562,106 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         )
         return SoilMismatchBedsView(**result)
 
+    # [pest] read tools
+    @r.tool(effect="read", gate="open", toolset="garden")
+    async def list_pest_logs(target_id: str | None = None) -> PestLogListView:
+        """List pest and disease log entries, newest first (#820).
+
+        Pass target_id (a bed, container, trellis or plant id) for the entries logged
+        on that one object, or omit it for every entry in the plan. Each entry carries
+        the `record_id` that edit_pest_log and delete_pest_log take, plus the target's
+        id and current name. `entry_type` ('pest' or 'disease') and `severity` ('low',
+        'medium' or 'high') are stable English keys; `resolved` is true once the issue
+        is dealt with. The entries of an object that was deleted from the plan stay
+        readable under its id.
+
+        Fails if target_id is not a valid id, or names neither an object of the plan
+        that can carry entries nor an id that has entries.
+
+        Read-only; no token required.
+
+        Args:
+            target_id: Bed or plant UUID, or omit for the whole plan.
+        """
+        result = await anyio.to_thread.run_sync(
+            lambda: providers.call("list_pest_logs", target_id=target_id)
+        )
+        return PestLogListView(**result)
+
+    # [harvest] read tools
+    @r.tool(effect="read", gate="open", toolset="garden")
+    async def list_harvest_records(target_id: str | None = None) -> HarvestListView:
+        """List harvest entries, newest first (#820).
+
+        Pass target_id (a bed, container, trellis or plant id) for the entries logged on
+        that one object, or omit it for every harvest in the plan. Each entry carries the
+        `record_id` that edit_harvest_record and delete_harvest_record take, the target's
+        id and current name, and the species the app cached when the first harvest was
+        logged on the target (`species_key`, `species_name`: the yield totals group by
+        them, so they stay readable after the plant is deleted). `unit` is the stable key
+        as stored ('kg', 'g', 'lb', 'oz', 'pcs', 'bunch', 'L' or custom text); totals never
+        add two different units. `journal_note_id` is the pin-less journal note the app
+        keeps for the harvest (see list_journal_notes).
+
+        Fails if target_id is not a valid id, or names neither an object of the plan that
+        can carry entries nor an id that has entries.
+
+        Read-only; no token required.
+
+        Args:
+            target_id: Bed or plant UUID, or omit for the whole plan.
+        """
+        result = await anyio.to_thread.run_sync(
+            lambda: providers.call("list_harvest_records", target_id=target_id)
+        )
+        return HarvestListView(**result)
+
+    # [soil] read tools
+    @r.tool(effect="read", gate="open", toolset="garden")
+    async def list_soil_tests(bed_id: str | None = None) -> SoilTestListView:
+        """List the soil tests of one bed, or of the plan-wide default (#820).
+
+        Newest first, each with the `record_id` that edit_soil_test and delete_soil_test
+        take, its `mode` and every reading. Omit bed_id for the plan-wide default tests
+        (the target the Garden menu's 'Set default soil test' writes); pass a bed id for
+        that bed's own tests. Beds without tests of their own are rated from the default
+        by get_soil_status; this tool lists only what was recorded on the target you name.
+
+        `mode` is 'kit' (categorical Rapitest levels: n/p 0-4, k 1-4, ca/mg/s 0-2) or
+        'lab' (the `*_ppm` fields hold the readings). `soil_texture` is 'sandy', 'loamy',
+        'clayey', 'compacted' or null. A null reading was not entered.
+
+        Fails if bed_id is not a valid id, is not in the plan, or names an object that
+        holds no soil (a TRELLIS is a plant parent but holds no soil).
+
+        Read-only; no token required.
+
+        Args:
+            bed_id: Soil-capable bed UUID, or omit for the plan-wide default.
+        """
+        result = await anyio.to_thread.run_sync(
+            lambda: providers.call("list_soil_tests", bed_id=bed_id)
+        )
+        return SoilTestListView(**result)
+
+    # [journal] read tools
+    @r.tool(effect="read", gate="open", toolset="garden")
+    async def list_journal_notes() -> JournalNoteListView:
+        """List the garden journal notes, newest first (#820).
+
+        Every note of the plan with its `note_id`, date, text and tags. A note with a pin
+        also carries `pin_id` (the object id move_object and set_object_position take) and
+        the pin's CURRENT position `x`, `y` in scene centimetres (a larger y is further
+        north): the position a user may just have moved it to, which is the truth between
+        saves. A note with `has_pin` false is the one the app keeps for a harvest entry
+        (tagged 'harvest'); it has no position, and is edited through that harvest entry
+        (list_harvest_records, journal_note_id) rather than deleted on its own.
+
+        Read-only; no token required.
+        """
+        result = await anyio.to_thread.run_sync(lambda: providers.call("list_journal_notes"))
+        return JournalNoteListView(**result)
+
     if r.writes_active:
 
         @r.tool(effect="plan_write", gate="write_token", toolset="garden",
@@ -888,3 +995,545 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 lambda: providers.call("set_parent_bed", item_id=item_id, bed_id=bed_id)
             )
             return WriteResult(**result)
+
+        # [pest] write tools
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=True, idempotent=False)
+        async def add_pest_log(
+            target_id: str,
+            name: str,
+            entry_type: str = "pest",
+            severity: str = "low",
+            date: str | None = None,
+            treatment: str = "",
+            notes: str = "",
+            resolved: bool = False,
+            photo_file: str | None = None,
+        ) -> RecordWriteResult:
+            """Log a pest or disease on a bed, container, trellis or plant (#820).
+
+            The same entry the Pest/Disease Log dialog saves. ONE call is ONE undo step:
+            a single Ctrl+Z removes the entry. The entry shows in the bed's or plant's
+            dialog and in the Active Pest/Disease Issues panel at once, and is saved
+            with the plan.
+
+            `entry_type` is 'pest' or 'disease'; `severity` is 'low', 'medium' or
+            'high' (English keys, never translated). `date` is ISO YYYY-MM-DD and
+            defaults to today.
+
+            `photo_file` is the absolute path of an image (png, jpg, jpeg, gif, bmp or
+            webp) on this computer. The app COPIES it into a pest_photos folder next to
+            the plan, so the plan must have been saved once. Undoing the entry does not
+            delete the copy.
+
+            Refused, leaving the plan, the undo stack and the disk untouched, when
+            target_id is not a valid id, is not in the plan, or is not a bed, container,
+            trellis or plant; name is empty (the dialog lets a user confirm an empty name,
+            an agent may not); entry_type or severity is not one of the values above;
+            date is not an ISO date; or photo_file is not an absolute path to a readable
+            image, or the plan has never been saved (call save_plan first).
+
+            This is a write tool and requires the Agent API token.
+
+            Args:
+                target_id: UUID of the bed or plant (from list_objects).
+                name: What was seen, for example 'Aphids'. Required.
+                entry_type: 'pest' (default) or 'disease'.
+                severity: 'low' (default), 'medium' or 'high'.
+                date: ISO date; defaults to today (as the dialog does).
+                treatment: Treatment applied, free text.
+                notes: Free text.
+                resolved: True if the issue is already dealt with.
+                photo_file: Absolute path of an image to attach, or omit.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "add_pest_log",
+                    target_id=target_id,
+                    name=name,
+                    entry_type=entry_type,
+                    severity=severity,
+                    date=date,
+                    treatment=treatment,
+                    notes=notes,
+                    resolved=resolved,
+                    photo_file=photo_file,
+                )
+            )
+            return RecordWriteResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=False, idempotent=False)
+        async def edit_pest_log(
+            target_id: str,
+            record_id: str,
+            name: str | None = None,
+            entry_type: str | None = None,
+            severity: str | None = None,
+            date: str | None = None,
+            treatment: str | None = None,
+            notes: str | None = None,
+            resolved: bool | None = None,
+            photo_file: str | None = None,
+            remove_photo: bool = False,
+        ) -> RecordWriteResult:
+            """Change fields of one pest or disease entry (#820).
+
+            Only the fields you pass change; every other field, and the entry's id,
+            stay as they are. Typical use: pass resolved=True to mark an entry dealt
+            with. ONE call is ONE undo step: a single Ctrl+Z restores the entry exactly.
+
+            Values are checked as add_pest_log checks them. photo_file replaces the photo
+            with a COPY of that image (the plan must have been saved; the earlier copy
+            stays on disk); remove_photo=True drops the reference only (the file stays).
+            Passing both is refused. Because a photo is copied again every time, a call
+            with photo_file is not idempotent.
+
+            Refused, leaving the plan, the undo stack and the disk untouched, when the
+            target has no entry with that record_id (see list_pest_logs); no field is
+            passed; every value passed equals the stored one; a value is invalid (see
+            add_pest_log); or name is passed empty.
+
+            This is a write tool and requires the Agent API token.
+
+            Args:
+                target_id: UUID of the bed or plant the entry was logged on.
+                record_id: The entry's record_id from list_pest_logs.
+                name: New name, or omit to keep.
+                entry_type: 'pest' or 'disease', or omit to keep.
+                severity: 'low', 'medium' or 'high', or omit to keep.
+                date: ISO date, or omit to keep (an empty text is refused).
+                treatment: New treatment text ('' clears it), or omit to keep.
+                notes: New notes ('' clears them), or omit to keep.
+                resolved: True or False, or omit to keep.
+                photo_file: Absolute path of an image to attach instead, or omit.
+                remove_photo: True to detach the photo.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "edit_pest_log",
+                    target_id=target_id,
+                    record_id=record_id,
+                    name=name,
+                    entry_type=entry_type,
+                    severity=severity,
+                    date=date,
+                    treatment=treatment,
+                    notes=notes,
+                    resolved=resolved,
+                    photo_file=photo_file,
+                    remove_photo=remove_photo,
+                )
+            )
+            return RecordWriteResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=False, idempotent=True)
+        async def delete_pest_log(target_id: str, record_id: str) -> RecordWriteResult:
+            """Delete one pest or disease entry (#820).
+
+            ONE call is ONE undo step: a single Ctrl+Z brings the entry back at its place.
+            An attached photo file stays on disk. The dialog's History tab runs the same
+            operation after asking the user to confirm; asking is your client's job.
+
+            Refused, leaving the plan and the undo stack untouched, when the target has no
+            entry with that record_id (see list_pest_logs). A repeat of the same call is
+            therefore refused and changes nothing.
+
+            This is a write tool and requires the Agent API token.
+
+            Args:
+                target_id: UUID of the bed or plant the entry was logged on.
+                record_id: The entry's record_id from list_pest_logs.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "delete_pest_log", target_id=target_id, record_id=record_id
+                )
+            )
+            return RecordWriteResult(**result)
+
+        # [harvest] write tools
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=True, idempotent=False)
+        async def add_harvest_record(
+            target_id: str,
+            quantity: StrictFloat | StrictInt,
+            unit: str = "kg",
+            date: str | None = None,
+            quality: str = "",
+            notes: str = "",
+            photo_file: str | None = None,
+        ) -> RecordWriteResult:
+            """Log a harvest on a bed, container, trellis or plant (#820).
+
+            The same entry the Harvest dialog saves. The species is taken from the target
+            exactly as the dialog takes it (the plant's species, else the object's name,
+            else its type), so the yield totals group it with the entries typed in the app.
+            The app also creates a pin-less journal note for the harvest, tagged 'harvest'.
+            ONE call is ONE undo step: a single Ctrl+Z removes the entry and that note.
+
+            `quantity` must be above 0 (to record that nothing was harvested, write no
+            entry). `unit` is a free text key; 'kg', 'g', 'lb', 'oz', 'pcs', 'bunch' and
+            'L' are the ones the app offers (in any letter case). Any other text, a
+            word in another language included, is stored as given, whatever the app's
+            language. Totals never add two different units, so use the same unit for
+            the same crop. `date` is ISO YYYY-MM-DD and defaults to today.
+
+            `photo_file` is the absolute path of an image (png, jpg, jpeg, gif, bmp or
+            webp); the app COPIES it into a harvest_photos folder next to the plan, so the
+            plan must have been saved once. Undoing the entry does not delete the copy.
+
+            Refused, leaving the plan, the undo stack and the disk untouched, when
+            target_id is not a valid id, is not in the plan, or is not a bed, container,
+            trellis or plant; quantity is not a finite number above 0; unit is empty;
+            date is not an ISO date; or photo_file is not an absolute path to a readable
+            image, or the plan has never been saved (call save_plan first).
+
+            This is a write tool and requires the Agent API token.
+
+            Args:
+                target_id: UUID of the bed or plant harvested (from list_objects).
+                quantity: Amount harvested, above 0.
+                unit: Unit key, default 'kg'.
+                date: ISO date; defaults to today (as the dialog does).
+                quality: Free text, for example 'excellent, sweet'.
+                notes: Free text.
+                photo_file: Absolute path of an image to attach, or omit.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "add_harvest_record",
+                    target_id=target_id,
+                    quantity=quantity,
+                    unit=unit,
+                    date=date,
+                    quality=quality,
+                    notes=notes,
+                    photo_file=photo_file,
+                )
+            )
+            return RecordWriteResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=False, idempotent=False)
+        async def edit_harvest_record(
+            target_id: str,
+            record_id: str,
+            quantity: StrictFloat | StrictInt | None = None,
+            unit: str | None = None,
+            date: str | None = None,
+            quality: str | None = None,
+            notes: str | None = None,
+            photo_file: str | None = None,
+            remove_photo: bool = False,
+        ) -> RecordWriteResult:
+            """Change fields of one harvest entry (#820).
+
+            Only the fields you pass change; every other field, and the entry's id, stay as
+            they are. The harvest's journal note (its date and its summary text) is updated
+            in the same step. ONE call is ONE undo step: a single Ctrl+Z restores the entry
+            and the note exactly.
+
+            Values are checked as add_harvest_record checks them. photo_file replaces the
+            photo with a COPY of that image (the plan must have been saved; the earlier
+            copy stays on disk); remove_photo=True drops the reference only. Passing both
+            is refused. Because a photo is copied again every time, a call with photo_file
+            is not idempotent.
+
+            Refused, leaving the plan, the undo stack and the disk untouched, when the
+            target has no entry with that record_id (see list_harvest_records); no field
+            is passed; every value passed equals the stored one; or a value is invalid
+            (see add_harvest_record).
+
+            This is a write tool and requires the Agent API token.
+
+            Args:
+                target_id: UUID of the bed or plant the entry was logged on.
+                record_id: The entry's record_id from list_harvest_records.
+                quantity: New amount, above 0, or omit to keep.
+                unit: New unit key, or omit to keep.
+                date: ISO date, or omit to keep (an empty text is refused).
+                quality: New text ('' clears it), or omit to keep.
+                notes: New text ('' clears it), or omit to keep.
+                photo_file: Absolute path of an image to attach instead, or omit.
+                remove_photo: True to detach the photo.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "edit_harvest_record",
+                    target_id=target_id,
+                    record_id=record_id,
+                    quantity=quantity,
+                    unit=unit,
+                    date=date,
+                    quality=quality,
+                    notes=notes,
+                    photo_file=photo_file,
+                    remove_photo=remove_photo,
+                )
+            )
+            return RecordWriteResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=False, idempotent=True)
+        async def delete_harvest_record(target_id: str, record_id: str) -> RecordWriteResult:
+            """Delete one harvest entry and its journal note (#820).
+
+            ONE call is ONE undo step: a single Ctrl+Z brings back the entry and the
+            harvest's journal note. When it was the target's last entry, the target's whole
+            harvest history is dropped (as in the app) and undo restores it. An attached
+            photo file stays on disk. The dialog's History tab runs the same operation after
+            asking the user to confirm; asking is your client's job.
+
+            Refused, leaving the plan and the undo stack untouched, when the target has no
+            entry with that record_id (see list_harvest_records). A repeat of the same call
+            is therefore refused and changes nothing.
+
+            This is a write tool and requires the Agent API token.
+
+            Args:
+                target_id: UUID of the bed or plant the entry was logged on.
+                record_id: The entry's record_id from list_harvest_records.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "delete_harvest_record", target_id=target_id, record_id=record_id
+                )
+            )
+            return RecordWriteResult(**result)
+
+        # [soil] write tools
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=False, idempotent=True)
+        async def edit_soil_test(
+            record_id: str,
+            bed_id: str | None = None,
+            ph: StrictFloat | None = None,
+            n_level: StrictInt | None = None,
+            p_level: StrictInt | None = None,
+            k_level: StrictInt | None = None,
+            ca_level: StrictInt | None = None,
+            mg_level: StrictInt | None = None,
+            s_level: StrictInt | None = None,
+            soil_texture: str | None = None,
+            test_date: str | None = None,
+            notes: str | None = None,
+        ) -> RecordWriteResult:
+            """Replace the kit readings of one recorded soil test (#820).
+
+            This REPLACES the test's readings, texture and notes with exactly the values you
+            pass: a reading you leave out is CLEARED, not kept. To change one value, read
+            the test with list_soil_tests and pass every reading you want to keep. The
+            test's id stays, and so does its date unless you pass test_date. ONE call is
+            ONE undo step: a single Ctrl+Z restores the test exactly. The soil mismatch
+            borders, the reminder badges, the planting calendar and the Tasks tab refresh.
+
+            The values are checked as record_soil_test checks them, on the Rapitest KIT
+            scale: n_level, p_level 0-4; k_level 1-4 (no zero for K); ca_level, mg_level,
+            s_level 0-2; ph 0.0-14.0; soil_texture one of sandy, loamy, clayey, compacted;
+            test_date ISO YYYY-MM-DD and not in the future; at least one reading. Lab ppm
+            values are not accepted.
+
+            Refused, leaving the plan and the undo stack untouched, when the test is not
+            found (see list_soil_tests); its mode is 'lab' or it carries any ppm value (a
+            test entered from a laboratory report: its ppm values are edited in the Soil
+            Test dialog; delete it and record the kit readings instead); a value is
+            invalid or test_date is empty; bed_id is unknown or
+            names an object that holds no soil; or the values equal the stored ones.
+
+            Pass bed_id=None for a plan-wide default test, as in record_soil_test.
+
+            This is a write tool and requires the Agent API token.
+
+            Args:
+                record_id: The test's record_id from list_soil_tests.
+                bed_id: Soil-capable bed UUID, or omit for the plan-wide default.
+                ph: Measured pH, 0.0-14.0.
+                n_level: Nitrogen kit level, 0-4.
+                p_level: Phosphorus kit level, 0-4.
+                k_level: Potassium kit level, 1-4.
+                ca_level: Calcium kit level, 0-2.
+                mg_level: Magnesium kit level, 0-2.
+                s_level: Sulfur kit level, 0-2.
+                soil_texture: sandy, loamy, clayey or compacted.
+                test_date: ISO date; omit to keep the test's date (an empty text is refused).
+                notes: Free-text detail.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "edit_soil_test",
+                    record_id=record_id,
+                    bed_id=bed_id,
+                    ph=ph,
+                    n_level=n_level,
+                    p_level=p_level,
+                    k_level=k_level,
+                    ca_level=ca_level,
+                    mg_level=mg_level,
+                    s_level=s_level,
+                    soil_texture=soil_texture,
+                    test_date=test_date,
+                    notes=notes,
+                )
+            )
+            return RecordWriteResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=False, idempotent=True)
+        async def delete_soil_test(
+            record_id: str, bed_id: str | None = None
+        ) -> RecordWriteResult:
+            """Delete one recorded soil test (#820).
+
+            ONE call is ONE undo step: a single Ctrl+Z brings the test back at its place.
+            The soil mismatch borders, the reminder badges, the planting calendar and the
+            Tasks tab refresh. Works on a kit or a lab test. The Soil Test dialog's History
+            tab runs the same operation after asking the user to confirm; asking is your
+            client's job.
+
+            Refused, leaving the plan and the undo stack untouched, when the test is not
+            found on that bed (see list_soil_tests) or bed_id is unknown or names an object
+            that holds no soil. A repeat of the same call is therefore refused and changes
+            nothing.
+
+            Pass bed_id=None for a plan-wide default test.
+
+            This is a write tool and requires the Agent API token.
+
+            Args:
+                record_id: The test's record_id from list_soil_tests.
+                bed_id: Soil-capable bed UUID, or omit for the plan-wide default.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call("delete_soil_test", record_id=record_id, bed_id=bed_id)
+            )
+            return RecordWriteResult(**result)
+
+        # [journal] write tools
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=True, idempotent=False)
+        async def add_journal_note(
+            x: StrictFloat | StrictInt,
+            y: StrictFloat | StrictInt,
+            text: str,
+            date: str | None = None,
+            photo_file: str | None = None,
+        ) -> RecordWriteResult:
+            """Pin a garden journal note to a place on the plan (#820).
+
+            Creates the note and its map pin on the ACTIVE layer, as the Journal Pin tool
+            does. ONE call is ONE undo step: a single Ctrl+Z removes the pin and the note.
+            The note shows in the Journal panel at once and is saved with the plan. The
+            result carries `record_id` (the note id) and `pin_id`; move the pin later with
+            move_object or set_object_position.
+
+            The position is in the plan's scene frame, centimetres: x grows to the east, y
+            grows to the NORTH, origin at the south-west corner, the same frame
+            list_objects reports. It must lie on the canvas. `date` is ISO YYYY-MM-DD and
+            defaults to today.
+
+            `photo_file` is the absolute path of an image (png, jpg, jpeg, gif, bmp or
+            webp); the app COPIES it into a journal_photos folder next to the plan, so the
+            plan must have been saved once. Undoing the note does not delete the copy.
+
+            Refused, leaving the plan, the undo stack and the disk untouched, when x or y is
+            not a finite number or the point is off the canvas; text is empty; date is not
+            an ISO date; the active layer is locked (unlock it with set_layer_property or
+            make another layer active with set_active_layer); or photo_file is not an
+            absolute path to a readable image, or the plan has never been saved (call
+            save_plan first).
+
+            This is a write tool and requires the Agent API token.
+
+            Args:
+                x: East coordinate in scene cm, on the canvas.
+                y: North coordinate in scene cm (larger is further north), on the canvas.
+                text: The note. Required.
+                date: ISO date; defaults to today (as the dialog does).
+                photo_file: Absolute path of an image to attach, or omit.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "add_journal_note", x=x, y=y, text=text, date=date, photo_file=photo_file
+                )
+            )
+            return RecordWriteResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=False, idempotent=False)
+        async def edit_journal_note(
+            note_id: str,
+            text: str | None = None,
+            date: str | None = None,
+            photo_file: str | None = None,
+            remove_photo: bool = False,
+        ) -> RecordWriteResult:
+            """Change the text, date or photo of one journal note (#820).
+
+            Only the fields you pass change; the note keeps its id, tags and place, and its
+            pin does not move (move it with move_object). ONE call is ONE undo step: a
+            single Ctrl+Z restores the note exactly. The Journal panel refreshes at once.
+
+            photo_file replaces the photo with a COPY of that image (the plan must have been
+            saved; the earlier copy stays on disk); remove_photo=True drops the reference
+            only. Passing both is refused. Because a photo is copied again every time, a
+            call with photo_file is not idempotent. The note the app keeps for a harvest
+            entry can be edited here too, but the harvest entry rewrites its text when that
+            entry changes.
+
+            Refused, leaving the plan, the undo stack and the disk untouched, when no note
+            has that id (see list_journal_notes); no field is passed; every value passed
+            equals the stored one; text is passed empty; date is not an ISO date; or the
+            photo is invalid (see add_journal_note).
+
+            This is a write tool and requires the Agent API token.
+
+            Args:
+                note_id: The note's note_id from list_journal_notes.
+                text: New text, or omit to keep.
+                date: ISO date, or omit to keep (an empty text is refused).
+                photo_file: Absolute path of an image to attach instead, or omit.
+                remove_photo: True to detach the photo.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call(
+                    "edit_journal_note",
+                    note_id=note_id,
+                    text=text,
+                    date=date,
+                    photo_file=photo_file,
+                    remove_photo=remove_photo,
+                )
+            )
+            return RecordWriteResult(**result)
+
+        @r.tool(effect="plan_write", gate="write_token", toolset="garden",
+                additive=False, idempotent=True)
+        async def delete_journal_note(note_id: str) -> RecordWriteResult:
+            """Delete a journal note together with its pin (#820).
+
+            ONE call is ONE undo step: a single Ctrl+Z brings back the pin and the note. An
+            attached photo file stays on disk. The app asks the user to confirm first;
+            asking is your client's job.
+
+            Refused, leaving the plan and the undo stack untouched, when no note has that id
+            (see list_journal_notes); the note has no pin (it belongs to a harvest entry and
+            goes when that entry is deleted: delete_harvest_record); its pin is a member of a
+            group (delete_object the group, or ungroup it in the app); or its pin is on a
+            locked layer (set_layer_property(layer_id, locked=False) first). A repeat of the
+            same call is therefore refused and changes nothing.
+
+            This is a write tool and requires the Agent API token.
+
+            Args:
+                note_id: The note's note_id from list_journal_notes.
+            """
+            result = await anyio.to_thread.run_sync(
+                lambda: providers.call("delete_journal_note", note_id=note_id)
+            )
+            return RecordWriteResult(**result)

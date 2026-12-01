@@ -49,3 +49,38 @@ def harvest_unit_label(unit: str) -> str:
     if unit == "L":
         return QCoreApplication.translate("HarvestUnits", "L")
     return unit
+
+
+def stored_unit_key(text: str, data: object = None) -> str:
+    """The stable unit key for what a user chose or typed in the unit box (#820).
+
+    ``data`` is the key of the chosen combo item (``None`` when the user typed their
+    own text); ``text`` is what the box shows. A typed translated label ("Bund") maps
+    back to its key ("bunch"), so it never splits the aggregation from the English
+    entry. Anything else is custom text, kept as typed; empty text means the
+    profile's default mass unit. The harvest dialog and the agent's harvest tools
+    share this one rule.
+    """
+    text = text.strip()
+    if data is not None and text == harvest_unit_label(str(data)):
+        return str(data)
+    for unit in UNIT_CHOICES:
+        if text and (text == unit or text == harvest_unit_label(unit)):
+            return unit
+    return text or default_mass_unit()
+
+
+def agent_unit_key(text: str) -> str:
+    """The stable unit key for a unit an AGENT names (package-2 review).
+
+    Unlike :func:`stored_unit_key` (the dialog's rule, which reads the UI language's
+    labels), this never depends on the UI language: a canonical key, which is also its
+    English label, maps to itself in any letter case; anything else is custom text, kept
+    as given. So "Bund" is stored as "Bund" under every UI language, never as "bunch" in
+    German and "Bund" in English. Empty text means the profile's default mass unit.
+    """
+    text = text.strip()
+    for unit in UNIT_CHOICES:
+        if text.casefold() == unit.casefold():
+            return unit
+    return text or default_mass_unit()
