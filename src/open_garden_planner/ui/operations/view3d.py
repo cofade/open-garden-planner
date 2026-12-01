@@ -165,7 +165,7 @@ def _years_ahead(origin: date | None, today: date) -> int:
 # ---------------------------------------------------------------- the state
 
 
-@operation(domain="view3d", effect="read", gate="open")
+@operation(domain="view3d", effect="read", gate="open", timeout_s=30.0)
 def get_3d_state(ctx: OpContext) -> dict[str, Any]:
     """Everything the 3D tools set, and whether a picture can be taken now."""
     workspace = _workspace(ctx)
@@ -179,11 +179,12 @@ def get_3d_state(ctx: OpContext) -> dict[str, Any]:
     last = capture.last_tour
     outcome: dict[str, Any] | None = None
     if last is not None:
-        ok, cancelled, frames, unsettled = last
+        ok, cancelled, frames, unsettled, reason = last
         outcome = {
             "outcome": "cancelled" if cancelled else "finished" if ok else "failed",
             "frames_written": frames,
             "unsettled_frames": unsettled,
+            "reason": reason if not ok and not cancelled else None,
         }
     return {
         "mode": workspace.mode.value,
@@ -410,11 +411,14 @@ def set_3d_years_ahead(ctx: OpContext, *, years: int) -> dict[str, Any]:
             )
         workspace.growth_back()
     else:
-        if add_years(today, years, lowest=MIN_PLAN_DATE, highest=MAX_PLAN_DATE) == today:
+        if today.year + years > MAX_PLAN_DATE.year or add_years(
+                today, years, lowest=MIN_PLAN_DATE, highest=MAX_PLAN_DATE) <= today:
             raise OperationRefused(
                 "date_limit",
-                "The plan date is at the latest date the clock allows, so it cannot move "
-                "further ahead. Nothing was changed.",
+                f"{years} years ahead of {today.isoformat()} is past "
+                f"{MAX_PLAN_DATE.isoformat()}, the latest date the clock allows; the jump "
+                "is refused rather than cut short. Ask for fewer years. Nothing was "
+                "changed.",
             )
         workspace.jump_years(years)
     now = ctx.sim_clock.plan_date
@@ -559,6 +563,11 @@ def _file_path(ctx: OpContext, requested: str | None, *, default_name: str, suff
 
     if requested is not None and not isinstance(requested, str):
         raise OperationRefused("bad_path", "file_path must be text. Nothing was changed.")
+    if requested is not None and not requested.strip():
+        raise OperationRefused(
+            "bad_path",
+            "file_path is empty: give a file name or path, or leave it out for the default "
+            "name next to the plan. Nothing was changed.")
     # an absolute path never needs the plan's folder: a widget without a plan can use it
     needs_plan = requested is None or not Path(requested).is_absolute()
     manager = cast("Any", ctx.project_manager if needs_plan else None)
@@ -642,6 +651,24 @@ def save_3d_photo(
 
 
 # ---------------------------------------------------------------- a camera tour
+
+
+def _require_writable(folder: Path) -> None:
+    """Refuse a folder no file can be written to, before anything starts: a probe file is
+    created and removed (``os.access`` says yes to a protected folder on Windows)."""
+    import tempfile
+
+    try:
+        with tempfile.TemporaryFile(dir=folder):
+            pass
+    except OSError as error:
+        _LOG.info("record_3d_tour: %s is not writable (%s)", log_text(str(folder)),
+                  type(error).__name__)
+        raise OperationRefused(
+            "not_writable",
+            "No file can be written in that folder (it is protected or read-only). Choose "
+            "another path, for example one next to the plan. Nothing was changed.",
+        ) from None
 
 
 def _camera_key(raw: Any, what: str, *, fov_default: float) -> Any:
@@ -841,6 +868,7 @@ def record_3d_tour(
     target = _file_path(
         ctx, file_path, default_name="garden-tour.mp4" if format == "mp4" else "garden-tour",
         suffixes=(".mp4",), folder=format == "png")
+    _require_writable(target.parent)
     blocker = capture.capture_blocker()
     if blocker is not None:
         raise _blocked(blocker)
@@ -879,7 +907,8 @@ def record_3d_tour(
 
 
 @operation(domain="view3d", effect="view", gate="write_token", undo="not_undoable",
-           reason="It stops a running recording; the files it wrote stay on disk.")
+           reason="It stops a running recording: an MP4 is removed, the PNG frames "
+                  "written so far stay on disk.")
 def cancel_3d_recording(ctx: OpContext) -> dict[str, Any]:
     """Cancel the camera tour that is being recorded."""
     workspace = _workspace(ctx)

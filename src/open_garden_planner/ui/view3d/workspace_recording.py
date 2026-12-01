@@ -48,8 +48,9 @@ class RecordingNotice(QWidget):
         row.addWidget(self._progress, 1)
         self._cancel = QToolButton(self)
         self._cancel.setText(self.tr("Cancel Recording"))
-        self._cancel.setToolTip(self.tr("Stop the camera tour that is being recorded; the "
-                                        "frames written so far stay on disk"))
+        self._cancel.setToolTip(self.tr("Stop the camera tour that is being recorded: an "
+                                        "unfinished video is removed, PNG frames written "
+                                        "so far stay on disk"))
         self._cancel.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         bind_signal(self._cancel.clicked, self._on_cancel, op="cancel_3d_recording")
         row.addWidget(self._cancel, 0, Qt.AlignmentFlag.AlignTop)

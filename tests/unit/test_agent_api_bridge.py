@@ -14,7 +14,7 @@ from typing import Any
 
 from PyQt6.QtCore import QThread
 
-from open_garden_planner.agent_api.bridge import BridgeClosedError, MainThreadBridge
+from open_garden_planner.agent_api.bridge import BridgeClosedError, MainThreadBridge, busy_message
 
 
 class TestMainThreadBridge:
@@ -77,6 +77,44 @@ class TestMainThreadBridge:
         thread.join(timeout=5.0)
 
         assert "timeout" in captured
+
+    def test_a_timeout_says_the_app_was_busy(self, qtbot: Any) -> None:
+        """The same TimeoutError as before, with a sentence: an agent used to read only
+        "Error executing tool get_3d_state: " (#835 dogfood)."""
+        bridge = MainThreadBridge()
+        captured: dict[str, Any] = {}
+
+        def worker() -> None:
+            try:
+                bridge.run_on_main(lambda: 1, timeout=0.1)
+            except FutureTimeoutError as exc:
+                captured["timeout"] = exc
+
+        thread = threading.Thread(target=worker)
+        thread.start()
+        thread.join(timeout=5.0)
+
+        assert isinstance(captured["timeout"], TimeoutError)
+        assert str(captured["timeout"]) == busy_message(0.1)
+        assert "busy for 0.1 s" in str(captured["timeout"])
+
+    def test_a_timeout_raised_by_the_callable_keeps_its_own_text(self, qtbot: Any) -> None:
+        bridge = MainThreadBridge()
+        captured: dict[str, Any] = {}
+
+        def raises() -> None:
+            raise TimeoutError("the callable's own timeout")
+
+        def worker() -> None:
+            try:
+                bridge.run_on_main(raises, timeout=5.0)
+            except TimeoutError as exc:
+                captured["error"] = exc
+
+        thread = threading.Thread(target=worker)
+        thread.start()
+        qtbot.waitUntil(lambda: not thread.is_alive(), timeout=5000)
+        assert str(captured["error"]) == "the callable's own timeout"
 
     def test_abort_pending_unblocks_in_flight_call(self, qtbot: Any) -> None:
         bridge = MainThreadBridge()

@@ -74,6 +74,10 @@ class TourResult:
     message: str = ""
     #: Frames rendered although the pipeline had not settled (``SETTLE_LIMIT_S``).
     unsettled: int = 0
+    #: Why a failed run failed, as a code an agent may read (never the message, which can
+    #: name the file): ``write_failed`` (the writer or the file), ``frame_failed`` (a frame
+    #: could not be rendered); "" for a run that did not fail.
+    reason: str = ""
 
 
 class TourRecorder(QObject):
@@ -111,6 +115,7 @@ class TourRecorder(QObject):
         self._cancelled = False
         self._ending = False
         self._message = ""
+        self._reason = ""
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(self._step)
@@ -169,10 +174,12 @@ class TourRecorder(QObject):
         try:
             self._advance()
         except VideoError as error:
+            self._reason = "write_failed"
             self._fail(str(error))
         except Exception as error:  # noqa: BLE001 - a recording must never take the app down
             _LOG.error("Camera tour: frame %d failed (%s: %s)", self._done,
                        type(error).__name__, log_text(error))
+            self._reason = "frame_failed"
             self._fail(f"{type(error).__name__}: {error}")
 
     def _advance(self) -> None:
@@ -263,10 +270,12 @@ class TourRecorder(QObject):
 
     def _on_writer_finished(self, ok: bool, message: str) -> None:
         text = self._message or message
+        succeeded = bool(ok) and not self._cancelled and not self._message
+        failed = not succeeded and not self._cancelled
         self.finished.emit(TourResult(
-            ok=bool(ok) and not self._cancelled and not self._message,
-            cancelled=self._cancelled, frames=self._done, message=text,
-            unsettled=self._unsettled))
+            ok=succeeded, cancelled=self._cancelled, frames=self._done, message=text,
+            unsettled=self._unsettled,
+            reason=(self._reason or "write_failed") if failed else ""))
 
 
 def translated_failure(message: str) -> str:

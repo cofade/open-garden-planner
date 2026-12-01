@@ -76,6 +76,11 @@ def test_without_a_workspace_each_operation_says_3d_is_unavailable(
     ("save_3d_photo", {"size": "8k"}, "bad_size"),
     ("record_3d_tour", {"format": "avi"}, "unknown_format"),
     ("record_3d_tour", {"size": "640x480"}, "bad_size"),
+    ("set_3d_walk", {"on": True, "eye_height_cm": math.nan}, "bad_eye_height"),
+    ("set_3d_walk", {"on": True, "eye_height_cm": math.inf}, "bad_eye_height"),
+    ("set_3d_years_ahead", {"years": math.nan}, "bad_years"),
+    ("save_3d_photo", {"file_path": ""}, "bad_path"),
+    ("save_3d_photo", {"file_path": "   "}, "bad_path"),
 ])
 def test_a_request_the_values_alone_refuse_is_refused_before_any_engine_is_asked(
         no_workspace: OpContext, name: str, params: dict[str, Any], code: str) -> None:
@@ -240,3 +245,51 @@ def test_a_workspace_on_its_own_gets_a_context_over_itself_and_its_clock() -> No
     ctx = workspace_context(workspace, clock=clock)
     assert ctx.workspace is workspace and ctx.sim_clock is clock
     assert ctx.plan_tab_showing() is True and ctx.show_plan_tab() is False
+
+
+_KEY = {"eye": [0, 0, 100], "target": [10, 10, 0]}
+
+
+def _tour_context(tmp_path: Path) -> OpContext:
+    """A workspace whose capture runs no tour: enough for the checks before a start."""
+    capture = _Capture(recording=False, recording_file=False, reduced_motion=lambda: False)
+    return OpContext(SimpleNamespace(
+        _workspace=SimpleNamespace(capture=capture),
+        _project_manager=SimpleNamespace(current_file=None, file_stem="plan")))
+
+
+@pytest.mark.parametrize(("params", "code"), [
+    ({"duration_s": math.nan}, "bad_duration"),
+    ({"duration_s": math.inf}, "bad_duration"),
+    ({"turns": math.nan}, "bad_turns"),
+    ({"keys": [{"eye": [0, 0, math.nan], "target": [10, 10, 0]}]}, "bad_key"),
+    ({"keys": [{"eye": [0, 0, 100], "target": [10, 10, 0], "fov_deg": math.inf}]}, "bad_key"),
+    ({"file_path": ""}, "bad_path"),
+])
+def test_a_tour_refuses_a_number_that_is_not_finite_and_an_empty_path(
+        tmp_path: Path, params: dict[str, Any], code: str) -> None:
+    """A NaN or an infinity is refused, never taken as the default (#835 dogfood)."""
+    params.setdefault("file_path", str(tmp_path / "t"))
+    with pytest.raises(OperationRefused) as caught:
+        OPERATIONS["record_3d_tour"].fn(_tour_context(tmp_path), format="png", motion="held",
+                                        **{"keys": [_KEY], **params})
+    assert caught.value.code == code
+
+
+def test_a_folder_no_file_can_be_written_to_is_refused_before_the_tour_starts(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """``C:/Windows/System32/x.mp4`` used to start and then fail with no frames and no
+    reason (#835 dogfood): a probe file is written first."""
+    import tempfile
+
+    def refused(*_args: Any, **_kwargs: Any) -> Any:
+        raise PermissionError(13, "Access is denied")
+
+    monkeypatch.setattr(tempfile, "TemporaryFile", refused)
+    with pytest.raises(OperationRefused) as caught:
+        OPERATIONS["record_3d_tour"].fn(_tour_context(tmp_path), format="mp4",
+                                        file_path=str(tmp_path / "x.mp4"), duration_s=1.0,
+                                        motion="held", keys=[_KEY])
+    assert caught.value.code == "not_writable" and "Nothing was changed" in str(caught.value)
+    monkeypatch.undo()
+    operations._require_writable(tmp_path)   # a folder that is writable passes

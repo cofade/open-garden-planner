@@ -519,7 +519,8 @@ def test_a_tour_returns_at_once_reports_its_progress_and_writes_its_frames(
     done = rig.state()
     assert done["recording"] is False and done["frames_done"] is None
     assert done["last_recording"] == {"outcome": "finished", "frames_written": 24,
-                                      "unsettled_frames": done["last_recording"]["unsettled_frames"]}
+                                      "unsettled_frames": done["last_recording"]["unsettled_frames"],
+                                      "reason": None}
     assert len(frames_of(folder)) == 24
     assert QImage(str(frames_of(folder)[0])).size().width() == 1280
 
@@ -906,3 +907,47 @@ def test_a_preview_that_moves_the_clock_refuses_years_ahead_and_a_sweep(rig: Thr
     rig.qtbot.waitUntil(lambda: not capture.recording, timeout=20000)
     assert rig.clock.wall == held, "the owner's reading came back"
     assert rig.workspace.growth.origin is None, "no jump was started"
+
+
+
+# ── the dogfood of 5c6976c4 (#835) ──────────────────────────────────────────
+
+
+def test_a_jump_past_the_clocks_latest_date_is_refused_not_cut_short(rig: ThreeDRig) -> None:
+    from datetime import datetime
+
+    rig.open_by_tool()
+    rig.clock.set_datetime(datetime(2995, 6, 1, 12, 0))
+    refused = rig.refusal("set_3d_years_ahead", years=10)
+    assert refused.code == "date_limit" and "2999-12-31" in str(refused)
+    assert rig.clock.plan_date == date(2995, 6, 1), "nothing moved"
+    assert rig.run("set_3d_years_ahead", years=3)["plan_date"] == "2998-06-01"
+
+
+def test_a_date_set_on_the_sun_clock_ends_the_years_ahead_jump(rig: ThreeDRig) -> None:
+    ctx = _with_the_sun_controls(rig)
+    rig.open_by_tool()
+    rig.run("set_3d_years_ahead", years=1)
+    assert rig.workspace.growth.origin is not None
+    OPERATIONS["set_sun_clock"].fn(ctx, date="2030-05-01")
+    assert rig.workspace.growth.origin is None
+    assert rig.refusal("set_3d_years_ahead", years=0).code == "at_start"
+    assert rig.clock.plan_date == date(2030, 5, 1), "years=0 did not jump back to an old date"
+
+
+def test_a_failed_recording_says_why(rig: ThreeDRig) -> None:
+    from open_garden_planner.core.camera_path import HeldCamera, TourSpec
+    from open_garden_planner.ui.view3d.video_writer import NullWriter, VideoError
+
+    class BrokenWriter(NullWriter):
+        def write(self, _image: Any) -> bool:
+            raise VideoError("the disk is full")
+
+    rig.open_by_tool()
+    capture = rig.workspace.capture
+    capture.start_tour(TourSpec(HeldCamera(capture.camera_key()), 2.0, 24), (64, 36),
+                       BrokenWriter())
+    wait_until_over(rig)
+    last = rig.state()["last_recording"]
+    assert last["outcome"] == "failed" and last["reason"] == "write_failed"
+    assert "disk" not in str(last), "a code, never the writer's message"

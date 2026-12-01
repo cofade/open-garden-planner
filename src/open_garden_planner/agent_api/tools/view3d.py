@@ -12,6 +12,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Literal
 
 import anyio
+from pydantic import StrictBool
 
 from open_garden_planner.core.agent.schema_view3d import (
     PhotoSaved,
@@ -92,7 +93,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
 
         @r.tool(effect="view", gate="write_token", toolset="view",
                 additive=False, idempotent=True)
-        async def set_3d_walk(on: bool, eye_height_cm: float | None = None) -> ThreeDChange:
+        async def set_3d_walk(on: StrictBool, eye_height_cm: float | None = None) -> ThreeDChange:
             """Walk through the garden at eye height in the 3D view, or stop walking.
 
             Walk mode puts the camera on the ground where the orbit camera looks. The eye
@@ -116,9 +117,9 @@ def register(r: Registrar, providers: AgentProviders) -> None:
                 additive=False, idempotent=True)
         async def set_3d_analysis(
             ground_overlay: Literal["none", "shadows", "sun_hours"] | None = None,
-            sun_path: bool | None = None,
-            sweep_day: bool | None = None,
-            cutaway: bool | None = None,
+            sun_path: StrictBool | None = None,
+            sweep_day: StrictBool | None = None,
+            cutaway: StrictBool | None = None,
         ) -> ThreeDChange:
             """Switch the 3D view's analysis layers, as the pane's Analyze menu.
 
@@ -127,7 +128,10 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             sun's paths and a compass. cutaway takes the roofs off. sweep_day plays the
             plan date from sunrise to sunset: it lays the hours-of-sun map on the ground
             and MOVES THE PLAN'S TIME OF DAY (the sun clock) while it plays, putting it
-            back when it ends or is switched off. Not an undo step.
+            back when it ends or is switched off. Choosing 'sun_hours' (or a sweep) also
+            switches on the app's shared Hours of Sun map, as the menu does; leaving the
+            overlay or the sweep keeps that map on (the plan's own 2D map): turn it off with
+            set_sun_clock(hours_of_sun_map=false). Not an undo step.
 
             Fails if nothing is given, if a value is unknown, if sweep_day is asked
             together with ground_overlay 'none' or 'shadows' (a sweep always shows the
@@ -157,11 +161,13 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             calendar, the sun study, other views) becomes the date that many years later,
             and plants grow to that age. Each call adds to the CURRENT plan date, so
             years=1 twice is two years ahead; years=0 returns to the date before the first
-            jump. The view may show a before and after comparison. Not an undo step: use
+            jump (a date set with set_sun_clock since ends the jump: nothing to return
+            to). The view may show a before and after comparison. Not an undo step: use
             years=0, or set the plan date.
 
             Fails if years is not 0, 1, 3 or 10, if years is 0 and the date has not been
-            moved by a jump, if the date is already at the clock's latest, if the 3D view
+            moved by a jump, if the jump would pass 2999-12-31, the clock's latest date (it
+            is refused, never cut short), if the 3D view
             is not running and showing (the blocker's sentence), or while a camera tour is
             recorded.
 
@@ -178,7 +184,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         async def set_3d_weather(
             weather: Literal["clear", "partly_cloudy", "overcast", "rain", "snow", "today"]
             | None = None,
-            wildlife: bool | None = None,
+            wildlife: StrictBool | None = None,
         ) -> ThreeDChange:
             """Choose the 3D view's weather and whether wildlife shows, as the Weather menu.
 
@@ -203,7 +209,7 @@ def register(r: Registrar, providers: AgentProviders) -> None:
         @r.tool(effect="view", gate="write_token", toolset="view",
                 additive=False, idempotent=True)
         async def set_3d_photo_mode(
-            on: bool,
+            on: StrictBool,
             exposure_ev: float | None = None,
             vignette: float | None = None,
             grade: Literal["none", "golden", "crisp", "cool", "film", "mono"] | None = None,
@@ -277,8 +283,8 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             fps: Literal[24, 25, 30, 50, 60] = 30,
             size: Literal["1280x720", "1920x1080", "2560x1440", "3840x2160"] = "1920x1080",
             turns: float = 1.0,
-            clockwise: bool = True,
-            closed: bool = False,
+            clockwise: StrictBool = True,
+            closed: StrictBool = False,
         ) -> TourStarted:
             """Start recording a camera tour of the 3D view to a video or PNG frames.
 
@@ -304,7 +310,9 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             when the 3D view cannot render now, if a recording already runs, if a value is
             outside its limits (duration_s 1 to 600, turns 0.25 to 4, fps and size as
             listed), if the keys do not fit the motion, if an orbit's target is not on the
-            ground, if the file or folder cannot be written (no MP4 encoder: use 'png'), or
+            ground, if file_path is empty, if no file can be written in the folder
+            (protected or read-only: checked before it starts), if the MP4 encoder cannot
+            start (use 'png'), or
             while the fullscreen preview is on (it hides the recording's notice and Cancel
             from the user; leave it with set_view_state(fullscreen_preview=false) first).
 
@@ -337,8 +345,9 @@ def register(r: Registrar, providers: AgentProviders) -> None:
             """Stop the camera tour that is being recorded.
 
             The recording stops at its next frame; get_3d_state reports recording false
-            and last_recording 'cancelled' when it has. Files written so far are not
-            deleted by this call. Not an undo step.
+            and last_recording 'cancelled' when it has. An MP4 recording leaves no file
+            (the unfinished video is removed); a PNG recording keeps the frames written so
+            far in its folder. Not an undo step.
 
             Fails if no tour is being recorded, or if its last frame is already out and
             the file is closing (it then finishes; get_3d_state says how it ended).

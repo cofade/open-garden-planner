@@ -284,7 +284,7 @@ class WorkspaceCaptureCoordinator(QObject):
         #: ended. Kept as numbers only: the writer's own message names the file.
         self._recording_file = False
         self._tour_progress: tuple[int, int] | None = None
-        self._last_tour: tuple[bool, bool, int, int] | None = None
+        self._last_tour: tuple[bool, bool, int, int, str] | None = None
         #: The run waits for a view that gives no frame (the pane is hidden), and the
         #: run's last frame is out (too late to cancel) - what the notice and an agent read.
         self._tour_paused = False
@@ -846,8 +846,9 @@ class WorkspaceCaptureCoordinator(QObject):
         return self._recorder is not None and self._tour_finishing
 
     @property
-    def last_tour(self) -> tuple[bool, bool, int, int] | None:
-        """How the last run ended: ``(ok, cancelled, frames, unsettled)``; None before one."""
+    def last_tour(self) -> tuple[bool, bool, int, int, str] | None:
+        """How the last run ended: ``(ok, cancelled, frames, unsettled, reason)``, the
+        reason a code of ``TourResult.reason``; None before one."""
         return self._last_tour
 
     def camera_key(self) -> CameraKey:
@@ -1023,7 +1024,7 @@ class WorkspaceCaptureCoordinator(QObject):
         self._tour_paused = False
         self._tour_finishing = False
         self._last_tour = (bool(result.ok), bool(result.cancelled), int(result.frames),
-                           int(result.unsettled))
+                           int(result.unsettled), result.reason or "write_failed")
         if recorder is not None:
             recorder.deleteLater()
         moment = self._clock_hold
