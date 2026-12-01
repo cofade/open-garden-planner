@@ -4760,7 +4760,23 @@ before ONE command is built), `run_object_type_change` (the panel's Type combo, 
 context menu's Change Type and `change_object_type`: a shape's fill and stroke reset to
 the new type's style, a ridge-bearing building's ridge in the same step, several lines
 one step) and `plant_details_command` (instance fields, lifetime dates and traits of
-one plant as one step; species fields wait for #822).
+one plant as one step; species fields are not edited by it, see the libraries below).
+
+**The libraries outside the plan (#822, ADR-084).** The plant lists and favourites, the seed
+inventory, the custom plants and the guild templates live in the app's data folder, are shared by
+every plan and are not on the undo stack. Each action on them is one operation in
+`ui/operations/libraries.py` (`guilds.py` for the templates), declared `effect="app_data"`,
+`undo="not_undoable"` with one shared reason; the panel, tab or dialog and the tool call the same
+body, so the stores are written from there only (gate G2). A body asks the context for its store
+(`ctx.plant_list_store`, `ctx.seed_inventory`, `ctx.plant_library`, `ctx.guild_library()`), never
+a `get_...()` accessor: a test injects a temporary one, and a panel passes the store it holds. A
+store that does not announce its changes (the seed inventory, the custom plants) is reloaded by a
+hook the operation calls (`ctx.refresh_seed_inventory()`, `ctx.refresh_custom_plants()`); the plant
+lists announce themselves (`PlantListStore.changed`). Rules a new library tool follows: validate
+before the store is touched and refuse with a sentence; read a store that hides a failed write
+back and roll the memory back (`PlantLibrary.stored_record`); never return a path on disk; say
+"NOT an undo step" and the reversing call in the description; take only the fields to change plus
+`clear_fields` for the nullable ones. Tests build their stores with `tests/library_helpers.py`.
 
 **The garden records (#820, ADR-084).** Soil tests, pest and disease logs, harvest entries and
 journal notes with their pins have fifteen tools in the `garden` toolset (`list_*`, then `add_*`
@@ -11582,6 +11598,11 @@ raises a number. The same file holds one list:
   stay counted.
 
 There is no exemption table for parameters (owner decision, ADR-084 #814 addendum).
+
+Since #822 the G2 counts of the plant-list store, the seed inventory and the guild library are
+zero, and the custom plant library's are zero except `PlantLibrary.import_from_dict`: the sync of
+a plan's custom plants into the library when a plan is opened (`ProjectManager._sync_custom_plants`)
+is a side effect of loading, not a user action.
 
 **Exemptions.** `quality/agent-parity-exemptions.json` lists operations that deliberately have
 no tool, with a category from the closed list `security`, `os_dialog`, `help`, `process` and a

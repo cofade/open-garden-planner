@@ -383,7 +383,11 @@ def harness(qtbot: Any, monkeypatch: Any, files: Path) -> Iterator[Harness]:
     from open_garden_planner.app.application import GardenPlannerApp
     from open_garden_planner.app.settings import get_settings
     from tests.agent_api_helpers import start_server
+    from tests.library_helpers import isolate_app_libraries
 
+    # The plant lists, the seed inventory, the custom plants and the guild templates are
+    # app-wide singletons: the scenarios of #822 write them, so they live under ``files``.
+    isolate_app_libraries(files / "app-data", monkeypatch)
     get_settings().show_welcome_on_startup = False
     app = GardenPlannerApp()
     qtbot.addWidget(app)

@@ -16,6 +16,10 @@
   "add_pest_log": [
     "AddPestLogCommand"
   ],
+  "add_plant_list_entry": [],
+  "add_to_guild": [
+    "GuildMembershipCommand"
+  ],
   "add_vertex": [
     "AddVertexCommand"
   ],
@@ -74,12 +78,14 @@
     "CreateItemCommand",
     "CreateItemsCommand"
   ],
+  "create_plant_list": [],
   "create_text": [
     "CreateItemCommand"
   ],
   "cut_objects": [
     "DeleteItemsCommand"
   ],
+  "delete_custom_plant": [],
   "delete_harvest_record": [
     "DeleteHarvestRecordCommand"
   ],
@@ -105,6 +111,8 @@
   "delete_pest_log": [
     "DeletePestLogCommand"
   ],
+  "delete_plant_list": [],
+  "delete_seed_packet": [],
   "delete_soil_test": [
     "DeleteSoilTestCommand"
   ],
@@ -138,6 +146,7 @@
   "export_csv": [],
   "export_dxf": [],
   "export_pdf": [],
+  "export_plant_list": [],
   "extend_object": [
     "ExtendPolylineCommand"
   ],
@@ -165,9 +174,16 @@
   "group_objects": [
     "GroupCommand"
   ],
+  "import_plant_list": [],
+  "insert_guild": [
+    "InsertGuildCommand"
+  ],
   "list_anchors": [],
   "list_constraints": [],
   "list_creatable_types": [],
+  "list_custom_plants": [],
+  "list_guild_templates": [],
+  "list_guilds": [],
   "list_harvest_records": [],
   "list_journal_notes": [],
   "list_layers": [],
@@ -175,6 +191,8 @@
   "list_object_properties": [],
   "list_objects": [],
   "list_pest_logs": [],
+  "list_plant_lists": [],
+  "list_seed_packets": [],
   "list_soil_tests": [],
   "lock_object_position": [
     "AddConstraintCommand"
@@ -219,9 +237,14 @@
     "CompoundCommand",
     "RemoveConstraintCommand"
   ],
+  "remove_from_guild": [
+    "GuildMembershipCommand"
+  ],
+  "remove_plant_list_entry": [],
   "rename_layer": [
     "RenameLayerCommand"
   ],
+  "rename_plant_list": [],
   "render_3d_view": [],
   "render_canvas_image": [],
   "reorder_layers": [
@@ -237,11 +260,15 @@
   "rotate_object": [
     "RotateItemCommand"
   ],
+  "save_custom_plant": [],
+  "save_guild_template": [],
   "save_plan": [],
+  "save_seed_packet": [],
   "set_active_layer": [],
   "set_curve_geometry": [
     "SetCurveGeometryCommand"
   ],
+  "set_favorite": [],
   "set_layer_property": [
     "SetLayerPropertyCommand"
   ],
@@ -296,5 +323,6 @@
   ],
   "unlock_object_position": [
     "RemoveConstraintCommand"
-  ]
+  ],
+  "update_plant_list_entry": []
 }

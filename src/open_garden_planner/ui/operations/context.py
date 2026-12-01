@@ -29,9 +29,13 @@ if TYPE_CHECKING:
     from open_garden_planner.core.commands import CommandManager
     from open_garden_planner.core.project import ProjectManager
     from open_garden_planner.core.sim_clock import SimClock
+    from open_garden_planner.models.plant_lists import PlantListStore
+    from open_garden_planner.models.seed_inventory import SeedInventoryStore
     from open_garden_planner.services.companion_planting_service import (
         CompanionPlantingService,
     )
+    from open_garden_planner.services.guild_library import GuildLibrary
+    from open_garden_planner.services.plant_library import PlantLibrary
     from open_garden_planner.services.soil_service import SoilService
     from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
     from open_garden_planner.ui.canvas.canvas_view import CanvasView
@@ -105,6 +109,66 @@ class OpContext:
     def calendar_view(self) -> Any:
         """The planting calendar, refreshed after a soil write."""
         return self._source.calendar_view
+
+    # -- the app-wide libraries (#822) ------------------------------------------
+    # Kept outside the plan file; shared by every plan; nothing in them is undoable.
+    # The source may carry its own instance (a test's temporary store, or the panel
+    # that owns one); without one the app-wide instance is used. A body asks for the
+    # store here and never calls a ``get_...()`` accessor itself, so a test injects one.
+    @property
+    def plant_list_store(self) -> PlantListStore:
+        """The plant lists and the favourites (``plant_lists.json``)."""
+        found = getattr(self._source, "plant_list_store", None)
+        if found is None:
+            from open_garden_planner.models.plant_lists import get_plant_list_store
+
+            found = get_plant_list_store()
+        return cast("PlantListStore", found)
+
+    @property
+    def seed_inventory(self) -> SeedInventoryStore:
+        """The seed inventory (``seed_inventory.json``)."""
+        found = getattr(self._source, "seed_inventory", None)
+        if found is None:
+            from open_garden_planner.models.seed_inventory import get_seed_inventory
+
+            found = get_seed_inventory()
+        return cast("SeedInventoryStore", found)
+
+    @property
+    def plant_library(self) -> PlantLibrary:
+        """The custom plants (``custom_plants.json``)."""
+        found = getattr(self._source, "plant_library", None)
+        if found is None:
+            from open_garden_planner.services.plant_library import get_plant_library
+
+            found = get_plant_library()
+        return cast("PlantLibrary", found)
+
+    def guild_library(self) -> GuildLibrary:
+        """The guild templates, read from disk NOW (it is not a shared object).
+
+        ``GuildLibrary()`` reads the bundled and the user folders when it is built, so
+        a body builds one per call and sees what another window saved a moment ago."""
+        found = getattr(self._source, "guild_library", None)
+        if found is not None:
+            found.reload()
+            return cast("GuildLibrary", found)
+        from open_garden_planner.services.guild_library import GuildLibrary
+
+        return GuildLibrary()
+
+    def refresh_seed_inventory(self) -> None:
+        """Reload the Seed Inventory tab, which does not hear about store changes."""
+        view = getattr(self._source, "seed_inventory_view", None)
+        if view is not None:
+            view.refresh()
+
+    def refresh_custom_plants(self) -> None:
+        """Reload the Manage Custom Plants dialog while it is open (it reads once)."""
+        refresh = getattr(self._source, "refresh_custom_plants", None)
+        if callable(refresh):
+            refresh()
 
     # -- app hooks (the same methods the menus run) -----------------------------
     def flush_pending_panel_edits(self) -> None:

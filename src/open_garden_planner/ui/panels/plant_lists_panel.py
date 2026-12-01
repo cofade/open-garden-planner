@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import contextlib
 import json
+import logging
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 
 from PyQt6.QtCore import QPoint, Qt
-from PyQt6.QtGui import QAction, QDrag, QIcon, QPixmap
+from PyQt6.QtGui import QDrag, QIcon, QPixmap
 from PyQt6.QtWidgets import (
     QComboBox,
     QFileDialog,
@@ -30,6 +32,7 @@ from PyQt6.QtWidgets import (
 )
 
 from open_garden_planner.core.object_types import ObjectType
+from open_garden_planner.core.operations import OperationRefused
 from open_garden_planner.core.plant_renderer import render_plant_pixmap
 from open_garden_planner.models.plant_data import PlantSpeciesData
 from open_garden_planner.models.plant_lists import (
@@ -37,10 +40,15 @@ from open_garden_planner.models.plant_lists import (
     PlantListStore,
     get_plant_list_store,
 )
+from open_garden_planner.ui.operations import libraries as library_operations
+from open_garden_planner.ui.operations.binding import bind_action, bind_signal
+from open_garden_planner.ui.operations.context import OpContext
 from open_garden_planner.ui.theme import set_text_role, theme_color, theme_qcolor
 
 if TYPE_CHECKING:
     from open_garden_planner.ui.canvas.canvas_scene import CanvasScene
+
+logger = logging.getLogger(__name__)
 
 
 class _DraggablePlantListWidget(QListWidget):
@@ -100,6 +108,13 @@ class PlantListsPanel(QWidget):
         """Update canvas scene reference."""
         self._canvas_scene = scene
 
+    def _context(self) -> OpContext:
+        """What the operations run against: THIS panel's store (the app's own one in the
+        running app), so a test that injects a store sees the same one the panel shows."""
+        return OpContext(
+            SimpleNamespace(plant_list_store=self._store, canvas_scene=self._canvas_scene)
+        )
+
     def _setup_ui(self) -> None:
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)
@@ -157,7 +172,11 @@ class PlantListsPanel(QWidget):
         self._add_selected_btn.setToolTip(
             self.tr("Add currently selected canvas plants to this list")
         )
-        self._add_selected_btn.clicked.connect(self._on_add_selected_from_canvas)
+        bind_signal(
+            self._add_selected_btn.clicked,
+            self._on_add_selected_from_canvas,
+            op="add_plant_list_entry",
+        )
         btn_layout.addWidget(self._add_selected_btn)
 
         layout.addLayout(btn_layout)
@@ -165,26 +184,36 @@ class PlantListsPanel(QWidget):
     def _setup_list_menu(self) -> None:
         menu = QMenu(self)
 
-        act_new = QAction(self.tr("New List..."), self)
-        act_new.triggered.connect(self._on_new_list)
+        act_new = bind_action(
+            self.tr("New List..."), op="create_plant_list", parent=self,
+            triggered=self._on_new_list,
+        )
         menu.addAction(act_new)
 
-        self._act_rename = QAction(self.tr("Rename List..."), self)
-        self._act_rename.triggered.connect(self._on_rename_list)
+        self._act_rename = bind_action(
+            self.tr("Rename List..."), op="rename_plant_list", parent=self,
+            triggered=self._on_rename_list,
+        )
         menu.addAction(self._act_rename)
 
-        self._act_delete = QAction(self.tr("Delete List"), self)
-        self._act_delete.triggered.connect(self._on_delete_list)
+        self._act_delete = bind_action(
+            self.tr("Delete List"), op="delete_plant_list", parent=self,
+            triggered=self._on_delete_list,
+        )
         menu.addAction(self._act_delete)
 
         menu.addSeparator()
 
-        act_export = QAction(self.tr("Export List to JSON..."), self)
-        act_export.triggered.connect(self._on_export_list)
+        act_export = bind_action(
+            self.tr("Export List to JSON..."), op="export_plant_list", parent=self,
+            triggered=self._on_export_list,
+        )
         menu.addAction(act_export)
 
-        act_import = QAction(self.tr("Import List from JSON..."), self)
-        act_import.triggered.connect(self._on_import_list)
+        act_import = bind_action(
+            self.tr("Import List from JSON..."), op="import_plant_list", parent=self,
+            triggered=self._on_import_list,
+        )
         menu.addAction(act_import)
 
         self._menu_btn.setMenu(menu)
@@ -315,6 +344,18 @@ class PlantListsPanel(QWidget):
         if v_bar is not None:
             v_bar.setValue(v_scroll)
 
+    def _run(self, operation: Any, **params: Any) -> None:
+        """Run one library operation for a menu entry or a button.
+
+        A refusal (the entry is gone, nothing would change) is logged and dropped: the
+        panel refreshes on the store's ``changed`` signal, and an exception must never
+        escape a Qt slot."""
+        try:
+            operation(self._context(), **params)
+        except OperationRefused as refused:
+            if refused.code not in ("unchanged", "already_listed"):
+                logger.warning("Plant list action refused: %s", refused)
+
     # ── List operations ───────────────────────────────────────────────────────
 
     def _on_list_selected(self, index: int) -> None:
@@ -333,8 +374,13 @@ class PlantListsPanel(QWidget):
             self.tr("List name:"),
         )
         if ok and name.strip():
-            new_list = self._store.create_list(name.strip())
-            self._current_list_id = new_list.id
+            try:
+                created = library_operations.create_plant_list(
+                    self._context(), name=name.strip()
+                )
+            except OperationRefused:
+                return
+            self._current_list_id = created["list_id"]
             self._refresh_lists_dropdown()
             self._refresh_entries()
 
@@ -350,7 +396,12 @@ class PlantListsPanel(QWidget):
             text=curr_list.name,
         )
         if ok and name.strip():
-            self._store.rename_list(curr_list.id, name.strip())
+            try:
+                library_operations.rename_plant_list(
+                    self._context(), list_id=curr_list.id, name=name.strip()
+                )
+            except OperationRefused:
+                return  # the same name again: nothing to change
             self._refresh_lists_dropdown()
 
     def _on_delete_list(self) -> None:
@@ -368,7 +419,10 @@ class PlantListsPanel(QWidget):
             QMessageBox.StandardButton.No,
         )
         if reply == QMessageBox.StandardButton.Yes:
-            self._store.delete_list(curr_list.id)
+            try:
+                library_operations.delete_plant_list(self._context(), list_id=curr_list.id)
+            except OperationRefused:
+                return
             self._current_list_id = PlantListStore.FAVORITES_ID
             self._refresh_lists_dropdown()
             self._refresh_entries()
@@ -386,7 +440,9 @@ class PlantListsPanel(QWidget):
         )
         if file_path:
             try:
-                json_data = self._store.export_list_to_json(curr_list.id)
+                json_data = library_operations.export_plant_list(
+                    self._context(), list_id=curr_list.id
+                )["json_text"]
                 with open(file_path, "w", encoding="utf-8") as f:
                     f.write(json_data)
                 QMessageBox.information(
@@ -412,7 +468,12 @@ class PlantListsPanel(QWidget):
             try:
                 with open(file_path, encoding="utf-8") as f:
                     content = f.read()
-                imported = self._store.import_list_from_json(content)
+                created = library_operations.import_plant_list(
+                    self._context(), json_text=content
+                )
+                imported = self._store.get_list(created["list_id"])
+                if imported is None:  # pragma: no cover - the operation just stored it
+                    raise ValueError("the imported list is gone")
                 self._current_list_id = imported.id
                 self._refresh_lists_dropdown()
                 self._refresh_entries()
@@ -445,8 +506,10 @@ class PlantListsPanel(QWidget):
         menu = QMenu(self)
 
         # Note action
-        act_note = QAction(self.tr("Edit Note..."), self)
-        act_note.triggered.connect(lambda: self._on_edit_entry_note(entry))
+        act_note = bind_action(
+            self.tr("Edit Note..."), op="update_plant_list_entry", parent=self,
+            triggered=lambda: self._on_edit_entry_note(entry),
+        )
         menu.addAction(act_note)
 
         # Move to list submenu
@@ -462,27 +525,32 @@ class PlantListsPanel(QWidget):
                 for dest_list in other_lists:
                     is_fav = dest_list.id == PlantListStore.FAVORITES_ID
                     dest_name = self.tr("Favorites") if is_fav else dest_list.name
-                    act_move = QAction(dest_name, self)
+                    dest_id = dest_list.id
+                    act_move = bind_action(
+                        dest_name, op="update_plant_list_entry", parent=self,
+                        triggered=lambda _, d_id=dest_id: self._run(
+                            library_operations.update_plant_list_entry,
+                            list_id=pl.id, entry_id=entry.id, move_to_list_id=d_id,
+                        ),
+                    )
                     if is_fav and star_icon is not None:
                         act_move.setIcon(star_icon)
-                    dest_id = dest_list.id
-                    act_move.triggered.connect(
-                        lambda _, d_id=dest_id: self._store.move_entry(
-                            pl.id, d_id, entry.id
-                        )
-                    )
                     move_menu.addAction(act_move)
 
         # Update from plan action
-        act_update = QAction(self.tr("Update from Plan"), self)
         canvas_plant = self._find_selected_canvas_plant_matching(entry.species_key)
+        act_update = bind_action(
+            self.tr("Update from Plan"), op="update_plant_list_entry", parent=self,
+            triggered=(
+                (lambda: self._on_update_entry_from_plan(entry, canvas_plant))
+                if canvas_plant
+                else None
+            ),
+        )
         act_update.setEnabled(canvas_plant is not None)
         if canvas_plant:
             act_update.setToolTip(
                 self.tr("Update stored snapshot from selected canvas plant")
-            )
-            act_update.triggered.connect(
-                lambda: self._on_update_entry_from_plan(entry, canvas_plant)
             )
         else:
             act_update.setToolTip(
@@ -493,9 +561,11 @@ class PlantListsPanel(QWidget):
         menu.addSeparator()
 
         # Remove action
-        act_remove = QAction(self.tr("Remove from List"), self)
-        act_remove.triggered.connect(
-            lambda: self._store.remove_entry(pl.id, entry.id)
+        act_remove = bind_action(
+            self.tr("Remove from List"), op="remove_plant_list_entry", parent=self,
+            triggered=lambda: self._run(
+                library_operations.remove_plant_list_entry, list_id=pl.id, entry_id=entry.id
+            ),
         )
         menu.addAction(act_remove)
 
@@ -511,7 +581,10 @@ class PlantListsPanel(QWidget):
             text=entry.note,
         )
         if ok:
-            self._store.update_entry_note(self._current_list_id, entry.id, note)
+            self._run(
+                library_operations.update_plant_list_entry,
+                list_id=self._current_list_id, entry_id=entry.id, note=note,
+            )
 
     def _find_selected_canvas_plant_matching(
         self, target_species_key: str
@@ -552,8 +625,10 @@ class PlantListsPanel(QWidget):
                 scientific_name=name, common_name=name
             )
 
-        self._store.update_entry_species(
-            self._current_list_id, entry.id, new_species
+        self._run(
+            library_operations.update_plant_list_entry,
+            list_id=self._current_list_id, entry_id=entry.id,
+            refresh_species=new_species.to_dict(),
         )
         QMessageBox.information(
             self,
@@ -590,7 +665,11 @@ class PlantListsPanel(QWidget):
                         )
 
             if species_obj:
-                self._store.add_entry(self._current_list_id, species_obj)
+                # An entry that is already listed counts as added, as it always did.
+                self._run(
+                    library_operations.add_plant_list_entry,
+                    list_id=self._current_list_id, species=species_obj.to_dict(),
+                )
                 added_count += 1
 
         if added_count == 0:

@@ -220,6 +220,23 @@ WRITE_TOOL_NAMES = frozenset(
         "export_pdf",
         "export_dxf",
         "export_csv",
+        # #822: the app-wide libraries (not undo steps) and the guilds in the plan.
+        "create_plant_list",
+        "rename_plant_list",
+        "delete_plant_list",
+        "add_plant_list_entry",
+        "update_plant_list_entry",
+        "remove_plant_list_entry",
+        "set_favorite",
+        "import_plant_list",
+        "save_seed_packet",
+        "delete_seed_packet",
+        "save_custom_plant",
+        "delete_custom_plant",
+        "save_guild_template",
+        "insert_guild",
+        "add_to_guild",
+        "remove_from_guild",
     }
 )
 
@@ -279,9 +296,9 @@ def test_write_tool_names_count() -> None:
     # 78 scene/document writes (reorder_layers since #813, three property writes since
     # #816, set_object_height since #1043, seven multi-object tools since #817, eleven
     # copy-and-repeat tools since #832, twelve drawing-board tools since #818, five
-    # constraint writes since #819, eleven record writes since #820) plus the four file
-    # tools (#812).
-    assert len(WRITE_TOOL_NAMES) == 82
+    # constraint writes since #819, eleven record writes since #820, sixteen library and
+    # guild writes since #822) plus the four file tools (#812).
+    assert len(WRITE_TOOL_NAMES) == 98
 
 
 @pytest.mark.parametrize("name", FILE_TOOL_NAMES)

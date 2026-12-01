@@ -5844,6 +5844,12 @@ class GardenPlannerApp(QMainWindow):
             # Scene has been deleted, ignore
             pass
 
+    def refresh_custom_plants(self) -> None:
+        """Reload every open Manage Custom Plants dialog after an agent's library write (#822)."""
+        from open_garden_planner.ui.dialogs.custom_plants_dialog import CustomPlantsDialog
+
+        CustomPlantsDialog.refresh_open()
+
     def _on_manage_custom_plants(self) -> None:
         """Handle Manage Custom Plants action."""
         from open_garden_planner.ui.dialogs import CustomPlantsDialog
@@ -5962,8 +5968,17 @@ class GardenPlannerApp(QMainWindow):
 
         dialog = InsertGuildDialog(self.canvas_scene, auto_assign=self._project_manager.auto_assign_permaculture_layers,
                                     parent=self)
-        if dialog.exec() and dialog.command is not None:
-            self.canvas_view.command_manager.execute(dialog.command)
+        if dialog.exec() and dialog.request is not None:
+            from open_garden_planner.core.operations import OperationRefused
+            from open_garden_planner.ui.operations.guilds import insert_guild
+
+            try:
+                insert_guild(self._agent_host.op_context, **dialog.request)
+            except OperationRefused as refused:
+                # The dialog checked the same answers a moment ago: a refusal means the
+                # plan changed under it. Never raise inside a Qt slot.
+                logger.warning("Guild not inserted: %s", refused)
+                return
             self._update_companion_panel()
 
     def _on_search_plant_database(self) -> None:
